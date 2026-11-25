@@ -21,7 +21,12 @@ import { describeToolInput, toolLabel } from "./stream.js";
  *   propres de Claude Code. Au-delà d'un plafond par mission, un changement dans TaskForce que les règles autorisent se
  *   demande de la même façon (R110) ;
  * - `PermissionRequest` (OSS-5.4), en secours : ce que Claude Code demande encore (un outil que la personne a autorisé
- *   d'avance sur son poste, `allowedInAdvance`, dont les demandes lui reviennent) est demandé de la même façon.
+ *   d'avance sur son poste, `allowedInAdvance`, dont les demandes lui reviennent) est demandé de la même façon ;
+ * - `ConfigChange`, quand les réglages de la personne changent pendant la mission : le changement n'est pas appliqué à
+ *   la session, et le runner décide s'il arrête la mission (`onConfigChange`, guard.ts).
+ *
+ * Chaque appel `PreToolUse` reçu est noté par son `tool_use_id` : le runner vérifie dans la sortie de Claude Code que
+ * chaque action est bien passée par ici (`passedGate`, stream.ts).
  *
  * Refus par défaut, à chaque maillon : TaskForce injoignable, demande expirée, réponse illisible, ou délai du hook
  * dépassé (Claude Code refuse alors de lui-même, vérifié sur la CLI 2.1.293).
@@ -70,6 +75,11 @@ export interface ApprovalServerOptions {
    * même que Claude Code ne soit arrêté ; rien ne tourne après le plafond sans être dit.
    */
   stopped?: AbortSignal;
+  /**
+   * Les réglages de la personne changent pendant la mission (hook `ConfigChange`) : le serveur refuse toujours le
+   * changement ; le runner décide, lui, s'il touche la porte et arrête la mission.
+   */
+  onConfigChange?: (source: string, filePath: string | null) => void;
   /** Attente maximale d'une décision ; au-delà, refus. */
   waitMs: number;
   /** Intervalle de lecture de la décision. */
@@ -212,6 +222,15 @@ export function exactAction(tool: string, toolInput: unknown, workDir: string): 
   return { ...(input ? { input } : {}), ...(file ? { written: file } : {}) };
 }
 
+/**
+ * Réponse du hook `ConfigChange` : le changement des réglages n'est pas appliqué à la session. La mission garde les
+ * réglages avec lesquels elle est partie.
+ */
+export const CONFIG_CHANGE_BLOCKED: Readonly<Record<string, unknown>> = Object.freeze({
+  decision: "block",
+  reason: "TaskForce: settings stay as they were when the mission started.",
+});
+
 /** Réponse du hook `PermissionRequest`, au format de Claude Code. */
 export function hookDecision(allow: boolean, message?: string): Record<string, unknown> {
   return {
@@ -279,6 +298,8 @@ export class ApprovalServer {
   private readonly allowedForMission = new Set<string>();
   /** Les changements dans TaskForce que les règles autorisent et que la porte a laissés passer (R110). */
   private changes = 0;
+  /** Les appels d'outils passés par `PreToolUse`, par leur `tool_use_id`. */
+  private readonly gated = new Set<string>();
 
   constructor(
     private readonly api: ApprovalApi,
@@ -296,7 +317,9 @@ export class ApprovalServer {
         log.warn(`Hook request failed, action denied: ${(e as Error).message}`);
         this.reply(res, 200, req.url === "/pre-tool-use"
           ? preToolUseDecision({ effect: "deny", rule: null })
-          : hookDecision(false, "Denied: the runner could not process the approval request."));
+          : req.url === "/config-change"
+            ? CONFIG_CHANGE_BLOCKED
+            : hookDecision(false, "Denied: the runner could not process the approval request."));
       });
     });
     await new Promise<void>((resolve, reject) => {
@@ -314,6 +337,16 @@ export class ApprovalServer {
     return `${this.baseUrl}/pre-tool-use`;
   }
 
+  /** URL du hook `ConfigChange`, une fois le serveur démarré. */
+  get configChangeUrl(): string {
+    return `${this.baseUrl}/config-change`;
+  }
+
+  /** Vrai si l'appel d'outil `id` est passé par `PreToolUse` (le fil de détente de la porte, stream.ts). */
+  passedGate(id: string): boolean {
+    return this.gated.has(id);
+  }
+
   async stop(): Promise<void> {
     const server = this.server;
     this.server = null;
@@ -321,7 +354,7 @@ export class ApprovalServer {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const route = req.url === "/permission" || req.url === "/pre-tool-use" ? req.url : null;
+    const route = req.url === "/permission" || req.url === "/pre-tool-use" || req.url === "/config-change" ? req.url : null;
     if (req.method !== "POST" || !route) {
       this.reply(res, 404, { error: "not found" });
       return;
@@ -331,6 +364,16 @@ export class ApprovalServer {
       return;
     }
     const input = await readJson(req);
+    if (route === "/config-change") {
+      const source = typeof input.source === "string" ? input.source : "unknown";
+      log.warn(`Claude Code's ${source.replace("_", " ")} changed during the mission: the change is not applied.`);
+      try {
+        this.options.onConfigChange?.(source, typeof input.file_path === "string" ? input.file_path : null);
+      } finally {
+        this.reply(res, 200, CONFIG_CHANGE_BLOCKED);
+      }
+      return;
+    }
     const tool = typeof input.tool_name === "string" ? input.tool_name : "unknown tool";
     // La mission s'arrête : plus rien ne passe, le temps que Claude Code s'arrête (c-c).
     if (this.options.stopped?.aborted) {
@@ -341,6 +384,8 @@ export class ApprovalServer {
       return;
     }
     if (route === "/pre-tool-use") {
+      // Noté avant tout jugement : l'outil ne part qu'après la réponse de ce hook, quelle qu'elle soit.
+      if (typeof input.tool_use_id === "string") this.gated.add(input.tool_use_id);
       const decision = this.judge(input);
       if (decision.effect !== "ask") {
         if (decision.effect === "allow") this.took(tool, input.tool_input);

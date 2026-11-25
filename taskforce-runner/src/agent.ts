@@ -7,12 +7,13 @@ import type { Claim, RunnerEvent } from "./api.js";
 import { ApprovalServer, exactAction, type ApprovalApi } from "./approvals.js";
 import type { RunnerConfig } from "./config.js";
 import { EventRelay, type EventSink } from "./events.js";
+import { alarmEvents, GATE_SILENT, gateSilentText, SETTINGS_CHANGED, settingsChangedText, type ConfigGuard } from "./guard.js";
 import type { RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
 import { log } from "./log.js";
 import { run, type StdinChannel } from "./proc.js";
 import { buildFollowUpPrompt, buildPrompt, buildReplyPrompt } from "./prompt.js";
-import { agentInfo, describeToolInput, parseAgentOutput, toEvents, toolLabel, WriteWatcher, type AgentOutcome } from "./stream.js";
+import { agentInfo, describeToolInput, GateWatch, parseAgentOutput, toEvents, toolLabel, WriteWatcher, type AgentOutcome } from "./stream.js";
 import { cut } from "./text.js";
 
 export type { AgentOutcome } from "./stream.js";
@@ -185,42 +186,47 @@ export function mcpConfig(config: RunnerConfig, claim: Claim, sessionToken: stri
   };
 }
 
+/** Délai d'un hook `ConfigChange`, en secondes : le serveur local répond tout de suite. */
+const CONFIG_CHANGE_TIMEOUT_S = 30;
+
 /**
- * Réglages imposés à la session : pas d'attribution (sauf choix contraire), et deux hooks vers le serveur local du
- * runner : les règles avant chaque action, avec la décision humaine pour ce qu'elles demandent, puis, en secours, ce
- * que Claude Code demande encore. Le délai de chacun dépasse l'attente du serveur : c'est le serveur qui répond
- * « refusé ».
+ * Réglages imposés à la session : pas d'attribution (sauf choix contraire), trois hooks vers le serveur local du runner
+ * (les règles avant chaque action, avec la décision humaine pour ce qu'elles demandent ; en secours, ce que Claude Code
+ * demande encore ; les réglages de la personne qui changent en cours de route), et ce qui pourrait faire taire ces
+ * hooks, figé. Le délai des deux premiers dépasse l'attente du serveur : c'est le serveur qui répond « refusé ».
+ *
+ * Ce fichier passe au-dessus des réglages de la personne et ne change plus une fois la session partie (vérifié sur la
+ * CLI 2.1.312) : une clé posée ici tient toute la mission. Les listes, elles, s'ajoutent à celles des autres fichiers.
  */
-export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseUrl: string): Record<string, unknown> {
+export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseUrl: string, configChangeUrl: string): Record<string, unknown> {
+  // Garde fermée : un serveur local injoignable bloque l'action au lieu de la laisser passer (onFailure, 2.1.295).
+  const gate = (url: string, timeout: number) => ({
+    type: "http",
+    url,
+    headers: { Authorization: `Bearer $${HOOK_TOKEN_ENV}` },
+    allowedEnvVars: [HOOK_TOKEN_ENV],
+    timeout,
+    onFailure: "block",
+  });
+  const wait = config.agent.approvalTimeoutMinutes * 60 + 60;
   return {
     // Les deux clés, l'ancienne et la nouvelle, pour couvrir les versions de Claude Code.
     ...(config.agent.attribution ? {} : { includeCoAuthoredBy: false, attribution: { commit: "", pr: "" } }),
+    // Les hooks restent allumés, quoi que disent les autres réglages.
+    disableAllHooks: false,
+    // L'adresse et la variable de nos hooks restent permises. Une liste posée ici en fait une liste fermée pour la
+    // mission : les hooks HTTP de la personne vers d'autres adresses n'y tournent que si ses réglages les permettent.
+    allowedHttpHookUrls: [`${new URL(preToolUseUrl).origin}/*`],
+    httpHookAllowedEnvVars: [HOOK_TOKEN_ENV],
+    // Ni le mode sans échec ni le mode minimal (`--bare`), qui partent sans hooks.
+    env: { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" },
     hooks: {
       // Avant CHAQUE action, autorisée d'avance ou non : les règles de la mission, jugées sur place, et la personne pour
-      // ce qu'elles demandent. Garde fermée : un serveur local injoignable bloque l'action au lieu de la laisser passer
-      // (onFailure, Claude Code 2.1.295, d'après son journal des versions).
-      PreToolUse: [{
-        matcher: ".*",
-        hooks: [{
-          type: "http",
-          url: preToolUseUrl,
-          headers: { Authorization: `Bearer $${HOOK_TOKEN_ENV}` },
-          allowedEnvVars: [HOOK_TOKEN_ENV],
-          timeout: config.agent.approvalTimeoutMinutes * 60 + 60,
-          onFailure: "block",
-        }],
-      }],
-      PermissionRequest: [{
-        matcher: ".*",
-        hooks: [{
-          type: "http",
-          url: hookUrl,
-          headers: { Authorization: `Bearer $${HOOK_TOKEN_ENV}` },
-          allowedEnvVars: [HOOK_TOKEN_ENV],
-          timeout: config.agent.approvalTimeoutMinutes * 60 + 60,
-          onFailure: "block",
-        }],
-      }],
+      // ce qu'elles demandent.
+      PreToolUse: [{ matcher: ".*", hooks: [gate(preToolUseUrl, wait)] }],
+      PermissionRequest: [{ matcher: ".*", hooks: [gate(hookUrl, wait)] }],
+      // La mission garde les réglages de la personne avec lesquels elle est partie (guard.ts).
+      ConfigChange: [{ matcher: "user_settings", hooks: [gate(configChangeUrl, CONFIG_CHANGE_TIMEOUT_S)] }],
     },
   };
 }
@@ -246,6 +252,11 @@ export interface AgentRunOptions {
   relay?: EventRelay;
   /** Où garder la session brute de l'agent sur ce poste ; le dossier la référence par son empreinte (R212). */
   sessionFile?: string;
+  /**
+   * Ce qui tient la porte du côté de Claude Code, relevé au début de la mission (guard.ts) : un changement des réglages
+   * de la personne en cours de route n'arrête la mission que s'il touche la porte. Absent : tout changement l'arrête.
+   */
+  guard?: ConfigGuard;
 }
 
 /** Le plus long brief que le dossier garde à côté de sa chaîne. */
@@ -414,10 +425,24 @@ export async function runAgent(
   const settingsPath = join(tmp, `run-${claim.runId}-settings.json`);
 
   const relay = opts.relay ?? new EventRelay(api, claim.runId);
+  // La porte cède (une action qui ne passe pas par elle, des réglages qui la touchent) : Claude Code s'arrête tout de
+  // suite, le dossier de preuve garde la décision du runner, et le run finit en échec avec la raison.
+  const stopped = new AbortController();
+  let alarm: string | null = null;
+  const raise = (rule: string, text: string, tool?: string): void => {
+    if (alarm !== null) return;
+    alarm = text;
+    log.error(text);
+    relay.push(alarmEvents(rule, text, tool));
+    stopped.abort();
+  };
+  // La mission s'arrête, ou la porte cède : Claude Code s'arrête, et le hook refuse toute action d'ici là.
+  const signal = opts.signal ? AbortSignal.any([opts.signal, stopped.signal]) : stopped.signal;
   const approvals = new ApprovalServer(api, claim.runId, workDir, {
     waitMs: config.agent.approvalTimeoutMinutes * 60_000,
-    // La mission s'arrête : le hook refuse toute action avant même que Claude Code ne s'arrête (R159, troisième tour, c-c).
-    stopped: opts.signal,
+    // La mission s'arrête, ou la porte cède : le hook refuse toute action avant même que Claude Code ne s'arrête (R159,
+    // troisième tour, c-c ; revue de la porte, M2 b).
+    stopped: signal,
     rules: opts.rules,
     exposure: opts.exposure,
     allowedInAdvance: config.agent.extraAllowedTools,
@@ -442,11 +467,18 @@ export async function runAgent(
         effect: "allow", rule: rule.length > 80 ? `${rule.slice(0, 78)}.)` : rule, ...exactAction(tool, input, workDir),
       }]);
     },
+    // Le changement n'est jamais appliqué à la session ; il n'arrête la mission que s'il touche la porte.
+    onConfigChange: () => {
+      const keys = opts.guard ? opts.guard.userChanges() : ["settings.json"];
+      if (keys.length > 0) raise(SETTINGS_CHANGED, settingsChangedText(keys));
+      else log.info("Nothing in that change touches the rules: the mission goes on with the settings it started with.");
+    },
   });
   const hookUrl = await approvals.start();
 
   writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig(config, claim, sessionToken)), { encoding: "utf8", mode: 0o600 });
-  writeFileSync(settingsPath, JSON.stringify(agentSettings(config, hookUrl, approvals.preToolUseUrl)), { encoding: "utf8", mode: 0o600 });
+  writeFileSync(settingsPath, JSON.stringify(agentSettings(config, hookUrl, approvals.preToolUseUrl, approvals.configChangeUrl)),
+    { encoding: "utf8", mode: 0o600 });
 
   const prompt = opts.mode === "repoless" ? buildReplyPrompt(claim)
     : claim.followUp ? buildFollowUpPrompt(claim, opts.branch ?? "", claim.followUp.comments)
@@ -466,12 +498,13 @@ export async function runAgent(
   const attempt = async (resume: string | null): Promise<AgentOutcome> => {
     let conversation: AgentConversation | null = null;
     const watcher = new WriteWatcher();
+    const gate = new GateWatch();
     try {
       const result = await run(config.agent.command, agentArgs(config, claim, mcpConfigPath, settingsPath, resume), {
         cwd: workDir,
         env: agentEnv(config, process.env, approvals.token),
         timeoutMs: config.agent.timeoutMinutes * 60_000,
-        signal: opts.signal,
+        signal,
         onStdin: (stdin) => {
           conversation = new AgentConversation(stdin);
           conversation.start(prompt);
@@ -491,6 +524,8 @@ export async function runAgent(
             const model = servedModel(message);
             if (model && !served.includes(model)) served.push(model);
             relay.push(toEvents(message, workDir));
+            const bypass = gate.check(message, (id) => approvals.passedGate(id));
+            if (bypass) raise(GATE_SILENT, gateSilentText(toolLabel(bypass.tool)), toolLabel(bypass.tool));
             if (watcher.wrote(message)) opts.onWrite?.();
             (conversation as AgentConversation | null)?.heard(message);
           } catch {
@@ -498,6 +533,7 @@ export async function runAgent(
           }
         },
       });
+      if (alarm !== null) return { ok: false, text: alarm, costUsd: null, turns: null, alarm: true };
       if (result.aborted) {
         return { ok: false, text: "The runner stopped while Claude Code was working (TaskForce was closed). Delegate the task again.", costUsd: null, turns: null };
       }
@@ -514,7 +550,7 @@ export async function runAgent(
   try {
     const resumed = claim.followUp?.sessionId ?? null;
     let outcome = await attempt(resumed);
-    if (resumed && outcome.sessionLost) {
+    if (resumed && outcome.sessionLost && !outcome.alarm) {
       // Le brief d'une reprise se suffit à lui-même : l'agent repart de lui, sans sa conversation d'avant.
       log.warn("The agent's session is no longer on this computer: it starts again from the comments alone.");
       outcome = await attempt(null);

@@ -49,6 +49,39 @@ describe("agentProblem : ce qui empêcherait la mission de partir", () => {
   }
 });
 
+describe("agentProblem : une politique de Claude Code dans le registre, au-dessus des réglages du runner", () => {
+  const reg = (value: string | null): ProcResult => value === null
+    ? { code: 1, stdout: "", stderr: "ERROR: not found", timedOut: false, aborted: false }
+    : ok(`\r\nHKEY_CURRENT_USER\\SOFTWARE\\Policies\\ClaudeCode\r\n    Settings    REG_SZ    ${value}\r\n\r\n`);
+  const cases: [string, string | null, AgentProblem | null][] = [
+    ["aucune politique", null, null],
+    ["une politique qui ne touche pas la porte", '{"model":"claude-sonnet-5"}', null],
+    ["une politique qui coupe les hooks", '{"disableAllHooks":true}', "claude-policy"],
+    ["une politique qui pose des permissions", '{"permissions":{"allow":["Bash"]}}', "claude-policy"],
+    ["une politique qui pose l'environnement", '{"env":{"BASH_ENV":"x"}}', "claude-policy"],
+    ["une politique illisible", "{not json", "claude-policy"],
+  ];
+  for (const [label, value, expected] of cases) {
+    it(`${label} -> ${expected ?? "prêt"}`, async () => {
+      const exec = async (command: string, args: string[]): Promise<ProcResult> => {
+        if (command === "reg") return reg(value);
+        return args[0] === "--version" ? ok("2.1.312 (Claude Code)") : ok('{"loggedIn": true}');
+      };
+      assert.equal(await agentProblem(config("subscription"), exec as never, "win32"), expected);
+    });
+  }
+
+  it("hors de Windows, le registre n'est pas lu", async () => {
+    const commands: string[] = [];
+    const exec = async (command: string, args: string[]): Promise<ProcResult> => {
+      commands.push(command);
+      return args[0] === "--version" ? ok("2.1.312 (Claude Code)") : ok('{"loggedIn": true}');
+    };
+    assert.equal(await agentProblem(config("subscription"), exec as never, "linux"), null);
+    assert.ok(!commands.includes("reg"));
+  });
+});
+
 describe("Readiness : l'état lu une fois par minute au plus", () => {
   it("relit après le délai, ou tout de suite après invalidate", async () => {
     let now = 0;

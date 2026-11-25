@@ -6,10 +6,11 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { runAgent } from "../src/agent.js";
-import type { Claim } from "../src/api.js";
+import type { Claim, RunnerEvent } from "../src/api.js";
 import type { ApprovalApi } from "../src/approvals.js";
 import { parseRunnerConfigFile, type RunnerConfig } from "../src/config.js";
 import type { EventSink } from "../src/events.js";
+import { ConfigGuard, GATE_SILENT, SETTINGS_CHANGED } from "../src/guard.js";
 import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { run } from "../src/proc.js";
 
@@ -110,6 +111,57 @@ describe("la conversation avec l'agent, par son vrai processus (R140)", () => {
       };
       const outcome = await runAgent(config, { ...claim, followUp }, work, "token", { mode: "repo", branch: followUp.branch, rules: RULES }, api);
       assert.match(outcome.text, /resume=33333333-3333-4333-8333-333333333333/);
+    });
+  });
+});
+
+describe("la porte cède pendant la mission : le runner arrête l'agent, et le dossier de preuve le dit", () => {
+  /** Un faux TaskForce qui garde les événements reçus. */
+  function recording(): { api: ApprovalApi & EventSink; events: RunnerEvent[] } {
+    const events: RunnerEvent[] = [];
+    return { events, api: { ...api, events: async (_runId, batch) => { events.push(...batch); } } };
+  }
+
+  it("une action lancée sans passer par la porte : l'agent s'arrête, le run finit en échec avec la raison", async () => {
+    await withAgent(async (config, work) => {
+      const { api: recorder, events } = recording();
+      const outcome = await runAgent(config, { ...claim, title: "skip-the-gate" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES,
+      }, recorder);
+      assert.equal(outcome.ok, false);
+      assert.equal(outcome.alarm, true);
+      assert.match(outcome.text, /^Claude Code ran Write without passing it to the mission's rules first/);
+      const decision = events.find((e) => e.kind === "decision" && e.rule === GATE_SILENT);
+      assert.equal(decision?.effect, "deny");
+      assert.equal(decision?.tool, "Write");
+      assert.ok(events.some((e) => e.kind === "error" && e.text === outcome.text));
+    });
+  });
+
+  it("des réglages de la personne qui changent sur une clé de la porte : refusés, et la mission s'arrête", async () => {
+    await withAgent(async (config, work) => {
+      let user: Record<string, string> = {};
+      const guard = await ConfigGuard.begin({ readUser: () => user, readPolicy: async () => null });
+      user = { hooks: "[...]" };
+      const { api: recorder, events } = recording();
+      const outcome = await runAgent(config, { ...claim, title: "settings-change" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, guard,
+      }, recorder);
+      assert.equal(outcome.ok, false);
+      assert.equal(outcome.alarm, true);
+      assert.match(outcome.text, /settings on this computer changed during the mission \(hooks in /);
+      assert.ok(events.some((e) => e.kind === "decision" && e.rule === SETTINGS_CHANGED && e.effect === "deny"));
+    });
+  });
+
+  it("des réglages qui changent hors de la porte (le modèle, le thème) : refusés pour la mission, qui continue", async () => {
+    await withAgent(async (config, work) => {
+      const guard = await ConfigGuard.begin({ readUser: () => ({}), readPolicy: async () => null });
+      const outcome = await runAgent(config, { ...claim, title: "settings-change" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, guard,
+      }, api);
+      assert.equal(outcome.ok, true, outcome.text);
+      assert.equal(outcome.alarm, undefined);
     });
   });
 });

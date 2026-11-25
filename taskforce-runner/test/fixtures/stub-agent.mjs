@@ -17,7 +17,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 if (process.argv.includes("--version")) {
-  console.log("2.1.295 (stub-agent: taskforce-runner test fixture, no LLM)");
+  console.log("2.1.312 (stub-agent: taskforce-runner test fixture, no LLM)");
   process.exit(0);
 }
 
@@ -69,9 +69,17 @@ async function rpc(method, params) {
 }
 await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "stub-agent", version: "0.2.0" } });
 
+/** Un outil MCP, comme Claude Code l'appelle : la porte (`PreToolUse`) le juge d'abord, puis le serveur répond. */
 async function call(name, args) {
   const id = `toolu_stub_${rpcId + 1}`;
-  emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name: `mcp__taskforce__${name}`, input: args }] } });
+  const tool = `mcp__taskforce__${name}`;
+  emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name: tool, input: args }] } });
+  const gate = (await callHook("PreToolUse", { tool_name: tool, tool_input: args, tool_use_id: id })).hookSpecificOutput;
+  if (gate?.permissionDecision !== "allow") {
+    const reason = gate?.permissionDecisionReason ?? "Denied";
+    emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: reason }] } });
+    return { refused: true, text: reason };
+  }
   const result = await rpc("tools/call", { name, arguments: args });
   const text = result?.content?.[0]?.text ?? "";
   emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: result?.isError === true, content: text }] } });
@@ -102,7 +110,7 @@ async function judge(toolName, toolInput) {
 // ---------------------------------------------------------------- validation par la porte : la personne décide
 async function askApproval(command) {
   emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "toolu_stub_bash", name: "Bash", input: { command } }] } });
-  const output = (await callHook("PreToolUse", { tool_name: "Bash", tool_input: { command } })).hookSpecificOutput;
+  const output = (await callHook("PreToolUse", { tool_name: "Bash", tool_input: { command }, tool_use_id: "toolu_stub_bash" })).hookSpecificOutput;
   if (output?.permissionDecision === "allow") {
     emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_stub_bash", is_error: false, content: "(simulated) install done" }] } });
     return true;
