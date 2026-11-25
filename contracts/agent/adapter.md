@@ -54,7 +54,18 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   for the mission lifts the cap until the mission ends.
 - Both hooks use `onFailure: "block"`: if the runner does not answer, the action is blocked instead of let through.
   Claude Code 2.1.295 is the first version with it, according to its changelog, and the runner checks the version
-  before each mission.
+  before each mission (2.1.312 or later since 25/11/2026).
+- The session settings also keep the hooks on: `disableAllHooks: false`, the address and the variable of the runner's
+  HTTP hooks in `allowedHttpHookUrls` and `httpHookAllowedEnvVars`, and neither safe mode nor bare mode. They sit above
+  the person's settings and do not change once the session runs (checked against Claude Code 2.1.312).
+- A third hook, `ConfigChange` on `user_settings`, holds back any change to the person's settings during the mission.
+  The runner stops the mission when the change touches hooks, permissions, the environment or the commands Claude Code
+  runs (`taskforce-runner/src/guard.ts`); it checks the same keys, and on Windows Claude Code's registry policy, before
+  the agent, after it, and after the project's tests.
+- Every tool call read in the `stream-json` output must have reached `PreToolUse` (same `tool_use_id`) before its
+  result: otherwise the runner stops Claude Code and the run fails, with the runner's decision in the evidence record.
+  Claude Code's own refusals before the hook (an input it rejects, an unknown tool, a tool's own check) do not count,
+  since the tool did not run.
 - The facts come from the tool call (`taskforce-runner/src/harness/facts.ts`):
   - files: `file.read`, `file.search`, `file.write`, with the path relative to the copy, links followed;
   - commands: split on `&&`, `||`, `;`, `|`, `&` and new lines outside quotes, each part judged alone, the strictest

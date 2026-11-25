@@ -64,7 +64,7 @@ only, set `acceptRepoless: false` in `runner.config.json`.
 
 ## Install
 
-Requirements: Node 20+, `git`, `gh` signed in (`gh auth status`), **Claude Code 2.1.295 or later**
+Requirements: Node 20+, `git`, `gh` signed in (`gh auth status`), **Claude Code 2.1.312 or later**
 (`npm install -g @anthropic-ai/claude-code`, then run `claude` once to sign in), and a TaskForce instance with the
 local runner enabled (`DELIVERY_LOCAL_RUNNER_ENABLED=true`, the default in dev).
 
@@ -219,8 +219,13 @@ server's tests replay them in Java.
   repositories.
 - **Versions.** The options the runner passes to `claude -p` (`--permission-mode manual`, `--permission-prompts none`,
   the HTTP `PermissionRequest` hook, `--setting-sources user`) were checked against Claude Code 2.1.293. The
-  `PreToolUse` hook that applies the rules needs `onFailure: "block"`, which came with 2.1.295: the runner refuses an
-  older Claude Code before each task (update it with `npm install -g @anthropic-ai/claude-code`).
+  `PreToolUse` hook that applies the rules needs `onFailure: "block"`, which came with 2.1.295, and the way the runner
+  holds its settings for the whole task was checked against 2.1.312: the runner refuses an older Claude Code before
+  each task (update it with `npm install -g @anthropic-ai/claude-code`).
+- **Claude Code's settings during a task.** The runner's own settings keep its hooks on for the whole task. A change to
+  your Claude Code settings while a task runs is held back until the task ends, and the task stops if the change
+  touches hooks, permissions, the environment or the commands Claude Code runs. On Windows, the runner takes no task
+  while a Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`) sets any of these.
 - A failed run keeps its worktree in `~/.taskforce-runner/worktrees/run-<id>`: it is the trace of what the agent did.
   The failure message shows on the issue and in the "AI Workflows" panel.
 
