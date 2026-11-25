@@ -1,5 +1,7 @@
 import { isAbsolute, relative } from "node:path";
 
+import { homeRelative } from "./guard.js";
+
 /**
  * Lecture de la sortie `--output-format stream-json` de Claude Code : une ligne JSON par message.
  *
@@ -130,12 +132,20 @@ function clip(text: string, max = MAX_TEXT): string {
   return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat;
 }
 
-/** Chemin montré relatif au dossier de travail : la chronologie ne doit pas exposer l'arborescence du poste. */
-function shownPath(path: unknown, workDir: string): string {
+/**
+ * Comment un chemin hors du dossier de travail se montre : `name`, son seul nom (la chronologie ne doit pas exposer
+ * l'arborescence du poste) ; `real`, le chemin entier à partir de `~` (une demande de validation, où la personne doit
+ * voir où l'action écrit pour en décider).
+ */
+export type OutsidePaths = "name" | "real";
+
+/** Chemin montré relatif au dossier de travail ; hors de lui, selon `outside`. */
+function shownPath(path: unknown, workDir: string, outside: OutsidePaths = "name"): string {
   if (typeof path !== "string" || !path) return "";
   if (!isAbsolute(path)) return path;
   const rel = relative(workDir, path);
-  return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel.replaceAll("\\", "/") : path.split(/[\\/]/).pop() ?? path;
+  if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return rel.replaceAll("\\", "/");
+  return outside === "real" ? homeRelative(path) : path.split(/[\\/]/).pop() ?? path;
 }
 
 /** Nom court d'un outil : `mcp__taskforce__get_issue` -> `taskforce: get_issue`. */
@@ -144,8 +154,11 @@ export function toolLabel(name: string): string {
   return mcp ? `${mcp[1]}: ${mcp[2]}` : name;
 }
 
-/** Résumé lisible de l'appel d'un outil, pour la chronologie et pour une demande de validation. */
-export function describeToolInput(tool: string, input: unknown, workDir: string): string {
+/**
+ * Résumé lisible de l'appel d'un outil, pour la chronologie et pour une demande de validation. `outside` : comment se
+ * montre un fichier hors du dossier de travail ({@link OutsidePaths}).
+ */
+export function describeToolInput(tool: string, input: unknown, workDir: string, outside: OutsidePaths = "name"): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   switch (tool) {
     case "Bash":
@@ -155,7 +168,7 @@ export function describeToolInput(tool: string, input: unknown, workDir: string)
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return shownPath(args.file_path ?? args.notebook_path, workDir);
+      return shownPath(args.file_path ?? args.notebook_path, workDir, outside);
     case "Glob":
     case "Grep":
       return clip(String(args.pattern ?? ""), 200);

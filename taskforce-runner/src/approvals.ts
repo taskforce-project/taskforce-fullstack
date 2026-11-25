@@ -435,7 +435,8 @@ export class ApprovalServer {
    * hook `PreToolUse` (le plafond y demande à la place d'une règle).
    */
   private async askPerson(tool: string, toolInput: unknown, decision?: Decision): Promise<"allowed" | "denied" | "too-long"> {
-    const summary = describeToolInput(tool, toolInput, this.workDir) || "(no details)";
+    // La personne décide sur le vrai chemin d'un fichier hors de la copie, pas sur son seul nom.
+    const summary = describeToolInput(tool, toolInput, this.workDir, "real") || "(no details)";
     const { scopes, binds, ...ruling } = this.ruling(tool, toolInput, decision);
     // Un accord pour la mission ne couvre jamais une décision qui lie : elle se demande à chaque fois.
     if (!binds && scopes.every((s) => this.allowedForMission.has(s))) {

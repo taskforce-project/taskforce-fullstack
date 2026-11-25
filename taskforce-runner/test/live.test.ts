@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import type { Approval, Ruling, RunnerEvent } from "../src/api.js";
@@ -45,6 +47,14 @@ describe("chronologie : lignes stream-json -> événements", () => {
   it("un chemin hors du dossier de travail ne montre que le nom du fichier", () => {
     const outside = process.platform === "win32" ? "C:\\Users\\ada\\secret\\notes.txt" : "/home/ada/secret/notes.txt";
     assert.equal(describeToolInput("Read", { file_path: outside }, WORK), "notes.txt");
+  });
+
+  it("pour une demande de validation, le vrai chemin : à partir de ~ sous le dossier personnel, entier ailleurs", () => {
+    const settings = join(homedir(), ".claude", "settings.json");
+    assert.equal(describeToolInput("Write", { file_path: settings }, WORK, "real"), "~/.claude/settings.json");
+    const elsewhere = process.platform === "win32" ? "D:\\shared\\notes.txt" : "/srv/shared/notes.txt";
+    assert.equal(describeToolInput("Write", { file_path: elsewhere }, WORK, "real"), elsewhere.split("\\").join("/"));
+    assert.equal(describeToolInput("Edit", { file_path: inWork("src/app.ts") }, WORK, "real"), "src/app.ts");
   });
 
   it("échec d'outil gardé, résultat réussi ignoré, refus de TaskForce non doublé", () => {
@@ -471,6 +481,19 @@ describe("porte : chaque action passe par elle, et les réglages ne bougent pas 
     try {
       const { json } = await askHook(server.configChangeUrl, server.token, { source: "user_settings" });
       assert.equal(json.decision, "block");
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("la demande de validation d'un fichier hors de la copie dit son vrai chemin", async () => {
+    const api = fakeApi(["DENIED"]);
+    const server = new ApprovalServer(api, 42, WORK, { waitMs: 100, pollMs: 5, rules: DEFAULT_RULES });
+    await server.start();
+    try {
+      const file = join(homedir(), ".claude", "settings.json");
+      await askHook(server.preToolUseUrl, server.token, { tool_name: "Write", tool_input: { file_path: file, content: "{}" } });
+      assert.deepEqual(api.requests, [{ tool: "Write", summary: "~/.claude/settings.json" }]);
     } finally {
       await server.stop();
     }
