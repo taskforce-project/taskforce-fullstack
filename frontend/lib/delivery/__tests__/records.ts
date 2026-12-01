@@ -39,6 +39,23 @@ export function tamperedTitle(): { file: MissionEvidence; hash: string } {
   return { file, hash }
 }
 
+/**
+ * La sonde x-a de la relecture du troisième tour de #552 (T21, T21b) : le nom d'Ada, ou son nom et son courriel, changés à
+ * côté de la chaîne. La chaîne et le sceau tiennent ; leurs empreintes ne tiennent plus.
+ */
+export function personChanged(fields: ReadonlyArray<"name" | "email">): MissionEvidence {
+  const file = example()
+  const note = file.events.find((e) => e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "person")
+  const refs = (note?.data ?? {}) as Record<string, { sha256?: string } | undefined>
+  const texts = file.texts as Record<string, { salt: string; text: string }>
+  for (const field of fields) {
+    const hash = refs[field]?.sha256
+    const kept = hash ? texts[hash] : undefined
+    if (hash && kept) texts[hash] = { ...kept, text: field === "name" ? "Mallory" : "mallory@example.com" }
+  }
+  return file
+}
+
 /** Une mission en cours : les seize premiers événements de l'exemple, sans fin ni sceau, comme le serveur les exporte. */
 export function running(): MissionEvidence {
   const file = example()

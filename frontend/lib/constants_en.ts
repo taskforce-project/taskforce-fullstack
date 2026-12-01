@@ -2266,6 +2266,7 @@ export const CONSTANTS_EN = {
       unnamed: "someone the record does not name",
       erased: "a person whose details were erased (person {n})",
       erasedOn: "a person whose details were erased (person {n}, on {date})",
+      changed: "a person whose name was changed after the record was written (person {n})",
       hidden: "a person (email hidden)",
       github: "a GitHub account",
     },

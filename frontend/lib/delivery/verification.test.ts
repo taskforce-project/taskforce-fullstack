@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest"
 import { CONSTANTS_EN } from "@/lib/constants_en"
 
 import {
-  brokenChain, chained, example, exampleKey, finalRewritten, inheritedTicks, lateSealed, manyFiles, olderFailed, rechained, resealed,
-  rewrittenResealed, running, salted, sealedWithoutWitness, tamperedTitle, witnessedAndSealed,
+  brokenChain, chained, example, exampleKey, finalRewritten, inheritedTicks, lateSealed, manyFiles, olderFailed, personChanged, rechained,
+  resealed, rewrittenResealed, running, salted, sealedWithoutWitness, tamperedTitle, witnessedAndSealed,
 } from "./__tests__/records"
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
@@ -417,6 +417,23 @@ describe("le reste du dossier, dit en clair", () => {
     // Deux dates ne se suivent plus, et aucun identifiant opaque ne se montre.
     expect(shown).not.toMatch(/UTC on \d{4}/)
     expect(shown).not.toMatch(/4{32}|5{32}/)
+  })
+
+  it("R159 x-a du troisième tour (T21, T21b) : une personne dont le nom ou le courriel a changé n'est ni nommée par l'autre, ni effacée", async () => {
+    for (const fields of [["name"], ["name", "email"]] as const) {
+      const file = personChanged(fields)
+      const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
+      // Ada a délégué, répond de la mission, a tranché et répond des règles : une personne, numérotée comme une effacée,
+      // pour que la séparation des rôles se lise encore. Grace, dont rien n'a changé, garde son nom.
+      expect(page.request.delegatedBy).toEqual({ kind: "changed", n: 1 })
+      expect(page.request.accountable).toEqual({ kind: "changed", n: 1 })
+      expect(page.end?.who).toEqual({ kind: "changed", n: 1 })
+      expect(page.request.writtenBy).toEqual({ kind: "named", name: "Grace" })
+      const sentence = summarySentence(page, t)
+      expect(sentence).toContain("Applied by a person whose name was changed after the record was written (person 1) on 2026-11-24 13:32 UTC.")
+      const shown = JSON.stringify(verificationSections(page, t, context)) + sentence
+      expect(shown).not.toMatch(/ada@example\.com|Mallory|mallory@example\.com|details were erased/)
+    }
   })
 
   it("R210, second tour de #551 (N3) : la règle d'une personne dont le compte a été purgé dit quand son nom a été effacé", () => {

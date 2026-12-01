@@ -129,7 +129,8 @@ export function linkable(url: string | null | undefined): url is string {
 
 /**
  * Une personne telle que le dossier la nomme ; effacée, son numéro dans le dossier, et quand quand il le sait (R210), entre
- * parenthèses : la date d'une décision qui suit ne s'y mêle pas (R161 N6).
+ * parenthèses : la date d'une décision qui suit ne s'y mêle pas (R161 N6). Changée, son numéro aussi, et jamais l'autre
+ * texte à sa place (R159 x-a du troisième tour de #552).
  */
 export function whoWords(who: Who | null | undefined, t: Texts): string {
   if (!who || who.kind === "unnamed") return t.people.unnamed
@@ -137,6 +138,7 @@ export function whoWords(who: Who | null | undefined, t: Texts): string {
   if (who.kind === "erased") {
     return who.on ? fillText(t.people.erasedOn, { n: who.n, date: when(who.on) }) : fillText(t.people.erased, { n: who.n })
   }
+  if (who.kind === "changed") return fillText(t.people.changed, { n: who.n })
   return who.name
 }
 

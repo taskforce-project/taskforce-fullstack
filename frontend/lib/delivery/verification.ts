@@ -14,12 +14,14 @@ import type { RecordCheck } from "./verification-check"
 
 /**
  * Une personne telle que le dossier la nomme : par son nom ou son courriel, gardés à côté de la chaîne ; effacés avec son
- * compte, et le dossier dit quand (`on`, la note de la purge, R210) ; ou pas du tout. Une personne effacée a son numéro dans
- * le dossier (`n`, à partir de 1, dans l'ordre où le dossier la présente) : deux personnes effacées restent deux (R161 N6).
+ * compte, et le dossier dit quand (`on`, la note de la purge, R210) ; changés depuis, son nom ou son courriel ne tenant
+ * plus leur empreinte ; ou pas du tout. Une personne effacée ou changée a son numéro dans le dossier (`n`, à partir de 1,
+ * dans l'ordre où le dossier la présente) : deux personnes restent deux (R161 N6, R159 x-a du troisième tour de #552).
  */
 export type Who =
   | { readonly kind: "named"; readonly name: string }
   | { readonly kind: "erased"; readonly n: number; readonly on?: string }
+  | { readonly kind: "changed"; readonly n: number }
   | { readonly kind: "unnamed" }
   /** Une chaîne d'avant la 1.18 la nomme par son courriel, que la page ne montre pas (R159, second tour, N4). */
   | { readonly kind: "hidden" }
@@ -380,23 +382,31 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const d = data(e)
     if (typeof d.person === "string" && !purged.has(d.person)) purged.set(d.person, e.at)
   }
-  const refText = (ref: unknown): string | null => (isObj(ref) && typeof ref.sha256 === "string" && !changedTexts.has(ref.sha256)
+  const changedRef = (ref: unknown): boolean => isObj(ref) && typeof ref.sha256 === "string" && changedTexts.has(ref.sha256)
+  const refText = (ref: unknown): string | null => (isObj(ref) && typeof ref.sha256 === "string" && !changedRef(ref)
     ? keptText(texts[ref.sha256]) : null)
-  // Chaque personne que le dossier présente, une fois. Les personnes effacées prennent un numéro dans l'ordre de leur note,
-  // celui où elles apparaissent : la page ne montre pas leur identifiant, mais deux personnes effacées restent deux, et la
+  // Chaque personne que le dossier présente, une fois. Les personnes effacées ou changées prennent un numéro dans l'ordre de
+  // leur note, celui où elles apparaissent : la page ne montre pas leur identifiant, mais deux personnes restent deux, et la
   // séparation des rôles se lit encore (R161 N6).
   const people = new Map<string, Who>()
-  let erasedPeople = 0
+  let numbered = 0
   for (const [id, person] of persons) {
     if (!OPAQUE_PERSON.test(id)) continue
+    // Un nom ou un courriel changé à côté de la chaîne : la personne ne se dit ni par l'autre texte, ni effacée, mais
+    // changée (R159 x-a du troisième tour de #552).
+    if (changedRef(person.name) || changedRef(person.email)) {
+      numbered += 1
+      people.set(id, { kind: "changed", n: numbered })
+      continue
+    }
     const name = refText(person.name) ?? refText(person.email)
     if (name) {
       people.set(id, { kind: "named", name })
       continue
     }
-    erasedPeople += 1
+    numbered += 1
     const on = purged.get(id)
-    people.set(id, on ? { kind: "erased", n: erasedPeople, on } : { kind: "erased", n: erasedPeople })
+    people.set(id, on ? { kind: "erased", n: numbered, on } : { kind: "erased", n: numbered })
   }
   const who = (id: unknown): Who | null => {
     if (typeof id !== "string" || id.length === 0) return null
