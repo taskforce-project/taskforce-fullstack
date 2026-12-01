@@ -135,17 +135,59 @@ export function rechained(file: MissionEvidence, events: readonly MissionEvidenc
  * Le dossier signé de nouveau, à sa tête, par une clé tirée ici, avec cette garde : la clé qu'une instance listerait, si
  * qui tient sa base y avait écrit un sceau (R159 de #552, second tour, V1 et v-c).
  */
-export function resealed(file: MissionEvidence, custody: "same-machine" | "separate-machine"): { file: MissionEvidence; key: string } {
-  const pair = generateKeyPairSync("ed25519")
+export function resealed(file: MissionEvidence, custody: "same-machine" | "separate-machine",
+                         options: { readonly kept?: boolean; readonly drawn?: DrawnKey } = {}): { file: MissionEvidence; key: string } {
+  const { pair, id: key } = options.drawn ?? drawKey()
   const spki = Buffer.from(pair.publicKey.export({ format: "der", type: "spki" }))
-  const key = `sha256:${createHash("sha256").update(spki).digest("hex")}`
   const predicate = { format: "taskforce-evidence/1", mission: file.mission, root: file.root, seq: file.events.length,
-    sealedAt: "2026-11-25T08:00:00.000Z", key: { id: key, algorithm: "ed25519", publicKey: spki.toString("base64"), custody, kept: true } }
+    sealedAt: "2026-11-25T08:00:00.000Z",
+    key: { id: key, algorithm: "ed25519", publicKey: spki.toString("base64"), custody, kept: options.kept ?? true } }
   const statement = { _type: STATEMENT_TYPE, subject: [{ name: `taskforce-mission-${String(file.mission?.id)}`, digest: { sha256: file.root.slice(7) } }],
     predicateType: PREDICATE_TYPE, predicate }
   const payload = Buffer.from(canonicalJson(statement as unknown as Json), "utf8")
   const sig = sign(null, pae(PAYLOAD_TYPE, new Uint8Array(payload)), pair.privateKey).toString("base64")
   return { key, file: { ...file, seal: { payload: payload.toString("base64"), payloadType: PAYLOAD_TYPE, signatures: [{ keyid: key, sig }] } } }
+}
+
+/** Une clé Ed25519 tirée ici, et son identifiant : à nommer dans une note de témoin avant de sceller avec elle. */
+export interface DrawnKey {
+  readonly pair: ReturnType<typeof generateKeyPairSync>
+  readonly id: string
+}
+
+export function drawKey(): DrawnKey {
+  const pair = generateKeyPairSync("ed25519")
+  const spki = Buffer.from(pair.publicKey.export({ format: "der", type: "spki" }))
+  return { pair, id: `sha256:${createHash("sha256").update(spki).digest("hex")}` }
+}
+
+/** La note du témoin d'un dossier, s'il en a une. */
+const isWitnessNote = (e: MissionEvidenceEvent) => e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "witness"
+
+/**
+ * La sonde X1 de la relecture du troisième tour de #552 (T20a, T24b) : la décision finale de l'exemple (événement 25, après
+ * la tête du témoin à 23) réécrite, la chaîne refaite, puis re-signée par une clé que l'instance liste. Le témoin tient
+ * encore, et nomme la clé de l'exemple.
+ */
+export function finalRewritten(options: { readonly kept?: boolean } = {}): { file: MissionEvidence; key: string } {
+  const file = example()
+  const events = file.events.map((e) => (e.type === "human.decision" && (e.data as { decision?: unknown } | null)?.decision === "APPLY"
+    ? { ...e, data: { ...(e.data ?? {}), reason: "Approved by the security team." } } : e))
+  return resealed(rechained(file, events), "separate-machine", options)
+}
+
+/** L'exemple dont la note du témoin nomme la clé tirée ici, la chaîne refaite, scellé par cette clé : les deux s'accordent. */
+export function witnessedAndSealed(custody: "same-machine" | "separate-machine"): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const file = example()
+  const events = file.events.map((e) => (isWitnessNote(e) ? { ...e, data: { ...(e.data ?? {}), key: drawn.id } } : e))
+  return resealed(rechained(file, events), custody, { drawn })
+}
+
+/** L'exemple sans son témoin, la chaîne refaite, scellé par une clé tirée ici (T25). */
+export function sealedWithoutWitness(): { file: MissionEvidence; key: string } {
+  const file = example()
+  return resealed(rechained(file, file.events.filter((e) => !isWitnessNote(e))), "separate-machine")
 }
 
 /**

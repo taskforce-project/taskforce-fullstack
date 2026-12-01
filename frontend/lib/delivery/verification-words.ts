@@ -1,6 +1,6 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { fillText } from "@/lib/delivery/result-card"
-import { MAX_FACT, TEST_SETTING } from "@/lib/evidence/verifier/dossier"
+import { MAX_FACT, TEST_SETTING, type DossierCheck } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import { EMAIL, type DossierText, type NotChecked, type PageDecision, type PageRule, type VerificationPage, type Who } from "./verification"
@@ -65,6 +65,40 @@ export interface Section {
 export interface WordsContext {
   readonly runId: number
   readonly desktop: boolean
+}
+
+/**
+ * La clé du sceau face à celle que nomme le commentaire de la pull request (R159 de #552, troisième tour, X1). La liste des
+ * clés d'une instance vient de sa base ; seul le commentaire, daté par GitHub, ancre une clé : la page compare les deux avant
+ * d'en rien dire. `agree` : un témoin tient et nomme la clé du sceau ; `differ` : il en nomme une autre ; `none` : aucun
+ * sceau ne tient, ou aucun témoin qui tient ne nomme de clé.
+ */
+export type KeyAnchor =
+  | { readonly kind: "agree"; readonly key: string }
+  | { readonly kind: "differ"; readonly seal: string; readonly comment: string; readonly seq: number | null }
+  | { readonly kind: "none" }
+
+export function keyAnchor(details: DossierCheck | null | undefined): KeyAnchor {
+  const seal = details?.seal
+  if (!seal || (seal.state !== "trusted" && seal.state !== "self") || !seal.keyId) return { kind: "none" }
+  const witness = [...(details?.witnesses ?? [])].reverse().find((w) => w.written && w.holds && w.key)
+  if (!witness?.key) return { kind: "none" }
+  return witness.key === seal.keyId ? { kind: "agree", key: witness.key }
+    : { kind: "differ", seal: seal.keyId, comment: witness.key, seq: witness.at }
+}
+
+/**
+ * La clé que la consigne de vérification donne à `--key`, à l'écran comme dans la page exportée (X1) : celle du commentaire
+ * quand un témoin tient et en nomme une ; sinon celle d'un sceau d'une clé que l'instance liste, quand elle se publie ;
+ * jamais celle d'un sceau que seul le fichier porte (`self`) ; rien quand une alerte est levée.
+ */
+function commandKey(page: VerificationPage, t: Texts, context: { readonly desktop: boolean }): string | null {
+  const details = page.check?.details
+  if (!details || alertLines(verdictLines(page, t, context)).length > 0) return null
+  const witness = [...details.witnesses].reverse().find((w) => w.written && w.holds && w.key)
+  if (witness?.key) return witness.key
+  const seal = details.seal
+  return seal.state === "trusted" && seal.kept !== false && !context.desktop && seal.keyId ? seal.keyId : null
 }
 
 /** Au-delà, une liste se replie : la page se lit en deux à cinq minutes, même à 345 fichiers (R161 M1). */
@@ -263,9 +297,15 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // La réserve d'abord, avant tout mot sur le sceau, en une ligne : une clé que l'agent pouvait lire ne prouve rien du
   // dossier (R198, R161 M5) ; hors de l'app de bureau, la garde `same-machine` ne dit que « peut-être » (R161 N8, v-b).
   const sameMachine = d.seal.custody !== "separate-machine"
+  // La clé du sceau face à celle du commentaire, comparées avant d'en rien dire (R159 de #552, troisième tour, X1) : la ligne
+  // verte d'une clé listée ne nomme le commentaire comme ancre que s'il nomme cette clé.
+  const anchor = keyAnchor(d)
   switch (d.seal.state) {
-    case "trusted": lines.push(sameMachine ? { text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" }
-      : { text: v.trusted, tone: "ok" }); break
+    case "trusted":
+      if (sameMachine) lines.push({ text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" })
+      else if (anchor.kind === "agree") lines.push({ text: v.trusted, tone: "ok" })
+      else if (anchor.kind === "none") lines.push({ text: v.trustedNoAnchor })
+      break
     case "self": lines.push({ text: c.keysKnown ? v.self : v.selfNoKeys, tone: "warn" }); break
     // « Fini avant que TaskForce ne scelle » ne vaut que pour un dossier d'avant ce format : un dossier d'aujourd'hui sans
     // sceau dit qu'il n'en a pas, et ce que cela veut dire (R159 de #552, second tour, v-a).
@@ -273,6 +313,9 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     case "broken": lines.push({ text: v.broken, tone: "warn", alert: true }); break
     case "unchecked": lines.push({ text: v.unchecked, tone: "warn" }); break
   }
+  // Le commentaire nomme une autre clé que celle du sceau : une réserve, pas une alerte, car une clé non gardée se tire à
+  // chaque démarrage du serveur ; mais rien hors de cette instance n'ancre le sceau, ni ce qui suit la tête du témoin (X1).
+  if (anchor.kind === "differ") lines.push({ text: fillText(v.otherKey, { seq: anchor.seq ?? "?" }), tone: "warn" })
   // Un sceau tardif tient, mais ne prouve rien d'avant sa date (R159, second tour de #551, N5).
   if (d.seal.late && (d.seal.state === "trusted" || d.seal.state === "self")) {
     lines.push({ text: fillText(v.late, { date: when(d.seal.sealedAt) }), tone: "warn" })
@@ -633,7 +676,13 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     lines.push({ text: fillText(rec.witness, { seq: r.witness.seq ?? "?", root: short(r.witness.chainRoot), url }), ...(linkable(url) ? { link: url } : {}) })
     // La clé du commentaire, datée par GitHub : c'est elle qu'on compare à la clé qu'on vous donne, pas une liste de
     // l'exploitant (N6). Entière : on la compare caractère par caractère.
-    if (r.witness.key) lines.push({ text: fillText(publishable ? rec.witnessKey : rec.witnessKeyNoPublish, { key: r.witness.key }), tone: "muted" })
+    // Comparée à celle du sceau avant d'en rien dire (X1) : la même, autre, ou pas de sceau qui tienne pour la comparer.
+    if (r.witness.key) {
+      const anchor = keyAnchor(page.check?.details)
+      if (anchor.kind === "differ") lines.push({ text: fillText(rec.otherKey, { key: anchor.seal, seq: anchor.seq ?? "?" }), tone: "warn" })
+      else if (anchor.kind === "agree") lines.push({ text: fillText(publishable ? rec.witnessKey : rec.witnessKeyNoPublish, { key: r.witness.key }), tone: "muted" })
+      else lines.push({ text: fillText(rec.witnessKeyOnly, { key: r.witness.key }), tone: "muted" })
+    }
     // Ce que le commentaire lie, et pourquoi il ne lie pas cette page (R159 B2 et M1 de #551, R161 B4).
     const leftOut = rec.pageLeftOut as Record<string, string>
     if (r.witness.pageLinked === true) lines.push({ text: rec.pageLinked, tone: "muted" })
@@ -656,8 +705,12 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
   // seulement : elle parle du bouton du haut, et la page exportée a sa propre consigne (R161 N5, v-e).
   const id = page.mission.id ?? context.runId
   lines.push({ text: rec.verifyIntro, tone: "muted", screenOnly: true })
-  lines.push({ text: publishable ? fillText(rec.verifyJson, { id, key: s?.keyId ?? "" }) : fillText(rec.verifyNoKey, { id }), tone: "muted", screenOnly: true })
-  if (!publishable && sealHolds) lines.push({ text: rec.verifyNoKeyMeans, tone: "muted", screenOnly: true })
+  // `--key` : la clé du commentaire quand un témoin tient, jamais celle d'un sceau `self`, rien sous une alerte (X1).
+  const key = commandKey(page, t, context)
+  lines.push({ text: key ? fillText(rec.verifyJson, { id, key }) : fillText(rec.verifyNoKey, { id }), tone: "muted", screenOnly: true })
+  if (!key && !publishable && sealHolds && alertLines(verdictLines(page, t, context)).length === 0) {
+    lines.push({ text: rec.verifyNoKeyMeans, tone: "muted", screenOnly: true })
+  }
   lines.push({ text: rec.verifyOpenSsl, tone: "muted", screenOnly: true })
   return lines
 }
@@ -695,9 +748,8 @@ export function pageTitle(page: VerificationPage, t: Texts): string {
 export function exportHowTo(page: VerificationPage, t: Texts, context: WordsContext): string {
   const id = page.mission.id ?? context.runId
   if (page.legacy) return fillText(t.export.howToLegacy, { id })
-  // La clé du sceau tel que la page l'a vérifié, pas celle que l'enveloppe annonce (R159 de #552, second tour, V2).
-  const seal = page.check?.details?.seal ?? null
-  const holds = seal !== null && (seal.state === "trusted" || seal.state === "self")
-  const key = holds && seal.kept !== false && !context.desktop && seal.keyId ? fillText(t.export.key, { key: seal.keyId }) : ""
-  return fillText(t.export.howTo, { id, key })
+  // La clé que la page a vérifiée, jamais celle que l'enveloppe annonce (V2) ; celle du commentaire quand un témoin tient,
+  // jamais celle d'un sceau `self`, rien sous une alerte (R159 de #552, troisième tour, X1).
+  const command = commandKey(page, t, context)
+  return fillText(t.export.howTo, { id, key: command ? fillText(t.export.key, { key: command }) : "" })
 }

@@ -2334,6 +2334,8 @@ export const CONSTANTS_EN = {
       notJudgedNoFacts: "{count} without their facts",
       notJudgedNoFactsOne: "1 without its facts",
       trusted: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database: what anchors the key is the comment in the pull request.",
+      trustedNoAnchor: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database, and no comment in a pull request names the key: nothing outside this TaskForce anchors it.",
+      otherKey: "Its seal is signed by another key than the one the comment in the pull request names: nothing outside this TaskForce anchors the seal, nor what came after event {seq}.",
       witnessBroken: "The witness in the pull request names event {seq} with {root}, which is not in this record: it was rewritten after its head was written there.",
       trustedSameMachine: "Signed with a key the agent could read: the seal does not prove that the record is unchanged.",
       trustedMaybeSameMachine: "Signed with a key an agent may be able to read: the seal does not prove that the record is unchanged.",
@@ -2577,6 +2579,8 @@ export const CONSTANTS_EN = {
       witnessAbandoned: "No witness: TaskForce could not write it in the pull request, and stopped trying on {date}.",
       witnessKey: "The comment also names the key that sealed that head, {key}: compare it with the key you were given for this TaskForce. GitHub dates the comment; the list of keys this TaskForce gives comes from its own database and proves nothing by itself.",
       witnessKeyNoPublish: "The comment also names the key that sealed that head, {key}: it matches the key of the seal. This TaskForce cannot publish its key, so no one can give it to you: the comment, dated by GitHub, is what anchors it.",
+      witnessKeyOnly: "The comment also names the key that sealed that head, {key}.",
+      otherKey: "The seal is signed by another key, {key}, than the one the comment names: nothing outside this TaskForce anchors it, nor what came after event {seq}.",
       witnessLater: "Events after {seq}, such as the final decision, came after the witness.",
       pageLinked: "The comment links this page by an id of the record that names neither the workspace nor the mission.",
       pageLeftOut: {
