@@ -2320,7 +2320,7 @@ export const CONSTANTS_EN = {
       butRewritten: "{line}, but it was rewritten: see above.",
       holdsOlder: "Checked in this app on {date}: every digest of the chain holds ({events} events). The chain does not cover the header: the mission started before TaskForce 1.18.",
       legacy: "Its chain names people by their email, as records did before TaskForce 1.18: this page hides each of them.",
-      link: "Checked in this app on {date}: this record was changed after it was written. Its chain breaks at event {event}, so nothing below can be trusted.",
+      link: "Checked in this app on {date}: its chain breaks at event {event}, so nothing below can be trusted.",
       root: "Checked in this app on {date}: events were removed from the end of this record after it was written, so nothing below can be trusted.",
       unreadable: "Checked in this app on {date}: this file is not a record this app can check, so nothing below can be trusted.",
       header: "Its header was changed after it was written: {fields}.",
@@ -2430,6 +2430,13 @@ export const CONSTANTS_EN = {
         irreversible: "cannot be undone",
       },
       exitsFirst: "Left the agent's copy under the rules {rules}: {class}.",
+      // The first line already says the change left the copy: its class says only the rest.
+      exitClasses: {
+        read: "reading only",
+        "sandbox-write": "changes in the agent's own copy",
+        "reversible-exit": "it can be undone",
+        irreversible: "it cannot be undone",
+      },
       exitsFirstOne: "Left the agent's copy under the rule {rules}: {class}.",
       notComputed: "TaskForce does not yet give a class to the change itself: a rule written beforehand by a person would have to judge the change.",
       exit: "{action} under the rule “{reason}”: {class}.",

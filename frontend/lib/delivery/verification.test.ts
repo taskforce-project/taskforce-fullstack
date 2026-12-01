@@ -56,7 +56,8 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     // R161 N2 du second tour de #552 : repliée, la rubrique dit d'abord sous quelles règles le changement est sorti, puis
     // l'avertissement de R210, sans « Below ».
     const [push, pr] = page.classOf.exits.map((e) => e.rule.reason ?? e.rule.id)
-    expect(lines[0]).toBe(`Left the agent's copy under the rules “${push}” and “${pr}”: left the copy, and can be undone.`)
+    // Sans redire « left the copy » (R161 O4 du troisième tour de #552).
+    expect(lines[0]).toBe(`Left the agent's copy under the rules “${push}” and “${pr}”: it can be undone.`)
     expect(lines[1]).toBe(t.classification.notComputed)
     expect(t.classification.notComputed).not.toContain("Below")
     expect(lines.some((l) => l.startsWith("The branch was pushed under the rule"))).toBe(true)
@@ -190,7 +191,8 @@ describe("R161 B1, R159 P5 : la page dit ce qu'elle a vérifié, où et quand", 
   it("une chaîne cassée se dit en tête, avec l'événement où elle casse", async () => {
     const { file, at: seq } = brokenChain()
     const lines = verdictLines(verificationPage(file, await checkRecord(file, [], at)), t)
-    expect(lines).toEqual([{ text: `Checked in this app on 2026-11-24 09:00 UTC: this record was changed after it was written. Its chain breaks at event ${seq}, so nothing below can be trusted.`, tone: "warn", alert: true }])
+    // Sans redire le titre de l'alerte, « This record was changed after it was written » (R161 O4 du troisième tour de #552).
+    expect(lines).toEqual([{ text: `Checked in this app on 2026-11-24 09:00 UTC: its chain breaks at event ${seq}, so nothing below can be trusted.`, tone: "warn", alert: true }])
   })
 
   it("un texte changé se dit à sa place, et n'est pas montré comme la demande", async () => {
@@ -653,7 +655,7 @@ describe("R161 N1 et R159 V1, second tour de #552 : un dossier changé se voit d
     alertLines(verdictLines(verificationPage(file, await checkRecord(file, keys, at)), t)).map((l) => l.text)
 
   it("la chaîne cassée, l'en-tête changé, le sceau qui ne tient pas, le témoin qui ne tient pas : chacun dans l'alerte", async () => {
-    expect((await alertOf(brokenChain().file)).join(" ")).toMatch(/Its chain breaks at event \d+/)
+    expect((await alertOf(brokenChain().file)).join(" ")).toMatch(/its chain breaks at event \d+/)
     const header = example()
     header.mission = { ...(header.mission ?? {}), requestedBy: "who:00000000000000000000000000000000" }
     expect(await alertOf(header)).toEqual([t.verdict.header.replace("{fields}", "requestedBy")])

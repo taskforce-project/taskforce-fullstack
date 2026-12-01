@@ -93,7 +93,7 @@ describe("la page exportée avec son dossier", () => {
     const html = verificationHtml({ title: "x", assembled: "", verdict: verdict.filter((l) => !l.alert),
       alert: { title: t.changedRecord.title, lines: alertLines(verdict), says: t.changedRecord.says }, proves: "p", sentence: "THE SENTENCE",
       notes: [], howTo: "" }, [], null)
-    expect(html).toMatch(new RegExp(`<div class="alert" role="alert"><p><strong>${t.changedRecord.title}</strong></p><p>[^<]*Its chain breaks at event \\d+`))
+    expect(html).toMatch(new RegExp(`<div class="alert" role="alert"><p><strong>${t.changedRecord.title}</strong></p><p>Checked in this app on [^<]*: its chain breaks at event \\d+`))
     expect(html.indexOf(t.changedRecord.says)).toBeLessThan(html.indexOf("THE SENTENCE"))
     const { html: sound } = await exported()
     expect(sound).not.toContain("class=\"alert\"")

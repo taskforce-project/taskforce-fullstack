@@ -484,9 +484,10 @@ function classification(page: VerificationPage, t: Texts): Line[] {
   const heaviestExit = exitRules.reduce<string | null>((top, rule) => (rule.class && (!top || CLASS_ORDER.indexOf(rule.class) > CLASS_ORDER.indexOf(top)) ? rule.class : top), null)
   const quotedRules = exitRules.map((rule) => `“${rule.reason ?? rule.id}”`)
   const ruleList = quotedRules.length <= 1 ? quotedRules.join("") : `${quotedRules.slice(0, -1).join(", ")} and ${quotedRules.at(-1) ?? ""}`
+  // La ligne dit déjà que le changement est sorti de la copie : sa classe ne le redit pas (R161 O4 du troisième tour).
   const lines: Line[] = [exitRules.length === 0 ? { text: c.noExit }
     : { text: fillText(exitRules.length === 1 ? c.exitsFirstOne : c.exitsFirst, { rules: ruleList,
-      class: heaviestExit ? c.classes[heaviestExit as keyof typeof c.classes] : "?" }) }, { text: c.notComputed, tone: "muted" }]
+      class: heaviestExit ? c.exitClasses[heaviestExit as keyof typeof c.exitClasses] : "?" }) }, { text: c.notComputed, tone: "muted" }]
   const tools = c.exitTools as Record<string, string>
   for (const exit of k.exits) {
     const action = (exit.tool && tools[exit.tool]) || fillText(c.exitOther, { tool: exit.tool ?? "?" })
