@@ -249,6 +249,18 @@ describe("R161 B3, R159 P1 et P9 : les états ne disent que ce que le dossier mo
     expect(verdict).not.toContain(t.verdict.notSealedEnded)
   })
 
+  it("R159 x-c du troisième tour : sans sceau, la page dit ce qui ne se verrait pas, un dossier réécrit avec sa chaîne", async () => {
+    const file = example()
+    delete (file as { seal?: unknown }).seal
+    const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
+    expect(verdictLines(page, t).map((l) => l.text)).toContain(
+      "It carries no seal: no signature shows that this record is the one TaskForce wrote, so a record rewritten with its chain would not show here.")
+    // Un changement qui ne refait pas la chaîne se voit, lui, avec ou sans sceau (T01).
+    const broken = brokenChain().file
+    delete (broken as { seal?: unknown }).seal
+    expect(alertLines(verdictLines(verificationPage(broken, await checkRecord(broken, [exampleKey()], at)), t))).toHaveLength(1)
+  })
+
   it("une mission d'avant la 1.18 finie en échec : finie avant le sceau, plus ancienne que ces faits, une seule phrase vraie", async () => {
     const file = olderFailed()
     const page = verificationPage(file, await checkRecord(file, [], at))
