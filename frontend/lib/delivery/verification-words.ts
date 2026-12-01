@@ -343,9 +343,7 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   if (!lines.some((line) => line.alert)) return lines
   return lines.map((line, i) => {
     const text = i === 0 ? fillText(v.butRewritten, { line: line.text.replace(/\.$/, "") }) : line.text
-    if (line.tone !== "ok") return { ...line, text }
-    const { tone: _green, ...rest } = line
-    return { ...rest, text }
+    return line.tone === "ok" ? { ...line, text, tone: undefined } : { ...line, text }
   })
 }
 

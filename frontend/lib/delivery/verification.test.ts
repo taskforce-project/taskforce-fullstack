@@ -917,7 +917,8 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     })
 
     it("T10b : sans sceau, rien sur un accord des clés", async () => {
-      const { seal: _seal, ...file } = example()
+      const file = example()
+      delete (file as { seal?: unknown }).seal
       const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
       const record = texts(verificationSections(page, t, context), "record")
       expect(record.join(" ")).not.toContain("it matches the key of the seal")
