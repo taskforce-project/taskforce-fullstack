@@ -2504,6 +2504,7 @@ export const CONSTANTS_EN = {
       },
       expired: "No one answered in time about {action}: refused",
       tooLong: "The runner refused {action}: one part of it was longer than {max} characters, too long for TaskForce to have it approved, so no one was asked",
+      tooLongCut: "The runner refused {action} (the record keeps {kept} characters of it): one part of it was longer than {max} characters, too long for TaskForce to have it approved, so no one was asked",
       gestures: {
         APPLY: "Applied by {who}",
         DISCARD: "Discarded by {who}",

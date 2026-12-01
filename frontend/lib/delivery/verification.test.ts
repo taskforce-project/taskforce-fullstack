@@ -552,6 +552,21 @@ describe("le reste du dossier, dit en clair", () => {
     expect(lines).not.toContain(t.decisions.noReason)
   })
 
+  it("R161 O5 du troisième tour : la commande refusée se cite par ses 120 premiers caractères, avec ce que le dossier en garde", () => {
+    // Le texte d'une action refusée, tel que le runner le garde : 400 caractères.
+    const command = `psql -c "${"SELECT id, name FROM accounts; ".repeat(20)}`.slice(0, 400)
+    const page = verificationPage(chained([
+      { type: "mission.started", data: { mission: 7, workspace: "acme", accountable: "who:0" } },
+      { type: "action.decided", actor: { kind: "rule", id: "cap:fact-length" }, data: { kind: "decision", tool: "Bash", text: command, effect: "deny",
+        facts: [{ action: "shell", tool: "Bash", command }] } },
+      { type: "mission.ended", data: { status: "DONE" } },
+    ]))
+    const lines = texts(verificationSections(page, t, context), "decisions")
+    expect(lines.some((l) => l.startsWith(`The runner refused the command “${command.slice(0, 120)}”, as the agent wrote it (the record keeps 400 `
+      + "characters of it): one part of it was longer than 4,000 characters, too long for TaskForce to have it approved, so no one was asked,"))).toBe(true)
+    expect(lines.join(" ")).not.toContain(command.slice(0, 121))
+  })
+
   it("c-c du troisième tour de #551 : l'arrêt au plafond dit que les dernières secondes ont pu ne pas s'écrire", () => {
     const page = verificationPage(chained([
       { type: "mission.started", data: { mission: 7, workspace: "acme" } },

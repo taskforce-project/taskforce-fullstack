@@ -104,6 +104,9 @@ function commandKey(page: VerificationPage, t: Texts, context: { readonly deskto
 /** Au-delà, une liste se replie : la page se lit en deux à cinq minutes, même à 345 fichiers (R161 M1). */
 export const FOLD = 10
 
+/** Au-delà, une commande refusée se cite par son début (R161 O5 du troisième tour de #552). */
+const QUOTE = 120
+
 /** Les classes d'un changement, de la plus légère à la plus lourde (R210). */
 const CLASS_ORDER: readonly string[] = ["read", "sandbox-write", "reversible-exit", "irreversible"]
 
@@ -583,7 +586,14 @@ function actionOf(rawTool: string | null, what: string | null, t: Texts): string
 function decisionWords(d: PageDecision, t: Texts): string {
   const who = whoWords(d.who, t)
   if (d.kind === "expired") return fillText(t.decisions.expired, { action: actionWords(d, t) })
-  if (d.kind === "tooLong") return fillText(t.decisions.tooLong, { action: actionWords(d, t), max: MAX_FACT.toLocaleString("en-US") })
+  if (d.kind === "tooLong") {
+    // Par son début, avec ce que le dossier en garde : la phrase qui compte, refusée sans que personne ne soit sollicité, ne
+    // se perd pas dans la citation (R161 O5 du troisième tour de #552).
+    const kept = Array.from(d.action ?? "")
+    const max = MAX_FACT.toLocaleString("en-US")
+    if (kept.length <= QUOTE) return fillText(t.decisions.tooLong, { action: actionWords(d, t), max })
+    return fillText(t.decisions.tooLongCut, { action: actionWords({ ...d, action: kept.slice(0, QUOTE).join("") }, t), kept: kept.length, max })
+  }
   if (d.kind === "erased") return fillText(t.decisions.erased, { what: kindWords(d.erased, t), who })
   if (d.kind === "gesture") {
     const gestures = t.decisions.gestures as Record<string, string>
