@@ -33,6 +33,8 @@ const STYLE = [
   "pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f6f6;padding:.6rem;font-size:.85em;border:1px solid #e5e5e5}",
   "header p{color:#444}a{color:#0b57d0;overflow-wrap:anywhere}ul{padding-left:1.2rem}",
   ".alert{border-left:4px solid #b91c1c;background:#fef2f2;padding:.5rem .75rem;margin:.5rem 0}header .alert p{color:#7f1d1d}.says{font-weight:600}",
+  // Un dépliant se lit replié à l'écran ; à l'impression, sa copie ouverte le remplace (R161 O3 du troisième tour de #552).
+  ".print{display:none}@media print{.print{display:block}details.fold{display:none}}",
   "@media (prefers-color-scheme:dark){body{background:#141414;color:#eee}.muted{color:#aaa}.warn{color:#f0b35a}.ok{color:#86efac}pre{background:#1f1f1f;border-color:#333}details.section{border-color:#333}header p{color:#bbb}a{color:#8ab4f8}.alert{background:#2a0f0f;border-color:#ef4444}header .alert p{color:#fca5a5}}",
 ].join("")
 
@@ -79,20 +81,29 @@ function blocksHtml(blocks: readonly Block[]): string {
   return out.join("")
 }
 
+/**
+ * Un dépliant : replié à l'écran, le détail à un clic comme dans l'app (R133) ; à l'impression, une copie ouverte, réservée à
+ * `@media print`, pour que la copie qu'un auditeur classe garde tout (R161 N4 du second tour de #552). Ni script ni
+ * attribut : la politique de sécurité du fichier ne change pas (R161 O3 du troisième tour, R159 P6).
+ */
+function folded(summary: string, content: string, printed: string): string {
+  return `<details class="fold">${summary}${content}</details><div class="print">${printed}</div>`
+}
+
 function lineHtml(line: Line): string {
   const cls = line.tone && line.tone !== "agent" ? ` class="${line.tone}"` : ""
-  // Un long texte du dossier (la description, le brief) se replie sous sa ligne, ouvert : la copie imprimée, celle qu'un
-  // auditeur classe, le garde (R161 N4 du second tour de #552).
-  if (line.body) return `<details open><summary${cls}>${lineText(line)}</summary><pre>${escapeHtml(line.body)}</pre></details>`
+  // Un long texte du dossier (la description, le brief) se replie sous sa ligne.
+  if (line.body) {
+    const body = `<pre>${escapeHtml(line.body)}</pre>`
+    return folded(`<summary${cls}>${lineText(line)}</summary>`, body, `<p${cls}>${lineText(line)}</p>${body}`)
+  }
   const parts = [`<p${cls}>${lineText(line)}</p>`]
   if (line.blocks) parts.push(`<div class="agent" data-agent="true">${blocksHtml(line.blocks)}</div>`)
   if (line.list) {
     parts.push(line.list.lines.slice(0, FOLD).map((l) => lineHtml(l)).join(""))
-    const rest = line.list.lines.slice(FOLD)
-    if (rest.length > 0) {
-      // Le libellé de l'écran, qui ne compte que les fichiers listés (R161 N7 du second tour de #552).
-      parts.push(`<details open><summary class="muted">${escapeHtml(line.list.show)}</summary>${rest.map((l) => lineHtml(l)).join("")}</details>`)
-    }
+    const rest = line.list.lines.slice(FOLD).map((l) => lineHtml(l)).join("")
+    // Le libellé de l'écran, qui ne compte que les fichiers listés (R161 N7 du second tour de #552) ; imprimée, la liste suit.
+    if (rest) parts.push(folded(`<summary class="muted">${escapeHtml(line.list.show)}</summary>`, rest, rest))
   }
   return parts.join("")
 }

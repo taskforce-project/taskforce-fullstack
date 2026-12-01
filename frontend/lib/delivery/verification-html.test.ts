@@ -65,10 +65,12 @@ describe("la page exportée avec son dossier", () => {
     expect(html).toContain("<a href=\"https://github.com/acme/website/pull/212\">https://github.com/acme/website/pull/212</a>")
     expect(html).toContain("<div class=\"agent\" data-agent=\"true\"><h3>What I did</h3>")
     expect(html).toContain("<code>src/components/footer.tsx</code>")
-    // R161 N4 du second tour de #552 : ouverts, pour que la copie imprimée garde la description, le brief et les fichiers.
-    expect(html).toContain("<details open><summary class=\"muted\">The brief given to the agent")
-    expect(html).toContain("<details open><summary>Description</summary><pre>")
-    expect(html).not.toMatch(/<details>/)
+    // R161 O3 du troisième tour de #552 : repliés à l'écran, comme dans l'app ; la copie imprimée les garde ouverts (N4 du
+    // second tour), la description, le brief et les fichiers.
+    expect(html).toContain("<details class=\"fold\"><summary class=\"muted\">The brief given to the agent")
+    expect(html).toContain("<details class=\"fold\"><summary>Description</summary><pre>")
+    expect(html).toContain("<div class=\"print\"><p>Description</p><pre>")
+    expect(html).not.toMatch(/<details open>|<details class="fold" open/)
     expect(html).toContain("overflow-wrap:anywhere")
   })
 
@@ -122,13 +124,29 @@ describe("la page exportée avec son dossier", () => {
       list: { lines: files, fold: FOLD, show: "Show all 12 files" } }] }]
     const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: "" },
       sections, "{}")
-    expect(html).toContain("<p>file-9.ts</p><details open><summary class=\"muted\">Show all 12 files</summary><p>file-10.ts</p><p>file-11.ts</p></details>")
+    expect(html).toContain("<p>file-9.ts</p><details class=\"fold\"><summary class=\"muted\">Show all 12 files</summary><p>file-10.ts</p><p>file-11.ts</p></details>"
+      + "<div class=\"print\"><p>file-10.ts</p><p>file-11.ts</p></div>")
+  })
+
+  it("R161 O3 du troisième tour : repliés à l'écran, ouverts à l'impression par une copie réservée à @media print, sans script", async () => {
+    const { html, page } = await exported()
+    // Chaque dépliant de l'export est replié, et chacun a sa copie imprimée, juste après lui.
+    const folds = html.match(/<details class="fold">/g) ?? []
+    expect(folds.length).toBeGreaterThan(1)
+    expect(html.match(/<\/details><div class="print">/g)).toHaveLength(folds.length)
+    expect(html).toContain(".print{display:none}@media print{.print{display:block}details.fold{display:none}}")
+    const description = page.request.description.state === "text" ? page.request.description.text : "?"
+    expect(html).toContain(`<div class="print"><p>Description</p><pre>${escapeHtml(description)}</pre></div>`)
+    // Sans script ni ressource : la politique de sécurité ne change pas (R159 P6).
+    expect(html.match(/<script/g)).toEqual(["<script"])
+    expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="${CONTENT_SECURITY_POLICY}">`)
+    expect(CONTENT_SECURITY_POLICY).toBe("default-src 'none'; style-src 'unsafe-inline'")
   })
 
   it("R161 N7 du second tour : 345 fichiers dont 300 listés, la page exportée compte les 300 et dit les 45 autres", () => {
     const sections = verificationSections(verificationPage(manyFiles(300, 45)), t, { runId: 9, desktop: false })
     const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: "" }, sections, "{}")
-    expect(html).toContain("<details open><summary class=\"muted\">Show the 300 listed files</summary>")
+    expect(html).toContain("<details class=\"fold\"><summary class=\"muted\">Show the 300 listed files</summary>")
     expect(html).toContain("<p>345 files changed: 345 lines added, 0 removed. The record names 300 of them, as the agent wrote them, "
       + "and counts the other 45 without their names:</p>")
     expect(html).not.toMatch(/Show all 301 files|And 45 more files/)
