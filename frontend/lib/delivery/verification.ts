@@ -23,6 +23,11 @@ export type Who =
   | { readonly kind: "erased"; readonly n: number; readonly on?: string }
   | { readonly kind: "changed"; readonly n: number }
   | { readonly kind: "unnamed" }
+  /**
+   * Le repère `workspace-owner` du paquet par défaut, que le serveur garde quand l'espace n'a pas de propriétaire : un rôle,
+   * pas un nom (R159 x-b du troisième tour de #552).
+   */
+  | { readonly kind: "workspaceOwner" }
   /** Une chaîne d'avant la 1.18 la nomme par son courriel, que la page ne montre pas (R159, second tour, N4). */
   | { readonly kind: "hidden" }
 
@@ -306,6 +311,9 @@ const data = (e: MissionEvidenceEvent): Obj => (isObj(e.data) ? e.data : {})
 /** L'identifiant opaque d'une personne dans le dossier : `who:` depuis le second tour de R159, `person:` au premier. */
 const OPAQUE_PERSON = /^(who|person):[0-9a-f]{32}$/
 
+/** Le repère du paquet par défaut pour qui répond d'une règle (`HarnessRulesService.OWNER_PLACEHOLDER`, contracts/README.md). */
+const WORKSPACE_OWNER = "workspace-owner"
+
 /**
  * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), les lettres de toutes les
  * langues comprises, dans la partie locale comme dans le domaine (R159 de #552, second tour, v-j).
@@ -412,6 +420,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     if (typeof id !== "string" || id.length === 0) return null
     if (legacy && EMAIL.test(id)) return { kind: "hidden" }
     // `who:unknown` : une personne que TaskForce ne trouve plus, que le paquet de règles nomme ainsi (troisième tour de #551).
+    if (id === WORKSPACE_OWNER) return { kind: "workspaceOwner" }
     if (!OPAQUE_PERSON.test(id)) return id === "unknown" || id === "who:unknown" ? { kind: "unnamed" } : { kind: "named", name: id }
     return people.get(id) ?? { kind: "unnamed" }
   }

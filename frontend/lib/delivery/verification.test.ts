@@ -557,6 +557,17 @@ describe("le reste du dossier, dit en clair", () => {
     expect(texts(verificationSections(unknown, t, context), "classification")).toContain("Answered for by someone the record does not name.")
   })
 
+  it("R159 x-b du troisième tour (T22) : `workspace-owner` se lit comme le propriétaire de l'espace, que le dossier ne nomme pas", () => {
+    const decided = { type: "action.decided", actor: { kind: "rule", id: "search-web" }, data: { kind: "decision", tool: "WebSearch", effect: "allow",
+      facts: [{ action: "web.search", tool: "WebSearch", query: "q" }] } }
+    const page = verificationPage(chained([{ type: "mission.started", data: { mission: 7, workspace: "acme" } }, decided],
+      { rules: { format: "taskforce-rules/1", rules: [{ id: "search-web", class: "read", text: "Search the web", owner: "workspace-owner" }] } }))
+    expect(page.classOf.heaviest?.rule.owner).toEqual({ kind: "workspaceOwner" })
+    const lines = texts(verificationSections(page, t, context), "classification")
+    expect(lines).toContain("Answered for by the owner of the workspace, whom the record does not name.")
+    expect(lines.join(" ")).not.toContain("workspace-owner")
+  })
+
   it("une fusion sur GitHub nomme le compte par son texte ; une commande accordée se cite comme l'agent l'a écrite", () => {
     const login = `sha256:${"c".repeat(64)}`
     const page = verificationPage(chained([

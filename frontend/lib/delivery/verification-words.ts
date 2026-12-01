@@ -139,6 +139,8 @@ export function whoWords(who: Who | null | undefined, t: Texts): string {
     return who.on ? fillText(t.people.erasedOn, { n: who.n, date: when(who.on) }) : fillText(t.people.erased, { n: who.n })
   }
   if (who.kind === "changed") return fillText(t.people.changed, { n: who.n })
+  // Un rôle, jamais lu comme un nom (R159 x-b du troisième tour de #552).
+  if (who.kind === "workspaceOwner") return t.people.workspaceOwner
   return who.name
 }
 
