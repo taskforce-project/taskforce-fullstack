@@ -275,14 +275,17 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   if (d.header.differs.length > 0 || d.header.missing.length > 0) {
     lines.push({ text: fillText(v.header, { fields: [...d.header.differs, ...d.header.missing].join(", ") }), tone: "warn", alert: true })
   }
-  if (changed > 0) lines.push({ text: changed === 1 ? v.textsOne : fillText(v.texts, { count: changed }), tone: "warn" })
-  if (d.texts.unnamed.length > 0) lines.push({ text: v.unnamed, tone: "warn" })
+  // Un texte changé ou ajouté à côté de la chaîne, un paquet de règles changé, des décisions que les règles ne rendent plus :
+  // le vérificateur du runner échoue sur eux, la page ne les dit pas plus doucement, dans l'alerte (R159 de #552, troisième
+  // tour). Un texte effacé n'est pas un texte changé : il reste hors de l'alerte.
+  if (changed > 0) lines.push({ text: changed === 1 ? v.textsOne : fillText(v.texts, { count: changed }), tone: "warn", alert: true })
+  if (d.texts.unnamed.length > 0) lines.push({ text: v.unnamed, tone: "warn", alert: true })
   if (d.texts.absent.length > 0) {
     // Au singulier pour un seul texte (R161 N11 du second tour de #552).
     lines.push({ text: d.texts.absent.length === 1 ? v.erasedOne : fillText(v.erased, { count: d.texts.absent.length }), tone: "muted" })
   }
-  if (d.rules.present && !d.rules.digestHolds) lines.push({ text: v.rules, tone: "warn" })
-  if (d.rules.differ.length > 0) lines.push({ text: v.rulesDiffer, tone: "warn" })
+  if (d.rules.present && !d.rules.digestHolds) lines.push({ text: v.rules, tone: "warn", alert: true })
+  if (d.rules.differ.length > 0) lines.push({ text: v.rulesDiffer, tone: "warn", alert: true })
   // Les décisions que la page n'a pas pu rejuger : prises sur un fait que le dossier n'a gardé qu'en partie (second tour de
   // #551, N2), ou sans leurs faits (troisième tour, c-b). La première ligne du vérificateur les compte, la page aussi.
   const notJudged = d.rules.cut + d.rules.noFacts
@@ -328,7 +331,15 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     }
   }
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
-  return lines
+  // Sous une alerte, aucun vert : la chaîne d'un dossier réécrit se tient, et sa ligne le dit, mais dit aussi qu'il a été
+  // réécrit ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
+  if (!lines.some((line) => line.alert)) return lines
+  return lines.map((line, i) => {
+    const text = i === 0 ? fillText(v.butRewritten, { line: line.text.replace(/\.$/, "") }) : line.text
+    if (line.tone !== "ok") return { ...line, text }
+    const { tone: _green, ...rest } = line
+    return { ...rest, text }
+  })
 }
 
 /** Les lignes de l'alerte d'un dossier changé après coup, à part du reste du verdict ; vide pour un dossier qui tient. */

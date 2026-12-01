@@ -627,7 +627,32 @@ describe("R161 N1 et R159 V1, second tour de #552 : un dossier changé se voit d
 
   it("un dossier qui tient, et ses réserves ordinaires (la clé, le runner) : aucune alerte", async () => {
     expect(await alertOf(example())).toEqual([])
-    expect(await alertOf(tamperedTitle().file)).toEqual([])
+    // Un texte effacé, ou que le fichier ne porte pas, n'est pas un texte changé : hors de l'alerte (troisième tour).
+    const erased = example()
+    const started = erased.events[0]?.data as { request: { title: { sha256: string } } }
+    delete (erased.texts as Record<string, unknown>)[started.request.title.sha256]
+    expect(await alertOf(erased)).toEqual([])
+  })
+
+  it("R159 du troisième tour : un texte changé ou ajouté, un paquet de règles changé vont aussi dans l'alerte, comme la CLI échoue sur eux", async () => {
+    expect(await alertOf(tamperedTitle().file)).toEqual([t.verdict.textsOne])
+    const added = example()
+    added.texts = { ...(added.texts ?? {}), [`sha256:${"9".repeat(64)}`]: { salt: "0".repeat(32), text: "Added later." } }
+    expect(await alertOf(added)).toEqual([t.verdict.unnamed])
+    const rules = example()
+    const bundle = rules.rules as { rules: Array<Record<string, unknown>> }
+    bundle.rules = bundle.rules.map((rule, i) => (i === 0 ? { ...rule, reason: "Changed after the mission." } : rule))
+    expect(await alertOf(rules)).toEqual([t.verdict.rules])
+  })
+
+  it("R161 O1 du troisième tour : sous une alerte, aucun vert, et la ligne de la chaîne dit le dossier réécrit", async () => {
+    const { file, key } = rewrittenResealed("separate-machine")
+    const verdict = verdictLines(verificationPage(file, await checkRecord(file, [key], at)), t)
+    expect(alertLines(verdict).length).toBeGreaterThan(0)
+    expect(verdict.filter((line) => line.tone === "ok")).toEqual([])
+    expect(verdict[0]?.text).toMatch(/^Checked in this app on .+: every digest of the chain holds \(24 events\), .+, but it was rewritten: see above\.$/)
+    // Un dossier qui tient garde son vert.
+    expect(verdictLines(verificationPage(example(), await checkRecord(example(), [exampleKey()], at)), t)[0]?.tone).toBe("ok")
   })
 })
 
@@ -658,10 +683,10 @@ describe("R161 N11 du second tour de #552 : « 1 text », au singulier", () => {
     const sections = verificationSections(page, t, context)
     expect(texts(sections, "checks")).toContain("The one action of the mission was judged by the rules before it ran.")
     expect(texts(sections, "classification")).toContain("1 action judged by the rules before it ran, the pushes included: 0 waited for a person, 0 refused.")
-    // Sans l'en-tête : la chaîne et le texte seuls, au singulier encore.
+    // Sans l'en-tête : la chaîne et le texte seuls, au singulier encore (l'en-tête manquant lève l'alerte : R161 O1).
     const bare = chained(events, { texts: kept })
     expect(verdictLines(verificationPage(bare, await checkRecord(bare, [], at)), t)[0]?.text)
-      .toMatch(/holds \(3 events\), and the one text kept beside it matches its digest\.$/)
+      .toMatch(/holds \(3 events\), and the one text kept beside it matches its digest, but it was rewritten: see above\.$/)
     expect(JSON.stringify(sections) + JSON.stringify(verdictLines(page, t))).not.toMatch(/\b1 (texts|actions)\b|Each of the 1 /)
   })
 })
@@ -750,7 +775,8 @@ describe("R159 de #552, second tour : la ligne du sceau et la première ligne su
     const header = example()
     header.mission = { ...(header.mission ?? {}), requestedBy: "who:00000000000000000000000000000000" }
     const first = verdictLines(verificationPage(header, await checkRecord(header, [exampleKey()], at)), t)[0]?.text ?? ""
-    expect(first).toMatch(/^Checked in this app on .+: every digest of the chain holds \(25 events\), and the 11 texts kept beside it match their digests\.$/)
+    // L'en-tête changé lève l'alerte : la ligne dit aussi le dossier réécrit (R161 O1 du troisième tour).
+    expect(first).toMatch(/^Checked in this app on .+: every digest of the chain holds \(25 events\), and the 11 texts kept beside it match their digests, but it was rewritten: see above\.$/)
     expect(first).not.toContain("the header comes from the chain")
     const sound = verdictLines(verificationPage(example(), await checkRecord(example(), [exampleKey()], at)), t)[0]?.text ?? ""
     expect(sound).toContain("the header comes from the chain")

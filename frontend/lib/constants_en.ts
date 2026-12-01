@@ -2314,6 +2314,8 @@ export const CONSTANTS_EN = {
       holdsTextsOnly: "Checked in this app on {date}: every digest of the chain holds ({events} events), and the {texts} texts kept beside it match their digests.",
       holdsTextsOnlyOne: "Checked in this app on {date}: every digest of the chain holds ({events} events), and the one text kept beside it matches its digest.",
       holdsChainOnly: "Checked in this app on {date}: every digest of the chain holds ({events} events).",
+      // Under an alert: the chain of a rewritten record holds together, and the line says it was rewritten too (R161 O1).
+      butRewritten: "{line}, but it was rewritten: see above.",
       holdsOlder: "Checked in this app on {date}: every digest of the chain holds ({events} events). The chain does not cover the header: the mission started before TaskForce 1.18.",
       legacy: "Its chain names people by their email, as records did before TaskForce 1.18: this page hides each of them.",
       link: "Checked in this app on {date}: this record was changed after it was written. Its chain breaks at event {event}, so nothing below can be trusted.",
