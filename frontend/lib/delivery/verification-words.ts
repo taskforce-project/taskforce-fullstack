@@ -644,6 +644,21 @@ function model(page: VerificationPage, t: Texts): Line[] {
   return lines
 }
 
+/**
+ * Pourquoi un témoin manque, en mots pour qui lit la page. La raison que le serveur écrit au dossier est le message qu'il
+ * donnait à qui agissait dans l'app, consigne comprise (« Try again in a moment », « reconnect GitHub in Settings ») : la
+ * page n'en garde que la cause, un mot pour celles qu'elle connaît, sinon la première proposition (R161 O2 du troisième tour
+ * de #552).
+ */
+function witnessCause(reason: string | null, t: Texts): string {
+  const text = (reason ?? "").trim()
+  const causes = t.record.witnessCauses
+  if (/^GitHub can't be reached\b/i.test(text)) return causes.unreachable
+  if (/^(Connect GitHub to this workspace|Sign in to GitHub first)\b/i.test(text)) return causes.noAccess
+  if (/^(reconnect GitHub|sign in to GitHub again)\b/i.test(text)) return causes.refused
+  return text.split(/:\s|\.\s/)[0]?.replace(/\.$/, "") ?? ""
+}
+
 function record(page: VerificationPage, t: Texts, context: WordsContext): Line[] {
   const r = page.record
   const rec = t.record
@@ -708,11 +723,11 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     if (r.witness.seq !== null && r.witness.seq < r.events) lines.push({ text: fillText(rec.witnessLater, { seq: r.witness.seq }), tone: "muted" })
   } else if (r.witness) {
     // Où en est un témoin que GitHub a empêché : repris jusqu'au septième jour après la fin, ou abandonné (troisième tour de
-    // #551, c-d).
-    const reason = (r.witness.reason ?? "").replace(/\.$/, "")
+    // #551, c-d). De sa raison, seulement la cause (R161 O2 du troisième tour de #552).
+    const reason = witnessCause(r.witness.reason, t)
     lines.push({ text: r.witness.retrying ? fillText(rec.witnessRetrying, { reason, until: when(r.witness.until) })
       : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt) })
-      : fillText(rec.noWitness, { reason: r.witness.reason ?? "" }), tone: "warn" })
+      : fillText(rec.noWitness, { reason }), tone: "warn" })
   } else {
     lines.push({ text: page.running ? rec.noWitnessYet : r.pullRequest ? rec.noWitnessPr : rec.noPullRequest, tone: "warn" })
   }

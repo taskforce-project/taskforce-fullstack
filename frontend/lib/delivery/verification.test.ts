@@ -924,21 +924,49 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     })
   })
 
-  it("c-d du troisième tour de #551 : un premier échec se dit repris jusqu'au septième jour après la fin ; l'abandon, avec sa date", async () => {
+  /** L'exemple dont la note du témoin dit ceci, la chaîne refaite. */
+  const withWitness = (note: Record<string, unknown>) => {
     const source = example()
-    const withNote = (note: Record<string, unknown>) => rechained(source, source.events.map((e) => (e === witnessOf(source)
+    return rechained(source, source.events.map((e) => (e === witnessOf(source)
       ? { ...e, data: { kind: "witness", where: "github-pull-request", pullRequest: "https://github.com/acme/website/pull/212", root: source.events[22]?.hash, seq: 23, ...note } }
       : e)))
-    const ended = source.events.find((e) => e.type === "mission.ended")?.at ?? ""
-    const until = when(new Date(new Date(ended).getTime() + 7 * 24 * 3600 * 1000).toISOString())
-    const retrying = withNote({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." })
+  }
+  const ended = example().events.find((e) => e.type === "mission.ended")?.at ?? ""
+  const until = when(new Date(new Date(ended).getTime() + 7 * 24 * 3600 * 1000).toISOString())
+
+  it("c-d du troisième tour de #551 : un premier échec se dit repris jusqu'au septième jour après la fin ; l'abandon, avec sa date", async () => {
+    const retrying = withWitness({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." })
     const retryingPage = verificationPage(retrying, await checkRecord(retrying, [], at))
+    // Seulement la cause, sans la consigne du serveur (R161 O2 du troisième tour de #552).
     expect(texts(verificationSections(retryingPage, t, context), "record")).toContain(
-      `No witness yet: GitHub can't be reached: nothing changed. Try again in a moment. TaskForce tries again until ${until}.`)
-    const abandoned = withNote({ written: false, abandoned: true, reason: "TaskForce could not write it in the pull request within the seven days after the mission ended, and stopped trying" })
+      `No witness yet: GitHub could not be reached. TaskForce tries again until ${until}.`)
+    const abandoned = withWitness({ written: false, abandoned: true, reason: "TaskForce could not write it in the pull request within the seven days after the mission ended, and stopped trying" })
     const abandonedPage = verificationPage(abandoned, await checkRecord(abandoned, [], at))
     const notedAt = abandoned.events.find((e) => e.type === "note" && (e.data as { kind?: unknown }).kind === "witness")?.at ?? null
     expect(texts(verificationSections(abandonedPage, t, context), "record")).toContain(
       t.record.witnessAbandoned.replace("{date}", when(notedAt)))
+  })
+
+  it("R161 O2 du troisième tour : d'un témoin manquant, la page ne dit que la cause, jamais la consigne que le serveur donnait à l'app", async () => {
+    const said = async (note: Record<string, unknown>) => {
+      const file = withWitness({ written: false, ...note })
+      return texts(verificationSections(verificationPage(file, await checkRecord(file, [], at)), t, context), "record")
+    }
+    // La première proposition d'une raison que la page ne connaît pas.
+    expect(await said({ retrying: true, reason: "GitHub did not say whether it wrote the comment (no answer in time, or an error on its side): "
+      + "TaskForce looks for it before trying again" })).toContain("No witness yet: GitHub did not say whether it wrote the comment "
+      + `(no answer in time, or an error on its side). TaskForce tries again until ${until}.`)
+    expect(await said({ retrying: true, reason: "GitHub refused to read the comments of pull request #212 (HTTP 502)." }))
+      .toContain(`No witness yet: GitHub refused to read the comments of pull request #212 (HTTP 502). TaskForce tries again until ${until}.`)
+    // Une consigne du serveur à qui agissait dans l'app : sa cause, en mots pour le lecteur.
+    expect(await said({ retrying: true, reason: "Connect GitHub to this workspace first (Settings > Integrations)." }))
+      .toContain(`No witness yet: TaskForce had no access to GitHub for this workspace. TaskForce tries again until ${until}.`)
+    expect(await said({ retrying: true, reason: "reconnect GitHub in Settings > Integrations" }))
+      .toContain(`No witness yet: GitHub refused TaskForce's access. TaskForce tries again until ${until}.`)
+    // Un dossier d'avant les reprises, ou sans pull request : la même cause, sans consigne.
+    expect(await said({ reason: "GitHub can't be reached: nothing changed. Try again in a moment." })).toContain("No witness: GitHub could not be reached.")
+    expect(await said({ reason: "This mission has no pull request." })).toContain("No witness: This mission has no pull request.")
+    const all = JSON.stringify(await said({ retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." }))
+    expect(all).not.toMatch(/Try again in a moment|Settings >|nothing changed/)
   })
 })
