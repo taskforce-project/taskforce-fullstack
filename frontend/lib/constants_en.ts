@@ -2580,6 +2580,7 @@ export const CONSTANTS_EN = {
       witnessBroken: "The witness names event {seq} with {root}, which is not in this record: the record was rewritten after its head was written in the pull request.",
       witnessUnchecked: "A witness names event {seq} with {root}: the chain does not hold, so this page cannot compare them.",
       witnessRetrying: "No witness yet: {reason}. TaskForce tries again until {until}.",
+      witnessRetryingPast: "No witness: {reason}. TaskForce was to try again until {until}; the record has no later note.",
       witnessCauses: {
         unreachable: "GitHub could not be reached",
         noAccess: "TaskForce had no access to GitHub for this workspace",

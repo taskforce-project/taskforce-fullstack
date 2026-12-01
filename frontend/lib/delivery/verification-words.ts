@@ -725,7 +725,11 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // Où en est un témoin que GitHub a empêché : repris jusqu'au septième jour après la fin, ou abandonné (troisième tour de
     // #551, c-d). De sa raison, seulement la cause (R161 O2 du troisième tour de #552).
     const reason = witnessCause(r.witness.reason, t)
-    lines.push({ text: r.witness.retrying ? fillText(rec.witnessRetrying, { reason, until: when(r.witness.until) })
+    // Passé le septième jour sans note d'abandon (un serveur arrêté entre-temps), la reprise se dit au passé : le dossier
+    // n'en dit pas plus (R159 de #552, troisième tour, remarque). « Maintenant », c'est quand la page a vérifié.
+    const checkedAt = page.check ? parseServerDate(page.check.at).getTime() : Number.NaN
+    const past = r.witness.until !== null && parseServerDate(r.witness.until).getTime() < checkedAt
+    lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until) })
       : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt) })
       : fillText(rec.noWitness, { reason }), tone: "warn" })
   } else {

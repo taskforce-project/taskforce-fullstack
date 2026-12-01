@@ -969,4 +969,12 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     const all = JSON.stringify(await said({ retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." }))
     expect(all).not.toMatch(/Try again in a moment|Settings >|nothing changed/)
   })
+
+  it("R159 du troisième tour, remarque : passé le septième jour sans note d'abandon (un serveur arrêté), la reprise se dit au passé", async () => {
+    const file = withWitness({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." })
+    const late = () => new Date("2026-12-05T00:00:00.000Z")
+    const lines = texts(verificationSections(verificationPage(file, await checkRecord(file, [], late)), t, context), "record")
+    expect(lines).toContain(`No witness: GitHub could not be reached. TaskForce was to try again until ${until}; the record has no later note.`)
+    expect(lines.join(" ")).not.toContain("tries again")
+  })
 })
