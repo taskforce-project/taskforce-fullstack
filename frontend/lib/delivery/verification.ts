@@ -1,5 +1,5 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
-import { EMAIL as SHARED_EMAIL, endMissing, endUnder, leadsTo, legacyForm, pullRequestOf, sealedPart, witnessHead, witnessHeadless } from "@/lib/evidence/verifier/dossier"
+import { EMAIL as SHARED_EMAIL, endMissing, endUnder, leadsTo, legacyForm, legacyPerson, pullRequestOf, sealedPart, witnessHead, witnessHeadless } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -330,10 +330,16 @@ export interface VerificationPage {
   /** Le dossier est d'avant la 1.18 : la chaîne ne couvre pas son en-tête, et bien des faits n'y sont pas. */
   readonly older: boolean
   /**
-   * La chaîne nomme les personnes par leur courriel, comme avant la 1.18 : son `mission.started` n'a pas de `accountable`,
+   * La chaîne nomme les personnes par leur adresse, comme avant la 1.18 : son `mission.started` n'a pas de `accountable`,
    * le signe que le serveur lit aussi. La page masque alors chaque courriel, comme l'export Markdown (R159, second tour, N4).
    */
   readonly legacy: boolean
+  /**
+   * Les adresses par lesquelles une chaîne d'avant la 1.18 nomme ses personnes (qui a délégué, l'acteur d'un geste), masquées
+   * partout comme un courriel, même sans point dans leur domaine (`admin@localhost`), que le motif des courriels ne remplit pas
+   * (R159 de #552, relecture du neuvième tour, A). Vide pour tout autre dossier.
+   */
+  readonly addresses: readonly string[]
   readonly request: PageRequest
   readonly changes: PageChanges
   readonly classOf: PageClass
@@ -361,8 +367,9 @@ const OPAQUE_PERSON = /^(who|person):[0-9a-f]{32}$/
 const WORKSPACE_OWNER = "workspace-owner"
 
 /**
- * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), le même que lit le
- * vérificateur partagé pour reconnaître une chaîne d'avant la 1.18 (R159 de #552, second tour, v-j).
+ * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), celui du vérificateur
+ * partagé (R159 de #552, second tour, v-j). Il ne sert qu'à masquer : une chaîne d'avant la 1.18 se reconnaît autrement, et ses
+ * adresses sans point dans leur domaine se masquent aussi (`VerificationPage.addresses`, dixième tour, A).
  */
 export const EMAIL = SHARED_EMAIL
 
@@ -429,10 +436,15 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const end = shownEnd ? data(shownEnd) : {}
   const laterEnd = witnessAtHead !== null ? [...events].reverse().find((e) => e.type === "mission.ended" && e.seq > witnessAtHead) : undefined
   const header = isObj(file.mission) ? file.mission : {}
-  // Une chaîne d'avant la 1.18 nomme les personnes par leur courriel : son `mission.started` ne porte pas `accountable` et
-  // nomme par son courriel qui a délégué ; sans début, un geste nomme ainsi sa personne (R159, second tour, N4). Un dossier qui
-  // ne nomme personne par son courriel n'en est pas un, même sans début (R159 de #552, relecture du septième tour, d-c).
+  // Une chaîne d'avant la 1.18 nomme les personnes par leur adresse : son `mission.started` ne porte pas `accountable` et
+  // nomme par son adresse qui a délégué ; sans début, un geste nomme ainsi sa personne (R159, second tour, N4). Un dossier qui
+  // ne nomme personne par son adresse n'en est pas un, même sans début (R159 de #552, relecture du septième tour, d-c).
+  // L'adresse se reconnaît à ce qu'elle n'est pas un identifiant opaque, même sans point dans son domaine (neuvième, A).
   const legacy = legacyForm(events)
+  // Ces adresses, telles que la chaîne les écrit : la page les masque partout, même là où le motif des courriels ne les voit pas.
+  const addresses = legacy
+    ? [...new Set([s.requestedBy, header.requestedBy, ...events.map((e) => (e.actor.kind === "person" ? e.actor.id : null))].filter(legacyPerson))]
+    : []
 
   // Les personnes : l'identifiant opaque de la chaîne, un par personne et par espace (`who:`, R159, second tour, L-a et L-e ;
   // `person:` au premier tour), et ce que leur note dit d'elles ; un dossier d'avant la 1.18 les nomme par leur courriel.
@@ -476,7 +488,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   }
   const who = (id: unknown): Who | null => {
     if (typeof id !== "string" || id.length === 0) return null
-    if (legacy && EMAIL.test(id)) return { kind: "hidden" }
+    if (legacy && legacyPerson(id)) return { kind: "hidden" }
     // `who:unknown` : une personne que TaskForce ne trouve plus, que le paquet de règles nomme ainsi (troisième tour de #551).
     if (id === WORKSPACE_OWNER) return { kind: "workspaceOwner" }
     if (!OPAQUE_PERSON.test(id)) return id === "unknown" || id === "who:unknown" ? { kind: "unnamed" } : { kind: "named", name: id }
@@ -828,6 +840,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     // Le début d'une chaîne d'avant la 1.18 ne couvre pas l'en-tête ; celui d'un dossier plus récent le couvre toujours (d-c).
     older: started !== undefined && !headerFromChain && legacy,
     legacy,
+    addresses,
     request: pageRequest,
     changes,
     classOf: pageClass,

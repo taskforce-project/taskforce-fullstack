@@ -116,9 +116,20 @@ const RESULT_DECISIONS = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MER
 
 /**
  * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), les lettres de toutes les
- * langues comprises, dans la partie locale comme dans le domaine (R159 de #552, second tour, v-j).
+ * langues comprises, dans la partie locale comme dans le domaine (R159 de #552, second tour, v-j). Il ne sert qu'à masquer :
+ * une adresse sans point dans son domaine ne le remplit pas, et il ne dit donc rien de la forme d'un dossier ({@link legacyPerson}).
  */
 export const EMAIL = /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)+/u;
+
+/**
+ * Une personne telle qu'une chaîne d'avant la 1.18 la nomme : une chaîne qui contient « @ » et n'est pas un identifiant opaque
+ * (`who:` depuis le second tour de R159, `person:` au premier). Le serveur n'a jamais exigé de point dans le domaine : son
+ * inscription accepte `admin@localhost` (`RegisterRequest`, `@Email`), que {@link EMAIL} ne remplit pas (R159 de #552,
+ * relecture du neuvième tour, A).
+ */
+export function legacyPerson(value: unknown): value is string {
+  return typeof value === "string" && value.includes("@") && !/^(who|person):/.test(value);
+}
 
 /** Un événement et son acteur, tels que le moteur et l'app les lisent. */
 export interface ActorEventLike extends EventLike {
@@ -127,17 +138,18 @@ export interface ActorEventLike extends EventLike {
 
 /**
  * Une chaîne d'avant la 1.18, la forme saine que le serveur écrivait avant `accountable` (2c83a518, backend-v1.36.0-rc1) :
- * elle nomme les personnes par leur courriel, depuis le premier dossier (4366bc80), qui a délégué (`requestedBy`, le runner
+ * elle nomme les personnes par leur adresse, depuis le premier dossier (4366bc80), qui a délégué (`requestedBy`, le runner
  * comme l'agent d'essai) et l'acteur d'un geste ou d'un accord. Son début, s'il en a un, ne porte pas `accountable`. Rien
- * d'autre (R159 de #552, relecture du septième tour, d-c) : un dossier qui ne nomme personne par son courriel n'est pas d'avant
- * la 1.18, même sans `accountable` ni début.
+ * d'autre (R159 de #552, relecture du septième tour, d-c) : un dossier qui ne nomme personne par son adresse n'est pas d'avant
+ * la 1.18, même sans `accountable` ni début. L'adresse se reconnaît à ce qui la distingue d'un identifiant opaque, jamais au
+ * motif des courriels ({@link legacyPerson}) : un faussaire qui ôte `accountable` d'un dossier récent y garde un `requestedBy`
+ * en `who:` (relecture du neuvième tour, A).
  */
 export function legacyForm(events: readonly ActorEventLike[]): boolean {
   const started = events.find((e) => e.type === "mission.started");
   const data = started && isObj(started.data) ? started.data : {};
   if ("accountable" in data) return false;
-  return (typeof data.requestedBy === "string" && EMAIL.test(data.requestedBy))
-    || events.some((e) => e.actor?.kind === "person" && typeof e.actor.id === "string" && EMAIL.test(e.actor.id));
+  return legacyPerson(data.requestedBy) || events.some((e) => e.actor?.kind === "person" && legacyPerson(e.actor.id));
 }
 
 /** Un champ que le serveur écrit toujours dans le début ou la fin d'une mission, et qui manque, avec l'événement qui le porte. */

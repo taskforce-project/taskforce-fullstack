@@ -5,7 +5,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  decisionAfterSeal, endAndWitnessAdded, endAndWitnessReplaced, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  decisionAfterSeal, endAndWitnessAdded, endAndWitnessReplaced, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, legacyChain, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
@@ -1776,5 +1776,29 @@ describe("neuvième tour de #552, remarque : sous l'alerte de c-a, aucune clé d
     const { verdict, record } = await shown(file, key)
     expect(verdict.map((l) => l.text).join(" ")).not.toContain("signed by another key")
     expect(record.map((l) => l.text).join(" ")).not.toContain("signed by another key")
+  })
+})
+
+describe("dixième tour de #552, A : une chaîne d'avant la 1.18 se reconnaît à une adresse qui n'est pas un identifiant opaque", () => {
+  it.each([
+    ["V1c, déléguée par admin@localhost", "admin@localhost", false],
+    ["V1d, déléguée par admin@intranet, avec son geste APPLY", "admin@intranet", true],
+  ] as const)("%s : sans alerte, l'adresse masquée partout, et la page exportée ne porte pas le dossier", async (_name, by, gesture) => {
+    const { file, key } = legacyChain(by, gesture)
+    const { page, verdict, screen, html } = await shown(file, key)
+    expect(alertLines(verdict)).toEqual([])
+    expect(page.legacy).toBe(true)
+    expect(page.request.delegatedBy).toEqual({ kind: "hidden" })
+    expect(screen + html + summarySentence(page, t) + pageTitle(page, t)).not.toContain(by)
+    expect(texts(verificationSections(page, t, context), "changed")).toContain("The mission did not finish. Its error, as it was reported: "
+      + "“Stopped by (email hidden).”")
+    expect(exportHowTo(page, t, context)).toEqual([{ text: t.export.howToLegacy.replace("{id}", "3") }])
+  })
+
+  it("accountable ôté d'un dossier récent, qui nomme ses personnes par un identifiant opaque : l'alerte", async () => {
+    const { file, key } = fieldRemoved("mission.started", "accountable")
+    const { page, verdict } = await shown(file, key)
+    expect(page.legacy).toBe(false)
+    expect(alertLines(verdict).map((l) => l.text).join(" ")).toContain("the person accountable in its start (event 1)")
   })
 })

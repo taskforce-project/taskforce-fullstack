@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
-import { canonicalJson, chain, type EventInput, type Json } from "@/lib/evidence/engine/rules-engine"
-import { pae, PAYLOAD_TYPE, PREDICATE_TYPE, STATEMENT_TYPE } from "@/lib/evidence/verifier/dossier"
+import { canonicalJson, chain, type ChainedEvent, type EventInput, type Json } from "@/lib/evidence/engine/rules-engine"
+import { headerOf, pae, PAYLOAD_TYPE, PREDICATE_TYPE, STATEMENT_TYPE } from "@/lib/evidence/verifier/dossier"
 
 /**
  * Les dossiers d'état de la revue des écrans de #552 (R161), gardés comme essais de la page : l'exemple d'une mission
@@ -505,4 +505,24 @@ export function inheritedTicks(): MissionEvidence {
     { type: "note", data: { kind: "checklist", items: [{ id: 1, done: true }, { id: 2, done: true }, { id: 3, done: false }] } },
     { type: "mission.ended", data: { status: "DONE", commits: 0 } },
   ])
+}
+
+/**
+ * V1c et V1d de la relecture du neuvième tour de #552 (A) : une chaîne écrite par `v1.9` à `v1.35`, déléguée par un compte dont
+ * le courriel n'a pas de point dans son domaine, que `@Email` accepte à l'inscription ; son début sans `accountable`, une fin
+ * en échec dont l'erreur nomme ce compte, la note du sceau tardif, puis le sceau tardif ; `gesture` : un geste APPLY de ce
+ * compte. L'en-tête est celui que la chaîne donne, comme le serveur l'écrit.
+ */
+export function legacyChain(by: string, gesture: boolean): { file: MissionEvidence; key: string } {
+  const file = chained([
+    { type: "mission.started", at: "2026-10-01T08:00:00.000Z", data: { issue: "WEB-12", requestedBy: by, agent: { kind: "claude-code", model: null },
+      rules: { version: 1, digest: `sha256:${"a".repeat(64)}` } } },
+    { type: "mission.ended", at: "2026-10-01T09:00:00.000Z", data: { status: "FAILED", summary: null, resultUrl: null, error: `Stopped by ${by}.` } },
+    ...(gesture ? [{ type: "human.decision", at: "2026-10-01T10:00:00.000Z", actor: { kind: "person", id: by },
+      data: { decision: "APPLY", reason: `Applied by ${by}.` } }] : []),
+    { type: "note", at: "2026-11-25T08:00:00.000Z", data: { kind: "late-seal", text: "TaskForce sealed this record late, on "
+      + "2026-11-25T08:00:00.000Z, after its mission had ended: the seal proves the chain as it was on that date, not what happened before." } },
+  ])
+  const mission = { id: 3, workspace: "acme", ...headerOf(file.events as unknown as ChainedEvent[]).header }
+  return resealed({ ...file, mission }, "separate-machine", { late: true })
 }

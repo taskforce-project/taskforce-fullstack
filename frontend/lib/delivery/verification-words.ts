@@ -216,19 +216,31 @@ function upperFirst(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** Chaque courriel d'un texte, masqué comme l'export Markdown le masque (R159, second tour, N4). */
-export function hideEmails(text: string, t: Texts): string {
-  return text.replace(new RegExp(EMAIL.source, "gu"), t.emailHidden)
+/**
+ * Chaque courriel d'un texte, masqué comme l'export Markdown le masque (R159, second tour, N4) ; puis chacune de ces adresses,
+ * celles par lesquelles une chaîne d'avant la 1.18 nomme ses personnes, même sans point dans leur domaine, que le motif des
+ * courriels ne remplit pas (R159 de #552, relecture du neuvième tour, A). Une adresse ne se masque pas au milieu d'une autre.
+ */
+export function hideEmails(text: string, t: Texts, addresses: readonly string[] = []): string {
+  const hidden = addresses.reduce((out, address) => out.replace(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}._%+-])${escapeRegExp(address)}`
+    + "(?![\\p{L}\\p{M}\\p{N}-]|\\.[\\p{L}\\p{M}\\p{N}])", "gu"), () => t.emailHidden), text)
+  return hidden.replace(new RegExp(EMAIL.source, "gu"), () => t.emailHidden)
+}
+
+/** Un texte lu tel quel dans une expression régulière. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`)
 }
 
 /** Les lignes d'un dossier d'avant la 1.18 : aucun courriel, où qu'il soit, le résumé de l'agent et les listes compris. */
-function hiddenLines(lines: readonly Line[], t: Texts): Line[] {
+function hiddenLines(lines: readonly Line[], t: Texts, addresses: readonly string[]): Line[] {
+  const hide = (text: string): string => hideEmails(text, t, addresses)
   return lines.map((line) => ({
     ...line,
-    text: hideEmails(line.text, t),
-    ...(line.body !== undefined ? { body: hideEmails(line.body, t) } : {}),
-    ...(line.blocks ? { blocks: line.blocks.map((block) => ({ ...block, parts: block.parts.map((part) => ({ ...part, text: hideEmails(part.text, t) })) })) } : {}),
-    ...(line.list ? { list: { ...line.list, lines: hiddenLines(line.list.lines, t) } } : {}),
+    text: hide(line.text),
+    ...(line.body !== undefined ? { body: hide(line.body) } : {}),
+    ...(line.blocks ? { blocks: line.blocks.map((block) => ({ ...block, parts: block.parts.map((part) => ({ ...part, text: hide(part.text) })) })) } : {}),
+    ...(line.list ? { list: { ...line.list, lines: hiddenLines(line.list.lines, t, addresses) } } : {}),
   }))
 }
 
@@ -315,7 +327,7 @@ function textLine(text: DossierText, kind: string, t: Texts): Line | null {
  */
 export function verdictLines(page: VerificationPage, t: Texts, context: { readonly desktop: boolean } = { desktop: false }): Line[] {
   const lines = verdictOf(page, t, context.desktop)
-  return page.legacy ? hiddenLines(lines, t) : lines
+  return page.legacy ? hiddenLines(lines, t, page.addresses) : lines
 }
 
 function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
@@ -501,7 +513,7 @@ export function summarySentence(page: VerificationPage, t: Texts): string {
   if (page.end) parts.push(fillText(s.decided, { decision: decisionWords(page.end, t), date: when(page.end.at) }))
   else if (!page.running) parts.push(noDecision(page, t))
   const sentence = parts.map(upperFirst).join(" ")
-  return page.legacy ? hideEmails(sentence, t) : sentence
+  return page.legacy ? hideEmails(sentence, t, page.addresses) : sentence
 }
 
 function request(page: VerificationPage, t: Texts): Line[] {
@@ -903,7 +915,7 @@ export function verificationSections(page: VerificationPage, t: Texts, context: 
     { id: "record", title: t.sections.record, lines: record(page, t, context) },
   ]
   // Une chaîne d'avant la 1.18 : aucun de ses courriels à l'écran ni dans la page exportée (R159, second tour, N4).
-  return page.legacy ? sections.map((section) => ({ ...section, lines: hiddenLines(section.lines, t) })) : sections
+  return page.legacy ? sections.map((section) => ({ ...section, lines: hiddenLines(section.lines, t, page.addresses) })) : sections
 }
 
 /** Le titre de la page : l'issue et le titre de la demande (R161 F4). */
@@ -911,7 +923,7 @@ export function pageTitle(page: VerificationPage, t: Texts): string {
   const issue = page.mission.issue
   if (!issue) return t.title
   const title = page.request.title.state === "text" ? fillText(t.titleOfRequest, { issue, title: page.request.title.text }) : fillText(t.titleOf, { issue })
-  return page.legacy ? hideEmails(title, t) : title
+  return page.legacy ? hideEmails(title, t, page.addresses) : title
 }
 
 /**
