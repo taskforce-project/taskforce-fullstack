@@ -1506,3 +1506,32 @@ describe("septième tour de #552, c-c : seule la fusion vient de GitHub, les aut
     expect(html).not.toContain("as GitHub reported it")
   })
 })
+
+describe("septième tour de #552, c-d : une décision sur le résultat sans la fin de la mission", () => {
+  const removed = "This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any such "
+    + "decision, so the record was changed after it was written."
+
+  it("H3 : la fin et la note du témoin ôtées, re-signé : l'alerte, et la page ne dit plus la mission en cours", async () => {
+    const source = example()
+    const events = source.events.filter((e) => e.type !== "mission.ended" && !(e.type === "note" && (e.data as { kind?: unknown }).kind === "witness"))
+    const { file, key } = resealed(rechained(source, events), "separate-machine")
+    const { page, verdict, screen, html } = await shown(file, key)
+    expect(alertLines(verdict).map((l) => l.text)).toContain(removed)
+    expect(page.running).toBe(false)
+    for (const text of [screen, html]) {
+      expect(text).not.toContain("The agent is still working.")
+      expect(text).not.toContain("No witness yet: the mission is still running.")
+    }
+  })
+
+  it("le dossier qu'ouvre le premier geste sur une mission qui n'en avait pas (un autre agent, une mission d'avant les dossiers) : une ligne neutre, aucune alerte", async () => {
+    const file = chained([{ type: "human.decision", at: "2026-11-24T13:32:00.000Z", actor: { kind: "person", id: `who:${"5".repeat(32)}` },
+      data: { decision: "APPLY", where: "taskforce" } }], { mission: { id: 7 } as never })
+    const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
+    const verdict = verdictLines(page, t)
+    expect(alertLines(verdict)).toEqual([])
+    expect(verdict).toContainEqual({ text: "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a "
+      + "record this way for a mission it kept no record of while it ran." })
+    expect(page.running).toBe(false)
+  })
+})

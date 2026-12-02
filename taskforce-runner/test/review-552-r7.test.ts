@@ -257,3 +257,25 @@ describe("septième tour, c-b : la pull request lue comme le serveur la lit, le 
     });
   }
 });
+
+describe("septième tour, c-d : une décision sur le résultat sans la fin de la mission", () => {
+  it("H3 : la fin et la note du témoin ôtées, re-signé : la commande échoue, avec les mots de l'alerte de la page", async () => {
+    const file = example();
+    const { file: forged, key } = resealed(file, file.events.filter((e) => e.type !== "mission.ended" && !isWitness(e)));
+    for (const options of [{}, { key }]) {
+      const verdict = await run(forged, options);
+      assert.equal(verdict.ok, false, verdict.message);
+      assert.ok(verdict.message.includes("[KO] This record has a decision on the mission's result and no end of the mission: TaskForce writes the "
+        + "end before any such decision, so the record was changed after it was written."), verdict.message);
+    }
+  });
+
+  it("le dossier qu'ouvre le premier geste sur une mission qui n'en avait pas : une ligne neutre, rien ne tombe", async () => {
+    const events = chain([{ seq: 1, at: "2026-11-24T13:32:00.000Z", type: "human.decision", actor: { kind: "person", id: `who:${"5".repeat(32)}` },
+      data: { decision: "APPLY", where: "taskforce" } }]);
+    const verdict = await run({ format: "taskforce-evidence/1", mission: { id: 7 }, events, root: events.at(-1)?.hash });
+    assert.equal(verdict.ok, true, verdict.message);
+    assert.ok(verdict.message.includes("[--] This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a "
+      + "record this way for a mission it kept no record of while it ran."), verdict.message);
+  });
+});

@@ -2350,6 +2350,10 @@ export const CONSTANTS_EN = {
       witnessTwoWritten: "This record has more than one written witness note: TaskForce writes one at most, so the record was changed after it was written.",
       witnessAfterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
       witnessAfterSeal: "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written.",
+      // TaskForce writes the mission's end in the step that ends it, before anyone can decide on the result. A mission it kept no
+      // record of while it ran gets one at the first decision on its result, which then starts the record.
+      endRemoved: "This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any such decision, so the record was changed after it was written.",
+      openedAtDecision: "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a record this way for a mission it kept no record of while it ran.",
       trustedSameMachine: "Signed with a key the agent could read: the seal does not prove that the record is unchanged.",
       trustedMaybeSameMachine: "Signed with a key an agent may be able to read: the seal does not prove that the record is unchanged.",
       self: "Its seal is signed by a key the file carries itself, which this TaskForce does not know: anyone can make such a seal.",

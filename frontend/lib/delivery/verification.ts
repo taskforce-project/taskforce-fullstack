@@ -1,5 +1,5 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
-import { endUnder, leadsTo, pullRequestOf, witnessHead } from "@/lib/evidence/verifier/dossier"
+import { endMissing, endUnder, leadsTo, pullRequestOf, witnessHead } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -602,7 +602,9 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   }
 
   // 4. Les vérifications, et 5. ce qui ne l'a pas été.
-  const running = started !== undefined && ended === undefined
+  // Une décision sur le résultat sans la fin de la mission : la mission n'est pas en cours, son dossier a perdu sa fin, et le
+  // verdict le dit (R159 de #552, relecture du sixième tour, c-d).
+  const running = started !== undefined && ended === undefined && endMissing(events) === null
   const checks: PageCheck[] = []
   const notChecked: NotChecked[] = []
   const tests = events.filter((e) => e.type === "test.result")

@@ -418,6 +418,11 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     const order = { twoWritten: v.witnessTwoWritten, afterWritten: v.witnessAfterWritten, afterSeal: v.witnessAfterSeal }
     lines.push({ text: order[d.witnessOrder], tone: "warn", alert: true })
   }
+  // Une décision sur le résultat sans la fin de la mission (relecture du sixième tour, c-d). Le serveur écrit la fin avant toute
+  // décision : sa perte, dans un dossier qui commence par la mission, est une alerte. Un dossier ouvert à la décision, pour une
+  // mission que TaskForce n'a pas suivie, se dit tel quel, sans alerte. Le vérificateur dit les mêmes mots.
+  if (d.endMissing === "removed") lines.push({ text: v.endRemoved, tone: "warn", alert: true })
+  else if (d.endMissing === "openedAtDecision") lines.push({ text: v.openedAtDecision })
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
   // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à
   // l'alerte ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).

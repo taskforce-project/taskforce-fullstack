@@ -85,6 +85,29 @@ export function leadsTo(link: string | null, pullRequest: string | null): boolea
   return number !== null && pullNumberOf(link) === number;
 }
 
+/** Les décisions sur le résultat d'une mission : le serveur ne les écrit que sur une mission finie (c-d). */
+const RESULT_DECISIONS = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE"]);
+
+/** Une décision sur le résultat sans la fin de la mission (c-d) : la fin ôtée, ou un dossier ouvert à la décision. */
+export type EndMissing = "removed" | "openedAtDecision" | null;
+
+/**
+ * Un dossier qui porte une décision sur le résultat (APPLY, DISCARD, RETRY, MARK_DONE, MERGE), et aucune fin de mission
+ * (R159 de #552, relecture du sixième tour, c-d). Le serveur ne prend une telle décision que sur une mission finie
+ * (`MissionResultService.decidable`, `MissionMerges`), et la fin entre au dossier dans la transaction qui finit la mission
+ * (`DeliveryRunner.applyPollStatus`, `MissionEvidenceService.end`) : un dossier qui commence par `mission.started` et n'a pas
+ * de fin a perdu la sienne ("removed"). Mais `end` n'écrit rien pour une mission sans dossier (un autre fournisseur, une
+ * mission d'avant les dossiers) : le premier geste sur son résultat en ouvre un, qui commence à cette décision, sans
+ * `mission.started` ("openedAtDecision"). Null sinon. Un accord sur une action (`approval`) n'en est pas une.
+ */
+export function endMissing(events: readonly EventLike[]): EndMissing {
+  if (events.some((e) => e.type === "mission.ended")) return null;
+  const decided = events.some((e) => e.type === "human.decision" && isObj(e.data) && typeof e.data.approval !== "number"
+    && typeof e.data.decision === "string" && RESULT_DECISIONS.has(e.data.decision));
+  if (!decided) return null;
+  return events.some((e) => e.type === "mission.started") ? "removed" : "openedAtDecision";
+}
+
 /** L'en-tête tel que la chaîne le donne, et les champs qu'elle couvre (EvidenceHeader côté serveur). */
 export function headerOf(events: readonly ChainedEvent[]): { header: Obj; covered: string[] } {
   const header: Obj = {};
@@ -392,6 +415,8 @@ export interface DossierCheck {
    * écrite, ou une note après le dernier sceau. Null sinon : le témoin se lit alors dans la part scellée.
    */
   readonly witnessOrder: WitnessOrder;
+  /** Une décision sur le résultat sans la fin de la mission ({@link endMissing}) ; null sinon. */
+  readonly endMissing: EndMissing;
 }
 
 /** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
@@ -553,6 +578,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     seal,
     witnesses,
     witnessOrder,
+    endMissing: endMissing(events),
   };
 }
 
@@ -782,6 +808,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     }
   }
   if (check.witnessOrder !== null) lines.push({ level: "fail", text: WITNESS_ORDER[check.witnessOrder] });
+  // Une décision sur le résultat sans la fin de la mission : la fin ôtée fait échouer ; un dossier ouvert à la décision, pour
+  // une mission sans dossier, se dit tel quel (c-d). Les mots de la page.
+  if (check.endMissing === "removed") lines.push({ level: "fail", text: END_REMOVED });
+  else if (check.endMissing === "openedAtDecision") lines.push({ level: "info", text: OPENED_AT_DECISION });
   if (check.witnesses.length === 0) {
     lines.push(pr !== null
       ? { level: "warn", text: `This record has no witness note: if TaskForce's comment for this mission is in the pull request ${pr}, this record was changed after it was written.` }
@@ -849,6 +879,12 @@ const WITNESS_ORDER: Record<NonNullable<WitnessOrder>, string> = {
   afterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
   afterSeal: "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written.",
 };
+
+/** Une décision sur le résultat sans la fin de la mission, les mots de la page (c-d). */
+const END_REMOVED = "This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any "
+  + "such decision, so the record was changed after it was written.";
+const OPENED_AT_DECISION = "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a record "
+  + "this way for a mission it kept no record of while it ran.";
 
 /** Le compte dont vient le commentaire de TaskForce : celui que l'équipe a connecté, le jeton de l'espace (A1). */
 const ACCOUNT = "the GitHub account your team connected to TaskForce";
