@@ -350,11 +350,12 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     }
   }
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
-  // Sous une alerte, aucun vert : la chaîne d'un dossier réécrit se tient, et sa ligne le dit, mais dit aussi qu'il a été
-  // réécrit ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
+  // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à
+  // l'alerte ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
   if (!lines.some((line) => line.alert)) return lines
   return lines.map((line, i) => {
-    const text = i === 0 ? fillText(v.butRewritten, { line: line.text.replace(/\.$/, "") }) : line.text
+    // Les mots du titre de l'alerte : un sceau abîmé, un texte ajouté, un paquet changé n'ont rien réécrit (y-a du quatrième tour).
+    const text = i === 0 ? fillText(v.butChanged, { line: line.text.replace(/\.$/, "") }) : line.text
     return line.tone === "ok" ? { ...line, text, tone: undefined } : { ...line, text }
   })
 }
