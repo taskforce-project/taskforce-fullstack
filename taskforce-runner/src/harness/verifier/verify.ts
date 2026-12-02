@@ -17,6 +17,8 @@ export interface Verdict {
 export interface VerifyOptions {
   /** La clé que l'on croit : son identifiant `sha256:...`, ou sa clé publique. */
   key?: string;
+  /** Quand la vérification se fait : maintenant, sauf dans les essais. */
+  now?: () => Date;
 }
 
 const MARK: Record<Line["level"], string> = { ok: "[ok]", info: "[--]", warn: "[!!]", fail: "[KO]" };

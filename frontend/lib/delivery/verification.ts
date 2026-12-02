@@ -1,4 +1,5 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
+import { endUnder, leadsTo, pullRequestOf } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -318,12 +319,6 @@ const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null)
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null)
 const data = (e: MissionEvidenceEvent): Obj => (isObj(e.data) ? e.data : {})
-
-/** L'adresse d'une pull request sur GitHub, telle que la fin d'une mission la donne ; null pour toute autre chose. */
-function pullRequestOf(url: unknown): string | null {
-  const text = str(url)
-  return text && /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+$/.test(text) ? text : null
-}
 
 /** L'identifiant opaque d'une personne dans le dossier : `who:` depuis le second tour de R159, `person:` au premier. */
 const OPAQUE_PERSON = /^(who|person):[0-9a-f]{32}$/
@@ -718,14 +713,14 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const witnessCheck = witnessNote ? check?.details?.witnesses.find((c) => c.seq === witnessNote.seq) : undefined
   const witnessAt = w ? num(w.seq) : null
   // La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin
-  // (R159 de #552, cinquième tour, Z1). Une fin écrite après cette tête ne compte pas : seul le sceau la couvre.
-  const endedUnderHead = witnessAt !== null ? [...events].reverse().find((e) => e.type === "mission.ended" && e.seq <= witnessAt) : ended
+  // (R159 de #552, cinquième tour, Z1). Une fin écrite après cette tête ne compte pas : seul le sceau la couvre. La lecture
+  // et la comparaison sont celles du vérificateur partagé, que la consigne fait lancer (sixième tour).
+  const endedUnderHead = endUnder(events, witnessAt)
   const anchor = endedUnderHead ? pullRequestOf(data(endedUnderHead).resultUrl) : null
   const witnessLink = w ? (str(w.comment) ?? str(w.pullRequest)) : null
   // Le lien de la note ne vaut que s'il mène à cette pull request, elle-même ou l'un de ses commentaires : même dépôt, même
   // numéro. Sinon il mène où le faussaire veut, et la page ne le lie ni ne le propose.
-  const linkOk = witnessLink !== null && anchor !== null && (witnessLink === anchor
-    || (witnessLink.startsWith(`${anchor}#issuecomment-`) && /^\d+$/.test(witnessLink.slice(anchor.length + "#issuecomment-".length))))
+  const linkOk = leadsTo(witnessLink, anchor)
   // Sept jours après la fin, TaskForce cesse de reprendre un témoin que GitHub a empêché (troisième tour de #551, c-d).
   const endedAt = ended ? parseServerDate(ended.at) : null
   const until = endedAt && !Number.isNaN(endedAt.getTime()) ? new Date(endedAt.getTime() + 7 * 24 * 3600 * 1000).toISOString() : null

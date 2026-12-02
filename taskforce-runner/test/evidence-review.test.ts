@@ -169,7 +169,7 @@ describe("les altérations de la relecture R159 (#551, premier tour), avec et sa
   it("13. un événement changé, la chaîne refaite, re-signé : le témoin nomme encore l'ancienne tête", async () => {
     const file = example();
     (file.events[1]?.data as Obj).text = "Nothing to see here";
-    await refused(resign(rechain(file, file.events)), /The witness names event \d+/);
+    await refused(resign(rechain(file, file.events)), /Its witness note names event \d+/);
   });
 
   it("14. re-signé par une autre clé, la chaîne intacte : avec --key il échoue ; sans, la première ligne le dit", async () => {

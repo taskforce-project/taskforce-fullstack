@@ -230,7 +230,8 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
     assert.match(verdict.message, /\[!!\] Event 4: Events 4 to 5 from the runner never arrived/);
     assert.match(verdict.message, /\[!!\] Sealed at event 5 .*by the key the file carries .*anyone can make such a seal/);
     assert.match(verdict.message, /\[!!\] Key custody: the signing key is on the same machine as the agent/);
-    assert.match(verdict.message, /\[!!\] No witness was written in the pull request/);
+    // Ce que dit le dossier, et la pull request où un commentaire dirait le contraire (R159 de #552, sixième tour).
+    assert.match(verdict.message, /\[!!\] This record has no witness note: if TaskForce's comment for this mission is in the pull request https:\/\/github\.com\/acme\/website\/pull\/212, this record was changed after it was written\./);
   });
 
   it("avec la clé que l'exploitant publie : son identifiant, ou sa clé publique", async () => {
@@ -328,7 +329,7 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
     events.push({ seq: 6, at: "2026-11-22T08:10:05.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
       data: { kind: "witness", written: true, root: `sha256:${"0".repeat(64)}`, seq: 5, pullRequest: "https://github.com/acme/website/pull/212" } });
     const chained = chain(events);
-    await fails(JSON.stringify({ ...file, events: chained, root: chained.at(-1)?.hash }), /The witness names event 5/);
+    await fails(JSON.stringify({ ...file, events: chained, root: chained.at(-1)?.hash }), /Its witness note names event 5/);
   });
 
   it("un témoin qui nomme sa clé la dit, à comparer à celle qu'on vous donne (R159, second tour, N6)", async () => {
@@ -343,8 +344,10 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
     const chained = chain(events);
     const verdict = await verifyEvidence(JSON.stringify({ ...file, events: chained, root: chained.at(-1)?.hash }));
     assert.equal(verdict.ok, true, verdict.message);
-    assert.ok(verdict.message.includes(`(event 5), sealed by the key ${key}, was written on ${comment}.`), verdict.message);
-    assert.ok(verdict.message.includes("the same digest and the same key, and that this key is the one you were given"), verdict.message);
+    // Ce que dit le dossier, jamais « ok » sur la seule foi de la note (R159 de #552, sixième tour).
+    assert.ok(verdict.message.includes(`[--] This record says its witness was written on ${comment}: the head ${kept[4].hash} (event 5), `
+      + `sealed by the key ${key}.`), verdict.message);
+    assert.doesNotMatch(verdict.message, /Check that the comment there shows/);
   });
 
   it("le sceau tel que le serveur l'écrit en Java s'ouvre ici : l'exemple de contracts/evidence", async () => {
@@ -354,9 +357,9 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
     const verdict = await verifyEvidence(example, { key: sealed.predicate.key.id });
     assert.equal(verdict.ok, true, verdict.message);
     assert.match(verdict.message, /\[ok\] Sealed at event \d+ .*by the key you trust/);
-    assert.match(verdict.message, /\[ok\] Witness: the head sha256:/);
+    assert.match(verdict.message, /\[--\] This record says its witness was written on https:\/\/github\.com\/acme\/website\/pull\/212#issuecomment-1: the head sha256:/);
     // Le témoin de l'exemple nomme la clé qui a scellé sa tête, comme le serveur l'écrit (R159, second tour, N6).
-    assert.ok(verdict.message.includes(`sealed by the key ${sealed.predicate.key.id}, was written on`), verdict.message);
+    assert.ok(verdict.message.includes(`, sealed by the key ${sealed.predicate.key.id}.`), verdict.message);
     assert.match(verdict.message, /judging the \d+ recorded actions again gives the same decisions/);
     assert.equal((await openSeal(file.seal)).valid, true);
     // Changer un octet de l'exemple casse la chaîne, ou le sceau.

@@ -24,6 +24,52 @@ export type Obj = Record<string, unknown>;
 
 const isObj = (value: unknown): value is Obj => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/**
+ * L'adresse d'une pull request sur GitHub, telle que la fin d'une mission la donne (`resultUrl`) ; null pour toute autre
+ * chose.
+ */
+export function pullRequestOf(url: unknown): string | null {
+  return typeof url === "string" && /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+$/.test(url) ? url : null;
+}
+
+/** Ce que ces lectures demandent d'un événement : son numéro, son type, ses données ; ceux du moteur comme ceux de l'app. */
+export interface EventLike {
+  readonly seq: number;
+  readonly type: string;
+  readonly data?: unknown;
+}
+
+/**
+ * La tête que nomme la dernière note du témoin, quand elle en nomme une ; null sans note, ou pour une note sans tête (une
+ * mission sans pull request).
+ */
+export function witnessHead(events: readonly EventLike[]): number | null {
+  const note = [...events].reverse().find((e) => e.type === "note" && isObj(e.data) && e.data.kind === "witness");
+  const seq = note && isObj(note.data) ? note.data.seq : null;
+  return typeof seq === "number" && Number.isFinite(seq) ? seq : null;
+}
+
+/**
+ * La fin de la mission que couvre la tête `at` du témoin : la dernière `mission.ended` à cette tête ou avant ; sans tête
+ * (`null`), la dernière. Une fin écrite après la tête, que seul le sceau couvre, n'est que ce que dit le dossier : le seul
+ * chemin vers l'ancre est la pull request que nomme celle-ci (R159 de #552, cinquième et sixième tours). La page et le
+ * vérificateur la lisent ici, de la même façon.
+ */
+export function endUnder<E extends EventLike>(events: readonly E[], at: number | null): E | undefined {
+  return [...events].reverse().find((e) => e.type === "mission.ended" && (at === null || e.seq <= at));
+}
+
+/**
+ * Le lien d'une note de témoin mène-t-il à cette pull request, elle-même ou l'un de ses commentaires : même dépôt, même
+ * numéro ? Le lien vient de la note, après la tête : qui réécrit le dossier le dirige où il veut (cinquième tour, Z1).
+ */
+export function leadsTo(link: string | null, pullRequest: string | null): boolean {
+  if (link === null || pullRequest === null) return false;
+  if (link === pullRequest) return true;
+  const comment = `${pullRequest}#issuecomment-`;
+  return link.startsWith(comment) && /^\d+$/.test(link.slice(comment.length));
+}
+
 /** L'en-tête tel que la chaîne le donne, et les champs qu'elle couvre (EvidenceHeader côté serveur). */
 export function headerOf(events: readonly ChainedEvent[]): { header: Obj; covered: string[] } {
   const header: Obj = {};
@@ -294,6 +340,13 @@ export interface WitnessCheck {
   readonly retrying: boolean;
   /** L'issue d'un témoin que TaskForce n'a pas pu écrire en sept jours : il a cessé d'essayer (c-d). */
   readonly abandoned: boolean;
+  /**
+   * La pull request que nomme la fin de la mission sous sa tête ({@link endUnder}) ; sans tête, celle de la dernière fin.
+   * Le seul chemin vers l'ancre (R159 de #552, sixième tour).
+   */
+  readonly pullRequest: string | null;
+  /** Son lien (`where`) mène-t-il à cette pull request, elle-même ou l'un de ses commentaires ({@link leadsTo}) ? */
+  readonly leads: boolean;
 }
 
 /** Ce qu'un dossier dont la chaîne tient prouve, et ne prouve pas, champ par champ ; {@link readDossier} le dit en lignes. */
@@ -428,17 +481,22 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     const data = dataOf(witness) as Obj;
     const at = typeof data.seq === "number" ? data.seq : null;
     const written = data.written === true;
+    const where = typeof data.comment === "string" ? data.comment : typeof data.pullRequest === "string" ? data.pullRequest : null;
+    const end = endUnder(events, at);
+    const pullRequest = end ? pullRequestOf(dataOf(end)?.resultUrl) : null;
     return {
       seq: witness.seq,
       written,
       holds: written && at !== null && events[at - 1]?.hash === data.root,
       root: typeof data.root === "string" ? data.root : null,
       at,
-      where: typeof data.comment === "string" ? data.comment : typeof data.pullRequest === "string" ? data.pullRequest : null,
+      where,
       key: typeof data.key === "string" ? data.key : null,
       reason: typeof data.reason === "string" ? data.reason : null,
       retrying: !written && data.retrying === true,
       abandoned: !written && data.abandoned === true,
+      pullRequest,
+      leads: leadsTo(where, pullRequest),
     };
   });
 
@@ -507,9 +565,9 @@ async function sealCheck(file: Obj, events: readonly ChainedEvent[], mission: Ob
  * l'en-tête, un texte, le paquet, une décision rejugée, le sceau ou le témoin ne tiennent pas. Une ligne `warn` dit ce
  * que le dossier ne prouve pas (un trou, pas de sceau, un sceau que n'importe qui peut faire, une clé sur la machine de
  * l'agent) sans faire échouer. Avec `key`, la clé que l'exploitant publie : un dossier sans sceau, ou scellé par une autre
- * clé, échoue.
+ * clé, échoue. `now` : quand la lecture se fait, pour dire passée une reprise du témoin dont les sept jours le sont.
  */
-export async function readDossier(file: Obj, options: { key?: string } = {}): Promise<Reading> {
+export async function readDossier(file: Obj, options: { key?: string; now?: () => Date } = {}): Promise<Reading> {
   const check = await checkDossier(file, options);
   const events = file.events as ChainedEvent[];
   const mission = isObj(file.mission) ? file.mission : {};
@@ -621,38 +679,54 @@ export async function readDossier(file: Obj, options: { key?: string } = {}): Pr
   }
 
   // Le témoin. Au plus deux notes (R159 de #551, troisième tour, c-d) : un premier échec, que TaskForce reprend pendant
-  // sept jours, puis l'issue.
+  // sept jours, puis l'issue. Tout ce qu'elles disent, et leur absence, vient d'après la tête qu'elles ancrent, que seul le
+  // sceau couvre : ce que dit le dossier, jamais un fait de GitHub, jamais `ok` sur leur seule foi. Le seul chemin vers
+  // l'ancre est la pull request que nomme la fin de la mission sous cette tête : la règle et les mots de la page (R159 de
+  // #552, sixième tour).
+  const end = endUnder(events, witnessHead(events));
+  const pr = end && isObj(end.data) ? pullRequestOf((end.data as Obj).resultUrl) : null;
+  const until = end ? sevenDaysAfter(end.at) : null;
+  const now = (options.now ?? (() => new Date()))().getTime();
   for (const [i, w] of check.witnesses.entries()) {
     if (!w.written) {
-      const reason = w.reason === null ? "it was not written" : w.reason.replace(/\.$/, "");
+      // De sa raison, la cause seule : le serveur y donnait aussi une consigne à qui agissait dans l'app.
+      const cause = w.reason === null ? "it was not written" : (w.reason.split(/:\s|\.\s/)[0] ?? "").replace(/\.$/, "");
       if (w.retrying && i < check.witnesses.length - 1) {
-        lines.push({ level: "info", text: `The witness was not written at first: ${reason}. TaskForce tried again.` });
+        lines.push({ level: "info", text: `This record says TaskForce could not write its witness at first: ${cause}; it tried again.` });
+      } else if (pr === null) {
+        lines.push({ level: "warn", text: `This record says TaskForce wrote no witness: ${cause}. Nothing outside this TaskForce anchors it.` });
+      } else if (w.retrying && (until === null || Date.parse(until) >= now)) {
+        lines.push({ level: "warn", text: `This record says TaskForce has not written its comment in the pull request ${pr} yet: ${cause}. It tries again until ${until ?? "seven days after the mission ended"}.` });
       } else if (w.retrying) {
-        lines.push({ level: "warn", text: `No witness yet: ${reason}. TaskForce tries again during the seven days after the mission ended.` });
+        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}: ${cause}. It was to try again until ${until}, and the record has no later note: if the comment is there, this record was changed after it was written.` });
+      } else if (w.abandoned) {
+        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}, and stopped trying on ${String(events[w.seq - 1]?.at)}: if the comment is there, this record was changed after it was written.` });
       } else {
-        lines.push({ level: "warn", text: `No witness: ${reason}.` });
+        lines.push({ level: "warn", text: `This record says TaskForce did not write its comment in the pull request ${pr}: ${cause}. If the comment is there, this record was changed after it was written.` });
       }
     } else if (!w.holds) {
-      lines.push({ level: "fail", text: `The witness names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this chain.` });
-    } else if (w.key !== null) {
-      // Le commentaire porte aussi la clé qui a scellé cette tête : datée par GitHub, elle ancre ce que la liste des clés de
-      // l'exploitant ne peut pas ancrer (R159, second tour, N6).
-      lines.push({ level: "ok", text: `Witness: the head ${String(w.root)} (event ${w.at ?? -1}), sealed by the key ${w.key}, was written on ${String(w.where)}. Check that the comment there shows the same digest and the same key, and that this key is the one you were given.` });
+      lines.push({ level: "fail", text: `Its witness note names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this record: the record was changed after it was written.` });
+    } else if (!w.leads) {
+      // Son lien mène hors de la pull request de la mission : la sortie ne le donne pas (cinquième tour, Z1).
+      lines.push({ level: "fail", text: "The witness's link does not lead to this mission's pull request: the record was changed after it was written." });
     } else {
-      lines.push({ level: "ok", text: `Witness: the head ${String(w.root)} (event ${w.at ?? -1}) was written on ${String(w.where)}. Check that the comment there shows the same digest.` });
+      lines.push({ level: "info", text: `This record says its witness was written on ${String(w.where)}: the head ${String(w.root)} (event ${w.at ?? -1})${w.key !== null ? `, sealed by the key ${w.key}` : ""}.` });
     }
   }
   if (check.witnesses.length === 0) {
-    const ended = [...events].reverse().find((e) => e.type === "mission.ended");
-    const url = ended && isObj(ended.data) ? (ended.data as Obj).resultUrl : null;
-    lines.push({ level: typeof url === "string" && /\/pull\/\d+/.test(url) ? "warn" : "info",
-      text: typeof url === "string" && /\/pull\/\d+/.test(url)
-        ? "No witness was written in the pull request: only the operator holds this chain."
-        : "No witness: this mission has no pull request, so only the operator holds this chain." });
+    lines.push(pr !== null
+      ? { level: "warn", text: `This record has no witness note: if TaskForce's comment for this mission is in the pull request ${pr}, this record was changed after it was written.` }
+      : { level: "info", text: "This record names no pull request: nothing outside this TaskForce anchors it." });
   }
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
     notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts } };
+}
+
+/** Sept jours après cette date : jusque-là, TaskForce reprend un témoin que GitHub a empêché (c-d) ; null si elle ne se lit pas. */
+function sevenDaysAfter(at: string): string | null {
+  const time = Date.parse(at);
+  return Number.isNaN(time) ? null : new Date(time + 7 * 24 * 3600 * 1000).toISOString();
 }
 
 /** Ce que la première ligne dit d'un sceau qui ne tient pas pour la clé donnée. */
