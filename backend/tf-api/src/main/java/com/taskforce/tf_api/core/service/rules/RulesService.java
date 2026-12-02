@@ -181,9 +181,11 @@ public class RulesService {
             layerRules.add(rule);
         }
         HarnessRuleSet row = write(ws, context, key, layerRules, userId, now);
+        // Le journal sert l'empreinte de la forme nommée, comme l'écran : la version reprend peut-être une règle d'avant la
+        // 1.18 avec le courriel de son auteur (R159 de #555, remarque sur d-d).
         audit.record(ws.getId(), userId, AUDIT_ACTION, "harness_rule_set", String.valueOf(row.getId()),
             Map.of("change", "added", "scope", key.scope().layer(), "ref", Objects.toString(key.ref(), ""),
-                "version", row.getVersion(), "digest", row.getDigest(), "text", request.text().strip()));
+                "version", row.getVersion(), "digest", rulesService.digestAsNamed(ws, row), "text", request.text().strip()));
         return new Saved(verified.draft(), true);
     }
 
@@ -211,7 +213,7 @@ public class RulesService {
         HarnessRuleSet row = write(ws, context, key, after, userId, LocalDateTime.now());
         audit.record(ws.getId(), userId, AUDIT_ACTION, "harness_rule_set", String.valueOf(row.getId()),
             Map.of("change", "removed", "scope", key.scope().layer(), "ref", Objects.toString(key.ref(), ""),
-                "version", row.getVersion(), "digest", row.getDigest(), "text", text));
+                "version", row.getVersion(), "digest", rulesService.digestAsNamed(ws, row), "text", text));
     }
 
     /** « What would happen? » : l'action lue par le modèle en faits, puis jugée par le moteur, sans le modèle. */
