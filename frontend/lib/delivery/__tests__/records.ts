@@ -526,3 +526,39 @@ export function legacyChain(by: string, gesture: boolean): { file: MissionEviden
   const mission = { id: 3, workspace: "acme", ...headerOf(file.events as unknown as ChainedEvent[]).header }
   return resealed({ ...file, mission }, "separate-machine", { late: true })
 }
+
+/** Le commentaire que nomme la note écrite de l'exemple. */
+export const EXAMPLE_COMMENT = `${EXAMPLE_PR}#issuecomment-1`
+/** Pourquoi le témoin manque quand GitHub n'a pas dit s'il a écrit le commentaire (`MissionWitness.UNANSWERED`). */
+export const UNANSWERED = "GitHub did not say whether it wrote the comment (no answer in time, or an error on its side): TaskForce looks for it "
+  + "before trying again"
+
+/** Un pas après la fin : la décision APPLY de l'exemple, ou une note du témoin sur cette tête (la fin, la décision, ou ce numéro). */
+export type AfterEndStep = "apply" | { readonly head: "end" | "apply" | number; readonly retry?: boolean; readonly note?: Record<string, unknown> }
+
+/**
+ * Les sondes du dixième tour de #552 (R159, relecture du neuvième tour, B et C) : l'exemple jusqu'à sa fin, la tête 23, puis ces
+ * pas, dans l'ordre. Chaque note nomme sa tête, l'empreinte que la chaîne lui donne, et la clé tirée ici, qui scelle le tout : la
+ * note écrite, son commentaire ; la note de reprise, un envoi resté sans réponse.
+ */
+export function afterEnd(steps: readonly AfterEndStep[]): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const file = example()
+  const apply = file.events.find((e) => e.type === "human.decision")
+  let events = rechained(file, file.events.filter((e) => e.seq <= 23)).events
+  let applied = 0
+  for (const step of steps) {
+    if (step === "apply") {
+      if (apply) events = rechained(file, [...events, apply]).events
+      applied = events.length
+      continue
+    }
+    const seq = step.head === "end" ? 23 : step.head === "apply" ? applied : step.head
+    const note = { seq: events.length + 1, at: "2026-11-24T13:40:00.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+      data: { kind: "witness", where: "github-pull-request", pullRequest: EXAMPLE_PR, root: events[seq - 1]?.hash, seq, key: drawn.id, pageLinked: true,
+        ...(step.retry ? { written: false, retrying: true, reason: UNANSWERED } : { written: true, comment: EXAMPLE_COMMENT }), ...step.note },
+      prev: "", hash: "" }
+    events = rechained(file, [...events, note]).events
+  }
+  return resealed(rechained(file, events), "separate-machine", { kept: true, drawn })
+}

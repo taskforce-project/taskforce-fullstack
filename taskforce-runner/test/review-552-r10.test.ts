@@ -97,3 +97,90 @@ describe("dixième tour, A : une chaîne d'avant la 1.18 se reconnaît à une ad
     assert.ok(verdict.message.includes(accountable), verdict.message);
   });
 });
+
+const PR = "https://github.com/acme/website/pull/212";
+const COMMENT = `${PR}#issuecomment-1`;
+/** Pourquoi le témoin manque quand GitHub n'a pas dit s'il a écrit le commentaire (`MissionWitness.UNANSWERED`). */
+const UNANSWERED = "GitHub did not say whether it wrote the comment (no answer in time, or an error on its side): TaskForce looks for it "
+  + "before trying again";
+
+/** Un pas après la fin : la décision APPLY de l'exemple, ou une note du témoin sur cette tête (la fin, la décision, ou ce numéro). */
+type Step = "apply" | { readonly head: "end" | "apply" | number; readonly retry?: boolean; readonly note?: Obj };
+
+/**
+ * Les sondes du dixième tour (B, C) : l'exemple jusqu'à sa fin, la tête 23, puis ces pas, dans l'ordre. Chaque note nomme sa
+ * tête, son empreinte dans la chaîne, et la clé tirée ici, qui scelle le tout : la note écrite, son commentaire ; la note de
+ * reprise, un envoi resté sans réponse.
+ */
+function afterEnd(steps: readonly Step[]): { file: File; key: string } {
+  const key = draw();
+  const file = example();
+  const apply = file.events.find((e) => e.type === "human.decision") as ChainedEvent;
+  let events = chain(file.events.filter((e) => e.seq <= 23).map(bare));
+  let applied = 0;
+  for (const step of steps) {
+    if (step === "apply") {
+      events = chain([...events.map(bare), { ...bare(apply), seq: events.length + 1 }]);
+      applied = events.length;
+      continue;
+    }
+    const seq = step.head === "end" ? 23 : step.head === "apply" ? applied : step.head;
+    const data = { kind: "witness", where: "github-pull-request", pullRequest: PR, root: events[seq - 1]?.hash, seq, key: key.id, pageLinked: true,
+      ...(step.retry ? { written: false, retrying: true, reason: UNANSWERED } : { written: true, comment: COMMENT }), ...step.note };
+    events = chain([...events.map(bare), { seq: events.length + 1, at: "2026-11-24T13:40:00.000Z", type: "note", actor: SERVER, data: data as never }]);
+  }
+  return resealed(file, events, { key });
+}
+
+describe("dixième tour, B : des notes écrites qui s'accordent ne lèvent rien ; qui se contredisent, l'alerte", () => {
+  const twoWritten = "[KO] This record has more than one written witness note: TaskForce writes one at most, so the record was changed after "
+    + "it was written.";
+  const afterWritten = "[KO] This record has a witness note after the written one: TaskForce writes none after it, so the record was changed "
+    + "after it was written.";
+
+  for (const [name, steps] of [
+    ["RACE1, la note du passage puis la même, de la tâche de fin retardée", [{ head: "end" }, { head: "end" }, "apply"]],
+    ["RACE1b, la décision scellée entre les deux", [{ head: "end" }, "apply", { head: "end" }]],
+    ["RACE2, la décision scellée avant le passage, sa note sur la tête 24, puis la note retardée sur la tête 23", ["apply", { head: "apply" }, { head: "end" }]],
+  ] as const) {
+    it(`${name} : rien ne tombe, sans clé comme avec la clé qui scelle`, async () => {
+      const built = afterEnd(steps);
+      for (const options of [{}, { key: built.key }]) {
+        const verdict = await run(built.file, options);
+        assert.equal(verdict.ok, true, verdict.message);
+        assert.doesNotMatch(verdict.message, /witness note/);
+      }
+    });
+  }
+
+  for (const [name, note] of [
+    ["une autre clé, le même commentaire", { key: draw().id }],
+    ["un autre commentaire, la même clé", { comment: `${PR}#issuecomment-2` }],
+    ["W2a, un sosie de la vraie pull request, d'une autre clé", { comment: `${PR}#issuecomment-987654321`, key: draw().id }],
+    ["une autre pull request, le même numéro de commentaire", { pullRequest: "https://github.com/acme/website/pull/7" }],
+  ] as const) {
+    it(`${name} : la commande échoue, même avec la clé qui scelle`, async () => {
+      const built = afterEnd([{ head: "end" }, "apply", { head: "end", note }]);
+      const verdict = await run(built.file, { key: built.key });
+      assert.equal(verdict.ok, false, verdict.message);
+      assert.ok(verdict.message.includes(twoWritten), verdict.message);
+    });
+  }
+
+  it("deux notes qui s'accordent, puis une note de reprise : l'alerte d'une note après la note écrite", async () => {
+    const built = afterEnd([{ head: "end" }, { head: "end" }, "apply", { head: "apply", retry: true }]);
+    const verdict = await run(built.file, { key: built.key });
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes(afterWritten), verdict.message);
+    assert.ok(!verdict.message.includes(twoWritten), verdict.message);
+  });
+
+  it("deux notes qui s'accordent, la première sur un événement d'avant la fin : la commande échoue pour cette cause", async () => {
+    const built = afterEnd([{ head: 22 }, "apply", { head: "end" }]);
+    const verdict = await run(built.file, { key: built.key });
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes("[KO] This record's witness note names event 22, where the mission had not ended: TaskForce writes its "
+      + "witness once the mission has ended, so the record was changed after it was written."), verdict.message);
+    assert.ok(!verdict.message.includes(twoWritten), verdict.message);
+  });
+});

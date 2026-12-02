@@ -390,9 +390,9 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // Un témoin qui ne tient pas, ou dont le lien mène hors de la pull request de la mission : le dossier a changé, l'alerte le
   // dit, et sa note ne dit rien du commentaire qui vaille d'être redit ; la ligne du sceau ne dit que d'où vient la liste des
   // clés, ni « names no comment », ni un renvoi à une consigne que l'alerte réduit à la commande (R159 de #552, cinquième tour).
-  const noted = page.record.witness
-  const witnessAlert = d.witnesses.some((w) => (w.written && !w.holds) || w.headless)
-    || (noted?.written === true && noted.holds === true && !noted.linkOk) || d.witnessOrder !== null
+  // Chaque note écrite, pas seulement la dernière : des notes qui s'accordent ne lèvent rien, mais chacune doit tenir
+  // (R159 de #552, relecture du neuvième tour, B).
+  const witnessAlert = d.witnesses.some((w) => (w.written && (!w.holds || !w.leads)) || w.headless) || d.witnessOrder !== null
   switch (d.seal.state) {
     case "trusted":
       if (sameMachine) lines.push({ text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" })
@@ -427,10 +427,11 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   }
   // Le lien du témoin, que seule sa note donne, ne mène pas à la pull request que nomme la fin de la mission sous sa tête :
   // qui a réécrit le dossier l'a dirigé ailleurs (R159 de #552, cinquième tour, Z1).
-  // Sa tête est d'avant la fin de la mission : c'est la cause, pas un lien ailleurs (huitième tour, G3).
-  if (noted?.written && noted.holds === true && !noted.linkOk) {
-    lines.push({ text: noted.endedAtHead ? v.witnessElsewhere : fillText(v.witnessBeforeEnd, { seq: noted.seq ?? "?" }), tone: "warn", alert: true })
-  }
+  // Sa tête est d'avant la fin de la mission : c'est la cause, pas un lien ailleurs (huitième tour, G3). Pour chaque note
+  // écrite qui tient, une ligne par cause (relecture du neuvième tour, B).
+  const causes = new Set(d.witnesses.filter((w) => w.written && w.holds && !w.leads)
+    .map((w) => (w.ended ? v.witnessElsewhere : fillText(v.witnessBeforeEnd, { seq: w.at ?? "?" }))))
+  for (const text of causes) lines.push({ text, tone: "warn", alert: true })
   // Une note sur une pull request sans sa tête : le serveur l'écrit avant tout essai, depuis le premier témoin (R159 de #552,
   // relecture du septième tour, B1-bis). Ni fenêtre de reprise, ni consigne qui ne conclut pas.
   if (d.witnesses.some((w) => w.headless)) lines.push({ text: v.witnessHeadless, tone: "warn", alert: true })
@@ -832,14 +833,19 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
   // Les événements d'après le dernier sceau, que la page n'utilise pas : seule cette réserve les nomme, sans alerte (R159 de
   // #552, huitième tour, U2). Jamais « 26 à 24 » d'un sceau qui nomme un événement disparu : la page n'a rien coupé alors.
   if (r.unused) lines.push({ text: fillText(rec.notAll, { from: r.unused.from, to: r.unused.to }), tone: "warn" })
-  if (r.witness?.written && r.witness.holds !== true) {
-    // Il ne tient pas, ou la page n'a pas pu le comparer : jamais montré comme s'il tenait (R159 de #552, second tour, V1).
-    lines.push({ text: fillText(r.witness.holds === false ? rec.witnessBroken : rec.witnessUnchecked,
-      { seq: r.witness.seq ?? "?", root: short(r.witness.root) }), tone: "warn" })
-  } else if (r.witness?.written && !r.witness.linkOk) {
+  // La première note écrite qui ne tient pas, ou dont le lien mène ailleurs, quelle qu'elle soit : des notes écrites qui
+  // s'accordent ne lèvent rien, mais chacune doit tenir (R159 de #552, relecture du neuvième tour, B).
+  const failing = page.check?.details?.witnesses.find((w) => w.written && (!w.holds || !w.leads))
+  if (r.witness?.written && r.witness.holds === null) {
+    // La page n'a pas pu le comparer : jamais montré comme s'il tenait (R159 de #552, second tour, V1).
+    lines.push({ text: fillText(rec.witnessUnchecked, { seq: r.witness.seq ?? "?", root: short(r.witness.root) }), tone: "warn" })
+  } else if (failing && !failing.holds) {
+    // Il ne tient pas : jamais montré comme s'il tenait (V1).
+    lines.push({ text: fillText(rec.witnessBroken, { seq: failing.at ?? "?", root: short(failing.root) }), tone: "warn" })
+  } else if (failing) {
     // Son lien mène hors de la pull request de la mission : la page ne le montre ni ne le lie (R159 de #552, cinquième
     // tour, Z1) ; l'alerte le dit en tête. Une tête d'avant la fin de la mission le dit, sa vraie cause (huitième tour, G3).
-    lines.push({ text: r.witness.endedAtHead ? rec.witnessElsewhere : fillText(rec.witnessBeforeEnd, { seq: r.witness.seq ?? "?" }), tone: "warn" })
+    lines.push({ text: failing.ended ? rec.witnessElsewhere : fillText(rec.witnessBeforeEnd, { seq: failing.at ?? "?" }), tone: "warn" })
   } else if (r.witness?.written) {
     const seq = r.witness.seq ?? "?"
     // La pull request de la ligne 1, jamais l'adresse du commentaire que donne la note : elle peut viser n'importe quel

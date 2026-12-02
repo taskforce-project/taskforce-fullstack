@@ -4,7 +4,7 @@ import { CONSTANTS_EN } from "@/lib/constants_en"
 import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
-  brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
+  afterEnd, brokenChain, chained, drawKey, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
   decisionAfterSeal, endAndWitnessAdded, endAndWitnessReplaced, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, legacyChain, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
@@ -1800,5 +1800,52 @@ describe("dixième tour de #552, A : une chaîne d'avant la 1.18 se reconnaît �
     const { page, verdict } = await shown(file, key)
     expect(page.legacy).toBe(false)
     expect(alertLines(verdict).map((l) => l.text).join(" ")).toContain("the person accountable in its start (event 1)")
+  })
+})
+
+describe("dixième tour de #552, B : des notes écrites qui s'accordent ne lèvent rien ; qui se contredisent, l'alerte", () => {
+  const alerts = (verdict: ReturnType<typeof verdictLines>) => alertLines(verdict).map((l) => l.text)
+
+  it.each([
+    ["RACE1, la note du passage puis la même, de la tâche de fin retardée", [{ head: "end" }, { head: "end" }, "apply"]],
+    ["RACE1b, la décision scellée entre les deux", [{ head: "end" }, "apply", { head: "end" }]],
+    ["RACE2, la décision scellée avant le passage, sa note sur la tête 24, puis la note retardée sur la tête 23", ["apply", { head: "apply" }, { head: "end" }]],
+  ] as const)("%s : sans alerte, et la clé du sceau est celle que les notes nomment", async (_name, steps) => {
+    const { file, key } = afterEnd(steps)
+    const { page, verdict } = await shown(file, key)
+    expect(alerts(verdict)).toEqual([])
+    expect(keyAnchor(page.check?.details)).toEqual({ kind: "agree", key })
+  })
+
+  it.each([
+    ["une autre clé, le même commentaire", { key: drawKey().id }],
+    ["un autre commentaire, la même clé", { comment: `${EXAMPLE_PR}#issuecomment-2` }],
+    ["une autre pull request, le même numéro de commentaire", { pullRequest: "https://github.com/acme/website/pull/7" }],
+  ])("%s : l'alerte de plus d'une note écrite", async (_name, note) => {
+    const { file, key } = afterEnd([{ head: "end" }, "apply", { head: "end", note }])
+    const { verdict } = await shown(file, key)
+    expect(alerts(verdict)).toContain(t.verdict.witnessTwoWritten)
+  })
+
+  it("deux notes qui s'accordent, puis une note de reprise : l'alerte d'une note après la note écrite", async () => {
+    const { file, key } = afterEnd([{ head: "end" }, { head: "end" }, "apply", { head: "apply", retry: true }])
+    const { verdict } = await shown(file, key)
+    expect(alerts(verdict)).toEqual([t.verdict.witnessAfterWritten])
+  })
+
+  it("deux notes qui s'accordent, la première sur un événement d'avant la fin : l'alerte de cette cause, et la rubrique la dit", async () => {
+    const { file, key } = afterEnd([{ head: 22 }, "apply", { head: "end" }])
+    const { verdict, record } = await shown(file, key)
+    expect(alerts(verdict)).toEqual([t.verdict.witnessBeforeEnd.replace("{seq}", "22")])
+    expect(record.map((l) => l.text)).toContain(t.record.witnessBeforeEnd.replace("{seq}", "22"))
+    expect(record.map((l) => l.text).join(" ")).not.toContain("This record says the comment")
+  })
+
+  it("deux notes qui s'accordent, la première dont la tête n'est pas dans la chaîne : l'alerte, et la rubrique la dit", async () => {
+    const { file, key } = afterEnd([{ head: "end", note: { root: `sha256:${"0".repeat(64)}` } }, "apply", { head: "end" }])
+    const { verdict, record } = await shown(file, key)
+    const broken = t.verdict.witnessBroken.replace("{seq}", "23").replace("{root}", short(`sha256:${"0".repeat(64)}`))
+    expect(alerts(verdict)).toEqual([broken])
+    expect(record.map((l) => l.text)).toContain(t.record.witnessBroken.replace("{seq}", "23").replace("{root}", short(`sha256:${"0".repeat(64)}`)))
   })
 })

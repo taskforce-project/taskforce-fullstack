@@ -111,6 +111,17 @@ export function witnessHeadless(data: unknown, events: readonly EventLike[]): bo
   return onPullRequest && !headed;
 }
 
+/**
+ * Ce qu'une note écrite du témoin dit de son commentaire, ce sur quoi deux notes écrites doivent s'accorder (R159 de #552,
+ * relecture du neuvième tour, B) : la pull request, le numéro du commentaire, la clé. Leurs têtes peuvent différer : le
+ * commentaire montre l'une d'elles, et la consigne les donne toutes (C).
+ */
+function witnessSays(data: Obj | null): string {
+  const pullRequest = typeof data?.pullRequest === "string" ? (pullRequestOf(data.pullRequest) ?? data.pullRequest) : null;
+  const comment = typeof data?.comment === "string" ? (/#issuecomment-(\d+)$/.exec(data.comment)?.[1] ?? data.comment) : null;
+  return JSON.stringify([pullRequest, comment, typeof data?.key === "string" ? data.key : null]);
+}
+
 /** Les décisions sur le résultat d'une mission : le serveur ne les écrit que sur une mission finie (c-d). */
 const RESULT_DECISIONS = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE"]);
 
@@ -744,16 +755,18 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
       headless: witnessHeadless(data, kept),
     };
   });
-  // L'ordre des notes du témoin (c-a). Le serveur en écrit au plus deux, le premier échec puis l'issue, et rien après une note
-  // écrite ; il scelle chacune dans la transaction qui l'écrit (MissionWitness, MissionEvidenceService.appendAfterEnd). Plus
-  // d'une note écrite, une note après la note écrite, ou une note après le dernier sceau : le dossier a changé après coup. Sur
-  // le fichier entier : une note hors du sceau est justement ce que cet ordre dit.
-  const notes = events.filter(isWitnessNote).map((e) => ({ seq: e.seq, written: dataOf(e)?.written === true }));
+  // L'ordre des notes du témoin (c-a). Le serveur écrit le premier échec puis l'issue, et rien d'autre qu'une note écrite après
+  // une note écrite ; il scelle chacune dans la transaction qui l'écrit (MissionWitness, MissionEvidenceService.appendAfterEnd).
+  // Des notes écrites qui se contredisent, une note de reprise ou d'abandon après la note écrite, ou une note après le dernier
+  // sceau : le dossier a changé après coup. Sur le fichier entier : une note hors du sceau est justement ce que cet ordre dit.
+  // Des notes écrites qui s'accordent sont ce que la course du témoin écrit : la tâche de fin, retardée dans sa file au-delà du
+  // passage, retrouve le commentaire qu'il a écrit (R159 de #552, relecture du neuvième tour, B) ; un faussaire n'y gagne rien.
+  const notes = events.filter(isWitnessNote).map((e) => ({ seq: e.seq, written: dataOf(e)?.written === true, says: witnessSays(dataOf(e)) }));
   const written = notes.filter((w) => w.written);
   const firstWritten = written[0];
   const sealedTo = seal.seq;
-  const witnessOrder: WitnessOrder = written.length > 1 ? "twoWritten"
-    : firstWritten !== undefined && notes.some((w) => w.seq > firstWritten.seq) ? "afterWritten"
+  const witnessOrder: WitnessOrder = written.some((w) => w.says !== firstWritten?.says) ? "twoWritten"
+    : firstWritten !== undefined && notes.some((w) => w.seq > firstWritten.seq && !w.written) ? "afterWritten"
       : sealedTo !== null && notes.some((w) => w.seq > sealedTo) ? "afterSeal" : null;
 
   return {
