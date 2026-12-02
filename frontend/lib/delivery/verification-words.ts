@@ -130,8 +130,11 @@ function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, wh
       return [intro, open, { text: fillText(rec.verifyFind, { ...at, key: w.key }) }, run(rec.verifyKeyComment), { text: rec.verifyChanged }, openSsl,
         holdsAgainst]
     }
-    return [intro, open, { text: fillText(rec.verifyFindDigest, at) }, run(published ? rec.verifyKeyPublished : ""),
-      { text: rec.verifyChangedDigest }, ...withoutKey(published), openSsl, holdsAgainst]
+    // Une note sans clé ne fait pas oublier la clé que montre le commentaire : la ligne 2 en demande une, et la commande la
+    // prend (R159 de #552, relecture du sixième tour, B2). Seuls des dossiers de `dev`, écrits du 22 au 24/11/2026, entre le
+    // témoin et sa clé, portent une telle note ; si leur commentaire ne montre pas de clé, c'est celle que l'exploitant publie.
+    return [intro, open, { text: fillText(rec.verifyFindDigest, at) }, run(rec.verifyKeyComment), { text: rec.verifyChangedDigest }, openSsl,
+      holdsAgainst]
   }
   // Pendant les sept jours où TaskForce reprend un témoin que GitHub a empêché, le commentaire peut encore venir : s'il est là,
   // avec les critères de la ligne 2, il doit montrer l'empreinte de l'événement que nomme la note de reprise (elle porte sa

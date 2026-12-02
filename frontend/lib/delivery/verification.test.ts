@@ -1173,15 +1173,15 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(t.verdict.trusted).not.toContain("open the comment")
     })
 
-    it("une note de témoin d'avant sa clé (second tour de #551, N6) : le commentaire ne montre que l'empreinte, et la commande demande la clé publiée", async () => {
+    it("une note de témoin d'avant sa clé (second tour de #551, N6) : la commande prend la clé que montre le commentaire (B2 du septième tour)", async () => {
       const { file, key } = witnessNoteReplaced({ written: true, comment: `${pr}#issuecomment-1` })
       const page = verificationPage(file, await checkRecord(file, [key], at))
       const head = file.events[22]?.hash ?? ""
       const find = t.record.verifyFindDigest.replace("{digest}", head).replace("{seq}", "23")
       const changed = t.record.verifyChangedDigest
-      const published = " --key <the key this TaskForce publishes outside this app>"
-      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(published), changed, t.record.verifyOpenSsl, t.record.verifyHolds])
-      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, exportRun(published), changed, t.record.verifyOpenSsl,
+      const comment = " --key <the key that comment shows>"
+      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(comment), changed, t.record.verifyOpenSsl, t.record.verifyHolds])
+      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, exportRun(comment), changed, t.record.verifyOpenSsl,
         t.record.verifyHolds])
       expect(texts(verificationSections(page, t, context), "record")).toContain(`This record says the comment in the pull request names the digest ${head} of event 23.`)
       // La note ne nomme aucune clé : rien ne la dit au commentaire, et la ligne de la clé listée le dit.
@@ -1412,6 +1412,25 @@ describe("septième tour de #552, B1 : pendant une reprise, la consigne dit quoi
       const { record, steps } = await shown(file, key, late)
       expect(record.map((l) => l.text).join(" ")).toContain("It was to try again until 2026-12-01 13:32 UTC, and the record has no later note")
       expect(steps.map((l) => l.text)).toContain(t.record.verifyThere)
+    }
+  })
+})
+
+describe("septième tour de #552, B2 : une note sans clé ne fait pas oublier la clé que montre le commentaire", () => {
+  it("P2 : la clé ôtée de la note, re-signé par une clé gardée du faussaire : la ligne 2 demande une clé, et la commande prend celle du commentaire", async () => {
+    const source = example()
+    const events = source.events.map((e) => (e.type === "note" && (e.data as { kind?: unknown }).kind === "witness"
+      ? { ...e, data: Object.fromEntries(Object.entries(e.data as Record<string, unknown>).filter(([field]) => field !== "key")) } : e))
+    const { file, key } = resealed(rechained(source, events), "separate-machine", { kept: true })
+    const { steps, howTo } = await shown(file, key)
+    const head = file.events[22]?.hash ?? ""
+    const find = "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it "
+      + `as edited, and it shows the digest ${head} of event 23 and a key. Any other comment does not count, even if it looks the same.`
+    for (const lines of [steps, howTo]) {
+      const text = lines.map((l) => l.text)
+      expect(text).toContain(find)
+      expect(text.join(" ")).toContain("--key <the key that comment shows>")
+      expect(text.join(" ")).not.toContain("--key <the key this TaskForce publishes outside this app>")
     }
   })
 })

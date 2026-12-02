@@ -2638,7 +2638,8 @@ export const CONSTANTS_EN = {
       verifyOpen: "Open the pull request where this change landed. This record says it is {pr}: check that it is the one you know.",
       // TaskForce's comment is told by what only GitHub shows: its author, the account the team connected, and no "edited" mark.
       verifyFind: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq} and a key, which this record says is {key}. Any other comment does not count, even if it looks the same.",
-      verifyFindDigest: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq}. Any other comment does not count, even if it looks the same.",
+      // A note without a key still asks for the key the comment shows.
+      verifyFindDigest: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq} and a key. Any other comment does not count, even if it looks the same.",
       verifyLook: "Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record names none.",
       // A retry note names the head it tries to write: if the comment came since, it must show that head.
       verifyLookYet: "Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq} and a key.",

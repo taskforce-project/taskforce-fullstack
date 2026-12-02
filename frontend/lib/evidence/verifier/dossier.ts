@@ -658,8 +658,9 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   const now = (options.now ?? (() => new Date()))().getTime();
   const retryHead = lastNote !== undefined && lastNote.retrying && (until === null || Date.parse(until) >= now) && lastNote.at !== null
     ? (events[lastNote.at - 1]?.hash ?? null) : null;
+  // Une note écrite sans clé ne fait pas oublier la clé que montre le commentaire (B2).
   const keyInComment = pr !== null && lastNote !== undefined
-    && ((lastNote.written && lastNote.holds && lastNote.leads && lastNote.key !== null) || retryHead !== null);
+    && ((lastNote.written && lastNote.holds && lastNote.leads) || retryHead !== null);
   // Les échecs que donne la seule clé passée à --key : le dossier n'en est pas changé, et la consigne le dit à sa ligne 3.
   const keyFails = new Set<Line>();
   const keyFail = (line: Line): Line => {
@@ -772,12 +773,14 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     // request peut en porter plusieurs (une reprise y pousse, chaque dossier écrit le sien) : le lecteur cherche, parmi ceux de
     // ce compte, celui qui montre cette empreinte ; jamais « le premier » (A1).
     if (witnessed) {
+      // Une note sans clé demande quand même la clé que montre le commentaire (B2). Seuls des dossiers de `dev`, écrits du 22 au
+      // 24/11/2026, entre le témoin et sa clé, portent une telle note ; si leur commentaire n'en montre pas, c'est celle que
+      // l'exploitant publie.
       lines.push(step(2, `Find TaskForce's comment there: ${FROM_ACCOUNT}, and it shows the digest ${String(witnessed.root)} of event `
-        + `${witnessed.at ?? -1}${keyed ? ` and a key, which this record says is ${String(witnessed.key)}` : ""}. Any other comment does not count, even if it looks the same.`));
-      lines.push(step(3, options.key === undefined
-        ? (keyed ? "Run this check again with --key <the key that comment shows>." : "To check the seal, run this check again with --key and the key the operator publishes.")
+        + `${witnessed.at ?? -1} and a key${keyed ? `, which this record says is ${String(witnessed.key)}` : ""}. Any other comment does not count, even if it looks the same.`));
+      lines.push(step(3, options.key === undefined ? "Run this check again with --key <the key that comment shows>."
         : !holds ? "The seal does not hold for the key you passed."
-          : keyed ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal holds for the key you passed."));
+          : "The seal holds for the key you passed: it anchors this record only if that comment shows it."));
       lines.push(step(4, keyed ? "If no comment from that account shows this digest, or it shows another key, this record was changed after it was written."
         : "If no comment from that account shows this digest, this record was changed after it was written."));
     } else if (yet && retryHead !== null) {

@@ -144,3 +144,19 @@ describe("septième tour, B1 : pendant une reprise, la consigne dit quoi faire d
     assert.match(verdict.message, /Check it with --key and the key that TaskForce's comment in its pull request shows\./);
   });
 });
+
+describe("septième tour, B2 : une note sans clé ne fait pas oublier la clé que montre le commentaire", () => {
+  it("P2 : la clé ôtée de la note : la ligne 2 demande une clé, la commande et les lignes du sceau prennent celle du commentaire", async () => {
+    const file = example();
+    const { file: keyless } = resealed(file, file.events.map((e) => (isWitness(e)
+      ? { ...e, data: Object.fromEntries(Object.entries(e.data as Obj).filter(([field]) => field !== "key")) } : e)) as ChainedEvent[]);
+    const head = String(keyless.events[22]?.hash);
+    const verdict = await run(keyless);
+    const lines = steps(verdict.message);
+    assert.equal(lines[2], "[--] 2. Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does "
+      + `not show it as edited, and it shows the digest ${head} of event 23 and a key. Any other comment does not count, even if it looks the same.`);
+    assert.equal(lines[3], "[--] 3. Run this check again with --key <the key that comment shows>.");
+    assert.match(verdict.message, /Check it with --key and the key that TaskForce's comment in its pull request shows\./);
+    assert.doesNotMatch(verdict.message, /the key the operator publishes/);
+  });
+});
