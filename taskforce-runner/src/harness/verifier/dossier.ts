@@ -173,11 +173,15 @@ export interface Reading {
    */
   notJudged: { cut: number; noFacts: number };
   /**
-   * La pull request que nomme la fin de la mission sous la tête du témoin ; sans témoin, celle de la dernière fin. La clé à
-   * passer à --key est celle que montre le commentaire de TaskForce qu'elle porte ; sans elle, celle que l'exploitant
-   * publie (R159 de #552, sixième tour).
+   * La pull request que nomme la fin de la mission sous la tête du témoin ; sans témoin, celle de la dernière fin (R159 de
+   * #552, sixième tour).
    */
   pullRequest: string | null;
+  /**
+   * La clé à passer à --key est celle que montre le commentaire de TaskForce dans cette pull request : le dossier en nomme un
+   * qui tient, y mène, et porte une clé. Sinon, celle que l'exploitant publie.
+   */
+  keyInComment: boolean;
 }
 
 export interface SealReading {
@@ -644,6 +648,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   // la consigne et les lignes du témoin renvoient (R159 de #552, sixième tour).
   const end = endUnder(events, witnessHead(events));
   const pr = end && isObj(end.data) ? pullRequestOf((end.data as Obj).resultUrl) : null;
+  // La clé à passer à --key, celle de la ligne 3 de la consigne : celle que montre le commentaire de TaskForce quand le dossier
+  // en nomme un qui tient, mène à cette pull request et porte une clé ; sinon, celle que l'exploitant publie.
+  const lastNote = check.witnesses.at(-1);
+  const keyInComment = pr !== null && lastNote !== undefined && lastNote.written && lastNote.holds && lastNote.leads && lastNote.key !== null;
   // Les échecs que donne la seule clé passée à --key : le dossier n'en est pas changé, et la consigne le dit à sa ligne 3.
   const keyFails = new Set<Line>();
   const keyFail = (line: Line): Line => {
@@ -686,9 +694,9 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     } else if (s.state === "trusted") {
       lines.push({ level: "ok", text: `${at} by the key you trust (${String(s.keyId)}): the signature holds.` });
     } else {
-      // La clé à passer : avec une pull request, celle que montre le commentaire de TaskForce, daté par GitHub ; sans, celle
-      // que l'exploitant publie (la consigne de la page).
-      const against = pr !== null ? `the key that TaskForce's comment in the pull request ${pr} shows`
+      // La clé à passer, comme la consigne la nomme : celle que montre le commentaire de TaskForce, daté par GitHub, quand le
+      // dossier en nomme un ; sinon celle que l'exploitant publie.
+      const against = keyInComment ? `the key that TaskForce's comment in the pull request ${String(pr)} shows`
         : "the key the operator publishes: npm run verify -- <file> --key <the key the operator publishes>";
       lines.push({ level: "warn", text: `${at} by the key the file carries (${String(s.keyId)}): the signature holds, but anyone can make such a seal. Check it against ${against}.` });
     }
@@ -771,7 +779,7 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   }
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
-    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts }, pullRequest: pr };
+    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts }, pullRequest: pr, keyInComment };
 }
 
 /** Sept jours après cette date : jusque-là, TaskForce reprend un témoin que GitHub a empêché (c-d) ; null si elle ne se lit pas. */

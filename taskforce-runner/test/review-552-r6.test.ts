@@ -200,4 +200,13 @@ describe("sixième tour : la sortie finit par la consigne de la page, et le scea
     assert.ok(alone.message.includes("anyone can make such a seal. Check it against the key the operator publishes: npm run verify -- <file> --key "
       + "<the key the operator publishes>."), alone.message);
   });
+
+  it("une pull request, mais aucun commentaire que le dossier nomme (T29a) : le sceau renvoie à la clé que publie l'exploitant, comme la ligne 3", async () => {
+    const file = example();
+    const verdict = await run(resealed(file, file.events.filter((e) => !isWitness(e))));
+    assert.match(verdict.message, /^Every hash holds: .* Check it with --key and the key the operator publishes\./);
+    assert.ok(verdict.message.includes("anyone can make such a seal. Check it against the key the operator publishes: npm run verify -- <file> "
+      + "--key <the key the operator publishes>."), verdict.message);
+    assert.doesNotMatch(verdict.message, /the key that TaskForce's comment/);
+  });
 });
