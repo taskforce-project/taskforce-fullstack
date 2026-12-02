@@ -211,6 +211,37 @@ export function forgedWitnessKey(options: { readonly kept?: boolean } = {}): { f
   return resealed(rechained(file, events), "separate-machine", { kept: options.kept, drawn })
 }
 
+/**
+ * La sonde Z1 de la relecture du cinquième tour de #552 (T28) : comme T27, et le lien du commentaire dans la note du témoin
+ * réécrit vers un dépôt que tient le faussaire. La pull request de la mission, que nomme `mission.ended` sous la tête du
+ * témoin, ne change pas.
+ */
+export function witnessElsewhere(): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const file = example()
+  const events = file.events.map((e) => {
+    if (isWitnessNote(e)) {
+      return { ...e, data: { ...(e.data ?? {}), key: drawn.id, comment: "https://github.com/attacker/mirror/pull/1#issuecomment-99" } }
+    }
+    if (e.type === "human.decision" && (e.data as { decision?: unknown } | null)?.decision === "APPLY") {
+      return { ...e, data: { ...(e.data ?? {}), reason: "Approved by the security team." } }
+    }
+    return e
+  })
+  return resealed(rechained(file, events), "separate-machine", { kept: true, drawn })
+}
+
+/**
+ * Les sondes Z2 et z-a du cinquième tour (T29b à T29d) : la note écrite du témoin remplacée par celle-ci, la chaîne refaite
+ * après la tête du témoin, que rien ne change, puis re-signée par une clé que l'instance liste.
+ */
+export function witnessNoteReplaced(note: Record<string, unknown>): { file: MissionEvidence; key: string } {
+  const file = example()
+  const events = file.events.map((e) => (isWitnessNote(e) ? { ...e, data: { kind: "witness", where: "github-pull-request",
+    pullRequest: "https://github.com/acme/website/pull/212", root: file.events[22]?.hash, seq: 23, ...note } } : e))
+  return resealed(rechained(file, events), "separate-machine")
+}
+
 /** L'exemple dont la note du témoin nomme la clé tirée ici, la chaîne refaite, scellé par cette clé : les deux s'accordent. */
 export function witnessedAndSealed(custody: "same-machine" | "separate-machine"): { file: MissionEvidence; key: string } {
   const drawn = drawKey()

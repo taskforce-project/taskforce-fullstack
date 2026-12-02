@@ -6,7 +6,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
   personChanged, rechained, resealed, rewrittenResealed, rewrittenWithoutWitness, running, salted, sealedWithoutWitness, tamperedTitle,
-  unsealedWithoutWitness, witnessedAndSealed,
+  unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere,
 } from "./__tests__/records"
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
@@ -1032,12 +1032,33 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect((await verifyEvidence(text, { key })).ok).toBe(true)
     })
 
-    it("le lien du commentaire, que le dossier garde, se donne à côté de la consigne, à l'écran et dans la page exportée", async () => {
+    it("Z1 du cinquième tour : la consigne envoie à la pull request de la mission, que nomme sa fin, jamais au lien de la note", async () => {
       const page = verificationPage(example(), await checkRecord(example(), [exampleKey()], at))
-      const comment = "https://github.com/acme/website/pull/212#issuecomment-1"
+      const pr = "https://github.com/acme/website/pull/212"
       const record = verificationSections(page, t, context).find((s) => s.id === "record")?.lines ?? []
-      expect(record).toContainEqual(expect.objectContaining({ text: `Copy the key from the comment: ${comment}`, link: comment, screenOnly: true }))
-      expect(exportHowTo(page, t, context)).toContain(` --key <the key the pull request comment shows> (the comment: ${comment})`)
+      expect(record).toContainEqual(expect.objectContaining({ text: `Copy the key from TaskForce's comment in the pull request ${pr}`,
+        link: pr, screenOnly: true }))
+      expect(exportHowTo(page, t, context)).toContain(` --key <the key the pull request comment shows> (copy it from TaskForce's comment in the pull request ${pr})`)
+    })
+  })
+
+  describe("Z1 du cinquième tour : le seul chemin vers l'ancre est la pull request que nomme la fin de la mission, sous la tête", () => {
+    it("T28 : le lien de la note du témoin mène dans un autre dépôt : une alerte ; ni ce lien, ni --key, à l'écran ou dans l'export", async () => {
+      const { file, key } = witnessElsewhere()
+      const page = verificationPage(file, await checkRecord(file, [key], at))
+      expect(page.record.witness?.holds).toBe(true)
+      expect(alertLines(verdictLines(page, t)).map((l) => l.text))
+        .toContain("The witness's link does not lead to this mission's pull request: the record was changed after it was written.")
+      const record = verificationSections(page, t, context).find((s) => s.id === "record")?.lines ?? []
+      expect(record.filter((l) => l.link?.includes("attacker"))).toEqual([])
+      expect(record.map((l) => l.text).join(" ")).not.toContain("--key")
+      expect(exportHowTo(page, t, context)).not.toContain("--key")
+      expect(exportHowTo(page, t, context)).not.toContain("attacker")
+      // Le lien qui mène à la pull request de la mission, lui, reste.
+      const sound = verificationPage(example(), await checkRecord(example(), [exampleKey()], at))
+      expect(alertLines(verdictLines(sound, t))).toEqual([])
+      expect((verificationSections(sound, t, context).find((s) => s.id === "record")?.lines ?? []).some((l) =>
+        l.link === "https://github.com/acme/website/pull/212#issuecomment-1")).toBe(true)
     })
   })
 

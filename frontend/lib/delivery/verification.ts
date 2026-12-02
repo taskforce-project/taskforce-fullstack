@@ -260,8 +260,19 @@ export interface PageRecord {
      * une adresse locale, un lien coupé par l'exploitant, un dépôt qui n'est pas privé (R159 B2 et M1 de #551, R161 B4).
      */
     readonly pageLinked: boolean | null; readonly pageLeftOut: string | null
+    /**
+     * Son lien mène-t-il à la pull request de la mission ({@link PageRecord.anchor}), elle-même ou l'un de ses commentaires ?
+     * Le lien vient de la note, après la tête : qui réécrit le dossier le dirige où il veut (R159 de #552, cinquième tour, Z1).
+     */
+    readonly linkOk: boolean
   } | null
   readonly pullRequest: boolean
+  /**
+   * La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin.
+   * Le seul chemin vers l'ancre : le lecteur y cherche le commentaire de TaskForce, après avoir confirmé que c'est bien la
+   * pull request qu'il connaît (R159 de #552, cinquième tour, Z1).
+   */
+  readonly anchor: string | null
   readonly gaps: readonly PageGap[]
   /** Le runner a pris la mission : ce qu'il rapporte vient du poste de l'agent (R159 M5 de #551). */
   readonly runnerFacts: boolean
@@ -307,6 +318,12 @@ const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null)
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null)
 const data = (e: MissionEvidenceEvent): Obj => (isObj(e.data) ? e.data : {})
+
+/** L'adresse d'une pull request sur GitHub, telle que la fin d'une mission la donne ; null pour toute autre chose. */
+function pullRequestOf(url: unknown): string | null {
+  const text = str(url)
+  return text && /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+$/.test(text) ? text : null
+}
 
 /** L'identifiant opaque d'une personne dans le dossier : `who:` depuis le second tour de R159, `person:` au premier. */
 const OPAQUE_PERSON = /^(who|person):[0-9a-f]{32}$/
@@ -485,8 +502,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     sha256: str(f.sha256),
     writtenAt: typeof f.sha256 === "string" ? (writes.get(f.sha256) ?? null) : null,
   })) : []
-  const resultUrl = str(end.resultUrl)
-  const pullRequest = resultUrl && /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+$/.test(resultUrl) ? resultUrl : null
+  const pullRequest = pullRequestOf(end.resultUrl)
   const changes: PageChanges = {
     status: str(end.status),
     error: str(end.error),
@@ -701,6 +717,15 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   // Ce que la page a vérifié du témoin : sa tête est-elle celle de la chaîne (R159 de #552, second tour, V1) ?
   const witnessCheck = witnessNote ? check?.details?.witnesses.find((c) => c.seq === witnessNote.seq) : undefined
   const witnessAt = w ? num(w.seq) : null
+  // La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin
+  // (R159 de #552, cinquième tour, Z1). Une fin écrite après cette tête ne compte pas : seul le sceau la couvre.
+  const endedUnderHead = witnessAt !== null ? [...events].reverse().find((e) => e.type === "mission.ended" && e.seq <= witnessAt) : ended
+  const anchor = endedUnderHead ? pullRequestOf(data(endedUnderHead).resultUrl) : null
+  const witnessLink = w ? (str(w.comment) ?? str(w.pullRequest)) : null
+  // Le lien de la note ne vaut que s'il mène à cette pull request, elle-même ou l'un de ses commentaires : même dépôt, même
+  // numéro. Sinon il mène où le faussaire veut, et la page ne le lie ni ne le propose.
+  const linkOk = witnessLink !== null && anchor !== null && (witnessLink === anchor
+    || (witnessLink.startsWith(`${anchor}#issuecomment-`) && /^\d+$/.test(witnessLink.slice(anchor.length + "#issuecomment-".length))))
   // Sept jours après la fin, TaskForce cesse de reprendre un témoin que GitHub a empêché (troisième tour de #551, c-d).
   const endedAt = ended ? parseServerDate(ended.at) : null
   const until = endedAt && !Number.isNaN(endedAt.getTime()) ? new Date(endedAt.getTime() + 7 * 24 * 3600 * 1000).toISOString() : null
@@ -721,14 +746,15 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       coversAll: seq === events.length,
       late: predicate.late === true,
     } : null,
-    witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt, url: str(w.comment) ?? str(w.pullRequest),
+    witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt, url: witnessLink,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
-      pageLeftOut: str(w.pageLeftOut),
+      pageLeftOut: str(w.pageLeftOut), linkOk,
       holds: witnessCheck ? witnessCheck.holds : null,
       chainRoot: witnessAt !== null ? (events[witnessAt - 1]?.hash ?? null) : null,
       retrying: w.written !== true && w.retrying === true, until,
       abandoned: w.written !== true && w.abandoned === true, notedAt: witnessNote.at } : null,
     pullRequest: pullRequest !== null,
+    anchor,
     gaps: notes("gap").map((e) => ({ from: num(data(e).from) ?? 0, to: num(data(e).to), noted: e.seq })),
     runnerFacts: s.runnerFacts === "agent-machine",
     legacyErasures: notes("erased").filter((e) => data(e).legacy === true).map((e) => {

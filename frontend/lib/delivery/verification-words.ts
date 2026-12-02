@@ -105,7 +105,9 @@ function keyHint(page: VerificationPage, t: Texts, context: { readonly desktop: 
   const details = page.check?.details
   if (!details || alertLines(verdictLines(page, t, context)).length > 0) return { kind: "none" }
   if (details.witnesses.some((w) => w.written && w.holds && w.key)) {
-    const url = page.record.witness?.url ?? null
+    // Copier la clé du commentaire de TaskForce dans la pull request de la mission, celle que nomme sa fin sous la tête du
+    // témoin : jamais le lien de la note, qu'un faussaire dirige où il veut (R159 de #552, cinquième tour, Z1).
+    const url = page.record.anchor
     return { kind: "comment", url: linkable(url) ? url : null }
   }
   const seal = details.seal
@@ -353,6 +355,10 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
       lines.push({ text: fillText(v.witnessBroken, { seq: witness.at ?? "?", root: short(witness.root) }), tone: "warn", alert: true })
     }
   }
+  // Le lien du témoin, que seule sa note donne, ne mène pas à la pull request que nomme la fin de la mission sous sa tête :
+  // qui a réécrit le dossier l'a dirigé ailleurs (R159 de #552, cinquième tour, Z1).
+  const noted = page.record.witness
+  if (noted?.written && noted.holds === true && !noted.linkOk) lines.push({ text: v.witnessElsewhere, tone: "warn", alert: true })
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
   // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à
   // l'alerte ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
@@ -724,6 +730,10 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // Il ne tient pas, ou la page n'a pas pu le comparer : jamais montré comme s'il tenait (R159 de #552, second tour, V1).
     lines.push({ text: fillText(r.witness.holds === false ? rec.witnessBroken : rec.witnessUnchecked,
       { seq: r.witness.seq ?? "?", root: short(r.witness.root) }), tone: "warn" })
+  } else if (r.witness?.written && !r.witness.linkOk) {
+    // Son lien mène hors de la pull request de la mission : la page ne le montre ni ne le lie (R159 de #552, cinquième
+    // tour, Z1) ; l'alerte le dit en tête.
+    lines.push({ text: rec.witnessElsewhere, tone: "warn" })
   } else if (r.witness?.written) {
     const url = r.witness.url ?? ""
     const seq = r.witness.seq ?? "?"
