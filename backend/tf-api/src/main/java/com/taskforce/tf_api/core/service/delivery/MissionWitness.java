@@ -64,6 +64,11 @@ public class MissionWitness {
     static final Duration SWEEP_WINDOW = Duration.ofDays(7);
     /** Il laisse au témoin de la fin le temps de s'écrire avant de le remplacer. */
     static final Duration SWEEP_GRACE = Duration.ofMinutes(5);
+    /**
+     * Ses sept jours passés, un témoin ne s'abandonne que sur une recherche à laquelle GitHub a répondu ; au-delà de cette
+     * borne après la fin de la mission, même sur un silence, et sa note le dit (R159 de #555, e-b).
+     */
+    static final Duration SILENCE_LIMIT = Duration.ofDays(10);
 
     private final DeliveryRunRepository runRepository;
     private final DeliveryRunEvidenceRepository evidenceRepository;
@@ -115,8 +120,11 @@ public class MissionWitness {
         this.retries = List.copyOf(retries);
     }
 
-    /** Ce qu'il faut pour écrire le témoin d'une mission : sa pull request, et l'espace dont le jeton la commente. */
-    record Target(Long workspaceId, String repo, int number, String pullRequest) {
+    /**
+     * Ce qu'il faut pour écrire le témoin d'une mission : sa pull request, l'espace dont le jeton la commente, et quand la
+     * mission a fini, qui borne les silences de GitHub (e-b).
+     */
+    record Target(Long workspaceId, String repo, int number, String pullRequest, LocalDateTime endedAt) {
     }
 
     @Async
@@ -181,7 +189,8 @@ public class MissionWitness {
     /**
      * Un passage. Il reprend le témoin des missions scellées des sept derniers jours qui n'en ont pas : le serveur a
      * redémarré avant de l'écrire, ou GitHub l'a empêché ; il cherche toujours d'abord. Ses sept jours passés, il cherche une
-     * dernière fois, puis le dossier dit qu'il abandonne. Un seul essai par mission, sans pause ; le premier appel que GitHub
+     * dernière fois, puis le dossier dit qu'il abandonne, quand GitHub a répondu ; sur un silence, seulement dix jours après
+     * la fin de la mission (R159 de #555, e-b). Un seul essai par mission, sans pause ; le premier appel que GitHub
      * laisse sans réponse (un délai passé, une erreur de son côté) arrête le passage : GitHub ne répond pas, le passage
      * suivant reprendra, au lieu d'attendre GitHub mission après mission (D1).
      */
@@ -214,6 +223,9 @@ public class MissionWitness {
     /** Pourquoi le témoin manque, ses sept jours passés. */
     static final String GAVE_UP = "TaskForce could not write it in the pull request within the seven days after the mission "
         + "ended, and stopped trying";
+    /** Pourquoi le témoin manque, quand GitHub n'a plus répondu à ses recherches jusqu'à la borne (e-b). */
+    static final String GAVE_UP_SILENT = "GitHub did not answer TaskForce's searches for it in the pull request, and TaskForce "
+        + "stopped trying ten days after the mission ended";
 
     /** Le témoin à la fin de la mission : ses essais et leurs pauses. */
     void write(MissionSealed sealed) {
@@ -260,6 +272,8 @@ public class MissionWitness {
         String login = null;
         // GitHub a-t-il laissé le dernier appel sans réponse ? Le passage régulier s'arrête alors (D1).
         boolean unanswered = false;
+        // Ses sept jours passés, GitHub n'a pas répondu à la dernière recherche : ni note, ni fin (e-b).
+        boolean silent = false;
         int pauses = retry ? retries.size() : 0;
         for (int attempt = 0; attempt <= pauses; attempt++) {
             try {
@@ -279,8 +293,14 @@ public class MissionWitness {
                     break;
                 }
             } catch (BusinessException | IllegalStateException e) {
-                reason = last ? GAVE_UP + ": " + e.getMessage() : e.getMessage();
                 unanswered = e instanceof GitHubPullRequests.Unanswered;
+                if (last && unanswered && !silentTooLong(target)) {
+                    // Ses sept jours passés, GitHub ne répond pas : rien ne s'abandonne sur un silence, le commentaire a pu
+                    // s'écrire à un essai d'avant. Le passage suivant cherchera encore (R159 de #555, e-b).
+                    silent = true;
+                    break;
+                }
+                reason = !last ? e.getMessage() : unanswered ? GAVE_UP_SILENT : GAVE_UP + ": " + e.getMessage();
                 if (attempt < pauses && !pause(retries.get(attempt))) break;
                 continue;
             }
@@ -306,6 +326,11 @@ public class MissionWitness {
         // échec faux, ni une issue ; le passage suivant, au redémarrage, cherchera d'abord (R159 de #555, e-a).
         if (stopped()) {
             log.info("Run {} : le serveur s'arrête, le témoin reprendra au passage suivant", sealed.runId());
+            return false;
+        }
+        if (silent) {
+            log.info("Run {} : GitHub ne répond pas à la dernière recherche du témoin, le passage suivant cherchera encore",
+                sealed.runId());
             return false;
         }
         if (reason == null) {
@@ -391,6 +416,11 @@ public class MissionWitness {
         }
     }
 
+    /** La mission a fini il y a plus de {@link #SILENCE_LIMIT} : un silence de GitHub met aussi fin aux essais (e-b). */
+    private static boolean silentTooLong(Target target) {
+        return target.endedAt() != null && target.endedAt().isBefore(LocalDateTime.now().minus(SILENCE_LIMIT));
+    }
+
     private static boolean pause(Duration wait) {
         try {
             Thread.sleep(wait.toMillis());
@@ -407,7 +437,7 @@ public class MissionWitness {
         if (!pr.matches()) return Optional.empty();
         var workspace = run.getIssue().getProject().getWorkspace();
         return Optional.of(new Target(workspace.getId(), pr.group(1), Integer.parseInt(pr.group(2)),
-            "https://github.com/" + pr.group(1) + "/pull/" + pr.group(2)));
+            "https://github.com/" + pr.group(1) + "/pull/" + pr.group(2), run.getEndedAt()));
     }
 
     /**

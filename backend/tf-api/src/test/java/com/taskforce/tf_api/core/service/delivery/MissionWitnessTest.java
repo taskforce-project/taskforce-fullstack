@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -537,6 +538,50 @@ class MissionWitnessTest {
         verify(evidence, never()).appendToDossier(any(), any(), any(), any());
         verify(evidence, never()).witnessTried(anyLong());
         verify(evidence, never()).witnessed(anyLong());
+    }
+
+    @Test
+    @DisplayName("R159 de #555, e-b : GitHub muet au passage des sept jours ; rien ne s'abandonne, et le passage suivant, auquel GitHub répond, trouve le témoin")
+    void a_silent_github_does_not_abandon_an_overdue_witness() {
+        run.setEndedAt(LocalDateTime.now().minusDays(8));
+        when(evidenceRepository.findWitnessOverdue(any())).thenReturn(List.of(100L));
+        sealedAt31();
+        when(runRepository.findById(100L)).thenReturn(Optional.of(run));
+        when(pullRequests.login(1L))
+            .thenThrow(new GitHubPullRequests.Unanswered("GitHub can't be reached: nothing changed. Try again in a moment."))
+            .thenReturn(LOGIN);
+        // Le commentaire s'était écrit à un essai d'avant, sans que GitHub l'ait dit.
+        when(pullRequests.findComment(1L, "acme/website", 212, List.of(ROOT), LOGIN))
+            .thenReturn(Optional.of("https://github.com/acme/website/pull/212#issuecomment-8"));
+        MissionWitness witness = witness(URL, true);
+
+        witness.pass();
+
+        verify(evidence, never()).appendToDossier(any(), any(), any(), any());
+        verify(evidence, never()).witnessed(anyLong());
+
+        witness.pass();
+
+        assertThat(noted()).containsEntry("written", true).containsEntry("comment", "https://github.com/acme/website/pull/212#issuecomment-8")
+            .doesNotContainKey("abandoned");
+        verify(evidence).witnessed(100L);
+    }
+
+    @Test
+    @DisplayName("R159 de #555, e-b : au-delà de dix jours après la fin, l'abandon vient même sur un silence de GitHub, et sa note le dit")
+    void beyond_ten_days_a_silence_ends_the_attempts_and_says_so() {
+        run.setEndedAt(LocalDateTime.now().minusDays(11));
+        when(evidenceRepository.findWitnessOverdue(any())).thenReturn(List.of(100L));
+        sealedAt31();
+        when(runRepository.findById(100L)).thenReturn(Optional.of(run));
+        when(pullRequests.login(1L))
+            .thenThrow(new GitHubPullRequests.Unanswered("GitHub can't be reached: nothing changed. Try again in a moment."));
+
+        witness(URL, true).pass();
+
+        assertThat(noted()).containsEntry("written", false).containsEntry("abandoned", true)
+            .containsEntry("reason", MissionWitness.GAVE_UP_SILENT).doesNotContainKey("retrying");
+        verify(evidence).witnessed(100L);
     }
 
     @Test
