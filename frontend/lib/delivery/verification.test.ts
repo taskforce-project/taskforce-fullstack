@@ -112,7 +112,8 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     expect(lines[custody + 1]).toMatch(/^The seal covers the record up to event \d+/)
     expect(lines).toContain("The runner's event 9 never arrived (noted at event 15 of the record).")
     expect(lines.some((l) => /^Witness: this record says the head of the record at event 23, when it was sealed,/.test(l))).toBe(true)
-    expect(lines).toContain("Events after 23, such as the final decision, came after the witness.")
+    // L'ordre de la chaîne, jamais celui de GitHub : un témoin repris peut s'écrire après la décision finale (cinquième tour).
+    expect(lines).toContain("Events after 23, such as the final decision, came after the head the witness anchors: it does not cover them.")
     // Le témoin nomme la clé qui a scellé sa tête (second tour de #551, N6) : la page la donne entière, avec l'empreinte, comme
     // le dossier la dit, et demande d'ouvrir le commentaire pour les vérifier : elle ne le lit pas (Y1 du quatrième tour).
     expect(page.record.witness?.key).toBe(exampleKey())
@@ -612,7 +613,10 @@ describe("le reste du dossier, dit en clair", () => {
       { type: "human.decision", actor: { kind: "person", id: "github" }, data: { decision: "MERGE", where: "github", by: { sha256: login, chars: 7 } } },
     ], { texts: { [login]: { salt: "0".repeat(32), text: "octocat" } } }))
     const lines = texts(verificationSections(page, t, context), "decisions")
-    expect(lines[0]).toBe("Final decision: Merged on GitHub by octocat.")
+    // Écrite après la tête du témoin, la fusion est ce que dit le dossier de GitHub, jamais un fait de GitHub (cinquième tour).
+    expect(lines[0]).toBe("Final decision: This record says it was merged on GitHub by octocat.")
+    expect(lines.some((l) => /^This record says it was merged on GitHub by octocat, .+ UTC, as GitHub reported it\.$/.test(l))).toBe(true)
+    expect(summarySentence(page, t)).toMatch(/This record says it was merged on GitHub by octocat on .+ UTC\.$/)
     // Une chaîne d'avant la 1.18 (pas de `accountable`) nomme la personne par son courriel : la page le masque (N4).
     expect(lines.some((l) => l.startsWith("A person (email hidden) allowed the command “echo \"approved by security\"”, as the agent wrote it,"))).toBe(true)
   })
@@ -684,7 +688,7 @@ describe("R161 N1 et R159 V1, second tour de #552 : un dossier changé se voit d
     envelope.signatures = envelope.signatures.map((s) => ({ ...s, sig: `${s.sig.slice(0, -4)}AAA=` }))
     expect(await alertOf(seal)).toEqual([t.verdict.broken])
     const { file, key } = rewrittenResealed("separate-machine")
-    expect((await alertOf(file, [key])).join(" ")).toContain("The witness in the pull request names event 23")
+    expect((await alertOf(file, [key])).join(" ")).toContain("Its witness note names event 23")
   })
 
   it("un dossier qui tient, et ses réserves ordinaires (la clé, le runner) : aucune alerte", async () => {
@@ -878,10 +882,20 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     const page = verificationPage(file, check)
     expect(page.record.witness?.holds).toBe(false)
     const verdict = verdictLines(page, t).map((l) => l.text).join(" ")
-    expect(verdict).toContain("The witness in the pull request names event 23 with sha256:444a25d36e50, which is not in this record")
+    // La note du témoin, après la tête : ce que dit le dossier, jamais « the witness in the pull request » (cinquième tour).
+    expect(verdict).toContain("Its witness note names event 23 with sha256:444a25d36e50, which is not in this record: the record was changed after it was written.")
     const record = texts(verificationSections(page, t, context), "record")
     expect(record.some((l) => l.startsWith("Witness: this record says") || l.startsWith("This record says the comment"))).toBe(false)
-    expect(record).toContain(t.record.witnessBroken.replace("{seq}", "23").replace("{root}", "sha256:444a25d36e50"))
+    expect(record).toContain("This record's witness note names event 23 with sha256:444a25d36e50, which is not in this record: "
+      + "the record was changed after it was written.")
+    expect([...record, verdict].join(" ")).not.toMatch(/witness in the pull request|written in the pull request/)
+  })
+
+  it("cinquième tour, l'audit : une chaîne qui ne tient pas, la note du témoin est ce que dit le dossier", async () => {
+    const page = verificationPage(brokenChain().file, await checkRecord(brokenChain().file, [exampleKey()], at))
+    expect(page.record.witness?.holds).toBeNull()
+    expect(texts(verificationSections(page, t, context), "record")).toContain(
+      `This record's witness note names event 23 with ${short(page.record.witness?.root ?? null)}: the chain does not hold, so this page cannot compare them.`)
   })
 
   it("un témoin qui tient : la page montre l'empreinte que la chaîne donne à l'événement, à comparer au commentaire", async () => {
@@ -955,7 +969,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       delete (file as { seal?: unknown }).seal
       const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
       const verdict = verdictLines(page, t)
-      expect(alertLines(verdict)).toEqual([{ text: "Its witness says its head was sealed, and this file carries no seal: the seal was removed.",
+      expect(alertLines(verdict)).toEqual([{ text: "Its witness note says its head was sealed, and this file carries no seal: the seal was removed.",
         tone: "warn", alert: true }])
       expect(verdict.map((l) => l.text)).not.toContain(t.verdict.notSealed)
       const record = texts(verificationSections(page, t, context), "record")

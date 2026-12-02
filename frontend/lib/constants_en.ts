@@ -2341,7 +2341,8 @@ export const CONSTANTS_EN = {
       // What the record names, never what GitHub holds: a witness note removed or replaced says nothing of the comment.
       trustedNoAnchor: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database, and this record names no comment that shows the key: nothing it names anchors the key outside this TaskForce.",
       otherKey: "Its seal is signed by another key than the one this record says the comment in the pull request names: nothing outside this TaskForce anchors the seal, nor what came after event {seq}.",
-      witnessBroken: "The witness in the pull request names event {seq} with {root}, which is not in this record: it was rewritten after its head was written there.",
+      // The witness note is in the record, after the head: what it names, never what the pull request holds.
+      witnessBroken: "Its witness note names event {seq} with {root}, which is not in this record: the record was changed after it was written.",
       witnessElsewhere: "The witness's link does not lead to this mission's pull request: the record was changed after it was written.",
       trustedSameMachine: "Signed with a key the agent could read: the seal does not prove that the record is unchanged.",
       trustedMaybeSameMachine: "Signed with a key an agent may be able to read: the seal does not prove that the record is unchanged.",
@@ -2350,7 +2351,7 @@ export const CONSTANTS_EN = {
       notSealedRunning: "It is not sealed yet: the mission is still running.",
       notSealedEnded: "It is not sealed: the mission finished before TaskForce sealed its records.",
       notSealed: "It carries no seal: no signature shows that this record is the one TaskForce wrote, so a record rewritten with its chain would not show here.",
-      sealRemoved: "Its witness says its head was sealed, and this file carries no seal: the seal was removed.",
+      sealRemoved: "Its witness note says its head was sealed, and this file carries no seal: the seal was removed.",
       broken: "Its seal does not hold: it was not made over this record as it is.",
       late: "It was sealed late, on {date}, after its mission had ended: the seal proves the record as it was on that date, not what happened before.",
       unchecked: "This browser cannot check a seal (Ed25519): the seal was not checked.",
@@ -2513,7 +2514,8 @@ export const CONSTANTS_EN = {
         DISCARD: "Discarded by {who}",
         RETRY: "Tried again by {who}",
         MARK_DONE: "Marked done by {who}",
-        MERGE: "Merged on GitHub by {who}",
+        // Written after the witness's head, from what GitHub told TaskForce: what the record says of GitHub.
+        MERGE: "This record says it was merged on GitHub by {who}",
         STOP: "Stopped by {who}",
         ASK_FOR_CHANGES: "Changes asked by {who}",
         REVERT_FILE: "A file put back by {who}",
@@ -2523,7 +2525,7 @@ export const CONSTANTS_EN = {
       at: "{what}, {date}, {where}.",
       where: {
         taskforce: "in TaskForce",
-        github: "on GitHub",
+        github: "as GitHub reported it",
         runner: "by the runner, on the computer where the agent works",
       },
       actions: {
@@ -2591,9 +2593,9 @@ export const CONSTANTS_EN = {
       // What the record says of the comment, never what the comment says: the page does not read it.
       witnessSays: "This record says the comment in the pull request names the key {key} and the digest {digest} of event {seq}.",
       witnessSaysDigest: "This record says the comment in the pull request names the digest {digest} of event {seq}.",
-      witnessBroken: "The witness names event {seq} with {root}, which is not in this record: the record was rewritten after its head was written in the pull request.",
+      witnessBroken: "This record's witness note names event {seq} with {root}, which is not in this record: the record was changed after it was written.",
       witnessElsewhere: "This record says its witness was written outside this mission's pull request: the record was changed after it was written.",
-      witnessUnchecked: "A witness names event {seq} with {root}: the chain does not hold, so this page cannot compare them.",
+      witnessUnchecked: "This record's witness note names event {seq} with {root}: the chain does not hold, so this page cannot compare them.",
       // A note after the head says what the record says, and sends to the pull request the mission's end names: the
       // comment found there tells a note removed or replaced.
       witnessRetrying: "This record says TaskForce has not written its comment in the pull request {pr} yet: {reason}. It tries again until {until}.",
@@ -2606,7 +2608,8 @@ export const CONSTANTS_EN = {
       witnessAbandoned: "This record says TaskForce could not write its comment in the pull request {pr}, and stopped trying on {date}: if the comment is there, this record was changed after it was written.",
       notWritten: "This record says TaskForce did not write its comment in the pull request {pr}: {reason}. If the comment is there, this record was changed after it was written.",
       otherKey: "The seal is signed by another key, {key}, than the one this record says the comment names: nothing outside this TaskForce anchors it, nor what came after event {seq}.",
-      witnessLater: "Events after {seq}, such as the final decision, came after the witness.",
+      // The order of the chain, not GitHub's: a witness written on a retry may come after the final decision.
+      witnessLater: "Events after {seq}, such as the final decision, came after the head the witness anchors: it does not cover them.",
       // The witness note says it, after the head: what the record says of the comment, never what the comment holds.
       pageLinked: "This record says the comment links this page by an id of the record that names neither the workspace nor the mission.",
       pageLeftOut: {
