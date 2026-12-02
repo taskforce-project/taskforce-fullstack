@@ -2346,6 +2346,10 @@ export const CONSTANTS_EN = {
       // The witness note is in the record, after the head: what it names, never what the pull request holds.
       witnessBroken: "Its witness note names event {seq} with {root}, which is not in this record: the record was changed after it was written.",
       witnessElsewhere: "The witness's link does not lead to this mission's pull request: the record was changed after it was written.",
+      // TaskForce writes at most two witness notes, the first failure then the outcome, and seals each as it writes it.
+      witnessTwoWritten: "This record has more than one written witness note: TaskForce writes one at most, so the record was changed after it was written.",
+      witnessAfterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
+      witnessAfterSeal: "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written.",
       trustedSameMachine: "Signed with a key the agent could read: the seal does not prove that the record is unchanged.",
       trustedMaybeSameMachine: "Signed with a key an agent may be able to read: the seal does not prove that the record is unchanged.",
       self: "Its seal is signed by a key the file carries itself, which this TaskForce does not know: anyone can make such a seal.",

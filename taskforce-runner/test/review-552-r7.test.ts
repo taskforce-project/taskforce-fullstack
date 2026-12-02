@@ -160,3 +160,58 @@ describe("septième tour, B2 : une note sans clé ne fait pas oublier la clé qu
     assert.doesNotMatch(verdict.message, /the key the operator publishes/);
   });
 });
+
+/** Une note de témoin ajoutée après le dernier sceau, sans re-sceller ; `alone` : la note de l'exemple ôtée et re-signé d'abord. */
+function afterSeal(note: Obj, alone = false): File {
+  const source = example();
+  const base = alone ? resealed(source, source.events.filter((e) => !isWitness(e))).file : source;
+  const extra = { seq: base.events.length + 1, at: "2026-11-26T09:00:00.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "witness", where: "github-pull-request", pullRequest: PR, root: source.events[22]?.hash, seq: 23, ...note } } as unknown as EventInput;
+  const chained = chain([...base.events.map((e) => bare(e)), extra]);
+  return { ...base, events: chained, root: chained.at(-1)?.hash };
+}
+
+/** H2 : une seconde fin, qui nomme la pull request du faussaire, et une note écrite qui la nomme, après la décision finale. */
+function endAndWitness(): { file: File; key: string } {
+  const file = example();
+  const end = file.events.find((e) => e.type === "mission.ended") as ChainedEvent;
+  const forged = "https://github.com/forger/website/pull/7";
+  const once = chain([...file.events.map((e) => bare(e)), { ...bare(end), seq: file.events.length + 1, at: "2026-11-26T09:00:00.000Z",
+    data: { ...(end.data as Obj), resultUrl: forged } as never }]);
+  const head = once.at(-1) as ChainedEvent;
+  const note = { seq: once.length + 1, at: "2026-11-26T09:00:01.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "witness", where: "github-pull-request", pullRequest: forged, root: head.hash, seq: head.seq, written: true,
+      comment: `${forged}#issuecomment-1` } } as unknown as EventInput;
+  return resealed(file, [...once, note]);
+}
+
+describe("septième tour, c-a : une note de témoin de trop fait échouer la commande", () => {
+  const twoWritten = "[KO] This record has more than one written witness note: TaskForce writes one at most, so the record was changed after it was written.";
+  it("H2 : une seconde fin et une seconde note écrite", async () => {
+    const verdict = await run(endAndWitness().file);
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes(twoWritten), verdict.message);
+  });
+
+  it("W2b : une note d'abandon après la note écrite", async () => {
+    const verdict = await run(added({ written: false, abandoned: true,
+      reason: "TaskForce could not write it in the pull request within the seven days after the mission ended, and stopped trying" }).file);
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes("[KO] This record has a witness note after the written one: TaskForce writes none after it, so the record "
+      + "was changed after it was written."), verdict.message);
+  });
+
+  it("U1 : une seconde note après le sceau, sans re-sceller ; et seule hors du sceau (U1b)", async () => {
+    const second = await run(afterSeal({ written: true, comment: SOSIE }));
+    assert.equal(second.ok, false, second.message);
+    assert.ok(second.message.includes(twoWritten), second.message);
+    const alone = await run(afterSeal({ written: true, comment: `${PR}#issuecomment-1`, key: REAL }, true));
+    assert.equal(alone.ok, false, alone.message);
+    assert.ok(alone.message.includes("[KO] This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the "
+      + "record was changed after it was written."), alone.message);
+  });
+
+  it("l'exemple : sa note dans la part scellée, rien ne tombe", async () => {
+    assert.equal((await run(example(), { key: REAL })).ok, true);
+  });
+});

@@ -292,6 +292,41 @@ export function headRewritten(note: Record<string, unknown>): { file: MissionEvi
 }
 
 /**
+ * La sonde H2 de la relecture du sixième tour (c-a) : une seconde fin, qui nomme la pull request du faussaire, et une note de
+ * témoin écrite qui la nomme, ajoutées après la décision finale, la vraie note gardée ; re-signé par une clé listée.
+ */
+export function endAndWitnessAdded(): { file: MissionEvidence; key: string } {
+  const file = example()
+  const end = file.events.find((e) => e.type === "mission.ended")
+  if (!end) throw new Error("the example has no end")
+  const forged = "https://github.com/forger/website/pull/7"
+  const once = rechained(file, [...file.events, { ...end, seq: file.events.length + 1, at: "2026-11-26T09:00:00.000Z",
+    data: { ...(end.data ?? {}), resultUrl: forged } }])
+  const head = once.events.at(-1)
+  const note = { seq: once.events.length + 1, at: "2026-11-26T09:00:01.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "witness", where: "github-pull-request", pullRequest: forged, root: head?.hash, seq: head?.seq, written: true,
+      comment: `${forged}#issuecomment-1` }, prev: head?.hash ?? "", hash: "" }
+  return resealed(rechained(file, [...once.events, note]), "separate-machine")
+}
+
+/**
+ * Les sondes U1 de la relecture du sixième tour (c-a) : une note de témoin ajoutée après le dernier sceau, sans re-sceller ;
+ * tout détenteur du fichier peut le faire. `alone` : la note de l'exemple ôtée et le dossier re-signé d'abord, pour que la note
+ * ajoutée soit la seule, et son seul défaut d'être hors du sceau (U1b).
+ */
+export function witnessAfterSeal(note: Record<string, unknown>, options: { readonly alone?: boolean } = {}): { file: MissionEvidence; key: string } {
+  const source = example()
+  const base = options.alone ? resealed(rechained(source, source.events.filter((e) => !isWitnessNote(e))), "separate-machine")
+    : { file: source, key: exampleKey() }
+  const last = base.file.events.at(-1)
+  const added = { seq: base.file.events.length + 1, at: "2026-11-26T09:00:00.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "witness", where: "github-pull-request", pullRequest: EXAMPLE_PR, root: source.events[22]?.hash, seq: 23, ...note },
+    prev: last?.hash ?? "", hash: "" }
+  const unsealed = rechained(base.file, [...base.file.events, added])
+  return { file: { ...unsealed, seal: base.file.seal }, key: base.key }
+}
+
+/**
  * Les sondes B1 de la relecture du sixième tour (R0, R1, R1b) : la note écrite du témoin remplacée par une note de reprise,
  * sur la tête 23, re-signé ; `laterEndAt` ajoute une fin après la tête, sur la même pull request.
  */

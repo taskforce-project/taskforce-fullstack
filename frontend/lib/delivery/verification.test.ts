@@ -5,8 +5,8 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
-  sealedWithoutWitness, SOSIE, witnessAdded, witnessLinkedTo,
+  endAndWitnessAdded, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
 import { verificationPage } from "./verification"
@@ -1432,5 +1432,32 @@ describe("septième tour de #552, B2 : une note sans clé ne fait pas oublier la
       expect(text.join(" ")).toContain("--key <the key that comment shows>")
       expect(text.join(" ")).not.toContain("--key <the key this TaskForce publishes outside this app>")
     }
+  })
+})
+
+describe("septième tour de #552, c-a : le témoin se lit dans la part scellée, et une note de trop lève l'alerte", () => {
+  const twoWritten = "This record has more than one written witness note: TaskForce writes one at most, so the record was changed after it was written."
+  const afterWritten = "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written."
+  const afterSeal = "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written."
+  const alertOf = async (built: { file: ReturnType<typeof example>; key: string }) =>
+    alertLines(verdictLines(verificationPage(built.file, await checkRecord(built.file, [built.key], at)), t)).map((l) => l.text)
+
+  it("H2 : une seconde fin et une seconde note écrite, qui nomment la pull request du faussaire : l'alerte", async () => {
+    expect(await alertOf(endAndWitnessAdded())).toContain(twoWritten)
+  })
+
+  it("W2b : une note d'abandon après la note écrite : l'alerte", async () => {
+    expect(await alertOf(witnessAdded({ written: false, abandoned: true,
+      reason: "TaskForce could not write it in the pull request within the seven days after the mission ended, and stopped trying" }))).toContain(afterWritten)
+  })
+
+  it("U1 : une seconde note ajoutée après le sceau, sans re-sceller : l'alerte ; seule hors du sceau (U1b), l'alerte aussi", async () => {
+    expect(await alertOf(witnessAfterSeal({ written: true, comment: SOSIE }))).toContain(twoWritten)
+    expect(await alertOf(witnessAfterSeal({ written: true, comment: `${EXAMPLE_PR}#issuecomment-1`, key: exampleKey() }, { alone: true })))
+      .toEqual([afterSeal])
+  })
+
+  it("l'exemple, sa note dans la part scellée : aucune alerte", async () => {
+    expect(await alertOf({ file: example(), key: exampleKey() })).toEqual([])
   })
 })

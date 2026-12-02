@@ -371,7 +371,15 @@ export interface DossierCheck {
   readonly definitions: ReadonlyArray<{ readonly seq: number; readonly paths: readonly string[] }>;
   readonly seal: SealCheck;
   readonly witnesses: readonly WitnessCheck[];
+  /**
+   * Une note de témoin de trop (R159 de #552, relecture du sixième tour, c-a) : plus d'une note écrite, une note après la note
+   * écrite, ou une note après le dernier sceau. Null sinon : le témoin se lit alors dans la part scellée.
+   */
+  readonly witnessOrder: WitnessOrder;
 }
+
+/** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
+export type WitnessOrder = "twoWritten" | "afterWritten" | "afterSeal" | null;
 
 export interface CheckOptions {
   /** La clé que l'on croit, comme `--key` : un dossier sans sceau, ou scellé par une autre clé, ne tient pas. */
@@ -508,6 +516,15 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
       leads: leadsTo(where, pullRequest),
     };
   });
+  // L'ordre des notes du témoin (c-a). Le serveur en écrit au plus deux, le premier échec puis l'issue, et rien après une note
+  // écrite ; il scelle chacune dans la transaction qui l'écrit (MissionWitness, MissionEvidenceService.appendAfterEnd). Plus
+  // d'une note écrite, une note après la note écrite, ou une note après le dernier sceau : le dossier a changé après coup.
+  const written = witnesses.filter((w) => w.written);
+  const firstWritten = written[0];
+  const sealedTo = seal.seq;
+  const witnessOrder: WitnessOrder = written.length > 1 ? "twoWritten"
+    : firstWritten !== undefined && witnesses.some((w) => w.seq > firstWritten.seq) ? "afterWritten"
+      : sealedTo !== null && witnesses.some((w) => w.seq > sealedTo) ? "afterSeal" : null;
 
   return {
     header: { covered, differs, missing: missingFields, uncovered },
@@ -519,6 +536,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     definitions,
     seal,
     witnesses,
+    witnessOrder,
   };
 }
 
@@ -747,6 +765,7 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       lines.push({ level: "info", text: `This record says TaskForce wrote its comment in the pull request ${String(w.pullRequest)}: the head ${String(w.root)} (event ${w.at ?? -1})${w.key !== null ? `, sealed by the key ${w.key}` : ""}.` });
     }
   }
+  if (check.witnessOrder !== null) lines.push({ level: "fail", text: WITNESS_ORDER[check.witnessOrder] });
   if (check.witnesses.length === 0) {
     lines.push(pr !== null
       ? { level: "warn", text: `This record has no witness note: if TaskForce's comment for this mission is in the pull request ${pr}, this record was changed after it was written.` }
@@ -807,6 +826,13 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
     notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts }, pullRequest: pr, keyInComment };
 }
+
+/** Ce que dit une note de témoin de trop, les mots de la page (c-a). */
+const WITNESS_ORDER: Record<NonNullable<WitnessOrder>, string> = {
+  twoWritten: "This record has more than one written witness note: TaskForce writes one at most, so the record was changed after it was written.",
+  afterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
+  afterSeal: "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written.",
+};
 
 /** Le compte dont vient le commentaire de TaskForce : celui que l'équipe a connecté, le jeton de l'espace (A1). */
 const ACCOUNT = "the GitHub account your team connected to TaskForce";

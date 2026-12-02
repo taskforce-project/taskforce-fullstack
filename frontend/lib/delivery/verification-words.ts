@@ -375,6 +375,7 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // clés, ni « names no comment », ni un renvoi à une consigne que l'alerte réduit à la commande (R159 de #552, cinquième tour).
   const noted = page.record.witness
   const witnessAlert = d.witnesses.some((w) => w.written && !w.holds) || (noted?.written === true && noted.holds === true && !noted.linkOk)
+    || d.witnessOrder !== null
   switch (d.seal.state) {
     case "trusted":
       if (sameMachine) lines.push({ text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" })
@@ -410,6 +411,13 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // Le lien du témoin, que seule sa note donne, ne mène pas à la pull request que nomme la fin de la mission sous sa tête :
   // qui a réécrit le dossier l'a dirigé ailleurs (R159 de #552, cinquième tour, Z1).
   if (noted?.written && noted.holds === true && !noted.linkOk) lines.push({ text: v.witnessElsewhere, tone: "warn", alert: true })
+  // Une note de témoin de trop : plus d'une note écrite, une note après la note écrite, ou une note après le dernier sceau. Le
+  // serveur n'en écrit pas, et scelle chacune en l'écrivant ; le vérificateur échoue de même (R159 de #552, relecture du sixième
+  // tour, c-a).
+  if (d.witnessOrder !== null) {
+    const order = { twoWritten: v.witnessTwoWritten, afterWritten: v.witnessAfterWritten, afterSeal: v.witnessAfterSeal }
+    lines.push({ text: order[d.witnessOrder], tone: "warn", alert: true })
+  }
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
   // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à
   // l'alerte ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
