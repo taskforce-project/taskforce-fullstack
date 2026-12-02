@@ -576,6 +576,11 @@ function changed(page: VerificationPage, t: Texts): Line[] {
     lines.push({ text: c.pullRequest ? fillText(t.changed.laterPullRequest, { other: c.laterPullRequest, pr: c.pullRequest })
       : fillText(t.changed.laterPullRequestNone, { other: c.laterPullRequest }) })
   }
+  // De même pour une fin d'avant celle que couvre la tête du témoin (R159 de #552, relecture du septième tour, d-b).
+  for (const earlier of c.earlierPullRequests) {
+    lines.push({ text: c.pullRequest ? fillText(t.changed.earlierPullRequest, { other: earlier.pr, seq: earlier.seq, pr: c.pullRequest })
+      : fillText(t.changed.earlierPullRequestNone, { other: earlier.pr, seq: earlier.seq }) })
+  }
   return lines
 }
 

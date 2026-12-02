@@ -377,6 +377,24 @@ export function fieldRemoved(type: "mission.started" | "mission.ended", field: s
 }
 
 /**
+ * La sonde H2b de la relecture du septième tour (d-b) : la vraie note du témoin ôtée, puis une seconde fin, qui nomme la pull
+ * request du faussaire, et une note écrite qui la nomme pour tête ; re-signé par une clé listée.
+ */
+export function endAndWitnessReplaced(): { file: MissionEvidence; key: string } {
+  const file = example()
+  const end = file.events.find((e) => e.type === "mission.ended")
+  if (!end) throw new Error("the example has no end")
+  const forged = "https://github.com/forger/website/pull/7"
+  const once = rechained(file, [...file.events.filter((e) => !isWitnessNote(e)), { ...end, at: "2026-11-26T09:00:00.000Z",
+    data: { ...(end.data ?? {}), resultUrl: forged } }])
+  const head = once.events.at(-1)
+  const note = { seq: once.events.length + 1, at: "2026-11-26T09:00:01.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "witness", where: "github-pull-request", pullRequest: forged, root: head?.hash, seq: head?.seq, written: true,
+      comment: `${forged}#issuecomment-1` }, prev: head?.hash ?? "", hash: "" }
+  return resealed(rechained(file, [...once.events, note]), "separate-machine")
+}
+
+/**
  * La sonde H4 de la relecture du septième tour : le début ôté seul, la chaîne refaite ; la note du témoin suit la tête neuve
  * (la fin, devenue l'événement 22) ; re-signé.
  */

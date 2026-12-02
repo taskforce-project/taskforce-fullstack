@@ -5,7 +5,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  decisionAfterSeal, endAndWitnessAdded, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  decisionAfterSeal, endAndWitnessAdded, endAndWitnessReplaced, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
@@ -1739,5 +1739,20 @@ describe("neuvième tour de #552, d-a : les variantes « this record names none 
     expect(record.map((l) => l.text).join(" ")).toContain(`and stopped trying on 2026-11-24 13:32 UTC: if a comment of TaskForce there shows the `
       + `digest ${head} of event 23, this record was changed after it was written.`)
     for (const lines of [steps, howTo]) expect(lines.map((l) => l.text)).toContain(changedIf(head, 23))
+  })
+})
+
+describe("neuvième tour de #552, d-b : toute autre fin qui nomme une autre pull request se dit, avant comme après la tête", () => {
+  it("H2b : la vraie note ôtée, une seconde fin vers la pull request du faussaire et sa note : la première fin se dit, sans lien ni alerte", async () => {
+    const { file, key } = endAndWitnessReplaced()
+    const { page, verdict, html } = await shown(file, key)
+    const forged = "https://github.com/forger/website/pull/7"
+    expect(page.changes.pullRequest).toBe(forged)
+    const said = `This record also says, at event 23, that the change landed in ${EXAMPLE_PR}: the end its witness's head covers names ${forged}.`
+    const changed = verificationSections(page, t, context).find((s) => s.id === "changed")?.lines ?? []
+    expect(changed).toContainEqual({ text: said })
+    expect(changed.filter((l) => l.link === EXAMPLE_PR)).toEqual([])
+    expect(html.replace(/&#39;|&#x27;|&apos;/g, "'")).toContain(said)
+    expect(alertLines(verdict)).toEqual([])
   })
 })

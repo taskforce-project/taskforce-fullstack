@@ -2454,6 +2454,9 @@ export const CONSTANTS_EN = {
       // An end written after the witness's head, which only the seal covers: what the record says, without a link.
       laterPullRequest: "This record also says, after the head its witness anchors, that the change landed in {other}: only {pr} is under its witness.",
       laterPullRequestNone: "This record also says, after the head its witness anchors, that the change landed in {other}: no pull request is under its witness.",
+      // An end before the one the witness's head covers, which names another pull request: said apart too, without a link.
+      earlierPullRequest: "This record also says, at event {seq}, that the change landed in {other}: the end its witness's head covers names {pr}.",
+      earlierPullRequestNone: "This record also says, at event {seq}, that the change landed in {other}: the end its witness's head covers names no pull request.",
     },
     classification: {
       classes: {

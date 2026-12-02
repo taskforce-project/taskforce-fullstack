@@ -107,6 +107,11 @@ export interface PageChanges {
    * sans une telle fin, ou quand elle nomme la même.
    */
   readonly laterPullRequest: string | null
+  /**
+   * Les autres pull requests que nomment des fins d'avant celle que couvre la tête du témoin, chacune avec sa fin : dites à
+   * part, comme celle d'après, sans lien ni alerte (R159 de #552, relecture du septième tour, d-b).
+   */
+  readonly earlierPullRequests: ReadonlyArray<{ readonly pr: string; readonly seq: number }>
 }
 
 /** Une règle du paquet de la mission, et qui l'a écrite. */
@@ -540,6 +545,16 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   })) : []
   const pullRequest = pullRequestOf(end.resultUrl)
   const laterPullRequest = laterEnd ? pullRequestOf(data(laterEnd).resultUrl) : null
+  // Les fins d'avant celle que couvre la tête du témoin, qui nomment une autre pull request : la seule que couvre le témoin
+  // est celle de sa tête, mais le lecteur doit pouvoir voir les autres (d-b). Une par pull request, à sa première fin.
+  const earlierPullRequests: Array<{ pr: string; seq: number }> = []
+  if (witnessAtHead !== null && shownEnd) {
+    for (const e of events) {
+      if (e.type !== "mission.ended" || e.seq >= shownEnd.seq) continue
+      const other = pullRequestOf(data(e).resultUrl)
+      if (other !== null && other !== pullRequest && !earlierPullRequests.some((o) => o.pr === other)) earlierPullRequests.push({ pr: other, seq: e.seq })
+    }
+  }
   const changes: PageChanges = {
     status: str(end.status),
     error: str(end.error),
@@ -554,6 +569,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     head: str(runner.head),
     pullRequest,
     laterPullRequest: laterPullRequest !== null && laterPullRequest !== pullRequest ? laterPullRequest : null,
+    earlierPullRequests,
   }
 
   // 3. Les règles : celles qui ont jugé la sortie du changement, et l'action la plus lourde de la mission.
