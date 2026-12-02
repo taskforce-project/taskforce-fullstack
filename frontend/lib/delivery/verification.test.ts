@@ -1169,6 +1169,20 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(t.verdict.trusted).not.toContain("open the comment")
     })
 
+    it("une note de témoin d'avant sa clé (second tour de #551, N6) : le commentaire ne montre que l'empreinte, et la commande demande la clé publiée", async () => {
+      const { file, key } = witnessNoteReplaced({ written: true, comment: `${pr}#issuecomment-1` })
+      const page = verificationPage(file, await checkRecord(file, [key], at))
+      const head = file.events[22]?.hash ?? ""
+      const find = `Find TaskForce's comment there. It must show the digest ${head} of event 23.`
+      const changed = "If the comment is missing or shows another digest, this record was changed after it was written."
+      const published = " --key <the key this TaskForce publishes outside this app>"
+      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(published), changed, t.record.verifyOpenSsl])
+      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, exportRun(published), changed, t.record.verifyOpenSsl])
+      expect(texts(verificationSections(page, t, context), "record")).toContain(`This record says the comment in the pull request names the digest ${head} of event 23.`)
+      // La note ne nomme aucune clé : rien ne la dit au commentaire, et la ligne de la clé listée le dit.
+      expect(verdictLines(page, t).map((l) => l.text)).toContain(t.verdict.trustedNoAnchor)
+    })
+
     it("sans note de témoin écrite : la pull request, où un commentaire dirait le dossier changé, et la clé que l'exploitant publie", async () => {
       const { file, key } = sealedWithoutWitness()
       const page = verificationPage(file, await checkRecord(file, [key], at))
