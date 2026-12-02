@@ -82,6 +82,8 @@ public class MissionWitness {
     private ExecutorService sweeper;
     /** Un passage à la fois : celui qui tourne encore finit avant qu'un autre parte. */
     private final AtomicBoolean sweeping = new AtomicBoolean();
+    /** Le serveur s'arrête : plus rien n'entre au dossier, le passage suivant, au redémarrage, reprendra (e-a). */
+    private volatile boolean stopping;
 
     /** Le témoin comme avant la relecture R159 : un lien permis là où le dépôt est privé, les attentes par défaut. */
     public MissionWitness(DeliveryRunRepository runRepository, GitHubPullRequests pullRequests, MissionEvidenceService evidence,
@@ -164,7 +166,16 @@ public class MissionWitness {
 
     @PreDestroy
     synchronized void stop() {
+        stopping = true;
         if (sweeper != null) sweeper.shutdownNow();
+    }
+
+    /**
+     * Le serveur s'arrête, ou ce fil a été interrompu : l'appel en cours a pu échouer pour cela seul, GitHub répondait
+     * peut-être. Rien de ce qu'il en dirait n'entre au dossier (R159 de #555, e-a).
+     */
+    private boolean stopped() {
+        return stopping || Thread.currentThread().isInterrupted();
     }
 
     /**
@@ -290,6 +301,12 @@ public class MissionWitness {
                 reason = e.getMessage();
                 if (attempt < pauses && !pause(retries.get(attempt))) break;
             }
+        }
+        // Le serveur s'arrête pendant un appel, qui a pu échouer pour cela seul : rien n'entre au dossier, ni un premier
+        // échec faux, ni une issue ; le passage suivant, au redémarrage, cherchera d'abord (R159 de #555, e-a).
+        if (stopped()) {
+            log.info("Run {} : le serveur s'arrête, le témoin reprendra au passage suivant", sealed.runId());
+            return false;
         }
         if (reason == null) {
             keep(sealed.runId(), data);

@@ -489,6 +489,56 @@ class MissionWitnessTest {
         }
     }
 
+    /** Le dernier sceau de la mission 100, que le passage régulier reprend. */
+    private void sealedAt31() {
+        when(sealRepository.findTopByRunIdOrderBySeqDesc(100L))
+            .thenReturn(Optional.of(MissionDossierSeal.builder().runId(100L).seq(31).root(ROOT).build()));
+    }
+
+    @Test
+    @DisplayName("R159 de #555, e-a : le serveur s'arrête pendant un appel du passage ; rien n'entre au dossier, le passage suivant reprendra")
+    void a_stop_during_a_pass_writes_nothing() {
+        when(evidenceRepository.findUnwitnessed(any(), any())).thenReturn(List.of(100L, 101L));
+        sealedAt31();
+        when(runRepository.findById(100L)).thenReturn(Optional.of(run));
+        MissionWitness witness = witness(URL, true);
+        // GitHub répond en quelques secondes ; le serveur s'arrête pendant l'appel, et le client arrêté dit « injoignable ».
+        when(pullRequests.login(1L)).thenAnswer(call -> {
+            witness.stop();
+            throw new GitHubPullRequests.Unanswered("GitHub can't be reached: nothing changed. Try again in a moment.");
+        });
+
+        witness.pass();
+
+        verify(evidence, never()).appendToDossier(any(), any(), any(), any());
+        verify(evidence, never()).witnessTried(anyLong());
+        verify(evidence, never()).witnessed(anyLong());
+        verify(runRepository, never()).findById(101L);
+    }
+
+    @Test
+    @DisplayName("R159 de #555, e-a : le fil du passage interrompu pendant un appel, comme l'arrêt du serveur l'interrompt ; rien n'entre au dossier")
+    void an_interrupted_call_writes_nothing() {
+        when(evidenceRepository.findUnwitnessed(any(), any())).thenReturn(List.of(100L));
+        sealedAt31();
+        when(runRepository.findById(100L)).thenReturn(Optional.of(run));
+        when(pullRequests.login(1L)).thenAnswer(call -> {
+            Thread.currentThread().interrupt();
+            throw new GitHubPullRequests.Unanswered("GitHub can't be reached: nothing changed. Try again in a moment.");
+        });
+
+        try {
+            witness(URL, true).pass();
+        } finally {
+            // Le fil de l'essai reprend sans interruption.
+            Thread.interrupted();
+        }
+
+        verify(evidence, never()).appendToDossier(any(), any(), any(), any());
+        verify(evidence, never()).witnessTried(anyLong());
+        verify(evidence, never()).witnessed(anyLong());
+    }
+
     @Test
     @DisplayName("le lien de la page suit l'adresse de l'app")
     void the_page_url_follows_the_app() {
