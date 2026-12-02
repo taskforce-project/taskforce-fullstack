@@ -747,7 +747,8 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // Comparée à celle du sceau avant d'en rien dire (X1) : une autre est une réserve.
     const anchor = keyAnchor(page.check?.details)
     if (anchor.kind === "differ") lines.push({ text: fillText(rec.otherKey, { key: anchor.seal, seq: anchor.seq ?? "?" }), tone: "warn" })
-    // Ce que le commentaire lie, et pourquoi il ne lie pas cette page (R159 B2 et M1 de #551, R161 B4).
+    // Ce que le commentaire lie, et pourquoi il ne lie pas cette page (R159 B2 et M1 de #551, R161 B4), comme le dit la note
+    // du témoin, après la tête : ce que dit le dossier, jamais un fait du commentaire (R159 de #552, cinquième tour, z-a).
     const leftOut = rec.pageLeftOut as Record<string, string>
     if (r.witness.pageLinked === true) lines.push({ text: rec.pageLinked, tone: "muted" })
     else if (r.witness.pageLinked === false) {

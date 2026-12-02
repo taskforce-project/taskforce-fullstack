@@ -1111,6 +1111,18 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     })
   })
 
+  it("z-a du cinquième tour, T29d : le lien de la page, que seule la note du témoin donne, se dit comme ce que dit le dossier", async () => {
+    const { file, key } = witnessNoteReplaced({ written: true, comment: `${pr}#issuecomment-1`, key: exampleKey(), pageLinked: false, pageLeftOut: "turned-off" })
+    const page = verificationPage(file, await checkRecord(file, [key], at))
+    expect(page.record.witness?.holds).toBe(true)
+    const record = texts(verificationSections(page, t, context), "record")
+    expect(record).toContain("This record says the comment does not link this page: the operator of this TaskForce turned the link off.")
+    expect(record.join(" ")).not.toMatch(/(^|\. )The comment (does not link|links) this page/)
+    const sound = verificationPage(example(), await checkRecord(example(), [exampleKey()], at))
+    expect(texts(verificationSections(sound, t, context), "record"))
+      .toContain("This record says the comment links this page by an id of the record that names neither the workspace nor the mission.")
+  })
+
   /** L'exemple dont la note du témoin dit ceci, la chaîne refaite. */
   const withWitness = (note: Record<string, unknown>) => {
     const source = example()
