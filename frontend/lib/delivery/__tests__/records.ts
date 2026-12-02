@@ -292,6 +292,20 @@ export function headRewritten(note: Record<string, unknown>): { file: MissionEvi
 }
 
 /**
+ * Les sondes F1 à F3 de la relecture du sixième tour de #552 (c-b), des dossiers que le serveur peut écrire : l'adresse de
+ * la fin (la tête, événement 23) telle que `gh` l'aurait rendue, la note du témoin qui suit la tête neuve et nomme la clé
+ * qui scelle, avec ceci ; re-signé par cette clé, que l'instance liste.
+ */
+export function endUrlRewritten(resultUrl: string, note: Record<string, unknown> = {}): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const file = example()
+  const once = rechained(file, file.events.map((e) => (e.type === "mission.ended" ? { ...e, data: { ...(e.data ?? {}), resultUrl } } : e)))
+  const head = once.events[22]?.hash
+  const events = once.events.map((e) => (isWitnessNote(e) ? { ...e, data: { ...(e.data ?? {}), root: head, key: drawn.id, ...note } } : e))
+  return resealed(rechained(file, events), "separate-machine", { kept: true, drawn })
+}
+
+/**
  * La sonde H2 de la relecture du sixième tour (c-a) : une seconde fin, qui nomme la pull request du faussaire, et une note de
  * témoin écrite qui la nomme, ajoutées après la décision finale, la vraie note gardée ; re-signé par une clé listée.
  */

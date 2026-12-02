@@ -63,7 +63,7 @@ function withoutPullRequest(note: Obj | null): File {
 const run = (file: File, options: { key?: string; now?: () => Date } = {}) => verifyEvidence(JSON.stringify(file), options);
 
 describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin", () => {
-  it("T28 : le lien de la note mène dans un autre dépôt : la commande échoue, et la sortie ne donne aucun lien du faussaire", async () => {
+  it("T28 : le lien de la note mène à une autre pull request, d'un autre numéro : la commande échoue, et la sortie ne donne aucun lien du faussaire", async () => {
     const file = example();
     const forged = resealed(file, file.events.map((e) => (isWitness(e)
       ? { ...e, data: { ...(e.data as Obj), comment: "https://github.com/attacker/mirror/pull/1#issuecomment-99" } } : e)));

@@ -735,8 +735,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const endedUnderHead = endUnder(events, witnessAt)
   const anchor = endedUnderHead ? pullRequestOf(data(endedUnderHead).resultUrl) : null
   const witnessLink = w ? (str(w.comment) ?? str(w.pullRequest)) : null
-  // Le lien de la note ne vaut que s'il mène à cette pull request, elle-même ou l'un de ses commentaires : même dépôt, même
-  // numéro. Sinon il mène où le faussaire veut, et la page ne le lie ni ne le propose.
+  // Le lien de la note ne vaut que s'il mène à cette pull request, elle-même ou l'un de ses commentaires : lu comme le serveur
+  // lit une pull request, du même numéro (septième tour, c-b). La page ne le lie ni ne l'écrit jamais (A1).
   const linkOk = leadsTo(witnessLink, anchor)
   // Sept jours après la fin, TaskForce cesse de reprendre un témoin que GitHub a empêché (troisième tour de #551, c-d).
   const endedAt = shownEnd ? parseServerDate(shownEnd.at) : null

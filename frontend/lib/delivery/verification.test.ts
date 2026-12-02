@@ -5,7 +5,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  endAndWitnessAdded, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  endAndWitnessAdded, endUrlRewritten, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
@@ -1082,7 +1082,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
   })
 
   describe("Z1 du cinquième tour : le seul chemin vers l'ancre est la pull request que nomme la fin de la mission, sous la tête", () => {
-    it("T28 : le lien de la note du témoin mène dans un autre dépôt : une alerte ; ni ce lien, ni --key, à l'écran ou dans l'export", async () => {
+    it("T28 : le lien de la note du témoin mène à une autre pull request, d'un autre numéro : une alerte ; ni ce lien, ni --key, à l'écran ou dans l'export", async () => {
       const { file, key } = witnessElsewhere()
       const page = verificationPage(file, await checkRecord(file, [key], at))
       expect(page.record.witness?.holds).toBe(true)
@@ -1459,5 +1459,37 @@ describe("septième tour de #552, c-a : le témoin se lit dans la part scellée,
 
   it("l'exemple, sa note dans la part scellée : aucune alerte", async () => {
     expect(await alertOf({ file: example(), key: exampleKey() })).toEqual([])
+  })
+})
+
+describe("septième tour de #552, c-b : la pull request lue comme le serveur la lit, le lien de la note par son numéro", () => {
+  const open = `Open the pull request where this change landed. This record says it is ${EXAMPLE_PR}: check that it is the one you know.`
+  const elsewhere = "The witness's link does not lead to this mission's pull request: the record was changed after it was written."
+
+  it.each([
+    ["F1, l'adresse de la fin avec une barre finale", `${EXAMPLE_PR}/`, {}],
+    ["F2, l'adresse de la fin sur l'onglet des fichiers", `${EXAMPLE_PR}/files`, {}],
+    ["F3, le dépôt renommé avant le commentaire, dont GitHub rend l'adresse neuve", EXAMPLE_PR,
+      { comment: "https://github.com/Acme/site/pull/212#issuecomment-1" }],
+  ])("%s : aucune alerte ; la consigne, le témoin et la rubrique 2 nomment la pull request comme le serveur", async (_, resultUrl, note) => {
+    const { file, key } = endUrlRewritten(resultUrl, note)
+    const { page, verdict, record, steps, howTo } = await shown(file, key)
+    expect(alertLines(verdict)).toEqual([])
+    expect(page.record.anchor).toBe(EXAMPLE_PR)
+    expect(steps).toContainEqual(expect.objectContaining({ text: open, link: EXAMPLE_PR }))
+    expect(howTo).toContainEqual(expect.objectContaining({ text: open, link: EXAMPLE_PR }))
+    expect(record.find((l) => l.text.startsWith("Witness: "))?.link).toBe(EXAMPLE_PR)
+    const changed = verificationSections(page, t, context).find((s) => s.id === "changed")?.lines ?? []
+    expect(changed).toContainEqual({ text: `Pull request: ${EXAMPLE_PR}`, link: EXAMPLE_PR })
+  })
+
+  it.each([
+    ["T28, un autre numéro dans un autre dépôt", "https://github.com/attacker/mirror/pull/1#issuecomment-99"],
+    ["un autre numéro dans le même dépôt", "https://github.com/acme/website/pull/2120#issuecomment-1"],
+    ["un hôte qui n'est pas GitHub", "https://github.com.example.org/acme/website/pull/212#issuecomment-1"],
+    ["une forme qui n'est pas celle d'une pull request", "https://github.com/acme/website/issues/212#issuecomment-1"],
+  ])("%s : l'alerte", async (_, comment) => {
+    const { file, key } = endUrlRewritten(EXAMPLE_PR, { comment })
+    expect(alertLines((await shown(file, key)).verdict).map((l) => l.text)).toContain(elsewhere)
   })
 })

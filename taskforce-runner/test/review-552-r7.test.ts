@@ -215,3 +215,45 @@ describe("septième tour, c-a : une note de témoin de trop fait échouer la com
     assert.equal((await run(example(), { key: REAL })).ok, true);
   });
 });
+
+/** F1 à F3 (c-b) : l'adresse de la fin (la tête) telle que `gh` l'aurait rendue, la note qui suit la tête neuve et nomme la clé qui scelle. */
+function endUrl(resultUrl: string, note: Obj = {}): { file: File; key: string } {
+  const sealer = draw();
+  const file = example();
+  const once = chain(file.events.map((e) => bare(e.type === "mission.ended" ? { ...e, data: { ...(e.data as Obj), resultUrl } as never } : e)));
+  const head = once[22]?.hash;
+  return resealed(file, once.map((e) => (isWitness(e) ? { ...e, data: { ...(e.data as Obj), root: head, key: sealer.id, ...note } as never } : e)),
+    sealer);
+}
+
+describe("septième tour, c-b : la pull request lue comme le serveur la lit, le lien de la note par son numéro", () => {
+  const elsewhere = "[KO] The witness's link does not lead to this mission's pull request: the record was changed after it was written.";
+  for (const [name, resultUrl, note] of [
+    ["F1, l'adresse de la fin avec une barre finale", `${PR}/`, {}],
+    ["F2, l'adresse de la fin sur l'onglet des fichiers", `${PR}/files`, {}],
+    ["F3, le dépôt renommé avant le commentaire", PR, { comment: "https://github.com/Acme/site/pull/212#issuecomment-1" }],
+  ] as const) {
+    it(`${name} : rien ne tombe, et la consigne nomme la pull request comme le serveur`, async () => {
+      const { file, key } = endUrl(resultUrl, note);
+      const verdict = await run(file, { key });
+      assert.equal(verdict.ok, true, verdict.message);
+      assert.ok(steps(verdict.message).includes(`[--] 1. Open the pull request where this change landed. This record says it is ${PR}: check `
+        + "that it is the one you know."), verdict.message);
+      assert.ok(verdict.message.includes(`[--] This record says TaskForce wrote its comment in the pull request ${PR}: `), verdict.message);
+    });
+  }
+
+  for (const [name, comment] of [
+    ["T28, un autre numéro dans un autre dépôt", "https://github.com/attacker/mirror/pull/1#issuecomment-99"],
+    ["un autre numéro dans le même dépôt", "https://github.com/acme/website/pull/2120#issuecomment-1"],
+    ["un hôte qui n'est pas GitHub", "https://github.com.example.org/acme/website/pull/212#issuecomment-1"],
+    ["une forme qui n'est pas celle d'une pull request", "https://github.com/acme/website/issues/212#issuecomment-1"],
+  ] as const) {
+    it(`${name} : la commande échoue`, async () => {
+      const { file, key } = endUrl(PR, { comment });
+      const verdict = await run(file, { key });
+      assert.equal(verdict.ok, false, verdict.message);
+      assert.ok(verdict.message.includes(elsewhere), verdict.message);
+    });
+  }
+});

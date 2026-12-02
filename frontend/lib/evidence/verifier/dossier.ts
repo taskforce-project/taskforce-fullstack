@@ -25,11 +25,24 @@ export type Obj = Record<string, unknown>;
 const isObj = (value: unknown): value is Obj => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
- * L'adresse d'une pull request sur GitHub, telle que la fin d'une mission la donne (`resultUrl`) ; null pour toute autre
- * chose.
+ * Une adresse de pull request sur GitHub, lue comme le serveur la lit (`DeliveryRunner.PULL_REQUEST`) : le dépôt, le numéro,
+ * puis ce qui peut suivre (une barre, un onglet, une requête, l'ancre d'un commentaire).
+ */
+const PULL_REQUEST = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/(\d{1,9})(?:[/?#].*)?$/;
+
+/**
+ * La pull request que désigne une adresse, telle que la fin d'une mission la donne (`resultUrl`), sous la forme que le serveur
+ * en tire pour son témoin, `https://github.com/{repo}/pull/{n}` (`MissionWitness.target`) ; null pour toute autre chose.
  */
 export function pullRequestOf(url: unknown): string | null {
-  return typeof url === "string" && /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+$/.test(url) ? url : null;
+  const match = typeof url === "string" ? PULL_REQUEST.exec(url) : null;
+  return match ? `https://github.com/${String(match[1])}/pull/${String(match[2])}` : null;
+}
+
+/** Le numéro de la pull request que désigne une adresse lue ainsi ; null pour toute autre chose. */
+function pullNumberOf(url: string | null): number | null {
+  const match = url === null ? null : PULL_REQUEST.exec(url);
+  return match ? Number(match[2]) : null;
 }
 
 /** Ce que ces lectures demandent d'un événement : son numéro, son type, ses données ; ceux du moteur comme ceux de l'app. */
@@ -60,14 +73,16 @@ export function endUnder<E extends EventLike>(events: readonly E[], at: number |
 }
 
 /**
- * Le lien d'une note de témoin mène-t-il à cette pull request, elle-même ou l'un de ses commentaires : même dépôt, même
- * numéro ? Le lien vient de la note, après la tête : qui réécrit le dossier le dirige où il veut (cinquième tour, Z1).
+ * Le lien d'une note de témoin mène-t-il à cette pull request, elle-même ou l'un de ses commentaires ? Lu comme le serveur
+ * lit une pull request : sur GitHub, de cette forme, et du même numéro. Le lien vient de la note, après la tête : qui
+ * réécrit le dossier le dirige où il veut (cinquième tour, Z1), mais la page et le vérificateur ne le montrent plus (sixième
+ * tour, A1). Le propriétaire et le dépôt ne comptent donc pas : un dépôt renommé ou déplacé entre la mission et une reprise
+ * du témoin, des semaines plus tard, donne au commentaire une autre adresse que celle de la fin (relecture du sixième tour,
+ * c-b, F3).
  */
 export function leadsTo(link: string | null, pullRequest: string | null): boolean {
-  if (link === null || pullRequest === null) return false;
-  if (link === pullRequest) return true;
-  const comment = `${pullRequest}#issuecomment-`;
-  return link.startsWith(comment) && /^\d+$/.test(link.slice(comment.length));
+  const number = pullNumberOf(pullRequest);
+  return number !== null && pullNumberOf(link) === number;
 }
 
 /** L'en-tête tel que la chaîne le donne, et les champs qu'elle couvre (EvidenceHeader côté serveur). */
