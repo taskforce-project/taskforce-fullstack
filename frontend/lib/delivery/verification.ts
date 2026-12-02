@@ -194,7 +194,12 @@ export interface PageDecision {
   readonly kind: "approval" | "signature" | "expired" | "gesture" | "erased" | "tooLong"
   readonly decision: string
   readonly who: Who | null
-  readonly where: string | null
+  /**
+   * D'où vient la décision, selon ce qui l'écrit : TaskForce ; GitHub pour la seule fusion (MissionMerges) ; le runner pour
+   * une action refusée sans que personne ne soit sollicité. Le `where` du dossier n'y entre pas : un geste réécrit avec
+   * `where: "github"` se disait rapporté par GitHub (R159 de #552, relecture du sixième tour, c-c).
+   */
+  readonly where: "taskforce" | "github" | "runner"
   readonly reason: string | null
   /** Pour un accord : l'outil, ce que l'agent a demandé, la règle, et l'action exacte (l'empreinte de l'entrée, du contenu). */
   readonly tool: string | null
@@ -678,11 +683,10 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const base = {
       seq: e.seq, at: e.at, who: actor(e), reason: str(d.reason), tool: str(d.tool) ?? str(ask?.tool),
       action: str(d.summary) ?? str(ask?.summary), rule: ruleOf(ruleId), ruleId, input: str(ask?.input),
-      written: writtenRef, scope: str(d.scope), where: str(d.where), erased: null,
+      written: writtenRef, scope: str(d.scope), where: "taskforce" as const, erased: null,
     }
     if (e.type === "human.decision" && typeof d.approval === "number") {
-      decisions.push({ ...base, kind: d.decision === "SIGNED" ? "signature" : "approval", decision: String(d.decision ?? ""),
-        where: base.where ?? "taskforce" })
+      decisions.push({ ...base, kind: d.decision === "SIGNED" ? "signature" : "approval", decision: String(d.decision ?? "") })
     } else if (e.type === "action.decided" && typeof d.approval === "number" && d.effect === "deny" && e.actor.kind === "server") {
       decisions.push({ ...base, kind: "expired", decision: "EXPIRED", who: null, where: "taskforce" })
     } else if (e.type === "action.decided" && d.kind === "decision" && e.actor.kind === "rule" && e.actor.id === TOO_LONG_TO_ASK) {
@@ -693,7 +697,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     } else if (e.type === "human.decision" && typeof d.decision === "string" && GESTURES.has(d.decision)) {
       const merger = d.decision === "MERGE" ? (refText(d.by) ?? str(d.by)) : null
       decisions.push({ ...base, kind: "gesture", decision: d.decision, action: str(d.pullRequest) ?? str(d.path),
-        who: merger ? { kind: "named", name: merger } : base.who, rule: null, ruleId: null, input: null, written: null, scope: null })
+        who: merger ? { kind: "named", name: merger } : base.who, rule: null, ruleId: null, input: null, written: null, scope: null,
+        where: d.decision === "MERGE" ? "github" : "taskforce" })
     } else if (e.type === "human.decision" && d.kind === "erased") {
       decisions.push({ ...base, kind: "erased", decision: "ERASED", erased: str(d.what), action: null, rule: null, ruleId: null,
         input: null, written: null, scope: null, where: "taskforce" })

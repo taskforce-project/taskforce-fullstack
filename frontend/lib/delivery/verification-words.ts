@@ -693,7 +693,7 @@ function decisions(page: VerificationPage, t: Texts): Line[] {
   const lines: Line[] = []
   const where = t.decisions.where as Record<string, string>
   for (const d of page.decisions) {
-    lines.push({ text: fillText(t.decisions.at, { what: upperFirst(decisionWords(d, t)), date: when(d.at), where: where[d.where ?? "taskforce"] ?? d.where ?? "" }) })
+    lines.push({ text: fillText(t.decisions.at, { what: upperFirst(decisionWords(d, t)), date: when(d.at), where: where[d.where] ?? "" }) })
     if (d.kind === "approval" || d.kind === "signature" || d.kind === "expired") {
       if (d.rule?.reason) lines.push({ text: fillText(t.decisions.rule, { reason: d.rule.reason, id: d.rule.id }), tone: "muted" })
       else if (d.ruleId) lines.push({ text: fillText(t.decisions.ruleId, { id: d.ruleId }), tone: "muted" })

@@ -2534,6 +2534,7 @@ export const CONSTANTS_EN = {
       at: "{what}, {date}, {where}.",
       where: {
         taskforce: "in TaskForce",
+        // The merge only: GitHub reports it to TaskForce. Every other gesture is made in TaskForce, whatever the record says.
         github: "as GitHub reported it",
         runner: "by the runner, on the computer where the agent works",
       },

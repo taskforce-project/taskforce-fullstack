@@ -1493,3 +1493,16 @@ describe("septième tour de #552, c-b : la pull request lue comme le serveur la 
     expect(alertLines((await shown(file, key)).verdict).map((l) => l.text)).toContain(elsewhere)
   })
 })
+
+describe("septième tour de #552, c-c : seule la fusion vient de GitHub, les autres gestes se disent dans les mots de TaskForce", () => {
+  it("M2b : la décision finale APPLY réécrite avec where: github, re-signée : « in TaskForce », jamais « as GitHub reported it »", async () => {
+    const source = example()
+    const events = source.events.map((e) => (e.type === "human.decision" && (e.data as { decision?: unknown }).decision === "APPLY"
+      ? { ...e, data: { ...(e.data as Record<string, unknown>), where: "github" } } : e))
+    const { file, key } = resealed(rechained(source, events), "separate-machine")
+    const { page, screen, html } = await shown(file, key)
+    expect(texts(verificationSections(page, t, context), "decisions")).toContain("Applied by Ada, 2026-11-24 13:32 UTC, in TaskForce.")
+    expect(screen).not.toContain("as GitHub reported it")
+    expect(html).not.toContain("as GitHub reported it")
+  })
+})
