@@ -1256,13 +1256,16 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       + `write its comment in the pull request ${pr}: GitHub could not be reached. If the comment is there, this record was changed after it was written.`)
     const all = JSON.stringify(await said({ retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." }))
     expect(all).not.toMatch(/Try again in a moment|Settings >|nothing changed/)
-    // Sans pull request, la note le dit, et rien n'y renvoie.
+    // Sans pull request, la note le dit, rien n'y renvoie, et rien hors de cette TaskForce n'ancre le dossier : la page le dit
+    // aussi pour la note qu'écrit TaskForce, le cas ordinaire d'une mission sans pull request (cinquième tour).
     const source = example()
     const noPr = rechained(source, source.events.map((e) => (e === witnessOf(source)
       ? { ...e, data: { kind: "witness", written: false, reason: "This mission has no pull request." } }
       : e.type === "mission.ended" ? { ...e, data: { ...(e.data as Record<string, unknown>), resultUrl: null } } : e)))
     const noPrLines = verificationSections(verificationPage(noPr, await checkRecord(noPr, [], at)), t, context).find((s) => s.id === "record")?.lines ?? []
-    expect(noPrLines).toContainEqual({ text: "This record says TaskForce wrote no witness: This mission has no pull request.", tone: "warn" })
+    expect(noPrLines).toContainEqual({ text: "This record says TaskForce wrote no witness: This mission has no pull request. "
+      + "Nothing outside this TaskForce anchors it.", tone: "warn" })
+    expect(noPrLines.filter((l) => l.link)).toEqual([])
   })
 
   it("R159 du troisième tour, remarque : passé le septième jour sans note d'abandon (un serveur arrêté), la reprise se dit au passé", async () => {

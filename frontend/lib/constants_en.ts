@@ -2622,7 +2622,8 @@ export const CONSTANTS_EN = {
         repository: "This record says the comment does not link this page: the repository is not private, and the link would show where this TaskForce runs.",
         other: "This record says the comment does not link this page.",
       },
-      noWitness: "This record says TaskForce wrote no witness: {reason}.",
+      // Without a pull request in the record, GitHub anchors nothing, and the page says so.
+      noWitness: "This record says TaskForce wrote no witness: {reason}. Nothing outside this TaskForce anchors it.",
       noWitnessYet: "No witness yet: the mission is still running.",
       noWitnessNote: "This record has no witness note: if TaskForce's comment for this mission is in the pull request {pr}, this record was changed after it was written.",
       noPullRequest: "This record names no pull request: nothing outside this TaskForce anchors it.",
