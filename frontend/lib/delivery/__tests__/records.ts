@@ -242,6 +242,24 @@ export function witnessNoteReplaced(note: Record<string, unknown>): { file: Miss
   return resealed(rechained(file, events), "separate-machine")
 }
 
+/**
+ * Le sixième tour de #552, la rubrique 2 : l'exemple et une seconde fin de mission après la tête de son témoin, qui nomme
+ * cette pull request, la chaîne refaite, re-signé par une clé que l'instance liste. Le serveur n'en écrit qu'une, mais
+ * `end()` n'a pas de garde contre un second appel.
+ */
+export function laterEnd(resultUrl: string, options: { readonly firstResultUrl?: string | null } = {}): { file: MissionEvidence; key: string } {
+  const file = example()
+  const end = file.events.find((e) => e.type === "mission.ended")
+  if (!end) throw new Error("the example has no end")
+  const last = file.events.at(-1)
+  const second = { ...end, seq: file.events.length + 1, at: "2026-11-25T09:00:00.000Z",
+    data: { ...(end.data ?? {}), resultUrl, status: "DONE" } }
+  // La première fin, sous la tête, peut ne nommer aucune pull request.
+  const events = file.events.map((e) => (e === end && options.firstResultUrl !== undefined
+    ? { ...e, data: { ...(e.data ?? {}), resultUrl: options.firstResultUrl } } : e))
+  return resealed(rechained(file, [...events, { ...second, prev: last?.hash ?? "" }]), "separate-machine")
+}
+
 /** L'exemple dont la note du témoin nomme la clé tirée ici, la chaîne refaite, scellé par cette clé : les deux s'accordent. */
 export function witnessedAndSealed(custody: "same-machine" | "separate-machine"): { file: MissionEvidence; key: string } {
   const drawn = drawKey()

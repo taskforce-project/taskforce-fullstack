@@ -5,11 +5,12 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  personChanged, rechained, resealed, rewrittenResealed, rewrittenWithoutWitness, running, salted, sealedWithoutWitness, tamperedTitle,
-  unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
+  laterEnd, personChanged, rechained, resealed, rewrittenResealed, rewrittenWithoutWitness, running, salted, sealedWithoutWitness,
+  tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
+import { verificationHtml } from "./verification-html"
 import {
   alertLines, exportHowTo, inlineParts, linkable, pageTitle, short, summaryBlocks, summarySentence, verdictLines, verificationSections, when,
   whoWords, type Section,
@@ -1289,5 +1290,45 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     expect(lines).toContain(`This record says TaskForce could not write its comment in the pull request ${pr}: GitHub could not be reached. It was to try `
       + `again until ${until}, and the record has no later note: if the comment is there, this record was changed after it was written.`)
     expect(lines.join(" ")).not.toContain("tries again")
+  })
+})
+
+describe("sixième tour de #552 : la rubrique 2 lit la fin de la mission que couvre la tête du témoin", () => {
+  const pr = "https://github.com/acme/website/pull/212"
+  const other = "https://github.com/acme/website/pull/999"
+  const changedOf = (page: ReturnType<typeof verificationPage>) => verificationSections(page, t, context).find((s) => s.id === "changed")?.lines ?? []
+
+  it("une seconde fin après la tête, qui nomme une autre pull request : la rubrique montre celle de la tête, et une ligne neutre, sans lien ni alerte, pour l'autre", async () => {
+    const { file, key } = laterEnd(other)
+    const page = verificationPage(file, await checkRecord(file, [key], at))
+    expect(page.changes.pullRequest).toBe(pr)
+    const lines = changedOf(page)
+    expect(lines).toContainEqual({ text: `Pull request: ${pr}`, link: pr })
+    const said = `This record also says, after the head its witness anchors, that the change landed in ${other}: only ${pr} is under its witness.`
+    expect(lines).toContainEqual({ text: said })
+    expect(lines.filter((l) => l.link === other)).toEqual([])
+    expect(alertLines(verdictLines(page, t))).toEqual([])
+    // La consigne et la rubrique nomment la même pull request.
+    expect(exportHowTo(page, t, context).map((l) => l.link).filter(Boolean)).toEqual([pr])
+    // Dans la page exportée aussi : la ligne, et aucun lien vers l'autre pull request.
+    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: exportHowTo(page, t, context) },
+      verificationSections(page, t, context), JSON.stringify(file))
+    expect(html).toContain(`<p>${said}</p>`)
+    expect(html).not.toContain(`<a href="${other}"`)
+  })
+
+  it("une seconde fin qui nomme la même pull request : rien de plus", async () => {
+    const { file, key } = laterEnd(pr)
+    const page = verificationPage(file, await checkRecord(file, [key], at))
+    expect(changedOf(page).map((l) => l.text).join(" ")).not.toContain("This record also says")
+  })
+
+  it("une seconde fin qui nomme une pull request quand celle de la tête n'en nomme aucune : aucune n'est sous le témoin", async () => {
+    const { file, key } = laterEnd(other, { firstResultUrl: null })
+    const page = verificationPage(file, await checkRecord(file, [key], at))
+    expect(page.changes.pullRequest).toBeNull()
+    expect(changedOf(page)).toContainEqual({
+      text: `This record also says, after the head its witness anchors, that the change landed in ${other}: no pull request is under its witness.` })
+    expect(changedOf(page).filter((l) => l.link)).toEqual([])
   })
 })

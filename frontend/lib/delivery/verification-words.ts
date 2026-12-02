@@ -519,6 +519,12 @@ function changed(page: VerificationPage, t: Texts): Line[] {
     })
   }
   if (c.pullRequest) lines.push({ text: fillText(t.changed.pullRequest, { url: c.pullRequest }), link: c.pullRequest })
+  // Une fin écrite après la tête du témoin, qui nomme une autre pull request : ce que dit le dossier, sans lien ni alerte ;
+  // la seule que couvre le témoin est celle de la ligne d'avant, et de la consigne (R159 de #552, sixième tour).
+  if (c.laterPullRequest) {
+    lines.push({ text: c.pullRequest ? fillText(t.changed.laterPullRequest, { other: c.laterPullRequest, pr: c.pullRequest })
+      : fillText(t.changed.laterPullRequestNone, { other: c.laterPullRequest }) })
+  }
   return lines
 }
 

@@ -1,5 +1,5 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
-import { endUnder, leadsTo, pullRequestOf } from "@/lib/evidence/verifier/dossier"
+import { endUnder, leadsTo, pullRequestOf, witnessHead } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -99,7 +99,14 @@ export interface PageChanges {
   readonly branch: string | null
   readonly commits: number | null
   readonly head: string | null
+  /** La pull request que nomme la fin que couvre la tête du témoin : celle de la consigne (R159 de #552, sixième tour). */
   readonly pullRequest: string | null
+  /**
+   * Une autre pull request, que nomme une fin écrite après la tête du témoin : ce que dit le dossier, que seul le sceau
+   * couvre, dit à part, sans lien ni alerte (le serveur n'écrit qu'une fin, mais rien ne l'empêche d'en écrire deux). Nulle
+   * sans une telle fin, ou quand elle nomme la même.
+   */
+  readonly laterPullRequest: string | null
 }
 
 /** Une règle du paquet de la mission, et qui l'a écrite. */
@@ -382,7 +389,13 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const s = started ? data(started) : {}
   const notes = (kind: string) => events.filter((e) => e.type === "note" && data(e).kind === kind)
   const ended = [...events].reverse().find((e) => e.type === "mission.ended")
-  const end = ended ? data(ended) : {}
+  // La fin que la page lit : celle que couvre la tête du témoin, la dernière à cette tête ou avant ; sans témoin, la
+  // dernière, comme la consigne la lit (R159 de #552, sixième tour). Une fin écrite après la tête, que seul le sceau couvre,
+  // n'est que ce que dit le dossier : sa pull request, si elle en nomme une autre, se dit à part.
+  const witnessAtHead = witnessHead(events)
+  const shownEnd = endUnder(events, witnessAtHead) ?? ended
+  const end = shownEnd ? data(shownEnd) : {}
+  const laterEnd = witnessAtHead !== null ? [...events].reverse().find((e) => e.type === "mission.ended" && e.seq > witnessAtHead) : undefined
   const header = isObj(file.mission) ? file.mission : {}
   // Une chaîne d'avant la 1.18 nomme les personnes par leur courriel : le serveur la reconnaît à son `mission.started` sans
   // `accountable`, et la page aussi (R159, second tour, N4).
@@ -498,6 +511,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     writtenAt: typeof f.sha256 === "string" ? (writes.get(f.sha256) ?? null) : null,
   })) : []
   const pullRequest = pullRequestOf(end.resultUrl)
+  const laterPullRequest = laterEnd ? pullRequestOf(data(laterEnd).resultUrl) : null
   const changes: PageChanges = {
     status: str(end.status),
     error: str(end.error),
@@ -511,6 +525,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     commits: num(end.commits),
     head: str(runner.head),
     pullRequest,
+    laterPullRequest: laterPullRequest !== null && laterPullRequest !== pullRequest ? laterPullRequest : null,
   }
 
   // 3. Les règles : celles qui ont jugé la sortie du changement, et l'action la plus lourde de la mission.
@@ -722,7 +737,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   // numéro. Sinon il mène où le faussaire veut, et la page ne le lie ni ne le propose.
   const linkOk = leadsTo(witnessLink, anchor)
   // Sept jours après la fin, TaskForce cesse de reprendre un témoin que GitHub a empêché (troisième tour de #551, c-d).
-  const endedAt = ended ? parseServerDate(ended.at) : null
+  const endedAt = shownEnd ? parseServerDate(shownEnd.at) : null
   const until = endedAt && !Number.isNaN(endedAt.getTime()) ? new Date(endedAt.getTime() + 7 * 24 * 3600 * 1000).toISOString() : null
   // Le plafond du dossier, que seul le serveur constate ; le runner a ses propres limites (tours, durée), dites autrement.
   const capped = events.find((e) => e.type === "limit.reached" && e.actor.kind === "server" && typeof data(e).max === "number")

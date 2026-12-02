@@ -2427,6 +2427,9 @@ export const CONSTANTS_EN = {
       branch: "Branch {branch}, {commits} commits, last commit {head}.",
       branchOneCommit: "Branch {branch}, 1 commit, last commit {head}.",
       pullRequest: "Pull request: {url}",
+      // An end written after the witness's head, which only the seal covers: what the record says, without a link.
+      laterPullRequest: "This record also says, after the head its witness anchors, that the change landed in {other}: only {pr} is under its witness.",
+      laterPullRequestNone: "This record also says, after the head its witness anchors, that the change landed in {other}: no pull request is under its witness.",
     },
     classification: {
       classes: {
