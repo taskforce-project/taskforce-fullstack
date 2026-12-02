@@ -350,9 +350,15 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // troisième tour, X1). Jamais de vert sur la seule foi de la note, que qui réécrit le dossier réécrit aussi : la ligne d'une
   // clé listée reste neutre, et dit d'ouvrir le commentaire (quatrième tour, Y1).
   const anchor = keyAnchor(d)
+  // Un témoin qui ne tient pas, ou dont le lien mène hors de la pull request de la mission : le dossier a changé, l'alerte le
+  // dit, et sa note ne dit rien du commentaire qui vaille d'être redit ; la ligne du sceau ne dit que d'où vient la liste des
+  // clés, ni « names no comment », ni un renvoi à une consigne que l'alerte réduit à la commande (R159 de #552, cinquième tour).
+  const noted = page.record.witness
+  const witnessAlert = d.witnesses.some((w) => w.written && !w.holds) || (noted?.written === true && noted.holds === true && !noted.linkOk)
   switch (d.seal.state) {
     case "trusted":
       if (sameMachine) lines.push({ text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" })
+      else if (witnessAlert) lines.push({ text: v.trustedListed })
       else if (anchor.kind === "agree") lines.push({ text: v.trusted })
       else if (anchor.kind === "none") lines.push({ text: v.trustedNoAnchor })
       break
@@ -383,7 +389,6 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   }
   // Le lien du témoin, que seule sa note donne, ne mène pas à la pull request que nomme la fin de la mission sous sa tête :
   // qui a réécrit le dossier l'a dirigé ailleurs (R159 de #552, cinquième tour, Z1).
-  const noted = page.record.witness
   if (noted?.written && noted.holds === true && !noted.linkOk) lines.push({ text: v.witnessElsewhere, tone: "warn", alert: true })
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
   // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à

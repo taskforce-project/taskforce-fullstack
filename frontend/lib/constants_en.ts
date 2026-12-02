@@ -2340,6 +2340,8 @@ export const CONSTANTS_EN = {
       trusted: "Its seal is signed by a key this TaskForce lists as its own, the one this record says the comment in the pull request names: “The record itself” says how to check it there.",
       // What the record names, never what GitHub holds: a witness note removed or replaced says nothing of the comment.
       trustedNoAnchor: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database, and this record names no comment that shows the key: nothing it names anchors the key outside this TaskForce.",
+      // Under the alert of a witness that does not hold, or whose link leads elsewhere: its note says nothing worth repeating.
+      trustedListed: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database.",
       otherKey: "Its seal is signed by another key than the one this record says the comment in the pull request names: nothing outside this TaskForce anchors the seal, nor what came after event {seq}.",
       // The witness note is in the record, after the head: what it names, never what the pull request holds.
       witnessBroken: "Its witness note names event {seq} with {root}, which is not in this record: the record was changed after it was written.",

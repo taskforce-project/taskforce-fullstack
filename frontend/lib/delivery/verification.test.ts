@@ -891,6 +891,19 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     expect([...record, verdict].join(" ")).not.toMatch(/witness in the pull request|written in the pull request/)
   })
 
+  it("cinquième tour, l'audit : sous l'alerte d'un témoin, la ligne du sceau ne dit que d'où vient la liste des clés", async () => {
+    // Une note de témoin qui ne tient pas : le dossier nomme un commentaire, jamais « this record names no comment ».
+    const broken = rewrittenResealed("separate-machine")
+    const brokenVerdict = verdictLines(verificationPage(broken.file, await checkRecord(broken.file, [broken.key], at)), t).map((l) => l.text)
+    expect(brokenVerdict).toContain("Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database.")
+    expect(brokenVerdict.join(" ")).not.toContain("names no comment")
+    // Un lien qui mène ailleurs (T28) : la consigne n'est plus que la commande, la ligne n'y renvoie pas.
+    const elsewhere = witnessElsewhere()
+    const elsewhereVerdict = verdictLines(verificationPage(elsewhere.file, await checkRecord(elsewhere.file, [elsewhere.key], at)), t).map((l) => l.text)
+    expect(elsewhereVerdict).toContain("Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database.")
+    expect(elsewhereVerdict.join(" ")).not.toContain("says how to check it there")
+  })
+
   it("cinquième tour, l'audit : une chaîne qui ne tient pas, la note du témoin est ce que dit le dossier", async () => {
     const page = verificationPage(brokenChain().file, await checkRecord(brokenChain().file, [exampleKey()], at))
     expect(page.record.witness?.holds).toBeNull()
