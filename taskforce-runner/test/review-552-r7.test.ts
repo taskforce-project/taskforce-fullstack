@@ -118,3 +118,29 @@ describe("septième tour, A1 : le vérificateur ne désigne jamais un commentair
     ]);
   });
 });
+
+/** R0 : la note écrite remplacée par une note de reprise, sur la tête 23. */
+function retry(): { file: File; key: string } {
+  const file = example();
+  return resealed(file, file.events.map((e) => (isWitness(e) ? { ...e, data: { kind: "witness", where: "github-pull-request", pullRequest: PR,
+    root: file.events[22]?.hash, seq: 23, written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." } } : e)));
+}
+
+describe("septième tour, B1 : pendant une reprise, la consigne dit quoi faire du commentaire trouvé", () => {
+  it("R0 : dans ses sept jours, le commentaire, s'il est là, doit montrer la tête que nomme la note, et la commande prend sa clé", async () => {
+    const { file } = retry();
+    const head = String(file.events[22]?.hash);
+    const verdict = await run(file, { now: () => new Date("2026-11-25T00:00:00.000Z") });
+    assert.deepEqual(steps(verdict.message), [
+      "[--] To check this record against GitHub:",
+      `[--] 1. Open the pull request where this change landed. This record says it is ${PR}: check that it is the one you know.`,
+      "[--] 2. Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes from the GitHub "
+        + `account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest ${head} of event 23 and a key.`,
+      "[--] 3. Run this check again with --key <the key that comment shows>.",
+      "[--] 4. If it shows another digest, or the command fails with that key, this record was changed after it was written.",
+      "[--] This check holds against anyone who cannot post from that GitHub account.",
+    ]);
+    // La ligne du sceau renvoie à la même clé que la ligne 3.
+    assert.match(verdict.message, /Check it with --key and the key that TaskForce's comment in its pull request shows\./);
+  });
+});

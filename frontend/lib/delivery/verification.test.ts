@@ -5,7 +5,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
@@ -1197,11 +1197,12 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, screenRun(published), there, t.record.verifyOpenSsl, t.record.verifyHolds])
       expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, exportRun(published), there, t.record.verifyOpenSsl,
         t.record.verifyHolds])
-      // Une note de reprise dans ses sept jours : le commentaire peut venir, la consigne ne conclut pas.
+      // Une note de reprise dans ses sept jours : le commentaire peut venir, et la consigne dit quoi en faire (B1 du septième tour).
       const retrying = witnessNoteReplaced({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." })
       const soon = verificationPage(retrying.file, await checkRecord(retrying.file, [retrying.key], at))
       expect(steps(soon).map((l) => l.text)).toEqual([t.record.verifyIntro, open,
-        t.record.verifyLookYet, screenRun(published), t.record.verifyOpenSsl, t.record.verifyHolds])
+        t.record.verifyLookYet.replace("{digest}", retrying.file.events[22]?.hash ?? "").replace("{seq}", "23"),
+        screenRun(" --key <the key that comment shows>"), t.record.verifyYetChanged, t.record.verifyOpenSsl, t.record.verifyHolds])
     })
 
     it("sans pull request : rien hors de cette TaskForce n'ancre le dossier, la page le dit ; une clé qui ne se publie pas, pas de --key", async () => {
@@ -1383,5 +1384,34 @@ describe("septième tour de #552, A1 : la page ne désigne jamais un commentaire
     const witness = (await shown(file, key)).record.find((l) => l.text.startsWith("Witness: "))
     expect(witness).toEqual({ text: `Witness: this record says TaskForce wrote, in a comment on the pull request ${EXAMPLE_PR}, the head of the `
       + "record at event 23, when it was sealed, where others can see it.", link: EXAMPLE_PR })
+  })
+})
+
+describe("septième tour de #552, B1 : pendant une reprise, la consigne dit quoi faire du commentaire trouvé", () => {
+  const open = `Open the pull request where this change landed. This record says it is ${EXAMPLE_PR}: check that it is the one you know.`
+  const run = (key: string) => `Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-42.json${key}`
+  const exportRun = (key: string) => t.export.verifyRun.replaceAll("{id}", "42").replace("{key}", key)
+
+  it("R0 : une note de reprise dans ses sept jours, clé non gardée : le commentaire, s'il est là, avec les critères de la ligne 2, puis sa clé", async () => {
+    const { file, key } = retryNote({ kept: false })
+    const { steps, howTo } = await shown(file, key)
+    const head = file.events[22]?.hash ?? ""
+    const look = "Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes from the GitHub "
+      + `account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest ${head} of event 23 and a key.`
+    const changed = "If it shows another digest, or the command fails with that key, this record was changed after it was written."
+    expect(steps.map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, run(" --key <the key that comment shows>"), changed,
+      t.record.verifyOpenSsl, t.record.verifyHolds])
+    expect(howTo.map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, exportRun(" --key <the key that comment shows>"), changed,
+      t.record.verifyOpenSsl, t.record.verifyHolds])
+  })
+
+  it("R1 et R1b : passé ses sept jours, une fin ajoutée après la tête ne rouvre pas la fenêtre (depuis 2b0d8498, la fin sous la tête)", async () => {
+    const late = () => new Date("2026-12-05T00:00:00.000Z")
+    for (const options of [{ laterEndAt: "2026-12-01T00:00:00.000Z" }, {}]) {
+      const { file, key } = retryNote(options)
+      const { record, steps } = await shown(file, key, late)
+      expect(record.map((l) => l.text).join(" ")).toContain("It was to try again until 2026-12-01 13:32 UTC, and the record has no later note")
+      expect(steps.map((l) => l.text)).toContain(t.record.verifyThere)
+    }
   })
 })

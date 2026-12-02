@@ -292,6 +292,19 @@ export function headRewritten(note: Record<string, unknown>): { file: MissionEvi
 }
 
 /**
+ * Les sondes B1 de la relecture du sixième tour (R0, R1, R1b) : la note écrite du témoin remplacée par une note de reprise,
+ * sur la tête 23, re-signé ; `laterEndAt` ajoute une fin après la tête, sur la même pull request.
+ */
+export function retryNote(options: { readonly kept?: boolean; readonly laterEndAt?: string } = {}): { file: MissionEvidence; key: string } {
+  const file = example()
+  const end = file.events.find((e) => e.type === "mission.ended")
+  const events = file.events.map((e) => (isWitnessNote(e) ? { ...e, data: { kind: "witness", where: "github-pull-request", pullRequest: EXAMPLE_PR,
+    root: file.events[22]?.hash, seq: 23, written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." } } : e))
+  if (options.laterEndAt && end) events.push({ ...end, seq: events.length + 1, at: options.laterEndAt })
+  return resealed(rechained(file, events), "separate-machine", { kept: options.kept ?? true })
+}
+
+/**
  * Le sixième tour de #552, la rubrique 2 : l'exemple et une seconde fin de mission après la tête de son témoin, qui nomme
  * cette pull request, la chaîne refaite, re-signé par une clé que l'instance liste. Le serveur n'en écrit qu'une, mais
  * `end()` n'a pas de garde contre un second appel.

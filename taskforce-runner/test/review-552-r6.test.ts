@@ -178,15 +178,16 @@ describe("sixième tour : la sortie finit par la consigne de la page, et le scea
     ]);
   });
 
-  it("une reprise dans ses sept jours : le commentaire peut venir, la consigne ne conclut pas", async () => {
+  it("une reprise dans ses sept jours : le commentaire peut venir, et la consigne dit quoi en faire (B1 du septième tour)", async () => {
     const file = witnessNote({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." });
     const verdict = await run(file, { now: () => new Date("2026-11-25T00:00:00.000Z") });
     assert.deepEqual(steps(verdict.message), [
       "[--] To check this record against GitHub:",
       open,
-      "[--] 2. Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record says TaskForce has "
-        + "not written it yet.",
-      "[--] 3. To check the seal, run this check again with --key and the key the operator publishes.",
+      "[--] 2. Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes from the GitHub "
+        + `account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest ${HEAD} of event 23 and a key.`,
+      "[--] 3. Run this check again with --key <the key that comment shows>.",
+      "[--] 4. If it shows another digest, or the command fails with that key, this record was changed after it was written.",
       holdsAgainst,
     ]);
   });

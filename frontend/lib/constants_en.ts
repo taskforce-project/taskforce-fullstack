@@ -2640,7 +2640,10 @@ export const CONSTANTS_EN = {
       verifyFind: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq} and a key, which this record says is {key}. Any other comment does not count, even if it looks the same.",
       verifyFindDigest: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq}. Any other comment does not count, even if it looks the same.",
       verifyLook: "Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record names none.",
-      verifyLookYet: "Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record says TaskForce has not written it yet.",
+      // A retry note names the head it tries to write: if the comment came since, it must show that head.
+      verifyLookYet: "Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq} and a key.",
+      verifyLookYetNoHead: "Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record says TaskForce has not written it yet.",
+      verifyYetChanged: "If it shows another digest, or the command fails with that key, this record was changed after it was written.",
       verifyRun: "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-{id}.json{key}",
       verifyKeyComment: " --key <the key that comment shows>",
       verifyKeyPublished: " --key <the key this TaskForce publishes outside this app>",

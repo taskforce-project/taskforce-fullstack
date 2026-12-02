@@ -651,7 +651,14 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   // La clé à passer à --key, celle de la ligne 3 de la consigne : celle que montre le commentaire de TaskForce quand le dossier
   // en nomme un qui tient, mène à cette pull request et porte une clé ; sinon, celle que l'exploitant publie.
   const lastNote = check.witnesses.at(-1);
-  const keyInComment = pr !== null && lastNote !== undefined && lastNote.written && lastNote.holds && lastNote.leads && lastNote.key !== null;
+  // Sept jours après la fin sous la tête : jusque-là, TaskForce reprend un témoin que GitHub a empêché, et son commentaire peut
+  // encore venir, qui montrera la tête que nomme la note de reprise (B1).
+  const until = end ? sevenDaysAfter(end.at) : null;
+  const now = (options.now ?? (() => new Date()))().getTime();
+  const retryHead = lastNote !== undefined && lastNote.retrying && (until === null || Date.parse(until) >= now) && lastNote.at !== null
+    ? (events[lastNote.at - 1]?.hash ?? null) : null;
+  const keyInComment = pr !== null && lastNote !== undefined
+    && ((lastNote.written && lastNote.holds && lastNote.leads && lastNote.key !== null) || retryHead !== null);
   // Les échecs que donne la seule clé passée à --key : le dossier n'en est pas changé, et la consigne le dit à sa ligne 3.
   const keyFails = new Set<Line>();
   const keyFail = (line: Line): Line => {
@@ -711,8 +718,6 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   // sceau couvre : ce que dit le dossier, jamais un fait de GitHub, jamais `ok` sur leur seule foi. Le seul chemin vers
   // l'ancre est la pull request que nomme la fin de la mission sous cette tête : la règle et les mots de la page (R159 de
   // #552, sixième tour).
-  const until = end ? sevenDaysAfter(end.at) : null;
-  const now = (options.now ?? (() => new Date()))().getTime();
   for (const [i, w] of check.witnesses.entries()) {
     if (!w.written) {
       // De sa raison, la cause seule : le serveur y donnait aussi une consigne à qui agissait dans l'app.
@@ -774,9 +779,18 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
           : keyed ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal holds for the key you passed."));
       lines.push(step(4, keyed ? "If no comment from that account shows this digest, or it shows another key, this record was changed after it was written."
         : "If no comment from that account shows this digest, this record was changed after it was written."));
+    } else if (yet && retryHead !== null) {
+      // Pendant les sept jours d'une reprise, le commentaire peut encore venir : s'il est là, avec les critères de la ligne 2, il
+      // doit montrer l'empreinte que la chaîne donne à l'événement que nomme la note de reprise, et la commande prend la clé
+      // qu'il montre (R159 de #552, relecture du sixième tour, B1).
+      lines.push(step(2, `Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, ${FROM_ACCOUNT}, `
+        + `and it shows the digest ${retryHead} of event ${String(last?.at)} and a key.`));
+      lines.push(step(3, options.key === undefined ? "Run this check again with --key <the key that comment shows>."
+        : holds ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal does not hold for the key you passed."));
+      lines.push(step(4, "If it shows another digest, or the command fails with that key, this record was changed after it was written."));
     } else {
-      // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé ; sauf pendant les
-      // sept jours où TaskForce reprend un témoin que GitHub a empêché : il peut encore venir.
+      // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé. Une reprise sans
+      // tête nommée : rien à comparer, la consigne ne conclut pas.
       lines.push(step(2, yet ? `Look for TaskForce's comment there, from ${ACCOUNT}: this record says TaskForce has not written it yet.`
         : `Look for TaskForce's comment there, from ${ACCOUNT}: this record names none.`));
       lines.push(step(3, options.key === undefined ? "To check the seal, run this check again with --key and the key the operator publishes."

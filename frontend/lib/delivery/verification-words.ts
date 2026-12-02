@@ -133,10 +133,17 @@ function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, wh
     return [intro, open, { text: fillText(rec.verifyFindDigest, at) }, run(published ? rec.verifyKeyPublished : ""),
       { text: rec.verifyChangedDigest }, ...withoutKey(published), openSsl, holdsAgainst]
   }
-  // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé ; sauf pendant les sept
-  // jours où TaskForce reprend un témoin que GitHub a empêché : il peut encore venir (Z2).
+  // Pendant les sept jours où TaskForce reprend un témoin que GitHub a empêché, le commentaire peut encore venir : s'il est là,
+  // avec les critères de la ligne 2, il doit montrer l'empreinte de l'événement que nomme la note de reprise (elle porte sa
+  // tête), et la commande prend la clé qu'il montre (R159 de #552, relecture du sixième tour, B1).
   const yet = w?.retrying === true && !retryPast(page)
-  return [intro, open, { text: yet ? rec.verifyLookYet : rec.verifyLook }, run(published ? rec.verifyKeyPublished : ""),
+  if (yet && w?.chainRoot) {
+    return [intro, open, { text: fillText(rec.verifyLookYet, { digest: w.chainRoot, seq: w.seq ?? "?" }) }, run(rec.verifyKeyComment),
+      { text: rec.verifyYetChanged }, openSsl, holdsAgainst]
+  }
+  // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé (Z2). Une reprise sans
+  // tête nommée : rien à comparer, la consigne ne conclut pas.
+  return [intro, open, { text: yet ? rec.verifyLookYetNoHead : rec.verifyLook }, run(published ? rec.verifyKeyPublished : ""),
     ...(yet ? [] : [{ text: rec.verifyThere }]), ...withoutKey(published), openSsl, holdsAgainst]
 }
 
