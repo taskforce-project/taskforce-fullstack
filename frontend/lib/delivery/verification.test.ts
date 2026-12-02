@@ -5,7 +5,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  endAndWitnessAdded, endUrlRewritten, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  decisionAfterSeal, endAndWitnessAdded, endUrlRewritten, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
@@ -846,7 +846,7 @@ describe("R159 de #552, second tour : la ligne du sceau et la première ligne su
     shorter.root = shorter.events.at(-1)?.hash ?? ""
     const head = await recordOf(shorter)
     expect(head).toContain(t.record.sealBroken)
-    expect(head.join(" ")).not.toMatch(/Events \d+ to \d+ came after the seal/)
+    expect(head.join(" ")).not.toMatch(/Events \d+ to \d+ came after the (last )?seal/)
     // Un sceau qui tient : sa ligne vient de ce que la page a vérifié.
     expect((await recordOf(example())).some((l) => /^The seal covers the record up to event 25, signed on 2026-11-24 13:32 UTC with the key sha256:4e5afb8a11bc\.$/.test(l))).toBe(true)
   })
@@ -1544,5 +1544,33 @@ describe("septième tour de #552, G8 : une note sans cause ne laisse pas « : . 
       + "given. If the comment is there, this record was changed after it was written.")
     expect(JSON.stringify(record)).not.toMatch(/: \. /)
     expect(html).not.toMatch(/: \. /)
+  })
+})
+
+describe("huitième tour de #552, U2 : ce que la page dit d'un dossier scellé vient de la part scellée", () => {
+  const reserve = "Events 26 to 26 came after the last seal: no signature covers them, and this page does not use them."
+  const applied = "Applied by Ada on 2026-11-24 13:32 UTC."
+
+  it.each([
+    ["U2, une décision ajoutée après le dernier sceau", () => decisionAfterSeal({ decision: "DISCARD", where: "taskforce", reason: "Not needed after all." }),
+      ["Discarded by", "Not needed after all."]],
+    ["U2b, une fusion ajoutée après le dernier sceau", () => decisionAfterSeal({ decision: "MERGE", where: "github", pullRequest: EXAMPLE_PR, by: "mallory" },
+      { kind: "person", id: "github" }), ["merged on GitHub", "mallory"]],
+  ])("%s : la décision finale, la phrase et les rubriques viennent de la part scellée ; seule la réserve la nomme ; aucune alerte", async (_, build, unsealed) => {
+    const { page, verdict, record, screen, html } = await shown(build(), exampleKey())
+    expect(alertLines(verdict)).toEqual([])
+    expect(page.end?.decision).toBe("APPLY")
+    expect(summarySentence(page, t)).toContain(applied)
+    expect(texts(verificationSections(page, t, context), "decisions")[0]).toBe("Final decision: Applied by Ada.")
+    expect(record.map((l) => l.text)).toContain(reserve)
+    expect(html).toContain(reserve)
+    for (const text of [screen, html]) for (const words of unsealed) expect(text).not.toContain(words)
+  })
+
+  it("l'exemple, tout entier sous son sceau : aucune réserve, la même décision finale", async () => {
+    const { page, screen, html } = await shown(example(), exampleKey())
+    expect(page.end?.decision).toBe("APPLY")
+    expect(summarySentence(page, t)).toContain(applied)
+    for (const text of [screen, html]) expect(text).not.toMatch(/came after the (last )?seal/)
   })
 })

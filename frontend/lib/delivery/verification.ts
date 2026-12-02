@@ -1,5 +1,5 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
-import { endMissing, endUnder, leadsTo, pullRequestOf, witnessHead } from "@/lib/evidence/verifier/dossier"
+import { endMissing, endUnder, leadsTo, pullRequestOf, sealedPart, witnessHead } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -251,6 +251,8 @@ export interface PageRecord {
     /** Posé tard, sur un dossier fini avant que TaskForce ne scelle : il ne prouve rien de ce qui précède (second tour, N5). */
     readonly late: boolean
   } | null
+  /** Les événements d'après le dernier sceau, que la page n'utilise pas (huitième tour, U2) ; null quand le sceau couvre tout. */
+  readonly unused: { readonly from: number; readonly to: number } | null
   /** Le témoin, et la clé qui a scellé sa tête, que son commentaire porte aussi (R159, second tour de #551, N6). */
   readonly witness: {
     // Pas l'adresse du commentaire que donne la note : elle peut viser n'importe quel commentaire de la pull request, un sosie
@@ -389,7 +391,12 @@ function sealStatement(seal: Obj | undefined): Obj | null {
 
 /** Assemble la page depuis le dossier exporté, et lui seul, avec ce que la page en a vérifié quand elle l'a fait. */
 export function verificationPage(file: DossierFile, check: RecordCheck | null = null): VerificationPage {
-  const events = file.events ?? []
+  const all = file.events ?? []
+  // Ce que la page dit d'un dossier scellé vient de la part que couvre son dernier sceau : la décision finale, la fusion, la
+  // phrase, les rubriques, le témoin. Les événements d'après, que tout détenteur du fichier peut ajouter sans clé, ne sont
+  // nommés que par la réserve qui le dit (R159 de #552, huitième tour, U2). Sans sceau, le dossier entier, non signé.
+  const predicate = sealStatement(file.seal)
+  const events = sealedPart(all, predicate ? num(predicate.seq) : null)
   const texts: Record<string, unknown> = isObj(file.texts) ? file.texts : {}
   const changedTexts = new Set(check?.details?.texts.changed ?? [])
   const started = events.find((e) => e.type === "mission.started")
@@ -729,7 +736,6 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   }
 
   // Ce que vaut le dossier lui-même.
-  const predicate = sealStatement(file.seal)
   const key = predicate && isObj(predicate.key) ? predicate.key : {}
   const witnessNote = notes("witness").at(-1)
   const w = witnessNote ? data(witnessNote) : null
@@ -753,7 +759,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const seq = predicate ? num(predicate.seq) : null
   const headerFromChain = typeof s.mission === "number" && typeof s.workspace === "string"
   const record: PageRecord = {
-    events: events.length,
+    events: all.length,
     root: file.root,
     headerFromChain,
     seal: predicate && seq !== null ? {
@@ -762,14 +768,15 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       keyId: str(key.id),
       custody: key.custody === "separate-machine" ? "separate-machine" : "same-machine",
       kept: key.kept !== false,
-      coversAll: seq === events.length,
+      coversAll: seq === all.length,
       late: predicate.late === true,
     } : null,
+    unused: events.length < all.length ? { from: events.length + 1, to: all.length } : null,
     witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
       pageLeftOut: str(w.pageLeftOut), linkOk,
       holds: witnessCheck ? witnessCheck.holds : null,
-      chainRoot: witnessAt !== null ? (events[witnessAt - 1]?.hash ?? null) : null,
+      chainRoot: witnessAt !== null ? (all[witnessAt - 1]?.hash ?? null) : null,
       retrying: w.written !== true && w.retrying === true, until,
       abandoned: w.written !== true && w.abandoned === true, notedAt: witnessNote.at } : null,
     anchor,

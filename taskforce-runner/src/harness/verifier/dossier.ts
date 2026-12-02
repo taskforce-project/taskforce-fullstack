@@ -72,6 +72,17 @@ export function endUnder<E extends EventLike>(events: readonly E[], at: number |
 }
 
 /**
+ * La part d'un dossier que couvre son dernier sceau : ses `sealedTo` premiers événements ; le dossier entier sans sceau, ou
+ * pour un sceau qui ne dit pas jusqu'où il va, ou qui va au-delà de la chaîne (R159 de #552, huitième tour, U2). Ce que la
+ * page, l'export et le vérificateur disent d'un dossier scellé vient de là : un événement d'après le dernier sceau, que tout
+ * détenteur du fichier peut ajouter sans clé, n'est nommé que par la réserve qui le dit. Sans alerte : un chemin sain peut en
+ * écrire un, le résultat d'une correction que le runner rend après la fin de la mission.
+ */
+export function sealedPart<E>(events: readonly E[], sealedTo: number | null): readonly E[] {
+  return sealedTo !== null && Number.isInteger(sealedTo) && sealedTo > 0 && sealedTo < events.length ? events.slice(0, sealedTo) : events;
+}
+
+/**
  * Le lien d'une note de témoin mène-t-il à cette pull request, elle-même ou l'un de ses commentaires ? Lu comme le serveur
  * lit une pull request : sur GitHub, de cette forme, et du même numéro. Le lien vient de la note, après la tête : qui
  * réécrit le dossier le dirige où il veut (cinquième tour, Z1), mais la page et le vérificateur ne le montrent plus (sixième
@@ -491,6 +502,13 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   }
   const absent = [...referenced].filter((h) => !Object.hasOwn(texts, h));
 
+  // Le sceau. Sans la clé de l'exploitant, une signature qui tient ne prouve que l'accord entre le fichier et la clé
+  // qu'il porte lui-même : n'importe qui peut en faire une (R159, B1).
+  const seal = await sealCheck(file, events, mission, options);
+  // Ce que le dossier dit, sous un sceau, vient de la part qu'il couvre (huitième tour, U2) : les décisions rejugées, les
+  // trous, les tests, le témoin, la fin. La chaîne, l'en-tête et les textes se vérifient sur le fichier entier.
+  const kept = sealedPart(events, seal.seq);
+
   // Le paquet de règles : son empreinte, puis chaque décision rejugée avec les faits que la chaîne garde. Sans ses membres
   // nuls, comme le runner le lit à la réclamation (verifiedBundle) et comme l'empreinte le lit.
   const rules = isObj(file.rules)
@@ -511,7 +529,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     }
     digestHolds = digest === rules.digest && (declared === undefined || digest === declared);
     if (digestHolds) {
-      for (const event of events) {
+      for (const event of kept) {
         const data = dataOf(event);
         if (event.type !== "action.decided" || data?.kind !== "decision") continue;
         const ruleId = event.actor?.id ?? "none";
@@ -536,34 +554,31 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   }
 
   // Les trous, ce que le runner rapporte, et des tests dont la branche a changé la définition (R159, M5).
-  const gaps = events.filter((e) => e.type === "note" && dataOf(e)?.kind === "gap").map((e) => ({ seq: e.seq, text: String(dataOf(e)?.text) }));
-  const definitionChanged = events.flatMap((event) => {
+  const gaps = kept.filter((e) => e.type === "note" && dataOf(e)?.kind === "gap").map((e) => ({ seq: e.seq, text: String(dataOf(e)?.text) }));
+  const definitionChanged = kept.flatMap((event) => {
     const data = dataOf(event);
     if (event.type !== "test.result" || !Array.isArray(data?.definitionChanged) || data.definitionChanged.length === 0) return [];
     return [{ seq: event.seq, paths: data.definitionChanged.map(String) }];
   });
-  const definitions = events.flatMap((event) => {
+  const definitions = kept.flatMap((event) => {
     const data = dataOf(event);
     if (event.type !== "test.result" || !Array.isArray(data?.definitions) || data.definitions.length === 0) return [];
     return [{ seq: event.seq, paths: data.definitions.map(String) }];
   });
 
-  // Le sceau. Sans la clé de l'exploitant, une signature qui tient ne prouve que l'accord entre le fichier et la clé
-  // qu'il porte lui-même : n'importe qui peut en faire une (R159, B1).
-  const seal = await sealCheck(file, events, mission, options);
-
-  // Le témoin : la tête écrite là où l'exploitant n'est pas seul à écrire.
-  const witnesses = events.filter((e) => e.type === "note" && dataOf(e)?.kind === "witness").map((witness) => {
+  // Le témoin : la tête écrite là où l'exploitant n'est pas seul à écrire. Lu dans la part scellée (c-a, U2).
+  const isWitnessNote = (e: ChainedEvent): boolean => e.type === "note" && dataOf(e)?.kind === "witness";
+  const witnesses = kept.filter(isWitnessNote).map((witness) => {
     const data = dataOf(witness) as Obj;
     const at = typeof data.seq === "number" ? data.seq : null;
     const written = data.written === true;
     const where = typeof data.comment === "string" ? data.comment : typeof data.pullRequest === "string" ? data.pullRequest : null;
-    const end = endUnder(events, at);
+    const end = endUnder(kept, at);
     const pullRequest = end ? pullRequestOf(dataOf(end)?.resultUrl) : null;
     return {
       seq: witness.seq,
       written,
-      holds: written && at !== null && events[at - 1]?.hash === data.root,
+      holds: written && at !== null && kept[at - 1]?.hash === data.root,
       root: typeof data.root === "string" ? data.root : null,
       at,
       where,
@@ -577,13 +592,15 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   });
   // L'ordre des notes du témoin (c-a). Le serveur en écrit au plus deux, le premier échec puis l'issue, et rien après une note
   // écrite ; il scelle chacune dans la transaction qui l'écrit (MissionWitness, MissionEvidenceService.appendAfterEnd). Plus
-  // d'une note écrite, une note après la note écrite, ou une note après le dernier sceau : le dossier a changé après coup.
-  const written = witnesses.filter((w) => w.written);
+  // d'une note écrite, une note après la note écrite, ou une note après le dernier sceau : le dossier a changé après coup. Sur
+  // le fichier entier : une note hors du sceau est justement ce que cet ordre dit.
+  const notes = events.filter(isWitnessNote).map((e) => ({ seq: e.seq, written: dataOf(e)?.written === true }));
+  const written = notes.filter((w) => w.written);
   const firstWritten = written[0];
   const sealedTo = seal.seq;
   const witnessOrder: WitnessOrder = written.length > 1 ? "twoWritten"
-    : firstWritten !== undefined && witnesses.some((w) => w.seq > firstWritten.seq) ? "afterWritten"
-      : sealedTo !== null && witnesses.some((w) => w.seq > sealedTo) ? "afterSeal" : null;
+    : firstWritten !== undefined && notes.some((w) => w.seq > firstWritten.seq) ? "afterWritten"
+      : sealedTo !== null && notes.some((w) => w.seq > sealedTo) ? "afterSeal" : null;
 
   return {
     header: { covered, differs, missing: missingFields, uncovered },
@@ -596,7 +613,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     seal,
     witnesses,
     witnessOrder,
-    endMissing: endMissing(events),
+    endMissing: endMissing(kept),
   };
 }
 
@@ -723,8 +740,9 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   }
 
   // La pull request que nomme la fin de la mission sous la tête du témoin : le seul chemin vers l'ancre, où la ligne du sceau,
-  // la consigne et les lignes du témoin renvoient (R159 de #552, sixième tour).
-  const end = endUnder(events, witnessHead(events));
+  // la consigne et les lignes du témoin renvoient (R159 de #552, sixième tour). Dans la part scellée (huitième tour, U2).
+  const kept = sealedPart(events, check.seal.seq);
+  const end = endUnder(kept, witnessHead(kept));
   const pr = end && isObj(end.data) ? pullRequestOf((end.data as Obj).resultUrl) : null;
   // La clé à passer à --key, celle de la ligne 3 de la consigne : celle que montre le commentaire de TaskForce quand le dossier
   // en nomme un qui tient, mène à cette pull request et porte une clé ; sinon, celle que l'exploitant publie.
@@ -774,7 +792,7 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     if (s.late) {
       // Ne dire que ce que la chaîne montre : une mission supprimée en cours de route n'a pas de fin (R159, troisième
       // tour, c-f).
-      const ended = events.some((e) => e.type === "mission.ended");
+      const ended = kept.some((e) => e.type === "mission.ended");
       lines.push({ level: "warn", text: `This record was sealed late, on ${String(s.sealedAt)}${ended ? ", after its mission had ended" : ""}: the seal proves the chain as it was on that date, not what happened before.` });
     }
     if (s.kind === "unreadableKey") {
@@ -790,10 +808,14 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
         : "the key the operator publishes: npm run verify -- <file> --key <the key the operator publishes>";
       lines.push({ level: "warn", text: `${at} by the key the file carries (${String(s.keyId)}): the signature holds, but anyone can make such a seal. Check it against ${against}.` });
     }
-    if (s.after > 0 && s.seq !== null) lines.push({ level: "warn", text: `Events ${s.seq + 1} to ${events.length} came after the last seal: they are not signed.` });
     const custody = CUSTODY[String(s.custody)] ?? CUSTODY["same-machine"];
     lines.push({ level: s.custody === "separate-machine" ? "info" : "warn", text: `Key custody: ${custody}.` });
     if (s.kept === false) lines.push({ level: "warn", text: "The key was drawn when the server started and is not kept: the operator cannot publish it." });
+  }
+  // Les événements d'après le dernier sceau : la réserve seule les nomme, et rien de ce que dit la vérification n'en vient (les
+  // mots de la page, huitième tour, U2).
+  if (kept.length < events.length) {
+    lines.push({ level: "warn", text: `Events ${kept.length + 1} to ${events.length} came after the last seal: no signature covers them, and this check does not use them.` });
   }
 
   // Le témoin. Au plus deux notes (R159 de #551, troisième tour, c-d) : un premier échec, que TaskForce reprend pendant

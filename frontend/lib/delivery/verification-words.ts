@@ -789,10 +789,11 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
       tone: custody === "same-machine" ? "warn" : "muted" })
     lines.push({ text: fillText(s.late ? rec.sealedLate : rec.sealedAt, { seq: s.seq ?? "?", date: when(s.sealedAt), key: short(s.keyId) }),
       tone: s.late ? "warn" : "muted" })
-    // Seulement des événements venus après le sceau, jamais « 26 à 24 » d'un sceau qui nomme un événement disparu.
-    if (s.after > 0 && s.seq !== null) lines.push({ text: fillText(rec.notAll, { from: s.seq + 1, to: r.events }), tone: "warn" })
     if (s.kept === false) lines.push({ text: rec.notKept, tone: "warn" })
   }
+  // Les événements d'après le dernier sceau, que la page n'utilise pas : seule cette réserve les nomme, sans alerte (R159 de
+  // #552, huitième tour, U2). Jamais « 26 à 24 » d'un sceau qui nomme un événement disparu : la page n'a rien coupé alors.
+  if (r.unused) lines.push({ text: fillText(rec.notAll, { from: r.unused.from, to: r.unused.to }), tone: "warn" })
   if (r.witness?.written && r.witness.holds !== true) {
     // Il ne tient pas, ou la page n'a pas pu le comparer : jamais montré comme s'il tenait (R159 de #552, second tour, V1).
     lines.push({ text: fillText(r.witness.holds === false ? rec.witnessBroken : rec.witnessUnchecked,

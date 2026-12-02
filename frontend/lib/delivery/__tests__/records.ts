@@ -341,6 +341,18 @@ export function witnessAfterSeal(note: Record<string, unknown>, options: { reado
 }
 
 /**
+ * Les sondes U2 et U2b du huitième tour de #552 : une décision ajoutée après le dernier sceau, sans re-sceller, la chaîne
+ * prolongée ; tout détenteur du fichier peut le faire, sans clé. Par défaut, de la personne qui a pris la décision finale.
+ */
+export function decisionAfterSeal(data: Record<string, unknown>, actor?: { kind: string; id: string }): MissionEvidence {
+  const source = example()
+  const last = source.events.at(-1)
+  const added = { seq: source.events.length + 1, at: "2026-11-26T09:00:00.000Z", type: "human.decision",
+    actor: actor ?? last?.actor ?? { kind: "person", id: "unknown" }, data, prev: last?.hash ?? "", hash: "" }
+  return { ...rechained(source, [...source.events, added]), seal: source.seal }
+}
+
+/**
  * Les sondes B1 de la relecture du sixième tour (R0, R1, R1b) : la note écrite du témoin remplacée par une note de reprise,
  * sur la tête 23, re-signé ; `laterEndAt` ajoute une fin après la tête, sur la même pull request.
  */

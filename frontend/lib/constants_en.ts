@@ -2593,7 +2593,8 @@ export const CONSTANTS_EN = {
       legacyErased: "A person's account was deleted on {date}. Their email stays in events {events}, written before TaskForce 1.18, which cannot change without breaking the chain: this page hides it.",
       sealedAt: "The seal covers the record up to event {seq}, signed on {date} with the key {key}.",
       sealedLate: "The seal covers the record up to event {seq}, signed late, on {date}, with the key {key}: TaskForce sealed this record after its mission had ended, so the seal proves nothing of what came before.",
-      notAll: "Events {from} to {to} came after the seal: no signature covers them.",
+      // Anyone holding the file can add events after the last seal, without a key: the page says nothing that comes from them.
+      notAll: "Events {from} to {to} came after the last seal: no signature covers them, and this page does not use them.",
       sealBroken: "The seal in this file does not hold for it: it was not made over this record as it is.",
       sealUnchecked: "The seal was not checked: the chain does not hold.",
       custody: {
