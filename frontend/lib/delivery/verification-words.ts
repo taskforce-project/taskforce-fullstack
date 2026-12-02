@@ -144,10 +144,12 @@ function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, wh
     return [intro, open, { text: fillText(rec.verifyLookYet, { digest: w.chainRoot, seq: w.seq ?? "?" }) }, run(rec.verifyKeyComment),
       { text: rec.verifyYetChanged }, openSsl, holdsAgainst]
   }
-  // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé (Z2). Une reprise sans
-  // tête nommée : rien à comparer, la consigne ne conclut pas.
-  return [intro, open, { text: yet ? rec.verifyLookYetNoHead : rec.verifyLook }, run(published ? rec.verifyKeyPublished : ""),
-    ...(yet ? [] : [{ text: rec.verifyThere }]), ...withoutKey(published), openSsl, holdsAgainst]
+  // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé (Z2), s'il montre
+  // l'empreinte que le commentaire de cette mission montrerait : celui d'une autre mission sur la même pull request ne compte
+  // pas (R159 de #552, relecture du septième tour, d-a). Une reprise sans tête lève l'alerte (B1-bis) : jamais ici.
+  const there: Line = { text: page.record.expected ? fillText(rec.verifyThereDigest, page.record.expected) : rec.verifyThere }
+  return [intro, open, { text: rec.verifyLook }, run(published ? rec.verifyKeyPublished : ""), there, ...withoutKey(published), openSsl,
+    holdsAgainst]
 }
 
 /**
@@ -854,17 +856,21 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // Une note après la tête, que seul le sceau couvre : ce que dit le dossier, jamais un fait de GitHub, et la pull request
     // où le commentaire trahirait une note ôtée ou remplacée (R159 de #552, cinquième tour, Z2).
     const pr = r.anchor
+    // L'empreinte que montrerait le commentaire de cette mission : la tête de la note (d-a).
+    const at = { digest: r.expected?.digest ?? "?", seq: r.expected?.seq ?? "?" }
     if (!pr) lines.push({ text: fillText(rec.noWitness, { reason }), tone: "warn" })
     else {
-      lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until), pr })
-        : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt), pr })
-        : fillText(rec.notWritten, { reason, pr }), link: pr, tone: "warn" })
+      lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until), pr, ...at })
+        : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt), pr, ...at })
+        : fillText(rec.notWritten, { reason, pr, ...at }), link: pr, tone: "warn" })
     }
   } else if (page.running) {
     lines.push({ text: rec.noWitnessYet, tone: "warn" })
   } else {
-    // Pas de note : le dossier ne nomme aucun commentaire, et seule la pull request de la mission dit s'il y en a un (Z2).
-    lines.push(r.anchor ? { text: fillText(rec.noWitnessNote, { pr: r.anchor }), link: r.anchor, tone: "warn" } : { text: rec.noPullRequest, tone: "warn" })
+    // Pas de note : le dossier ne nomme aucun commentaire, et seule la pull request de la mission dit s'il y en a un (Z2), celui
+    // qui montre l'empreinte de la fin que couvre le sceau de la fin (d-a).
+    const at = { digest: r.expected?.digest ?? "?", seq: r.expected?.seq ?? "?" }
+    lines.push(r.anchor ? { text: fillText(rec.noWitnessNote, { pr: r.anchor, ...at }), link: r.anchor, tone: "warn" } : { text: rec.noPullRequest, tone: "warn" })
   }
   // La consigne de vérification, la même que dans la page exportée (cinquième tour). Ici, à l'écran seulement : elle parle du
   // bouton du haut, et la page exportée dit comment sortir le dossier du fichier (R161 N5, v-e).

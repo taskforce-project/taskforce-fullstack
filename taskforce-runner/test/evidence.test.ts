@@ -231,7 +231,8 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
     assert.match(verdict.message, /\[!!\] Sealed at event 5 .*by the key the file carries .*anyone can make such a seal/);
     assert.match(verdict.message, /\[!!\] Key custody: the signing key is on the same machine as the agent/);
     // Ce que dit le dossier, et la pull request où un commentaire dirait le contraire (R159 de #552, sixième tour).
-    assert.match(verdict.message, /\[!!\] This record has no witness note: if TaskForce's comment for this mission is in the pull request https:\/\/github\.com\/acme\/website\/pull\/212, this record was changed after it was written\./);
+    // Avec l'empreinte que montrerait le commentaire de cette mission (R159 de #552, relecture du septième tour, d-a).
+    assert.match(verdict.message, /\[!!\] This record has no witness note: if a comment of TaskForce in the pull request https:\/\/github\.com\/acme\/website\/pull\/212 shows the digest sha256:[0-9a-f]{64} of event 5, this record was changed after it was written\./);
   });
 
   it("avec la clé que l'exploitant publie : son identifiant, ou sa clé publique", async () => {

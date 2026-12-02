@@ -94,8 +94,9 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
   it("T29a : la note ôtée : le dossier n'en a pas, et la pull request de la mission dit s'il en avait une", async () => {
     const file = example();
     const verdict = await run(resealed(file, file.events.filter((e) => !isWitness(e))));
-    assert.ok(verdict.message.includes(`[!!] This record has no witness note: if TaskForce's comment for this mission is in the pull request ${PR}, `
-      + "this record was changed after it was written."), verdict.message);
+    // Avec l'empreinte de la fin que couvre le sceau de la fin (R159 de #552, relecture du septième tour, d-a).
+    assert.ok(verdict.message.includes(`[!!] This record has no witness note: if a comment of TaskForce in the pull request ${PR} shows the digest `
+      + `${HEAD} of event 23, this record was changed after it was written.`), verdict.message);
     assert.doesNotMatch(verdict.message, /No witness was written in the pull request|only the operator holds this chain/);
   });
 
@@ -105,7 +106,7 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
     const at = file.events.find(isWitness)?.at ?? "";
     const verdict = await run(file);
     assert.ok(verdict.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}, and stopped trying `
-      + `on ${at}: if the comment is there, this record was changed after it was written.`), verdict.message);
+      + `on ${at}: if a comment of TaskForce there shows the digest ${HEAD} of event 23, this record was changed after it was written.`), verdict.message);
     assert.doesNotMatch(verdict.message, /No witness/);
   });
 
@@ -116,8 +117,8 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
       + `GitHub could not be reached. It tries again until ${UNTIL}.`), soon.message);
     const late = await run(file, { now: () => new Date("2026-12-05T00:00:00.000Z") });
     assert.ok(late.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}: GitHub could not be `
-      + `reached. It was to try again until ${UNTIL}, and the record has no later note: if the comment is there, this record was changed after `
-      + "it was written."), late.message);
+      + `reached. It was to try again until ${UNTIL}, and the record has no later note: if a comment of TaskForce there shows the digest ${HEAD} of `
+      + "event 23, this record was changed after it was written."), late.message);
     assert.doesNotMatch(late.message, /Try again in a moment|No witness/);
   });
 
@@ -173,7 +174,7 @@ describe("sixième tour : la sortie finit par la consigne de la page, et le scea
       open,
       "[--] 2. Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record names none.",
       "[--] 3. To check the seal, run this check again with --key and the key the operator publishes.",
-      "[--] 4. If it is there, this record was changed after it was written.",
+      `[--] 4. If a comment from that account shows the digest ${HEAD} of event 23, this record was changed after it was written.`,
       holdsAgainst,
     ]);
   });

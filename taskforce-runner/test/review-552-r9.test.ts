@@ -169,3 +169,31 @@ describe("neuvième tour, l'audit : ce que le serveur écrit toujours dans le d�
     assert.doesNotMatch(verdict.message, /lacks what TaskForce always writes/);
   });
 });
+
+describe("neuvième tour, d-a : les variantes « this record names none » donnent l'empreinte que le commentaire montrerait", () => {
+  const step4 = (digest: string, seq: number) => `[--] 4. If a comment from that account shows the digest ${digest} of event ${seq}, this record `
+    + "was changed after it was written.";
+
+  it("T29a : la note du témoin ôtée : l'empreinte de la fin que couvre le sceau de la fin", async () => {
+    const file = example();
+    const built = resealed(file, file.events.filter((e) => !isWitness(e)));
+    const end = built.file.events.find((e) => e.type === "mission.ended") as ChainedEvent;
+    const verdict = await run(built.file);
+    assert.ok(verdict.message.includes(`[!!] This record has no witness note: if a comment of TaskForce in the pull request ${PR} shows the digest `
+      + `${end.hash} of event ${end.seq}, this record was changed after it was written.`), verdict.message);
+    assert.ok(steps(verdict.message).includes(step4(end.hash, end.seq)), verdict.message);
+  });
+
+  it("T29b : une note d'abandon : l'empreinte de sa tête", async () => {
+    const file = example();
+    const head = String(file.events[22]?.hash);
+    const built = resealed(file, file.events.map((e) => (isWitness(e) ? { ...e, data: { kind: "witness", where: "github-pull-request", pullRequest: PR,
+      root: head, seq: 23, written: false, abandoned: true,
+      reason: "TaskForce could not write it in the pull request within the seven days after the mission ended, and stopped trying" } as never } : e)));
+    const at = built.file.events.find(isWitness)?.at ?? "";
+    const verdict = await run(built.file);
+    assert.ok(verdict.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}, and stopped trying `
+      + `on ${at}: if a comment of TaskForce there shows the digest ${head} of event 23, this record was changed after it was written.`), verdict.message);
+    assert.ok(steps(verdict.message).includes(step4(head, 23)), verdict.message);
+  });
+});

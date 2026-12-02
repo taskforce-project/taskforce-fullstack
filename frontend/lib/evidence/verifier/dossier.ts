@@ -955,6 +955,8 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       // quand il n'en reste rien, jamais « {pr}: . » (G8).
       const found = witnessCause(w.reason);
       const cause = found.kind === "said" ? found.text : CAUSES[found.kind];
+      // Ce que montrerait le commentaire de cette mission : l'empreinte de la tête que nomme la note (d-a).
+      const shows = `a comment of TaskForce there shows the digest ${String(w.at !== null ? kept[w.at - 1]?.hash : undefined)} of event ${w.at ?? -1}`;
       if (w.retrying && i < check.witnesses.length - 1) {
         lines.push({ level: "info", text: `This record says TaskForce could not write its witness at first: ${cause}; it tried again.` });
       } else if (pr === null) {
@@ -962,11 +964,11 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       } else if (w.retrying && (until === null || Date.parse(until) >= now)) {
         lines.push({ level: "warn", text: `This record says TaskForce has not written its comment in the pull request ${pr} yet: ${cause}. It tries again until ${until ?? "seven days after the mission ended"}.` });
       } else if (w.retrying) {
-        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}: ${cause}. It was to try again until ${until}, and the record has no later note: if the comment is there, this record was changed after it was written.` });
+        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}: ${cause}. It was to try again until ${until}, and the record has no later note: if ${shows}, this record was changed after it was written.` });
       } else if (w.abandoned) {
-        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}, and stopped trying on ${String(events[w.seq - 1]?.at)}: if the comment is there, this record was changed after it was written.` });
+        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}, and stopped trying on ${String(events[w.seq - 1]?.at)}: if ${shows}, this record was changed after it was written.` });
       } else {
-        lines.push({ level: "warn", text: `This record says TaskForce did not write its comment in the pull request ${pr}: ${cause}. If the comment is there, this record was changed after it was written.` });
+        lines.push({ level: "warn", text: `This record says TaskForce did not write its comment in the pull request ${pr}: ${cause}. If ${shows}, this record was changed after it was written.` });
       }
     } else if (!w.holds) {
       lines.push({ level: "fail", text: `Its witness note names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this record: the record was changed after it was written.` });
@@ -995,9 +997,15 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     const what = check.required.map((gap) => REQUIRED_PARTS[gap.field].replace("{seq}", String(gap.seq))).join(", ");
     lines.push({ level: "fail", text: `This record lacks what TaskForce always writes: ${what}. The record was changed after it was written.` });
   }
+  // L'empreinte que montrerait le commentaire de cette mission quand le dossier n'en nomme aucun : la tête de la dernière note
+  // qui en a une ; sans note, la fin que couvre le sceau de la fin. Celui d'une autre mission sur la même pull request montre
+  // une autre empreinte (R159 de #552, relecture du septième tour, d-a).
+  const lastHead = check.witnesses.at(-1)?.at ?? null;
+  const expected = lastHead !== null && kept[lastHead - 1] !== undefined ? { digest: String(kept[lastHead - 1]?.hash), seq: lastHead }
+    : check.witnesses.length === 0 && end ? { digest: end.hash, seq: end.seq } : null;
   if (check.witnesses.length === 0) {
     lines.push(pr !== null
-      ? { level: "warn", text: `This record has no witness note: if TaskForce's comment for this mission is in the pull request ${pr}, this record was changed after it was written.` }
+      ? { level: "warn", text: `This record has no witness note: if a comment of TaskForce in the pull request ${pr} shows the digest ${String(expected?.digest)} of event ${expected?.seq ?? -1}, this record was changed after it was written.` }
       : { level: "info", text: "This record names no pull request: nothing outside this TaskForce anchors it." });
   }
 
@@ -1040,13 +1048,13 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
         : holds ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal does not hold for the key you passed."));
       lines.push(step(4, "If it shows another digest, or the command fails with that key, this record was changed after it was written."));
     } else {
-      // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé. Une reprise sans
-      // tête nommée : rien à comparer, la consigne ne conclut pas.
-      lines.push(step(2, yet ? `Look for TaskForce's comment there, from ${ACCOUNT}: this record says TaskForce has not written it yet.`
-        : `Look for TaskForce's comment there, from ${ACCOUNT}: this record names none.`));
+      // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé, s'il montre
+      // l'empreinte que montrerait celui de cette mission (d-a). Une reprise sans tête fait échouer (B1-bis) : jamais ici.
+      lines.push(step(2, `Look for TaskForce's comment there, from ${ACCOUNT}: this record names none.`));
       lines.push(step(3, options.key === undefined ? "To check the seal, run this check again with --key and the key the operator publishes."
         : holds ? "The seal holds for the key you passed." : "The seal does not hold for the key you passed."));
-      if (!yet) lines.push(step(4, "If it is there, this record was changed after it was written."));
+      lines.push(step(4, expected ? `If a comment from that account shows the digest ${expected.digest} of event ${expected.seq}, this record was `
+        + "changed after it was written." : "If it is there, this record was changed after it was written."));
     }
     // Ce que la preuve vaut : qui tient la connexion GitHub de l'espace peut poster sous ce compte (une limite connue).
     lines.push({ level: "info", text: "This check holds against anyone who cannot post from that GitHub account." });

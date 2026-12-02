@@ -253,6 +253,12 @@ export interface PageRecord {
   } | null
   /** Les événements d'après le dernier sceau, que la page n'utilise pas (huitième tour, U2) ; null quand le sceau couvre tout. */
   readonly unused: { readonly from: number; readonly to: number } | null
+  /**
+   * L'empreinte que montrerait le commentaire de TaskForce quand le dossier n'en nomme aucun : la tête de la note du témoin qui
+   * en a une ; sans note, la fin que couvre le sceau de la fin. Le commentaire d'une autre mission sur la même pull request ne
+   * fait plus conclure à tort (R159 de #552, relecture du septième tour, d-a).
+   */
+  readonly expected: { readonly digest: string; readonly seq: number } | null
   /** Le témoin, et la clé qui a scellé sa tête, que son commentaire porte aussi (R159, second tour de #551, N6). */
   readonly witness: {
     // Pas l'adresse du commentaire que donne la note : elle peut viser n'importe quel commentaire de la pull request, un sosie
@@ -781,6 +787,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       late: predicate.late === true,
     } : null,
     unused: events.length < all.length ? { from: events.length + 1, to: all.length } : null,
+    expected: w && witnessAt !== null && all[witnessAt - 1] ? { digest: all[witnessAt - 1]?.hash ?? "", seq: witnessAt }
+      : !w && shownEnd ? { digest: shownEnd.hash, seq: shownEnd.seq } : null,
     witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
       pageLeftOut: str(w.pageLeftOut), linkOk, endedAtHead: endedUnderHead !== undefined, headless: witnessHeadless(w, events),

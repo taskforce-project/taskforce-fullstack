@@ -2633,7 +2633,7 @@ export const CONSTANTS_EN = {
       // A note after the head says what the record says, and sends to the pull request the mission's end names: the
       // comment found there tells a note removed or replaced.
       witnessRetrying: "This record says TaskForce has not written its comment in the pull request {pr} yet: {reason}. It tries again until {until}.",
-      witnessRetryingPast: "This record says TaskForce could not write its comment in the pull request {pr}: {reason}. It was to try again until {until}, and the record has no later note: if the comment is there, this record was changed after it was written.",
+      witnessRetryingPast: "This record says TaskForce could not write its comment in the pull request {pr}: {reason}. It was to try again until {until}, and the record has no later note: if a comment of TaskForce there shows the digest {digest} of event {seq}, this record was changed after it was written.",
       // The verifier says the same causes, in the same words.
       witnessCauses: {
         unreachable: "GitHub could not be reached",
@@ -2641,8 +2641,8 @@ export const CONSTANTS_EN = {
         refused: "GitHub refused TaskForce's access",
         none: "no reason given",
       },
-      witnessAbandoned: "This record says TaskForce could not write its comment in the pull request {pr}, and stopped trying on {date}: if the comment is there, this record was changed after it was written.",
-      notWritten: "This record says TaskForce did not write its comment in the pull request {pr}: {reason}. If the comment is there, this record was changed after it was written.",
+      witnessAbandoned: "This record says TaskForce could not write its comment in the pull request {pr}, and stopped trying on {date}: if a comment of TaskForce there shows the digest {digest} of event {seq}, this record was changed after it was written.",
+      notWritten: "This record says TaskForce did not write its comment in the pull request {pr}: {reason}. If a comment of TaskForce there shows the digest {digest} of event {seq}, this record was changed after it was written.",
       otherKey: "The seal is signed by another key, {key}, than the one this record says the comment names: nothing outside this TaskForce anchors it, nor what came after event {seq}.",
       // The order of the chain, not GitHub's: a witness written on a retry may come after the final decision.
       witnessLater: "Events after {seq}, such as the final decision, came after the head the witness anchors: it does not cover them.",
@@ -2659,7 +2659,7 @@ export const CONSTANTS_EN = {
       // Without a pull request in the record, GitHub anchors nothing, and the page says so.
       noWitness: "This record says TaskForce wrote no witness: {reason}. Nothing outside this TaskForce anchors it.",
       noWitnessYet: "No witness yet: the mission is still running.",
-      noWitnessNote: "This record has no witness note: if TaskForce's comment for this mission is in the pull request {pr}, this record was changed after it was written.",
+      noWitnessNote: "This record has no witness note: if a comment of TaskForce in the pull request {pr} shows the digest {digest} of event {seq}, this record was changed after it was written.",
       noPullRequest: "This record names no pull request: nothing outside this TaskForce anchors it.",
       // One instruction, on screen and in the exported page: the pull request the mission's end names under the witness's
       // head, which the reader confirms; the comment there and what it must show; the command, never with a key the record
@@ -2673,7 +2673,6 @@ export const CONSTANTS_EN = {
       verifyLook: "Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record names none.",
       // A retry note names the head it tries to write: if the comment came since, it must show that head.
       verifyLookYet: "Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq} and a key.",
-      verifyLookYetNoHead: "Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record says TaskForce has not written it yet.",
       verifyYetChanged: "If it shows another digest, or the command fails with that key, this record was changed after it was written.",
       verifyRun: "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-{id}.json{key}",
       verifyKeyComment: " --key <the key that comment shows>",
@@ -2683,6 +2682,9 @@ export const CONSTANTS_EN = {
       // What the check is worth: whoever holds the workspace's GitHub connection can post as that account (a known limit).
       verifyHolds: "This check holds against anyone who cannot post from that GitHub account.",
       verifyThere: "If it is there, this record was changed after it was written.",
+      // The comment of this mission shows the head of its witness note, or the end the end's seal covers: another mission's
+      // comment on the same pull request shows another digest.
+      verifyThereDigest: "If a comment from that account shows the digest {digest} of event {seq}, this record was changed after it was written.",
       verifyNoKeyMeans: "Nothing outside this TaskForce anchors the key of its seal: the check shows that the record holds together and was signed by the key it carries, not that this TaskForce signed it.",
       verifyOpenSsl: "Or check the signature with OpenSSL alone, as contracts/README.md describes.",
       download: "Download this page",

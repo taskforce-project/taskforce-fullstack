@@ -25,6 +25,8 @@ import {
 const t = CONSTANTS_EN.verification
 const context = { runId: 42, desktop: false }
 const at = () => new Date("2026-11-24T09:00:00.000Z")
+/** La tête de l'exemple : l'empreinte que montre son commentaire, que la page donne quand le dossier n'en nomme aucun (d-a). */
+const HEAD23 = example().events[22]?.hash ?? ""
 const texts = (sections: Section[], id: string) => sections.find((s) => s.id === id)?.lines.map((l) => l.text) ?? []
 /** La consigne de la page exportée, ses lignes réunies : les essais y cherchent un mot, ou son absence. */
 const exportText = (page: Parameters<typeof exportHowTo>[0]) => exportHowTo(page, t, context).map((l) => l.text).join(" ")
@@ -1115,7 +1117,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const page = verificationPage(file, await checkRecord(file, [key], at))
       const record = recordOf(page)
       expect(record).toContainEqual(expect.objectContaining({ link: pr,
-        text: `This record has no witness note: if TaskForce's comment for this mission is in the pull request ${pr}, this record was changed after it was written.` }))
+        text: `This record has no witness note: if a comment of TaskForce in the pull request ${pr} shows the digest ${HEAD23} of event 23, this record was changed after it was written.` }))
       expect(record.map((l) => l.text).join(" ")).not.toMatch(/No witness was written|only the operator of TaskForce holds this record/)
       namesNoComment(page)
     })
@@ -1126,7 +1128,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const page = verificationPage(file, await checkRecord(file, [key], at))
       expect(recordOf(page)).toContainEqual(expect.objectContaining({ link: pr,
         text: `This record says TaskForce could not write its comment in the pull request ${pr}, and stopped trying on ${when(noteAt(file))}: `
-          + "if the comment is there, this record was changed after it was written." }))
+          + `if a comment of TaskForce there shows the digest ${HEAD23} of event 23, this record was changed after it was written.` }))
       expect(recordOf(page).map((l) => l.text).join(" ")).not.toContain("No witness:")
       namesNoComment(page)
     })
@@ -1136,7 +1138,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const late = verificationPage(file, await checkRecord(file, [key], () => new Date("2026-12-05T00:00:00.000Z")))
       expect(recordOf(late)).toContainEqual(expect.objectContaining({ link: pr,
         text: `This record says TaskForce could not write its comment in the pull request ${pr}: GitHub could not be reached. It was to try again `
-          + `until ${until}, and the record has no later note: if the comment is there, this record was changed after it was written.` }))
+          + `until ${until}, and the record has no later note: if a comment of TaskForce there shows the digest ${HEAD23} of event 23, this record was changed after it was written.` }))
       namesNoComment(late)
       const soon = verificationPage(file, await checkRecord(file, [key], at))
       expect(recordOf(soon)).toContainEqual(expect.objectContaining({ link: pr,
@@ -1192,7 +1194,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const { file, key } = sealedWithoutWitness()
       const page = verificationPage(file, await checkRecord(file, [key], at))
       const look = t.record.verifyLook
-      const there = "If it is there, this record was changed after it was written."
+      const there = `If a comment from that account shows the digest ${HEAD23} of event 23, this record was changed after it was written.`
       const published = " --key <the key this TaskForce publishes outside this app>"
       expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, screenRun(published), there, t.record.verifyOpenSsl, t.record.verifyHolds])
       expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, exportRun(published), there, t.record.verifyOpenSsl,
@@ -1254,7 +1256,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     const abandonedPage = verificationPage(abandoned, await checkRecord(abandoned, [], at))
     const notedAt = abandoned.events.find((e) => e.type === "note" && (e.data as { kind?: unknown }).kind === "witness")?.at ?? null
     expect(texts(verificationSections(abandonedPage, t, context), "record")).toContain(
-      t.record.witnessAbandoned.replace("{date}", when(notedAt)).replace("{pr}", pr))
+      t.record.witnessAbandoned.replace("{date}", when(notedAt)).replace("{pr}", pr).replace("{digest}", HEAD23).replace("{seq}", "23"))
   })
 
   it("R161 O2 du troisième tour : d'un témoin manquant, la page ne dit que la cause, jamais la consigne que le serveur donnait à l'app", async () => {
@@ -1274,7 +1276,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     expect(await said({ retrying: true, reason: "reconnect GitHub in Settings > Integrations" })).toContain(retrying("GitHub refused TaskForce's access"))
     // Un dossier d'avant les reprises : la même cause, sans consigne.
     expect(await said({ reason: "GitHub can't be reached: nothing changed. Try again in a moment." })).toContain(`This record says TaskForce did not `
-      + `write its comment in the pull request ${pr}: GitHub could not be reached. If the comment is there, this record was changed after it was written.`)
+      + `write its comment in the pull request ${pr}: GitHub could not be reached. If a comment of TaskForce there shows the digest ${HEAD23} of event 23, this record was changed after it was written.`)
     const all = JSON.stringify(await said({ retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." }))
     expect(all).not.toMatch(/Try again in a moment|Settings >|nothing changed/)
     // Sans pull request, la note le dit, rien n'y renvoie, et rien hors de cette TaskForce n'ancre le dossier : la page le dit
@@ -1294,7 +1296,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     const late = () => new Date("2026-12-05T00:00:00.000Z")
     const lines = texts(verificationSections(verificationPage(file, await checkRecord(file, [], late)), t, context), "record")
     expect(lines).toContain(`This record says TaskForce could not write its comment in the pull request ${pr}: GitHub could not be reached. It was to try `
-      + `again until ${until}, and the record has no later note: if the comment is there, this record was changed after it was written.`)
+      + `again until ${until}, and the record has no later note: if a comment of TaskForce there shows the digest ${HEAD23} of event 23, this record was changed after it was written.`)
     expect(lines.join(" ")).not.toContain("tries again")
   })
 })
@@ -1411,7 +1413,9 @@ describe("septième tour de #552, B1 : pendant une reprise, la consigne dit quoi
       const { file, key } = retryNote(options)
       const { record, steps } = await shown(file, key, late)
       expect(record.map((l) => l.text).join(" ")).toContain("It was to try again until 2026-12-01 13:32 UTC, and the record has no later note")
-      expect(steps.map((l) => l.text)).toContain(t.record.verifyThere)
+      // Depuis le neuvième tour (d-a), l'empreinte que montrerait le commentaire : la tête de la note de reprise.
+      expect(steps.map((l) => l.text)).toContain(`If a comment from that account shows the digest ${file.events[22]?.hash} of event 23, this record was `
+        + "changed after it was written.")
     }
   })
 })
@@ -1541,7 +1545,7 @@ describe("septième tour de #552, G8 : une note sans cause ne laisse pas « : . 
     const { file, key } = witnessNoteReplaced({ written: "yes" })
     const { record, html } = await shown(file, key)
     expect(record.map((l) => l.text)).toContain(`This record says TaskForce did not write its comment in the pull request ${EXAMPLE_PR}: no reason `
-      + "given. If the comment is there, this record was changed after it was written.")
+      + `given. If a comment of TaskForce there shows the digest ${HEAD23} of event 23, this record was changed after it was written.`)
     expect(JSON.stringify(record)).not.toMatch(/: \. /)
     expect(html).not.toMatch(/: \. /)
   })
@@ -1711,5 +1715,29 @@ describe("neuvième tour de #552, l'audit : ce que le serveur écrit toujours da
     const page = verificationPage(file, await checkRecord(file, [key], at))
     expect(page.legacy).toBe(true)
     expect(alertLines(verdictLines(page, t)).map((l) => l.text).join(" ")).not.toContain("lacks what TaskForce always writes")
+  })
+})
+
+describe("neuvième tour de #552, d-a : les variantes « this record names none » donnent l'empreinte que le commentaire montrerait", () => {
+  const changedIf = (digest: string, seq: number) => `If a comment from that account shows the digest ${digest} of event ${seq}, this record was `
+    + "changed after it was written."
+
+  it("T29a : la note du témoin ôtée : l'empreinte de la fin que couvre le sceau de la fin, à l'écran et dans l'export", async () => {
+    const { file, key } = sealedWithoutWitness()
+    const end = file.events.find((e) => e.type === "mission.ended")
+    const { record, steps, howTo } = await shown(file, key)
+    expect(record.map((l) => l.text)).toContain(`This record has no witness note: if a comment of TaskForce in the pull request ${EXAMPLE_PR} shows `
+      + `the digest ${end?.hash} of event ${end?.seq}, this record was changed after it was written.`)
+    for (const lines of [steps, howTo]) expect(lines.map((l) => l.text)).toContain(changedIf(end?.hash ?? "", end?.seq ?? 0))
+  })
+
+  it("T29b : une note d'abandon : l'empreinte de sa tête, à l'écran et dans l'export", async () => {
+    const { file, key } = witnessNoteReplaced({ written: false, abandoned: true,
+      reason: "TaskForce could not write it in the pull request within the seven days after the mission ended, and stopped trying" })
+    const head = file.events[22]?.hash ?? ""
+    const { record, steps, howTo } = await shown(file, key)
+    expect(record.map((l) => l.text).join(" ")).toContain(`and stopped trying on 2026-11-24 13:32 UTC: if a comment of TaskForce there shows the `
+      + `digest ${head} of event 23, this record was changed after it was written.`)
+    for (const lines of [steps, howTo]) expect(lines.map((l) => l.text)).toContain(changedIf(head, 23))
   })
 })
