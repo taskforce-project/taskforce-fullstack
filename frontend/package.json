@@ -93,6 +93,7 @@
   "//overrides": "Versions imposées sur des dépendances TRANSITIVES porteuses de CVE (audit Trivy du 22/07/2026). À retirer dès que les paquets parents les tirent d'eux-mêmes : un override figé devient vite une version en arrière.",
   "overrides": {
     "sharp": "^0.35.0",
+    "websocket-driver": "^0.8.3",
     "ws": "^8.21.0"
   }
 }
