@@ -90,28 +90,54 @@ export function keyAnchor(details: DossierCheck | null | undefined): KeyAnchor {
 }
 
 /**
- * Ce que la consigne de vérification met à `--key`, à l'écran comme dans la page exportée : jamais une clé tirée du dossier ou
- * de la base, que qui les réécrit réécrit aussi. Rien quand une alerte est levée (X1). Un témoin tient et sa note nomme une
- * clé : la clé que montre le commentaire, à recopier depuis GitHub, avec le lien du commentaire quand le dossier le garde
- * (R159 de #552, quatrième tour, Y1). Sinon, quand l'instance liste la clé du sceau et peut la publier : celle qu'elle publie
- * hors de cette app (Y2) ; une clé que seul le fichier porte (`self`), ou que l'exploitant ne peut publier : rien.
+ * La consigne de vérification, une seule, à l'écran comme dans la page exportée (R159 de #552, cinquième tour). Le seul chemin
+ * vers l'ancre est la pull request que nomme la fin de la mission sous la tête du témoin, et le lecteur confirme que c'est
+ * celle qu'il connaît : qui réécrirait aussi la tête changerait cette pull request. Le commentaire de TaskForce doit y montrer
+ * l'empreinte que la chaîne donne à l'événement que le témoin ancre ; sa clé, seule la note du témoin la dit, après la tête :
+ * ce que dit le dossier. `--key` n'est jamais prérempli : ni la clé du dossier, ni celle de la base, que qui les réécrit
+ * réécrit aussi (X1, Y1, Y2), et rien sous une alerte. Sans pull request, rien hors de cette TaskForce n'ancre le dossier : la
+ * rubrique le dit, et la consigne ne demande que la clé que l'exploitant publie, s'il le peut. `where` : l'écran, dont le
+ * bouton télécharge le dossier, ou la page exportée, qui le porte (R161 N5, v-e).
  */
-type KeyHint =
-  | { readonly kind: "none" }
-  | { readonly kind: "comment"; readonly url: string | null }
-  | { readonly kind: "published" }
-
-function keyHint(page: VerificationPage, t: Texts, context: { readonly desktop: boolean }): KeyHint {
+function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, where: "screen" | "export"): Line[] {
+  const rec = t.record
+  const id = page.mission.id ?? context.runId
+  const run = (key: string): Line => ({ text: fillText(where === "screen" ? rec.verifyRun : t.export.verifyRun, { id, key }) })
+  const intro: Line = { text: rec.verifyIntro }
+  const openSsl: Line = { text: rec.verifyOpenSsl, tone: "muted" }
   const details = page.check?.details
-  if (!details || alertLines(verdictLines(page, t, context)).length > 0) return { kind: "none" }
-  if (details.witnesses.some((w) => w.written && w.holds && w.key)) {
-    // Copier la clé du commentaire de TaskForce dans la pull request de la mission, celle que nomme sa fin sous la tête du
-    // témoin : jamais le lien de la note, qu'un faussaire dirige où il veut (R159 de #552, cinquième tour, Z1).
-    const url = page.record.anchor
-    return { kind: "comment", url: linkable(url) ? url : null }
-  }
+  if (!details || alertLines(verdictLines(page, t, context)).length > 0) return [intro, run(""), openSsl]
   const seal = details.seal
-  return seal.state === "trusted" && seal.kept !== false && !context.desktop && seal.keyId ? { kind: "published" } : { kind: "none" }
+  const sealHolds = (seal.state === "trusted" || seal.state === "self") && seal.seq !== null
+  // La clé que l'exploitant publie hors de cette app, s'il le peut : jamais celle d'un sceau que seul le fichier porte (X1), ni
+  // dans l'app de bureau, où la clé est sur le poste de l'agent (R161 M6).
+  const published = seal.state === "trusted" && seal.kept !== false && !context.desktop && seal.keyId !== null
+  const withoutKey = (key: boolean): Line[] => (key || !sealHolds ? [] : [{ text: rec.verifyNoKeyMeans, tone: "muted" }])
+  const pr = page.record.anchor
+  if (!pr) return [intro, run(published ? rec.verifyKeyPublished : ""), ...withoutKey(published), openSsl]
+  const open: Line = { text: fillText(rec.verifyOpen, { pr }), link: pr }
+  const w = page.record.witness
+  if (w?.written && w.holds === true && w.linkOk) {
+    const at = { digest: w.chainRoot ?? "?", seq: w.seq ?? "?" }
+    if (w.key) return [intro, open, { text: fillText(rec.verifyFind, { ...at, key: w.key }) }, run(rec.verifyKeyComment), { text: rec.verifyChanged }, openSsl]
+    return [intro, open, { text: fillText(rec.verifyFindDigest, at) }, run(published ? rec.verifyKeyPublished : ""),
+      { text: rec.verifyChangedDigest }, ...withoutKey(published), openSsl]
+  }
+  // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé ; sauf pendant les sept
+  // jours où TaskForce reprend un témoin que GitHub a empêché : il peut encore venir (Z2).
+  const yet = w?.retrying === true && !retryPast(page)
+  return [intro, open, { text: yet ? rec.verifyLookYet : rec.verifyLook }, run(published ? rec.verifyKeyPublished : ""),
+    ...(yet ? [] : [{ text: rec.verifyThere }]), ...withoutKey(published), openSsl]
+}
+
+/**
+ * Passé le septième jour sans note d'abandon (un serveur arrêté entre-temps), une reprise se dit au passé : le dossier n'en dit
+ * pas plus (R159 de #552, troisième tour, remarque). « Maintenant », c'est quand la page a vérifié.
+ */
+function retryPast(page: VerificationPage): boolean {
+  const until = page.record.witness?.until ?? null
+  const checkedAt = page.check ? parseServerDate(page.check.at).getTime() : Number.NaN
+  return until !== null && parseServerDate(until).getTime() < checkedAt
 }
 
 /** Au-delà, une liste se replie : la page se lit en deux à cinq minutes, même à 345 fichiers (R161 M1). */
@@ -740,8 +766,8 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     lines.push({ text: fillText(rec.witness, { seq, url }), ...(linkable(url) ? { link: url } : {}) })
     // Ce que le dossier dit du commentaire, jamais ce que le commentaire dit : la page ne le lit pas, et la note du témoin est
     // dans le dossier, que qui le réécrit réécrit aussi (R159 de #552, quatrième tour, Y1). L'empreinte que la chaîne donne
-    // à cet événement, jamais celle de la note, et la clé, entières : le lecteur les compare caractère par caractère à celles
-    // que montre le commentaire (N6).
+    // à cet événement, jamais celle de la note, et la clé, entières : la consigne, plus bas, dit de les comparer caractère
+    // par caractère à celles que montre le commentaire (N6), et rien d'autre ne le dit (cinquième tour).
     const digest = r.witness.chainRoot ?? "?"
     lines.push({ text: r.witness.key ? fillText(rec.witnessSays, { key: r.witness.key, digest, seq }) : fillText(rec.witnessSaysDigest, { digest, seq }) })
     // Comparée à celle du sceau avant d'en rien dire (X1) : une autre est une réserve.
@@ -760,10 +786,7 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // Où en est un témoin que GitHub a empêché : repris jusqu'au septième jour après la fin, ou abandonné (troisième tour de
     // #551, c-d). De sa raison, seulement la cause (R161 O2 du troisième tour de #552).
     const reason = witnessCause(r.witness.reason, t)
-    // Passé le septième jour sans note d'abandon (un serveur arrêté entre-temps), la reprise se dit au passé : le dossier
-    // n'en dit pas plus (R159 de #552, troisième tour, remarque). « Maintenant », c'est quand la page a vérifié.
-    const checkedAt = page.check ? parseServerDate(page.check.at).getTime() : Number.NaN
-    const past = r.witness.until !== null && parseServerDate(r.witness.until).getTime() < checkedAt
+    const past = retryPast(page)
     // Une note après la tête, que seul le sceau couvre : ce que dit le dossier, jamais un fait de GitHub, et la pull request
     // où le commentaire trahirait une note ôtée ou remplacée (R159 de #552, cinquième tour, Z2).
     const pr = r.anchor
@@ -779,21 +802,9 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // Pas de note : le dossier ne nomme aucun commentaire, et seule la pull request de la mission dit s'il y en a un (Z2).
     lines.push(r.anchor ? { text: fillText(rec.noWitnessNote, { pr: r.anchor }), link: r.anchor, tone: "warn" } : { text: rec.noPullRequest, tone: "warn" })
   }
-  // La consigne de vérification : le bon fichier, et `--key` seulement quand la clé peut se publier (R161 M6). À l'écran
-  // seulement : elle parle du bouton du haut, et la page exportée a sa propre consigne (R161 N5, v-e).
-  const id = page.mission.id ?? context.runId
-  lines.push({ text: rec.verifyIntro, tone: "muted", screenOnly: true })
-  // `--key` : rien sous une alerte, jamais la clé d'un sceau `self` (X1) ; jamais préremplie : avec un témoin, la clé que
-  // montre son commentaire, à recopier depuis lui (Y1) ; sans, celle que l'exploitant publie hors de cette app, s'il le peut ;
-  // sinon rien, et la page dit que rien, hors de cette TaskForce, n'ancre la clé (Y2).
-  const hint = keyHint(page, t, context)
-  lines.push({ text: fillText(hint.kind === "comment" ? rec.verifyComment : hint.kind === "published" ? rec.verifyPublished : rec.verifyNoKey, { id }),
-    tone: "muted", screenOnly: true })
-  if (hint.kind === "comment" && hint.url) lines.push({ text: fillText(rec.verifyCommentAt, { url: hint.url }), link: hint.url, tone: "muted", screenOnly: true })
-  if (hint.kind === "none" && sealHolds && alertLines(verdictLines(page, t, context)).length === 0) {
-    lines.push({ text: rec.verifyNoKeyMeans, tone: "muted", screenOnly: true })
-  }
-  lines.push({ text: rec.verifyOpenSsl, tone: "muted", screenOnly: true })
+  // La consigne de vérification, la même que dans la page exportée (cinquième tour). Ici, à l'écran seulement : elle parle du
+  // bouton du haut, et la page exportée dit comment sortir le dossier du fichier (R161 N5, v-e).
+  for (const step of verifySteps(page, t, context, "screen")) lines.push({ ...step, screenOnly: true })
   return lines
 }
 
@@ -824,17 +835,11 @@ export function pageTitle(page: VerificationPage, t: Texts): string {
 }
 
 /**
- * Comment vérifier la page exportée : le dossier qu'elle porte, et la commande. Une chaîne d'avant la 1.18 n'y entre pas,
- * ses courriels avec elle : seul un responsable de l'espace l'exporte en JSON (R159, second tour, N4).
+ * Comment vérifier la page exportée : la consigne de l'écran, mot pour mot, sauf la façon de sortir le dossier du fichier
+ * (R159 de #552, cinquième tour). Une chaîne d'avant la 1.18 n'y entre pas, ses courriels avec elle : seul un responsable
+ * de l'espace l'exporte en JSON (R159, second tour, N4).
  */
-export function exportHowTo(page: VerificationPage, t: Texts, context: WordsContext): string {
-  const id = page.mission.id ?? context.runId
-  if (page.legacy) return fillText(t.export.howToLegacy, { id })
-  // Jamais la clé que l'enveloppe annonce (V2), ni celle d'un sceau `self`, rien sous une alerte (R159 de #552, troisième
-  // tour, X1) ; jamais préremplie : avec un témoin, la clé que montre son commentaire (quatrième tour, Y1) ; sans, celle que
-  // l'exploitant publie hors de cette app (Y2).
-  const hint = keyHint(page, t, context)
-  const key = hint.kind === "comment" ? (hint.url ? fillText(t.export.keyCommentAt, { url: hint.url }) : t.export.keyComment)
-    : hint.kind === "published" ? t.export.keyPublished : ""
-  return fillText(t.export.howTo, { id, key })
+export function exportHowTo(page: VerificationPage, t: Texts, context: WordsContext): Line[] {
+  if (page.legacy) return [{ text: fillText(t.export.howToLegacy, { id: page.mission.id ?? context.runId }) }]
+  return verifySteps(page, t, context, "export")
 }

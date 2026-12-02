@@ -51,7 +51,8 @@ export interface ExportHead {
   readonly proves: string
   readonly sentence: string
   readonly notes: readonly string[]
-  readonly howTo: string
+  /** La consigne de l'écran, mot pour mot, sauf la façon de sortir le dossier du fichier (R159 de #552, cinquième tour). */
+  readonly howTo: readonly Line[]
 }
 
 function lineText(line: Line): string {
@@ -135,7 +136,7 @@ export function verificationHtml(head: ExportHead, sections: readonly Section[],
       + `<p class="warn">${escapeHtml(head.proves)}</p>${says}<p>${escapeHtml(head.sentence)}</p>${notes}</header>`,
     "<main>",
     body,
-    `<section id="verify"><p class="muted">${escapeHtml(head.howTo)}</p></section>`,
+    `<section id="verify">${head.howTo.map((line) => lineHtml(line)).join("")}</section>`,
     "</main>",
     ...(dossierJson === null ? [] : [`<script type="application/json" id="taskforce-evidence">${embedJson(dossierJson)}</script>`]),
     "</body></html>",

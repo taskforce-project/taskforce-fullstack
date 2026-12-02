@@ -6,7 +6,7 @@ import { brokenChain, example, exampleKey, manyFiles } from "./__tests__/records
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
 import { CONTENT_SECURITY_POLICY, embedJson, escapeHtml, verificationHtml, type ExportHead } from "./verification-html"
-import { alertLines, FOLD, pageTitle, summarySentence, verdictLines, verificationSections, type Section } from "./verification-words"
+import { alertLines, exportHowTo, FOLD, pageTitle, summarySentence, verdictLines, verificationSections, type Section } from "./verification-words"
 
 /**
  * La page exportée avec son dossier (R212) : un fichier qui se lit seul, sans code (R159 P6), qui dit en tête ce qui a été
@@ -27,7 +27,7 @@ async function exported() {
     proves: t.export.proves,
     sentence: summarySentence(page, t),
     notes: [t.audience, t.assembled, t.scope],
-    howTo: t.export.howTo.replaceAll("{id}", "42").replace("{key}", ""),
+    howTo: exportHowTo(page, t, { runId: 42, desktop: false }),
   }
   return { file, page, sections, head, html: verificationHtml(head, sections, JSON.stringify(file, null, 2)) }
 }
@@ -94,7 +94,7 @@ describe("la page exportée avec son dossier", () => {
     const verdict = verdictLines(page, t)
     const html = verificationHtml({ title: "x", assembled: "", verdict: verdict.filter((l) => !l.alert),
       alert: { title: t.changedRecord.title, lines: alertLines(verdict), says: t.changedRecord.says }, proves: "p", sentence: "THE SENTENCE",
-      notes: [], howTo: "" }, [], null)
+      notes: [], howTo: [] }, [], null)
     expect(html).toMatch(new RegExp(`<div class="alert" role="alert"><p><strong>${t.changedRecord.title}</strong></p><p>Checked in this app on [^<]*: its chain breaks at event \\d+`))
     expect(html.indexOf(t.changedRecord.says)).toBeLessThan(html.indexOf("THE SENTENCE"))
     const { html: sound } = await exported()
@@ -102,18 +102,22 @@ describe("la page exportée avec son dossier", () => {
     expect(sound).not.toContain(t.changedRecord.says)
   })
 
-  it("R161 N5 et v-e du second tour de #552 : la page exportée n'a pas les consignes de l'écran, qui parlent de son bouton", async () => {
+  it("R161 N5 et v-e du second tour de #552, et le cinquième tour : la consigne de l'écran, une fois, à la fin, sans son bouton", async () => {
     const { html } = await exported()
-    expect(html).not.toContain(escapeHtml(t.record.verifyIntro))
     expect(html).not.toContain("Download the record (JSON)")
-    expect(html).not.toContain(escapeHtml(t.record.verifyOpenSsl))
-    // La sienne reste, à la fin : sortir le dossier du fichier.
-    expect(html).toContain("The record is inside this file")
+    // Une seule consigne, à la fin : la même qu'à l'écran, qui dit comment sortir le dossier du fichier.
+    const verify = html.slice(html.indexOf("<section id=\"verify\">"))
+    expect(html.split(escapeHtml(t.record.verifyIntro))).toHaveLength(2)
+    expect(verify).toContain(escapeHtml(t.record.verifyIntro))
+    expect(verify).toContain("The record is inside this file")
+    expect(verify).toContain(`<p class="muted">${escapeHtml(t.record.verifyOpenSsl)}</p>`)
+    // Son seul lien : la pull request que nomme la fin de la mission, sous la tête du témoin.
+    expect(verify.match(/<a href="[^"]*">/g)).toEqual(["<a href=\"https://github.com/acme/website/pull/212\">"])
   })
 
   it("N4 du second tour de #551 : la page exportée d'un dossier d'avant la 1.18 ne porte pas ce dossier, ni ses courriels", () => {
     const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [],
-      howTo: t.export.howToLegacy.replace("{id}", "3") }, [], null)
+      howTo: [{ text: t.export.howToLegacy.replace("{id}", "3") }] }, [], null)
     expect(html).not.toContain("<script")
     expect(html).toContain(escapeHtml("this file does not carry it. An owner or admin of the workspace can download it as JSON"))
   })
@@ -122,7 +126,7 @@ describe("la page exportée avec son dossier", () => {
     const files = Array.from({ length: FOLD + 2 }, (_, i) => line(`file-${i}.ts`))
     const sections: Section[] = [{ id: "changed", title: "2. What changed", lines: [{ text: "12 files changed",
       list: { lines: files, fold: FOLD, show: "Show all 12 files" } }] }]
-    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: "" },
+    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: [] },
       sections, "{}")
     expect(html).toContain("<p>file-9.ts</p><details class=\"fold\"><summary class=\"muted\">Show all 12 files</summary><p>file-10.ts</p><p>file-11.ts</p></details>"
       + "<div class=\"print\"><p>file-10.ts</p><p>file-11.ts</p></div>")
@@ -145,7 +149,7 @@ describe("la page exportée avec son dossier", () => {
 
   it("R161 N7 du second tour : 345 fichiers dont 300 listés, la page exportée compte les 300 et dit les 45 autres", () => {
     const sections = verificationSections(verificationPage(manyFiles(300, 45)), t, { runId: 9, desktop: false })
-    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: "" }, sections, "{}")
+    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: [] }, sections, "{}")
     expect(html).toContain("<details class=\"fold\"><summary class=\"muted\">Show the 300 listed files</summary>")
     expect(html).toContain("<p>345 files changed: 345 lines added, 0 removed. The record names 300 of them, as the agent wrote them, "
       + "and counts the other 45 without their names:</p>")
@@ -160,7 +164,7 @@ describe("la page exportée avec son dossier", () => {
     expect(embedded).not.toContain("<!--")
     expect(JSON.parse(embedded)).toEqual(JSON.parse(json))
     const hostile = verificationHtml({ title: "<b>", assembled: "<i>", verdict: [{ text: "<u>", tone: "warn" }], proves: "<s>", sentence: "<q>",
-      notes: ["<em>"], howTo: "<script>z</script>" },
+      notes: ["<em>"], howTo: [{ text: "<script>z</script>" }, { text: "Open: javascript:alert(2)", link: "javascript:alert(2)" }] },
       [{ id: "request", title: "<i>", lines: [
         { text: "<script>x</script>", body: "</pre><script>y</script>" },
         { text: "Pull request: javascript:alert(1)", link: "javascript:alert(1)" },

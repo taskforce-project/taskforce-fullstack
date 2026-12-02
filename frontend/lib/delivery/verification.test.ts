@@ -24,6 +24,8 @@ const t = CONSTANTS_EN.verification
 const context = { runId: 42, desktop: false }
 const at = () => new Date("2026-11-24T09:00:00.000Z")
 const texts = (sections: Section[], id: string) => sections.find((s) => s.id === id)?.lines.map((l) => l.text) ?? []
+/** La consigne de la page exportée, ses lignes réunies : les essais y cherchent un mot, ou son absence. */
+const exportText = (page: Parameters<typeof exportHowTo>[0]) => exportHowTo(page, t, context).map((l) => l.text).join(" ")
 const all = (sections: Section[]) => sections.flatMap((s) => s.lines.flatMap((l) => [l.text, ...(l.list?.lines.map((x) => x.text) ?? [])]))
 
 describe("la page, depuis l'exemple d'une mission entière", () => {
@@ -115,7 +117,7 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     // le dossier la dit, et demande d'ouvrir le commentaire pour les vérifier : elle ne le lit pas (Y1 du quatrième tour).
     expect(page.record.witness?.key).toBe(exampleKey())
     expect(lines).toContain(`This record says the comment in the pull request names the key ${exampleKey()} and the digest `
-      + `${example().events[22]?.hash ?? ""} of event 23: open the comment and check that it shows both.`)
+      + `${example().events[22]?.hash ?? ""} of event 23.`)
     // R161 B4 : ce que le commentaire lie, ou pourquoi il ne lie pas la page (B2 et M1 de #551).
     expect(lines).toContain(t.record.pageLinked)
     const leftOut = (why: string) => {
@@ -134,7 +136,7 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     // Le bouton est en haut de la page (R161 N5, v-e). Un témoin tient : la clé que montre son commentaire, public et daté
     // par GitHub, à recopier depuis lui ; jamais celle que la note du dossier lui prête (Y1).
     expect(lines).toContain("Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-42.json "
-      + "--key <the key the pull request comment shows>")
+      + "--key <the key that comment shows>")
     expect(lines.join(" ")).not.toContain(`--key ${exampleKey()}`)
     expect(lines).not.toContain(t.record.verifyNoKeyMeans)
     // Sans témoin : --key seulement pour une clé qui se publie, et jamais dans l'app de bureau (R161 M6).
@@ -303,11 +305,11 @@ describe("R161 B3, R159 P1 et P9 : les états ne disent que ce que le dossier mo
     expect(texts(sections, "record")).toContain("A person's account was deleted on 2026-11-24 08:00 UTC. Their email stays in events 1, 2, "
       + "written before TaskForce 1.18, which cannot change without breaking the chain: this page hides it.")
     // La page exportée ne porte pas ce dossier : seul un responsable de l'espace l'exporte en JSON.
-    expect(exportHowTo(page, t, context)).toBe(t.export.howToLegacy.replace("{id}", "3"))
+    expect(exportHowTo(page, t, context)).toEqual([{ text: t.export.howToLegacy.replace("{id}", "3") }])
     // Le dossier d'aujourd'hui nomme ses personnes par un identifiant : rien n'y est masqué, et la page exportée le porte.
     const today = verificationPage(example())
     expect(today.legacy).toBe(false)
-    expect(exportHowTo(today, t, context)).toBe(t.export.howTo.replaceAll("{id}", "42").replace("{key}", ""))
+    expect(exportHowTo(today, t, context).map((l) => l.text)).toContain(t.export.verifyRun.replaceAll("{id}", "42").replace("{key}", ""))
   })
 
   it("v-j du second tour de #552 : un courriel aux lettres non ASCII, dans la partie locale comme dans le domaine, se masque aussi", async () => {
@@ -908,7 +910,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
   describe("X1 du troisième tour : la clé que le dossier dit du commentaire comparée à celle du sceau, avant d'en rien dire", () => {
     // Y1 du quatrième tour : jamais une clé préremplie à --key quand un témoin tient ; celle que montre le commentaire.
     const commented = "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-42.json "
-      + "--key <the key the pull request comment shows>"
+      + "--key <the key that comment shows>"
 
     it("T20a : la décision finale réécrite après la tête du témoin, re-signée par une clé listée, non gardée : une réserve, jamais le vert ni « it matches »", async () => {
       const { file, key } = finalRewritten({ kept: false })
@@ -933,8 +935,8 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const record = texts(verificationSections(page, t, context), "record").join(" ")
       expect(record).toContain(commented)
       expect(record).not.toContain(`--key ${key}`)
-      expect(exportHowTo(page, t, context)).toContain(" --key <the key the pull request comment shows>")
-      expect(exportHowTo(page, t, context)).not.toContain(key)
+      expect(exportText(page)).toContain(" --key <the key that comment shows>")
+      expect(exportText(page)).not.toContain(key)
     })
 
     it("T24a : un sceau que seul le fichier porte, sa clé gardée : jamais sa clé à --key", async () => {
@@ -943,7 +945,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(page.check?.details?.seal.state).toBe("self")
       const record = texts(verificationSections(page, t, context), "record").join(" ")
       expect(record).not.toContain(`--key ${key}`)
-      expect(exportHowTo(page, t, context)).not.toContain(key)
+      expect(exportText(page)).not.toContain(key)
       // Le témoin tient : c'est la clé que montre son commentaire qu'on vérifie.
       expect(record).toContain(commented)
     })
@@ -961,7 +963,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(record.join(" ")).toContain(`This record says the comment in the pull request names the key ${exampleKey()}`)
       // Sous cette alerte, aucune clé, ni à l'écran ni dans la page exportée.
       expect(record.join(" ")).not.toContain("--key")
-      expect(exportHowTo(page, t, context)).not.toContain("--key")
+      expect(exportText(page)).not.toContain("--key")
     })
 
     it("T25 : un sceau d'une clé listée, sans témoin : la ligne ne nomme pas le commentaire comme ancre", async () => {
@@ -982,8 +984,8 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(record).toContain("Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-42.json "
         + "--key <the key this TaskForce publishes outside this app>")
       expect(record.join(" ")).not.toContain(key)
-      expect(exportHowTo(page, t, context)).toContain(" --key <the key this TaskForce publishes outside this app>")
-      expect(exportHowTo(page, t, context)).not.toContain(key)
+      expect(exportText(page)).toContain(" --key <the key this TaskForce publishes outside this app>")
+      expect(exportText(page)).not.toContain(key)
       // Une clé qui ne se publie pas : pas de --key, et la phrase dit que rien, hors de cette TaskForce, ne l'ancre.
       const loose = resealed(rechained(file, file.events), "separate-machine", { kept: false })
       const notKept = verificationPage(loose.file, await checkRecord(loose.file, [loose.key], at))
@@ -991,7 +993,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(lines.join(" ")).not.toContain("--key")
       expect(lines).toContain(t.record.verifyNoKeyMeans)
       expect(t.record.verifyNoKeyMeans).toMatch(/^Nothing outside this TaskForce anchors/)
-      expect(exportHowTo(notKept, t, context)).not.toContain("--key")
+      expect(exportText(notKept)).not.toContain("--key")
     })
 
     it("une alerte levée : aucune clé à --key, ni à l'écran ni dans la page exportée", async () => {
@@ -999,13 +1001,13 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const page = verificationPage(file, await checkRecord(file, [key], at))
       expect(alertLines(verdictLines(page, t)).length).toBeGreaterThan(0)
       expect(texts(verificationSections(page, t, context), "record").join(" ")).not.toContain("--key")
-      expect(exportHowTo(page, t, context)).not.toContain("--key")
+      expect(exportText(page)).not.toContain("--key")
     })
   })
 
   describe("Y1 du quatrième tour : la page dit ce que le dossier dit du commentaire, et demande de l'ouvrir", () => {
     const commented = "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-42.json "
-      + "--key <the key the pull request comment shows>"
+      + "--key <the key that comment shows>"
 
     it.each([false, true])("T27 : la clé de la note du témoin réécrite avec la décision finale (clé gardée : %s) : pas de vert, « This record says », aucune clé préremplie", async (kept) => {
       const { file, key } = forgedWitnessKey({ kept })
@@ -1013,20 +1015,22 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(page.check?.details?.seal.state).toBe("trusted")
       expect(page.record.witness?.holds).toBe(true)
       const verdict = verdictLines(page, t)
-      // Aucun vert sur la seule foi de la note : la ligne de la clé listée reste neutre, et dit d'ouvrir le commentaire.
+      // Aucun vert sur la seule foi de la note : la ligne de la clé listée reste neutre, et renvoie à la consigne, la seule, qui
+      // dit d'ouvrir le commentaire (cinquième tour).
       expect(verdict).toContainEqual({ text: t.verdict.trusted })
-      expect(t.verdict.trusted).toContain("open the comment to check it")
+      expect(t.verdict.trusted).toContain("“The record itself” says how to check it there")
       expect(verdict.filter((l) => l.tone === "ok").map((l) => l.text).join(" ")).not.toMatch(/seal|comment/)
       const record = texts(verificationSections(page, t, context), "record")
       const head = file.events[22]?.hash ?? ""
-      expect(record).toContain(`This record says the comment in the pull request names the key ${key} and the digest ${head} of event 23: `
-        + "open the comment and check that it shows both.")
+      expect(record).toContain(`This record says the comment in the pull request names the key ${key} and the digest ${head} of event 23.`)
+      // La consigne dit de comparer au commentaire ce que dit le dossier : sa clé, la note seule la donne.
+      expect(record).toContain(`Find TaskForce's comment there. It must show the digest ${head} of event 23 and a key, which this record says is ${key}.`)
       expect(record.join(" ")).not.toMatch(/it matches the key of the seal|is what anchors it|The comment also names/)
       // --key jamais préremplie, ni à l'écran ni dans la page exportée.
       expect(record).toContain(commented)
       expect(record.join(" ")).not.toMatch(/--key sha256:/)
-      expect(exportHowTo(page, t, context)).toContain(" --key <the key the pull request comment shows>")
-      expect(exportHowTo(page, t, context)).not.toMatch(/--key sha256:/)
+      expect(exportText(page)).toContain(" --key <the key that comment shows>")
+      expect(exportText(page)).not.toMatch(/--key sha256:/)
     })
 
     it("T27, au vérificateur partagé avec le runner : la clé que montre le vrai commentaire fait échouer la commande", async () => {
@@ -1041,9 +1045,9 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     it("Z1 du cinquième tour : la consigne envoie à la pull request de la mission, que nomme sa fin, jamais au lien de la note", async () => {
       const page = verificationPage(example(), await checkRecord(example(), [exampleKey()], at))
       const record = verificationSections(page, t, context).find((s) => s.id === "record")?.lines ?? []
-      expect(record).toContainEqual(expect.objectContaining({ text: `Copy the key from TaskForce's comment in the pull request ${pr}`,
-        link: pr, screenOnly: true }))
-      expect(exportHowTo(page, t, context)).toContain(` --key <the key the pull request comment shows> (copy it from TaskForce's comment in the pull request ${pr})`)
+      const open = `Open the pull request where this change landed. This record says it is ${pr}: check that it is the one you know.`
+      expect(record).toContainEqual(expect.objectContaining({ text: open, link: pr, screenOnly: true }))
+      expect(exportHowTo(page, t, context)).toContainEqual(expect.objectContaining({ text: open, link: pr }))
     })
   })
 
@@ -1057,8 +1061,8 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const record = verificationSections(page, t, context).find((s) => s.id === "record")?.lines ?? []
       expect(record.filter((l) => l.link?.includes("attacker"))).toEqual([])
       expect(record.map((l) => l.text).join(" ")).not.toContain("--key")
-      expect(exportHowTo(page, t, context)).not.toContain("--key")
-      expect(exportHowTo(page, t, context)).not.toContain("attacker")
+      expect(exportText(page)).not.toContain("--key")
+      expect(exportText(page)).not.toContain("attacker")
       // Le lien qui mène à la pull request de la mission, lui, reste.
       const sound = verificationPage(example(), await checkRecord(example(), [exampleKey()], at))
       expect(alertLines(verdictLines(sound, t))).toEqual([])
@@ -1108,6 +1112,67 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(recordOf(soon)).toContainEqual(expect.objectContaining({ link: pr,
         text: `This record says TaskForce has not written its comment in the pull request ${pr} yet: GitHub could not be reached. It tries again until ${until}.` }))
       expect(recordOf(soon).map((l) => l.text).join(" ")).not.toContain("No witness")
+    })
+  })
+
+  describe("cinquième tour : une seule consigne, en quatre lignes, à l'écran et dans la page exportée", () => {
+    const steps = (page: ReturnType<typeof verificationPage>) =>
+      (verificationSections(page, t, context).find((s) => s.id === "record")?.lines ?? []).filter((l) => l.screenOnly)
+    const screenRun = (key: string) => `Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-42.json${key}`
+    const exportRun = (key: string) => t.export.verifyRun.replaceAll("{id}", "42").replace("{key}", key)
+    const open = `Open the pull request where this change landed. This record says it is ${pr}: check that it is the one you know.`
+
+    it("un témoin qui tient : la pull request que nomme la fin, le commentaire et ce qu'il doit montrer, la commande, ce que dit une différence", async () => {
+      const file = example()
+      const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
+      const head = file.events[22]?.hash ?? ""
+      const find = `Find TaskForce's comment there. It must show the digest ${head} of event 23 and a key, which this record says is ${exampleKey()}.`
+      const changed = "If the comment is missing, or shows another digest or another key, this record was changed after it was written."
+      const screen = steps(page)
+      expect(screen.map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(" --key <the key that comment shows>"), changed, t.record.verifyOpenSsl])
+      // Le seul lien de la consigne : la pull request que nomme la fin de la mission sous la tête du témoin.
+      expect(screen.filter((l) => l.link).map((l) => l.link)).toEqual([pr])
+      // Mot pour mot dans la page exportée, sauf la façon d'en sortir le dossier.
+      expect(exportHowTo(page, t, context).map((l) => l.text))
+        .toEqual([t.record.verifyIntro, open, find, exportRun(" --key <the key that comment shows>"), changed, t.record.verifyOpenSsl])
+      expect(exportHowTo(page, t, context).filter((l) => l.link).map((l) => l.link)).toEqual([pr])
+      // Aucune autre consigne dans la rubrique : ni « Copy the key », ni « open the comment and check ».
+      const record = texts(verificationSections(page, t, context), "record").join(" ")
+      expect(record).not.toMatch(/Copy the key|open the comment and check|copy it from/)
+      expect(t.verdict.trusted).not.toContain("open the comment")
+    })
+
+    it("sans note de témoin écrite : la pull request, où un commentaire dirait le dossier changé, et la clé que l'exploitant publie", async () => {
+      const { file, key } = sealedWithoutWitness()
+      const page = verificationPage(file, await checkRecord(file, [key], at))
+      const look = "Look for TaskForce's comment there: this record names none."
+      const there = "If it is there, this record was changed after it was written."
+      const published = " --key <the key this TaskForce publishes outside this app>"
+      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, screenRun(published), there, t.record.verifyOpenSsl])
+      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, exportRun(published), there, t.record.verifyOpenSsl])
+      // Une note de reprise dans ses sept jours : le commentaire peut venir, la consigne ne conclut pas.
+      const retrying = witnessNoteReplaced({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." })
+      const soon = verificationPage(retrying.file, await checkRecord(retrying.file, [retrying.key], at))
+      expect(steps(soon).map((l) => l.text)).toEqual([t.record.verifyIntro, open,
+        "Look for TaskForce's comment there: this record says TaskForce has not written it yet.", screenRun(published), t.record.verifyOpenSsl])
+    })
+
+    it("sans pull request : rien hors de cette TaskForce n'ancre le dossier, la page le dit ; une clé qui ne se publie pas, pas de --key", async () => {
+      const source = example()
+      const events = source.events.filter((e) => e !== witnessOf(source))
+        .map((e) => (e.type === "mission.ended" ? { ...e, data: { ...(e.data as Record<string, unknown>), resultUrl: null } } : e))
+      const { file, key } = resealed(rechained(source, events), "separate-machine", { kept: false })
+      const page = verificationPage(file, await checkRecord(file, [key], at))
+      expect(texts(verificationSections(page, t, context), "record")).toContain("This record names no pull request: nothing outside this TaskForce anchors it.")
+      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, screenRun(""), t.record.verifyNoKeyMeans, t.record.verifyOpenSsl])
+      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, exportRun(""), t.record.verifyNoKeyMeans, t.record.verifyOpenSsl])
+    })
+
+    it("sous une alerte : la commande seule, sans --key, à l'écran et dans la page exportée", async () => {
+      const { file, key } = witnessElsewhere()
+      const page = verificationPage(file, await checkRecord(file, [key], at))
+      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, screenRun(""), t.record.verifyOpenSsl])
+      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, exportRun(""), t.record.verifyOpenSsl])
     })
   })
 
