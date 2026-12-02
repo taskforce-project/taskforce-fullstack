@@ -2346,6 +2346,8 @@ export const CONSTANTS_EN = {
       // The witness note is in the record, after the head: what it names, never what the pull request holds.
       witnessBroken: "Its witness note names event {seq} with {root}, which is not in this record: the record was changed after it was written.",
       witnessElsewhere: "The witness's link does not lead to this mission's pull request: the record was changed after it was written.",
+      // TaskForce writes its witness once the mission has ended, on a head at or after the end.
+      witnessBeforeEnd: "This record's witness note names event {seq}, where the mission had not ended: TaskForce writes its witness once the mission has ended, so the record was changed after it was written.",
       // TaskForce writes at most two witness notes, the first failure then the outcome, and seals each as it writes it.
       witnessTwoWritten: "This record has more than one written witness note: TaskForce writes one at most, so the record was changed after it was written.",
       witnessAfterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
@@ -2611,6 +2613,7 @@ export const CONSTANTS_EN = {
       witnessSaysDigest: "This record says the comment in the pull request names the digest {digest} of event {seq}.",
       witnessBroken: "This record's witness note names event {seq} with {root}, which is not in this record: the record was changed after it was written.",
       witnessElsewhere: "This record says its witness was written outside this mission's pull request: the record was changed after it was written.",
+      witnessBeforeEnd: "This record's witness note names event {seq}, where the mission had not ended: the record was changed after it was written.",
       witnessUnchecked: "This record's witness note names event {seq} with {root}: the chain does not hold, so this page cannot compare them.",
       // A note after the head says what the record says, and sends to the pull request the mission's end names: the
       // comment found there tells a note removed or replaced.

@@ -425,6 +425,11 @@ export interface WitnessCheck {
   readonly pullRequest: string | null;
   /** Son lien (`where`) mène-t-il à cette pull request, elle-même ou l'un de ses commentaires ({@link leadsTo}) ? */
   readonly leads: boolean;
+  /**
+   * La mission avait-elle fini à sa tête : une `mission.ended` à cet événement ou avant ? TaskForce écrit son témoin une fois
+   * la mission finie ; une note qui nomme un événement d'avant la fin le dit, pas un lien ailleurs (huitième tour, G3).
+   */
+  readonly ended: boolean;
 }
 
 /** Ce qu'un dossier dont la chaîne tient prouve, et ne prouve pas, champ par champ ; {@link readDossier} le dit en lignes. */
@@ -589,6 +594,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
       abandoned: !written && data.abandoned === true,
       pullRequest,
       leads: leadsTo(where, pullRequest),
+      ended: end !== undefined,
     };
   });
   // L'ordre des notes du témoin (c-a). Le serveur en écrit au plus deux, le premier échec puis l'issue, et rien après une note
@@ -845,6 +851,9 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       }
     } else if (!w.holds) {
       lines.push({ level: "fail", text: `Its witness note names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this record: the record was changed after it was written.` });
+    } else if (!w.ended) {
+      // Sa tête est d'avant la fin de la mission : la vraie cause, pas un lien ailleurs (huitième tour, G3). Les mots de la page.
+      lines.push({ level: "fail", text: `This record's witness note names event ${w.at ?? -1}, where the mission had not ended: TaskForce writes its witness once the mission has ended, so the record was changed after it was written.` });
     } else if (!w.leads) {
       // Son lien mène hors de la pull request de la mission : la sortie ne le donne pas (cinquième tour, Z1).
       lines.push({ level: "fail", text: "The witness's link does not lead to this mission's pull request: the record was changed after it was written." });

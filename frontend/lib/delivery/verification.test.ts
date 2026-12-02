@@ -1574,3 +1574,17 @@ describe("huitième tour de #552, U2 : ce que la page dit d'un dossier scellé v
     for (const text of [screen, html]) expect(text).not.toMatch(/came after the (last )?seal/)
   })
 })
+
+describe("huitième tour de #552, G3 : l'alerte d'une note qui nomme un autre événement dit sa vraie cause", () => {
+  it("G3 : la note nomme l'événement 22, avant la fin de la mission : l'alerte le dit, jamais « outside this mission's pull request »", async () => {
+    const source = example()
+    const { file, key } = witnessNoteReplaced({ written: true, seq: 22, root: source.events[21]?.hash, comment: `${EXAMPLE_PR}#issuecomment-1`,
+      key: exampleKey() })
+    const { verdict, record, screen, html } = await shown(file, key)
+    expect(alertLines(verdict).map((l) => l.text)).toEqual(["This record's witness note names event 22, where the mission had not ended: "
+      + "TaskForce writes its witness once the mission has ended, so the record was changed after it was written."])
+    expect(record.map((l) => l.text)).toContain("This record's witness note names event 22, where the mission had not ended: the record was changed "
+      + "after it was written.")
+    for (const text of [screen, html]) expect(text).not.toContain("outside this mission's pull request")
+  })
+})

@@ -282,6 +282,11 @@ export interface PageRecord {
      * Le lien vient de la note, après la tête : qui réécrit le dossier le dirige où il veut (R159 de #552, cinquième tour, Z1).
      */
     readonly linkOk: boolean
+    /**
+     * La mission avait-elle fini à la tête qu'il nomme ? TaskForce écrit son témoin une fois la mission finie : une note qui
+     * nomme un événement d'avant la fin lève l'alerte pour cette cause, pas pour un lien ailleurs (huitième tour, G3).
+     */
+    readonly endedAtHead: boolean
   } | null
   /**
    * La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin.
@@ -774,7 +779,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     unused: events.length < all.length ? { from: events.length + 1, to: all.length } : null,
     witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
-      pageLeftOut: str(w.pageLeftOut), linkOk,
+      pageLeftOut: str(w.pageLeftOut), linkOk, endedAtHead: endedUnderHead !== undefined,
       holds: witnessCheck ? witnessCheck.holds : null,
       chainRoot: witnessAt !== null ? (all[witnessAt - 1]?.hash ?? null) : null,
       retrying: w.written !== true && w.retrying === true, until,

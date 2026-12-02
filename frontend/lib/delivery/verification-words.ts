@@ -410,7 +410,10 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   }
   // Le lien du témoin, que seule sa note donne, ne mène pas à la pull request que nomme la fin de la mission sous sa tête :
   // qui a réécrit le dossier l'a dirigé ailleurs (R159 de #552, cinquième tour, Z1).
-  if (noted?.written && noted.holds === true && !noted.linkOk) lines.push({ text: v.witnessElsewhere, tone: "warn", alert: true })
+  // Sa tête est d'avant la fin de la mission : c'est la cause, pas un lien ailleurs (huitième tour, G3).
+  if (noted?.written && noted.holds === true && !noted.linkOk) {
+    lines.push({ text: noted.endedAtHead ? v.witnessElsewhere : fillText(v.witnessBeforeEnd, { seq: noted.seq ?? "?" }), tone: "warn", alert: true })
+  }
   // Une note de témoin de trop : plus d'une note écrite, une note après la note écrite, ou une note après le dernier sceau. Le
   // serveur n'en écrit pas, et scelle chacune en l'écrivant ; le vérificateur échoue de même (R159 de #552, relecture du sixième
   // tour, c-a).
@@ -800,8 +803,8 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
       { seq: r.witness.seq ?? "?", root: short(r.witness.root) }), tone: "warn" })
   } else if (r.witness?.written && !r.witness.linkOk) {
     // Son lien mène hors de la pull request de la mission : la page ne le montre ni ne le lie (R159 de #552, cinquième
-    // tour, Z1) ; l'alerte le dit en tête.
-    lines.push({ text: rec.witnessElsewhere, tone: "warn" })
+    // tour, Z1) ; l'alerte le dit en tête. Une tête d'avant la fin de la mission le dit, sa vraie cause (huitième tour, G3).
+    lines.push({ text: r.witness.endedAtHead ? rec.witnessElsewhere : fillText(rec.witnessBeforeEnd, { seq: r.witness.seq ?? "?" }), tone: "warn" })
   } else if (r.witness?.written) {
     const seq = r.witness.seq ?? "?"
     // La pull request de la ligne 1, jamais l'adresse du commentaire que donne la note : elle peut viser n'importe quel
