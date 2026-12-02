@@ -1056,7 +1056,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const head = file.events[22]?.hash ?? ""
       expect(record).toContain(`This record says the comment in the pull request names the key ${key} and the digest ${head} of event 23.`)
       // La consigne dit de comparer au commentaire ce que dit le dossier : sa clé, la note seule la donne.
-      expect(record).toContain(t.record.verifyFind.replace("{digest}", head).replace("{seq}", "23").replace("{key}", key))
+      expect(record).toContain(t.record.verifyFind.replace("{heads}", `${head} of event 23`).replace("{key}", key))
       expect(record.join(" ")).not.toMatch(/it matches the key of the seal|is what anchors it|The comment also names/)
       // --key jamais préremplie, ni à l'écran ni dans la page exportée.
       expect(record).toContain(commented)
@@ -1158,7 +1158,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const file = example()
       const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
       const head = file.events[22]?.hash ?? ""
-      const find = t.record.verifyFind.replace("{digest}", head).replace("{seq}", "23").replace("{key}", exampleKey())
+      const find = t.record.verifyFind.replace("{heads}", `${head} of event 23`).replace("{key}", exampleKey())
       const changed = t.record.verifyChanged
       const screen = steps(page)
       expect(screen.map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(" --key <the key that comment shows>"), changed, t.record.verifyOpenSsl,
@@ -1179,7 +1179,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const { file, key } = witnessNoteReplaced({ written: true, comment: `${pr}#issuecomment-1` })
       const page = verificationPage(file, await checkRecord(file, [key], at))
       const head = file.events[22]?.hash ?? ""
-      const find = t.record.verifyFindDigest.replace("{digest}", head).replace("{seq}", "23")
+      const find = t.record.verifyFindDigest.replace("{heads}", `${head} of event 23`)
       const changed = t.record.verifyChangedDigest
       const comment = " --key <the key that comment shows>"
       expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(comment), changed, t.record.verifyOpenSsl, t.record.verifyHolds])
@@ -1203,7 +1203,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const retrying = witnessNoteReplaced({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." })
       const soon = verificationPage(retrying.file, await checkRecord(retrying.file, [retrying.key], at))
       expect(steps(soon).map((l) => l.text)).toEqual([t.record.verifyIntro, open,
-        t.record.verifyLookYet.replace("{digest}", retrying.file.events[22]?.hash ?? "").replace("{seq}", "23"),
+        t.record.verifyLookYet.replace("{heads}", `${retrying.file.events[22]?.hash ?? ""} of event 23`),
         screenRun(" --key <the key that comment shows>"), t.record.verifyYetChanged, t.record.verifyOpenSsl, t.record.verifyHolds])
     })
 
@@ -1256,7 +1256,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     const abandonedPage = verificationPage(abandoned, await checkRecord(abandoned, [], at))
     const notedAt = abandoned.events.find((e) => e.type === "note" && (e.data as { kind?: unknown }).kind === "witness")?.at ?? null
     expect(texts(verificationSections(abandonedPage, t, context), "record")).toContain(
-      t.record.witnessAbandoned.replace("{date}", when(notedAt)).replace("{pr}", pr).replace("{digest}", HEAD23).replace("{seq}", "23"))
+      t.record.witnessAbandoned.replace("{date}", when(notedAt)).replace("{pr}", pr).replace("{heads}", `${HEAD23} of event 23`))
   })
 
   it("R161 O2 du troisième tour : d'un témoin manquant, la page ne dit que la cause, jamais la consigne que le serveur donnait à l'app", async () => {
@@ -1847,5 +1847,69 @@ describe("dixième tour de #552, B : des notes écrites qui s'accordent ne lève
     const broken = t.verdict.witnessBroken.replace("{seq}", "23").replace("{root}", short(`sha256:${"0".repeat(64)}`))
     expect(alerts(verdict)).toEqual([broken])
     expect(record.map((l) => l.text)).toContain(t.record.witnessBroken.replace("{seq}", "23").replace("{root}", short(`sha256:${"0".repeat(64)}`)))
+  })
+})
+
+describe("dixième tour de #552, C : la consigne donne chaque tête que nomment les notes du témoin, reprises comprises", () => {
+  /** La tête à cet événement, comme la consigne la donne : l'empreinte que la chaîne lui donne. */
+  const headAt = (file: ReturnType<typeof example>, seq: number) => `${file.events[seq - 1]?.hash ?? ""} of event ${seq}`
+  const textsOf = (lines: ReadonlyArray<{ readonly text: string }>) => lines.map((l) => l.text)
+
+  it("RACE2 : la ligne 2 donne 23 et 24, la ligne 4 l'une d'elles, à l'écran et dans l'export ; la rubrique les nomme, sa couverture prend 23", async () => {
+    const { file, key } = afterEnd(["apply", { head: "apply" }, { head: "end" }])
+    const { verdict, record, steps, howTo } = await shown(file, key)
+    const heads = `${headAt(file, 23)} or ${headAt(file, 24)}`
+    expect(alertLines(verdict)).toEqual([])
+    for (const lines of [steps, howTo]) {
+      expect(textsOf(lines)).toContain(t.record.verifyFind.replace("{heads}", heads).replace("{key}", key))
+      expect(textsOf(lines)).toContain(t.record.verifyChangedHeads)
+    }
+    expect(textsOf(record)).toContain(t.record.witness.replace("{pr}", EXAMPLE_PR).replace("{seq}", "23 or 24"))
+    expect(textsOf(record)).toContain(t.record.witnessSays.replace("{key}", key).replace("{heads}", heads))
+    expect(textsOf(record)).toContain(t.record.witnessLater.replace("{seq}", "23"))
+  })
+
+  it("le cas C, une reprise sur 23 puis la note écrite sur la décision, 25 : 23 et 25, et la couverture prend 23", async () => {
+    const { file, key } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply" }])
+    const { verdict, record, steps, howTo } = await shown(file, key)
+    const heads = `${headAt(file, 23)} or ${headAt(file, 25)}`
+    expect(alertLines(verdict)).toEqual([])
+    for (const lines of [steps, howTo]) {
+      expect(textsOf(lines)).toContain(t.record.verifyFind.replace("{heads}", heads).replace("{key}", key))
+      expect(textsOf(lines)).toContain(t.record.verifyChangedHeads)
+    }
+    expect(textsOf(record)).toContain(t.record.witnessLater.replace("{seq}", "23"))
+    expect(textsOf(record).join(" ")).not.toContain("Events after 25")
+  })
+
+  it("RACE1 : une seule tête, les mots ne changent pas", async () => {
+    const { file, key } = afterEnd([{ head: "end" }, { head: "end" }, "apply"])
+    const { record, steps } = await shown(file, key)
+    expect(textsOf(steps)).toContain("Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does "
+      + `not show it as edited, and it shows the digest ${headAt(file, 23)} and a key, which this record says is ${key}. Any other comment does not `
+      + "count, even if it looks the same.")
+    expect(textsOf(steps)).toContain("If no comment from that account shows this digest, or it shows another key, this record was changed after it was written.")
+    expect(textsOf(record)).toContain(`This record says the comment in the pull request names the key ${key} and the digest ${headAt(file, 23)}.`)
+  })
+
+  it("une reprise sur 23, puis l'abandon sur la décision, 25 : la ligne de l'abandon et la ligne 4 donnent 23 et 25", async () => {
+    const { file, key } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply", retry: true,
+      note: { retrying: false, abandoned: true, reason: "TaskForce could not write it in the pull request within the seven days after the mission "
+        + "ended, and stopped trying" } }])
+    const { record, steps, howTo } = await shown(file, key)
+    const heads = `${headAt(file, 23)} or ${headAt(file, 25)}`
+    expect(textsOf(record).join(" ")).toContain(`if a comment of TaskForce there shows the digest ${heads}, this record was changed after it was written.`)
+    for (const lines of [steps, howTo]) {
+      expect(textsOf(lines)).toContain(`If a comment from that account shows the digest ${heads}, this record was changed after it was written.`)
+    }
+  })
+
+  it("la clé que nomment les notes n'est pas celle du sceau : ce qui vient après la plus petite tête n'est pas ancré", async () => {
+    const other = drawKey().id
+    const { file, key } = afterEnd([{ head: "end", retry: true, note: { key: other } }, "apply", { head: "apply", note: { key: other } }])
+    const { page, verdict, record } = await shown(file, key)
+    expect(keyAnchor(page.check?.details)).toEqual({ kind: "differ", seal: key, comment: other, seq: 23 })
+    expect(verdict).toContainEqual({ text: t.verdict.otherKey.replace("{seq}", "23"), tone: "warn" })
+    expect(textsOf(record)).toContain(t.record.otherKey.replace("{key}", key).replace("{seq}", "23"))
   })
 })

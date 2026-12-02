@@ -184,3 +184,67 @@ describe("dixième tour, B : des notes écrites qui s'accordent ne lèvent rien 
     assert.ok(!verdict.message.includes(twoWritten), verdict.message);
   });
 });
+
+/** La consigne : son titre et ses lignes, qui ferment la sortie. */
+const steps = (message: string): string[] => {
+  const lines = message.split("\n");
+  const start = lines.indexOf("[--] To check this record against GitHub:");
+  return start < 0 ? [] : lines.slice(start);
+};
+/** La tête à cet événement, comme la consigne la donne : l'empreinte que la chaîne lui donne. */
+const headAt = (file: File, seq: number): string => `${String(file.events[seq - 1]?.hash)} of event ${seq}`;
+/** Pourquoi le témoin manque, ses sept jours passés (`MissionWitness.GAVE_UP`). */
+const GAVE_UP = "TaskForce could not write it in the pull request within the seven days after the mission ended, and stopped trying";
+
+describe("dixième tour, C : la consigne donne chaque tête que nomment les notes du témoin, reprises comprises", () => {
+  const find = (heads: string, key: string) => "[--] 2. Find TaskForce's comment there: it comes from the GitHub account your team connected to "
+    + `TaskForce, GitHub does not show it as edited, and it shows the digest ${heads} and a key, which this record says is ${key}. Any other `
+    + "comment does not count, even if it looks the same.";
+  const changedOne = "[--] 4. If no comment from that account shows this digest, or it shows another key, this record was changed after it "
+    + "was written.";
+  const changedMany = "[--] 4. If no comment from that account shows one of these digests, or it shows another key, this record was changed "
+    + "after it was written.";
+
+  it("RACE2 : la ligne 2 donne les têtes 23 et 24, la ligne 4 l'une d'elles", async () => {
+    const { file, key } = afterEnd(["apply", { head: "apply" }, { head: "end" }]);
+    const said = steps((await run(file)).message);
+    assert.ok(said.includes(find(`${headAt(file, 23)} or ${headAt(file, 24)}`, key)), said.join("\n"));
+    assert.ok(said.includes(changedMany), said.join("\n"));
+  });
+
+  it("le cas C, une reprise sur la tête 23 puis la note écrite sur la décision, 25 : la ligne 2 donne 23 et 25", async () => {
+    const { file, key } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply" }]);
+    const verdict = await run(file, { key });
+    assert.equal(verdict.ok, true, verdict.message);
+    const said = steps(verdict.message);
+    assert.ok(said.includes(find(`${headAt(file, 23)} or ${headAt(file, 25)}`, key)), said.join("\n"));
+    assert.ok(said.includes(changedMany), said.join("\n"));
+  });
+
+  it("RACE1 : une seule tête, les mots ne changent pas", async () => {
+    const { file, key } = afterEnd([{ head: "end" }, { head: "end" }, "apply"]);
+    const said = steps((await run(file)).message);
+    assert.ok(said.includes(find(headAt(file, 23), key)), said.join("\n"));
+    assert.ok(said.includes(changedOne), said.join("\n"));
+  });
+
+  it("une reprise sur 23, puis l'abandon sur la décision, 25 : la ligne de l'abandon et la ligne 4 donnent 23 et 25", async () => {
+    const { file } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply", retry: true,
+      note: { retrying: false, abandoned: true, reason: GAVE_UP } }]);
+    const heads = `${headAt(file, 23)} or ${headAt(file, 25)}`;
+    const verdict = await run(file);
+    assert.ok(verdict.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}, and stopped trying `
+      + `on ${String(file.events[25]?.at)}: if a comment of TaskForce there shows the digest ${heads}, this record was changed after it was written.`),
+    verdict.message);
+    assert.ok(steps(verdict.message).includes(`[--] 4. If a comment from that account shows the digest ${heads}, this record was changed after it `
+      + "was written."), verdict.message);
+  });
+
+  it("deux notes de reprise, sur 23 puis sur la décision, pendant les sept jours : la ligne 2 donne 23 et 25", async () => {
+    const { file } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply", retry: true }]);
+    const said = steps((await run(file, { now: () => new Date("2026-11-25T08:00:00.000Z") })).message);
+    assert.ok(said.includes("[--] 2. Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes "
+      + "from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest "
+      + `${headAt(file, 23)} or ${headAt(file, 25)} and a key.`), said.join("\n"));
+  });
+});

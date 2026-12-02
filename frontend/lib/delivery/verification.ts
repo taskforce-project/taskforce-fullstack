@@ -1,5 +1,8 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
-import { EMAIL as SHARED_EMAIL, endMissing, endUnder, leadsTo, legacyForm, legacyPerson, pullRequestOf, sealedPart, witnessHead, witnessHeadless } from "@/lib/evidence/verifier/dossier"
+import {
+  EMAIL as SHARED_EMAIL, endMissing, endUnder, leadsTo, legacyForm, legacyPerson, pullRequestOf, sealedPart, witnessHead, witnessHeadless, witnessHeads,
+  type HeadAt,
+} from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -259,11 +262,12 @@ export interface PageRecord {
   /** Les événements d'après le dernier sceau, que la page n'utilise pas (huitième tour, U2) ; null quand le sceau couvre tout. */
   readonly unused: { readonly from: number; readonly to: number } | null
   /**
-   * L'empreinte que montrerait le commentaire de TaskForce quand le dossier n'en nomme aucun : la tête de la note du témoin qui
-   * en a une ; sans note, la fin que couvre le sceau de la fin. Le commentaire d'une autre mission sur la même pull request ne
-   * fait plus conclure à tort (R159 de #552, relecture du septième tour, d-a).
+   * Les empreintes que peut montrer le commentaire de TaskForce, dans l'ordre de la chaîne : chaque tête que nomment les notes
+   * du témoin, reprises comprises, avec l'empreinte que la chaîne lui donne (R159 de #552, relecture du neuvième tour, C) ; sans
+   * note, la fin que couvre le sceau de la fin. Le commentaire d'une autre mission sur la même pull request ne fait plus
+   * conclure à tort (relecture du septième tour, d-a). Vide quand rien ne se compare.
    */
-  readonly expected: { readonly digest: string; readonly seq: number } | null
+  readonly expected: readonly HeadAt[]
   /** Le témoin, et la clé qui a scellé sa tête, que son commentaire porte aussi (R159, second tour de #551, N6). */
   readonly witness: {
     // Pas l'adresse du commentaire que donne la note : elle peut viser n'importe quel commentaire de la pull request, un sosie
@@ -785,6 +789,9 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   // Ce que la page a vérifié du témoin : sa tête est-elle celle de la chaîne (R159 de #552, second tour, V1) ?
   const witnessCheck = witnessNote ? check?.details?.witnesses.find((c) => c.seq === witnessNote.seq) : undefined
   const witnessAt = w ? num(w.seq) : null
+  // Chaque tête que nomment les notes du témoin, reprises comprises : le commentaire de la mission montre l'une d'elles, que le
+  // serveur retrouve par toute tête scellée du dossier (R159 de #552, relecture du neuvième tour, C).
+  const heads = witnessHeads(events)
   // La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin
   // (R159 de #552, cinquième tour, Z1). Une fin écrite après cette tête ne compte pas : seul le sceau la couvre. La lecture
   // et la comparaison sont celles du vérificateur partagé, que la consigne fait lancer (sixième tour).
@@ -815,8 +822,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       late: predicate.late === true,
     } : null,
     unused: events.length < all.length ? { from: events.length + 1, to: all.length } : null,
-    expected: w && witnessAt !== null && all[witnessAt - 1] ? { digest: all[witnessAt - 1]?.hash ?? "", seq: witnessAt }
-      : !w && shownEnd ? { digest: shownEnd.hash, seq: shownEnd.seq } : null,
+    expected: heads.length > 0 ? heads : !w && shownEnd ? [{ digest: shownEnd.hash, seq: shownEnd.seq }] : [],
     witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
       pageLeftOut: str(w.pageLeftOut), linkOk, endedAtHead: endedUnderHead !== undefined, headless: witnessHeadless(w, events),

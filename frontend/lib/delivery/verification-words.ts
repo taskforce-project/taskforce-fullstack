@@ -1,6 +1,6 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { fillText } from "@/lib/delivery/result-card"
-import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck } from "@/lib/evidence/verifier/dossier"
+import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import { EMAIL, type DossierText, type NotChecked, type PageDecision, type PageRule, type VerificationPage, type Who } from "./verification"
@@ -88,8 +88,11 @@ export function keyAnchor(details: DossierCheck | null | undefined): KeyAnchor {
   if (details.witnessOrder !== null) return { kind: "none" }
   const witness = [...(details?.witnesses ?? [])].reverse().find((w) => w.written && w.holds && w.key)
   if (!witness?.key) return { kind: "none" }
+  // Ce qui vient après la plus petite tête que nomment les notes du témoin : le commentaire peut montrer celle-là (relecture du
+  // neuvième tour, C).
+  const heads = details.witnesses.flatMap((w) => (w.at !== null ? [w.at] : []))
   return witness.key === seal.keyId ? { kind: "agree", key: witness.key }
-    : { kind: "differ", seal: seal.keyId, comment: witness.key, seq: witness.at }
+    : { kind: "differ", seal: seal.keyId, comment: witness.key, seq: heads.length > 0 ? Math.min(...heads) : witness.at }
 }
 
 /**
@@ -127,30 +130,34 @@ function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, wh
   // compte GitHub que l'équipe a connecté (celui du jeton de l'espace), et l'absence de la marque « edited ». Une pull request
   // peut en porter plusieurs (une reprise y pousse, chaque dossier écrit le sien) : le lecteur cherche, parmi ceux de ce
   // compte, celui qui montre cette empreinte ; jamais « le premier » (A1).
+  // Le commentaire montre l'une des têtes que nomment les notes du témoin, reprises comprises : la ligne 2 les donne toutes, et
+  // la ligne 4 en tient compte ; avec une seule, les mots ne changent pas (R159 de #552, relecture du neuvième tour, C).
+  const expected = page.record.expected
+  const heads = expected.length > 0 ? headsText(expected, t) : "?"
   if (w?.written && w.holds === true && w.linkOk) {
-    const at = { digest: w.chainRoot ?? "?", seq: w.seq ?? "?" }
+    const many = expected.length > 1
     if (w.key) {
-      return [intro, open, { text: fillText(rec.verifyFind, { ...at, key: w.key }) }, run(rec.verifyKeyComment), { text: rec.verifyChanged }, openSsl,
-        holdsAgainst]
+      return [intro, open, { text: fillText(rec.verifyFind, { heads, key: w.key }) }, run(rec.verifyKeyComment),
+        { text: many ? rec.verifyChangedHeads : rec.verifyChanged }, openSsl, holdsAgainst]
     }
     // Une note sans clé ne fait pas oublier la clé que montre le commentaire : la ligne 2 en demande une, et la commande la
     // prend (R159 de #552, relecture du sixième tour, B2). Seuls des dossiers de `dev`, écrits du 22 au 24/11/2026, entre le
     // témoin et sa clé, portent une telle note ; si leur commentaire ne montre pas de clé, c'est celle que l'exploitant publie.
-    return [intro, open, { text: fillText(rec.verifyFindDigest, at) }, run(rec.verifyKeyComment), { text: rec.verifyChangedDigest }, openSsl,
-      holdsAgainst]
+    return [intro, open, { text: fillText(rec.verifyFindDigest, { heads }) }, run(rec.verifyKeyComment),
+      { text: many ? rec.verifyChangedHeadsDigest : rec.verifyChangedDigest }, openSsl, holdsAgainst]
   }
   // Pendant les sept jours où TaskForce reprend un témoin que GitHub a empêché, le commentaire peut encore venir : s'il est là,
-  // avec les critères de la ligne 2, il doit montrer l'empreinte de l'événement que nomme la note de reprise (elle porte sa
+  // avec les critères de la ligne 2, il doit montrer l'empreinte d'un événement que nomme une note de reprise (elle porte sa
   // tête), et la commande prend la clé qu'il montre (R159 de #552, relecture du sixième tour, B1).
   const yet = w?.retrying === true && !retryPast(page)
   if (yet && w?.chainRoot) {
-    return [intro, open, { text: fillText(rec.verifyLookYet, { digest: w.chainRoot, seq: w.seq ?? "?" }) }, run(rec.verifyKeyComment),
+    return [intro, open, { text: fillText(rec.verifyLookYet, { heads }) }, run(rec.verifyKeyComment),
       { text: rec.verifyYetChanged }, openSsl, holdsAgainst]
   }
   // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé (Z2), s'il montre
   // l'empreinte que le commentaire de cette mission montrerait : celui d'une autre mission sur la même pull request ne compte
   // pas (R159 de #552, relecture du septième tour, d-a). Une reprise sans tête lève l'alerte (B1-bis) : jamais ici.
-  const there: Line = { text: page.record.expected ? fillText(rec.verifyThereDigest, page.record.expected) : rec.verifyThere }
+  const there: Line = { text: expected.length > 0 ? fillText(rec.verifyThereDigest, { heads }) : rec.verifyThere }
   return [intro, open, { text: rec.verifyLook }, run(published ? rec.verifyKeyPublished : ""), there, ...withoutKey(published), openSsl,
     holdsAgainst]
 }
@@ -163,6 +170,14 @@ function retryPast(page: VerificationPage): boolean {
   const until = page.record.witness?.until ?? null
   const checkedAt = page.check ? parseServerDate(page.check.at).getTime() : Number.NaN
   return until !== null && parseServerDate(until).getTime() < checkedAt
+}
+
+/**
+ * Les têtes que nomment les notes du témoin, comme la consigne les donne : « D23 of event 23 or D25 of event 25 », chacune avec
+ * l'empreinte que la chaîne lui donne (R159 de #552, relecture du neuvième tour, C). Le vérificateur dit les mêmes mots.
+ */
+function headsText(heads: readonly HeadAt[], t: Texts): string {
+  return heads.map((h) => fillText(t.record.headAt, { digest: h.digest, seq: h.seq })).join(t.record.headsOr)
 }
 
 /** Au-delà, une liste se replie : la page se lit en deux à cinq minutes, même à 345 fichiers (R161 M1). */
@@ -847,7 +862,9 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // tour, Z1) ; l'alerte le dit en tête. Une tête d'avant la fin de la mission le dit, sa vraie cause (huitième tour, G3).
     lines.push({ text: failing.ended ? rec.witnessElsewhere : fillText(rec.witnessBeforeEnd, { seq: failing.at ?? "?" }), tone: "warn" })
   } else if (r.witness?.written) {
-    const seq = r.witness.seq ?? "?"
+    // Chaque tête que nomment les notes du témoin, reprises comprises : le commentaire montre l'une d'elles ; avec une seule, les
+    // mots ne changent pas (R159 de #552, relecture du neuvième tour, C).
+    const seq = r.expected.length > 0 ? r.expected.map((h) => h.seq).join(rec.headsOr) : "?"
     // La pull request de la ligne 1, jamais l'adresse du commentaire que donne la note : elle peut viser n'importe quel
     // commentaire de la pull request, un sosie qu'y poste n'importe quel compte (R159 de #552, relecture du sixième tour, A1).
     // Le lien de la note mène à cette pull request (linkOk), qui est donc là.
@@ -857,10 +874,10 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // dans le dossier, que qui le réécrit réécrit aussi (R159 de #552, quatrième tour, Y1). L'empreinte que la chaîne donne
     // à cet événement, jamais celle de la note, et la clé, entières : la consigne, plus bas, dit de les comparer caractère
     // par caractère à celles que montre le commentaire (N6), et rien d'autre ne le dit (cinquième tour).
-    const digest = r.witness.chainRoot ?? "?"
+    const heads = r.expected.length > 0 ? headsText(r.expected, t) : "?"
     // Sous l'alerte d'une note de trop (c-a), sa clé ne se redit pas (relecture du septième tour, remarque).
     const key = page.check?.details?.witnessOrder == null ? r.witness.key : null
-    lines.push({ text: key ? fillText(rec.witnessSays, { key, digest, seq }) : fillText(rec.witnessSaysDigest, { digest, seq }) })
+    lines.push({ text: key ? fillText(rec.witnessSays, { key, heads }) : fillText(rec.witnessSaysDigest, { heads }) })
     // Comparée à celle du sceau avant d'en rien dire (X1) : une autre est une réserve.
     const anchor = keyAnchor(page.check?.details)
     if (anchor.kind === "differ") lines.push({ text: fillText(rec.otherKey, { key: anchor.seal, seq: anchor.seq ?? "?" }), tone: "warn" })
@@ -872,7 +889,10 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
       const why = r.witness.pageLeftOut ?? ""
       lines.push({ text: leftOut[why] ?? (why.endsWith("-repository") ? leftOut.repository : leftOut.other), tone: "muted" })
     }
-    if (r.witness.seq !== null && r.witness.seq < r.events) lines.push({ text: fillText(rec.witnessLater, { seq: r.witness.seq }), tone: "muted" })
+    // Ce que le témoin couvre : jusqu'à la plus petite de ces têtes, par prudence ; un faussaire qui garderait la chaîne intacte
+    // jusqu'à elle ne change rien de ce qu'elle ancre (relecture du neuvième tour, C).
+    const first = r.expected[0]?.seq ?? r.witness.seq
+    if (first !== null && first < r.events) lines.push({ text: fillText(rec.witnessLater, { seq: first }), tone: "muted" })
   } else if (r.witness?.headless) {
     // Sur une pull request, sans sa tête : l'alerte le dit en tête ; ni fenêtre de reprise, ni cause (neuvième tour, B1-bis).
     lines.push({ text: rec.witnessHeadless, tone: "warn" })
@@ -884,8 +904,8 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // Une note après la tête, que seul le sceau couvre : ce que dit le dossier, jamais un fait de GitHub, et la pull request
     // où le commentaire trahirait une note ôtée ou remplacée (R159 de #552, cinquième tour, Z2).
     const pr = r.anchor
-    // L'empreinte que montrerait le commentaire de cette mission : la tête de la note (d-a).
-    const at = { digest: r.expected?.digest ?? "?", seq: r.expected?.seq ?? "?" }
+    // Les empreintes que montrerait le commentaire de cette mission : chaque tête que nomment les notes (d-a, C).
+    const at = { heads: r.expected.length > 0 ? headsText(r.expected, t) : "?" }
     if (!pr) lines.push({ text: fillText(rec.noWitness, { reason }), tone: "warn" })
     else {
       lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until), pr, ...at })
@@ -897,7 +917,7 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
   } else {
     // Pas de note : le dossier ne nomme aucun commentaire, et seule la pull request de la mission dit s'il y en a un (Z2), celui
     // qui montre l'empreinte de la fin que couvre le sceau de la fin (d-a).
-    const at = { digest: r.expected?.digest ?? "?", seq: r.expected?.seq ?? "?" }
+    const at = { heads: r.expected.length > 0 ? headsText(r.expected, t) : "?" }
     lines.push(r.anchor ? { text: fillText(rec.noWitnessNote, { pr: r.anchor, ...at }), link: r.anchor, tone: "warn" } : { text: rec.noPullRequest, tone: "warn" })
   }
   // La consigne de vérification, la même que dans la page exportée (cinquième tour). Ici, à l'écran seulement : elle parle du

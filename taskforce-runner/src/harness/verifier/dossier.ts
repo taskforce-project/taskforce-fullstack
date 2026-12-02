@@ -61,6 +61,30 @@ export function witnessHead(events: readonly EventLike[]): number | null {
   return typeof seq === "number" && Number.isFinite(seq) ? seq : null;
 }
 
+/** Une tête que nomme une note du témoin : l'événement, et l'empreinte que la chaîne lui donne. */
+export interface HeadAt {
+  readonly seq: number;
+  readonly digest: string;
+}
+
+/**
+ * Les têtes que nomment les notes du témoin, reprises comprises, chacune une fois, dans l'ordre de la chaîne, avec l'empreinte
+ * que la chaîne leur donne, jamais celle de la note (R159 de #552, relecture du neuvième tour, C). Le commentaire de la mission
+ * montre l'une d'elles : le serveur le retrouve par toute tête scellée du dossier (`MissionWitness.findComment`), et sa note peut
+ * nommer la tête du dernier sceau quand le commentaire montre celle d'un sceau d'avant, celle d'une reprise.
+ */
+export function witnessHeads<E extends EventLike & { readonly hash: string }>(events: readonly E[]): HeadAt[] {
+  const seqs = new Set<number>();
+  for (const e of events) {
+    const at = e.type === "note" && isObj(e.data) && e.data.kind === "witness" ? e.data.seq : null;
+    if (typeof at === "number" && Number.isInteger(at) && at >= 1 && at <= events.length) seqs.add(at);
+  }
+  return [...seqs].sort((a, b) => a - b).map((seq) => ({ seq, digest: String(events[seq - 1]?.hash) }));
+}
+
+/** Ces têtes, comme la consigne les donne : « D23 of event 23 or D25 of event 25 ». */
+const headsWords = (heads: readonly HeadAt[]): string => heads.map((h) => `${h.digest} of event ${h.seq}`).join(" or ");
+
 /**
  * La fin de la mission que couvre la tête `at` du témoin : la dernière `mission.ended` à cette tête ou avant ; sans tête
  * (`null`), la dernière. Une fin écrite après la tête, que seul le sceau couvre, n'est que ce que dit le dossier : le seul
@@ -986,11 +1010,13 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     lines.push({ level: "warn", text: `Events ${kept.length + 1} to ${events.length} came after the last seal: no signature covers them, and this check does not use them.` });
   }
 
-  // Le témoin. Au plus deux notes (R159 de #551, troisième tour, c-d) : un premier échec, que TaskForce reprend pendant
-  // sept jours, puis l'issue. Tout ce qu'elles disent, et leur absence, vient d'après la tête qu'elles ancrent, que seul le
-  // sceau couvre : ce que dit le dossier, jamais un fait de GitHub, jamais `ok` sur leur seule foi. Le seul chemin vers
-  // l'ancre est la pull request que nomme la fin de la mission sous cette tête : la règle et les mots de la page (R159 de
-  // #552, sixième tour).
+  // Le témoin. Un premier échec, que TaskForce reprend pendant sept jours, puis l'issue (R159 de #551, troisième tour, c-d) ;
+  // des notes écrites qui s'accordent, que la course du témoin écrit (R159 de #552, relecture du neuvième tour, B). Tout ce
+  // qu'elles disent, et leur absence, vient d'après la tête qu'elles ancrent, que seul le sceau couvre : ce que dit le dossier,
+  // jamais un fait de GitHub, jamais `ok` sur leur seule foi. Le seul chemin vers l'ancre est la pull request que nomme la fin de
+  // la mission sous cette tête : la règle et les mots de la page (R159 de #552, sixième tour). Le commentaire de la mission montre
+  // l'une des têtes que nomment ses notes, reprises comprises : la consigne les donne toutes (relecture du neuvième tour, C).
+  const heads = witnessHeads(kept);
   for (const [i, w] of check.witnesses.entries()) {
     if (w.headless) {
       // Une note sur une pull request sans sa tête : ni fenêtre de reprise, ni consigne qui ne conclut pas (B1-bis).
@@ -1000,8 +1026,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       // quand il n'en reste rien, jamais « {pr}: . » (G8).
       const found = witnessCause(w.reason);
       const cause = found.kind === "said" ? found.text : CAUSES[found.kind];
-      // Ce que montrerait le commentaire de cette mission : l'empreinte de la tête que nomme la note (d-a).
-      const shows = `a comment of TaskForce there shows the digest ${String(w.at !== null ? kept[w.at - 1]?.hash : undefined)} of event ${w.at ?? -1}`;
+      // Ce que montrerait le commentaire de cette mission : l'empreinte de la tête que nomme la note (d-a) ; pour la dernière,
+      // chaque tête que nomment les notes, reprises comprises (C).
+      const own = `${String(w.at !== null ? kept[w.at - 1]?.hash : undefined)} of event ${w.at ?? -1}`;
+      const shows = `a comment of TaskForce there shows the digest ${i === check.witnesses.length - 1 && heads.length > 0 ? headsWords(heads) : own}`;
       if (w.retrying && i < check.witnesses.length - 1) {
         lines.push({ level: "info", text: `This record says TaskForce could not write its witness at first: ${cause}; it tried again.` });
       } else if (pr === null) {
@@ -1042,15 +1070,14 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     const what = check.required.map((gap) => REQUIRED_PARTS[gap.field].replace("{seq}", String(gap.seq))).join(", ");
     lines.push({ level: "fail", text: `This record lacks what TaskForce always writes: ${what}. The record was changed after it was written.` });
   }
-  // L'empreinte que montrerait le commentaire de cette mission quand le dossier n'en nomme aucun : la tête de la dernière note
-  // qui en a une ; sans note, la fin que couvre le sceau de la fin. Celui d'une autre mission sur la même pull request montre
+  // Les empreintes que montrerait le commentaire de cette mission : chaque tête que nomment les notes du témoin, reprises
+  // comprises (C) ; sans note, la fin que couvre le sceau de la fin. Celui d'une autre mission sur la même pull request montre
   // une autre empreinte (R159 de #552, relecture du septième tour, d-a).
-  const lastHead = check.witnesses.at(-1)?.at ?? null;
-  const expected = lastHead !== null && kept[lastHead - 1] !== undefined ? { digest: String(kept[lastHead - 1]?.hash), seq: lastHead }
-    : check.witnesses.length === 0 && end ? { digest: end.hash, seq: end.seq } : null;
+  const expected: readonly HeadAt[] = heads.length > 0 ? heads
+    : check.witnesses.length === 0 && end ? [{ digest: end.hash, seq: end.seq }] : [];
   if (check.witnesses.length === 0) {
     lines.push(pr !== null
-      ? { level: "warn", text: `This record has no witness note: if a comment of TaskForce in the pull request ${pr} shows the digest ${String(expected?.digest)} of event ${expected?.seq ?? -1}, this record was changed after it was written.` }
+      ? { level: "warn", text: `This record has no witness note: if a comment of TaskForce in the pull request ${pr} shows the digest ${headsWords(expected)}, this record was changed after it was written.` }
       : { level: "info", text: "This record names no pull request: nothing outside this TaskForce anchors it." });
   }
 
@@ -1075,20 +1102,21 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     if (witnessed) {
       // Une note sans clé demande quand même la clé que montre le commentaire (B2). Seuls des dossiers de `dev`, écrits du 22 au
       // 24/11/2026, entre le témoin et sa clé, portent une telle note ; si leur commentaire n'en montre pas, c'est celle que
-      // l'exploitant publie.
-      lines.push(step(2, `Find TaskForce's comment there: ${FROM_ACCOUNT}, and it shows the digest ${String(witnessed.root)} of event `
-        + `${witnessed.at ?? -1} and a key${keyed ? `, which this record says is ${String(witnessed.key)}` : ""}. Any other comment does not count, even if it looks the same.`));
+      // l'exploitant publie. Chaque tête que nomment les notes, reprises comprises : le commentaire montre l'une d'elles (C).
+      const these = heads.length > 1 ? "one of these digests" : "this digest";
+      lines.push(step(2, `Find TaskForce's comment there: ${FROM_ACCOUNT}, and it shows the digest ${headsWords(heads)} and a key`
+        + `${keyed ? `, which this record says is ${String(witnessed.key)}` : ""}. Any other comment does not count, even if it looks the same.`));
       lines.push(step(3, options.key === undefined ? "Run this check again with --key <the key that comment shows>."
         : !holds ? "The seal does not hold for the key you passed."
           : "The seal holds for the key you passed: it anchors this record only if that comment shows it."));
-      lines.push(step(4, keyed ? "If no comment from that account shows this digest, or it shows another key, this record was changed after it was written."
-        : "If no comment from that account shows this digest, this record was changed after it was written."));
+      lines.push(step(4, keyed ? `If no comment from that account shows ${these}, or it shows another key, this record was changed after it was written.`
+        : `If no comment from that account shows ${these}, this record was changed after it was written.`));
     } else if (yet && retryHead !== null) {
       // Pendant les sept jours d'une reprise, le commentaire peut encore venir : s'il est là, avec les critères de la ligne 2, il
-      // doit montrer l'empreinte que la chaîne donne à l'événement que nomme la note de reprise, et la commande prend la clé
-      // qu'il montre (R159 de #552, relecture du sixième tour, B1).
+      // doit montrer l'empreinte que la chaîne donne à l'événement que nomme une note de reprise, et la commande prend la clé
+      // qu'il montre (R159 de #552, relecture du sixième tour, B1 ; du neuvième, C).
       lines.push(step(2, `Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, ${FROM_ACCOUNT}, `
-        + `and it shows the digest ${retryHead} of event ${String(last?.at)} and a key.`));
+        + `and it shows the digest ${headsWords(heads)} and a key.`));
       lines.push(step(3, options.key === undefined ? "Run this check again with --key <the key that comment shows>."
         : holds ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal does not hold for the key you passed."));
       lines.push(step(4, "If it shows another digest, or the command fails with that key, this record was changed after it was written."));
@@ -1098,7 +1126,7 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       lines.push(step(2, `Look for TaskForce's comment there, from ${ACCOUNT}: this record names none.`));
       lines.push(step(3, options.key === undefined ? "To check the seal, run this check again with --key and the key the operator publishes."
         : holds ? "The seal holds for the key you passed." : "The seal does not hold for the key you passed."));
-      lines.push(step(4, expected ? `If a comment from that account shows the digest ${expected.digest} of event ${expected.seq}, this record was `
+      lines.push(step(4, expected.length > 0 ? `If a comment from that account shows the digest ${headsWords(expected)}, this record was `
         + "changed after it was written." : "If it is there, this record was changed after it was written."));
     }
     // Ce que la preuve vaut : qui tient la connexion GitHub de l'espace peut poster sous ce compte (une limite connue).
