@@ -113,9 +113,9 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
     const file = witnessNote({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." });
     const soon = await run(file, { now: () => new Date("2026-11-25T00:00:00.000Z") });
     assert.ok(soon.message.includes(`[!!] This record says TaskForce has not written its comment in the pull request ${PR} yet: `
-      + `GitHub can't be reached. It tries again until ${UNTIL}.`), soon.message);
+      + `GitHub could not be reached. It tries again until ${UNTIL}.`), soon.message);
     const late = await run(file, { now: () => new Date("2026-12-05T00:00:00.000Z") });
-    assert.ok(late.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}: GitHub can't be `
+    assert.ok(late.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}: GitHub could not be `
       + `reached. It was to try again until ${UNTIL}, and the record has no later note: if the comment is there, this record was changed after `
       + "it was written."), late.message);
     assert.doesNotMatch(late.message, /Try again in a moment|No witness/);

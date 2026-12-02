@@ -40,7 +40,7 @@ describe("c-d : le vérificateur lit les deux notes du témoin", () => {
   it("un premier échec puis le témoin écrit : l'échec se dit comme tel, sans « No witness »", async () => {
     const verdict = await verifyEvidence(JSON.stringify(withWitness(FIRST, { written: true, comment: `${PR}#issuecomment-2` })));
     assert.equal(verdict.ok, true, verdict.message);
-    assert.ok(verdict.message.includes("[--] This record says TaskForce could not write its witness at first: GitHub can't be reached; "
+    assert.ok(verdict.message.includes("[--] This record says TaskForce could not write its witness at first: GitHub could not be reached; "
       + "it tried again."), verdict.message);
     assert.match(verdict.message, /\[--\] This record says TaskForce wrote its comment in the pull request https:\/\/github\.com\/acme\/website\/pull\/212: the head sha256:[0-9a-f]{64} \(event \d+\)\./);
     assert.doesNotMatch(verdict.message, /No witness/);
@@ -49,7 +49,7 @@ describe("c-d : le vérificateur lit les deux notes du témoin", () => {
   it("un premier échec seul : TaskForce reprend encore, le dossier le dit", async () => {
     const verdict = await verifyEvidence(JSON.stringify(withWitness(FIRST)), { now: () => new Date("2026-11-25T00:00:00.000Z") });
     assert.ok(verdict.message.includes(`[!!] This record says TaskForce has not written its comment in the pull request ${PR} yet: GitHub `
-      + "can't be reached. It tries again until 2026-12-01T13:32:09.295Z."), verdict.message);
+      + "could not be reached. It tries again until 2026-12-01T13:32:09.295Z."), verdict.message);
   });
 
   it("un premier échec puis l'abandon au bout de sept jours", async () => {

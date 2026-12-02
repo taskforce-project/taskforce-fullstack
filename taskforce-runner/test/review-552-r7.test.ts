@@ -279,3 +279,38 @@ describe("septième tour, c-d : une décision sur le résultat sans la fin de la
       + "record this way for a mission it kept no record of while it ran."), verdict.message);
   });
 });
+
+/** L'exemple dont la note du témoin dit ceci, sur la tête 23, que rien ne change ; re-signé. */
+function noteReplaced(note: Obj): File {
+  const file = example();
+  return resealed(file, file.events.map((e) => (isWitness(e)
+    ? { ...e, data: { kind: "witness", where: "github-pull-request", pullRequest: PR, root: file.events[22]?.hash, seq: 23, ...note } } : e))).file;
+}
+
+describe("septième tour, les restes du sixième : la cause d'un échec du témoin dans les mots de la page, et G8", () => {
+  for (const [reason, cause] of [
+    ["GitHub can't be reached: nothing changed. Try again in a moment.", "GitHub could not be reached"],
+    ["Connect GitHub to this workspace first (Settings > Integrations).", "TaskForce had no access to GitHub for this workspace"],
+    ["Sign in to GitHub first (Settings > Agents).", "TaskForce had no access to GitHub for this workspace"],
+    ["reconnect GitHub in Settings > Integrations", "GitHub refused TaskForce's access"],
+    ["GitHub refused the workspace connection: reconnect GitHub in Settings > Integrations", "GitHub refused the workspace connection"],
+  ] as const) {
+    it(`la cause « ${reason} » : ${cause}`, async () => {
+      const verdict = await run(noteReplaced({ written: false, reason }));
+      assert.ok(verdict.message.includes(`[!!] This record says TaskForce did not write its comment in the pull request ${PR}: ${cause}. If the `
+        + "comment is there, this record was changed after it was written."), verdict.message);
+    });
+  }
+
+  it("G8 : une note dont written est un texte, sans raison : « no reason given », jamais « : . »", async () => {
+    for (const note of [{ written: "yes" }, { written: false, reason: "" }, { written: false, reason: "." }]) {
+      const verdict = await run(noteReplaced(note));
+      assert.ok(verdict.message.includes(`[!!] This record says TaskForce did not write its comment in the pull request ${PR}: no reason given. `
+        + "If the comment is there, this record was changed after it was written."), verdict.message);
+      assert.doesNotMatch(verdict.message, /: \. |it was not written/);
+    }
+    const alone = await run(noteReplaced({ written: false, retrying: true }), { now: () => new Date("2026-11-25T00:00:00.000Z") });
+    assert.ok(alone.message.includes(`[!!] This record says TaskForce has not written its comment in the pull request ${PR} yet: no reason given. `),
+      alone.message);
+  });
+});

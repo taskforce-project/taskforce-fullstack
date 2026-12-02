@@ -2615,10 +2615,12 @@ export const CONSTANTS_EN = {
       // comment found there tells a note removed or replaced.
       witnessRetrying: "This record says TaskForce has not written its comment in the pull request {pr} yet: {reason}. It tries again until {until}.",
       witnessRetryingPast: "This record says TaskForce could not write its comment in the pull request {pr}: {reason}. It was to try again until {until}, and the record has no later note: if the comment is there, this record was changed after it was written.",
+      // The verifier says the same causes, in the same words.
       witnessCauses: {
         unreachable: "GitHub could not be reached",
         noAccess: "TaskForce had no access to GitHub for this workspace",
         refused: "GitHub refused TaskForce's access",
+        none: "no reason given",
       },
       witnessAbandoned: "This record says TaskForce could not write its comment in the pull request {pr}, and stopped trying on {date}: if the comment is there, this record was changed after it was written.",
       notWritten: "This record says TaskForce did not write its comment in the pull request {pr}: {reason}. If the comment is there, this record was changed after it was written.",

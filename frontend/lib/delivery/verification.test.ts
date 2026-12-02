@@ -1535,3 +1535,14 @@ describe("septième tour de #552, c-d : une décision sur le résultat sans la f
     expect(page.running).toBe(false)
   })
 })
+
+describe("septième tour de #552, G8 : une note sans cause ne laisse pas « : . »", () => {
+  it("G8 : une note dont written est un texte, sans raison : « no reason given », à l'écran et dans l'export", async () => {
+    const { file, key } = witnessNoteReplaced({ written: "yes" })
+    const { record, html } = await shown(file, key)
+    expect(record.map((l) => l.text)).toContain(`This record says TaskForce did not write its comment in the pull request ${EXAMPLE_PR}: no reason `
+      + "given. If the comment is there, this record was changed after it was written.")
+    expect(JSON.stringify(record)).not.toMatch(/: \. /)
+    expect(html).not.toMatch(/: \. /)
+  })
+})

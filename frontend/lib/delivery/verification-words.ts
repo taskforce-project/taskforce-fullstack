@@ -1,6 +1,6 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { fillText } from "@/lib/delivery/result-card"
-import { MAX_FACT, TEST_SETTING, type DossierCheck } from "@/lib/evidence/verifier/dossier"
+import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import { EMAIL, type DossierText, type NotChecked, type PageDecision, type PageRule, type VerificationPage, type Who } from "./verification"
@@ -753,12 +753,9 @@ function model(page: VerificationPage, t: Texts): Line[] {
  * de #552).
  */
 function witnessCause(reason: string | null, t: Texts): string {
-  const text = (reason ?? "").trim()
-  const causes = t.record.witnessCauses
-  if (/^GitHub can't be reached\b/i.test(text)) return causes.unreachable
-  if (/^(Connect GitHub to this workspace|Sign in to GitHub first)\b/i.test(text)) return causes.noAccess
-  if (/^(reconnect GitHub|sign in to GitHub again)\b/i.test(text)) return causes.refused
-  return text.split(/:\s|\.\s/)[0]?.replace(/\.$/, "") ?? ""
+  // La cause que lit aussi le vérificateur ; « no reason given » quand il n'en reste rien, jamais « {pr}: . » (G8).
+  const cause = causeOf(reason)
+  return cause.kind === "said" ? cause.text : t.record.witnessCauses[cause.kind]
 }
 
 function record(page: VerificationPage, t: Texts, context: WordsContext): Line[] {

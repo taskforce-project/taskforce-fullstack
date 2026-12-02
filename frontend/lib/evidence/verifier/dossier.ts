@@ -108,6 +108,25 @@ export function endMissing(events: readonly EventLike[]): EndMissing {
   return events.some((e) => e.type === "mission.started") ? "removed" : "openedAtDecision";
 }
 
+/** Ce qui a empêché TaskForce d'écrire son témoin, tel que la page et le vérificateur le nomment, de mêmes mots. */
+export type WitnessCause =
+  | { readonly kind: "unreachable" | "noAccess" | "refused" | "none" }
+  | { readonly kind: "said"; readonly text: string };
+
+/**
+ * La cause seule d'un témoin que GitHub a empêché, tirée de la raison qu'écrit le serveur (`MissionWitness`), qui y donnait
+ * aussi une consigne à qui agissait dans l'app : GitHub injoignable, aucun accès, un accès refusé, sinon la première
+ * proposition de la raison ; "none" quand il n'en reste rien (R159 de #552, relecture du sixième tour, G8).
+ */
+export function witnessCause(reason: unknown): WitnessCause {
+  const text = typeof reason === "string" ? reason.trim() : "";
+  if (/^GitHub can't be reached\b/i.test(text)) return { kind: "unreachable" };
+  if (/^(Connect GitHub to this workspace|Sign in to GitHub first)\b/i.test(text)) return { kind: "noAccess" };
+  if (/^(reconnect GitHub|sign in to GitHub again)\b/i.test(text)) return { kind: "refused" };
+  const said = (text.split(/:\s|\.\s/)[0] ?? "").replace(/\.$/, "").trim();
+  return said === "" ? { kind: "none" } : { kind: "said", text: said };
+}
+
 /** L'en-tête tel que la chaîne le donne, et les champs qu'elle couvre (EvidenceHeader côté serveur). */
 export function headerOf(events: readonly ChainedEvent[]): { header: Obj; covered: string[] } {
   const header: Obj = {};
@@ -781,8 +800,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   // #552, sixième tour).
   for (const [i, w] of check.witnesses.entries()) {
     if (!w.written) {
-      // De sa raison, la cause seule : le serveur y donnait aussi une consigne à qui agissait dans l'app.
-      const cause = w.reason === null ? "it was not written" : (w.reason.split(/:\s|\.\s/)[0] ?? "").replace(/\.$/, "");
+      // De sa raison, la cause seule, dans les mots de la page (septième tour, les restes du sixième) ; « no reason given »
+      // quand il n'en reste rien, jamais « {pr}: . » (G8).
+      const found = witnessCause(w.reason);
+      const cause = found.kind === "said" ? found.text : CAUSES[found.kind];
       if (w.retrying && i < check.witnesses.length - 1) {
         lines.push({ level: "info", text: `This record says TaskForce could not write its witness at first: ${cause}; it tried again.` });
       } else if (pr === null) {
@@ -885,6 +906,14 @@ const END_REMOVED = "This record has a decision on the mission's result and no e
   + "such decision, so the record was changed after it was written.";
 const OPENED_AT_DECISION = "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a record "
   + "this way for a mission it kept no record of while it ran.";
+
+/** La cause d'un témoin que GitHub a empêché, les mots de la page ({@link witnessCause}). */
+const CAUSES: Record<Exclude<WitnessCause["kind"], "said">, string> = {
+  unreachable: "GitHub could not be reached",
+  noAccess: "TaskForce had no access to GitHub for this workspace",
+  refused: "GitHub refused TaskForce's access",
+  none: "no reason given",
+};
 
 /** Le compte dont vient le commentaire de TaskForce : celui que l'équipe a connecté, le jeton de l'espace (A1). */
 const ACCOUNT = "the GitHub account your team connected to TaskForce";
