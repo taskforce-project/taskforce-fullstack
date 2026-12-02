@@ -1,5 +1,5 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
-import { endMissing, endUnder, leadsTo, pullRequestOf, sealedPart, witnessHead, witnessHeadless } from "@/lib/evidence/verifier/dossier"
+import { EMAIL as SHARED_EMAIL, endMissing, endUnder, leadsTo, legacyForm, pullRequestOf, sealedPart, witnessHead, witnessHeadless } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -350,10 +350,10 @@ const OPAQUE_PERSON = /^(who|person):[0-9a-f]{32}$/
 const WORKSPACE_OWNER = "workspace-owner"
 
 /**
- * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), les lettres de toutes les
- * langues comprises, dans la partie locale comme dans le domaine (R159 de #552, second tour, v-j).
+ * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), le même que lit le
+ * vérificateur partagé pour reconnaître une chaîne d'avant la 1.18 (R159 de #552, second tour, v-j).
  */
-export const EMAIL = /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)+/u
+export const EMAIL = SHARED_EMAIL
 
 /** Le refus du runner d'une action trop longue pour être accordée (`approvals.ts`, troisième tour de #551, C1). */
 const TOO_LONG_TO_ASK = "cap:fact-length"
@@ -418,9 +418,10 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const end = shownEnd ? data(shownEnd) : {}
   const laterEnd = witnessAtHead !== null ? [...events].reverse().find((e) => e.type === "mission.ended" && e.seq > witnessAtHead) : undefined
   const header = isObj(file.mission) ? file.mission : {}
-  // Une chaîne d'avant la 1.18 nomme les personnes par leur courriel : le serveur la reconnaît à son `mission.started` sans
-  // `accountable`, et la page aussi (R159, second tour, N4).
-  const legacy = started === undefined || !("accountable" in s)
+  // Une chaîne d'avant la 1.18 nomme les personnes par leur courriel : son `mission.started` ne porte pas `accountable` et
+  // nomme par son courriel qui a délégué ; sans début, un geste nomme ainsi sa personne (R159, second tour, N4). Un dossier qui
+  // ne nomme personne par son courriel n'en est pas un, même sans début (R159 de #552, relecture du septième tour, d-c).
+  const legacy = legacyForm(events)
 
   // Les personnes : l'identifiant opaque de la chaîne, un par personne et par espace (`who:`, R159, second tour, L-a et L-e ;
   // `person:` au premier tour), et ce que leur note dit d'elles ; un dossier d'avant la 1.18 les nomme par leur courriel.
@@ -800,7 +801,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   return {
     mission: { id: num(s.mission) ?? num(header.id), workspace: str(s.workspace) ?? str(header.workspace), issue: pageRequest.issue },
     running,
-    older: started !== undefined && !headerFromChain,
+    // Le début d'une chaîne d'avant la 1.18 ne couvre pas l'en-tête ; celui d'un dossier plus récent le couvre toujours (d-c).
+    older: started !== undefined && !headerFromChain && legacy,
     legacy,
     request: pageRequest,
     changes,

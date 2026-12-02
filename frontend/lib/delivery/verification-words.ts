@@ -325,7 +325,7 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   const d = c.details
   const changed = d.texts.changed.length
   const lines: Line[] = []
-  const headerHolds = d.header.differs.length === 0 && d.header.missing.length === 0
+  const headerHolds = d.header.covered.length > 0 && d.header.differs.length === 0 && d.header.missing.length === 0
   const textsHold = d.texts.referenced > 0 && changed === 0
   const clean = headerHolds && changed === 0 && d.texts.unnamed.length === 0
   // La première ligne ne dit que ce qui a été vérifié : l'en-tête tiré de la chaîne seulement quand il l'est (R159 de #552,

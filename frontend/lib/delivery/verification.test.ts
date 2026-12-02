@@ -1661,3 +1661,25 @@ describe("neuvième tour de #552, c-d-bis : une fin ôtée avec le début ou la 
     expect(verdict).toContainEqual({ text: neutral })
   })
 })
+
+describe("neuvième tour de #552, d-c : un dossier sans mission.started n'est d'avant la 1.18 que s'il nomme un courriel", () => {
+  it.each([
+    ["H3d, un dossier ouvert à la décision, qui nomme les personnes par leur identifiant", () => openedAtDecision()],
+    ["H4, le début ôté seul", () => startRemoved()],
+  ])("%s : ni « the header comes from the chain », ni d'avant la 1.18 ; l'export porte le dossier et sa consigne", async (_, build) => {
+    const { file, key } = build()
+    const { page, verdict, howTo } = await shown(file, key)
+    expect(page.legacy).toBe(false)
+    expect(page.older).toBe(false)
+    expect(verdict[0]?.text).not.toContain("the header comes from the chain")
+    expect(verdict.map((l) => l.text)).not.toContain(t.verdict.legacy)
+    expect(howTo.map((l) => l.text).join(" ")).not.toContain("was written before TaskForce 1.18")
+    expect(howTo.length).toBeGreaterThan(1)
+  })
+
+  it("un dossier d'avant la 1.18, sans début, qui nomme par son courriel la personne d'un geste : d'avant la 1.18", () => {
+    const file = chained([{ type: "human.decision", at: "2026-11-02T13:32:00.000Z", actor: { kind: "person", id: "ada@example.com" },
+      data: { decision: "APPLY", where: "taskforce" } }])
+    expect(verificationPage(file).legacy).toBe(true)
+  })
+})

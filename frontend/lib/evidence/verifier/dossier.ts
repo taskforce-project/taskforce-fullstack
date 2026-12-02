@@ -114,6 +114,32 @@ export function witnessHeadless(data: unknown, events: readonly EventLike[]): bo
 /** Les décisions sur le résultat d'une mission : le serveur ne les écrit que sur une mission finie (c-d). */
 const RESULT_DECISIONS = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE"]);
 
+/**
+ * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), les lettres de toutes les
+ * langues comprises, dans la partie locale comme dans le domaine (R159 de #552, second tour, v-j).
+ */
+export const EMAIL = /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)+/u;
+
+/** Un événement et son acteur, tels que le moteur et l'app les lisent. */
+export interface ActorEventLike extends EventLike {
+  readonly actor?: { readonly kind?: unknown; readonly id?: unknown };
+}
+
+/**
+ * Une chaîne d'avant la 1.18, la forme saine que le serveur écrivait avant `accountable` (2c83a518, backend-v1.36.0-rc1) :
+ * elle nomme les personnes par leur courriel, depuis le premier dossier (4366bc80), qui a délégué (`requestedBy`, le runner
+ * comme l'agent d'essai) et l'acteur d'un geste ou d'un accord. Son début, s'il en a un, ne porte pas `accountable`. Rien
+ * d'autre (R159 de #552, relecture du septième tour, d-c) : un dossier qui ne nomme personne par son courriel n'est pas d'avant
+ * la 1.18, même sans `accountable` ni début.
+ */
+export function legacyForm(events: readonly ActorEventLike[]): boolean {
+  const started = events.find((e) => e.type === "mission.started");
+  const data = started && isObj(started.data) ? started.data : {};
+  if ("accountable" in data) return false;
+  return (typeof data.requestedBy === "string" && EMAIL.test(data.requestedBy))
+    || events.some((e) => e.actor?.kind === "person" && typeof e.actor.id === "string" && EMAIL.test(e.actor.id));
+}
+
 /** Les gestes qu'un dossier ouvert à la décision peut porter : les décisions sur le résultat, et la reprise demandée. */
 const OPENED_GESTURES = new Set([...RESULT_DECISIONS, "ASK_FOR_CHANGES"]);
 
