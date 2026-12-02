@@ -139,14 +139,18 @@ class PersonIdsTest {
         User ada = User.builder().id(7L).email("ada@example.com").createdAt(version.minusMonths(3)).build();
         User newcomer = User.builder().id(12L).email("ada@example.com").createdAt(version.plusMonths(1)).build();
         lenient().when(users.findById(7L)).thenReturn(Optional.of(ada));
-        lenient().when(users.findById(11L)).thenReturn(Optional.empty());
+        // La purge garde la ligne du compte, anonymisée : la base la rend toujours (R159 de #555, E1).
+        lenient().when(users.findById(11L)).thenReturn(Optional.of(User.builder().id(11L).email(User.purgedEmail(11L))
+            .isActive(false).createdAt(version.minusMonths(6)).build()));
         lenient().when(users.findAllByEmailIgnoreCase("ada@example.com")).thenReturn(List.of(newcomer));
 
         // Par son compte, même quand un autre compte porte aujourd'hui le courriel de la règle.
         assertThat(ids.authorOf(7L, "ada@example.com", version)).contains(ada);
         assertThat(ids.authorOf("7", "ada@example.com", version)).contains(ada);
-        // Son compte purgé : personne, sans repli sur le courriel.
+        // Son compte purgé : personne, sans repli sur le courriel, et aucun identifiant ne se tire pour lui.
         assertThat(ids.authorOf(11L, "ada@example.com", version)).isEmpty();
+        assertThat(ids.ofAuthor(3L, 11L, "ada@example.com", version)).isEqualTo(PersonIds.UNKNOWN);
+        verify(people, never()).drawIfAbsent(any(), eq(11L), any(), any());
         // Sans compte gardé, le courriel seul, et seulement pour un compte plus ancien que la version.
         assertThat(ids.authorOf(null, "ada@example.com", version)).isEmpty();
         assertThat(ids.authorOf(null, "ada@example.com", null)).isEmpty();

@@ -219,9 +219,14 @@ public class MissionEvidenceService {
         }
     }
 
-    /** L'identifiant opaque d'une personne dans cet espace, gardée pour sa note ; null sans personne. */
+    /**
+     * L'identifiant opaque d'une personne dans cet espace, gardée pour sa note ; null sans personne. Un compte purgé ne
+     * nomme plus personne : l'auteur d'une couche, une personne qu'une règle désigne par son compte, qui a écrit l'issue.
+     * Ni identifiant tiré, ni note, ni son courriel de remplacement dans le dossier (R159 de #555, E1).
+     */
     private String personIdOf(Long workspaceId, User user, List<User> named) {
         if (user == null) return null;
+        if (user.isPurged()) return UNKNOWN_PERSON;
         if (named.stream().noneMatch(u -> Objects.equals(u.getId(), user.getId()))) named.add(user);
         return personId(workspaceId, user);
     }
@@ -774,6 +779,11 @@ public class MissionEvidenceService {
         if (user == null || user.getId() == null || workspaceId == null) {
             return null;
         }
+        // Un compte purgé ne se voit plus tirer d'identifiant : la purge a effacé le sien, et rien ne doit plus le relier à
+        // une personne (R159 de #555, E1).
+        if (user.isPurged()) {
+            return UNKNOWN_PERSON;
+        }
         Optional<String> known = people.findByWorkspaceIdAndUserId(workspaceId, user.getId()).map(MissionPerson::getPerson);
         if (known.isPresent()) {
             return known.get();
@@ -809,8 +819,14 @@ public class MissionEvidenceService {
         return new Actor("person", personId(workspaceId, user));
     }
 
-    /** La note qui présente une personne dans ce dossier, une fois : son identifiant, son courriel et son nom à côté. */
+    /**
+     * La note qui présente une personne dans ce dossier, une fois : son identifiant, son courriel et son nom à côté. Jamais
+     * celle d'un compte purgé : son courriel de remplacement n'entre dans aucun dossier (R159 de #555, E1).
+     */
     private void personNote(Long runId, Long workspaceId, User user) {
+        if (user == null || user.isPurged()) {
+            return;
+        }
         String id = personId(workspaceId, user);
         if (id == null || texts.existsByRunIdAndPersonAndKind(runId, id, "email")) {
             return;

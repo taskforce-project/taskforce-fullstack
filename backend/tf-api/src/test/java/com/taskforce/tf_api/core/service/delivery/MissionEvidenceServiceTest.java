@@ -393,6 +393,35 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("R159 de #555, E1 : un compte purgé ne nomme plus personne, ni la couche qu'il a écrite, ni la règle qu'il a "
+            + "ajoutée, ni l'issue ; aucun identifiant tiré, aucune note, aucun courriel de remplacement au dossier")
+        void a_purged_account_names_no_one() throws Exception {
+            // La purge garde la ligne du compte, anonymisée (GdprService) : la base la rend toujours, par son compte.
+            User carol = User.builder().id(9L).email(User.purgedEmail(9L)).isActive(false).build();
+            issue.setReporter(User.builder().id(10L).email(User.purgedEmail(10L)).isActive(false).build());
+            lenient().when(users.findById(9L)).thenReturn(Optional.of(carol));
+            // Sa couche telle qu'elle est gardée : la règle qu'elle a ajoutée la nomme par son courriel d'alors et son compte.
+            Map<String, Object> layerRule = new java.util.LinkedHashMap<>();
+            layerRule.put("id", "ledger");
+            layerRule.put("effect", "ask");
+            layerRule.put("owner", "carol@taskforce.dev");
+            layerRule.put("addedBy", 9);
+            lenient().when(ruleSets.findByWorkspaceIdAndVersion(3L, 3)).thenReturn(Optional.of(HarnessRuleSet.builder().version(3)
+                .createdBy(carol).createdAt(LocalDateTime.of(2026, 11, 12, 9, 0)).rules(List.of(layerRule)).build()));
+
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+
+            JsonNode started = data(0);
+            assertThat(started.get("rules").get("layers").get(0).get("author").asText()).isEqualTo("who:unknown");
+            assertThat(started.get("request").get("reporter").asText()).isEqualTo("who:unknown");
+            // Seule Ada, qui a délégué, est présentée ; rien ne se tire pour les comptes purgés.
+            assertThat(persons).containsOnlyKeys(7L);
+            assertThat(stored.stream().filter(e -> e.getData().contains("\"kind\":\"person\""))).hasSize(1);
+            assertThat(texts).extracting(MissionDossierText::getBody).noneMatch(body -> body != null && body.contains(User.PURGED_DOMAIN));
+            assertThat(rows.get(100L).getRulesBundle()).doesNotContain(User.PURGED_DOMAIN);
+        }
+
+        @Test
         @DisplayName("sans runner, rien ne dit d'où viennent ses faits : il n'en rapporte pas")
         void without_a_runner_there_are_no_runner_facts() throws Exception {
             service.open(run, rules(), null, Map.of());

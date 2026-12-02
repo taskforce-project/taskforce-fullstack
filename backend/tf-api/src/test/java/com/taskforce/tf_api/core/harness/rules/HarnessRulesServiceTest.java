@@ -310,7 +310,9 @@ class HarnessRulesServiceTest {
     void anAccountThatTakesOverAnEmailInheritsNoRule() {
         // Ada a écrit deux règles avant la 1.18, puis son compte a été purgé ; un compte neuf porte aujourd'hui son courriel.
         User newcomer = User.builder().id(12L).email("ada@acme.dev").createdAt(LocalDateTime.now()).build();
-        lenient().when(users.findById(11L)).thenReturn(Optional.empty());
+        // La purge garde la ligne du compte, anonymisée : la base la rend toujours par son compte (R159 de #555, E1).
+        lenient().when(users.findById(11L)).thenReturn(Optional.of(User.builder().id(11L).email(User.purgedEmail(11L))
+            .isActive(false).createdAt(LocalDateTime.of(2026, 1, 5, 9, 0)).build()));
         // La base cherche sans tenir compte de la casse : le compte neuf répond aux deux écritures, et à la recherche exacte.
         lenient().when(users.findAllByEmailIgnoreCase("ada@acme.dev")).thenReturn(List.of(newcomer));
         lenient().when(users.findAllByEmailIgnoreCase("ADA@acme.dev")).thenReturn(List.of(newcomer));

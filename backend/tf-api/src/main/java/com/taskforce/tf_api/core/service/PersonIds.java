@@ -84,17 +84,21 @@ public class PersonIds {
         return authorOf(users, addedBy, email, versionAt);
     }
 
-    /** Comme {@link #authorOf(Object, String, LocalDateTime)}, sur ce dépôt des comptes : la copie du dossier lit ainsi les siens. */
+    /**
+     * Comme {@link #authorOf(Object, String, LocalDateTime)}, sur ce dépôt des comptes : la copie du dossier lit ainsi les
+     * siens. La purge garde la ligne du compte, anonymisée ({@link User#isPurged}) : lue par son compte, elle ne rend
+     * personne, sans repli sur le courriel, et aucun identifiant ne se tire pour elle (R159 de #555, E1).
+     */
     public static Optional<User> authorOf(UserRepository users, Object addedBy, String email, LocalDateTime versionAt) {
         Long account = accountOf(addedBy);
         if (account != null) {
-            return users.findById(account);
+            return users.findById(account).filter(user -> !user.isPurged());
         }
         if (email == null || email.isBlank() || versionAt == null) {
             return Optional.empty();
         }
         List<User> before = users.findAllByEmailIgnoreCase(email.strip()).stream()
-            .filter(user -> user.getCreatedAt() != null && !user.getCreatedAt().isAfter(versionAt))
+            .filter(user -> !user.isPurged() && user.getCreatedAt() != null && !user.getCreatedAt().isAfter(versionAt))
             .toList();
         return before.size() == 1 ? Optional.of(before.getFirst()) : Optional.empty();
     }
