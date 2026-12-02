@@ -333,16 +333,14 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
   });
 
   it("un témoin qui nomme sa clé la dit, à comparer à celle qu'on vous donne (R159, second tour, N6)", async () => {
-    const base = dossier({ seal: false });
-    const file = JSON.parse(base.text) as Record<string, unknown>;
-    const kept = file.events as Array<EventInput & { hash: string }>;
-    const events = kept.map(({ seq, at, type, actor, data }) => ({ seq, at, type, actor, data }));
+    const kept = (JSON.parse(dossier({ seal: false }).text) as { events: Array<EventInput & { hash: string }> }).events;
     const key = `sha256:${"a".repeat(64)}`;
     const comment = "https://github.com/acme/website/pull/212#issuecomment-1";
-    events.push({ seq: 6, at: "2026-11-22T08:10:05.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
-      data: { kind: "witness", written: true, root: kept[4].hash, seq: 5, key, pullRequest: "https://github.com/acme/website/pull/212", comment } });
-    const chained = chain(events);
-    const verdict = await verifyEvidence(JSON.stringify({ ...file, events: chained, root: chained.at(-1)?.hash }));
+    // Scellé avec sa note, comme le serveur l'écrit : une note écrite qui tient dit la tête scellée, et un dossier sans sceau
+    // qui la porte a perdu le sien (R159 de #552, y-b, que le vérificateur dit depuis le septième tour).
+    const sealed = dossier({ edit: (events) => events.push({ seq: 6, at: "2026-11-22T08:10:05.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+      data: { kind: "witness", written: true, root: kept[4].hash, seq: 5, key, pullRequest: "https://github.com/acme/website/pull/212", comment } }) });
+    const verdict = await verifyEvidence(sealed.text);
     assert.equal(verdict.ok, true, verdict.message);
     // Ce que dit le dossier, jamais « ok » sur la seule foi de la note (R159 de #552, sixième tour).
     // Jamais l'adresse du commentaire que donne la note (R159 de #552, relecture du sixième tour, A1) : la pull request seule.

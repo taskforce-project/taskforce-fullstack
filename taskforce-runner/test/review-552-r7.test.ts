@@ -314,3 +314,16 @@ describe("septième tour, les restes du sixième : la cause d'un échec du témo
       alone.message);
   });
 });
+
+describe("septième tour, les restes du sixième : le sceau ôté, la ligne de la page", () => {
+  it("y-b : le sceau ôté d'un dossier dont la note du témoin, écrite, tient : la commande échoue, avec la ligne de la page", async () => {
+    const { seal: _seal, ...unsealed } = example();
+    for (const options of [{}, { key: REAL }]) {
+      const verdict = await run(unsealed as File, options);
+      assert.equal(verdict.ok, false, verdict.message);
+      assert.ok(verdict.message.includes("[KO] Its witness note says its head was sealed, and this file carries no seal: the seal was removed."),
+        verdict.message);
+      assert.doesNotMatch(verdict.message, /the mission had not ended when this file was exported/);
+    }
+  });
+});

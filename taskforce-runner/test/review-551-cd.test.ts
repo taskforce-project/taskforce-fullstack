@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { chain, type ChainedEvent, type EventInput } from "../src/harness/engine/rules-engine.js";
+import { canonicalJson, chain, type ChainedEvent, type EventInput, type Json } from "../src/harness/engine/rules-engine.js";
+import { pae, PAYLOAD_TYPE, PREDICATE_TYPE, STATEMENT_TYPE } from "../src/harness/verifier/dossier.js";
 import { verifyEvidence } from "../src/harness/verify.js";
 
 /**
@@ -18,7 +20,7 @@ const EXAMPLE = readFileSync(new URL("../../contracts/evidence/example-mission.j
 const bare = ({ seq, at, type, actor, data }: ChainedEvent): EventInput => ({ seq, at, type, actor, data });
 const PR = "https://github.com/acme/website/pull/212";
 
-/** L'exemple sans sceau ni témoin, puis ces notes du témoin, sur la tête de la chaîne d'avant elles. */
+/** L'exemple sans témoin, puis ces notes du témoin, sur la tête de la chaîne d'avant elles, scellé de nouveau. */
 function withWitness(...notes: Obj[]): File {
   const file = JSON.parse(EXAMPLE) as File;
   const events = file.events.filter((e) => !(e.type === "note" && (e.data as Obj | null)?.kind === "witness")).map(bare)
@@ -28,9 +30,19 @@ function withWitness(...notes: Obj[]): File {
     events.push({ seq: events.length + 1, at: "2026-11-24T14:00:00.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
       data: { kind: "witness", where: "github-pull-request", pullRequest: PR, root: head.hash, seq: head.seq, ...note } });
   }
+  // Scellé avec ses notes, comme le serveur scelle chacune en l'écrivant : sans sceau, une note écrite qui tient dirait le
+  // sien ôté (R159 de #552, y-b, que le vérificateur dit depuis le septième tour).
   const chained = chain(events);
-  const { seal: _seal, ...rest } = file;
-  return { ...rest, events: chained, root: chained.at(-1)?.hash };
+  const root = String(chained.at(-1)?.hash);
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const spki = Buffer.from(publicKey.export({ format: "der", type: "spki" }));
+  const id = `sha256:${createHash("sha256").update(spki).digest("hex")}`;
+  const statement = { _type: STATEMENT_TYPE, subject: [{ name: `taskforce-mission-${String((file.mission as Obj).id)}`, digest: { sha256: root.slice(7) } }],
+    predicateType: PREDICATE_TYPE, predicate: { format: "taskforce-evidence/1", mission: file.mission, root, seq: chained.length,
+      sealedAt: "2026-11-24T14:00:01.000Z", key: { id, algorithm: "ed25519", publicKey: spki.toString("base64"), custody: "separate-machine", kept: true } } };
+  const payload = Buffer.from(canonicalJson(statement as unknown as Json), "utf8");
+  return { ...file, events: chained, root, seal: { payload: payload.toString("base64"), payloadType: PAYLOAD_TYPE,
+    signatures: [{ keyid: id, sig: sign(null, pae(PAYLOAD_TYPE, new Uint8Array(payload)), privateKey).toString("base64") }] } };
 }
 
 const FIRST = { written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." };

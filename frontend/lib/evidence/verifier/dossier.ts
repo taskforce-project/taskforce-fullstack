@@ -748,7 +748,11 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
 
   // Le sceau.
   const s = check.seal;
-  if (file.seal === undefined) {
+  if (file.seal === undefined && check.witnesses.some((w) => w.written && w.holds)) {
+    // Une note écrite qui tient dit la tête scellée : le dossier dit lui-même qu'un sceau a existé, et il a été ôté. La ligne
+    // de l'alerte de la page (R159 de #552, quatrième tour, y-b ; septième tour, les restes du sixième).
+    lines.push({ level: "fail", text: SEAL_REMOVED });
+  } else if (file.seal === undefined) {
     lines.push(options.key !== undefined
       ? keyFail({ level: "fail", text: "Not sealed: you gave --key, and this record carries no seal, so nothing shows that this key saw its chain." })
       : { level: "warn", text: "Not sealed: the mission had not ended when this file was exported, or it ended before TaskForce signed its evidence." });
@@ -914,6 +918,9 @@ const CAUSES: Record<Exclude<WitnessCause["kind"], "said">, string> = {
   refused: "GitHub refused TaskForce's access",
   none: "no reason given",
 };
+
+/** Le sceau ôté d'un dossier dont la note du témoin dit la tête scellée : la ligne de l'alerte de la page (y-b). */
+const SEAL_REMOVED = "Its witness note says its head was sealed, and this file carries no seal: the seal was removed.";
 
 /** Le compte dont vient le commentaire de TaskForce : celui que l'équipe a connecté, le jeton de l'espace (A1). */
 const ACCOUNT = "the GitHub account your team connected to TaskForce";
