@@ -14,6 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,6 +37,9 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
 @DisplayName("Deux tirages du même identifiant à la fois, en écriture, contre Postgres (R159 de #551, d-b)")
 @Import(PersonIds.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+// Deux transactions ouvertes à la fois, et chacune tire un identifiant dans une transaction à lui, sur une seconde connexion
+// (R159 de #555, e-d) : le pool de deux connexions du profil « it » ne suffit pas ; le serveur en a dix ou vingt.
+@TestPropertySource(properties = "spring.datasource.hikari.maximum-pool-size=4")
 class PersonIdsRaceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired private PersonIds ids;
@@ -45,6 +49,7 @@ class PersonIdsRaceIntegrationTest extends AbstractIntegrationTest {
     @Autowired private PlatformTransactionManager transactionManager;
 
     private Long userId;
+    private Long bobId;
     private Long workspaceId;
 
     @BeforeEach
@@ -52,19 +57,57 @@ class PersonIdsRaceIntegrationTest extends AbstractIntegrationTest {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             User ada = users.save(User.builder().keycloakId("kc-ada-race").email("ada@race.dev").displayName("Ada Lovelace")
                 .isActive(true).build());
+            User bob = users.save(User.builder().keycloakId("kc-bob-race").email("bob@race.dev").displayName("Bob")
+                .isActive(true).build());
             Workspace workspace = workspaces.save(Workspace.builder().name("Race").slug("ws-race-it").owner(ada).build());
             userId = ada.getId();
+            bobId = bob.getId();
             workspaceId = workspace.getId();
         });
     }
 
     @AfterEach
     void clean() {
-        // L'identifiant part avec l'espace (ON DELETE CASCADE), puis le compte.
+        // Les identifiants partent avec l'espace (ON DELETE CASCADE), puis les comptes.
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             workspaces.deleteById(workspaceId);
             users.deleteById(userId);
+            users.deleteById(bobId);
         });
+    }
+
+    @Test
+    @DisplayName("R159 de #555, e-d : deux transactions tirent deux identifiants neufs dans l'ordre inverse ; aucune n'attend "
+        + "l'autre, aucune n'échoue sur « deadlock detected »")
+    void two_writers_drawing_two_ids_in_reverse_order_do_not_deadlock() throws Exception {
+        TransactionTemplate tx = new TransactionTemplate(transactionManager);
+        CountDownLatch adaDrawn = new CountDownLatch(1);
+        CountDownLatch bobDrawn = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // Une mission déléguée par Ada et écrite par Bob, une autre déléguée par Bob et écrite par Ada, prises ensemble.
+            Future<String[]> first = pool.submit(() -> tx.execute(status -> {
+                String ada = ids.of(workspaceId, userId);
+                adaDrawn.countDown();
+                awaitQuietly(bobDrawn);
+                return new String[] {ada, ids.of(workspaceId, bobId)};
+            }));
+            Future<String[]> second = pool.submit(() -> tx.execute(status -> {
+                awaitQuietly(adaDrawn);
+                String bob = ids.of(workspaceId, bobId);
+                bobDrawn.countDown();
+                return new String[] {ids.of(workspaceId, userId), bob};
+            }));
+
+            String[] one = first.get(30, SECONDS);
+            String[] two = second.get(30, SECONDS);
+            assertThat(one).containsExactly(two);
+            assertThat(one).allSatisfy(id -> assertThat(id).matches("who:[0-9a-f]{32}"));
+            assertThat(people.findByUserId(userId)).hasSize(1);
+            assertThat(people.findByUserId(bobId)).hasSize(1);
+        } finally {
+            pool.shutdownNow();
+        }
     }
 
     @Test

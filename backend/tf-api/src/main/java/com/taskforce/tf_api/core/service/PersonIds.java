@@ -36,7 +36,17 @@ public class PersonIds {
     private final UserRepository users;
     private final PlatformTransactionManager transactions;
 
-    /** L'identifiant de cette personne dans cet espace, tiré la première fois ; null sans personne ou sans espace. */
+    /**
+     * L'identifiant de cette personne dans cet espace, tiré la première fois ; null sans personne ou sans espace. Le dossier
+     * d'une mission tire les siens ici aussi ({@code MissionEvidenceService.personId}).
+     *
+     * <p>Il se tire dans sa propre transaction, validée aussitôt (R159 de #555, e-d) : la ligne ne reste pas tenue jusqu'à la
+     * fin de celle de l'appelant. Deux prises de mission qui tirent deux identifiants neufs dans l'ordre inverse (Ada puis
+     * Bob, Bob puis Ada) ne s'attendent plus l'une l'autre ; avant, l'une échouait sur « deadlock detected ». Deux tirages du
+     * même identifiant : le second attend le premier, un instant, n'écrit rien, puis relit celui qui est resté (R159 de
+     * #551, quatrième tour, d-b). Un paquet se construit aussi dans une transaction de lecture (l'écran des règles, l'essai
+     * d'une règle, un outil de Cortex) : le tirage s'y fait de même.</p>
+     */
     public String of(Long workspaceId, Long userId) {
         if (workspaceId == null || userId == null) {
             return null;
@@ -45,24 +55,27 @@ public class PersonIds {
         if (known.isPresent()) {
             return known.get();
         }
-        if (!TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
-            // Deux transactions en écriture qui le tirent en même temps (deux prises de mission, une prise et une demande
-            // d'accord) : la seconde attend la première, n'écrit rien, puis relit celui qui est resté (R159 de #551,
-            // quatrième tour, d-b). Avant, elle échouait sur l'index unique.
-            MissionPerson drawn = MissionPerson.draw(workspaceId, userId);
-            people.drawIfAbsent(workspaceId, userId, drawn.getPerson(), drawn.getCreatedAt());
-            return known(workspaceId, userId)
-                .orElseThrow(() -> new IllegalStateException("The id of a person could not be drawn in workspace " + workspaceId));
-        }
-        // Un paquet se construit aussi dans une transaction de lecture (l'écran des règles, l'essai d'une règle, un outil de
-        // Cortex) : l'identifiant se tire alors dans la sienne. Deux tirages à la fois : le second relit celui qui est resté.
         TransactionTemplate own = new TransactionTemplate(transactions);
         own.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         try {
-            return own.execute(status -> people.saveAndFlush(MissionPerson.draw(workspaceId, userId)).getPerson());
-        } catch (DataIntegrityViolationException raced) {
-            return known(workspaceId, userId).orElseThrow(() -> raced);
+            own.executeWithoutResult(status -> draw(workspaceId, userId));
+        } catch (DataIntegrityViolationException unseen) {
+            // La personne ou l'espace vient d'être écrit dans la transaction de l'appelant, pas encore validée : la nôtre ne
+            // les voit pas. Personne d'autre ne peut alors tirer cet identifiant ; il se tire dans la sienne, quand elle écrit.
+            if (!TransactionSynchronizationManager.isActualTransactionActive()
+                || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+                throw unseen;
+            }
+            draw(workspaceId, userId);
         }
+        return known(workspaceId, userId)
+            .orElseThrow(() -> new IllegalStateException("The id of a person could not be drawn in workspace " + workspaceId));
+    }
+
+    /** Tire l'identifiant, sauf si un autre tirage l'a fait avant : {@code INSERT ... ON CONFLICT DO NOTHING}. */
+    private void draw(Long workspaceId, Long userId) {
+        MissionPerson drawn = MissionPerson.draw(workspaceId, userId);
+        people.drawIfAbsent(workspaceId, userId, drawn.getPerson(), drawn.getCreatedAt());
     }
 
     /**

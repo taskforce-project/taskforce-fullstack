@@ -97,8 +97,11 @@ class MissionEvidenceServiceTest {
 
     @BeforeEach
     void setUp() {
+        // Les identifiants se tirent comme en vrai, chacun dans sa propre transaction (R159 de #555, e-d).
         service = new MissionEvidenceService(repository, runRepository, dossiers, sealRepository, textRepository, ruleSets,
-            checklist, people, new EvidenceSigner("", "", ""), publisher, users);
+            checklist, people, new EvidenceSigner("", "", ""), publisher, users,
+            new com.taskforce.tf_api.core.service.PersonIds(people, users,
+                org.mockito.Mockito.mock(org.springframework.transaction.PlatformTransactionManager.class)));
         ada = User.builder().id(7L).email("ada@taskforce.dev").displayName("Ada Lovelace").build();
         User bob = User.builder().id(8L).email("bob@taskforce.dev").build();
         Workspace workspace = Workspace.builder().id(3L).slug("acme").owner(ada).build();

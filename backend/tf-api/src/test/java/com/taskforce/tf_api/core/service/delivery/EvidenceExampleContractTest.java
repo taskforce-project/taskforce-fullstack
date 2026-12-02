@@ -258,13 +258,14 @@ class EvidenceExampleContractTest {
             lenient().when(users.findById(7L)).thenReturn(Optional.of(ada));
             // Le paquet nomme le propriétaire de la table par l'identifiant que le dossier lui donne dans l'espace : le dossier
             // garde le paquet tel que le runner l'a reçu, empreinte comprise.
+            PersonIds personIds = new PersonIds(people, users, mock(PlatformTransactionManager.class));
             HarnessRulesService rulesService = new HarnessRulesService(mock(HarnessRuleSetRepository.class),
-                mock(WorkspaceMemberRepository.class), new PersonIds(people, users, mock(PlatformTransactionManager.class)));
+                mock(WorkspaceMemberRepository.class), personIds);
             RulesBundle rules = rulesService.bundleFor(workspace, new HarnessRulesService.Work(12L, null, 7L));
             received = rules.digest();
             MissionEvidenceService service = new MissionEvidenceService(repository, runRepository, dossiers, sealRepository,
                 textRepository, mock(HarnessRuleSetRepository.class), checklist, people, new EvidenceSigner("", "", ""),
-                mock(ApplicationEventPublisher.class), users);
+                mock(ApplicationEventPublisher.class), users, personIds);
 
             service.open(run, rules, "tf-runner-ada", Map.of());
             int n = 0;

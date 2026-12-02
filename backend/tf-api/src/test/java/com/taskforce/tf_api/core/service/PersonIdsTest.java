@@ -50,6 +50,7 @@ class PersonIdsTest {
     @AfterEach
     void tearDown() {
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(false);
+        TransactionSynchronizationManager.setActualTransactionActive(false);
     }
 
     @Test
@@ -62,7 +63,8 @@ class PersonIdsTest {
     }
 
     @Test
-    @DisplayName("la première fois, l'identifiant se tire dans la transaction en cours : 128 bits, jamais le courriel")
+    @DisplayName("R159 de #555, e-d : la première fois, l'identifiant se tire dans sa propre transaction, validée aussitôt : "
+        + "128 bits, jamais le courriel")
     void theFirstTimeItIsDrawn() {
         ArgumentCaptor<String> drawn = ArgumentCaptor.forClass(String.class);
         when(people.drawIfAbsent(eq(3L), eq(7L), drawn.capture(), any())).thenReturn(1);
@@ -72,8 +74,37 @@ class PersonIdsTest {
         String id = ids.of(3L, 7L);
 
         assertThat(id).matches("who:[0-9a-f]{32}").isEqualTo(drawn.getValue());
-        verify(transactions, never()).getTransaction(any());
+        verify(transactions).getTransaction(argThat(definition ->
+            definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_REQUIRES_NEW && !definition.isReadOnly()));
+        verify(transactions).commit(any());
         verify(people, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("R159 de #555, e-d : une personne ou un espace que la transaction de l'appelant vient d'écrire, la transaction "
+        + "neuve ne le voit pas : l'identifiant se tire alors dans celle de l'appelant")
+    void aPersonNotYetCommittedIsDrawnInTheCallersTransaction() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        // Dans la transaction neuve, la clé étrangère ne trouve pas la personne ; dans celle de l'appelant, si.
+        when(people.drawIfAbsent(eq(3L), eq(7L), any(), any()))
+            .thenThrow(new DataIntegrityViolationException("fk_mission_people_user")).thenReturn(1);
+        when(people.findByWorkspaceIdAndUserId(3L, 7L)).thenReturn(Optional.empty(),
+            Optional.of(person(3L, 7L, "who:" + "6".repeat(32))));
+
+        assertThat(ids.of(3L, 7L)).isEqualTo("who:" + "6".repeat(32));
+        verify(people, org.mockito.Mockito.times(2)).drawIfAbsent(eq(3L), eq(7L), any(), any());
+    }
+
+    @Test
+    @DisplayName("dans une transaction de lecture, rien ne s'écrit dans celle de l'appelant : l'erreur reste")
+    void aReadOnlyCallerDoesNotDrawInItsOwnTransaction() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
+        when(people.drawIfAbsent(eq(3L), eq(7L), any(), any())).thenThrow(new DataIntegrityViolationException("fk_mission_people_user"));
+        when(people.findByWorkspaceIdAndUserId(3L, 7L)).thenReturn(Optional.empty());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ids.of(3L, 7L)).isInstanceOf(DataIntegrityViolationException.class);
+        verify(people).drawIfAbsent(eq(3L), eq(7L), any(), any());
     }
 
     @Test
@@ -88,11 +119,14 @@ class PersonIdsTest {
     }
 
     @Test
-    @DisplayName("dans une transaction de lecture (l'écran des règles), il se tire dans la sienne")
+    @DisplayName("dans une transaction de lecture (l'écran des règles), il se tire de même dans la sienne")
     void insideAReadOnlyTransactionItIsDrawnInItsOwn() {
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        when(people.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        ArgumentCaptor<String> drawn = ArgumentCaptor.forClass(String.class);
+        when(people.drawIfAbsent(eq(3L), eq(7L), drawn.capture(), any())).thenReturn(1);
+        when(people.findByWorkspaceIdAndUserId(3L, 7L)).thenReturn(Optional.empty())
+            .thenAnswer(inv -> Optional.of(person(3L, 7L, drawn.getValue())));
 
         assertThat(ids.of(3L, 7L)).matches("who:[0-9a-f]{32}");
         verify(transactions).getTransaction(argThat(definition ->
@@ -101,13 +135,13 @@ class PersonIdsTest {
     }
 
     @Test
-    @DisplayName("deux tirages à la fois : le second relit celui qui est resté")
+    @DisplayName("deux tirages à la fois : le second n'écrit rien et relit celui qui est resté")
     void aRaceKeepsTheFirstId() {
         TransactionSynchronizationManager.setCurrentTransactionReadOnly(true);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
         when(people.findByWorkspaceIdAndUserId(3L, 7L)).thenReturn(Optional.empty(),
             Optional.of(person(3L, 7L, "who:" + "2".repeat(32))));
-        when(people.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uq_mission_people"));
+        when(people.drawIfAbsent(eq(3L), eq(7L), any(), any())).thenReturn(0);
 
         assertThat(ids.of(3L, 7L)).isEqualTo("who:" + "2".repeat(32));
     }
