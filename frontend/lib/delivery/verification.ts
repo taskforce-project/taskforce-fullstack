@@ -266,11 +266,11 @@ export interface PageRecord {
      */
     readonly linkOk: boolean
   } | null
-  readonly pullRequest: boolean
   /**
    * La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin.
    * Le seul chemin vers l'ancre : le lecteur y cherche le commentaire de TaskForce, après avoir confirmé que c'est bien la
-   * pull request qu'il connaît (R159 de #552, cinquième tour, Z1).
+   * pull request qu'il connaît (R159 de #552, cinquième tour, Z1). Une note de témoin absente, d'abandon ou de reprise y
+   * renvoie aussi : le commentaire trouvé là trahit une note ôtée ou remplacée (Z2).
    */
   readonly anchor: string | null
   readonly gaps: readonly PageGap[]
@@ -753,7 +753,6 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       chainRoot: witnessAt !== null ? (events[witnessAt - 1]?.hash ?? null) : null,
       retrying: w.written !== true && w.retrying === true, until,
       abandoned: w.written !== true && w.abandoned === true, notedAt: witnessNote.at } : null,
-    pullRequest: pullRequest !== null,
     anchor,
     gaps: notes("gap").map((e) => ({ from: num(data(e).from) ?? 0, to: num(data(e).to), noted: e.seq })),
     runnerFacts: s.runnerFacts === "agent-machine",

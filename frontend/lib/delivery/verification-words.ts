@@ -763,11 +763,20 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // n'en dit pas plus (R159 de #552, troisième tour, remarque). « Maintenant », c'est quand la page a vérifié.
     const checkedAt = page.check ? parseServerDate(page.check.at).getTime() : Number.NaN
     const past = r.witness.until !== null && parseServerDate(r.witness.until).getTime() < checkedAt
-    lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until) })
-      : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt) })
-      : fillText(rec.noWitness, { reason }), tone: "warn" })
+    // Une note après la tête, que seul le sceau couvre : ce que dit le dossier, jamais un fait de GitHub, et la pull request
+    // où le commentaire trahirait une note ôtée ou remplacée (R159 de #552, cinquième tour, Z2).
+    const pr = r.anchor
+    if (!pr) lines.push({ text: fillText(rec.noWitness, { reason }), tone: "warn" })
+    else {
+      lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until), pr })
+        : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt), pr })
+        : fillText(rec.notWritten, { reason, pr }), link: pr, tone: "warn" })
+    }
+  } else if (page.running) {
+    lines.push({ text: rec.noWitnessYet, tone: "warn" })
   } else {
-    lines.push({ text: page.running ? rec.noWitnessYet : r.pullRequest ? rec.noWitnessPr : rec.noPullRequest, tone: "warn" })
+    // Pas de note : le dossier ne nomme aucun commentaire, et seule la pull request de la mission dit s'il y en a un (Z2).
+    lines.push(r.anchor ? { text: fillText(rec.noWitnessNote, { pr: r.anchor }), link: r.anchor, tone: "warn" } : { text: rec.noPullRequest, tone: "warn" })
   }
   // La consigne de vérification : le bon fichier, et `--key` seulement quand la clé peut se publier (R161 M6). À l'écran
   // seulement : elle parle du bouton du haut, et la page exportée a sa propre consigne (R161 N5, v-e).
