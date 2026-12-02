@@ -79,7 +79,8 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
   it("un témoin qui tient : ce que dit le dossier, jamais « ok » sur la seule foi de sa note, ni « Check that the comment there shows »", async () => {
     const verdict = await run(example());
     assert.equal(verdict.ok, true, verdict.message);
-    assert.ok(verdict.message.includes(`[--] This record says its witness was written on ${PR}#issuecomment-1: the head ${HEAD} (event 23), `
+    // La pull request seule, jamais l'adresse du commentaire que donne la note (relecture du sixième tour, A1).
+    assert.ok(verdict.message.includes(`[--] This record says TaskForce wrote its comment in the pull request ${PR}: the head ${HEAD} (event 23), `
       + `sealed by the key ${OPERATOR}.`), verdict.message);
     assert.doesNotMatch(verdict.message, /\[ok\] Witness|Check that the comment there shows/);
   });
@@ -138,15 +139,20 @@ describe("sixième tour : la sortie finit par la consigne de la page, et le scea
     return start < 0 ? [] : lines.slice(start);
   };
   const open = `[--] 1. Open the pull request where this change landed. This record says it is ${PR}: check that it is the one you know.`;
+  // Depuis la relecture du sixième tour (A1) : à quoi se reconnaît le commentaire de TaskForce, et ce que la preuve vaut.
+  const holdsAgainst = "[--] This check holds against anyone who cannot post from that GitHub account.";
 
   it("un témoin qui tient, sans --key : la pull request, le commentaire et ce qu'il doit montrer, la commande, ce que dit une différence", async () => {
     const verdict = await run(example());
     assert.deepEqual(steps(verdict.message), [
       "[--] To check this record against GitHub:",
       open,
-      `[--] 2. Find TaskForce's comment there. It must show the digest ${HEAD} of event 23 and a key.`,
+      "[--] 2. Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as "
+        + `edited, and it shows the digest ${HEAD} of event 23 and a key, which this record says is ${OPERATOR}. Any other comment does not count, `
+        + "even if it looks the same.",
       "[--] 3. Run this check again with --key <the key that comment shows>.",
-      "[--] 4. If the comment is missing, or shows another digest or another key, this record was changed after it was written.",
+      "[--] 4. If no comment from that account shows this digest, or it shows another key, this record was changed after it was written.",
+      holdsAgainst,
     ]);
   });
 
@@ -165,9 +171,10 @@ describe("sixième tour : la sortie finit par la consigne de la page, et le scea
     assert.deepEqual(steps(verdict.message), [
       "[--] To check this record against GitHub:",
       open,
-      "[--] 2. Look for TaskForce's comment there: this record names none.",
+      "[--] 2. Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record names none.",
       "[--] 3. To check the seal, run this check again with --key and the key the operator publishes.",
       "[--] 4. If it is there, this record was changed after it was written.",
+      holdsAgainst,
     ]);
   });
 
@@ -177,8 +184,10 @@ describe("sixième tour : la sortie finit par la consigne de la page, et le scea
     assert.deepEqual(steps(verdict.message), [
       "[--] To check this record against GitHub:",
       open,
-      "[--] 2. Look for TaskForce's comment there: this record says TaskForce has not written it yet.",
+      "[--] 2. Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record says TaskForce has "
+        + "not written it yet.",
       "[--] 3. To check the seal, run this check again with --key and the key the operator publishes.",
+      holdsAgainst,
     ]);
   });
 

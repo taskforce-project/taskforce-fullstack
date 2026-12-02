@@ -345,8 +345,10 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
     const verdict = await verifyEvidence(JSON.stringify({ ...file, events: chained, root: chained.at(-1)?.hash }));
     assert.equal(verdict.ok, true, verdict.message);
     // Ce que dit le dossier, jamais « ok » sur la seule foi de la note (R159 de #552, sixième tour).
-    assert.ok(verdict.message.includes(`[--] This record says its witness was written on ${comment}: the head ${kept[4].hash} (event 5), `
-      + `sealed by the key ${key}.`), verdict.message);
+    // Jamais l'adresse du commentaire que donne la note (R159 de #552, relecture du sixième tour, A1) : la pull request seule.
+    assert.ok(verdict.message.includes("[--] This record says TaskForce wrote its comment in the pull request https://github.com/acme/website/pull/212: "
+      + `the head ${kept[4].hash} (event 5), sealed by the key ${key}.`), verdict.message);
+    assert.ok(!verdict.message.includes(comment), verdict.message);
     assert.doesNotMatch(verdict.message, /Check that the comment there shows/);
   });
 
@@ -357,7 +359,7 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
     const verdict = await verifyEvidence(example, { key: sealed.predicate.key.id });
     assert.equal(verdict.ok, true, verdict.message);
     assert.match(verdict.message, /\[ok\] Sealed at event \d+ .*by the key you trust/);
-    assert.match(verdict.message, /\[--\] This record says its witness was written on https:\/\/github\.com\/acme\/website\/pull\/212#issuecomment-1: the head sha256:/);
+    assert.match(verdict.message, /\[--\] This record says TaskForce wrote its comment in the pull request https:\/\/github\.com\/acme\/website\/pull\/212: the head sha256:/);
     // Le témoin de l'exemple nomme la clé qui a scellé sa tête, comme le serveur l'écrit (R159, second tour, N6).
     assert.ok(verdict.message.includes(`, sealed by the key ${sealed.predicate.key.id}.`), verdict.message);
     assert.match(verdict.message, /judging the \d+ recorded actions again gives the same decisions/);

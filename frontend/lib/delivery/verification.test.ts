@@ -5,7 +5,8 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  laterEnd, personChanged, rechained, resealed, rewrittenResealed, rewrittenWithoutWitness, running, salted, sealedWithoutWitness,
+  EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  sealedWithoutWitness, SOSIE, witnessAdded, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
 import { verificationPage } from "./verification"
@@ -112,7 +113,8 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     expect(custody).toBeGreaterThan(0)
     expect(lines[custody + 1]).toMatch(/^The seal covers the record up to event \d+/)
     expect(lines).toContain("The runner's event 9 never arrived (noted at event 15 of the record).")
-    expect(lines.some((l) => /^Witness: this record says the head of the record at event 23, when it was sealed,/.test(l))).toBe(true)
+    expect(lines.some((l) => l.startsWith("Witness: this record says TaskForce wrote, in a comment on the pull request "
+      + "https://github.com/acme/website/pull/212, the head of the record at event 23, when it was sealed,"))).toBe(true)
     // L'ordre de la chaîne, jamais celui de GitHub : un témoin repris peut s'écrire après la décision finale (cinquième tour).
     expect(lines).toContain("Events after 23, such as the final decision, came after the head the witness anchors: it does not cover them.")
     // Le témoin nomme la clé qui a scellé sa tête (second tour de #551, N6) : la page la donne entière, avec l'empreinte, comme
@@ -1052,7 +1054,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const head = file.events[22]?.hash ?? ""
       expect(record).toContain(`This record says the comment in the pull request names the key ${key} and the digest ${head} of event 23.`)
       // La consigne dit de comparer au commentaire ce que dit le dossier : sa clé, la note seule la donne.
-      expect(record).toContain(`Find TaskForce's comment there. It must show the digest ${head} of event 23 and a key, which this record says is ${key}.`)
+      expect(record).toContain(t.record.verifyFind.replace("{digest}", head).replace("{seq}", "23").replace("{key}", key))
       expect(record.join(" ")).not.toMatch(/it matches the key of the seal|is what anchors it|The comment also names/)
       // --key jamais préremplie, ni à l'écran ni dans la page exportée.
       expect(record).toContain(commented)
@@ -1095,7 +1097,7 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const sound = verificationPage(example(), await checkRecord(example(), [exampleKey()], at))
       expect(alertLines(verdictLines(sound, t))).toEqual([])
       expect((verificationSections(sound, t, context).find((s) => s.id === "record")?.lines ?? []).some((l) =>
-        l.link === "https://github.com/acme/website/pull/212#issuecomment-1")).toBe(true)
+        l.text.startsWith("Witness: ") && l.link === "https://github.com/acme/website/pull/212")).toBe(true)
     })
   })
 
@@ -1154,15 +1156,16 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const file = example()
       const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
       const head = file.events[22]?.hash ?? ""
-      const find = `Find TaskForce's comment there. It must show the digest ${head} of event 23 and a key, which this record says is ${exampleKey()}.`
-      const changed = "If the comment is missing, or shows another digest or another key, this record was changed after it was written."
+      const find = t.record.verifyFind.replace("{digest}", head).replace("{seq}", "23").replace("{key}", exampleKey())
+      const changed = t.record.verifyChanged
       const screen = steps(page)
-      expect(screen.map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(" --key <the key that comment shows>"), changed, t.record.verifyOpenSsl])
+      expect(screen.map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(" --key <the key that comment shows>"), changed, t.record.verifyOpenSsl,
+        t.record.verifyHolds])
       // Le seul lien de la consigne : la pull request que nomme la fin de la mission sous la tête du témoin.
       expect(screen.filter((l) => l.link).map((l) => l.link)).toEqual([pr])
       // Mot pour mot dans la page exportée, sauf la façon d'en sortir le dossier.
       expect(exportHowTo(page, t, context).map((l) => l.text))
-        .toEqual([t.record.verifyIntro, open, find, exportRun(" --key <the key that comment shows>"), changed, t.record.verifyOpenSsl])
+        .toEqual([t.record.verifyIntro, open, find, exportRun(" --key <the key that comment shows>"), changed, t.record.verifyOpenSsl, t.record.verifyHolds])
       expect(exportHowTo(page, t, context).filter((l) => l.link).map((l) => l.link)).toEqual([pr])
       // Aucune autre consigne dans la rubrique : ni « Copy the key », ni « open the comment and check ».
       const record = texts(verificationSections(page, t, context), "record").join(" ")
@@ -1174,11 +1177,12 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const { file, key } = witnessNoteReplaced({ written: true, comment: `${pr}#issuecomment-1` })
       const page = verificationPage(file, await checkRecord(file, [key], at))
       const head = file.events[22]?.hash ?? ""
-      const find = `Find TaskForce's comment there. It must show the digest ${head} of event 23.`
-      const changed = "If the comment is missing or shows another digest, this record was changed after it was written."
+      const find = t.record.verifyFindDigest.replace("{digest}", head).replace("{seq}", "23")
+      const changed = t.record.verifyChangedDigest
       const published = " --key <the key this TaskForce publishes outside this app>"
-      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(published), changed, t.record.verifyOpenSsl])
-      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, exportRun(published), changed, t.record.verifyOpenSsl])
+      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, screenRun(published), changed, t.record.verifyOpenSsl, t.record.verifyHolds])
+      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, find, exportRun(published), changed, t.record.verifyOpenSsl,
+        t.record.verifyHolds])
       expect(texts(verificationSections(page, t, context), "record")).toContain(`This record says the comment in the pull request names the digest ${head} of event 23.`)
       // La note ne nomme aucune clé : rien ne la dit au commentaire, et la ligne de la clé listée le dit.
       expect(verdictLines(page, t).map((l) => l.text)).toContain(t.verdict.trustedNoAnchor)
@@ -1187,16 +1191,17 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
     it("sans note de témoin écrite : la pull request, où un commentaire dirait le dossier changé, et la clé que l'exploitant publie", async () => {
       const { file, key } = sealedWithoutWitness()
       const page = verificationPage(file, await checkRecord(file, [key], at))
-      const look = "Look for TaskForce's comment there: this record names none."
+      const look = t.record.verifyLook
       const there = "If it is there, this record was changed after it was written."
       const published = " --key <the key this TaskForce publishes outside this app>"
-      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, screenRun(published), there, t.record.verifyOpenSsl])
-      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, exportRun(published), there, t.record.verifyOpenSsl])
+      expect(steps(page).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, screenRun(published), there, t.record.verifyOpenSsl, t.record.verifyHolds])
+      expect(exportHowTo(page, t, context).map((l) => l.text)).toEqual([t.record.verifyIntro, open, look, exportRun(published), there, t.record.verifyOpenSsl,
+        t.record.verifyHolds])
       // Une note de reprise dans ses sept jours : le commentaire peut venir, la consigne ne conclut pas.
       const retrying = witnessNoteReplaced({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." })
       const soon = verificationPage(retrying.file, await checkRecord(retrying.file, [retrying.key], at))
       expect(steps(soon).map((l) => l.text)).toEqual([t.record.verifyIntro, open,
-        "Look for TaskForce's comment there: this record says TaskForce has not written it yet.", screenRun(published), t.record.verifyOpenSsl])
+        t.record.verifyLookYet, screenRun(published), t.record.verifyOpenSsl, t.record.verifyHolds])
     })
 
     it("sans pull request : rien hors de cette TaskForce n'ancre le dossier, la page le dit ; une clé qui ne se publie pas, pas de --key", async () => {
@@ -1330,5 +1335,53 @@ describe("sixième tour de #552 : la rubrique 2 lit la fin de la mission que cou
     expect(changedOf(page)).toContainEqual({
       text: `This record also says, after the head its witness anchors, that the change landed in ${other}: no pull request is under its witness.` })
     expect(changedOf(page).filter((l) => l.link)).toEqual([])
+  })
+})
+
+/** Ce que la page écrit et lie, à l'écran et dans la page exportée, sans le dossier que le fichier porte dans son bloc de données. */
+async function shown(file: ReturnType<typeof example>, key: string, now = at) {
+  const page = verificationPage(file, await checkRecord(file, [key], now))
+  const sections = verificationSections(page, t, context)
+  const verdict = verdictLines(page, t)
+  const howTo = exportHowTo(page, t, context)
+  const html = verificationHtml({ title: "x", assembled: "", verdict, proves: "", sentence: summarySentence(page, t), notes: [], howTo }, sections,
+    JSON.stringify(file)).replace(/<script type="application\/json" id="taskforce-evidence">[\s\S]*?<\/script>/, "")
+  const record = sections.find((s) => s.id === "record")?.lines ?? []
+  return { page, verdict, record, steps: record.filter((l) => l.screenOnly), howTo, screen: JSON.stringify(sections) + JSON.stringify(verdict), html }
+}
+const commentAddresses = (text: string) => text.match(/#issuecomment-\d+/g) ?? []
+
+describe("septième tour de #552, A1 : la page ne désigne jamais un commentaire", () => {
+  it.each([
+    ["L20, la note vers un sosie de la vraie pull request", () => witnessLinkedTo(SOSIE)],
+    ["W2a, une seconde note vers le sosie, la vraie gardée", () => witnessAdded({ written: true, comment: SOSIE }, { forgerKey: true })],
+    ["L20b, la tête réécrite sous la même pull request, la note vers le sosie", () => headRewritten({ comment: SOSIE })],
+    ["l'exemple, sa note vers le vrai commentaire", () => ({ file: example(), key: exampleKey() })],
+  ])("%s : aucune adresse de commentaire tirée du dossier, ni liée ni écrite, à l'écran ou dans l'export", async (_, build) => {
+    const { file, key } = build()
+    const { record, screen, html } = await shown(file, key)
+    expect(commentAddresses(screen)).toEqual([])
+    expect(commentAddresses(html)).toEqual([])
+    // La ligne du témoin lie la pull request de la ligne 1, ou rien.
+    expect(record.filter((l) => l.link && l.link !== EXAMPLE_PR)).toEqual([])
+  })
+
+  it("L20b : la consigne dit à quoi se reconnaît le commentaire de TaskForce, par ce que seul GitHub montre, et ce que vaut la preuve", async () => {
+    const { file, key } = headRewritten({ comment: SOSIE })
+    const { steps, howTo } = await shown(file, key)
+    const head = file.events[22]?.hash ?? ""
+    const find = `Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it `
+      + `as edited, and it shows the digest ${head} of event 23 and a key, which this record says is ${key}. Any other comment does not count, `
+      + "even if it looks the same."
+    const changed = "If no comment from that account shows this digest, or it shows another key, this record was changed after it was written."
+    const holds = "This check holds against anyone who cannot post from that GitHub account."
+    for (const lines of [steps, howTo]) {
+      expect(lines.map((l) => l.text)).toEqual(expect.arrayContaining([find, changed, holds]))
+      expect(lines.at(-1)?.text).toBe(holds)
+    }
+    // La ligne du témoin dit ce que dit le dossier, et lie la pull request.
+    const witness = (await shown(file, key)).record.find((l) => l.text.startsWith("Witness: "))
+    expect(witness).toEqual({ text: `Witness: this record says TaskForce wrote, in a comment on the pull request ${EXAMPLE_PR}, the head of the `
+      + "record at event 23, when it was sealed, where others can see it.", link: EXAMPLE_PR })
   })
 })

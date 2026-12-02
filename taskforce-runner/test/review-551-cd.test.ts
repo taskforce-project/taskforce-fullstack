@@ -42,7 +42,7 @@ describe("c-d : le vérificateur lit les deux notes du témoin", () => {
     assert.equal(verdict.ok, true, verdict.message);
     assert.ok(verdict.message.includes("[--] This record says TaskForce could not write its witness at first: GitHub can't be reached; "
       + "it tried again."), verdict.message);
-    assert.match(verdict.message, /\[--\] This record says its witness was written on https:\/\/github\.com\/acme\/website\/pull\/212#issuecomment-2: the head sha256:[0-9a-f]{64} \(event \d+\)\./);
+    assert.match(verdict.message, /\[--\] This record says TaskForce wrote its comment in the pull request https:\/\/github\.com\/acme\/website\/pull\/212: the head sha256:[0-9a-f]{64} \(event \d+\)\./);
     assert.doesNotMatch(verdict.message, /No witness/);
   });
 

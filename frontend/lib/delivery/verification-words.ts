@@ -116,18 +116,28 @@ function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, wh
   const pr = page.record.anchor
   if (!pr) return [intro, run(published ? rec.verifyKeyPublished : ""), ...withoutKey(published), openSsl]
   const open: Line = { text: fillText(rec.verifyOpen, { pr }), link: pr }
+  // Ce que la preuve vaut, après la consigne : qui tient la connexion GitHub de l'espace peut poster sous ce compte (R159 de
+  // #552, relecture du sixième tour, A1 ; une limite connue).
+  const holdsAgainst: Line = { text: rec.verifyHolds }
   const w = page.record.witness
+  // Le commentaire de TaskForce se reconnaît à ce que seul GitHub montre, et que le dossier ne peut pas dire : son auteur, le
+  // compte GitHub que l'équipe a connecté (celui du jeton de l'espace), et l'absence de la marque « edited ». Une pull request
+  // peut en porter plusieurs (une reprise y pousse, chaque dossier écrit le sien) : le lecteur cherche, parmi ceux de ce
+  // compte, celui qui montre cette empreinte ; jamais « le premier » (A1).
   if (w?.written && w.holds === true && w.linkOk) {
     const at = { digest: w.chainRoot ?? "?", seq: w.seq ?? "?" }
-    if (w.key) return [intro, open, { text: fillText(rec.verifyFind, { ...at, key: w.key }) }, run(rec.verifyKeyComment), { text: rec.verifyChanged }, openSsl]
+    if (w.key) {
+      return [intro, open, { text: fillText(rec.verifyFind, { ...at, key: w.key }) }, run(rec.verifyKeyComment), { text: rec.verifyChanged }, openSsl,
+        holdsAgainst]
+    }
     return [intro, open, { text: fillText(rec.verifyFindDigest, at) }, run(published ? rec.verifyKeyPublished : ""),
-      { text: rec.verifyChangedDigest }, ...withoutKey(published), openSsl]
+      { text: rec.verifyChangedDigest }, ...withoutKey(published), openSsl, holdsAgainst]
   }
   // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé ; sauf pendant les sept
   // jours où TaskForce reprend un témoin que GitHub a empêché : il peut encore venir (Z2).
   const yet = w?.retrying === true && !retryPast(page)
   return [intro, open, { text: yet ? rec.verifyLookYet : rec.verifyLook }, run(published ? rec.verifyKeyPublished : ""),
-    ...(yet ? [] : [{ text: rec.verifyThere }]), ...withoutKey(published), openSsl]
+    ...(yet ? [] : [{ text: rec.verifyThere }]), ...withoutKey(published), openSsl, holdsAgainst]
 }
 
 /**
@@ -772,9 +782,12 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // tour, Z1) ; l'alerte le dit en tête.
     lines.push({ text: rec.witnessElsewhere, tone: "warn" })
   } else if (r.witness?.written) {
-    const url = r.witness.url ?? ""
     const seq = r.witness.seq ?? "?"
-    lines.push({ text: fillText(rec.witness, { seq, url }), ...(linkable(url) ? { link: url } : {}) })
+    // La pull request de la ligne 1, jamais l'adresse du commentaire que donne la note : elle peut viser n'importe quel
+    // commentaire de la pull request, un sosie qu'y poste n'importe quel compte (R159 de #552, relecture du sixième tour, A1).
+    // Le lien de la note mène à cette pull request (linkOk), qui est donc là.
+    const pr = r.anchor ?? ""
+    lines.push({ text: fillText(rec.witness, { seq, pr }), ...(linkable(pr) ? { link: pr } : {}) })
     // Ce que le dossier dit du commentaire, jamais ce que le commentaire dit : la page ne le lit pas, et la note du témoin est
     // dans le dossier, que qui le réécrit réécrit aussi (R159 de #552, quatrième tour, Y1). L'empreinte que la chaîne donne
     // à cet événement, jamais celle de la note, et la clé, entières : la consigne, plus bas, dit de les comparer caractère

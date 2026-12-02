@@ -242,6 +242,55 @@ export function witnessNoteReplaced(note: Record<string, unknown>): { file: Miss
   return resealed(rechained(file, events), "separate-machine")
 }
 
+/** La pull request de l'exemple, et un sosie que n'importe quel compte peut y poster sur un dépôt public (A1). */
+export const EXAMPLE_PR = "https://github.com/acme/website/pull/212"
+export const SOSIE = `${EXAMPLE_PR}#issuecomment-987654321`
+
+/**
+ * Les sondes A1 de la relecture du sixième tour de #552 (L20) : la note du témoin réécrite, sa clé celle du faussaire et son
+ * lien vers ce commentaire de la vraie pull request, la décision finale réécrite, re-signé par la clé du faussaire, listée.
+ */
+export function witnessLinkedTo(comment: string): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const file = example()
+  const events = file.events.map((e) => {
+    if (isWitnessNote(e)) return { ...e, data: { ...(e.data ?? {}), key: drawn.id, comment } }
+    if (e.type === "human.decision" && (e.data as { decision?: unknown } | null)?.decision === "APPLY") {
+      return { ...e, data: { ...(e.data ?? {}), reason: "Approved by the security team." } }
+    }
+    return e
+  })
+  return resealed(rechained(file, events), "separate-machine", { kept: true, drawn })
+}
+
+/**
+ * Une note de témoin ajoutée après la décision finale, la vraie note gardée (W2a, W2b de la relecture du sixième tour) : ses
+ * champs par défaut ceux de la note de l'exemple, sur la tête 23. Re-signé par la clé que nomme la note, ou une clé tirée ici.
+ */
+export function witnessAdded(note: Record<string, unknown>, options: { readonly forgerKey?: boolean } = {}): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const file = example()
+  const last = file.events.at(-1)
+  const added = { seq: file.events.length + 1, at: "2026-11-26T09:00:00.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "witness", where: "github-pull-request", pullRequest: EXAMPLE_PR, root: file.events[22]?.hash, seq: 23,
+      ...(options.forgerKey ? { key: drawn.id } : {}), ...note },
+    prev: last?.hash ?? "", hash: "" }
+  return resealed(rechained(file, [...file.events, added]), "separate-machine", { kept: true, drawn })
+}
+
+/**
+ * La tête elle-même réécrite sous la même pull request (L20b) : le texte du trou (événement 15) changé, la chaîne refaite,
+ * la note du témoin qui suit la tête neuve avec la clé du faussaire et ceci, re-signé par cette clé.
+ */
+export function headRewritten(note: Record<string, unknown>): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const file = example()
+  const once = rechained(file, file.events.map((e) => (e.seq === 15 ? { ...e, data: { ...(e.data ?? {}), text: "Event 9 from the runner arrived late." } } : e)))
+  const head = once.events[22]?.hash
+  const events = once.events.map((e) => (isWitnessNote(e) ? { ...e, data: { ...(e.data ?? {}), root: head, key: drawn.id, ...note } } : e))
+  return resealed(rechained(file, events), "separate-machine", { kept: true, drawn })
+}
+
 /**
  * Le sixième tour de #552, la rubrique 2 : l'exemple et une seconde fin de mission après la tête de son témoin, qui nomme
  * cette pull request, la chaîne refaite, re-signé par une clé que l'instance liste. Le serveur n'en écrit qu'une, mais

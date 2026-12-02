@@ -1,0 +1,120 @@
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+import { canonicalJson, chain, type ChainedEvent, type EventInput, type Json } from "../src/harness/engine/rules-engine.js";
+import { pae, PAYLOAD_TYPE, PREDICATE_TYPE, STATEMENT_TYPE } from "../src/harness/verifier/dossier.js";
+import { verifyEvidence } from "../src/harness/verify.js";
+
+/**
+ * R159 de #552, relecture du sixième tour : ce que le vérificateur dit des sondes de la page, rejouées ici sur l'exemple du
+ * contrat. A1 : le lien de la note peut viser n'importe quel commentaire de la vraie pull request, et un sosie que n'importe
+ * quel compte y poste passait pour le témoin ; le vérificateur ne désigne donc jamais un commentaire, et sa consigne dit à
+ * quoi se reconnaît celui de TaskForce, par ce que seul GitHub montre.
+ */
+
+type Obj = Record<string, unknown>;
+type File = Obj & { events: ChainedEvent[]; mission: Obj; seal?: Obj; root?: string };
+
+const EXAMPLE = readFileSync(new URL("../../contracts/evidence/example-mission.json", import.meta.url), "utf8");
+const example = (): File => JSON.parse(EXAMPLE) as File;
+const PR = "https://github.com/acme/website/pull/212";
+const SOSIE = `${PR}#issuecomment-987654321`;
+/** La clé que montre le vrai commentaire : celle qui a scellé l'exemple. */
+const REAL = String(((JSON.parse(Buffer.from(String(example().seal?.payload), "base64").toString("utf8")) as Obj).predicate as Obj
+  & { key: Obj }).key.id);
+const isWitness = (e: ChainedEvent): boolean => e.type === "note" && (e.data as Obj | null)?.kind === "witness";
+const isApply = (e: ChainedEvent): boolean => e.type === "human.decision" && (e.data as Obj | null)?.decision === "APPLY";
+const bare = ({ seq, at, type, actor, data }: ChainedEvent): EventInput => ({ seq, at, type, actor, data });
+
+interface Drawn { readonly id: string; readonly privateKey: KeyObject; readonly spki: Buffer }
+function draw(): Drawn {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const spki = Buffer.from(publicKey.export({ format: "der", type: "spki" }));
+  return { id: `sha256:${createHash("sha256").update(spki).digest("hex")}`, privateKey, spki };
+}
+
+/** La chaîne refaite après une réécriture, puis un sceau neuf par cette clé, que l'instance liste. */
+function resealed(file: File, events: Array<ChainedEvent | EventInput>, key: Drawn = draw()): { file: File; key: string } {
+  const chained = chain(events.map((e, i) => ({ ...bare(e as ChainedEvent), seq: i + 1 })));
+  const root = String(chained.at(-1)?.hash);
+  const statement = { _type: STATEMENT_TYPE, subject: [{ name: `taskforce-mission-${String(file.mission.id)}`, digest: { sha256: root.slice(7) } }],
+    predicateType: PREDICATE_TYPE, predicate: { format: "taskforce-evidence/1", mission: file.mission, root, seq: chained.length,
+      sealedAt: "2026-11-25T08:00:00.000Z", key: { id: key.id, algorithm: "ed25519", publicKey: key.spki.toString("base64"),
+        custody: "separate-machine", kept: true } } };
+  const payload = Buffer.from(canonicalJson(statement as unknown as Json), "utf8");
+  return { key: key.id, file: { ...file, events: chained, root, seal: { payload: payload.toString("base64"), payloadType: PAYLOAD_TYPE,
+    signatures: [{ keyid: key.id, sig: sign(null, pae(PAYLOAD_TYPE, new Uint8Array(payload)), key.privateKey).toString("base64") }] } } };
+}
+
+/** L20 : la note vers ce commentaire de la vraie pull request, la clé du faussaire, la décision finale réécrite. */
+function linkedTo(comment: string): { file: File; key: string } {
+  const forger = draw();
+  const file = example();
+  return resealed(file, file.events.map((e) => (isWitness(e) ? { ...e, data: { ...(e.data as Obj), key: forger.id, comment } }
+    : isApply(e) ? { ...e, data: { ...(e.data as Obj), reason: "Approved by the security team." } } : e)) as ChainedEvent[], forger);
+}
+
+/** W2a : une seconde note de témoin, après la décision finale, la vraie gardée. */
+function added(note: Obj, forgerKey = false): { file: File; key: string } {
+  const forger = draw();
+  const file = example();
+  const extra = { seq: file.events.length + 1, at: "2026-11-26T09:00:00.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "witness", where: "github-pull-request", pullRequest: PR, root: file.events[22]?.hash, seq: 23,
+      ...(forgerKey ? { key: forger.id } : {}), ...note } } as unknown as EventInput;
+  return resealed(file, [...file.events, extra], forger);
+}
+
+/** L20b : la tête réécrite sous la même pull request (le texte du trou), la note qui la suit, et ceci. */
+function headRewritten(note: Obj): { file: File; key: string } {
+  const forger = draw();
+  const file = example();
+  const once = chain(file.events.map((e) => bare(e.seq === 15 ? { ...e, data: { ...(e.data as Obj), text: "Event 9 from the runner arrived late." } } : e)));
+  const head = once[22]?.hash;
+  return resealed(file, once.map((e) => (isWitness(e) ? { ...e, data: { ...(e.data as Obj), root: head, key: forger.id, ...note } } : e)), forger);
+}
+
+const run = (file: File, options: { key?: string; now?: () => Date } = {}) => verifyEvidence(JSON.stringify(file), options);
+const comments = (text: string): string[] => text.match(/#issuecomment-\d+/g) ?? [];
+/** La consigne : son titre et ses lignes, qui ferment la sortie. */
+const steps = (message: string): string[] => {
+  const lines = message.split("\n");
+  const start = lines.indexOf("[--] To check this record against GitHub:");
+  return start < 0 ? [] : lines.slice(start);
+};
+
+describe("septième tour, A1 : le vérificateur ne désigne jamais un commentaire", () => {
+  for (const [name, build] of [
+    ["L20", () => linkedTo(SOSIE)],
+    ["W2a", () => added({ written: true, comment: SOSIE }, true)],
+    ["L20b", () => headRewritten({ comment: SOSIE })],
+    ["l'exemple", () => ({ file: example(), key: REAL })],
+  ] as const) {
+    it(`${name} : aucune adresse de commentaire dans la sortie, sans --key, avec la vraie clé ou celle du faussaire`, async () => {
+      const { file, key } = build();
+      for (const options of [{}, { key: REAL }, { key }]) {
+        const verdict = await run(file, options);
+        assert.deepEqual(comments(verdict.message), [], verdict.message);
+      }
+    });
+  }
+
+  it("L20b : la ligne du témoin dit ce que dit le dossier ; la consigne dit à quoi se reconnaît le commentaire, et ce que vaut la preuve", async () => {
+    const { file, key } = headRewritten({ comment: SOSIE });
+    const head = file.events[22]?.hash;
+    const verdict = await run(file);
+    assert.ok(verdict.message.includes(`[--] This record says TaskForce wrote its comment in the pull request ${PR}: the head ${String(head)} `
+      + `(event 23), sealed by the key ${key}.`), verdict.message);
+    assert.deepEqual(steps(verdict.message), [
+      "[--] To check this record against GitHub:",
+      `[--] 1. Open the pull request where this change landed. This record says it is ${PR}: check that it is the one you know.`,
+      `[--] 2. Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as `
+        + `edited, and it shows the digest ${String(head)} of event 23 and a key, which this record says is ${key}. Any other comment does not `
+        + "count, even if it looks the same.",
+      "[--] 3. Run this check again with --key <the key that comment shows>.",
+      "[--] 4. If no comment from that account shows this digest, or it shows another key, this record was changed after it was written.",
+      "[--] This check holds against anyone who cannot post from that GitHub account.",
+    ]);
+  });
+});

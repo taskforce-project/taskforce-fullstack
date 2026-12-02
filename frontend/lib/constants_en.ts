@@ -2594,7 +2594,8 @@ export const CONSTANTS_EN = {
       custodyMaybe: "The signing key may be on a computer where an agent runs: that agent could then have read it, so the seal does not prove that the record was not changed during the mission.",
       runnerFacts: "What the runner reports (its tests, the agent and its model, the numbers of its events) comes from the computer where the agent works: it is worth what that computer is worth, whatever the seal says.",
       notKept: "The key was drawn when the server started and is not kept: the operator cannot publish it.",
-      witness: "Witness: this record says the head of the record at event {seq}, when it was sealed, was written in the pull request on GitHub, where others can see it: {url}",
+      // The pull request, never the comment's address the note gives: it may point at any comment of the pull request.
+      witness: "Witness: this record says TaskForce wrote, in a comment on the pull request {pr}, the head of the record at event {seq}, when it was sealed, where others can see it.",
       // What the record says of the comment, never what the comment says: the page does not read it.
       witnessSays: "This record says the comment in the pull request names the key {key} and the digest {digest} of event {seq}.",
       witnessSaysDigest: "This record says the comment in the pull request names the digest {digest} of event {seq}.",
@@ -2635,15 +2636,18 @@ export const CONSTANTS_EN = {
       // or the database gives; and what a difference means.
       verifyIntro: "To check this record without TaskForce:",
       verifyOpen: "Open the pull request where this change landed. This record says it is {pr}: check that it is the one you know.",
-      verifyFind: "Find TaskForce's comment there. It must show the digest {digest} of event {seq} and a key, which this record says is {key}.",
-      verifyFindDigest: "Find TaskForce's comment there. It must show the digest {digest} of event {seq}.",
-      verifyLook: "Look for TaskForce's comment there: this record names none.",
-      verifyLookYet: "Look for TaskForce's comment there: this record says TaskForce has not written it yet.",
+      // TaskForce's comment is told by what only GitHub shows: its author, the account the team connected, and no "edited" mark.
+      verifyFind: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq} and a key, which this record says is {key}. Any other comment does not count, even if it looks the same.",
+      verifyFindDigest: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {digest} of event {seq}. Any other comment does not count, even if it looks the same.",
+      verifyLook: "Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record names none.",
+      verifyLookYet: "Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record says TaskForce has not written it yet.",
       verifyRun: "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-{id}.json{key}",
       verifyKeyComment: " --key <the key that comment shows>",
       verifyKeyPublished: " --key <the key this TaskForce publishes outside this app>",
-      verifyChanged: "If the comment is missing, or shows another digest or another key, this record was changed after it was written.",
-      verifyChangedDigest: "If the comment is missing or shows another digest, this record was changed after it was written.",
+      verifyChanged: "If no comment from that account shows this digest, or it shows another key, this record was changed after it was written.",
+      verifyChangedDigest: "If no comment from that account shows this digest, this record was changed after it was written.",
+      // What the check is worth: whoever holds the workspace's GitHub connection can post as that account (a known limit).
+      verifyHolds: "This check holds against anyone who cannot post from that GitHub account.",
       verifyThere: "If it is there, this record was changed after it was written.",
       verifyNoKeyMeans: "Nothing outside this TaskForce anchors the key of its seal: the check shows that the record holds together and was signed by the key it carries, not that this TaskForce signed it.",
       verifyOpenSsl: "Or check the signature with OpenSSL alone, as contracts/README.md describes.",

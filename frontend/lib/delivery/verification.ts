@@ -248,7 +248,9 @@ export interface PageRecord {
   } | null
   /** Le témoin, et la clé qui a scellé sa tête, que son commentaire porte aussi (R159, second tour de #551, N6). */
   readonly witness: {
-    readonly written: boolean; readonly root: string | null; readonly seq: number | null; readonly url: string | null
+    // Pas l'adresse du commentaire que donne la note : elle peut viser n'importe quel commentaire de la pull request, un sosie
+    // qu'y poste n'importe quel compte ; la page ne désigne jamais un commentaire (R159 de #552, relecture du sixième tour, A1).
+    readonly written: boolean; readonly root: string | null; readonly seq: number | null
     readonly reason: string | null; readonly key: string | null
     /**
      * La tête qu'il nomme est-elle celle de cette chaîne à cet événement ? Nul tant que la page n'a pas vérifié, ou quand la
@@ -756,7 +758,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       coversAll: seq === events.length,
       late: predicate.late === true,
     } : null,
-    witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt, url: witnessLink,
+    witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
       pageLeftOut: str(w.pageLeftOut), linkOk,
       holds: witnessCheck ? witnessCheck.holds : null,

@@ -737,7 +737,9 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       // Son lien mène hors de la pull request de la mission : la sortie ne le donne pas (cinquième tour, Z1).
       lines.push({ level: "fail", text: "The witness's link does not lead to this mission's pull request: the record was changed after it was written." });
     } else {
-      lines.push({ level: "info", text: `This record says its witness was written on ${String(w.where)}: the head ${String(w.root)} (event ${w.at ?? -1})${w.key !== null ? `, sealed by the key ${w.key}` : ""}.` });
+      // Jamais l'adresse du commentaire que donne la note : elle peut viser n'importe quel commentaire de la pull request, un
+      // sosie qu'y poste n'importe quel compte (R159 de #552, relecture du sixième tour, A1). La pull request seule.
+      lines.push({ level: "info", text: `This record says TaskForce wrote its comment in the pull request ${String(w.pullRequest)}: the head ${String(w.root)} (event ${w.at ?? -1})${w.key !== null ? `, sealed by the key ${w.key}` : ""}.` });
     }
   }
   if (check.witnesses.length === 0) {
@@ -760,28 +762,40 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     const step = (n: number, text: string): Line => ({ level: "info", text: `${n}. ${text}` });
     lines.push({ level: "info", text: "To check this record against GitHub:" });
     lines.push(step(1, `Open the pull request where this change landed. This record says it is ${pr}: check that it is the one you know.`));
+    // Le commentaire de TaskForce se reconnaît à ce que seul GitHub montre, et que le dossier ne peut pas dire : son auteur, le
+    // compte GitHub que l'équipe a connecté (celui du jeton de l'espace), et l'absence de la marque « edited ». Une pull
+    // request peut en porter plusieurs (une reprise y pousse, chaque dossier écrit le sien) : le lecteur cherche, parmi ceux de
+    // ce compte, celui qui montre cette empreinte ; jamais « le premier » (A1).
     if (witnessed) {
-      lines.push(step(2, `Find TaskForce's comment there. It must show the digest ${String(witnessed.root)} of event ${witnessed.at ?? -1}${keyed ? " and a key" : ""}.`));
+      lines.push(step(2, `Find TaskForce's comment there: ${FROM_ACCOUNT}, and it shows the digest ${String(witnessed.root)} of event `
+        + `${witnessed.at ?? -1}${keyed ? ` and a key, which this record says is ${String(witnessed.key)}` : ""}. Any other comment does not count, even if it looks the same.`));
       lines.push(step(3, options.key === undefined
         ? (keyed ? "Run this check again with --key <the key that comment shows>." : "To check the seal, run this check again with --key and the key the operator publishes.")
         : !holds ? "The seal does not hold for the key you passed."
           : keyed ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal holds for the key you passed."));
-      lines.push(step(4, keyed ? "If the comment is missing, or shows another digest or another key, this record was changed after it was written."
-        : "If the comment is missing or shows another digest, this record was changed after it was written."));
+      lines.push(step(4, keyed ? "If no comment from that account shows this digest, or it shows another key, this record was changed after it was written."
+        : "If no comment from that account shows this digest, this record was changed after it was written."));
     } else {
       // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé ; sauf pendant les
       // sept jours où TaskForce reprend un témoin que GitHub a empêché : il peut encore venir.
-      lines.push(step(2, yet ? "Look for TaskForce's comment there: this record says TaskForce has not written it yet."
-        : "Look for TaskForce's comment there: this record names none."));
+      lines.push(step(2, yet ? `Look for TaskForce's comment there, from ${ACCOUNT}: this record says TaskForce has not written it yet.`
+        : `Look for TaskForce's comment there, from ${ACCOUNT}: this record names none.`));
       lines.push(step(3, options.key === undefined ? "To check the seal, run this check again with --key and the key the operator publishes."
         : holds ? "The seal holds for the key you passed." : "The seal does not hold for the key you passed."));
       if (!yet) lines.push(step(4, "If it is there, this record was changed after it was written."));
     }
+    // Ce que la preuve vaut : qui tient la connexion GitHub de l'espace peut poster sous ce compte (une limite connue).
+    lines.push({ level: "info", text: "This check holds against anyone who cannot post from that GitHub account." });
   }
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
     notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts }, pullRequest: pr, keyInComment };
 }
+
+/** Le compte dont vient le commentaire de TaskForce : celui que l'équipe a connecté, le jeton de l'espace (A1). */
+const ACCOUNT = "the GitHub account your team connected to TaskForce";
+/** À quoi se reconnaît le commentaire de TaskForce, par ce que seul GitHub montre (A1). */
+const FROM_ACCOUNT = `it comes from ${ACCOUNT}, GitHub does not show it as edited`;
 
 /** Sept jours après cette date : jusque-là, TaskForce reprend un témoin que GitHub a empêché (c-d) ; null si elle ne se lit pas. */
 function sevenDaysAfter(at: string): string | null {
