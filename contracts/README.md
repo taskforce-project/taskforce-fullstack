@@ -120,7 +120,8 @@ until their name is erased; then the `erased` note says when.
 
 ### What the file carries besides the chain
 
-- `rules`: the rules bundle the mission received (`taskforce-rules/1`), each person in it by their opaque id (above).
+- `rules`: the rules bundle as the runner received and checked it (`taskforce-rules/1`), each person in it by their
+  opaque id (above).
   When no rule of the bundle or of its layers names a member among its approvers, and no layer is a person's, it is
   the bundle the runner received, member for member: its digest is the one the runner checked at claim time, the one
   the mission notes, and the one `mission.started` holds. Otherwise the copy names those members by their id, and its
@@ -177,6 +178,14 @@ with the event that names it: an event the cap drops leaves none.
 A fact longer than 4,000 characters (a long command) arrives cut, its end replaced by `[TaskForce cut this text here:
 N characters in all]`. The rules judged the whole fact: a decision whose facts were cut is not judged again, and the
 verifier says how many.
+
+The runner also decides some actions itself, outside the bundle, under a name of its own that starts with `cap:`, which
+no rule of the bundle can take: `cap:fact-length` (one part of the action is longer than 4,000 characters, so it is
+refused and no one is asked) and `cap:taskforce-changes` (the cap on the changes the agent makes in TaskForce during a
+mission). The verifier does not judge those again: its first line counts them, "made by the runner itself, which no rule
+judges". Any other `cap:` is judged again with the bundle, like every decision. So a verifier older than the runner that
+wrote a record fails on a `cap:` it does not know: that is the price of judging every other decision again. A runner
+that adds one adds it to the verifier (`RUNNER_CAPS`, in the runner and in the app's copy) and to the verification page.
 
 ### Seal
 
