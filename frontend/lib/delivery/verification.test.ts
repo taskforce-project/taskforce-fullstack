@@ -5,7 +5,8 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  personChanged, rechained, resealed, rewrittenResealed, running, salted, sealedWithoutWitness, tamperedTitle, witnessedAndSealed,
+  personChanged, rechained, resealed, rewrittenResealed, rewrittenWithoutWitness, running, salted, sealedWithoutWitness, tamperedTitle,
+  witnessedAndSealed,
 } from "./__tests__/records"
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
@@ -143,7 +144,10 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     expect(texts(verificationSections(alone(false), t, context), "record"))
       .toContain("Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-42.json")
     expect(texts(verificationSections(alone(false), t, context), "record")).toContain(t.record.verifyNoKeyMeans)
-    expect(texts(verificationSections(alone(true), t, context), "record").join(" ")).toMatch(/--key sha256:[0-9a-f]{64}/)
+    // La clé qui se publie, jamais préremplie : celle que l'exploitant publie hors de cette app (Y2 du quatrième tour).
+    expect(texts(verificationSections(alone(true), t, context), "record")).toContain("Download the record (JSON) above, then, in "
+      + "taskforce-runner: npm run verify -- evidence-run-42.json --key <the key this TaskForce publishes outside this app>")
+    expect(texts(verificationSections(alone(true), t, context), "record").join(" ")).not.toMatch(/--key sha256:/)
     expect(texts(verificationSections(alone(true), t, { runId: 42, desktop: true }), "record").join(" ")).not.toContain("--key")
     const noId = verificationPage(chained([{ type: "mission.started", data: {} }]))
     expect(texts(verificationSections(noId, t, { runId: 77, desktop: false }), "record").join(" ")).toContain("evidence-run-77.json")
@@ -937,6 +941,28 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       const verdict = verdictLines(page, t).map((l) => l.text)
       expect(verdict).toContain(t.verdict.trustedNoAnchor)
       expect(verdict.join(" ")).not.toContain("what anchors the key is the comment")
+    })
+
+    it("Y2 du quatrième tour, T26 : sans témoin, la décision finale réécrite et re-signée par une clé listée gardée : aucune clé préremplie", async () => {
+      const { file, key } = rewrittenWithoutWitness()
+      const page = verificationPage(file, await checkRecord(file, [key], at))
+      expect(page.check?.details?.seal.state).toBe("trusted")
+      expect(verdictLines(page, t).map((l) => l.text)).toContain(t.verdict.trustedNoAnchor)
+      // La clé de la base n'est pas une ancre : la commande demande celle que l'exploitant publie hors de cette app.
+      const record = texts(verificationSections(page, t, context), "record")
+      expect(record).toContain("Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-42.json "
+        + "--key <the key this TaskForce publishes outside this app>")
+      expect(record.join(" ")).not.toContain(key)
+      expect(exportHowTo(page, t, context)).toContain(" --key <the key this TaskForce publishes outside this app>")
+      expect(exportHowTo(page, t, context)).not.toContain(key)
+      // Une clé qui ne se publie pas : pas de --key, et la phrase dit que rien, hors de cette TaskForce, ne l'ancre.
+      const loose = resealed(rechained(file, file.events), "separate-machine", { kept: false })
+      const notKept = verificationPage(loose.file, await checkRecord(loose.file, [loose.key], at))
+      const lines = texts(verificationSections(notKept, t, context), "record")
+      expect(lines.join(" ")).not.toContain("--key")
+      expect(lines).toContain(t.record.verifyNoKeyMeans)
+      expect(t.record.verifyNoKeyMeans).toMatch(/^Nothing outside this TaskForce anchors/)
+      expect(exportHowTo(notKept, t, context)).not.toContain("--key")
     })
 
     it("une alerte levée : aucune clé à --key, ni à l'écran ni dans la page exportée", async () => {

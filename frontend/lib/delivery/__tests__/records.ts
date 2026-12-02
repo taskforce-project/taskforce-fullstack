@@ -219,6 +219,17 @@ export function witnessedAndSealed(custody: "same-machine" | "separate-machine")
   return resealed(rechained(file, events), custody, { drawn })
 }
 
+/**
+ * La sonde Y2 de la relecture du quatrième tour de #552 (T26) : l'exemple sans son témoin, la raison de la décision finale
+ * réécrite, la chaîne refaite, puis re-signée par une clé gardée que l'instance liste.
+ */
+export function rewrittenWithoutWitness(): { file: MissionEvidence; key: string } {
+  const file = example()
+  const events = file.events.filter((e) => !isWitnessNote(e)).map((e) => (e.type === "human.decision"
+    && (e.data as { decision?: unknown } | null)?.decision === "APPLY" ? { ...e, data: { ...(e.data ?? {}), reason: "Approved by the security team." } } : e))
+  return resealed(rechained(file, events), "separate-machine", { kept: true })
+}
+
 /** L'exemple sans son témoin, la chaîne refaite, scellé par une clé tirée ici (T25). */
 export function sealedWithoutWitness(): { file: MissionEvidence; key: string } {
   const file = example()

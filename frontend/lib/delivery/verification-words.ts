@@ -90,16 +90,16 @@ export function keyAnchor(details: DossierCheck | null | undefined): KeyAnchor {
 }
 
 /**
- * Ce que la consigne de vérification met à `--key`, à l'écran comme dans la page exportée. Rien quand une alerte est levée
- * (X1). Un témoin tient et sa note nomme une clé : la clé que montre le commentaire, à recopier depuis GitHub, jamais
- * préremplie, avec le lien du commentaire quand le dossier le garde (R159 de #552, quatrième tour, Y1) : la note est dans le
- * dossier, et qui le réécrit la réécrit aussi. Sinon, celle d'un sceau d'une clé que l'instance liste, quand elle se publie ;
- * jamais celle d'un sceau que seul le fichier porte (`self`).
+ * Ce que la consigne de vérification met à `--key`, à l'écran comme dans la page exportée : jamais une clé tirée du dossier ou
+ * de la base, que qui les réécrit réécrit aussi. Rien quand une alerte est levée (X1). Un témoin tient et sa note nomme une
+ * clé : la clé que montre le commentaire, à recopier depuis GitHub, avec le lien du commentaire quand le dossier le garde
+ * (R159 de #552, quatrième tour, Y1). Sinon, quand l'instance liste la clé du sceau et peut la publier : celle qu'elle publie
+ * hors de cette app (Y2) ; une clé que seul le fichier porte (`self`), ou que l'exploitant ne peut publier : rien.
  */
 type KeyHint =
   | { readonly kind: "none" }
   | { readonly kind: "comment"; readonly url: string | null }
-  | { readonly kind: "key"; readonly key: string }
+  | { readonly kind: "published" }
 
 function keyHint(page: VerificationPage, t: Texts, context: { readonly desktop: boolean }): KeyHint {
   const details = page.check?.details
@@ -109,7 +109,7 @@ function keyHint(page: VerificationPage, t: Texts, context: { readonly desktop: 
     return { kind: "comment", url: linkable(url) ? url : null }
   }
   const seal = details.seal
-  return seal.state === "trusted" && seal.kept !== false && !context.desktop && seal.keyId ? { kind: "key", key: seal.keyId } : { kind: "none" }
+  return seal.state === "trusted" && seal.kept !== false && !context.desktop && seal.keyId ? { kind: "published" } : { kind: "none" }
 }
 
 /** Au-delà, une liste se replie : la page se lit en deux à cinq minutes, même à 345 fichiers (R161 M1). */
@@ -699,8 +699,6 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
   // Le sceau tel que la page l'a vérifié, jamais l'enveloppe telle qu'elle se lit (R159 de #552, second tour, V2).
   const s = page.check?.details?.seal ?? null
   const sealHolds = s !== null && (s.state === "trusted" || s.state === "self") && s.seq !== null
-  // La clé de cette instance se publie-t-elle ? Sinon, la consigne ne dit que ce que prouve la clé du commentaire (R161 N5).
-  const publishable = sealHolds && s?.kept !== false && !context.desktop && s?.keyId !== null && s?.keyId !== undefined
   if (r.seal && !page.check?.details) {
     lines.push({ text: rec.sealUnchecked, tone: "warn" })
   } else if (s && s.state === "broken") {
@@ -760,13 +758,14 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
   // seulement : elle parle du bouton du haut, et la page exportée a sa propre consigne (R161 N5, v-e).
   const id = page.mission.id ?? context.runId
   lines.push({ text: rec.verifyIntro, tone: "muted", screenOnly: true })
-  // `--key` : rien sous une alerte, jamais la clé d'un sceau `self` (X1) ; avec un témoin, la clé que montre son commentaire,
-  // à recopier depuis lui, jamais préremplie (Y1).
+  // `--key` : rien sous une alerte, jamais la clé d'un sceau `self` (X1) ; jamais préremplie : avec un témoin, la clé que
+  // montre son commentaire, à recopier depuis lui (Y1) ; sans, celle que l'exploitant publie hors de cette app, s'il le peut ;
+  // sinon rien, et la page dit que rien, hors de cette TaskForce, n'ancre la clé (Y2).
   const hint = keyHint(page, t, context)
-  lines.push({ text: hint.kind === "comment" ? fillText(rec.verifyComment, { id }) : hint.kind === "key" ? fillText(rec.verifyJson, { id, key: hint.key })
-    : fillText(rec.verifyNoKey, { id }), tone: "muted", screenOnly: true })
+  lines.push({ text: fillText(hint.kind === "comment" ? rec.verifyComment : hint.kind === "published" ? rec.verifyPublished : rec.verifyNoKey, { id }),
+    tone: "muted", screenOnly: true })
   if (hint.kind === "comment" && hint.url) lines.push({ text: fillText(rec.verifyCommentAt, { url: hint.url }), link: hint.url, tone: "muted", screenOnly: true })
-  if (hint.kind === "none" && !publishable && sealHolds && alertLines(verdictLines(page, t, context)).length === 0) {
+  if (hint.kind === "none" && sealHolds && alertLines(verdictLines(page, t, context)).length === 0) {
     lines.push({ text: rec.verifyNoKeyMeans, tone: "muted", screenOnly: true })
   }
   lines.push({ text: rec.verifyOpenSsl, tone: "muted", screenOnly: true })
@@ -807,9 +806,10 @@ export function exportHowTo(page: VerificationPage, t: Texts, context: WordsCont
   const id = page.mission.id ?? context.runId
   if (page.legacy) return fillText(t.export.howToLegacy, { id })
   // Jamais la clé que l'enveloppe annonce (V2), ni celle d'un sceau `self`, rien sous une alerte (R159 de #552, troisième
-  // tour, X1) ; avec un témoin, la clé que montre son commentaire, à recopier depuis lui, jamais préremplie (quatrième, Y1).
+  // tour, X1) ; jamais préremplie : avec un témoin, la clé que montre son commentaire (quatrième tour, Y1) ; sans, celle que
+  // l'exploitant publie hors de cette app (Y2).
   const hint = keyHint(page, t, context)
   const key = hint.kind === "comment" ? (hint.url ? fillText(t.export.keyCommentAt, { url: hint.url }) : t.export.keyComment)
-    : hint.kind === "key" ? fillText(t.export.key, { key: hint.key }) : ""
+    : hint.kind === "published" ? t.export.keyPublished : ""
   return fillText(t.export.howTo, { id, key })
 }
