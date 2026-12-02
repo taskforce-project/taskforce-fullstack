@@ -1120,7 +1120,8 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
         + `and it shows the digest ${headsWords(heads)} and a key.`));
       lines.push(step(3, options.key === undefined ? "Run this check again with --key <the key that comment shows>."
         : holds ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal does not hold for the key you passed."));
-      lines.push(step(4, "If it shows another digest, or the command fails with that key, this record was changed after it was written."));
+      lines.push(step(4, `If it shows ${heads.length > 1 ? "none of these digests" : "another digest"}, or the command fails with that key, this record `
+        + "was changed after it was written."));
     } else {
       // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé, s'il montre
       // l'empreinte que montrerait celui de cette mission (d-a). Une reprise sans tête fait échouer (B1-bis) : jamais ici.

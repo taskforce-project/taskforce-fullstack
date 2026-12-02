@@ -2693,6 +2693,7 @@ export const CONSTANTS_EN = {
       // A retry note names the head it tries to write: if the comment came since, it must show that head.
       verifyLookYet: "Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {heads} and a key.",
       verifyYetChanged: "If it shows another digest, or the command fails with that key, this record was changed after it was written.",
+      verifyYetChangedHeads: "If it shows none of these digests, or the command fails with that key, this record was changed after it was written.",
       verifyRun: "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-{id}.json{key}",
       verifyKeyComment: " --key <the key that comment shows>",
       verifyKeyPublished: " --key <the key this TaskForce publishes outside this app>",

@@ -152,7 +152,7 @@ function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, wh
   const yet = w?.retrying === true && !retryPast(page)
   if (yet && w?.chainRoot) {
     return [intro, open, { text: fillText(rec.verifyLookYet, { heads }) }, run(rec.verifyKeyComment),
-      { text: rec.verifyYetChanged }, openSsl, holdsAgainst]
+      { text: expected.length > 1 ? rec.verifyYetChangedHeads : rec.verifyYetChanged }, openSsl, holdsAgainst]
   }
   // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé (Z2), s'il montre
   // l'empreinte que le commentaire de cette mission montrerait : celui d'une autre mission sur la même pull request ne compte

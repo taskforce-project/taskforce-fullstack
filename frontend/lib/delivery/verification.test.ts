@@ -1904,6 +1904,16 @@ describe("dixième tour de #552, C : la consigne donne chaque tête que nomment 
     }
   })
 
+  it("deux notes de reprise, sur 23 puis sur la décision, pendant les sept jours : 23 et 25, et la ligne 4 « none of these digests »", async () => {
+    const { file, key } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply", retry: true }])
+    const { verdict, steps, howTo } = await shown(file, key)
+    expect(alertLines(verdict)).toEqual([])
+    for (const lines of [steps, howTo]) {
+      expect(textsOf(lines)).toContain(t.record.verifyLookYet.replace("{heads}", `${headAt(file, 23)} or ${headAt(file, 25)}`))
+      expect(textsOf(lines)).toContain(t.record.verifyYetChangedHeads)
+    }
+  })
+
   it("la clé que nomment les notes n'est pas celle du sceau : ce qui vient après la plus petite tête n'est pas ancré", async () => {
     const other = drawKey().id
     const { file, key } = afterEnd([{ head: "end", retry: true, note: { key: other } }, "apply", { head: "apply", note: { key: other } }])

@@ -246,5 +246,7 @@ describe("dixième tour, C : la consigne donne chaque tête que nomment les note
     assert.ok(said.includes("[--] 2. Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes "
       + "from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest "
       + `${headAt(file, 23)} or ${headAt(file, 25)} and a key.`), said.join("\n"));
+    assert.ok(said.includes("[--] 4. If it shows none of these digests, or the command fails with that key, this record was changed after it was "
+      + "written."), said.join("\n"));
   });
 });
