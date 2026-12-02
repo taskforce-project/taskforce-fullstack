@@ -193,6 +193,24 @@ export function finalRewritten(options: { readonly kept?: boolean } = {}): { fil
   return resealed(rechained(file, events), "separate-machine", options)
 }
 
+/**
+ * La sonde Y1 de la relecture du quatrième tour de #552 (T27) : la raison de la décision finale (événement 25) et la clé
+ * que nomme la note du témoin (événement 24) réécrites, la chaîne refaite à partir de là, puis re-signée par cette clé,
+ * que l'instance liste. La tête 23 ne change pas : le témoin tient encore, et le vrai commentaire nomme la clé de l'exemple.
+ */
+export function forgedWitnessKey(options: { readonly kept?: boolean } = {}): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const file = example()
+  const events = file.events.map((e) => {
+    if (isWitnessNote(e)) return { ...e, data: { ...(e.data ?? {}), key: drawn.id } }
+    if (e.type === "human.decision" && (e.data as { decision?: unknown } | null)?.decision === "APPLY") {
+      return { ...e, data: { ...(e.data ?? {}), reason: "Approved by the security team." } }
+    }
+    return e
+  })
+  return resealed(rechained(file, events), "separate-machine", { kept: options.kept, drawn })
+}
+
 /** L'exemple dont la note du témoin nomme la clé tirée ici, la chaîne refaite, scellé par cette clé : les deux s'accordent. */
 export function witnessedAndSealed(custody: "same-machine" | "separate-machine"): { file: MissionEvidence; key: string } {
   const drawn = drawKey()
