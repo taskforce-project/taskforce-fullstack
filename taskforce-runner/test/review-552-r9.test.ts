@@ -138,3 +138,34 @@ describe("neuvième tour, c-d-bis : une fin ôtée avec le début ou la décisio
       + "opens a record this way for a mission it kept no record of while it ran."), verdict.message);
   });
 });
+
+/** Ce champ ôté du début ou de la fin, la chaîne refaite, la note du témoin qui suit la tête neuve ; re-signé. */
+function fieldRemoved(type: string, field: string): { file: File; key: string } {
+  const file = example();
+  const once = chain(file.events.map((e) => bare(e.type === type
+    ? { ...e, data: Object.fromEntries(Object.entries(e.data as Obj).filter(([k]) => k !== field)) as never } : e)));
+  const head = once[22] as ChainedEvent;
+  return resealed(file, once.map((e) => (isWitness(e) ? { ...e, data: { ...(e.data as Obj), root: head.hash } as never } : e)));
+}
+
+describe("neuvième tour, l'audit : ce que le serveur écrit toujours dans le début et la fin est exigé", () => {
+  const lacks = (what: string) => `[KO] This record lacks what TaskForce always writes: ${what}. The record was changed after it was written.`;
+  for (const [type, field, what] of [
+    ["mission.started", "accountable", "the person accountable in its start (event 1)"],
+    ["mission.started", "mission", "the mission's number in its start (event 1)"],
+    ["mission.started", "workspace", "the workspace in its start (event 1)"],
+    ["mission.ended", "status", "the status of its end (event 23)"],
+  ] as const) {
+    it(`${type} sans ${field} : la commande échoue`, async () => {
+      const built = fieldRemoved(type, field);
+      const verdict = await run(built.file, { key: built.key });
+      assert.equal(verdict.ok, false, verdict.message);
+      assert.ok(verdict.message.includes(lacks(what)), verdict.message);
+    });
+  }
+
+  it("l'exemple : rien ne manque", async () => {
+    const verdict = await run(example());
+    assert.doesNotMatch(verdict.message, /lacks what TaskForce always writes/);
+  });
+});

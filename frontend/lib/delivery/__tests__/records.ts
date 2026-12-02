@@ -364,6 +364,19 @@ export function withoutEvents(drop: (e: MissionEvidenceEvent) => boolean): { fil
 }
 
 /**
+ * L'audit du neuvième tour de #552 : ce champ ôté du début ou de la fin de l'exemple, la chaîne refaite ; la note du témoin
+ * suit la tête neuve (la fin, événement 23) ; re-signé par une clé listée.
+ */
+export function fieldRemoved(type: "mission.started" | "mission.ended", field: string): { file: MissionEvidence; key: string } {
+  const source = example()
+  const once = rechained(source, source.events.map((e) => (e.type === type
+    ? { ...e, data: Object.fromEntries(Object.entries((e.data ?? {}) as Record<string, unknown>).filter(([k]) => k !== field)) } : e)))
+  const head = once.events[22]
+  const events = once.events.map((e) => (isWitnessNote(e) ? { ...e, data: { ...(e.data ?? {}), root: head?.hash } } : e))
+  return resealed(rechained(source, events), "separate-machine")
+}
+
+/**
  * La sonde H4 de la relecture du septième tour : le début ôté seul, la chaîne refaite ; la note du témoin suit la tête neuve
  * (la fin, devenue l'événement 22) ; re-signé.
  */

@@ -140,6 +140,40 @@ export function legacyForm(events: readonly ActorEventLike[]): boolean {
     || events.some((e) => e.actor?.kind === "person" && typeof e.actor.id === "string" && EMAIL.test(e.actor.id));
 }
 
+/** Un champ que le serveur écrit toujours dans le début ou la fin d'une mission, et qui manque, avec l'événement qui le porte. */
+export interface RequiredGap {
+  readonly seq: number;
+  readonly field: "accountable" | "mission" | "workspace" | "status";
+}
+
+/**
+ * Ce que le serveur écrit toujours dans le début et la fin d'une mission, et qui manque à un dossier scellé (R159 de #552,
+ * relecture du septième tour : ce que le serveur écrit toujours est exigé ; l'audit du neuvième tour). Un champ n'est exigé
+ * que si toutes les versions étiquetées qui ont pu écrire le dossier l'écrivaient :
+ * - `accountable`, `mission` et `workspace` : `open()` les écrit ensemble depuis 2c83a518 (backend-v1.36.0-rc1), pour le
+ *   runner comme pour l'agent d'essai ; un début sans `accountable` n'est sain que d'avant la 1.18 ({@link legacyForm}) ;
+ * - `status` : la fin le porte depuis le premier dossier (4366bc80, backend-v1.9.0-rc1).
+ * Sans sceau, rien n'est exigé : le dossier entier n'est pas signé, et la page le dit déjà.
+ */
+export function requiredGaps(events: readonly ActorEventLike[], sealed: boolean): RequiredGap[] {
+  if (!sealed) return [];
+  const gaps: RequiredGap[] = [];
+  const started = events.find((e) => e.type === "mission.started");
+  if (started) {
+    const data = isObj(started.data) ? started.data : {};
+    if (!("accountable" in data)) {
+      if (!legacyForm(events)) gaps.push({ seq: started.seq, field: "accountable" });
+    } else {
+      if (typeof data.mission !== "number") gaps.push({ seq: started.seq, field: "mission" });
+      if (typeof data.workspace !== "string") gaps.push({ seq: started.seq, field: "workspace" });
+    }
+  }
+  for (const end of events.filter((e) => e.type === "mission.ended")) {
+    if (!isObj(end.data) || typeof end.data.status !== "string") gaps.push({ seq: end.seq, field: "status" });
+  }
+  return gaps;
+}
+
 /** Les gestes qu'un dossier ouvert à la décision peut porter : les décisions sur le résultat, et la reprise demandée. */
 const OPENED_GESTURES = new Set([...RESULT_DECISIONS, "ASK_FOR_CHANGES"]);
 
@@ -529,6 +563,8 @@ export interface DossierCheck {
   readonly endMissing: EndMissing;
   /** Un dossier scellé sans son début, qui n'est pas un dossier ouvert à la décision ({@link startMissing}). */
   readonly startMissing: boolean;
+  /** Ce que le serveur écrit toujours dans le début et la fin, et qui manque à un dossier scellé ({@link requiredGaps}). */
+  readonly required: readonly RequiredGap[];
 }
 
 /** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
@@ -700,6 +736,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     witnessOrder,
     endMissing: endMissing(kept, file.seal === undefined ? null : { late: seal.late }),
     startMissing: startMissing(kept, file.seal !== undefined),
+    required: requiredGaps(kept, file.seal !== undefined),
   };
 }
 
@@ -953,6 +990,11 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   else if (check.endMissing === "openedAtDecision") lines.push({ level: "info", text: OPENED_AT_DECISION });
   // Le début qu'écrit le serveur en premier, ôté d'un dossier scellé qui n'est pas ouvert à la décision (neuvième tour).
   if (check.startMissing) lines.push({ level: "fail", text: START_MISSING });
+  // Ce que le serveur écrit toujours dans le début et la fin, et qui manque (l'audit du neuvième tour). Les mots de la page.
+  if (check.required.length > 0) {
+    const what = check.required.map((gap) => REQUIRED_PARTS[gap.field].replace("{seq}", String(gap.seq))).join(", ");
+    lines.push({ level: "fail", text: `This record lacks what TaskForce always writes: ${what}. The record was changed after it was written.` });
+  }
   if (check.witnesses.length === 0) {
     lines.push(pr !== null
       ? { level: "warn", text: `This record has no witness note: if TaskForce's comment for this mission is in the pull request ${pr}, this record was changed after it was written.` }
@@ -1034,6 +1076,13 @@ const OPENED_AT_DECISION = "This record holds no start or end of the mission, on
 const SEALED_WITHOUT_END = "This record carries the seal TaskForce puts at the end of a mission, and no end of the mission: the record was "
   + "changed after it was written.";
 const START_MISSING = "This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written.";
+/** Ce qui manque du début ou de la fin, les mots de la page (l'audit du neuvième tour). */
+const REQUIRED_PARTS: Record<RequiredGap["field"], string> = {
+  accountable: "the person accountable in its start (event {seq})",
+  mission: "the mission's number in its start (event {seq})",
+  workspace: "the workspace in its start (event {seq})",
+  status: "the status of its end (event {seq})",
+};
 
 /** La cause d'un témoin que GitHub a empêché, les mots de la page ({@link witnessCause}). */
 const CAUSES: Record<Exclude<WitnessCause["kind"], "said">, string> = {

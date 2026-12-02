@@ -2362,6 +2362,14 @@ export const CONSTANTS_EN = {
       sealedWithoutEnd: "This record carries the seal TaskForce puts at the end of a mission, and no end of the mission: the record was changed after it was written.",
       // TaskForce writes the start of every mission a runner takes first; only a record opened at a decision has none.
       startMissing: "This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written.",
+      // What every version of TaskForce that could have written this record writes in the start and the end of a mission.
+      missing: "This record lacks what TaskForce always writes: {what}. The record was changed after it was written.",
+      missingParts: {
+        accountable: "the person accountable in its start (event {seq})",
+        mission: "the mission's number in its start (event {seq})",
+        workspace: "the workspace in its start (event {seq})",
+        status: "the status of its end (event {seq})",
+      },
       trustedSameMachine: "Signed with a key the agent could read: the seal does not prove that the record is unchanged.",
       trustedMaybeSameMachine: "Signed with a key an agent may be able to read: the seal does not prove that the record is unchanged.",
       self: "Its seal is signed by a key the file carries itself, which this TaskForce does not know: anyone can make such a seal.",

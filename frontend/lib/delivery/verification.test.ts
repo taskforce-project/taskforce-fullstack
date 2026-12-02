@@ -5,7 +5,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  decisionAfterSeal, endAndWitnessAdded, endUrlRewritten, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  decisionAfterSeal, endAndWitnessAdded, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
@@ -1681,5 +1681,35 @@ describe("neuvième tour de #552, d-c : un dossier sans mission.started n'est d'
     const file = chained([{ type: "human.decision", at: "2026-11-02T13:32:00.000Z", actor: { kind: "person", id: "ada@example.com" },
       data: { decision: "APPLY", where: "taskforce" } }])
     expect(verificationPage(file).legacy).toBe(true)
+  })
+})
+
+describe("neuvième tour de #552, l'audit : ce que le serveur écrit toujours dans le début et la fin est exigé", () => {
+  const lacks = (what: string) => `This record lacks what TaskForce always writes: ${what}. The record was changed after it was written.`
+  it.each([
+    ["la personne qui répond de la mission ôtée du début, qui ne nomme personne par son courriel", "mission.started", "accountable",
+      "the person accountable in its start (event 1)"],
+    ["le numéro de la mission ôté du début", "mission.started", "mission", "the mission's number in its start (event 1)"],
+    ["l'espace ôté du début", "mission.started", "workspace", "the workspace in its start (event 1)"],
+    ["le statut ôté de la fin", "mission.ended", "status", "the status of its end (event 23)"],
+  ] as const)("%s : l'alerte, à l'écran et dans l'export", async (_, type, field, what) => {
+    const { file, key } = fieldRemoved(type, field)
+    const { page, verdict, html } = await shown(file, key)
+    expect(alertLines(verdict).map((l) => l.text)).toContain(lacks(what))
+    // L'export écrit l'apostrophe en entité.
+    expect(html.replace(/&#39;|&#x27;|&apos;/g, "'")).toContain(what)
+    expect(page.older).toBe(false)
+  })
+
+  it("l'exemple, et une chaîne d'avant la 1.18 : rien ne manque", async () => {
+    expect(alertLines((await shown(example(), exampleKey())).verdict)).toEqual([])
+    const { file, key } = resealed(chained([
+      { type: "mission.started", data: { issue: "WEB-1", requestedBy: "ada@example.com", agent: { kind: "claude-code", model: null },
+        rules: { version: 1, digest: `sha256:${"1".repeat(64)}` }, runner: "tf-runner" } },
+      { type: "mission.ended", data: { status: "DONE", summary: null, resultUrl: null, error: null } },
+    ], { mission: { id: 7 } as never }), "separate-machine")
+    const page = verificationPage(file, await checkRecord(file, [key], at))
+    expect(page.legacy).toBe(true)
+    expect(alertLines(verdictLines(page, t)).map((l) => l.text).join(" ")).not.toContain("lacks what TaskForce always writes")
   })
 })

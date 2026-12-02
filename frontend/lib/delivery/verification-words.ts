@@ -433,6 +433,12 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   else if (d.endMissing === "sealedWithoutEnd") lines.push({ text: v.sealedWithoutEnd, tone: "warn", alert: true })
   else if (d.endMissing === "openedAtDecision") lines.push({ text: v.openedAtDecision })
   if (d.startMissing) lines.push({ text: v.startMissing, tone: "warn", alert: true })
+  // Ce que le serveur écrit toujours dans le début et la fin, et qui manque à un dossier scellé (l'audit du neuvième tour).
+  if (d.required.length > 0) {
+    const parts = v.missingParts as Record<string, string>
+    const what = d.required.map((gap) => fillText(parts[gap.field] ?? gap.field, { seq: gap.seq })).join(", ")
+    lines.push({ text: fillText(v.missing, { what }), tone: "warn", alert: true })
+  }
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
   // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à
   // l'alerte ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
