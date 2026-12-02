@@ -13,7 +13,7 @@ import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
 import { verificationHtml } from "./verification-html"
 import {
-  alertLines, exportHowTo, inlineParts, linkable, pageTitle, short, summaryBlocks, summarySentence, verdictLines, verificationSections, when,
+  alertLines, exportHowTo, inlineParts, keyAnchor, linkable, pageTitle, short, summaryBlocks, summarySentence, verdictLines, verificationSections, when,
   whoWords, type Section,
 } from "./verification-words"
 
@@ -1754,5 +1754,23 @@ describe("neuvième tour de #552, d-b : toute autre fin qui nomme une autre pull
     expect(changed.filter((l) => l.link === EXAMPLE_PR)).toEqual([])
     expect(html.replace(/&#39;|&#x27;|&apos;/g, "'")).toContain(said)
     expect(alertLines(verdict)).toEqual([])
+  })
+})
+
+describe("neuvième tour de #552, remarque : sous l'alerte de c-a, aucune clé d'une note de trop", () => {
+  it("W2a : une seconde note écrite, de la clé du faussaire, qui re-signe : sa clé n'est ni dans le verdict ni dans la rubrique", async () => {
+    const { file, key } = witnessAdded({ written: true, comment: SOSIE }, { forgerKey: true })
+    const { page, verdict, record } = await shown(file, key)
+    expect(alertLines(verdict).length).toBeGreaterThan(0)
+    expect(JSON.stringify(verdict)).not.toContain(key)
+    expect(record.filter((l) => !l.screenOnly).map((l) => l.text).join(" ")).not.toContain(key)
+    expect(keyAnchor(page.check?.details)).toEqual({ kind: "none" })
+  })
+
+  it("H2 : une seconde fin et une seconde note écrite : pas de ligne « another key »", async () => {
+    const { file, key } = endAndWitnessAdded()
+    const { verdict, record } = await shown(file, key)
+    expect(verdict.map((l) => l.text).join(" ")).not.toContain("signed by another key")
+    expect(record.map((l) => l.text).join(" ")).not.toContain("signed by another key")
   })
 })

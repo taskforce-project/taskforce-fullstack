@@ -83,6 +83,9 @@ export type KeyAnchor =
 export function keyAnchor(details: DossierCheck | null | undefined): KeyAnchor {
   const seal = details?.seal
   if (!seal || (seal.state !== "trusted" && seal.state !== "self") || !seal.keyId) return { kind: "none" }
+  // Sous l'alerte d'une note de trop (c-a), aucune note ne dit la clé du commentaire : ni accord, ni autre clé (R159 de #552,
+  // relecture du septième tour, remarque).
+  if (details.witnessOrder !== null) return { kind: "none" }
   const witness = [...(details?.witnesses ?? [])].reverse().find((w) => w.written && w.holds && w.key)
   if (!witness?.key) return { kind: "none" }
   return witness.key === seal.keyId ? { kind: "agree", key: witness.key }
@@ -837,7 +840,9 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // à cet événement, jamais celle de la note, et la clé, entières : la consigne, plus bas, dit de les comparer caractère
     // par caractère à celles que montre le commentaire (N6), et rien d'autre ne le dit (cinquième tour).
     const digest = r.witness.chainRoot ?? "?"
-    lines.push({ text: r.witness.key ? fillText(rec.witnessSays, { key: r.witness.key, digest, seq }) : fillText(rec.witnessSaysDigest, { digest, seq }) })
+    // Sous l'alerte d'une note de trop (c-a), sa clé ne se redit pas (relecture du septième tour, remarque).
+    const key = page.check?.details?.witnessOrder == null ? r.witness.key : null
+    lines.push({ text: key ? fillText(rec.witnessSays, { key, digest, seq }) : fillText(rec.witnessSaysDigest, { digest, seq }) })
     // Comparée à celle du sceau avant d'en rien dire (X1) : une autre est une réserve.
     const anchor = keyAnchor(page.check?.details)
     if (anchor.kind === "differ") lines.push({ text: fillText(rec.otherKey, { key: anchor.seal, seq: anchor.seq ?? "?" }), tone: "warn" })
