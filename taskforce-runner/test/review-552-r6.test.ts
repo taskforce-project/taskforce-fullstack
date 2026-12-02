@@ -129,3 +129,75 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
     assert.doesNotMatch(bare.message + noted.message, /only the operator holds this chain/);
   });
 });
+
+describe("sixième tour : la sortie finit par la consigne de la page, et le sceau renvoie à la bonne clé", () => {
+  /** La consigne : son titre et ses lignes numérotées, qui ferment la sortie. */
+  const steps = (message: string): string[] => {
+    const lines = message.split("\n");
+    const start = lines.indexOf("[--] To check this record against GitHub:");
+    return start < 0 ? [] : lines.slice(start);
+  };
+  const open = `[--] 1. Open the pull request where this change landed. This record says it is ${PR}: check that it is the one you know.`;
+
+  it("un témoin qui tient, sans --key : la pull request, le commentaire et ce qu'il doit montrer, la commande, ce que dit une différence", async () => {
+    const verdict = await run(example());
+    assert.deepEqual(steps(verdict.message), [
+      "[--] To check this record against GitHub:",
+      open,
+      `[--] 2. Find TaskForce's comment there. It must show the digest ${HEAD} of event 23 and a key.`,
+      "[--] 3. Run this check again with --key <the key that comment shows>.",
+      "[--] 4. If the comment is missing, or shows another digest or another key, this record was changed after it was written.",
+    ]);
+  });
+
+  it("avec --key : la ligne 3 dit si le sceau tient pour cette clé, et qu'il n'ancre le dossier que si le commentaire la montre", async () => {
+    const holds = await run(example(), { key: OPERATOR });
+    assert.equal(holds.ok, true, holds.message);
+    assert.equal(steps(holds.message)[3], "[--] 3. The seal holds for the key you passed: it anchors this record only if that comment shows it.");
+    const other = await run(example(), { key: `sha256:${"b".repeat(64)}` });
+    assert.equal(other.ok, false, other.message);
+    assert.equal(steps(other.message)[3], "[--] 3. The seal does not hold for the key you passed.");
+  });
+
+  it("T29a, sans note : la pull request, où un commentaire dirait le dossier changé, et la clé que publie l'exploitant", async () => {
+    const file = example();
+    const verdict = await run(resealed(file, file.events.filter((e) => !isWitness(e))));
+    assert.deepEqual(steps(verdict.message), [
+      "[--] To check this record against GitHub:",
+      open,
+      "[--] 2. Look for TaskForce's comment there: this record names none.",
+      "[--] 3. To check the seal, run this check again with --key and the key the operator publishes.",
+      "[--] 4. If it is there, this record was changed after it was written.",
+    ]);
+  });
+
+  it("une reprise dans ses sept jours : le commentaire peut venir, la consigne ne conclut pas", async () => {
+    const file = witnessNote({ written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." });
+    const verdict = await run(file, { now: () => new Date("2026-11-25T00:00:00.000Z") });
+    assert.deepEqual(steps(verdict.message), [
+      "[--] To check this record against GitHub:",
+      open,
+      "[--] 2. Look for TaskForce's comment there: this record says TaskForce has not written it yet.",
+      "[--] 3. To check the seal, run this check again with --key and the key the operator publishes.",
+    ]);
+  });
+
+  it("sans pull request, ou sur un dossier changé (T28) : pas de consigne", async () => {
+    assert.deepEqual(steps((await run(withoutPullRequest(null))).message), []);
+    const file = example();
+    const forged = resealed(file, file.events.map((e) => (isWitness(e)
+      ? { ...e, data: { ...(e.data as Obj), comment: "https://github.com/attacker/mirror/pull/1#issuecomment-99" } } : e)));
+    assert.deepEqual(steps((await run(forged)).message), []);
+  });
+
+  it("le sceau sans --key renvoie à la clé que montre le commentaire de TaskForce dans la pull request ; sans pull request, à celle que publie l'exploitant", async () => {
+    const witnessed = await run(example());
+    assert.match(witnessed.message, /^Every hash holds: .* Signed by a key the file carries itself: anyone can make this seal\. Check it with --key and the key that TaskForce's comment in its pull request shows\./);
+    assert.ok(witnessed.message.includes(`anyone can make such a seal. Check it against the key that TaskForce's comment in the pull request ${PR} shows.`),
+      witnessed.message);
+    const alone = await run(withoutPullRequest(null));
+    assert.match(alone.message, /^Every hash holds: .* Signed by a key the file carries itself: anyone can make this seal\. Check it with --key and the key the operator publishes\./);
+    assert.ok(alone.message.includes("anyone can make such a seal. Check it against the key the operator publishes: npm run verify -- <file> --key "
+      + "<the key the operator publishes>."), alone.message);
+  });
+});

@@ -23,22 +23,29 @@ export interface VerifyOptions {
 
 const MARK: Record<Line["level"], string> = { ok: "[ok]", info: "[--]", warn: "[!!]", fail: "[KO]" };
 
+/**
+ * La clé à passer à --key, comme la consigne de la page la nomme (R159 de #552, sixième tour) : avec une pull request,
+ * celle que montre le commentaire de TaskForce, daté par GitHub ; sans, celle que l'exploitant publie.
+ */
+const keyToPass = (pullRequest: string | null): string => (pullRequest !== null
+  ? "the key that TaskForce's comment in its pull request shows" : "the key the operator publishes");
+
 /** Ce que la première ligne dit du sceau. */
-const SEAL_WORDS: Record<SealState, string> = {
+const sealWords = (seal: SealState, pullRequest: string | null): string => ({
   trusted: "Sealed by the key you trust.",
-  self: "Signed by a key the file carries itself: anyone can make this seal. Check it with --key and the key the operator publishes.",
+  self: `Signed by a key the file carries itself: anyone can make this seal. Check it with --key and ${keyToPass(pullRequest)}.`,
   none: "Not sealed.",
   broken: "The seal does not hold.",
   unchecked: "The seal was not checked: this platform has no Ed25519.",
-};
+})[seal];
 
 /**
  * Ce qu'elle en dit quand il a été posé tard (R159, second tour, N5) : sur un dossier fini avant que TaskForce ne scelle,
  * il ne prouve que la chaîne telle qu'elle était ce jour-là.
  */
-const lateWords = (seal: SealState, on: string): string => seal === "trusted"
+const lateWords = (seal: SealState, on: string, pullRequest: string | null): string => seal === "trusted"
   ? `Sealed late, on ${on}, by the key you trust: it proves the chain as it was on that date, not what happened before.`
-  : `Sealed late, on ${on}, by a key the file carries itself: anyone can make this seal. Check it with --key and the key the operator publishes.`;
+  : `Sealed late, on ${on}, by a key the file carries itself: anyone can make this seal. Check it with --key and ${keyToPass(pullRequest)}.`;
 
 /**
  * Ce que la première ligne dit des décisions qu'elle n'a pas pu rejuger (R159, troisième tour, c-b) : prises sur un fait
@@ -67,9 +74,9 @@ export async function verifyEvidence(text: string, options: VerifyOptions = {}):
   const record = file as Record<string, unknown>;
   const chain = chainOf(record);
   if (!chain.ok) return { ok: false, message: chain.message, lines: [], seal: "none" };
-  const { lines, seal, lateOn, notJudged } = await readDossier(record, options);
-  const head = `Every hash holds: ${chain.events.length} events, root ${String(record.root)}. ${lateOn ? lateWords(seal, lateOn) : SEAL_WORDS[seal]}`
-    + notJudgedWords(notJudged);
+  const { lines, seal, lateOn, notJudged, pullRequest } = await readDossier(record, options);
+  const head = `Every hash holds: ${chain.events.length} events, root ${String(record.root)}. `
+    + `${lateOn ? lateWords(seal, lateOn, pullRequest) : sealWords(seal, pullRequest)}${notJudgedWords(notJudged)}`;
   const ok = lines.every((line) => line.level !== "fail");
   return {
     ok,

@@ -172,6 +172,12 @@ export interface Reading {
    * au dossier, ou sans leurs faits. La première ligne les compte.
    */
   notJudged: { cut: number; noFacts: number };
+  /**
+   * La pull request que nomme la fin de la mission sous la tête du témoin ; sans témoin, celle de la dernière fin. La clé à
+   * passer à --key est celle que montre le commentaire de TaskForce qu'elle porte ; sans elle, celle que l'exploitant
+   * publie (R159 de #552, sixième tour).
+   */
+  pullRequest: string | null;
 }
 
 export interface SealReading {
@@ -634,11 +640,22 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     lines.push({ level: "info", text: `Event ${d.seq}: none of these files, which define how the tests run, changed: ${d.paths.join(", ")}. It is the list TaskForce looks for, not a proof that the tests are the same.` });
   }
 
+  // La pull request que nomme la fin de la mission sous la tête du témoin : le seul chemin vers l'ancre, où la ligne du sceau,
+  // la consigne et les lignes du témoin renvoient (R159 de #552, sixième tour).
+  const end = endUnder(events, witnessHead(events));
+  const pr = end && isObj(end.data) ? pullRequestOf((end.data as Obj).resultUrl) : null;
+  // Les échecs que donne la seule clé passée à --key : le dossier n'en est pas changé, et la consigne le dit à sa ligne 3.
+  const keyFails = new Set<Line>();
+  const keyFail = (line: Line): Line => {
+    keyFails.add(line);
+    return line;
+  };
+
   // Le sceau.
   const s = check.seal;
   if (file.seal === undefined) {
     lines.push(options.key !== undefined
-      ? { level: "fail", text: "Not sealed: you gave --key, and this record carries no seal, so nothing shows that this key saw its chain." }
+      ? keyFail({ level: "fail", text: "Not sealed: you gave --key, and this record carries no seal, so nothing shows that this key saw its chain." })
       : { level: "warn", text: "Not sealed: the mission had not ended when this file was exported, or it ended before TaskForce signed its evidence." });
   } else if (s.kind === "unsupported") {
     lines.push({ level: "warn", text: "The seal was not checked: this platform cannot check an Ed25519 signature. Check the file with a recent Node or browser." });
@@ -663,13 +680,17 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       lines.push({ level: "warn", text: `This record was sealed late, on ${String(s.sealedAt)}${ended ? ", after its mission had ended" : ""}: the seal proves the chain as it was on that date, not what happened before.` });
     }
     if (s.kind === "unreadableKey") {
-      lines.push({ level: "fail", text: "The key given with --key cannot be read (a key id sha256:..., or an Ed25519 public key)." });
+      lines.push(keyFail({ level: "fail", text: "The key given with --key cannot be read (a key id sha256:..., or an Ed25519 public key)." }));
     } else if (s.kind === "key") {
-      lines.push({ level: "fail", text: `The seal was signed by ${String(s.keyId)}, not by the key you trust (${String(s.reason)}).` });
+      lines.push(keyFail({ level: "fail", text: `The seal was signed by ${String(s.keyId)}, not by the key you trust (${String(s.reason)}).` }));
     } else if (s.state === "trusted") {
       lines.push({ level: "ok", text: `${at} by the key you trust (${String(s.keyId)}): the signature holds.` });
     } else {
-      lines.push({ level: "warn", text: `${at} by the key the file carries (${String(s.keyId)}): the signature holds, but anyone can make such a seal. Check it against the key the operator publishes: npm run verify -- <file> --key <key id>.` });
+      // La clé à passer : avec une pull request, celle que montre le commentaire de TaskForce, daté par GitHub ; sans, celle
+      // que l'exploitant publie (la consigne de la page).
+      const against = pr !== null ? `the key that TaskForce's comment in the pull request ${pr} shows`
+        : "the key the operator publishes: npm run verify -- <file> --key <the key the operator publishes>";
+      lines.push({ level: "warn", text: `${at} by the key the file carries (${String(s.keyId)}): the signature holds, but anyone can make such a seal. Check it against ${against}.` });
     }
     if (s.after > 0 && s.seq !== null) lines.push({ level: "warn", text: `Events ${s.seq + 1} to ${events.length} came after the last seal: they are not signed.` });
     const custody = CUSTODY[String(s.custody)] ?? CUSTODY["same-machine"];
@@ -682,8 +703,6 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   // sceau couvre : ce que dit le dossier, jamais un fait de GitHub, jamais `ok` sur leur seule foi. Le seul chemin vers
   // l'ancre est la pull request que nomme la fin de la mission sous cette tête : la règle et les mots de la page (R159 de
   // #552, sixième tour).
-  const end = endUnder(events, witnessHead(events));
-  const pr = end && isObj(end.data) ? pullRequestOf((end.data as Obj).resultUrl) : null;
   const until = end ? sevenDaysAfter(end.at) : null;
   const now = (options.now ?? (() => new Date()))().getTime();
   for (const [i, w] of check.witnesses.entries()) {
@@ -717,9 +736,42 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       ? { level: "warn", text: `This record has no witness note: if TaskForce's comment for this mission is in the pull request ${pr}, this record was changed after it was written.` }
       : { level: "info", text: "This record names no pull request: nothing outside this TaskForce anchors it." });
   }
+
+  // La consigne de la page, à la fin de la sortie, quand le dossier nomme une pull request et ne se sait pas changé (R159 de
+  // #552, sixième tour) : la pull request que nomme la fin sous la tête, que le lecteur confirme ; le commentaire de
+  // TaskForce et ce qu'il doit y montrer ; la commande, avec la clé que ce commentaire montre ; ce que dit une différence.
+  // Sous un dossier changé, rien : les lignes `fail` le disent. Une clé passée qui ne tient pas ne change pas le dossier.
+  const changed = lines.some((line) => line.level === "fail" && !keyFails.has(line));
+  if (pr !== null && !changed) {
+    const last = check.witnesses.at(-1);
+    const witnessed = last !== undefined && last.written && last.holds && last.leads ? last : null;
+    const yet = witnessed === null && last?.retrying === true && (until === null || Date.parse(until) >= now);
+    const keyed = witnessed?.key !== null && witnessed?.key !== undefined;
+    const holds = s.state === "trusted";
+    const step = (n: number, text: string): Line => ({ level: "info", text: `${n}. ${text}` });
+    lines.push({ level: "info", text: "To check this record against GitHub:" });
+    lines.push(step(1, `Open the pull request where this change landed. This record says it is ${pr}: check that it is the one you know.`));
+    if (witnessed) {
+      lines.push(step(2, `Find TaskForce's comment there. It must show the digest ${String(witnessed.root)} of event ${witnessed.at ?? -1}${keyed ? " and a key" : ""}.`));
+      lines.push(step(3, options.key === undefined
+        ? (keyed ? "Run this check again with --key <the key that comment shows>." : "To check the seal, run this check again with --key and the key the operator publishes.")
+        : !holds ? "The seal does not hold for the key you passed."
+          : keyed ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal holds for the key you passed."));
+      lines.push(step(4, keyed ? "If the comment is missing, or shows another digest or another key, this record was changed after it was written."
+        : "If the comment is missing or shows another digest, this record was changed after it was written."));
+    } else {
+      // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé ; sauf pendant les
+      // sept jours où TaskForce reprend un témoin que GitHub a empêché : il peut encore venir.
+      lines.push(step(2, yet ? "Look for TaskForce's comment there: this record says TaskForce has not written it yet."
+        : "Look for TaskForce's comment there: this record names none."));
+      lines.push(step(3, options.key === undefined ? "To check the seal, run this check again with --key and the key the operator publishes."
+        : holds ? "The seal holds for the key you passed." : "The seal does not hold for the key you passed."));
+      if (!yet) lines.push(step(4, "If it is there, this record was changed after it was written."));
+    }
+  }
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
-    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts } };
+    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts }, pullRequest: pr };
 }
 
 /** Sept jours après cette date : jusque-là, TaskForce reprend un témoin que GitHub a empêché (c-d) ; null si elle ne se lit pas. */
