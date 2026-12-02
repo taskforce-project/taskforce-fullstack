@@ -330,8 +330,12 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
       break
     case "self": lines.push({ text: c.keysKnown ? v.self : v.selfNoKeys, tone: "warn" }); break
     // « Fini avant que TaskForce ne scelle » ne vaut que pour un dossier d'avant ce format : un dossier d'aujourd'hui sans
-    // sceau dit qu'il n'en a pas, et ce que cela veut dire (R159 de #552, second tour, v-a).
-    case "none": lines.push({ text: page.running ? v.notSealedRunning : page.legacy ? v.notSealedEnded : v.notSealed, tone: "warn" }); break
+    // sceau dit qu'il n'en a pas, et ce que cela veut dire (R159 de #552, second tour, v-a). Mais un témoin qui tient dit la
+    // tête scellée : le dossier dit lui-même qu'un sceau a existé, et il a été ôté (quatrième tour, y-b).
+    case "none":
+      if (d.witnesses.some((w) => w.written && w.holds)) lines.push({ text: v.sealRemoved, tone: "warn", alert: true })
+      else lines.push({ text: page.running ? v.notSealedRunning : page.legacy ? v.notSealedEnded : v.notSealed, tone: "warn" })
+      break
     case "broken": lines.push({ text: v.broken, tone: "warn", alert: true }); break
     case "unchecked": lines.push({ text: v.unchecked, tone: "warn" }); break
   }

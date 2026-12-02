@@ -6,7 +6,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
   personChanged, rechained, resealed, rewrittenResealed, rewrittenWithoutWitness, running, salted, sealedWithoutWitness, tamperedTitle,
-  witnessedAndSealed,
+  unsealedWithoutWitness, witnessedAndSealed,
 } from "./__tests__/records"
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
@@ -247,8 +247,8 @@ describe("R161 B3, R159 P1 et P9 : les états ne disent que ce que le dossier mo
   })
 
   it("v-a du second tour de #552 : un dossier d'aujourd'hui sans sceau dit qu'il n'en a pas, sans prêter de cause", async () => {
-    const file = example()
-    delete (file as { seal?: unknown }).seal
+    // Sans témoin : sa note dirait la tête scellée, et le sceau ôté (y-b du quatrième tour).
+    const file = unsealedWithoutWitness()
     const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
     const verdict = verdictLines(page, t).map((l) => l.text)
     expect(verdict).toContain(t.verdict.notSealed)
@@ -256,8 +256,7 @@ describe("R161 B3, R159 P1 et P9 : les états ne disent que ce que le dossier mo
   })
 
   it("R159 x-c du troisième tour : sans sceau, la page dit ce qui ne se verrait pas, un dossier réécrit avec sa chaîne", async () => {
-    const file = example()
-    delete (file as { seal?: unknown }).seal
+    const file = unsealedWithoutWitness()
     const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
     expect(verdictLines(page, t).map((l) => l.text)).toContain(
       "It carries no seal: no signature shows that this record is the one TaskForce wrote, so a record rewritten with its chain would not show here.")
@@ -943,13 +942,20 @@ describe("R159 de #552, second tour : la page lit le témoin (V1)", () => {
       expect(record).toContain(commented)
     })
 
-    it("T10b : sans sceau, rien sur un accord des clés", async () => {
+    it("T10b, et y-b du quatrième tour : le sceau ôté d'un dossier dont le témoin dit la tête scellée lève l'alerte ; rien sur un accord des clés, pas de --key", async () => {
       const file = example()
       delete (file as { seal?: unknown }).seal
       const page = verificationPage(file, await checkRecord(file, [exampleKey()], at))
+      const verdict = verdictLines(page, t)
+      expect(alertLines(verdict)).toEqual([{ text: "Its witness says its head was sealed, and this file carries no seal: the seal was removed.",
+        tone: "warn", alert: true }])
+      expect(verdict.map((l) => l.text)).not.toContain(t.verdict.notSealed)
       const record = texts(verificationSections(page, t, context), "record")
       expect(record.join(" ")).not.toContain("it matches the key of the seal")
       expect(record.join(" ")).toContain(`This record says the comment in the pull request names the key ${exampleKey()}`)
+      // Sous cette alerte, aucune clé, ni à l'écran ni dans la page exportée.
+      expect(record.join(" ")).not.toContain("--key")
+      expect(exportHowTo(page, t, context)).not.toContain("--key")
     })
 
     it("T25 : un sceau d'une clé listée, sans témoin : la ligne ne nomme pas le commentaire comme ancre", async () => {

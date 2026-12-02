@@ -230,6 +230,15 @@ export function rewrittenWithoutWitness(): { file: MissionEvidence; key: string 
   return resealed(rechained(file, events), "separate-machine", { kept: true })
 }
 
+/**
+ * L'exemple sans son témoin ni son sceau, la chaîne refaite : un dossier d'aujourd'hui que rien ne dit scellé. Sans le
+ * témoin, dont la note dit la tête scellée, un sceau ôté se voit (R159 de #552, quatrième tour, y-b).
+ */
+export function unsealedWithoutWitness(): MissionEvidence {
+  const file = example()
+  return rechained(file, file.events.filter((e) => !isWitnessNote(e)))
+}
+
 /** L'exemple sans son témoin, la chaîne refaite, scellé par une clé tirée ici (T25). */
 export function sealedWithoutWitness(): { file: MissionEvidence; key: string } {
   const file = example()
