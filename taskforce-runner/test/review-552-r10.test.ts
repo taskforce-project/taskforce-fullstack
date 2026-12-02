@@ -115,7 +115,7 @@ type Step = "apply" | { readonly head: "end" | "apply" | number; readonly retry?
 function afterEnd(steps: readonly Step[]): { file: File; key: string } {
   const key = draw();
   const file = example();
-  const apply = file.events.find((e) => e.type === "human.decision") as ChainedEvent;
+  const apply = file.events.find((e) => e.type === "human.decision" && (e.data as Obj | null)?.decision === "APPLY") as ChainedEvent;
   let events = chain(file.events.filter((e) => e.seq <= 23).map(bare));
   let applied = 0;
   for (const step of steps) {

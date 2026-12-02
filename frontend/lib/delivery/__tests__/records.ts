@@ -544,7 +544,7 @@ export type AfterEndStep = "apply" | { readonly head: "end" | "apply" | number; 
 export function afterEnd(steps: readonly AfterEndStep[]): { file: MissionEvidence; key: string } {
   const drawn = drawKey()
   const file = example()
-  const apply = file.events.find((e) => e.type === "human.decision")
+  const apply = file.events.find((e) => e.type === "human.decision" && (e.data as { decision?: unknown } | null)?.decision === "APPLY")
   let events = rechained(file, file.events.filter((e) => e.seq <= 23)).events
   let applied = 0
   for (const step of steps) {
