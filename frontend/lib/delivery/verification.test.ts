@@ -1696,6 +1696,10 @@ describe("neuvième tour de #552, l'audit : ce que le serveur écrit toujours da
     ["le numéro de la mission ôté du début", "mission.started", "mission", "the mission's number in its start (event 1)"],
     ["l'espace ôté du début", "mission.started", "workspace", "the workspace in its start (event 1)"],
     ["le statut ôté de la fin", "mission.ended", "status", "the status of its end (event 23)"],
+    ["qui a délégué, ôté du début", "mission.started", "requestedBy", "who delegated the mission, in its start (event 1)"],
+    ["l'origine de la mission ôtée du début", "mission.started", "origin", "where the mission came from, in its start (event 1)"],
+    ["le résumé ôté de la fin", "mission.ended", "summary", "the summary in its end (event 23)"],
+    ["la branche ôtée de la fin d'un dossier récent", "mission.ended", "branch", "the branch in its end (event 23)"],
   ] as const)("%s : l'alerte, à l'écran et dans l'export", async (_, type, field, what) => {
     const { file, key } = fieldRemoved(type, field)
     const { page, verdict, html } = await shown(file, key)

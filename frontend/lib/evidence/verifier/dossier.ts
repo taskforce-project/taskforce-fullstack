@@ -141,35 +141,56 @@ export function legacyForm(events: readonly ActorEventLike[]): boolean {
 }
 
 /** Un champ que le serveur écrit toujours dans le début ou la fin d'une mission, et qui manque, avec l'événement qui le porte. */
+/** Les champs du début et de la fin que le serveur écrit toujours ({@link requiredGaps}). */
+export type RequiredField =
+  | "issue" | "requestedBy" | "agent" | "rules" | "accountable" | "mission" | "workspace" | "request" | "delegatedAt" | "origin"
+  | "status" | "summary" | "resultUrl" | "error" | "branch" | "commits";
+
 export interface RequiredGap {
   readonly seq: number;
-  readonly field: "accountable" | "mission" | "workspace" | "status";
+  readonly field: RequiredField;
 }
+
+/** Le début de toute mission, depuis le premier dossier : le runner (4366bc80), l'agent d'essai (072719b9), puis `open()`. */
+const START_ALWAYS: readonly RequiredField[] = ["issue", "requestedBy", "agent", "rules"];
+/** Le début qu'écrit `open()` depuis 2c83a518, avec `accountable`, pour le runner comme pour l'agent d'essai. */
+const START_SINCE_ACCOUNTABLE: readonly RequiredField[] = ["request", "delegatedAt", "origin"];
+/** La fin de toute mission, depuis le premier dossier (4366bc80), puis depuis 2c83a518, avec `accountable`. */
+const END_ALWAYS: readonly RequiredField[] = ["summary", "resultUrl", "error"];
+const END_SINCE_ACCOUNTABLE: readonly RequiredField[] = ["branch", "commits"];
 
 /**
  * Ce que le serveur écrit toujours dans le début et la fin d'une mission, et qui manque à un dossier scellé (R159 de #552,
  * relecture du septième tour : ce que le serveur écrit toujours est exigé ; l'audit du neuvième tour). Un champ n'est exigé
  * que si toutes les versions étiquetées qui ont pu écrire le dossier l'écrivaient :
- * - `accountable`, `mission` et `workspace` : `open()` les écrit ensemble depuis 2c83a518 (backend-v1.36.0-rc1), pour le
- *   runner comme pour l'agent d'essai ; un début sans `accountable` n'est sain que d'avant la 1.18 ({@link legacyForm}) ;
- * - `status` : la fin le porte depuis le premier dossier (4366bc80, backend-v1.9.0-rc1).
+ * - `issue`, `requestedBy`, `agent` et `rules` dans le début, `status`, `summary`, `resultUrl` et `error` dans la fin : depuis
+ *   le premier dossier (4366bc80, backend-v1.9.0-rc1), pour le runner comme pour l'agent d'essai (072719b9) ; une valeur
+ *   nulle est saine, la clé ôtée ne l'est pas ;
+ * - `accountable`, `mission`, `workspace`, `request`, `delegatedAt` et `origin` dans le début, `branch` et `commits` dans la fin : `open()`
+ *   et `end()` les écrivent ensemble depuis 2c83a518 (backend-v1.36.0-rc1) ; un début sans `accountable` n'est sain que d'avant
+ *   la 1.18 ({@link legacyForm}), et rien de cette version n'y est alors exigé.
  * Sans sceau, rien n'est exigé : le dossier entier n'est pas signé, et la page le dit déjà.
  */
 export function requiredGaps(events: readonly ActorEventLike[], sealed: boolean): RequiredGap[] {
   if (!sealed) return [];
   const gaps: RequiredGap[] = [];
   const started = events.find((e) => e.type === "mission.started");
+  const start = started && isObj(started.data) ? started.data : {};
+  const recent = "accountable" in start;
   if (started) {
-    const data = isObj(started.data) ? started.data : {};
-    if (!("accountable" in data)) {
+    for (const field of START_ALWAYS) if (!(field in start)) gaps.push({ seq: started.seq, field });
+    if (!recent) {
       if (!legacyForm(events)) gaps.push({ seq: started.seq, field: "accountable" });
     } else {
-      if (typeof data.mission !== "number") gaps.push({ seq: started.seq, field: "mission" });
-      if (typeof data.workspace !== "string") gaps.push({ seq: started.seq, field: "workspace" });
+      if (typeof start.mission !== "number") gaps.push({ seq: started.seq, field: "mission" });
+      if (typeof start.workspace !== "string") gaps.push({ seq: started.seq, field: "workspace" });
+      for (const field of START_SINCE_ACCOUNTABLE) if (!(field in start)) gaps.push({ seq: started.seq, field });
     }
   }
   for (const end of events.filter((e) => e.type === "mission.ended")) {
-    if (!isObj(end.data) || typeof end.data.status !== "string") gaps.push({ seq: end.seq, field: "status" });
+    const data = isObj(end.data) ? end.data : {};
+    if (typeof data.status !== "string") gaps.push({ seq: end.seq, field: "status" });
+    for (const field of [...END_ALWAYS, ...(recent ? END_SINCE_ACCOUNTABLE : [])]) if (!(field in data)) gaps.push({ seq: end.seq, field });
   }
   return gaps;
 }
@@ -1085,11 +1106,23 @@ const SEALED_WITHOUT_END = "This record carries the seal TaskForce puts at the e
   + "changed after it was written.";
 const START_MISSING = "This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written.";
 /** Ce qui manque du début ou de la fin, les mots de la page (l'audit du neuvième tour). */
-const REQUIRED_PARTS: Record<RequiredGap["field"], string> = {
+const REQUIRED_PARTS: Record<RequiredField, string> = {
+  issue: "the issue in its start (event {seq})",
+  requestedBy: "who delegated the mission, in its start (event {seq})",
+  agent: "the agent in its start (event {seq})",
+  rules: "the rules in its start (event {seq})",
   accountable: "the person accountable in its start (event {seq})",
   mission: "the mission's number in its start (event {seq})",
   workspace: "the workspace in its start (event {seq})",
+  request: "the request in its start (event {seq})",
+  delegatedAt: "when the mission was delegated, in its start (event {seq})",
+  origin: "where the mission came from, in its start (event {seq})",
   status: "the status of its end (event {seq})",
+  summary: "the summary in its end (event {seq})",
+  resultUrl: "the address of the result in its end (event {seq})",
+  error: "the error in its end (event {seq})",
+  branch: "the branch in its end (event {seq})",
+  commits: "the number of commits in its end (event {seq})",
 };
 
 /** La cause d'un témoin que GitHub a empêché, les mots de la page ({@link witnessCause}). */

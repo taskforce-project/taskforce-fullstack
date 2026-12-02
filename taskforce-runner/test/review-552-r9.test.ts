@@ -155,6 +155,10 @@ describe("neuvième tour, l'audit : ce que le serveur écrit toujours dans le d�
     ["mission.started", "mission", "the mission's number in its start (event 1)"],
     ["mission.started", "workspace", "the workspace in its start (event 1)"],
     ["mission.ended", "status", "the status of its end (event 23)"],
+    ["mission.started", "requestedBy", "who delegated the mission, in its start (event 1)"],
+    ["mission.started", "origin", "where the mission came from, in its start (event 1)"],
+    ["mission.ended", "summary", "the summary in its end (event 23)"],
+    ["mission.ended", "branch", "the branch in its end (event 23)"],
   ] as const) {
     it(`${type} sans ${field} : la commande échoue`, async () => {
       const built = fieldRemoved(type, field);

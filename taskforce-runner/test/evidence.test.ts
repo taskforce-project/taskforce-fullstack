@@ -179,6 +179,8 @@ function dossier(options: {
   const events: EventInput[] = [
     { seq: 1, at: "2026-11-22T08:00:00.000Z", type: "mission.started", actor: { kind: "server", id: "taskforce" }, data: {
       mission: 42, workspace: "acme", project: 12, issue: "WEB-48", requestedBy: "ada@example.com", accountable: "ada@example.com",
+      // Ce que le serveur écrit toujours dans le début et la fin, que le vérificateur exige depuis le neuvième tour de #552.
+      delegatedAt: "2026-11-22T07:59:00.000Z", origin: { channel: "delegation", run: null },
       request: { title: { sha256: titleHash, chars: title.length }, description: null, reporter: "grace@example.com" },
       agent: { kind: "claude-code", model: "sonnet" }, rules: { version: rules.version, digest: rules.digest, layers: [] },
       runner: "tf-runner-ada", taskforce: null } as Json },
@@ -189,7 +191,8 @@ function dossier(options: {
     { seq: 4, at: "2026-11-22T08:00:06.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
       data: { kind: "gap", from: 4, to: 5, text: "Events 4 to 5 from the runner never arrived." } },
     { seq: 5, at: "2026-11-22T08:10:00.000Z", type: "mission.ended", actor: { kind: "server", id: "taskforce" },
-      data: { status: "DONE", resultUrl: "https://github.com/acme/website/pull/212" } },
+      data: { status: "DONE", summary: null, resultUrl: "https://github.com/acme/website/pull/212", error: null,
+        branch: "tf/web-48-fix-the-footer-links", commits: 1 } },
   ];
   options.edit?.(events);
   const chained = chain(events);
