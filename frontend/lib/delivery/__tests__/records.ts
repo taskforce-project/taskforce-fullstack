@@ -153,12 +153,14 @@ export function rechained(file: MissionEvidence, events: readonly MissionEvidenc
  * qui tient sa base y avait écrit un sceau (R159 de #552, second tour, V1 et v-c).
  */
 export function resealed(file: MissionEvidence, custody: "same-machine" | "separate-machine",
-                         options: { readonly kept?: boolean; readonly drawn?: DrawnKey } = {}): { file: MissionEvidence; key: string } {
+                         options: { readonly kept?: boolean; readonly drawn?: DrawnKey; readonly late?: boolean } = {}): { file: MissionEvidence; key: string } {
   const { pair, id: key } = options.drawn ?? drawKey()
   const spki = Buffer.from(pair.publicKey.export({ format: "der", type: "spki" }))
+  // `late` : un sceau tardif, comme le serveur en pose sur un dossier fini avant qu'il ne scelle, ou ouvert à la décision.
   const predicate = { format: "taskforce-evidence/1", mission: file.mission, root: file.root, seq: file.events.length,
     sealedAt: "2026-11-25T08:00:00.000Z",
-    key: { id: key, algorithm: "ed25519", publicKey: spki.toString("base64"), custody, kept: options.kept ?? true } }
+    key: { id: key, algorithm: "ed25519", publicKey: spki.toString("base64"), custody, kept: options.kept ?? true },
+    ...(options.late ? { late: true } : {}) }
   const statement = { _type: STATEMENT_TYPE, subject: [{ name: `taskforce-mission-${String(file.mission?.id)}`, digest: { sha256: file.root.slice(7) } }],
     predicateType: PREDICATE_TYPE, predicate }
   const payload = Buffer.from(canonicalJson(statement as unknown as Json), "utf8")
@@ -350,6 +352,42 @@ export function decisionAfterSeal(data: Record<string, unknown>, actor?: { kind:
   const added = { seq: source.events.length + 1, at: "2026-11-26T09:00:00.000Z", type: "human.decision",
     actor: actor ?? last?.actor ?? { kind: "person", id: "unknown" }, data, prev: last?.hash ?? "", hash: "" }
   return { ...rechained(source, [...source.events, added]), seal: source.seal }
+}
+
+/**
+ * Les sondes H3b et H5 de la relecture du septième tour de #552 (c-d-bis) : l'exemple sans ces événements, la chaîne refaite,
+ * re-signé par une clé listée, d'un sceau qui n'est pas tardif.
+ */
+export function withoutEvents(drop: (e: MissionEvidenceEvent) => boolean): { file: MissionEvidence; key: string } {
+  const source = example()
+  return resealed(rechained(source, source.events.filter((e) => !drop(e))), "separate-machine")
+}
+
+/**
+ * La sonde H4 de la relecture du septième tour : le début ôté seul, la chaîne refaite ; la note du témoin suit la tête neuve
+ * (la fin, devenue l'événement 22) ; re-signé.
+ */
+export function startRemoved(): { file: MissionEvidence; key: string } {
+  const source = example()
+  const once = rechained(source, source.events.filter((e) => e.type !== "mission.started"))
+  const end = once.events.find((e) => e.type === "mission.ended")
+  const events = once.events.map((e) => (isWitnessNote(e) ? { ...e, data: { ...(e.data ?? {}), seq: end?.seq, root: end?.hash } } : e))
+  return resealed(rechained(source, events), "separate-machine")
+}
+
+/**
+ * H3d de la relecture du septième tour, la forme saine d'un dossier ouvert à la décision : une mission sans dossier (un autre
+ * fournisseur) dont le premier geste sur le résultat en ouvre un, avec les notes des personnes ; puis le sceau tardif et sa
+ * note, comme le serveur les pose sur un dossier sans sceau.
+ */
+export function openedAtDecision(): { file: MissionEvidence; key: string } {
+  const source = example()
+  const kept = source.events.filter((e) => (e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "person")
+    || (e.type === "human.decision" && (e.data as { decision?: unknown } | null)?.decision === "APPLY"))
+  const late = { seq: kept.length + 1, at: "2026-11-25T08:00:00.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "late-seal", text: "TaskForce sealed this record late, on 2026-11-25T08:00:00.000Z, after its mission had ended: the seal proves "
+      + "the chain as it was on that date, not what happened before." }, prev: "", hash: "" }
+  return resealed(rechained(source, [...kept, late]), "separate-machine", { late: true })
 }
 
 /**

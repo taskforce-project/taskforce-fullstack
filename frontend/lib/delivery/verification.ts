@@ -617,8 +617,9 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
 
   // 4. Les vérifications, et 5. ce qui ne l'a pas été.
   // Une décision sur le résultat sans la fin de la mission : la mission n'est pas en cours, son dossier a perdu sa fin, et le
-  // verdict le dit (R159 de #552, relecture du sixième tour, c-d).
-  const running = started !== undefined && ended === undefined && endMissing(events) === null
+  // verdict le dit (R159 de #552, relecture du sixième tour, c-d). Un dossier scellé ne l'est qu'à la fin, ou tard : sa
+  // mission n'est plus en cours, et une fin qui lui manque se dit aussi (septième tour, c-d-bis).
+  const running = started !== undefined && ended === undefined && predicate === null && endMissing(events) === null
   const checks: PageCheck[] = []
   const notChecked: NotChecked[] = []
   const tests = events.filter((e) => e.type === "test.result")

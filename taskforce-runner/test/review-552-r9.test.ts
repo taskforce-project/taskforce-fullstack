@@ -29,9 +29,14 @@ const steps = (message: string): string[] => {
   return start < 0 ? [] : lines.slice(start);
 };
 
-/** Ces événements, la chaîne refaite, puis un sceau neuf par une clé tirée ici ; `late` : un sceau tardif. */
+/**
+ * Ces événements, la chaîne refaite avec les seuls textes qu'elle nomme, puis un sceau neuf par une clé tirée ici ; `late` :
+ * un sceau tardif.
+ */
 function resealed(file: File, events: Array<ChainedEvent | EventInput>, options: { late?: boolean } = {}): { file: File; key: string } {
   const chained = chain(events.map((e, i) => ({ ...bare(e as ChainedEvent), seq: i + 1 })));
+  const named = JSON.stringify(chained);
+  file = { ...file, texts: Object.fromEntries(Object.entries((file.texts ?? {}) as Obj).filter(([hash]) => named.includes(hash))) };
   const root = String(chained.at(-1)?.hash);
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const spki = Buffer.from(publicKey.export({ format: "der", type: "spki" }));
@@ -79,5 +84,57 @@ describe("neuvième tour, B1-bis : une note du témoin sur une pull request, san
       : isWitness(e) ? { ...e, data: { kind: "witness", written: false, reason: "This mission has no pull request." } as never } : e)));
     const verdict = await run(built.file, { key: built.key });
     assert.equal(verdict.ok, true, verdict.message);
+  });
+});
+
+const isApply = (e: ChainedEvent): boolean => e.type === "human.decision" && (e.data as Obj | null)?.decision === "APPLY";
+const isPerson = (e: ChainedEvent): boolean => e.type === "note" && (e.data as Obj | null)?.kind === "person";
+
+describe("neuvième tour, c-d-bis : une fin ôtée avec le début ou la décision ; ce que le serveur écrit toujours est exigé", () => {
+  const removed = "[KO] This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any such "
+    + "decision, so the record was changed after it was written.";
+  const sealedWithoutEnd = "[KO] This record carries the seal TaskForce puts at the end of a mission, and no end of the mission: the record was "
+    + "changed after it was written.";
+  const noStart = "[KO] This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written.";
+
+  it("H3b : la fin, le début et la note ôtés : la commande échoue, sans la ligne d'un dossier ouvert à la décision", async () => {
+    const file = example();
+    const built = resealed(file, file.events.filter((e) => e.type !== "mission.ended" && e.type !== "mission.started" && !isWitness(e)));
+    for (const options of [{}, { key: built.key }]) {
+      const verdict = await run(built.file, options);
+      assert.equal(verdict.ok, false, verdict.message);
+      assert.ok(verdict.message.includes(removed) && verdict.message.includes(noStart), verdict.message);
+      assert.doesNotMatch(verdict.message, /only decisions made after it ended/);
+    }
+  });
+
+  it("H5 : la fin, la note et la décision finale ôtées : la commande échoue", async () => {
+    const file = example();
+    const built = resealed(file, file.events.filter((e) => e.type !== "mission.ended" && !isWitness(e) && !isApply(e)));
+    const verdict = await run(built.file, { key: built.key });
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes(sealedWithoutEnd), verdict.message);
+  });
+
+  it("H4 : le début ôté seul, la note qui suit la tête neuve : la commande échoue", async () => {
+    const file = example();
+    const once = chain(file.events.filter((e) => e.type !== "mission.started").map((e, i) => ({ ...bare(e), seq: i + 1 })));
+    const end = once.find((e) => e.type === "mission.ended") as ChainedEvent;
+    const built = resealed(file, once.map((e) => (isWitness(e) ? { ...e, data: { ...(e.data as Obj), seq: end.seq, root: end.hash } as never } : e)));
+    const verdict = await run(built.file, { key: built.key });
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes(noStart), verdict.message);
+  });
+
+  it("H3d : un dossier ouvert à la décision, scellé tard : rien ne tombe, et la ligne neutre", async () => {
+    const file = example();
+    const late = { seq: 0, at: "2026-11-25T08:00:00.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+      data: { kind: "late-seal", text: "TaskForce sealed this record late, on 2026-11-25T08:00:00.000Z, after its mission had ended: the seal proves "
+        + "the chain as it was on that date, not what happened before." } } as unknown as EventInput;
+    const built = resealed(file, [...file.events.filter((e) => isPerson(e) || isApply(e)), late], { late: true });
+    const verdict = await run(built.file, { key: built.key });
+    assert.equal(verdict.ok, true, verdict.message);
+    assert.ok(verdict.message.includes("[--] This record holds no start or end of the mission, only decisions made after it ended: TaskForce "
+      + "opens a record this way for a mission it kept no record of while it ran."), verdict.message);
   });
 });

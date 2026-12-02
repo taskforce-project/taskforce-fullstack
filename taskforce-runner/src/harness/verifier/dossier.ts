@@ -113,24 +113,56 @@ export function witnessHeadless(data: unknown, events: readonly EventLike[]): bo
 /** Les décisions sur le résultat d'une mission : le serveur ne les écrit que sur une mission finie (c-d). */
 const RESULT_DECISIONS = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE"]);
 
-/** Une décision sur le résultat sans la fin de la mission (c-d) : la fin ôtée, ou un dossier ouvert à la décision. */
-export type EndMissing = "removed" | "openedAtDecision" | null;
+/** Les gestes qu'un dossier ouvert à la décision peut porter : les décisions sur le résultat, et la reprise demandée. */
+const OPENED_GESTURES = new Set([...RESULT_DECISIONS, "ASK_FOR_CHANGES"]);
 
 /**
- * Un dossier qui porte une décision sur le résultat (APPLY, DISCARD, RETRY, MARK_DONE, MERGE), et aucune fin de mission
- * (R159 de #552, relecture du sixième tour, c-d). Le serveur ne prend une telle décision que sur une mission finie
- * (`MissionResultService.decidable`, `MissionMerges`), et la fin entre au dossier dans la transaction qui finit la mission
- * (`DeliveryRunner.applyPollStatus`, `MissionEvidenceService.end`) : un dossier qui commence par `mission.started` et n'a pas
- * de fin a perdu la sienne ("removed"). Mais `end` n'écrit rien pour une mission sans dossier (un autre fournisseur, une
- * mission d'avant les dossiers) : le premier geste sur son résultat en ouvre un, qui commence à cette décision, sans
- * `mission.started` ("openedAtDecision"). Null sinon. Un accord sur une action (`approval`) n'en est pas une.
+ * Un dossier fait seulement de ce que porte un dossier ouvert à la décision (R159 de #552, relecture du septième tour,
+ * c-d-bis) : des notes de personnes, des gestes sur le résultat, des effacements (une note de purge, ou celui d'une
+ * personne) et la note d'un sceau tardif. `MissionEvidenceService.end` n'écrit rien pour une mission sans dossier (un autre
+ * fournisseur, une mission d'avant les dossiers) ; le premier geste sur son résultat en ouvre un (`ensureDossier`), qui n'est
+ * scellé que tard (`sealLate`), et jamais par le sceau de la fin.
  */
-export function endMissing(events: readonly EventLike[]): EndMissing {
+export function openedAtDecision(events: readonly EventLike[]): boolean {
+  return events.length > 0 && events.every((e) => {
+    const data = isObj(e.data) ? e.data : {};
+    if (e.type === "note") return data.kind === "person" || data.kind === "erased" || data.kind === "late-seal";
+    if (e.type !== "human.decision") return false;
+    return data.kind === "erased"
+      || (typeof data.approval !== "number" && typeof data.decision === "string" && OPENED_GESTURES.has(data.decision));
+  });
+}
+
+/**
+ * Une fin de mission qui manque (c-d, c-d-bis) : "removed", une décision sur le résultat sans la fin ; "sealedWithoutEnd", le
+ * sceau de la fin sans la fin ; "openedAtDecision", un dossier ouvert à la décision ; null sinon.
+ */
+export type EndMissing = "removed" | "sealedWithoutEnd" | "openedAtDecision" | null;
+
+/**
+ * Un dossier sans `mission.ended` (R159 de #552, relecture du sixième tour, c-d ; du septième, c-d-bis). Le serveur ne prend
+ * une décision sur le résultat (APPLY, DISCARD, RETRY, MARK_DONE, MERGE) que sur une mission finie
+ * (`MissionResultService.decidable`, `MissionMerges`), et la fin entre au dossier dans la transaction qui finit la mission
+ * (`DeliveryRunner.applyPollStatus`, `MissionEvidenceService.end`), avant le sceau de la fin, le seul qui ne soit pas tardif
+ * (depuis 2c83a518, avec la réserve qui garde la fin d'un dossier plein, 830492db : backend-v1.36.0-rc1 pour les deux). Une
+ * décision sans fin : "removed", sauf pour un dossier fait seulement de ce que porte un dossier ouvert à la décision, sans
+ * sceau ou d'un sceau tardif ({@link openedAtDecision}). Un sceau qui n'est pas tardif, sans fin : "sealedWithoutEnd". Un
+ * accord sur une action (`approval`) n'est pas une décision sur le résultat.
+ */
+export function endMissing(events: readonly EventLike[], seal: { readonly late: boolean } | null = null): EndMissing {
   if (events.some((e) => e.type === "mission.ended")) return null;
   const decided = events.some((e) => e.type === "human.decision" && isObj(e.data) && typeof e.data.approval !== "number"
     && typeof e.data.decision === "string" && RESULT_DECISIONS.has(e.data.decision));
-  if (!decided) return null;
-  return events.some((e) => e.type === "mission.started") ? "removed" : "openedAtDecision";
+  if (decided) return openedAtDecision(events) && (seal === null || seal.late) ? "openedAtDecision" : "removed";
+  return seal !== null && !seal.late ? "sealedWithoutEnd" : null;
+}
+
+/**
+ * Un dossier scellé sans `mission.started`, qui n'est pas un dossier ouvert à la décision : son début ôté (neuvième tour).
+ * Le serveur l'écrit en premier pour toute mission qu'un runner prend, depuis le premier dossier (4366bc80, backend-v1.9.0-rc1).
+ */
+export function startMissing(events: readonly EventLike[], sealed: boolean): boolean {
+  return sealed && !events.some((e) => e.type === "mission.started") && !openedAtDecision(events);
 }
 
 /** Ce qui a empêché TaskForce d'écrire son témoin, tel que la page et le vérificateur le nomment, de mêmes mots. */
@@ -468,6 +500,8 @@ export interface DossierCheck {
   readonly witnessOrder: WitnessOrder;
   /** Une décision sur le résultat sans la fin de la mission ({@link endMissing}) ; null sinon. */
   readonly endMissing: EndMissing;
+  /** Un dossier scellé sans son début, qui n'est pas un dossier ouvert à la décision ({@link startMissing}). */
+  readonly startMissing: boolean;
 }
 
 /** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
@@ -637,7 +671,8 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     seal,
     witnesses,
     witnessOrder,
-    endMissing: endMissing(kept),
+    endMissing: endMissing(kept, file.seal === undefined ? null : { late: seal.late }),
+    startMissing: startMissing(kept, file.seal !== undefined),
   };
 }
 
@@ -887,7 +922,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   // Une décision sur le résultat sans la fin de la mission : la fin ôtée fait échouer ; un dossier ouvert à la décision, pour
   // une mission sans dossier, se dit tel quel (c-d). Les mots de la page.
   if (check.endMissing === "removed") lines.push({ level: "fail", text: END_REMOVED });
+  else if (check.endMissing === "sealedWithoutEnd") lines.push({ level: "fail", text: SEALED_WITHOUT_END });
   else if (check.endMissing === "openedAtDecision") lines.push({ level: "info", text: OPENED_AT_DECISION });
+  // Le début qu'écrit le serveur en premier, ôté d'un dossier scellé qui n'est pas ouvert à la décision (neuvième tour).
+  if (check.startMissing) lines.push({ level: "fail", text: START_MISSING });
   if (check.witnesses.length === 0) {
     lines.push(pr !== null
       ? { level: "warn", text: `This record has no witness note: if TaskForce's comment for this mission is in the pull request ${pr}, this record was changed after it was written.` }
@@ -965,6 +1003,10 @@ const END_REMOVED = "This record has a decision on the mission's result and no e
   + "such decision, so the record was changed after it was written.";
 const OPENED_AT_DECISION = "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a record "
   + "this way for a mission it kept no record of while it ran.";
+/** Le sceau de la fin sans la fin, et le début ôté : les mots de la page (neuvième tour, c-d-bis). */
+const SEALED_WITHOUT_END = "This record carries the seal TaskForce puts at the end of a mission, and no end of the mission: the record was "
+  + "changed after it was written.";
+const START_MISSING = "This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written.";
 
 /** La cause d'un témoin que GitHub a empêché, les mots de la page ({@link witnessCause}). */
 const CAUSES: Record<Exclude<WitnessCause["kind"], "said">, string> = {

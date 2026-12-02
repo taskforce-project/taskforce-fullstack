@@ -2358,6 +2358,10 @@ export const CONSTANTS_EN = {
       // record of while it ran gets one at the first decision on its result, which then starts the record.
       endRemoved: "This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any such decision, so the record was changed after it was written.",
       openedAtDecision: "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a record this way for a mission it kept no record of while it ran.",
+      // TaskForce seals a record at the end of its mission, after writing the end; any other seal is a late one, which says so.
+      sealedWithoutEnd: "This record carries the seal TaskForce puts at the end of a mission, and no end of the mission: the record was changed after it was written.",
+      // TaskForce writes the start of every mission a runner takes first; only a record opened at a decision has none.
+      startMissing: "This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written.",
       trustedSameMachine: "Signed with a key the agent could read: the seal does not prove that the record is unchanged.",
       trustedMaybeSameMachine: "Signed with a key an agent may be able to read: the seal does not prove that the record is unchanged.",
       self: "Its seal is signed by a key the file carries itself, which this TaskForce does not know: anyone can make such a seal.",

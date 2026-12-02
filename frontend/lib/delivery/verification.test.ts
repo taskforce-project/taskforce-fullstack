@@ -5,7 +5,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   brokenChain, chained, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  decisionAfterSeal, endAndWitnessAdded, endUrlRewritten, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  decisionAfterSeal, endAndWitnessAdded, endUrlRewritten, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, personChanged, rechained, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
@@ -1617,5 +1617,47 @@ describe("neuvième tour de #552, B1-bis : une note du témoin sur une pull requ
         ? { ...e, data: { kind: "witness", written: false, reason: "This mission has no pull request." } } : e))
     const { file, key } = resealed(rechained(source, events), "separate-machine")
     expect(alertLines((await shown(file, key)).verdict)).toEqual([])
+  })
+})
+
+describe("neuvième tour de #552, c-d-bis : une fin ôtée avec le début ou la décision ; ce que le serveur écrit toujours est exigé", () => {
+  const removed = "This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any such "
+    + "decision, so the record was changed after it was written."
+  const sealedWithoutEnd = "This record carries the seal TaskForce puts at the end of a mission, and no end of the mission: the record was changed "
+    + "after it was written."
+  const noStart = "This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written."
+  const neutral = "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a record this way for "
+    + "a mission it kept no record of while it ran."
+  const isWitness = (e: { type: string; data?: unknown }) => e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "witness"
+  const isApply = (e: { type: string; data?: unknown }) => e.type === "human.decision" && (e.data as { decision?: unknown } | null)?.decision === "APPLY"
+
+  it("H3b : la fin, le début et la note ôtés, re-signé d'un sceau qui n'est pas tardif : les alertes, sans la ligne neutre", async () => {
+    const { file, key } = withoutEvents((e) => e.type === "mission.ended" || e.type === "mission.started" || isWitness(e))
+    const { verdict, screen, html } = await shown(file, key)
+    expect(alertLines(verdict).map((l) => l.text)).toEqual(expect.arrayContaining([removed, noStart]))
+    for (const text of [screen, html]) expect(text).not.toContain("only decisions made after it ended")
+  })
+
+  it("H5 : la fin, la note et la décision finale ôtées : l'alerte, et la page ne dit plus la mission en cours", async () => {
+    const { file, key } = withoutEvents((e) => e.type === "mission.ended" || isWitness(e) || isApply(e))
+    const { page, verdict, screen, html } = await shown(file, key)
+    expect(alertLines(verdict).map((l) => l.text)).toContain(sealedWithoutEnd)
+    expect(page.running).toBe(false)
+    for (const text of [screen, html]) {
+      expect(text).not.toContain("The agent is still working.")
+      expect(text).not.toContain("No witness yet: the mission is still running.")
+    }
+  })
+
+  it("H4 : le début ôté seul, la note qui suit la tête neuve : l'alerte", async () => {
+    const { file, key } = startRemoved()
+    expect(alertLines((await shown(file, key)).verdict).map((l) => l.text)).toContain(noStart)
+  })
+
+  it("H3d : un dossier ouvert à la décision, scellé tard : aucune alerte, et la ligne neutre", async () => {
+    const { file, key } = openedAtDecision()
+    const { verdict } = await shown(file, key)
+    expect(alertLines(verdict)).toEqual([])
+    expect(verdict).toContainEqual({ text: neutral })
   })
 })
