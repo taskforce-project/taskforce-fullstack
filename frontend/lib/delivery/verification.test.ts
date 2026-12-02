@@ -1588,3 +1588,34 @@ describe("huitième tour de #552, G3 : l'alerte d'une note qui nomme un autre é
     for (const text of [screen, html]) expect(text).not.toContain("outside this mission's pull request")
   })
 })
+
+describe("neuvième tour de #552, B1-bis : une note du témoin sur une pull request, sans sa tête", () => {
+  const alert = "This record's witness note names a pull request but no head in this record: TaskForce writes the head with every such "
+    + "note, so the record was changed after it was written."
+  it.each([
+    ["R2, une note de reprise sans tête, et une fin ajoutée le 01/12, lue le 05/12", () => retryNote({ headless: true, laterEndAt: "2026-12-01T00:00:00.000Z" }),
+      "2026-12-05T00:00:00.000Z"],
+    ["R2b, la même note, sans fin ajoutée, lue le 24/11", () => retryNote({ headless: true }), "2026-11-24T20:00:00.000Z"],
+  ])("%s : l'alerte, à l'écran et dans l'export ; ni fenêtre ni consigne qui ne conclut pas", async (_, build, now) => {
+    const { file, key } = build()
+    const { verdict, record, screen, html } = await shown(file, key, () => new Date(now))
+    expect(alertLines(verdict).map((l) => l.text)).toContain(alert)
+    // L'export écrit l'apostrophe en entité.
+    expect(html).toContain("witness note names a pull request but no head in this record: TaskForce writes the head with every such note")
+    expect(record.map((l) => l.text)).toContain("This record's witness note names a pull request but no head in this record: the record was changed "
+      + "after it was written.")
+    for (const text of [screen, html]) {
+      expect(text).not.toContain("It tries again until")
+      expect(text).not.toContain("this record says TaskForce has not written it yet.")
+    }
+  })
+
+  it("la note d'une mission sans pull request, que le serveur écrit sans tête : aucune alerte", async () => {
+    const source = example()
+    const events = source.events.map((e) => (e.type === "mission.ended" ? { ...e, data: { ...(e.data as Record<string, unknown>), resultUrl: null } }
+      : e.type === "note" && (e.data as { kind?: unknown }).kind === "witness"
+        ? { ...e, data: { kind: "witness", written: false, reason: "This mission has no pull request." } } : e))
+    const { file, key } = resealed(rechained(source, events), "separate-machine")
+    expect(alertLines((await shown(file, key)).verdict)).toEqual([])
+  })
+})

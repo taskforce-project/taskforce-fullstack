@@ -1,5 +1,5 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
-import { endMissing, endUnder, leadsTo, pullRequestOf, sealedPart, witnessHead } from "@/lib/evidence/verifier/dossier"
+import { endMissing, endUnder, leadsTo, pullRequestOf, sealedPart, witnessHead, witnessHeadless } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -287,6 +287,8 @@ export interface PageRecord {
      * nomme un événement d'avant la fin lève l'alerte pour cette cause, pas pour un lien ailleurs (huitième tour, G3).
      */
     readonly endedAtHead: boolean
+    /** Une note sur une pull request sans sa tête dans cette chaîne : le serveur l'écrit toujours (neuvième tour, B1-bis). */
+    readonly headless: boolean
   } | null
   /**
    * La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin.
@@ -779,7 +781,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     unused: events.length < all.length ? { from: events.length + 1, to: all.length } : null,
     witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
-      pageLeftOut: str(w.pageLeftOut), linkOk, endedAtHead: endedUnderHead !== undefined,
+      pageLeftOut: str(w.pageLeftOut), linkOk, endedAtHead: endedUnderHead !== undefined, headless: witnessHeadless(w, events),
       holds: witnessCheck ? witnessCheck.holds : null,
       chainRoot: witnessAt !== null ? (all[witnessAt - 1]?.hash ?? null) : null,
       retrying: w.written !== true && w.retrying === true, until,

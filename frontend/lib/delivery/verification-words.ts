@@ -374,8 +374,8 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // dit, et sa note ne dit rien du commentaire qui vaille d'être redit ; la ligne du sceau ne dit que d'où vient la liste des
   // clés, ni « names no comment », ni un renvoi à une consigne que l'alerte réduit à la commande (R159 de #552, cinquième tour).
   const noted = page.record.witness
-  const witnessAlert = d.witnesses.some((w) => w.written && !w.holds) || (noted?.written === true && noted.holds === true && !noted.linkOk)
-    || d.witnessOrder !== null
+  const witnessAlert = d.witnesses.some((w) => (w.written && !w.holds) || w.headless)
+    || (noted?.written === true && noted.holds === true && !noted.linkOk) || d.witnessOrder !== null
   switch (d.seal.state) {
     case "trusted":
       if (sameMachine) lines.push({ text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" })
@@ -414,6 +414,9 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   if (noted?.written && noted.holds === true && !noted.linkOk) {
     lines.push({ text: noted.endedAtHead ? v.witnessElsewhere : fillText(v.witnessBeforeEnd, { seq: noted.seq ?? "?" }), tone: "warn", alert: true })
   }
+  // Une note sur une pull request sans sa tête : le serveur l'écrit avant tout essai, depuis le premier témoin (R159 de #552,
+  // relecture du septième tour, B1-bis). Ni fenêtre de reprise, ni consigne qui ne conclut pas.
+  if (d.witnesses.some((w) => w.headless)) lines.push({ text: v.witnessHeadless, tone: "warn", alert: true })
   // Une note de témoin de trop : plus d'une note écrite, une note après la note écrite, ou une note après le dernier sceau. Le
   // serveur n'en écrit pas, et scelle chacune en l'écrivant ; le vérificateur échoue de même (R159 de #552, relecture du sixième
   // tour, c-a).
@@ -830,6 +833,9 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
       lines.push({ text: leftOut[why] ?? (why.endsWith("-repository") ? leftOut.repository : leftOut.other), tone: "muted" })
     }
     if (r.witness.seq !== null && r.witness.seq < r.events) lines.push({ text: fillText(rec.witnessLater, { seq: r.witness.seq }), tone: "muted" })
+  } else if (r.witness?.headless) {
+    // Sur une pull request, sans sa tête : l'alerte le dit en tête ; ni fenêtre de reprise, ni cause (neuvième tour, B1-bis).
+    lines.push({ text: rec.witnessHeadless, tone: "warn" })
   } else if (r.witness) {
     // Où en est un témoin que GitHub a empêché : repris jusqu'au septième jour après la fin, ou abandonné (troisième tour de
     // #551, c-d). De sa raison, seulement la cause (R161 O2 du troisième tour de #552).

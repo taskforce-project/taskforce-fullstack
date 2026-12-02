@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+
+import { canonicalJson, chain, type ChainedEvent, type EventInput, type Json } from "../src/harness/engine/rules-engine.js";
+import { pae, PAYLOAD_TYPE, PREDICATE_TYPE, STATEMENT_TYPE } from "../src/harness/verifier/dossier.js";
+import { verifyEvidence } from "../src/harness/verify.js";
+
+/**
+ * Le neuvième tour de #552, dans le vérificateur : ce que le serveur écrit toujours est exigé. Un dossier scellé à qui il
+ * manque un événement ou un champ que le serveur écrit toujours a été changé ; les seules exceptions sont les formes saines
+ * connues (d'avant la 1.18, ouvert à la décision, les notes du témoin de `dev` sans clé).
+ */
+
+type Obj = Record<string, unknown>;
+type File = Obj & { events: ChainedEvent[]; mission: Obj; seal?: Obj; root?: string };
+
+const EXAMPLE = readFileSync(new URL("../../contracts/evidence/example-mission.json", import.meta.url), "utf8");
+const example = (): File => JSON.parse(EXAMPLE) as File;
+const PR = "https://github.com/acme/website/pull/212";
+const isWitness = (e: ChainedEvent): boolean => e.type === "note" && (e.data as Obj | null)?.kind === "witness";
+const bare = ({ seq, at, type, actor, data }: ChainedEvent): EventInput => ({ seq, at, type, actor, data });
+const run = (file: File, options: { key?: string; now?: () => Date } = {}) => verifyEvidence(JSON.stringify(file), options);
+/** La consigne : son titre et ses lignes, qui ferment la sortie. */
+const steps = (message: string): string[] => {
+  const lines = message.split("\n");
+  const start = lines.indexOf("[--] To check this record against GitHub:");
+  return start < 0 ? [] : lines.slice(start);
+};
+
+/** Ces événements, la chaîne refaite, puis un sceau neuf par une clé tirée ici ; `late` : un sceau tardif. */
+function resealed(file: File, events: Array<ChainedEvent | EventInput>, options: { late?: boolean } = {}): { file: File; key: string } {
+  const chained = chain(events.map((e, i) => ({ ...bare(e as ChainedEvent), seq: i + 1 })));
+  const root = String(chained.at(-1)?.hash);
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const spki = Buffer.from(publicKey.export({ format: "der", type: "spki" }));
+  const id = `sha256:${createHash("sha256").update(spki).digest("hex")}`;
+  const statement = { _type: STATEMENT_TYPE, subject: [{ name: `taskforce-mission-${String(file.mission.id)}`, digest: { sha256: root.slice(7) } }],
+    predicateType: PREDICATE_TYPE, predicate: { format: "taskforce-evidence/1", mission: file.mission, root, seq: chained.length,
+      sealedAt: "2026-11-25T08:00:00.000Z", key: { id, algorithm: "ed25519", publicKey: spki.toString("base64"), custody: "separate-machine", kept: true },
+      ...(options.late ? { late: true } : {}) } };
+  const payload = Buffer.from(canonicalJson(statement as unknown as Json), "utf8");
+  return { key: id, file: { ...file, events: chained, root, seal: { payload: payload.toString("base64"), payloadType: PAYLOAD_TYPE,
+    signatures: [{ keyid: id, sig: sign(null, pae(PAYLOAD_TYPE, new Uint8Array(payload)), privateKey).toString("base64") }] } } };
+}
+
+/** R2, R2b : la note écrite remplacée par une note de reprise sans sa tête ; `laterEndAt`, une fin ajoutée sur la même PR. */
+function headlessRetry(laterEndAt?: string): { file: File; key: string } {
+  const file = example();
+  const end = file.events.find((e) => e.type === "mission.ended") as ChainedEvent;
+  const events: Array<ChainedEvent | EventInput> = file.events.map((e) => (isWitness(e) ? { ...e, data: { kind: "witness", where: "github-pull-request",
+    pullRequest: PR, written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." } as never } : e));
+  if (laterEndAt) events.push({ ...bare(end), seq: events.length + 1, at: laterEndAt });
+  return resealed(file, events);
+}
+
+describe("neuvième tour, B1-bis : une note du témoin sur une pull request, sans sa tête", () => {
+  const headless = "[KO] This record's witness note names a pull request but no head in this record: TaskForce writes the head with every such "
+    + "note, so the record was changed after it was written.";
+  for (const [name, built, now] of [
+    ["R2, une fin ajoutée le 01/12, lu le 05/12", headlessRetry("2026-12-01T00:00:00.000Z"), "2026-12-05T00:00:00.000Z"],
+    ["R2b, lu le 24/11", headlessRetry(), "2026-11-24T20:00:00.000Z"],
+  ] as const) {
+    it(`${name} : la commande échoue, sans fenêtre ni consigne, avec la clé du faussaire comme sans clé`, async () => {
+      for (const options of [{}, { key: built.key }]) {
+        const verdict = await run(built.file, { ...options, now: () => new Date(now) });
+        assert.equal(verdict.ok, false, verdict.message);
+        assert.ok(verdict.message.includes(headless), verdict.message);
+        assert.doesNotMatch(verdict.message, /tries again until/);
+        assert.deepEqual(steps(verdict.message), []);
+      }
+    });
+  }
+
+  it("la note d'une mission sans pull request, que le serveur écrit sans tête : rien ne tombe", async () => {
+    const file = example();
+    const built = resealed(file, file.events.map((e) => (e.type === "mission.ended" ? { ...e, data: { ...(e.data as Obj), resultUrl: null } as never }
+      : isWitness(e) ? { ...e, data: { kind: "witness", written: false, reason: "This mission has no pull request." } as never } : e)));
+    const verdict = await run(built.file, { key: built.key });
+    assert.equal(verdict.ok, true, verdict.message);
+  });
+});

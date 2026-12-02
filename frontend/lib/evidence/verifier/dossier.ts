@@ -96,6 +96,21 @@ export function leadsTo(link: string | null, pullRequest: string | null): boolea
   return number !== null && pullNumberOf(link) === number;
 }
 
+/**
+ * Une note du témoin sur une pull request, sans sa tête dans cette chaîne (R159 de #552, relecture du septième tour, B1-bis).
+ * Le serveur écrit `seq` et `root` avec la pull request, avant tout essai, depuis le premier témoin (`MissionWitness`,
+ * d82ea05e) : seule la note d'une mission sans pull request n'en porte pas. Une note écrite sans tête dit déjà qu'elle ne tient
+ * pas ; c'est la note de reprise, d'abandon ou d'échec qu'il fallait encore exiger.
+ */
+export function witnessHeadless(data: unknown, events: readonly EventLike[]): boolean {
+  if (!isObj(data) || data.written === true) return false;
+  const onPullRequest = data.retrying === true || data.abandoned === true || typeof data.pullRequest === "string"
+    || data.where === "github-pull-request";
+  const at = data.seq;
+  const headed = typeof at === "number" && Number.isInteger(at) && at >= 1 && at <= events.length && typeof data.root === "string";
+  return onPullRequest && !headed;
+}
+
 /** Les décisions sur le résultat d'une mission : le serveur ne les écrit que sur une mission finie (c-d). */
 const RESULT_DECISIONS = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE"]);
 
@@ -430,6 +445,8 @@ export interface WitnessCheck {
    * la mission finie ; une note qui nomme un événement d'avant la fin le dit, pas un lien ailleurs (huitième tour, G3).
    */
   readonly ended: boolean;
+  /** Une note non écrite sur une pull request, sans sa tête dans cette chaîne ({@link witnessHeadless}) : le dossier a changé. */
+  readonly headless: boolean;
 }
 
 /** Ce qu'un dossier dont la chaîne tient prouve, et ne prouve pas, champ par champ ; {@link readDossier} le dit en lignes. */
@@ -595,6 +612,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
       pullRequest,
       leads: leadsTo(where, pullRequest),
       ended: end !== undefined,
+      headless: witnessHeadless(data, kept),
     };
   });
   // L'ordre des notes du témoin (c-a). Le serveur en écrit au plus deux, le premier échec puis l'issue, et rien après une note
@@ -831,7 +849,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   // l'ancre est la pull request que nomme la fin de la mission sous cette tête : la règle et les mots de la page (R159 de
   // #552, sixième tour).
   for (const [i, w] of check.witnesses.entries()) {
-    if (!w.written) {
+    if (w.headless) {
+      // Une note sur une pull request sans sa tête : ni fenêtre de reprise, ni consigne qui ne conclut pas (B1-bis).
+      lines.push({ level: "fail", text: WITNESS_HEADLESS });
+    } else if (!w.written) {
       // De sa raison, la cause seule, dans les mots de la page (septième tour, les restes du sixième) ; « no reason given »
       // quand il n'en reste rien, jamais « {pr}: . » (G8).
       const found = witnessCause(w.reason);
@@ -935,6 +956,10 @@ const WITNESS_ORDER: Record<NonNullable<WitnessOrder>, string> = {
   afterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
   afterSeal: "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written.",
 };
+
+/** Une note du témoin sur une pull request, sans sa tête : les mots de la page (neuvième tour, B1-bis). */
+const WITNESS_HEADLESS = "This record's witness note names a pull request but no head in this record: TaskForce writes the head with every "
+  + "such note, so the record was changed after it was written.";
 
 /** Une décision sur le résultat sans la fin de la mission, les mots de la page (c-d). */
 const END_REMOVED = "This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any "

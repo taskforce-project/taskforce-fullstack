@@ -356,11 +356,13 @@ export function decisionAfterSeal(data: Record<string, unknown>, actor?: { kind:
  * Les sondes B1 de la relecture du sixième tour (R0, R1, R1b) : la note écrite du témoin remplacée par une note de reprise,
  * sur la tête 23, re-signé ; `laterEndAt` ajoute une fin après la tête, sur la même pull request.
  */
-export function retryNote(options: { readonly kept?: boolean; readonly laterEndAt?: string } = {}): { file: MissionEvidence; key: string } {
+export function retryNote(options: { readonly kept?: boolean; readonly laterEndAt?: string; readonly headless?: boolean } = {}): { file: MissionEvidence; key: string } {
   const file = example()
   const end = file.events.find((e) => e.type === "mission.ended")
+  // `headless` : la note sans sa tête, `seq` et `root` ôtés (R2, R2b de la relecture du septième tour, B1-bis).
+  const head = options.headless ? {} : { root: file.events[22]?.hash, seq: 23 }
   const events = file.events.map((e) => (isWitnessNote(e) ? { ...e, data: { kind: "witness", where: "github-pull-request", pullRequest: EXAMPLE_PR,
-    root: file.events[22]?.hash, seq: 23, written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." } } : e))
+    ...head, written: false, retrying: true, reason: "GitHub can't be reached: nothing changed. Try again in a moment." } } : e))
   if (options.laterEndAt && end) events.push({ ...end, seq: events.length + 1, at: options.laterEndAt })
   return resealed(rechained(file, events), "separate-machine", { kept: options.kept ?? true })
 }
