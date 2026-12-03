@@ -76,7 +76,9 @@ describe("VerificationView", () => {
 
     const alert = await screen.findByRole("alert")
     expect(within(alert).getByText(t.changedRecord.title)).toBeInTheDocument()
-    expect(within(alert).getByText(/Its chain breaks at event \d+/)).toBeInTheDocument()
+    // Sa ligne ne redit pas son titre (R161 O4 du troisième tour de #552).
+    expect(within(alert).getByText(/^Checked in this app on .*: its chain breaks at event \d+/)).toBeInTheDocument()
+    expect(within(alert).getAllByText(/this record was changed after it was written/i)).toHaveLength(1)
     const says = screen.getByText(t.changedRecord.says)
     const sentence = screen.getByText(/^Ada asked for “Fix the footer links”/)
     expect(says.compareDocumentPosition(sentence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -92,7 +94,7 @@ describe("VerificationView", () => {
 
   it("une chaîne cassée se dit en tête ; un texte changé n'est pas montré comme la demande", async () => {
     const { unmount } = show(brokenChain().file)
-    expect(await screen.findByText(/this record was changed after it was written\. Its chain breaks at event \d+/)).toBeInTheDocument()
+    expect(await screen.findByText(/^Checked in this app on .*: its chain breaks at event \d+/)).toBeInTheDocument()
     unmount()
 
     show(tamperedTitle().file)

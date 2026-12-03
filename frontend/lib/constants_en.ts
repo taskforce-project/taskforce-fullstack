@@ -2266,6 +2266,8 @@ export const CONSTANTS_EN = {
       unnamed: "someone the record does not name",
       erased: "a person whose details were erased (person {n})",
       erasedOn: "a person whose details were erased (person {n}, on {date})",
+      changed: "a person whose name was changed after the record was written (person {n})",
+      workspaceOwner: "the owner of the workspace, whom the record does not name",
       hidden: "a person (email hidden)",
       github: "a GitHub account",
     },
@@ -2314,9 +2316,11 @@ export const CONSTANTS_EN = {
       holdsTextsOnly: "Checked in this app on {date}: every digest of the chain holds ({events} events), and the {texts} texts kept beside it match their digests.",
       holdsTextsOnlyOne: "Checked in this app on {date}: every digest of the chain holds ({events} events), and the one text kept beside it matches its digest.",
       holdsChainOnly: "Checked in this app on {date}: every digest of the chain holds ({events} events).",
+      // Under an alert: the chain of a rewritten record holds together, and the line says it was rewritten too (R161 O1).
+      butChanged: "{line}, but it was changed after it was written: see above.",
       holdsOlder: "Checked in this app on {date}: every digest of the chain holds ({events} events). The chain does not cover the header: the mission started before TaskForce 1.18.",
       legacy: "Its chain names people by their email, as records did before TaskForce 1.18: this page hides each of them.",
-      link: "Checked in this app on {date}: this record was changed after it was written. Its chain breaks at event {event}, so nothing below can be trusted.",
+      link: "Checked in this app on {date}: its chain breaks at event {event}, so nothing below can be trusted.",
       root: "Checked in this app on {date}: events were removed from the end of this record after it was written, so nothing below can be trusted.",
       unreadable: "Checked in this app on {date}: this file is not a record this app can check, so nothing below can be trusted.",
       header: "Its header was changed after it was written: {fields}.",
@@ -2335,15 +2339,62 @@ export const CONSTANTS_EN = {
       notJudgedNoFactsOne: "1 without its facts",
       notJudgedRunner: "{count} made by the runner itself, which no rule judges",
       notJudgedRunnerOne: "1 made by the runner itself, which no rule judges",
-      trusted: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database: what anchors the key is the comment in the pull request.",
-      witnessBroken: "The witness in the pull request names event {seq} with {root}, which is not in this record: it was rewritten after its head was written there.",
+      trusted: "Its seal is signed by a key this TaskForce lists as its own, the one this record says the comment in the pull request names: “The record itself” says how to check it there.",
+      // What the record names, never what GitHub holds: a witness note removed or replaced says nothing of the comment.
+      trustedNoAnchor: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database, and this record names no comment that shows the key: nothing it names anchors the key outside this TaskForce.",
+      // Under the alert of a witness that does not hold, or whose link leads elsewhere: its note says nothing worth repeating.
+      trustedListed: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database.",
+      otherKey: "Its seal is signed by another key than the one this record says the comment in the pull request names: nothing outside this TaskForce anchors the seal, nor what came after event {seq}.",
+      // The witness note is in the record, after the head: what it names, never what the pull request holds.
+      witnessBroken: "Its witness note names event {seq} with {root}, which is not in this record: the record was changed after it was written.",
+      witnessElsewhere: "The witness's link does not lead to this mission's pull request: the record was changed after it was written.",
+      // TaskForce writes its witness once the mission has ended, on a head at or after the end.
+      witnessBeforeEnd: "This record's witness note names event {seq}, where the mission had not ended: TaskForce writes its witness once the mission has ended, so the record was changed after it was written.",
+      // TaskForce writes the head with every witness note on a pull request, before any attempt; only a mission without a pull request has none.
+      witnessHeadless: "This record's witness note names a pull request but no head in this record: TaskForce writes the head with every such note, so the record was changed after it was written.",
+      // TaskForce writes at most two witness notes, the first failure then the outcome, and seals each as it writes it.
+      witnessTwoWritten: "This record has more than one written witness note: TaskForce writes one at most, so the record was changed after it was written.",
+      witnessAfterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
+      witnessAfterSeal: "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written.",
+      // No written note, outside a retry's window: TaskForce's comment does not name its mission, on purpose, so the page
+      // cannot tell from the pull request whether the record changed, and says so.
+      unanchored: "Nothing outside this TaskForce anchors this record: this page cannot tell whether it was changed after it was written.",
+      // TaskForce writes the mission's end in the step that ends it, before anyone can decide on the result. A mission it kept no
+      // record of while it ran gets one at the first decision on its result, which then starts the record.
+      endRemoved: "This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any such decision, so the record was changed after it was written.",
+      openedAtDecision: "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a record this way for a mission it kept no record of while it ran.",
+      // TaskForce seals a record at the end of its mission, after writing the end; any other seal is a late one, which says so.
+      sealedWithoutEnd: "This record carries the seal TaskForce puts at the end of a mission, and no end of the mission: the record was changed after it was written.",
+      // TaskForce writes the start of every mission a runner takes first; only a record opened at a decision has none.
+      startMissing: "This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written.",
+      // What every version of TaskForce that could have written this record writes in the start and the end of a mission.
+      missing: "This record lacks what TaskForce always writes: {what}. The record was changed after it was written.",
+      missingParts: {
+        issue: "the issue in its start (event {seq})",
+        requestedBy: "who delegated the mission, in its start (event {seq})",
+        agent: "the agent in its start (event {seq})",
+        rules: "the rules in its start (event {seq})",
+        accountable: "the person accountable in its start (event {seq})",
+        mission: "the mission's number in its start (event {seq})",
+        workspace: "the workspace in its start (event {seq})",
+        request: "the request in its start (event {seq})",
+        delegatedAt: "when the mission was delegated, in its start (event {seq})",
+        origin: "where the mission came from, in its start (event {seq})",
+        status: "the status of its end (event {seq})",
+        summary: "the summary in its end (event {seq})",
+        resultUrl: "the address of the result in its end (event {seq})",
+        error: "the error in its end (event {seq})",
+        branch: "the branch in its end (event {seq})",
+        commits: "the number of commits in its end (event {seq})",
+      },
       trustedSameMachine: "Signed with a key the agent could read: the seal does not prove that the record is unchanged.",
       trustedMaybeSameMachine: "Signed with a key an agent may be able to read: the seal does not prove that the record is unchanged.",
       self: "Its seal is signed by a key the file carries itself, which this TaskForce does not know: anyone can make such a seal.",
       selfNoKeys: "Its seal is signed by a key the file carries itself; this page could not read this TaskForce's keys to compare them.",
       notSealedRunning: "It is not sealed yet: the mission is still running.",
       notSealedEnded: "It is not sealed: the mission finished before TaskForce sealed its records.",
-      notSealed: "It carries no seal: no signature shows that this record is the one TaskForce wrote, so a change to it would not show here.",
+      notSealed: "It carries no seal: no signature shows that this record is the one TaskForce wrote, so a record rewritten with its chain would not show here.",
+      sealRemoved: "Its witness note says its head was sealed, and this file carries no seal: the seal was removed.",
       broken: "Its seal does not hold: it was not made over this record as it is.",
       late: "It was sealed late, on {date}, after its mission had ended: the seal proves the record as it was on that date, not what happened before.",
       unchecked: "This browser cannot check a seal (Ed25519): the seal was not checked.",
@@ -2417,6 +2468,12 @@ export const CONSTANTS_EN = {
       branch: "Branch {branch}, {commits} commits, last commit {head}.",
       branchOneCommit: "Branch {branch}, 1 commit, last commit {head}.",
       pullRequest: "Pull request: {url}",
+      // An end written after the witness's head, which only the seal covers: what the record says, without a link.
+      laterPullRequest: "This record also says, after the head its witness anchors, that the change landed in {other}: only {pr} is under its witness.",
+      laterPullRequestNone: "This record also says, after the head its witness anchors, that the change landed in {other}: no pull request is under its witness.",
+      // An end before the one the witness's head covers, which names another pull request: said apart too, without a link.
+      earlierPullRequest: "This record also says, at event {seq}, that the change landed in {other}: the end its witness's head covers names {pr}.",
+      earlierPullRequestNone: "This record also says, at event {seq}, that the change landed in {other}: the end its witness's head covers names no pull request.",
     },
     classification: {
       classes: {
@@ -2426,6 +2483,13 @@ export const CONSTANTS_EN = {
         irreversible: "cannot be undone",
       },
       exitsFirst: "Left the agent's copy under the rules {rules}: {class}.",
+      // The first line already says the change left the copy: its class says only the rest.
+      exitClasses: {
+        read: "reading only",
+        "sandbox-write": "changes in the agent's own copy",
+        "reversible-exit": "it can be undone",
+        irreversible: "it cannot be undone",
+      },
       exitsFirstOne: "Left the agent's copy under the rule {rules}: {class}.",
       notComputed: "TaskForce does not yet give a class to the change itself: a rule written beforehand by a person would have to judge the change.",
       exit: "{action} under the rule “{reason}”: {class}.",
@@ -2493,12 +2557,14 @@ export const CONSTANTS_EN = {
       },
       expired: "No one answered in time about {action}: refused",
       tooLong: "The runner refused {action}: one part of it was longer than {max} characters, too long for TaskForce to have it approved, so no one was asked",
+      tooLongCut: "The runner refused {action} (the record keeps {kept} characters of it): one part of it was longer than {max} characters, too long for TaskForce to have it approved, so no one was asked",
       gestures: {
         APPLY: "Applied by {who}",
         DISCARD: "Discarded by {who}",
         RETRY: "Tried again by {who}",
         MARK_DONE: "Marked done by {who}",
-        MERGE: "Merged on GitHub by {who}",
+        // Written after the witness's head, from what GitHub told TaskForce: what the record says of GitHub.
+        MERGE: "This record says it was merged on GitHub by {who}",
         STOP: "Stopped by {who}",
         ASK_FOR_CHANGES: "Changes asked by {who}",
         REVERT_FILE: "A file put back by {who}",
@@ -2508,7 +2574,8 @@ export const CONSTANTS_EN = {
       at: "{what}, {date}, {where}.",
       where: {
         taskforce: "in TaskForce",
-        github: "on GitHub",
+        // The merge only: GitHub reports it to TaskForce. Every other gesture is made in TaskForce, whatever the record says.
+        github: "as GitHub reported it",
         runner: "by the runner, on the computer where the agent works",
       },
       actions: {
@@ -2562,7 +2629,8 @@ export const CONSTANTS_EN = {
       legacyErased: "A person's account was deleted on {date}. Their email stays in events {events}, written before TaskForce 1.18, which cannot change without breaking the chain: this page hides it.",
       sealedAt: "The seal covers the record up to event {seq}, signed on {date} with the key {key}.",
       sealedLate: "The seal covers the record up to event {seq}, signed late, on {date}, with the key {key}: TaskForce sealed this record after its mission had ended, so the seal proves nothing of what came before.",
-      notAll: "Events {from} to {to} came after the seal: no signature covers them.",
+      // Anyone holding the file can add events after the last seal, without a key: the page says nothing that comes from them.
+      notAll: "Events {from} to {to} came after the last seal: no signature covers them, and this page does not use them.",
       sealBroken: "The seal in this file does not hold for it: it was not made over this record as it is.",
       sealUnchecked: "The seal was not checked: the chain does not hold.",
       custody: {
@@ -2572,31 +2640,81 @@ export const CONSTANTS_EN = {
       custodyMaybe: "The signing key may be on a computer where an agent runs: that agent could then have read it, so the seal does not prove that the record was not changed during the mission.",
       runnerFacts: "What the runner reports (its tests, the agent and its model, the numbers of its events) comes from the computer where the agent works: it is worth what that computer is worth, whatever the seal says.",
       notKept: "The key was drawn when the server started and is not kept: the operator cannot publish it.",
-      witness: "Witness: the head of the record at event {seq} ({root}), when it was sealed, was written in the pull request on GitHub, where others can see it: {url}",
-      witnessBroken: "The witness names event {seq} with {root}, which is not in this record: the record was rewritten after its head was written in the pull request.",
-      witnessUnchecked: "A witness names event {seq} with {root}: the chain does not hold, so this page cannot compare them.",
-      witnessRetrying: "No witness yet: {reason}. TaskForce tries again until {until}.",
-      witnessAbandoned: "No witness: TaskForce could not write it in the pull request, and stopped trying on {date}.",
-      witnessKey: "The comment also names the key that sealed that head, {key}: compare it with the key you were given for this TaskForce. GitHub dates the comment; the list of keys this TaskForce gives comes from its own database and proves nothing by itself.",
-      witnessKeyNoPublish: "The comment also names the key that sealed that head, {key}: it matches the key of the seal. This TaskForce cannot publish its key, so no one can give it to you: the comment, dated by GitHub, is what anchors it.",
-      witnessLater: "Events after {seq}, such as the final decision, came after the witness.",
-      pageLinked: "The comment links this page by an id of the record that names neither the workspace nor the mission.",
-      pageLeftOut: {
-        "desktop-app": "The comment does not link this page: it was written from the desktop app, whose address opens on no other computer.",
-        "local-address": "The comment does not link this page: this TaskForce answers at a local address, which opens on no other computer.",
-        "turned-off": "The comment does not link this page: the operator of this TaskForce turned the link off.",
-        "visibility-unknown": "The comment does not link this page: GitHub did not say whether the repository is private.",
-        repository: "The comment does not link this page: the repository is not private, and the link would show where this TaskForce runs.",
-        other: "The comment does not link this page.",
+      // The pull request, never the comment's address the note gives: it may point at any comment of the pull request.
+      witness: "Witness: this record says TaskForce wrote, in a comment on the pull request {pr}, the head of the record at event {seq}, when it was sealed, where others can see it.",
+      // A head a witness note names, with the digest the chain gives it. The comment shows one of the heads the witness notes
+      // name, retries included: several are joined with "or".
+      headAt: "{digest} of event {seq}",
+      headsOr: " or ",
+      // What the record says of the comment, never what the comment says: the page does not read it.
+      witnessSays:"This record says the comment in the pull request names the key {key} and the digest {heads}.",
+      witnessSaysDigest: "This record says the comment in the pull request names the digest {heads}.",
+      witnessBroken: "This record's witness note names event {seq} with {root}, which is not in this record: the record was changed after it was written.",
+      witnessElsewhere: "This record says its witness was written outside this mission's pull request: the record was changed after it was written.",
+      witnessBeforeEnd: "This record's witness note names event {seq}, where the mission had not ended: the record was changed after it was written.",
+      witnessHeadless: "This record's witness note names a pull request but no head in this record: the record was changed after it was written.",
+      witnessUnchecked: "This record's witness note names event {seq} with {root}: the chain does not hold, so this page cannot compare them.",
+      // A note after the head says what the record says, never a fact of GitHub. Without a written note, nothing in the pull
+      // request anchors the record: the page does not conclude, and says so (unanchored).
+      witnessRetrying: "This record says TaskForce has not written its comment in the pull request {pr} yet: {reason}. It tries again until {until}.",
+      witnessRetryingPast: "This record says TaskForce could not write its comment in the pull request {pr}: {reason}. It was to try again until {until}, and the record has no later note.",
+      // The verifier says the same causes, in the same words.
+      witnessCauses: {
+        unreachable: "GitHub could not be reached",
+        noAccess: "TaskForce had no access to GitHub for this workspace",
+        refused: "GitHub refused TaskForce's access",
+        none: "no reason given",
       },
-      noWitness: "No witness: {reason}",
+      witnessAbandoned: "This record says TaskForce could not write its comment in the pull request {pr}, and stopped trying on {date}.",
+      notWritten: "This record says TaskForce did not write its comment in the pull request {pr}: {reason}.",
+      otherKey: "The seal is signed by another key, {key}, than the one this record says the comment names: nothing outside this TaskForce anchors it, nor what came after event {seq}.",
+      // The order of the chain, not GitHub's: a witness written on a retry may come after the final decision.
+      witnessLater: "Events after {seq}, such as the final decision, came after the head the witness anchors: it does not cover them.",
+      // The witness note says it, after the head: what the record says of the comment, never what the comment holds.
+      pageLinked: "This record says the comment links this page by an id of the record that names neither the workspace nor the mission.",
+      pageLeftOut: {
+        "desktop-app": "This record says the comment does not link this page: it was written from the desktop app, whose address opens on no other computer.",
+        "local-address": "This record says the comment does not link this page: this TaskForce answers at a local address, which opens on no other computer.",
+        "turned-off": "This record says the comment does not link this page: the operator of this TaskForce turned the link off.",
+        "visibility-unknown": "This record says the comment does not link this page: GitHub did not say whether the repository is private.",
+        repository: "This record says the comment does not link this page: the repository is not private, and the link would show where this TaskForce runs.",
+        other: "This record says the comment does not link this page.",
+      },
+      // Without a pull request in the record, GitHub anchors nothing, and the page says so.
+      noWitness: "This record says TaskForce wrote no witness: {reason}. Nothing outside this TaskForce anchors it.",
       noWitnessYet: "No witness yet: the mission is still running.",
-      noWitnessPr: "No witness was written in the pull request: only the operator of TaskForce holds this record.",
-      noPullRequest: "No witness: this mission has no pull request, so only the operator of TaskForce holds this record.",
-      verifyIntro: "To check it without this app, take the record itself:",
-      verifyJson: "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-{id}.json --key {key}",
-      verifyNoKey: "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-{id}.json",
-      verifyNoKeyMeans: "This TaskForce cannot publish its key: the check shows that the record holds together and was signed by the key it carries, not that this TaskForce signed it.",
+      noWitnessNote: "This record has no witness note.",
+      // Without a written note, outside a retry's window: TaskForce's comment does not name its mission, on purpose, so nothing
+      // found or missing in the pull request says whether the record changed.
+      unanchored: "Nothing outside this TaskForce anchors this record: this page cannot tell whether it was changed after it was written.",
+      noPullRequest: "This record names no pull request: nothing outside this TaskForce anchors it.",
+      // One instruction, on screen and in the exported page: the pull request the mission's end names under the witness's
+      // head, which the reader confirms; the comment there and what it must show; the command, never with a key the record
+      // or the database gives; and what a difference means.
+      verifyIntro: "To check this record without TaskForce:",
+      verifyOpen: "Open the pull request where this change landed. This record says it is {pr}: check that it is the one you know.",
+      // TaskForce's comment is told by what only GitHub shows: its author, the account the team connected, and no "edited" mark.
+      verifyFind: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {heads} and a key, which this record says is {key}. Any other comment does not count, even if it looks the same.",
+      // A note without a key still asks for the key the comment shows.
+      verifyFindDigest: "Find TaskForce's comment there: it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {heads} and a key. Any other comment does not count, even if it looks the same.",
+      // No written note: line 2 says that nothing in the pull request anchors the record; no line 4, and no word on what the
+      // check is worth, since there is none.
+      verifyNoComment: "This record names no comment of TaskForce there: nothing in this pull request anchors it.",
+      // A retry note names the head it tries to write: if the comment came since, it must show that head.
+      verifyLookYet: "Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, it comes from the GitHub account your team connected to TaskForce, GitHub does not show it as edited, and it shows the digest {heads} and a key.",
+      verifyYetChanged: "If it shows another digest, or the command fails with that key, this record was changed after it was written.",
+      verifyYetChangedHeads: "If it shows none of these digests, or the command fails with that key, this record was changed after it was written.",
+      verifyRun: "Download the record (JSON) above, then, in taskforce-runner: npm run verify -- evidence-run-{id}.json{key}",
+      verifyKeyComment: " --key <the key that comment shows>",
+      verifyKeyPublished: " --key <the key this TaskForce publishes outside this app>",
+      verifyChanged: "If no comment from that account shows this digest, or it shows another key, this record was changed after it was written.",
+      verifyChangedDigest: "If no comment from that account shows this digest, this record was changed after it was written.",
+      // The witness notes name several heads: the comment shows one of them.
+      verifyChangedHeads: "If no comment from that account shows one of these digests, or it shows another key, this record was changed after it was written.",
+      verifyChangedHeadsDigest: "If no comment from that account shows one of these digests, this record was changed after it was written.",
+      // What the check is worth: whoever holds the workspace's GitHub connection can post as that account (a known limit).
+      verifyHolds: "This check holds against anyone who cannot post from that GitHub account.",
+      verifyNoKeyMeans: "Nothing outside this TaskForce anchors the key of its seal: the check shows that the record holds together and was signed by the key it carries, not that this TaskForce signed it.",
       verifyOpenSsl: "Or check the signature with OpenSSL alone, as contracts/README.md describes.",
       download: "Download this page",
       downloadRecord: "Download the record (JSON)",
@@ -2610,8 +2728,8 @@ export const CONSTANTS_EN = {
       assembled: "Assembled by TaskForce {version} ({source}) on {date}, from the record of mission {id} of the workspace {workspace}.",
       desktop: "the desktop app",
       proves: "What this page says was found when it was exported. The file itself proves nothing until someone checks the record it carries.",
-      howTo: "The record is inside this file: open it in a text editor and save what lies between <script type=\"application/json\" id=\"taskforce-evidence\"> and </script> as evidence-run-{id}.json. Then, in taskforce-runner: npm run verify -- evidence-run-{id}.json{key}",
-      key: " --key {key}",
+      // The instruction of the screen, but for the command: the record is inside this file.
+      verifyRun: "The record is inside this file: open it in a text editor and save what lies between <script type=\"application/json\" id=\"taskforce-evidence\"> and </script> as evidence-run-{id}.json. Then, in taskforce-runner: npm run verify -- evidence-run-{id}.json{key}",
       howToLegacy: "This record was written before TaskForce 1.18 and names people by their email, so this file does not carry it. An owner or admin of the workspace can download it as JSON and check it, in taskforce-runner: npm run verify -- evidence-run-{id}.json",
     },
   },

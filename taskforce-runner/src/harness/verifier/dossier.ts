@@ -23,6 +23,318 @@ export type Obj = Record<string, unknown>;
 
 const isObj = (value: unknown): value is Obj => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/**
+ * Une adresse de pull request sur GitHub, lue comme le serveur la lit (`DeliveryRunner.PULL_REQUEST`) : le dépôt, le numéro,
+ * puis ce qui peut suivre (une barre, un onglet, une requête, l'ancre d'un commentaire).
+ */
+const PULL_REQUEST = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/(\d{1,9})(?:[/?#].*)?$/;
+
+/**
+ * La pull request que désigne une adresse, telle que la fin d'une mission la donne (`resultUrl`), sous la forme que le serveur
+ * en tire pour son témoin, `https://github.com/{repo}/pull/{n}` (`MissionWitness.target`) ; null pour toute autre chose.
+ */
+export function pullRequestOf(url: unknown): string | null {
+  const match = typeof url === "string" ? PULL_REQUEST.exec(url) : null;
+  return match ? `https://github.com/${String(match[1])}/pull/${String(match[2])}` : null;
+}
+
+/** Le numéro de la pull request que désigne une adresse lue ainsi ; null pour toute autre chose. */
+function pullNumberOf(url: string | null): number | null {
+  const match = url === null ? null : PULL_REQUEST.exec(url);
+  return match ? Number(match[2]) : null;
+}
+
+/** Ce que ces lectures demandent d'un événement : son numéro, son type, ses données ; ceux du moteur comme ceux de l'app. */
+export interface EventLike {
+  readonly seq: number;
+  readonly type: string;
+  readonly data?: unknown;
+}
+
+/**
+ * La tête que nomme la dernière note du témoin, quand elle en nomme une ; null sans note, ou pour une note sans tête (une
+ * mission sans pull request).
+ */
+export function witnessHead(events: readonly EventLike[]): number | null {
+  const note = [...events].reverse().find((e) => e.type === "note" && isObj(e.data) && e.data.kind === "witness");
+  const seq = note && isObj(note.data) ? note.data.seq : null;
+  return typeof seq === "number" && Number.isFinite(seq) ? seq : null;
+}
+
+/** Une tête que nomme une note du témoin : l'événement, et l'empreinte que la chaîne lui donne. */
+export interface HeadAt {
+  readonly seq: number;
+  readonly digest: string;
+}
+
+/**
+ * Les têtes que nomment les notes du témoin, reprises comprises, chacune une fois, dans l'ordre de la chaîne, avec l'empreinte
+ * que la chaîne leur donne, jamais celle de la note (R159 de #552, relecture du neuvième tour, C). Le commentaire de la mission
+ * montre l'une d'elles : le serveur le retrouve par toute tête scellée du dossier (`MissionWitness.findComment`), et sa note peut
+ * nommer la tête du dernier sceau quand le commentaire montre celle d'un sceau d'avant, celle d'une reprise.
+ */
+export function witnessHeads<E extends EventLike & { readonly hash: string }>(events: readonly E[]): HeadAt[] {
+  const seqs = new Set<number>();
+  for (const e of events) {
+    const at = e.type === "note" && isObj(e.data) && e.data.kind === "witness" ? e.data.seq : null;
+    if (typeof at === "number" && Number.isInteger(at) && at >= 1 && at <= events.length) seqs.add(at);
+  }
+  return [...seqs].sort((a, b) => a - b).map((seq) => ({ seq, digest: String(events[seq - 1]?.hash) }));
+}
+
+/** Ces têtes, comme la consigne les donne : « D23 of event 23 or D25 of event 25 ». */
+const headsWords = (heads: readonly HeadAt[]): string => heads.map((h) => `${h.digest} of event ${h.seq}`).join(" or ");
+
+/**
+ * La fin de la mission que couvre la tête `at` du témoin : la dernière `mission.ended` à cette tête ou avant ; sans tête
+ * (`null`), la dernière. Une fin écrite après la tête, que seul le sceau couvre, n'est que ce que dit le dossier : le seul
+ * chemin vers l'ancre est la pull request que nomme celle-ci (R159 de #552, cinquième et sixième tours). La page et le
+ * vérificateur la lisent ici, de la même façon.
+ */
+export function endUnder<E extends EventLike>(events: readonly E[], at: number | null): E | undefined {
+  return [...events].reverse().find((e) => e.type === "mission.ended" && (at === null || e.seq <= at));
+}
+
+/**
+ * La part d'un dossier que couvre son dernier sceau : ses `sealedTo` premiers événements ; le dossier entier sans sceau, ou
+ * pour un sceau qui ne dit pas jusqu'où il va, ou qui va au-delà de la chaîne (R159 de #552, huitième tour, U2). Ce que la
+ * page, l'export et le vérificateur disent d'un dossier scellé vient de là : un événement d'après le dernier sceau, que tout
+ * détenteur du fichier peut ajouter sans clé, n'est nommé que par la réserve qui le dit. Sans alerte : un chemin sain peut en
+ * écrire un, le résultat d'une correction que le runner rend après la fin de la mission.
+ */
+export function sealedPart<E>(events: readonly E[], sealedTo: number | null): readonly E[] {
+  return sealedTo !== null && Number.isInteger(sealedTo) && sealedTo > 0 && sealedTo < events.length ? events.slice(0, sealedTo) : events;
+}
+
+/**
+ * Le lien d'une note de témoin mène-t-il à cette pull request, elle-même ou l'un de ses commentaires ? Lu comme le serveur
+ * lit une pull request : sur GitHub, de cette forme, et du même numéro. Le lien vient de la note, après la tête : qui
+ * réécrit le dossier le dirige où il veut (cinquième tour, Z1), mais la page et le vérificateur ne le montrent plus (sixième
+ * tour, A1). Le propriétaire et le dépôt ne comptent donc pas : un dépôt renommé ou déplacé entre la mission et une reprise
+ * du témoin, des semaines plus tard, donne au commentaire une autre adresse que celle de la fin (relecture du sixième tour,
+ * c-b, F3).
+ */
+export function leadsTo(link: string | null, pullRequest: string | null): boolean {
+  const number = pullNumberOf(pullRequest);
+  return number !== null && pullNumberOf(link) === number;
+}
+
+/**
+ * Une note du témoin sur une pull request, sans sa tête dans cette chaîne (R159 de #552, relecture du septième tour, B1-bis).
+ * Le serveur écrit `seq` et `root` avec la pull request, avant tout essai, depuis le premier témoin (`MissionWitness`,
+ * d82ea05e) : seule la note d'une mission sans pull request n'en porte pas. Une note écrite sans tête dit déjà qu'elle ne tient
+ * pas ; c'est la note de reprise, d'abandon ou d'échec qu'il fallait encore exiger.
+ */
+export function witnessHeadless(data: unknown, events: readonly EventLike[]): boolean {
+  if (!isObj(data) || data.written === true) return false;
+  const onPullRequest = data.retrying === true || data.abandoned === true || typeof data.pullRequest === "string"
+    || data.where === "github-pull-request";
+  const at = data.seq;
+  const headed = typeof at === "number" && Number.isInteger(at) && at >= 1 && at <= events.length && typeof data.root === "string";
+  return onPullRequest && !headed;
+}
+
+/**
+ * Ce qu'une note écrite du témoin dit de son commentaire, ce sur quoi deux notes écrites doivent s'accorder (R159 de #552,
+ * relecture du neuvième tour, B) : la pull request, le numéro du commentaire, la clé. Leurs têtes peuvent différer : le
+ * commentaire montre l'une d'elles, et la consigne les donne toutes (C).
+ */
+function witnessSays(data: Obj | null): string {
+  const pullRequest = typeof data?.pullRequest === "string" ? (pullRequestOf(data.pullRequest) ?? data.pullRequest) : null;
+  const comment = typeof data?.comment === "string" ? (/#issuecomment-(\d+)$/.exec(data.comment)?.[1] ?? data.comment) : null;
+  return JSON.stringify([pullRequest, comment, typeof data?.key === "string" ? data.key : null]);
+}
+
+/** Les décisions sur le résultat d'une mission : le serveur ne les écrit que sur une mission finie (c-d). */
+const RESULT_DECISIONS = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE"]);
+
+/**
+ * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), les lettres de toutes les
+ * langues comprises, dans la partie locale comme dans le domaine (R159 de #552, second tour, v-j). Il ne sert qu'à masquer :
+ * une adresse sans point dans son domaine ne le remplit pas, et il ne dit donc rien de la forme d'un dossier ({@link legacyPerson}).
+ */
+export const EMAIL = /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)+/u;
+
+/**
+ * Une personne telle qu'une chaîne d'avant la 1.18 la nomme : une chaîne qui contient « @ » et n'est pas un identifiant opaque
+ * (`who:` depuis le second tour de R159, `person:` au premier). Le serveur n'a jamais exigé de point dans le domaine : son
+ * inscription accepte `admin@localhost` (`RegisterRequest`, `@Email`), que {@link EMAIL} ne remplit pas (R159 de #552,
+ * relecture du neuvième tour, A).
+ */
+export function legacyPerson(value: unknown): value is string {
+  return typeof value === "string" && value.includes("@") && !/^(who|person):/.test(value);
+}
+
+/** Un événement et son acteur, tels que le moteur et l'app les lisent. */
+export interface ActorEventLike extends EventLike {
+  readonly actor?: { readonly kind?: unknown; readonly id?: unknown };
+}
+
+/**
+ * Une chaîne d'avant la 1.18, la forme saine que le serveur écrivait avant `accountable` (2c83a518, backend-v1.36.0-rc1) :
+ * elle nomme les personnes par leur adresse, depuis le premier dossier (4366bc80), qui a délégué (`requestedBy`, le runner
+ * comme l'agent d'essai) et l'acteur d'un geste ou d'un accord. Son début, s'il en a un, ne porte pas `accountable`. Rien
+ * d'autre (R159 de #552, relecture du septième tour, d-c) : un dossier qui ne nomme personne par son adresse n'est pas d'avant
+ * la 1.18, même sans `accountable` ni début. L'adresse se reconnaît à ce qui la distingue d'un identifiant opaque, jamais au
+ * motif des courriels ({@link legacyPerson}) : un faussaire qui ôte `accountable` d'un dossier récent y garde un `requestedBy`
+ * en `who:` (relecture du neuvième tour, A). Un dossier qui porte une marque d'un dossier récent ({@link recentForm}) n'en est
+ * jamais une (relecture du dixième tour, faible 2).
+ */
+export function legacyForm(events: readonly ActorEventLike[]): boolean {
+  const started = events.find((e) => e.type === "mission.started");
+  const data = started && isObj(started.data) ? started.data : {};
+  if (recentForm(events)) return false;
+  return legacyPerson(data.requestedBy) || events.some((e) => e.actor?.kind === "person" && legacyPerson(e.actor.id));
+}
+
+/**
+ * Un dossier récent : son début porte `accountable`, ou l'un des champs que seul `open()` écrit avec lui, `request`,
+ * `delegatedAt`, `origin`, `mission`, `workspace`, `project` et `taskforce` depuis 2c83a518, `runnerFacts` depuis 35e0c028, tous
+ * deux dans backend-v1.36.0-rc1. Aucune version n'a écrit ces champs sans `accountable` : un dossier récent déguisé en dossier
+ * d'avant la 1.18, `requestedBy` réécrit en adresse et `accountable` ôté, reste récent, et `accountable` y est exigé (R159 de
+ * #552, relecture du dixième tour, faible 2). Seul le début le dit : une fin n'est pas toujours écrite par la version qui a
+ * écrit le début, et une mission que la mise à jour vers la 1.36 a trouvée en cours a un début de la 1.35 et une fin de la 1.36,
+ * `branch` et `commits` compris (relecture du onzième tour, SPAN). Un faussaire qui ôte aussi ces champs passe encore pour
+ * ancien : la seule garde reste alors la consigne.
+ */
+export function recentForm(events: readonly EventLike[]): boolean {
+  const started = events.find((e) => e.type === "mission.started");
+  const start = started && isObj(started.data) ? started.data : {};
+  return RECENT_START.some((field) => field in start);
+}
+
+/** Ce que seul `open()` écrit dans le début, avec `accountable` ({@link recentForm}). */
+const RECENT_START: readonly string[] = ["accountable", "request", "delegatedAt", "origin", "mission", "workspace", "project", "taskforce",
+  "runnerFacts"];
+
+/** Un champ que le serveur écrit toujours dans le début ou la fin d'une mission, et qui manque, avec l'événement qui le porte. */
+/** Les champs du début et de la fin que le serveur écrit toujours ({@link requiredGaps}). */
+export type RequiredField =
+  | "issue" | "requestedBy" | "agent" | "rules" | "accountable" | "mission" | "workspace" | "request" | "delegatedAt" | "origin"
+  | "status" | "summary" | "resultUrl" | "error" | "branch" | "commits";
+
+export interface RequiredGap {
+  readonly seq: number;
+  readonly field: RequiredField;
+}
+
+/** Le début de toute mission, depuis le premier dossier : le runner (4366bc80), l'agent d'essai (072719b9), puis `open()`. */
+const START_ALWAYS: readonly RequiredField[] = ["issue", "requestedBy", "agent", "rules"];
+/** Le début qu'écrit `open()` depuis 2c83a518, avec `accountable`, pour le runner comme pour l'agent d'essai. */
+const START_SINCE_ACCOUNTABLE: readonly RequiredField[] = ["request", "delegatedAt", "origin"];
+/** La fin de toute mission, depuis le premier dossier (4366bc80), puis depuis 2c83a518, avec `accountable`. */
+const END_ALWAYS: readonly RequiredField[] = ["summary", "resultUrl", "error"];
+const END_SINCE_ACCOUNTABLE: readonly RequiredField[] = ["branch", "commits"];
+
+/**
+ * Ce que le serveur écrit toujours dans le début et la fin d'une mission, et qui manque à un dossier scellé (R159 de #552,
+ * relecture du septième tour : ce que le serveur écrit toujours est exigé ; l'audit du neuvième tour). Un champ n'est exigé
+ * que si toutes les versions étiquetées qui ont pu écrire le dossier l'écrivaient :
+ * - `issue`, `requestedBy`, `agent` et `rules` dans le début, `status`, `summary`, `resultUrl` et `error` dans la fin : depuis
+ *   le premier dossier (4366bc80, backend-v1.9.0-rc1), pour le runner comme pour l'agent d'essai (072719b9) ; une valeur
+ *   nulle est saine, la clé ôtée ne l'est pas ;
+ * - `accountable`, `mission`, `workspace`, `request`, `delegatedAt` et `origin` dans le début, `branch` et `commits` dans la fin : `open()`
+ *   et `end()` les écrivent ensemble depuis 2c83a518 (backend-v1.36.0-rc1). Un début qui porte ce que seul `open()` écrit est
+ *   récent ({@link recentForm}), et tous y sont exigés ; un début qui n'en porte rien n'est sain que d'avant la 1.18
+ *   ({@link legacyForm}), et rien de cette version n'y est alors exigé, pas même dans une fin que la 1.36 a écrite.
+ * Sans sceau, rien n'est exigé : le dossier entier n'est pas signé, et la page le dit déjà.
+ */
+export function requiredGaps(events: readonly ActorEventLike[], sealed: boolean): RequiredGap[] {
+  if (!sealed) return [];
+  const gaps: RequiredGap[] = [];
+  const started = events.find((e) => e.type === "mission.started");
+  const start = started && isObj(started.data) ? started.data : {};
+  const recent = recentForm(events);
+  if (started) {
+    for (const field of START_ALWAYS) if (!(field in start)) gaps.push({ seq: started.seq, field });
+    if (!recent) {
+      if (!legacyForm(events)) gaps.push({ seq: started.seq, field: "accountable" });
+    } else {
+      if (!("accountable" in start)) gaps.push({ seq: started.seq, field: "accountable" });
+      if (typeof start.mission !== "number") gaps.push({ seq: started.seq, field: "mission" });
+      if (typeof start.workspace !== "string") gaps.push({ seq: started.seq, field: "workspace" });
+      for (const field of START_SINCE_ACCOUNTABLE) if (!(field in start)) gaps.push({ seq: started.seq, field });
+    }
+  }
+  for (const end of events.filter((e) => e.type === "mission.ended")) {
+    const data = isObj(end.data) ? end.data : {};
+    if (typeof data.status !== "string") gaps.push({ seq: end.seq, field: "status" });
+    for (const field of [...END_ALWAYS, ...(recent ? END_SINCE_ACCOUNTABLE : [])]) if (!(field in data)) gaps.push({ seq: end.seq, field });
+  }
+  return gaps;
+}
+
+/** Les gestes qu'un dossier ouvert à la décision peut porter : les décisions sur le résultat, et la reprise demandée. */
+const OPENED_GESTURES = new Set([...RESULT_DECISIONS, "ASK_FOR_CHANGES"]);
+
+/**
+ * Un dossier fait seulement de ce que porte un dossier ouvert à la décision (R159 de #552, relecture du septième tour,
+ * c-d-bis) : des notes de personnes, des gestes sur le résultat, des effacements (une note de purge, ou celui d'une
+ * personne) et la note d'un sceau tardif. `MissionEvidenceService.end` n'écrit rien pour une mission sans dossier (un autre
+ * fournisseur, une mission d'avant les dossiers) ; le premier geste sur son résultat en ouvre un (`ensureDossier`), qui n'est
+ * scellé que tard (`sealLate`), et jamais par le sceau de la fin.
+ */
+export function openedAtDecision(events: readonly EventLike[]): boolean {
+  return events.length > 0 && events.every((e) => {
+    const data = isObj(e.data) ? e.data : {};
+    if (e.type === "note") return data.kind === "person" || data.kind === "erased" || data.kind === "late-seal";
+    if (e.type !== "human.decision") return false;
+    return data.kind === "erased"
+      || (typeof data.approval !== "number" && typeof data.decision === "string" && OPENED_GESTURES.has(data.decision));
+  });
+}
+
+/**
+ * Une fin de mission qui manque (c-d, c-d-bis) : "removed", une décision sur le résultat sans la fin ; "sealedWithoutEnd", le
+ * sceau de la fin sans la fin ; "openedAtDecision", un dossier ouvert à la décision ; null sinon.
+ */
+export type EndMissing = "removed" | "sealedWithoutEnd" | "openedAtDecision" | null;
+
+/**
+ * Un dossier sans `mission.ended` (R159 de #552, relecture du sixième tour, c-d ; du septième, c-d-bis). Le serveur ne prend
+ * une décision sur le résultat (APPLY, DISCARD, RETRY, MARK_DONE, MERGE) que sur une mission finie
+ * (`MissionResultService.decidable`, `MissionMerges`), et la fin entre au dossier dans la transaction qui finit la mission
+ * (`DeliveryRunner.applyPollStatus`, `MissionEvidenceService.end`), avant le sceau de la fin, le seul qui ne soit pas tardif
+ * (depuis 2c83a518, avec la réserve qui garde la fin d'un dossier plein, 830492db : backend-v1.36.0-rc1 pour les deux). Une
+ * décision sans fin : "removed", sauf pour un dossier fait seulement de ce que porte un dossier ouvert à la décision, sans
+ * sceau ou d'un sceau tardif ({@link openedAtDecision}). Un sceau qui n'est pas tardif, sans fin : "sealedWithoutEnd". Un
+ * accord sur une action (`approval`) n'est pas une décision sur le résultat.
+ */
+export function endMissing(events: readonly EventLike[], seal: { readonly late: boolean } | null = null): EndMissing {
+  if (events.some((e) => e.type === "mission.ended")) return null;
+  const decided = events.some((e) => e.type === "human.decision" && isObj(e.data) && typeof e.data.approval !== "number"
+    && typeof e.data.decision === "string" && RESULT_DECISIONS.has(e.data.decision));
+  if (decided) return openedAtDecision(events) && (seal === null || seal.late) ? "openedAtDecision" : "removed";
+  return seal !== null && !seal.late ? "sealedWithoutEnd" : null;
+}
+
+/**
+ * Un dossier scellé sans `mission.started`, qui n'est pas un dossier ouvert à la décision : son début ôté (neuvième tour).
+ * Le serveur l'écrit en premier pour toute mission qu'un runner prend, depuis le premier dossier (4366bc80, backend-v1.9.0-rc1).
+ */
+export function startMissing(events: readonly EventLike[], sealed: boolean): boolean {
+  return sealed && !events.some((e) => e.type === "mission.started") && !openedAtDecision(events);
+}
+
+/** Ce qui a empêché TaskForce d'écrire son témoin, tel que la page et le vérificateur le nomment, de mêmes mots. */
+export type WitnessCause =
+  | { readonly kind: "unreachable" | "noAccess" | "refused" | "none" }
+  | { readonly kind: "said"; readonly text: string };
+
+/**
+ * La cause seule d'un témoin que GitHub a empêché, tirée de la raison qu'écrit le serveur (`MissionWitness`), qui y donnait
+ * aussi une consigne à qui agissait dans l'app : GitHub injoignable, aucun accès, un accès refusé, sinon la première
+ * proposition de la raison ; "none" quand il n'en reste rien (R159 de #552, relecture du sixième tour, G8).
+ */
+export function witnessCause(reason: unknown): WitnessCause {
+  const text = typeof reason === "string" ? reason.trim() : "";
+  if (/^GitHub can't be reached\b/i.test(text)) return { kind: "unreachable" };
+  if (/^(Connect GitHub to this workspace|Sign in to GitHub first)\b/i.test(text)) return { kind: "noAccess" };
+  if (/^(reconnect GitHub|sign in to GitHub again)\b/i.test(text)) return { kind: "refused" };
+  const said = (text.split(/:\s|\.\s/)[0] ?? "").replace(/\.$/, "").trim();
+  return said === "" ? { kind: "none" } : { kind: "said", text: said };
+}
+
 /** L'en-tête tel que la chaîne le donne, et les champs qu'elle couvre (EvidenceHeader côté serveur). */
 export function headerOf(events: readonly ChainedEvent[]): { header: Obj; covered: string[] } {
   const header: Obj = {};
@@ -127,6 +439,16 @@ export interface Reading {
    * première ligne les compte.
    */
   notJudged: { cut: number; noFacts: number; runner: number };
+  /**
+   * La pull request que nomme la fin de la mission sous la tête du témoin ; sans témoin, celle de la dernière fin (R159 de
+   * #552, sixième tour).
+   */
+  pullRequest: string | null;
+  /**
+   * La clé à passer à --key est celle que montre le commentaire de TaskForce dans cette pull request : le dossier en nomme un
+   * qui tient, y mène, et porte une clé. Sinon, celle que l'exploitant publie.
+   */
+  keyInComment: boolean;
 }
 
 export interface SealReading {
@@ -302,6 +624,20 @@ export interface WitnessCheck {
   readonly retrying: boolean;
   /** L'issue d'un témoin que TaskForce n'a pas pu écrire en sept jours : il a cessé d'essayer (c-d). */
   readonly abandoned: boolean;
+  /**
+   * La pull request que nomme la fin de la mission sous sa tête ({@link endUnder}) ; sans tête, celle de la dernière fin.
+   * Le seul chemin vers l'ancre (R159 de #552, sixième tour).
+   */
+  readonly pullRequest: string | null;
+  /** Son lien (`where`) mène-t-il à cette pull request, elle-même ou l'un de ses commentaires ({@link leadsTo}) ? */
+  readonly leads: boolean;
+  /**
+   * La mission avait-elle fini à sa tête : une `mission.ended` à cet événement ou avant ? TaskForce écrit son témoin une fois
+   * la mission finie ; une note qui nomme un événement d'avant la fin le dit, pas un lien ailleurs (huitième tour, G3).
+   */
+  readonly ended: boolean;
+  /** Une note non écrite sur une pull request, sans sa tête dans cette chaîne ({@link witnessHeadless}) : le dossier a changé. */
+  readonly headless: boolean;
 }
 
 /** Ce qu'un dossier dont la chaîne tient prouve, et ne prouve pas, champ par champ ; {@link readDossier} le dit en lignes. */
@@ -317,7 +653,21 @@ export interface DossierCheck {
   readonly definitions: ReadonlyArray<{ readonly seq: number; readonly paths: readonly string[] }>;
   readonly seal: SealCheck;
   readonly witnesses: readonly WitnessCheck[];
+  /**
+   * Une note de témoin de trop (R159 de #552, relecture du sixième tour, c-a) : plus d'une note écrite, une note après la note
+   * écrite, ou une note après le dernier sceau. Null sinon : le témoin se lit alors dans la part scellée.
+   */
+  readonly witnessOrder: WitnessOrder;
+  /** Une décision sur le résultat sans la fin de la mission ({@link endMissing}) ; null sinon. */
+  readonly endMissing: EndMissing;
+  /** Un dossier scellé sans son début, qui n'est pas un dossier ouvert à la décision ({@link startMissing}). */
+  readonly startMissing: boolean;
+  /** Ce que le serveur écrit toujours dans le début et la fin, et qui manque à un dossier scellé ({@link requiredGaps}). */
+  readonly required: readonly RequiredGap[];
 }
+
+/** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
+export type WitnessOrder = "twoWritten" | "afterWritten" | "afterSeal" | null;
 
 export interface CheckOptions {
   /** La clé que l'on croit, comme `--key` : un dossier sans sceau, ou scellé par une autre clé, ne tient pas. */
@@ -370,6 +720,13 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   }
   const absent = [...referenced].filter((h) => !Object.hasOwn(texts, h));
 
+  // Le sceau. Sans la clé de l'exploitant, une signature qui tient ne prouve que l'accord entre le fichier et la clé
+  // qu'il porte lui-même : n'importe qui peut en faire une (R159, B1).
+  const seal = await sealCheck(file, events, mission, options);
+  // Ce que le dossier dit, sous un sceau, vient de la part qu'il couvre (huitième tour, U2) : les décisions rejugées, les
+  // trous, les tests, le témoin, la fin. La chaîne, l'en-tête et les textes se vérifient sur le fichier entier.
+  const kept = sealedPart(events, seal.seq);
+
   // Le paquet de règles : son empreinte, puis chaque décision rejugée avec les faits que la chaîne garde. Sans ses membres
   // nuls, comme le runner le lit à la réclamation (verifiedBundle) et comme l'empreinte le lit.
   const rules = isObj(file.rules)
@@ -391,7 +748,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     }
     digestHolds = digest === rules.digest && (declared === undefined || digest === declared);
     if (digestHolds) {
-      for (const event of events) {
+      for (const event of kept) {
         const data = dataOf(event);
         if (event.type !== "action.decided" || data?.kind !== "decision") continue;
         const ruleId = event.actor?.id ?? "none";
@@ -420,40 +777,63 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   }
 
   // Les trous, ce que le runner rapporte, et des tests dont la branche a changé la définition (R159, M5).
-  const gaps = events.filter((e) => e.type === "note" && dataOf(e)?.kind === "gap").map((e) => ({ seq: e.seq, text: String(dataOf(e)?.text) }));
-  const definitionChanged = events.flatMap((event) => {
+  const gaps = kept.filter((e) => e.type === "note" && dataOf(e)?.kind === "gap").map((e) => ({ seq: e.seq, text: String(dataOf(e)?.text) }));
+  const definitionChanged = kept.flatMap((event) => {
     const data = dataOf(event);
     if (event.type !== "test.result" || !Array.isArray(data?.definitionChanged) || data.definitionChanged.length === 0) return [];
     return [{ seq: event.seq, paths: data.definitionChanged.map(String) }];
   });
-  const definitions = events.flatMap((event) => {
+  const definitions = kept.flatMap((event) => {
     const data = dataOf(event);
     if (event.type !== "test.result" || !Array.isArray(data?.definitions) || data.definitions.length === 0) return [];
     return [{ seq: event.seq, paths: data.definitions.map(String) }];
   });
 
-  // Le sceau. Sans la clé de l'exploitant, une signature qui tient ne prouve que l'accord entre le fichier et la clé
-  // qu'il porte lui-même : n'importe qui peut en faire une (R159, B1).
-  const seal = await sealCheck(file, events, mission, options);
-
-  // Le témoin : la tête écrite là où l'exploitant n'est pas seul à écrire.
-  const witnesses = events.filter((e) => e.type === "note" && dataOf(e)?.kind === "witness").map((witness) => {
+  // Le témoin : la tête écrite là où l'exploitant n'est pas seul à écrire. Lu dans la part scellée (c-a, U2).
+  const isWitnessNote = (e: ChainedEvent): boolean => e.type === "note" && dataOf(e)?.kind === "witness";
+  const witnesses = kept.filter(isWitnessNote).map((witness) => {
     const data = dataOf(witness) as Obj;
     const at = typeof data.seq === "number" ? data.seq : null;
     const written = data.written === true;
+    const where = typeof data.comment === "string" ? data.comment : typeof data.pullRequest === "string" ? data.pullRequest : null;
+    const end = endUnder(kept, at);
+    const pullRequest = end ? pullRequestOf(dataOf(end)?.resultUrl) : null;
+    const headless = witnessHeadless(data, kept);
+    // Toute note qui porte une tête la confronte à la chaîne, écrite ou non : le serveur écrit la tête d'un événement réel de
+    // la fin avec toute note sur une pull request, avant tout essai (MissionWitness). Une note écrite sans tête ne tient pas ;
+    // une note non écrite sans tête, celle d'une mission sans pull request, n'a rien à confronter, et celle d'une pull request
+    // lève déjà sa propre alerte (R159 de #552, relecture du dixième tour, faible 3).
+    const holds = written ? at !== null && kept[at - 1]?.hash === data.root : headless || at === null || kept[at - 1]?.hash === data.root;
     return {
       seq: witness.seq,
       written,
-      holds: written && at !== null && events[at - 1]?.hash === data.root,
+      holds,
       root: typeof data.root === "string" ? data.root : null,
       at,
-      where: typeof data.comment === "string" ? data.comment : typeof data.pullRequest === "string" ? data.pullRequest : null,
+      where,
       key: typeof data.key === "string" ? data.key : null,
       reason: typeof data.reason === "string" ? data.reason : null,
       retrying: !written && data.retrying === true,
       abandoned: !written && data.abandoned === true,
+      pullRequest,
+      leads: leadsTo(where, pullRequest),
+      ended: at === null || end !== undefined,
+      headless,
     };
   });
+  // L'ordre des notes du témoin (c-a). Le serveur écrit le premier échec puis l'issue, et rien d'autre qu'une note écrite après
+  // une note écrite ; il scelle chacune dans la transaction qui l'écrit (MissionWitness, MissionEvidenceService.appendAfterEnd).
+  // Des notes écrites qui se contredisent, une note de reprise ou d'abandon après la note écrite, ou une note après le dernier
+  // sceau : le dossier a changé après coup. Sur le fichier entier : une note hors du sceau est justement ce que cet ordre dit.
+  // Des notes écrites qui s'accordent sont ce que la course du témoin écrit : la tâche de fin, retardée dans sa file au-delà du
+  // passage, retrouve le commentaire qu'il a écrit (R159 de #552, relecture du neuvième tour, B) ; un faussaire n'y gagne rien.
+  const notes = events.filter(isWitnessNote).map((e) => ({ seq: e.seq, written: dataOf(e)?.written === true, says: witnessSays(dataOf(e)) }));
+  const written = notes.filter((w) => w.written);
+  const firstWritten = written[0];
+  const sealedTo = seal.seq;
+  const witnessOrder: WitnessOrder = written.some((w) => w.says !== firstWritten?.says) ? "twoWritten"
+    : firstWritten !== undefined && notes.some((w) => w.seq > firstWritten.seq && !w.written) ? "afterWritten"
+      : sealedTo !== null && notes.some((w) => w.seq > sealedTo) ? "afterSeal" : null;
 
   return {
     header: { covered, differs, missing: missingFields, uncovered },
@@ -465,6 +845,10 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     definitions,
     seal,
     witnesses,
+    witnessOrder,
+    endMissing: endMissing(kept, file.seal === undefined ? null : { late: seal.late }),
+    startMissing: startMissing(kept, file.seal !== undefined),
+    required: requiredGaps(kept, file.seal !== undefined),
   };
 }
 
@@ -520,9 +904,9 @@ async function sealCheck(file: Obj, events: readonly ChainedEvent[], mission: Ob
  * l'en-tête, un texte, le paquet, une décision rejugée, le sceau ou le témoin ne tiennent pas. Une ligne `warn` dit ce
  * que le dossier ne prouve pas (un trou, pas de sceau, un sceau que n'importe qui peut faire, une clé sur la machine de
  * l'agent) sans faire échouer. Avec `key`, la clé que l'exploitant publie : un dossier sans sceau, ou scellé par une autre
- * clé, échoue.
+ * clé, échoue. `now` : quand la lecture se fait, pour dire passée une reprise du témoin dont les sept jours le sont.
  */
-export async function readDossier(file: Obj, options: { key?: string } = {}): Promise<Reading> {
+export async function readDossier(file: Obj, options: { key?: string; now?: () => Date } = {}): Promise<Reading> {
   const check = await checkDossier(file, options);
   const events = file.events as ChainedEvent[];
   const mission = isObj(file.mission) ? file.mission : {};
@@ -590,11 +974,39 @@ export async function readDossier(file: Obj, options: { key?: string } = {}): Pr
     lines.push({ level: "info", text: `Event ${d.seq}: none of these files, which define how the tests run, changed: ${d.paths.join(", ")}. It is the list TaskForce looks for, not a proof that the tests are the same.` });
   }
 
+  // La pull request que nomme la fin de la mission sous la tête du témoin : le seul chemin vers l'ancre, où la ligne du sceau,
+  // la consigne et les lignes du témoin renvoient (R159 de #552, sixième tour). Dans la part scellée (huitième tour, U2).
+  const kept = sealedPart(events, check.seal.seq);
+  const end = endUnder(kept, witnessHead(kept));
+  const pr = end && isObj(end.data) ? pullRequestOf((end.data as Obj).resultUrl) : null;
+  // La clé à passer à --key, celle de la ligne 3 de la consigne : celle que montre le commentaire de TaskForce quand le dossier
+  // en nomme un qui tient, mène à cette pull request et porte une clé ; sinon, celle que l'exploitant publie.
+  const lastNote = check.witnesses.at(-1);
+  // Sept jours après la fin sous la tête : jusque-là, TaskForce reprend un témoin que GitHub a empêché, et son commentaire peut
+  // encore venir, qui montrera la tête que nomme la note de reprise (B1).
+  const until = end ? sevenDaysAfter(end.at) : null;
+  const now = (options.now ?? (() => new Date()))().getTime();
+  const retryHead = lastNote !== undefined && lastNote.retrying && (until === null || Date.parse(until) >= now) && lastNote.at !== null
+    ? (events[lastNote.at - 1]?.hash ?? null) : null;
+  // Une note écrite sans clé ne fait pas oublier la clé que montre le commentaire (B2).
+  const keyInComment = pr !== null && lastNote !== undefined
+    && ((lastNote.written && lastNote.holds && lastNote.leads) || retryHead !== null);
+  // Les échecs que donne la seule clé passée à --key : le dossier n'en est pas changé, et la consigne le dit à sa ligne 3.
+  const keyFails = new Set<Line>();
+  const keyFail = (line: Line): Line => {
+    keyFails.add(line);
+    return line;
+  };
+
   // Le sceau.
   const s = check.seal;
-  if (file.seal === undefined) {
+  if (file.seal === undefined && check.witnesses.some((w) => w.written && w.holds)) {
+    // Une note écrite qui tient dit la tête scellée : le dossier dit lui-même qu'un sceau a existé, et il a été ôté. La ligne
+    // de l'alerte de la page (R159 de #552, quatrième tour, y-b ; septième tour, les restes du sixième).
+    lines.push({ level: "fail", text: SEAL_REMOVED });
+  } else if (file.seal === undefined) {
     lines.push(options.key !== undefined
-      ? { level: "fail", text: "Not sealed: you gave --key, and this record carries no seal, so nothing shows that this key saw its chain." }
+      ? keyFail({ level: "fail", text: "Not sealed: you gave --key, and this record carries no seal, so nothing shows that this key saw its chain." })
       : { level: "warn", text: "Not sealed: the mission had not ended when this file was exported, or it ended before TaskForce signed its evidence." });
   } else if (s.kind === "unsupported") {
     lines.push({ level: "warn", text: "The seal was not checked: this platform cannot check an Ed25519 signature. Check the file with a recent Node or browser." });
@@ -615,57 +1027,225 @@ export async function readDossier(file: Obj, options: { key?: string } = {}): Pr
     if (s.late) {
       // Ne dire que ce que la chaîne montre : une mission supprimée en cours de route n'a pas de fin (R159, troisième
       // tour, c-f).
-      const ended = events.some((e) => e.type === "mission.ended");
+      const ended = kept.some((e) => e.type === "mission.ended");
       lines.push({ level: "warn", text: `This record was sealed late, on ${String(s.sealedAt)}${ended ? ", after its mission had ended" : ""}: the seal proves the chain as it was on that date, not what happened before.` });
     }
     if (s.kind === "unreadableKey") {
-      lines.push({ level: "fail", text: "The key given with --key cannot be read (a key id sha256:..., or an Ed25519 public key)." });
+      lines.push(keyFail({ level: "fail", text: "The key given with --key cannot be read (a key id sha256:..., or an Ed25519 public key)." }));
     } else if (s.kind === "key") {
-      lines.push({ level: "fail", text: `The seal was signed by ${String(s.keyId)}, not by the key you trust (${String(s.reason)}).` });
+      lines.push(keyFail({ level: "fail", text: `The seal was signed by ${String(s.keyId)}, not by the key you trust (${String(s.reason)}).` }));
     } else if (s.state === "trusted") {
       lines.push({ level: "ok", text: `${at} by the key you trust (${String(s.keyId)}): the signature holds.` });
     } else {
-      lines.push({ level: "warn", text: `${at} by the key the file carries (${String(s.keyId)}): the signature holds, but anyone can make such a seal. Check it against the key the operator publishes: npm run verify -- <file> --key <key id>.` });
+      // La clé à passer, comme la consigne la nomme : celle que montre le commentaire de TaskForce, daté par GitHub, quand le
+      // dossier en nomme un ; sinon celle que l'exploitant publie.
+      const against = keyInComment ? `the key that TaskForce's comment in the pull request ${String(pr)} shows`
+        : "the key the operator publishes: npm run verify -- <file> --key <the key the operator publishes>";
+      lines.push({ level: "warn", text: `${at} by the key the file carries (${String(s.keyId)}): the signature holds, but anyone can make such a seal. Check it against ${against}.` });
     }
-    if (s.after > 0 && s.seq !== null) lines.push({ level: "warn", text: `Events ${s.seq + 1} to ${events.length} came after the last seal: they are not signed.` });
     const custody = CUSTODY[String(s.custody)] ?? CUSTODY["same-machine"];
     lines.push({ level: s.custody === "separate-machine" ? "info" : "warn", text: `Key custody: ${custody}.` });
     if (s.kept === false) lines.push({ level: "warn", text: "The key was drawn when the server started and is not kept: the operator cannot publish it." });
   }
+  // Les événements d'après le dernier sceau : la réserve seule les nomme, et rien de ce que dit la vérification n'en vient (les
+  // mots de la page, huitième tour, U2).
+  if (kept.length < events.length) {
+    lines.push({ level: "warn", text: `Events ${kept.length + 1} to ${events.length} came after the last seal: no signature covers them, and this check does not use them.` });
+  }
 
-  // Le témoin. Au plus deux notes (R159 de #551, troisième tour, c-d) : un premier échec, que TaskForce reprend pendant
-  // sept jours, puis l'issue.
+  // Le témoin. Un premier échec, que TaskForce reprend pendant sept jours, puis l'issue (R159 de #551, troisième tour, c-d) ;
+  // des notes écrites qui s'accordent, que la course du témoin écrit (R159 de #552, relecture du neuvième tour, B). Tout ce
+  // qu'elles disent, et leur absence, vient d'après la tête qu'elles ancrent, que seul le sceau couvre : ce que dit le dossier,
+  // jamais un fait de GitHub, jamais `ok` sur leur seule foi. Le seul chemin vers l'ancre est la pull request que nomme la fin de
+  // la mission sous cette tête : la règle et les mots de la page (R159 de #552, sixième tour). Le commentaire de la mission montre
+  // l'une des têtes que nomment ses notes, reprises comprises : la consigne les donne toutes (relecture du neuvième tour, C).
+  const heads = witnessHeads(kept);
   for (const [i, w] of check.witnesses.entries()) {
-    if (!w.written) {
-      const reason = w.reason === null ? "it was not written" : w.reason.replace(/\.$/, "");
-      if (w.retrying && i < check.witnesses.length - 1) {
-        lines.push({ level: "info", text: `The witness was not written at first: ${reason}. TaskForce tried again.` });
-      } else if (w.retrying) {
-        lines.push({ level: "warn", text: `No witness yet: ${reason}. TaskForce tries again during the seven days after the mission ended.` });
-      } else {
-        lines.push({ level: "warn", text: `No witness: ${reason}.` });
-      }
+    if (w.headless) {
+      // Une note sur une pull request sans sa tête : ni fenêtre de reprise, ni consigne qui ne conclut pas (B1-bis).
+      lines.push({ level: "fail", text: WITNESS_HEADLESS });
     } else if (!w.holds) {
-      lines.push({ level: "fail", text: `The witness names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this chain.` });
-    } else if (w.key !== null) {
-      // Le commentaire porte aussi la clé qui a scellé cette tête : datée par GitHub, elle ancre ce que la liste des clés de
-      // l'exploitant ne peut pas ancrer (R159, second tour, N6).
-      lines.push({ level: "ok", text: `Witness: the head ${String(w.root)} (event ${w.at ?? -1}), sealed by the key ${w.key}, was written on ${String(w.where)}. Check that the comment there shows the same digest and the same key, and that this key is the one you were given.` });
+      // Toute note qui porte une tête, écrite ou non, la confronte à la chaîne (relecture du dixième tour, faible 3).
+      lines.push({ level: "fail", text: `Its witness note names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this record: the record was changed after it was written.` });
+    } else if (!w.ended) {
+      // Sa tête est d'avant la fin de la mission : la vraie cause, pas un lien ailleurs (huitième tour, G3). Les mots de la page.
+      lines.push({ level: "fail", text: `This record's witness note names event ${w.at ?? -1}, where the mission had not ended: TaskForce writes its witness once the mission has ended, so the record was changed after it was written.` });
+    } else if (!w.written) {
+      // De sa raison, la cause seule, dans les mots de la page (septième tour, les restes du sixième) ; « no reason given »
+      // quand il n'en reste rien, jamais « {pr}: . » (G8). Ce que dit le dossier, sans conclure : sans note écrite, rien
+      // dans la pull request ne l'ancre (relecture du dixième tour, le bloquant).
+      const found = witnessCause(w.reason);
+      const cause = found.kind === "said" ? found.text : CAUSES[found.kind];
+      if (w.retrying && i < check.witnesses.length - 1) {
+        lines.push({ level: "info", text: `This record says TaskForce could not write its witness at first: ${cause}; it tried again.` });
+      } else if (pr === null) {
+        lines.push({ level: "warn", text: `This record says TaskForce wrote no witness: ${cause}. Nothing outside this TaskForce anchors it.` });
+      } else if (w.retrying && (until === null || Date.parse(until) >= now)) {
+        lines.push({ level: "warn", text: `This record says TaskForce has not written its comment in the pull request ${pr} yet: ${cause}. It tries again until ${until ?? "seven days after the mission ended"}.` });
+      } else if (w.retrying) {
+        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}: ${cause}. It was to try again until ${until}, and the record has no later note.` });
+      } else if (w.abandoned) {
+        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}, and stopped trying on ${String(events[w.seq - 1]?.at)}.` });
+      } else {
+        lines.push({ level: "warn", text: `This record says TaskForce did not write its comment in the pull request ${pr}: ${cause}.` });
+      }
+    } else if (!w.leads) {
+      // Son lien mène hors de la pull request de la mission : la sortie ne le donne pas (cinquième tour, Z1).
+      lines.push({ level: "fail", text: "The witness's link does not lead to this mission's pull request: the record was changed after it was written." });
     } else {
-      lines.push({ level: "ok", text: `Witness: the head ${String(w.root)} (event ${w.at ?? -1}) was written on ${String(w.where)}. Check that the comment there shows the same digest.` });
+      // Jamais l'adresse du commentaire que donne la note : elle peut viser n'importe quel commentaire de la pull request, un
+      // sosie qu'y poste n'importe quel compte (R159 de #552, relecture du sixième tour, A1). La pull request seule.
+      lines.push({ level: "info", text: `This record says TaskForce wrote its comment in the pull request ${String(w.pullRequest)}: the head ${String(w.root)} (event ${w.at ?? -1})${w.key !== null ? `, sealed by the key ${w.key}` : ""}.` });
     }
   }
+  if (check.witnessOrder !== null) lines.push({ level: "fail", text: WITNESS_ORDER[check.witnessOrder] });
+  // Une décision sur le résultat sans la fin de la mission : la fin ôtée fait échouer ; un dossier ouvert à la décision, pour
+  // une mission sans dossier, se dit tel quel (c-d). Les mots de la page.
+  if (check.endMissing === "removed") lines.push({ level: "fail", text: END_REMOVED });
+  else if (check.endMissing === "sealedWithoutEnd") lines.push({ level: "fail", text: SEALED_WITHOUT_END });
+  else if (check.endMissing === "openedAtDecision") lines.push({ level: "info", text: OPENED_AT_DECISION });
+  // Le début qu'écrit le serveur en premier, ôté d'un dossier scellé qui n'est pas ouvert à la décision (neuvième tour).
+  if (check.startMissing) lines.push({ level: "fail", text: START_MISSING });
+  // Ce que le serveur écrit toujours dans le début et la fin, et qui manque (l'audit du neuvième tour). Les mots de la page.
+  if (check.required.length > 0) {
+    const what = check.required.map((gap) => REQUIRED_PARTS[gap.field].replace("{seq}", String(gap.seq))).join(", ");
+    lines.push({ level: "fail", text: `This record lacks what TaskForce always writes: ${what}. The record was changed after it was written.` });
+  }
   if (check.witnesses.length === 0) {
-    const ended = [...events].reverse().find((e) => e.type === "mission.ended");
-    const url = ended && isObj(ended.data) ? (ended.data as Obj).resultUrl : null;
-    lines.push({ level: typeof url === "string" && /\/pull\/\d+/.test(url) ? "warn" : "info",
-      text: typeof url === "string" && /\/pull\/\d+/.test(url)
-        ? "No witness was written in the pull request: only the operator holds this chain."
-        : "No witness: this mission has no pull request, so only the operator holds this chain." });
+    lines.push(pr !== null ? { level: "warn", text: "This record has no witness note." }
+      : { level: "info", text: "This record names no pull request: nothing outside this TaskForce anchors it." });
+  }
+
+  // La consigne de la page, à la fin de la sortie, quand le dossier nomme une pull request et ne se sait pas changé (R159 de
+  // #552, sixième tour) : la pull request que nomme la fin sous la tête, que le lecteur confirme ; le commentaire de
+  // TaskForce et ce qu'il doit y montrer ; la commande, avec la clé que ce commentaire montre ; ce que dit une différence.
+  // Sous un dossier changé, rien : les lignes `fail` le disent. Une clé passée qui ne tient pas ne change pas le dossier.
+  const changed = lines.some((line) => line.level === "fail" && !keyFails.has(line));
+  const last = check.witnesses.at(-1);
+  const witnessed = last !== undefined && last.written && last.holds && last.leads ? last : null;
+  const yet = witnessed === null && last?.retrying === true && (until === null || Date.parse(until) >= now) && retryHead !== null;
+  // Sans note écrite, hors de la fenêtre d'une reprise, aucun contrôle n'est honnête : le commentaire de TaskForce ne nomme pas
+  // sa mission, et c'est voulu ; sa présence accuserait à tort la mission d'une reprise sur la même pull request, une empreinte
+  // que le dossier se donne rassurerait à tort qui tient la clé et ôte la note. La vérification ne conclut pas, et le dit
+  // (R159 de #552, relecture du dixième tour, le bloquant ; la décision du coordinateur). Un avertissement, pas un échec.
+  if (pr !== null && !changed && witnessed === null && !yet) lines.push({ level: "warn", text: UNANCHORED });
+  if (pr !== null && !changed) {
+    const keyed = witnessed?.key !== null && witnessed?.key !== undefined;
+    const holds = s.state === "trusted";
+    const step = (n: number, text: string): Line => ({ level: "info", text: `${n}. ${text}` });
+    lines.push({ level: "info", text: "To check this record against GitHub:" });
+    lines.push(step(1, `Open the pull request where this change landed. This record says it is ${pr}: check that it is the one you know.`));
+    // Le commentaire de TaskForce se reconnaît à ce que seul GitHub montre, et que le dossier ne peut pas dire : son auteur, le
+    // compte GitHub que l'équipe a connecté (celui du jeton de l'espace), et l'absence de la marque « edited ». Une pull
+    // request peut en porter plusieurs (une reprise y pousse, chaque dossier écrit le sien) : le lecteur cherche, parmi ceux de
+    // ce compte, celui qui montre cette empreinte ; jamais « le premier » (A1).
+    if (witnessed) {
+      // Une note sans clé demande quand même la clé que montre le commentaire (B2). Seuls des dossiers de `dev`, écrits du 22 au
+      // 24/11/2026, entre le témoin et sa clé, portent une telle note ; si leur commentaire n'en montre pas, c'est celle que
+      // l'exploitant publie. Chaque tête que nomment les notes, reprises comprises : le commentaire montre l'une d'elles (C).
+      const these = heads.length > 1 ? "one of these digests" : "this digest";
+      lines.push(step(2, `Find TaskForce's comment there: ${FROM_ACCOUNT}, and it shows the digest ${headsWords(heads)} and a key`
+        + `${keyed ? `, which this record says is ${String(witnessed.key)}` : ""}. Any other comment does not count, even if it looks the same.`));
+      lines.push(step(3, options.key === undefined ? "Run this check again with --key <the key that comment shows>."
+        : !holds ? "The seal does not hold for the key you passed."
+          : "The seal holds for the key you passed: it anchors this record only if that comment shows it."));
+      lines.push(step(4, keyed ? `If no comment from that account shows ${these}, or it shows another key, this record was changed after it was written.`
+        : `If no comment from that account shows ${these}, this record was changed after it was written.`));
+    } else if (yet) {
+      // Pendant les sept jours d'une reprise, le commentaire peut encore venir : s'il est là, avec les critères de la ligne 2, il
+      // doit montrer l'empreinte que la chaîne donne à l'événement que nomme une note de reprise, et la commande prend la clé
+      // qu'il montre (R159 de #552, relecture du sixième tour, B1 ; du neuvième, C).
+      lines.push(step(2, `Look for TaskForce's comment there: this record says TaskForce has not written it yet. If it is there, ${FROM_ACCOUNT}, `
+        + `and it shows the digest ${headsWords(heads)} and a key.`));
+      lines.push(step(3, options.key === undefined ? "Run this check again with --key <the key that comment shows>."
+        : holds ? "The seal holds for the key you passed: it anchors this record only if that comment shows it." : "The seal does not hold for the key you passed."));
+      lines.push(step(4, `If it shows ${heads.length > 1 ? "none of these digests" : "another digest"}, or the command fails with that key, this record `
+        + "was changed after it was written."));
+    } else {
+      // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et rien dans la pull request ne l'ancre. Ni ligne 4, ni ce
+      // que vaut le contrôle : il n'y en a pas (relecture du dixième tour, le bloquant). Une reprise sans tête fait échouer
+      // (B1-bis) : jamais ici.
+      lines.push(step(2, NAMES_NO_COMMENT));
+      lines.push(step(3, options.key === undefined ? "To check the seal, run this check again with --key and the key the operator publishes."
+        : holds ? "The seal holds for the key you passed." : "The seal does not hold for the key you passed."));
+    }
+    // Ce que la preuve vaut : qui tient la connexion GitHub de l'espace peut poster sous ce compte (une limite connue). Sans
+    // note écrite ni reprise dans sa fenêtre, il n'y a pas de contrôle, et rien à en dire.
+    if (witnessed || yet) lines.push({ level: "info", text: "This check holds against anyone who cannot post from that GitHub account." });
   }
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
-    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts, runner: check.rules.runner } };
+    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts, runner: check.rules.runner }, pullRequest: pr, keyInComment };
+}
+
+/** Ce que dit une note de témoin de trop, les mots de la page (c-a). */
+const WITNESS_ORDER: Record<NonNullable<WitnessOrder>, string> = {
+  twoWritten: "This record has more than one written witness note: TaskForce writes one at most, so the record was changed after it was written.",
+  afterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
+  afterSeal: "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written.",
+};
+
+/**
+ * Sans note écrite, hors de la fenêtre d'une reprise : rien hors de cette TaskForce n'ancre le dossier, et la vérification ne
+ * peut pas dire s'il a changé (relecture du dixième tour, le bloquant). La page dit « this page », le vérificateur « this check ».
+ */
+const UNANCHORED = "Nothing outside this TaskForce anchors this record: this check cannot tell whether it was changed after it was written.";
+/** La ligne 2 de la consigne quand le dossier ne nomme aucun commentaire : les mots de la page. */
+const NAMES_NO_COMMENT = "This record names no comment of TaskForce there: nothing in this pull request anchors it.";
+
+/** Une note du témoin sur une pull request, sans sa tête : les mots de la page (neuvième tour, B1-bis). */
+const WITNESS_HEADLESS = "This record's witness note names a pull request but no head in this record: TaskForce writes the head with every "
+  + "such note, so the record was changed after it was written.";
+
+/** Une décision sur le résultat sans la fin de la mission, les mots de la page (c-d). */
+const END_REMOVED = "This record has a decision on the mission's result and no end of the mission: TaskForce writes the end before any "
+  + "such decision, so the record was changed after it was written.";
+const OPENED_AT_DECISION = "This record holds no start or end of the mission, only decisions made after it ended: TaskForce opens a record "
+  + "this way for a mission it kept no record of while it ran.";
+/** Le sceau de la fin sans la fin, et le début ôté : les mots de la page (neuvième tour, c-d-bis). */
+const SEALED_WITHOUT_END = "This record carries the seal TaskForce puts at the end of a mission, and no end of the mission: the record was "
+  + "changed after it was written.";
+const START_MISSING = "This record has no start of the mission: TaskForce writes it first, so the record was changed after it was written.";
+/** Ce qui manque du début ou de la fin, les mots de la page (l'audit du neuvième tour). */
+const REQUIRED_PARTS: Record<RequiredField, string> = {
+  issue: "the issue in its start (event {seq})",
+  requestedBy: "who delegated the mission, in its start (event {seq})",
+  agent: "the agent in its start (event {seq})",
+  rules: "the rules in its start (event {seq})",
+  accountable: "the person accountable in its start (event {seq})",
+  mission: "the mission's number in its start (event {seq})",
+  workspace: "the workspace in its start (event {seq})",
+  request: "the request in its start (event {seq})",
+  delegatedAt: "when the mission was delegated, in its start (event {seq})",
+  origin: "where the mission came from, in its start (event {seq})",
+  status: "the status of its end (event {seq})",
+  summary: "the summary in its end (event {seq})",
+  resultUrl: "the address of the result in its end (event {seq})",
+  error: "the error in its end (event {seq})",
+  branch: "the branch in its end (event {seq})",
+  commits: "the number of commits in its end (event {seq})",
+};
+
+/** La cause d'un témoin que GitHub a empêché, les mots de la page ({@link witnessCause}). */
+const CAUSES: Record<Exclude<WitnessCause["kind"], "said">, string> = {
+  unreachable: "GitHub could not be reached",
+  noAccess: "TaskForce had no access to GitHub for this workspace",
+  refused: "GitHub refused TaskForce's access",
+  none: "no reason given",
+};
+
+/** Le sceau ôté d'un dossier dont la note du témoin dit la tête scellée : la ligne de l'alerte de la page (y-b). */
+const SEAL_REMOVED = "Its witness note says its head was sealed, and this file carries no seal: the seal was removed.";
+
+/** Le compte dont vient le commentaire de TaskForce : celui que l'équipe a connecté, le jeton de l'espace (A1). */
+const ACCOUNT = "the GitHub account your team connected to TaskForce";
+/** À quoi se reconnaît le commentaire de TaskForce, par ce que seul GitHub montre (A1). */
+const FROM_ACCOUNT = `it comes from ${ACCOUNT}, GitHub does not show it as edited`;
+
+/** Sept jours après cette date : jusque-là, TaskForce reprend un témoin que GitHub a empêché (c-d) ; null si elle ne se lit pas. */
+function sevenDaysAfter(at: string): string | null {
+  const time = Date.parse(at);
+  return Number.isNaN(time) ? null : new Date(time + 7 * 24 * 3600 * 1000).toISOString();
 }
 
 /** Ce que la première ligne dit d'un sceau qui ne tient pas pour la clé donnée. */

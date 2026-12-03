@@ -1,4 +1,8 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
+import {
+  EMAIL as SHARED_EMAIL, endMissing, endUnder, leadsTo, legacyForm, legacyPerson, pullRequestOf, sealedPart, witnessHead, witnessHeadless, witnessHeads,
+  type HeadAt,
+} from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
@@ -14,13 +18,20 @@ import type { RecordCheck } from "./verification-check"
 
 /**
  * Une personne telle que le dossier la nomme : par son nom ou son courriel, gardés à côté de la chaîne ; effacés avec son
- * compte, et le dossier dit quand (`on`, la note de la purge, R210) ; ou pas du tout. Une personne effacée a son numéro dans
- * le dossier (`n`, à partir de 1, dans l'ordre où le dossier la présente) : deux personnes effacées restent deux (R161 N6).
+ * compte, et le dossier dit quand (`on`, la note de la purge, R210) ; changés depuis, son nom ou son courriel ne tenant
+ * plus leur empreinte ; ou pas du tout. Une personne effacée ou changée a son numéro dans le dossier (`n`, à partir de 1,
+ * dans l'ordre où le dossier la présente) : deux personnes restent deux (R161 N6, R159 x-a du troisième tour de #552).
  */
 export type Who =
   | { readonly kind: "named"; readonly name: string }
   | { readonly kind: "erased"; readonly n: number; readonly on?: string }
+  | { readonly kind: "changed"; readonly n: number }
   | { readonly kind: "unnamed" }
+  /**
+   * Le repère `workspace-owner` du paquet par défaut, que le serveur garde quand l'espace n'a pas de propriétaire : un rôle,
+   * pas un nom (R159 x-b du troisième tour de #552).
+   */
+  | { readonly kind: "workspaceOwner" }
   /** Une chaîne d'avant la 1.18 la nomme par son courriel, que la page ne montre pas (R159, second tour, N4). */
   | { readonly kind: "hidden" }
 
@@ -91,7 +102,19 @@ export interface PageChanges {
   readonly branch: string | null
   readonly commits: number | null
   readonly head: string | null
+  /** La pull request que nomme la fin que couvre la tête du témoin : celle de la consigne (R159 de #552, sixième tour). */
   readonly pullRequest: string | null
+  /**
+   * Une autre pull request, que nomme une fin écrite après la tête du témoin : ce que dit le dossier, que seul le sceau
+   * couvre, dit à part, sans lien ni alerte (le serveur n'écrit qu'une fin, mais rien ne l'empêche d'en écrire deux). Nulle
+   * sans une telle fin, ou quand elle nomme la même.
+   */
+  readonly laterPullRequest: string | null
+  /**
+   * Les autres pull requests que nomment des fins d'avant celle que couvre la tête du témoin, chacune avec sa fin : dites à
+   * part, comme celle d'après, sans lien ni alerte (R159 de #552, relecture du septième tour, d-b).
+   */
+  readonly earlierPullRequests: ReadonlyArray<{ readonly pr: string; readonly seq: number }>
 }
 
 /** Une règle du paquet de la mission, et qui l'a écrite. */
@@ -179,7 +202,12 @@ export interface PageDecision {
   readonly kind: "approval" | "signature" | "expired" | "gesture" | "erased" | "tooLong"
   readonly decision: string
   readonly who: Who | null
-  readonly where: string | null
+  /**
+   * D'où vient la décision, selon ce qui l'écrit : TaskForce ; GitHub pour la seule fusion (MissionMerges) ; le runner pour
+   * une action refusée sans que personne ne soit sollicité. Le `where` du dossier n'y entre pas : un geste réécrit avec
+   * `where: "github"` se disait rapporté par GitHub (R159 de #552, relecture du sixième tour, c-c).
+   */
+  readonly where: "taskforce" | "github" | "runner"
   readonly reason: string | null
   /** Pour un accord : l'outil, ce que l'agent a demandé, la règle, et l'action exacte (l'empreinte de l'entrée, du contenu). */
   readonly tool: string | null
@@ -231,9 +259,20 @@ export interface PageRecord {
     /** Posé tard, sur un dossier fini avant que TaskForce ne scelle : il ne prouve rien de ce qui précède (second tour, N5). */
     readonly late: boolean
   } | null
+  /** Les événements d'après le dernier sceau, que la page n'utilise pas (huitième tour, U2) ; null quand le sceau couvre tout. */
+  readonly unused: { readonly from: number; readonly to: number } | null
+  /**
+   * Les empreintes que peut montrer le commentaire de TaskForce, dans l'ordre de la chaîne : chaque tête que nomment les notes
+   * du témoin, reprises comprises, avec l'empreinte que la chaîne lui donne (R159 de #552, relecture du neuvième tour, C). La
+   * consigne les donne quand une note écrite, ou une reprise dans sa fenêtre, nomme un commentaire ; sans elle, rien ne se
+   * compare (relecture du dixième tour, le bloquant). Vide sans note qui porte une tête.
+   */
+  readonly expected: readonly HeadAt[]
   /** Le témoin, et la clé qui a scellé sa tête, que son commentaire porte aussi (R159, second tour de #551, N6). */
   readonly witness: {
-    readonly written: boolean; readonly root: string | null; readonly seq: number | null; readonly url: string | null
+    // Pas l'adresse du commentaire que donne la note : elle peut viser n'importe quel commentaire de la pull request, un sosie
+    // qu'y poste n'importe quel compte ; la page ne désigne jamais un commentaire (R159 de #552, relecture du sixième tour, A1).
+    readonly written: boolean; readonly root: string | null; readonly seq: number | null
     readonly reason: string | null; readonly key: string | null
     /**
      * La tête qu'il nomme est-elle celle de cette chaîne à cet événement ? Nul tant que la page n'a pas vérifié, ou quand la
@@ -253,8 +292,26 @@ export interface PageRecord {
      * une adresse locale, un lien coupé par l'exploitant, un dépôt qui n'est pas privé (R159 B2 et M1 de #551, R161 B4).
      */
     readonly pageLinked: boolean | null; readonly pageLeftOut: string | null
+    /**
+     * Son lien mène-t-il à la pull request de la mission ({@link PageRecord.anchor}), elle-même ou l'un de ses commentaires ?
+     * Le lien vient de la note, après la tête : qui réécrit le dossier le dirige où il veut (R159 de #552, cinquième tour, Z1).
+     */
+    readonly linkOk: boolean
+    /**
+     * La mission avait-elle fini à la tête qu'il nomme ? TaskForce écrit son témoin une fois la mission finie : une note qui
+     * nomme un événement d'avant la fin lève l'alerte pour cette cause, pas pour un lien ailleurs (huitième tour, G3).
+     */
+    readonly endedAtHead: boolean
+    /** Une note sur une pull request sans sa tête dans cette chaîne : le serveur l'écrit toujours (neuvième tour, B1-bis). */
+    readonly headless: boolean
   } | null
-  readonly pullRequest: boolean
+  /**
+   * La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin.
+   * Le seul chemin vers l'ancre : le lecteur y cherche le commentaire de TaskForce, après avoir confirmé que c'est bien la
+   * pull request qu'il connaît (R159 de #552, cinquième tour, Z1). Une note de témoin absente, d'abandon ou de reprise y
+   * renvoie aussi : le commentaire trouvé là trahit une note ôtée ou remplacée (Z2).
+   */
+  readonly anchor: string | null
   readonly gaps: readonly PageGap[]
   /** Le runner a pris la mission : ce qu'il rapporte vient du poste de l'agent (R159 M5 de #551). */
   readonly runnerFacts: boolean
@@ -277,10 +334,16 @@ export interface VerificationPage {
   /** Le dossier est d'avant la 1.18 : la chaîne ne couvre pas son en-tête, et bien des faits n'y sont pas. */
   readonly older: boolean
   /**
-   * La chaîne nomme les personnes par leur courriel, comme avant la 1.18 : son `mission.started` n'a pas de `accountable`,
+   * La chaîne nomme les personnes par leur adresse, comme avant la 1.18 : son `mission.started` n'a pas de `accountable`,
    * le signe que le serveur lit aussi. La page masque alors chaque courriel, comme l'export Markdown (R159, second tour, N4).
    */
   readonly legacy: boolean
+  /**
+   * Les adresses par lesquelles une chaîne d'avant la 1.18 nomme ses personnes (qui a délégué, l'acteur d'un geste), masquées
+   * partout comme un courriel, même sans point dans leur domaine (`admin@localhost`), que le motif des courriels ne remplit pas
+   * (R159 de #552, relecture du neuvième tour, A). Vide pour tout autre dossier.
+   */
+  readonly addresses: readonly string[]
   readonly request: PageRequest
   readonly changes: PageChanges
   readonly classOf: PageClass
@@ -304,11 +367,15 @@ const data = (e: MissionEvidenceEvent): Obj => (isObj(e.data) ? e.data : {})
 /** L'identifiant opaque d'une personne dans le dossier : `who:` depuis le second tour de R159, `person:` au premier. */
 const OPAQUE_PERSON = /^(who|person):[0-9a-f]{32}$/
 
+/** Le repère du paquet par défaut pour qui répond d'une règle (`HarnessRulesService.OWNER_PLACEHOLDER`, contracts/README.md). */
+const WORKSPACE_OWNER = "workspace-owner"
+
 /**
- * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), les lettres de toutes les
- * langues comprises, dans la partie locale comme dans le domaine (R159 de #552, second tour, v-j).
+ * Un courriel, où qu'il soit dans un texte : le motif du serveur (`MissionEvidenceService.EMAIL`), celui du vérificateur
+ * partagé (R159 de #552, second tour, v-j). Il ne sert qu'à masquer : une chaîne d'avant la 1.18 se reconnaît autrement, et ses
+ * adresses sans point dans leur domaine se masquent aussi (`VerificationPage.addresses`, dixième tour, A).
  */
-export const EMAIL = /[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}-]+(\.[\p{L}\p{M}\p{N}-]+)+/u
+export const EMAIL = SHARED_EMAIL
 
 /** Le refus du runner d'une action trop longue pour être accordée (`approvals.ts`, troisième tour de #551, C1). */
 const TOO_LONG_TO_ASK = "cap:fact-length"
@@ -353,18 +420,35 @@ function sealStatement(seal: Obj | undefined): Obj | null {
 
 /** Assemble la page depuis le dossier exporté, et lui seul, avec ce que la page en a vérifié quand elle l'a fait. */
 export function verificationPage(file: DossierFile, check: RecordCheck | null = null): VerificationPage {
-  const events = file.events ?? []
+  const all = file.events ?? []
+  // Ce que la page dit d'un dossier scellé vient de la part que couvre son dernier sceau : la décision finale, la fusion, la
+  // phrase, les rubriques, le témoin. Les événements d'après, que tout détenteur du fichier peut ajouter sans clé, ne sont
+  // nommés que par la réserve qui le dit (R159 de #552, huitième tour, U2). Sans sceau, le dossier entier, non signé.
+  const predicate = sealStatement(file.seal)
+  const events = sealedPart(all, predicate ? num(predicate.seq) : null)
   const texts: Record<string, unknown> = isObj(file.texts) ? file.texts : {}
   const changedTexts = new Set(check?.details?.texts.changed ?? [])
   const started = events.find((e) => e.type === "mission.started")
   const s = started ? data(started) : {}
   const notes = (kind: string) => events.filter((e) => e.type === "note" && data(e).kind === kind)
   const ended = [...events].reverse().find((e) => e.type === "mission.ended")
-  const end = ended ? data(ended) : {}
+  // La fin que la page lit : celle que couvre la tête du témoin, la dernière à cette tête ou avant ; sans témoin, la
+  // dernière, comme la consigne la lit (R159 de #552, sixième tour). Une fin écrite après la tête, que seul le sceau couvre,
+  // n'est que ce que dit le dossier : sa pull request, si elle en nomme une autre, se dit à part.
+  const witnessAtHead = witnessHead(events)
+  const shownEnd = endUnder(events, witnessAtHead) ?? ended
+  const end = shownEnd ? data(shownEnd) : {}
+  const laterEnd = witnessAtHead !== null ? [...events].reverse().find((e) => e.type === "mission.ended" && e.seq > witnessAtHead) : undefined
   const header = isObj(file.mission) ? file.mission : {}
-  // Une chaîne d'avant la 1.18 nomme les personnes par leur courriel : le serveur la reconnaît à son `mission.started` sans
-  // `accountable`, et la page aussi (R159, second tour, N4).
-  const legacy = started === undefined || !("accountable" in s)
+  // Une chaîne d'avant la 1.18 nomme les personnes par leur adresse : son `mission.started` ne porte pas `accountable` et
+  // nomme par son adresse qui a délégué ; sans début, un geste nomme ainsi sa personne (R159, second tour, N4). Un dossier qui
+  // ne nomme personne par son adresse n'en est pas un, même sans début (R159 de #552, relecture du septième tour, d-c).
+  // L'adresse se reconnaît à ce qu'elle n'est pas un identifiant opaque, même sans point dans son domaine (neuvième, A).
+  const legacy = legacyForm(events)
+  // Ces adresses, telles que la chaîne les écrit : la page les masque partout, même là où le motif des courriels ne les voit pas.
+  const addresses = legacy
+    ? [...new Set([s.requestedBy, header.requestedBy, ...events.map((e) => (e.actor.kind === "person" ? e.actor.id : null))].filter(legacyPerson))]
+    : []
 
   // Les personnes : l'identifiant opaque de la chaîne, un par personne et par espace (`who:`, R159, second tour, L-a et L-e ;
   // `person:` au premier tour), et ce que leur note dit d'elles ; un dossier d'avant la 1.18 les nomme par leur courriel.
@@ -380,28 +464,37 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const d = data(e)
     if (typeof d.person === "string" && !purged.has(d.person)) purged.set(d.person, e.at)
   }
-  const refText = (ref: unknown): string | null => (isObj(ref) && typeof ref.sha256 === "string" && !changedTexts.has(ref.sha256)
+  const changedRef = (ref: unknown): boolean => isObj(ref) && typeof ref.sha256 === "string" && changedTexts.has(ref.sha256)
+  const refText = (ref: unknown): string | null => (isObj(ref) && typeof ref.sha256 === "string" && !changedRef(ref)
     ? keptText(texts[ref.sha256]) : null)
-  // Chaque personne que le dossier présente, une fois. Les personnes effacées prennent un numéro dans l'ordre de leur note,
-  // celui où elles apparaissent : la page ne montre pas leur identifiant, mais deux personnes effacées restent deux, et la
+  // Chaque personne que le dossier présente, une fois. Les personnes effacées ou changées prennent un numéro dans l'ordre de
+  // leur note, celui où elles apparaissent : la page ne montre pas leur identifiant, mais deux personnes restent deux, et la
   // séparation des rôles se lit encore (R161 N6).
   const people = new Map<string, Who>()
-  let erasedPeople = 0
+  let numbered = 0
   for (const [id, person] of persons) {
     if (!OPAQUE_PERSON.test(id)) continue
+    // Un nom ou un courriel changé à côté de la chaîne : la personne ne se dit ni par l'autre texte, ni effacée, mais
+    // changée (R159 x-a du troisième tour de #552).
+    if (changedRef(person.name) || changedRef(person.email)) {
+      numbered += 1
+      people.set(id, { kind: "changed", n: numbered })
+      continue
+    }
     const name = refText(person.name) ?? refText(person.email)
     if (name) {
       people.set(id, { kind: "named", name })
       continue
     }
-    erasedPeople += 1
+    numbered += 1
     const on = purged.get(id)
-    people.set(id, on ? { kind: "erased", n: erasedPeople, on } : { kind: "erased", n: erasedPeople })
+    people.set(id, on ? { kind: "erased", n: numbered, on } : { kind: "erased", n: numbered })
   }
   const who = (id: unknown): Who | null => {
     if (typeof id !== "string" || id.length === 0) return null
-    if (legacy && EMAIL.test(id)) return { kind: "hidden" }
+    if (legacy && legacyPerson(id)) return { kind: "hidden" }
     // `who:unknown` : une personne que TaskForce ne trouve plus, que le paquet de règles nomme ainsi (troisième tour de #551).
+    if (id === WORKSPACE_OWNER) return { kind: "workspaceOwner" }
     if (!OPAQUE_PERSON.test(id)) return id === "unknown" || id === "who:unknown" ? { kind: "unnamed" } : { kind: "named", name: id }
     return people.get(id) ?? { kind: "unnamed" }
   }
@@ -466,8 +559,18 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     sha256: str(f.sha256),
     writtenAt: typeof f.sha256 === "string" ? (writes.get(f.sha256) ?? null) : null,
   })) : []
-  const resultUrl = str(end.resultUrl)
-  const pullRequest = resultUrl && /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+\/pull\/\d+$/.test(resultUrl) ? resultUrl : null
+  const pullRequest = pullRequestOf(end.resultUrl)
+  const laterPullRequest = laterEnd ? pullRequestOf(data(laterEnd).resultUrl) : null
+  // Les fins d'avant celle que couvre la tête du témoin, qui nomment une autre pull request : la seule que couvre le témoin
+  // est celle de sa tête, mais le lecteur doit pouvoir voir les autres (d-b). Une par pull request, à sa première fin.
+  const earlierPullRequests: Array<{ pr: string; seq: number }> = []
+  if (witnessAtHead !== null && shownEnd) {
+    for (const e of events) {
+      if (e.type !== "mission.ended" || e.seq >= shownEnd.seq) continue
+      const other = pullRequestOf(data(e).resultUrl)
+      if (other !== null && other !== pullRequest && !earlierPullRequests.some((o) => o.pr === other)) earlierPullRequests.push({ pr: other, seq: e.seq })
+    }
+  }
   const changes: PageChanges = {
     status: str(end.status),
     error: str(end.error),
@@ -481,6 +584,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     commits: num(end.commits),
     head: str(runner.head),
     pullRequest,
+    laterPullRequest: laterPullRequest !== null && laterPullRequest !== pullRequest ? laterPullRequest : null,
+    earlierPullRequests,
   }
 
   // 3. Les règles : celles qui ont jugé la sortie du changement, et l'action la plus lourde de la mission.
@@ -550,7 +655,10 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   }
 
   // 4. Les vérifications, et 5. ce qui ne l'a pas été.
-  const running = started !== undefined && ended === undefined
+  // Une décision sur le résultat sans la fin de la mission : la mission n'est pas en cours, son dossier a perdu sa fin, et le
+  // verdict le dit (R159 de #552, relecture du sixième tour, c-d). Un dossier scellé ne l'est qu'à la fin, ou tard : sa
+  // mission n'est plus en cours, et une fin qui lui manque se dit aussi (septième tour, c-d-bis).
+  const running = started !== undefined && ended === undefined && predicate === null && endMissing(events) === null
   const checks: PageCheck[] = []
   const notChecked: NotChecked[] = []
   const tests = events.filter((e) => e.type === "test.result")
@@ -631,11 +739,10 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const base = {
       seq: e.seq, at: e.at, who: actor(e), reason: str(d.reason), tool: str(d.tool) ?? str(ask?.tool),
       action: str(d.summary) ?? str(ask?.summary), rule: ruleOf(ruleId), ruleId, input: str(ask?.input),
-      written: writtenRef, scope: str(d.scope), where: str(d.where), erased: null,
+      written: writtenRef, scope: str(d.scope), where: "taskforce" as const, erased: null,
     }
     if (e.type === "human.decision" && typeof d.approval === "number") {
-      decisions.push({ ...base, kind: d.decision === "SIGNED" ? "signature" : "approval", decision: String(d.decision ?? ""),
-        where: base.where ?? "taskforce" })
+      decisions.push({ ...base, kind: d.decision === "SIGNED" ? "signature" : "approval", decision: String(d.decision ?? "") })
     } else if (e.type === "action.decided" && typeof d.approval === "number" && d.effect === "deny" && e.actor.kind === "server") {
       decisions.push({ ...base, kind: "expired", decision: "EXPIRED", who: null, where: "taskforce" })
     } else if (e.type === "action.decided" && d.kind === "decision" && e.actor.kind === "rule" && e.actor.id === TOO_LONG_TO_ASK) {
@@ -646,7 +753,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     } else if (e.type === "human.decision" && typeof d.decision === "string" && GESTURES.has(d.decision)) {
       const merger = d.decision === "MERGE" ? (refText(d.by) ?? str(d.by)) : null
       decisions.push({ ...base, kind: "gesture", decision: d.decision, action: str(d.pullRequest) ?? str(d.path),
-        who: merger ? { kind: "named", name: merger } : base.who, rule: null, ruleId: null, input: null, written: null, scope: null })
+        who: merger ? { kind: "named", name: merger } : base.who, rule: null, ruleId: null, input: null, written: null, scope: null,
+        where: d.decision === "MERGE" ? "github" : "taskforce" })
     } else if (e.type === "human.decision" && d.kind === "erased") {
       decisions.push({ ...base, kind: "erased", decision: "ERASED", erased: str(d.what), action: null, rule: null, ruleId: null,
         input: null, written: null, scope: null, where: "taskforce" })
@@ -675,22 +783,33 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   }
 
   // Ce que vaut le dossier lui-même.
-  const predicate = sealStatement(file.seal)
   const key = predicate && isObj(predicate.key) ? predicate.key : {}
   const witnessNote = notes("witness").at(-1)
   const w = witnessNote ? data(witnessNote) : null
   // Ce que la page a vérifié du témoin : sa tête est-elle celle de la chaîne (R159 de #552, second tour, V1) ?
   const witnessCheck = witnessNote ? check?.details?.witnesses.find((c) => c.seq === witnessNote.seq) : undefined
   const witnessAt = w ? num(w.seq) : null
+  // Chaque tête que nomment les notes du témoin, reprises comprises : le commentaire de la mission montre l'une d'elles, que le
+  // serveur retrouve par toute tête scellée du dossier (R159 de #552, relecture du neuvième tour, C).
+  const heads = witnessHeads(events)
+  // La pull request que nomme la fin de la mission sous la tête que le témoin ancre ; sans témoin, celle de la dernière fin
+  // (R159 de #552, cinquième tour, Z1). Une fin écrite après cette tête ne compte pas : seul le sceau la couvre. La lecture
+  // et la comparaison sont celles du vérificateur partagé, que la consigne fait lancer (sixième tour).
+  const endedUnderHead = endUnder(events, witnessAt)
+  const anchor = endedUnderHead ? pullRequestOf(data(endedUnderHead).resultUrl) : null
+  const witnessLink = w ? (str(w.comment) ?? str(w.pullRequest)) : null
+  // Le lien de la note ne vaut que s'il mène à cette pull request, elle-même ou l'un de ses commentaires : lu comme le serveur
+  // lit une pull request, du même numéro (septième tour, c-b). La page ne le lie ni ne l'écrit jamais (A1).
+  const linkOk = leadsTo(witnessLink, anchor)
   // Sept jours après la fin, TaskForce cesse de reprendre un témoin que GitHub a empêché (troisième tour de #551, c-d).
-  const endedAt = ended ? parseServerDate(ended.at) : null
+  const endedAt = shownEnd ? parseServerDate(shownEnd.at) : null
   const until = endedAt && !Number.isNaN(endedAt.getTime()) ? new Date(endedAt.getTime() + 7 * 24 * 3600 * 1000).toISOString() : null
   // Le plafond du dossier, que seul le serveur constate ; le runner a ses propres limites (tours, durée), dites autrement.
   const capped = events.find((e) => e.type === "limit.reached" && e.actor.kind === "server" && typeof data(e).max === "number")
   const seq = predicate ? num(predicate.seq) : null
   const headerFromChain = typeof s.mission === "number" && typeof s.workspace === "string"
   const record: PageRecord = {
-    events: events.length,
+    events: all.length,
     root: file.root,
     headerFromChain,
     seal: predicate && seq !== null ? {
@@ -699,17 +818,19 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       keyId: str(key.id),
       custody: key.custody === "separate-machine" ? "separate-machine" : "same-machine",
       kept: key.kept !== false,
-      coversAll: seq === events.length,
+      coversAll: seq === all.length,
       late: predicate.late === true,
     } : null,
-    witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt, url: str(w.comment) ?? str(w.pullRequest),
+    unused: events.length < all.length ? { from: events.length + 1, to: all.length } : null,
+    expected: heads,
+    witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
-      pageLeftOut: str(w.pageLeftOut),
+      pageLeftOut: str(w.pageLeftOut), linkOk, endedAtHead: endedUnderHead !== undefined, headless: witnessHeadless(w, events),
       holds: witnessCheck ? witnessCheck.holds : null,
-      chainRoot: witnessAt !== null ? (events[witnessAt - 1]?.hash ?? null) : null,
+      chainRoot: witnessAt !== null ? (all[witnessAt - 1]?.hash ?? null) : null,
       retrying: w.written !== true && w.retrying === true, until,
       abandoned: w.written !== true && w.abandoned === true, notedAt: witnessNote.at } : null,
-    pullRequest: pullRequest !== null,
+    anchor,
     gaps: notes("gap").map((e) => ({ from: num(data(e).from) ?? 0, to: num(data(e).to), noted: e.seq })),
     runnerFacts: s.runnerFacts === "agent-machine",
     legacyErasures: notes("erased").filter((e) => data(e).legacy === true).map((e) => {
@@ -722,8 +843,10 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   return {
     mission: { id: num(s.mission) ?? num(header.id), workspace: str(s.workspace) ?? str(header.workspace), issue: pageRequest.issue },
     running,
-    older: started !== undefined && !headerFromChain,
+    // Le début d'une chaîne d'avant la 1.18 ne couvre pas l'en-tête ; celui d'un dossier plus récent le couvre toujours (d-c).
+    older: started !== undefined && !headerFromChain && legacy,
     legacy,
+    addresses,
     request: pageRequest,
     changes,
     classOf: pageClass,

@@ -1,6 +1,6 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { fillText } from "@/lib/delivery/result-card"
-import { MAX_FACT, TEST_SETTING } from "@/lib/evidence/verifier/dossier"
+import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import { EMAIL, type DossierText, type NotChecked, type PageDecision, type PageRule, type VerificationPage, type Who } from "./verification"
@@ -67,8 +67,137 @@ export interface WordsContext {
   readonly desktop: boolean
 }
 
+/**
+ * La clé du sceau face à celle que le dossier dit que le commentaire de la pull request nomme (R159 de #552, troisième tour,
+ * X1). La liste des clés d'une instance vient de sa base ; seul le commentaire, daté par GitHub, ancre une clé, et la page
+ * ne le lit pas : la clé qu'elle compare est celle de la note du témoin, dans le dossier, que seul le sceau couvre. Elle ne
+ * dit donc jamais que les clés s'accordent comme une garantie : elle dit ce que dit le dossier, et demande d'ouvrir le
+ * commentaire (quatrième tour, Y1). `agree` : un témoin tient et sa note nomme la clé du sceau ; `differ` : elle en nomme
+ * une autre ; `none` : aucun sceau ne tient, ou aucun témoin qui tient ne nomme de clé.
+ */
+export type KeyAnchor =
+  | { readonly kind: "agree"; readonly key: string }
+  | { readonly kind: "differ"; readonly seal: string; readonly comment: string; readonly seq: number | null }
+  | { readonly kind: "none" }
+
+export function keyAnchor(details: DossierCheck | null | undefined): KeyAnchor {
+  const seal = details?.seal
+  if (!seal || (seal.state !== "trusted" && seal.state !== "self") || !seal.keyId) return { kind: "none" }
+  // Sous l'alerte d'une note de trop (c-a), aucune note ne dit la clé du commentaire : ni accord, ni autre clé (R159 de #552,
+  // relecture du septième tour, remarque).
+  if (details.witnessOrder !== null) return { kind: "none" }
+  const witness = [...(details?.witnesses ?? [])].reverse().find((w) => w.written && w.holds && w.key)
+  if (!witness?.key) return { kind: "none" }
+  // Ce qui vient après la plus petite tête que nomment les notes du témoin : le commentaire peut montrer celle-là (relecture du
+  // neuvième tour, C).
+  const heads = details.witnesses.flatMap((w) => (w.at !== null ? [w.at] : []))
+  return witness.key === seal.keyId ? { kind: "agree", key: witness.key }
+    : { kind: "differ", seal: seal.keyId, comment: witness.key, seq: heads.length > 0 ? Math.min(...heads) : witness.at }
+}
+
+/**
+ * La consigne de vérification, une seule, à l'écran comme dans la page exportée (R159 de #552, cinquième tour). Le seul chemin
+ * vers l'ancre est la pull request que nomme la fin de la mission sous la tête du témoin, et le lecteur confirme que c'est
+ * celle qu'il connaît : qui réécrirait aussi la tête changerait cette pull request. Le commentaire de TaskForce doit y montrer
+ * l'empreinte que la chaîne donne à l'événement que le témoin ancre ; sa clé, seule la note du témoin la dit, après la tête :
+ * ce que dit le dossier. `--key` n'est jamais prérempli : ni la clé du dossier, ni celle de la base, que qui les réécrit
+ * réécrit aussi (X1, Y1, Y2), et rien sous une alerte. Sans pull request, rien hors de cette TaskForce n'ancre le dossier : la
+ * rubrique le dit, et la consigne ne demande que la clé que l'exploitant publie, s'il le peut. `where` : l'écran, dont le
+ * bouton télécharge le dossier, ou la page exportée, qui le porte (R161 N5, v-e).
+ */
+function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, where: "screen" | "export"): Line[] {
+  const rec = t.record
+  const id = page.mission.id ?? context.runId
+  const run = (key: string): Line => ({ text: fillText(where === "screen" ? rec.verifyRun : t.export.verifyRun, { id, key }) })
+  const intro: Line = { text: rec.verifyIntro }
+  const openSsl: Line = { text: rec.verifyOpenSsl, tone: "muted" }
+  const details = page.check?.details
+  if (!details || alertLines(verdictLines(page, t, context)).length > 0) return [intro, run(""), openSsl]
+  const seal = details.seal
+  const sealHolds = (seal.state === "trusted" || seal.state === "self") && seal.seq !== null
+  // La clé que l'exploitant publie hors de cette app, s'il le peut : jamais celle d'un sceau que seul le fichier porte (X1), ni
+  // dans l'app de bureau, où la clé est sur le poste de l'agent (R161 M6).
+  const published = seal.state === "trusted" && seal.kept !== false && !context.desktop && seal.keyId !== null
+  const withoutKey = (key: boolean): Line[] => (key || !sealHolds ? [] : [{ text: rec.verifyNoKeyMeans, tone: "muted" }])
+  const pr = page.record.anchor
+  if (!pr) return [intro, run(published ? rec.verifyKeyPublished : ""), ...withoutKey(published), openSsl]
+  const open: Line = { text: fillText(rec.verifyOpen, { pr }), link: pr }
+  // Ce que la preuve vaut, après la consigne : qui tient la connexion GitHub de l'espace peut poster sous ce compte (R159 de
+  // #552, relecture du sixième tour, A1 ; une limite connue).
+  const holdsAgainst: Line = { text: rec.verifyHolds }
+  const w = page.record.witness
+  // Le commentaire de TaskForce se reconnaît à ce que seul GitHub montre, et que le dossier ne peut pas dire : son auteur, le
+  // compte GitHub que l'équipe a connecté (celui du jeton de l'espace), et l'absence de la marque « edited ». Une pull request
+  // peut en porter plusieurs (une reprise y pousse, chaque dossier écrit le sien) : le lecteur cherche, parmi ceux de ce
+  // compte, celui qui montre cette empreinte ; jamais « le premier » (A1).
+  // Le commentaire montre l'une des têtes que nomment les notes du témoin, reprises comprises : la ligne 2 les donne toutes, et
+  // la ligne 4 en tient compte ; avec une seule, les mots ne changent pas (R159 de #552, relecture du neuvième tour, C).
+  const expected = page.record.expected
+  const heads = expected.length > 0 ? headsText(expected, t) : "?"
+  if (w?.written && w.holds === true && w.linkOk) {
+    const many = expected.length > 1
+    if (w.key) {
+      return [intro, open, { text: fillText(rec.verifyFind, { heads, key: w.key }) }, run(rec.verifyKeyComment),
+        { text: many ? rec.verifyChangedHeads : rec.verifyChanged }, openSsl, holdsAgainst]
+    }
+    // Une note sans clé ne fait pas oublier la clé que montre le commentaire : la ligne 2 en demande une, et la commande la
+    // prend (R159 de #552, relecture du sixième tour, B2). Seuls des dossiers de `dev`, écrits du 22 au 24/11/2026, entre le
+    // témoin et sa clé, portent une telle note ; si leur commentaire ne montre pas de clé, c'est celle que l'exploitant publie.
+    return [intro, open, { text: fillText(rec.verifyFindDigest, { heads }) }, run(rec.verifyKeyComment),
+      { text: many ? rec.verifyChangedHeadsDigest : rec.verifyChangedDigest }, openSsl, holdsAgainst]
+  }
+  // Pendant les sept jours où TaskForce reprend un témoin que GitHub a empêché, le commentaire peut encore venir : s'il est là,
+  // avec les critères de la ligne 2, il doit montrer l'empreinte d'un événement que nomme une note de reprise (elle porte sa
+  // tête), et la commande prend la clé qu'il montre (R159 de #552, relecture du sixième tour, B1).
+  const yet = w?.retrying === true && !retryPast(page)
+  if (yet && w?.chainRoot) {
+    return [intro, open, { text: fillText(rec.verifyLookYet, { heads }) }, run(rec.verifyKeyComment),
+      { text: expected.length > 1 ? rec.verifyYetChangedHeads : rec.verifyYetChanged }, openSsl, holdsAgainst]
+  }
+  // Aucun témoin écrit, hors de la fenêtre d'une reprise : le dossier ne nomme aucun commentaire, et rien dans la pull request
+  // ne l'ancre ({@link unanchored}). Ni ligne 4, ni ce que vaut le contrôle : il n'y en a pas ; la commande vérifie le sceau,
+  // avec la clé que l'exploitant publie (R159 de #552, relecture du dixième tour). Une reprise sans tête lève l'alerte
+  // (B1-bis) : jamais ici.
+  return [intro, open, { text: rec.verifyNoComment }, run(published ? rec.verifyKeyPublished : ""), ...withoutKey(published), openSsl]
+}
+
+/**
+ * Passé le septième jour sans note d'abandon (un serveur arrêté entre-temps), une reprise se dit au passé : le dossier n'en dit
+ * pas plus (R159 de #552, troisième tour, remarque). « Maintenant », c'est quand la page a vérifié.
+ */
+function retryPast(page: VerificationPage): boolean {
+  const until = page.record.witness?.until ?? null
+  const checkedAt = page.check ? parseServerDate(page.check.at).getTime() : Number.NaN
+  return until !== null && parseServerDate(until).getTime() < checkedAt
+}
+
+/**
+ * Le dossier nomme une pull request, mais aucun commentaire écrit, hors de la fenêtre d'une reprise : pas de note, un abandon,
+ * une note non écrite, une reprise passée. Rien hors de cette TaskForce ne l'ancre, et aucun contrôle n'est honnête : le
+ * commentaire de TaskForce ne nomme pas sa mission, et c'est voulu. Sa présence accuserait à tort la mission d'une reprise sur
+ * la même pull request, et une empreinte que le dossier se donne rassurerait à tort qui tient la clé et ôte la note. La page
+ * ne conclut pas, et le dit (R159 de #552, relecture du dixième tour, le bloquant ; la décision du coordinateur).
+ */
+function unanchored(page: VerificationPage): boolean {
+  const w = page.record.witness
+  if (!page.record.anchor) return false
+  if (w?.written && w.holds === true && w.linkOk) return false
+  return !(w?.retrying === true && !retryPast(page) && w.chainRoot)
+}
+
+/**
+ * Les têtes que nomment les notes du témoin, comme la consigne les donne : « D23 of event 23 or D25 of event 25 », chacune avec
+ * l'empreinte que la chaîne lui donne (R159 de #552, relecture du neuvième tour, C). Le vérificateur dit les mêmes mots.
+ */
+function headsText(heads: readonly HeadAt[], t: Texts): string {
+  return heads.map((h) => fillText(t.record.headAt, { digest: h.digest, seq: h.seq })).join(t.record.headsOr)
+}
+
 /** Au-delà, une liste se replie : la page se lit en deux à cinq minutes, même à 345 fichiers (R161 M1). */
 export const FOLD = 10
+
+/** Au-delà, une commande refusée se cite par son début (R161 O5 du troisième tour de #552). */
+const QUOTE = 120
 
 /** Les classes d'un changement, de la plus légère à la plus lourde (R210). */
 const CLASS_ORDER: readonly string[] = ["read", "sandbox-write", "reversible-exit", "irreversible"]
@@ -95,7 +224,8 @@ export function linkable(url: string | null | undefined): url is string {
 
 /**
  * Une personne telle que le dossier la nomme ; effacée, son numéro dans le dossier, et quand quand il le sait (R210), entre
- * parenthèses : la date d'une décision qui suit ne s'y mêle pas (R161 N6).
+ * parenthèses : la date d'une décision qui suit ne s'y mêle pas (R161 N6). Changée, son numéro aussi, et jamais l'autre
+ * texte à sa place (R159 x-a du troisième tour de #552).
  */
 export function whoWords(who: Who | null | undefined, t: Texts): string {
   if (!who || who.kind === "unnamed") return t.people.unnamed
@@ -103,6 +233,9 @@ export function whoWords(who: Who | null | undefined, t: Texts): string {
   if (who.kind === "erased") {
     return who.on ? fillText(t.people.erasedOn, { n: who.n, date: when(who.on) }) : fillText(t.people.erased, { n: who.n })
   }
+  if (who.kind === "changed") return fillText(t.people.changed, { n: who.n })
+  // Un rôle, jamais lu comme un nom (R159 x-b du troisième tour de #552).
+  if (who.kind === "workspaceOwner") return t.people.workspaceOwner
   return who.name
 }
 
@@ -111,19 +244,31 @@ function upperFirst(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** Chaque courriel d'un texte, masqué comme l'export Markdown le masque (R159, second tour, N4). */
-export function hideEmails(text: string, t: Texts): string {
-  return text.replace(new RegExp(EMAIL.source, "gu"), t.emailHidden)
+/**
+ * Chaque courriel d'un texte, masqué comme l'export Markdown le masque (R159, second tour, N4) ; puis chacune de ces adresses,
+ * celles par lesquelles une chaîne d'avant la 1.18 nomme ses personnes, même sans point dans leur domaine, que le motif des
+ * courriels ne remplit pas (R159 de #552, relecture du neuvième tour, A). Une adresse ne se masque pas au milieu d'une autre.
+ */
+export function hideEmails(text: string, t: Texts, addresses: readonly string[] = []): string {
+  const hidden = addresses.reduce((out, address) => out.replace(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}._%+-])${escapeRegExp(address)}`
+    + "(?![\\p{L}\\p{M}\\p{N}-]|\\.[\\p{L}\\p{M}\\p{N}])", "gu"), () => t.emailHidden), text)
+  return hidden.replace(new RegExp(EMAIL.source, "gu"), () => t.emailHidden)
+}
+
+/** Un texte lu tel quel dans une expression régulière. */
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, (c) => `\\${c}`)
 }
 
 /** Les lignes d'un dossier d'avant la 1.18 : aucun courriel, où qu'il soit, le résumé de l'agent et les listes compris. */
-function hiddenLines(lines: readonly Line[], t: Texts): Line[] {
+function hiddenLines(lines: readonly Line[], t: Texts, addresses: readonly string[]): Line[] {
+  const hide = (text: string): string => hideEmails(text, t, addresses)
   return lines.map((line) => ({
     ...line,
-    text: hideEmails(line.text, t),
-    ...(line.body !== undefined ? { body: hideEmails(line.body, t) } : {}),
-    ...(line.blocks ? { blocks: line.blocks.map((block) => ({ ...block, parts: block.parts.map((part) => ({ ...part, text: hideEmails(part.text, t) })) })) } : {}),
-    ...(line.list ? { list: { ...line.list, lines: hiddenLines(line.list.lines, t) } } : {}),
+    text: hide(line.text),
+    ...(line.body !== undefined ? { body: hide(line.body) } : {}),
+    ...(line.blocks ? { blocks: line.blocks.map((block) => ({ ...block, parts: block.parts.map((part) => ({ ...part, text: hide(part.text) })) })) } : {}),
+    ...(line.list ? { list: { ...line.list, lines: hiddenLines(line.list.lines, t, addresses) } } : {}),
   }))
 }
 
@@ -210,7 +355,7 @@ function textLine(text: DossierText, kind: string, t: Texts): Line | null {
  */
 export function verdictLines(page: VerificationPage, t: Texts, context: { readonly desktop: boolean } = { desktop: false }): Line[] {
   const lines = verdictOf(page, t, context.desktop)
-  return page.legacy ? hiddenLines(lines, t) : lines
+  return page.legacy ? hiddenLines(lines, t, page.addresses) : lines
 }
 
 function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
@@ -225,7 +370,7 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   const d = c.details
   const changed = d.texts.changed.length
   const lines: Line[] = []
-  const headerHolds = d.header.differs.length === 0 && d.header.missing.length === 0
+  const headerHolds = d.header.covered.length > 0 && d.header.differs.length === 0 && d.header.missing.length === 0
   const textsHold = d.texts.referenced > 0 && changed === 0
   const clean = headerHolds && changed === 0 && d.texts.unnamed.length === 0
   // La première ligne ne dit que ce qui a été vérifié : l'en-tête tiré de la chaîne seulement quand il l'est (R159 de #552,
@@ -241,14 +386,17 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   if (d.header.differs.length > 0 || d.header.missing.length > 0) {
     lines.push({ text: fillText(v.header, { fields: [...d.header.differs, ...d.header.missing].join(", ") }), tone: "warn", alert: true })
   }
-  if (changed > 0) lines.push({ text: changed === 1 ? v.textsOne : fillText(v.texts, { count: changed }), tone: "warn" })
-  if (d.texts.unnamed.length > 0) lines.push({ text: v.unnamed, tone: "warn" })
+  // Un texte changé ou ajouté à côté de la chaîne, un paquet de règles changé, des décisions que les règles ne rendent plus :
+  // le vérificateur du runner échoue sur eux, la page ne les dit pas plus doucement, dans l'alerte (R159 de #552, troisième
+  // tour). Un texte effacé n'est pas un texte changé : il reste hors de l'alerte.
+  if (changed > 0) lines.push({ text: changed === 1 ? v.textsOne : fillText(v.texts, { count: changed }), tone: "warn", alert: true })
+  if (d.texts.unnamed.length > 0) lines.push({ text: v.unnamed, tone: "warn", alert: true })
   if (d.texts.absent.length > 0) {
     // Au singulier pour un seul texte (R161 N11 du second tour de #552).
     lines.push({ text: d.texts.absent.length === 1 ? v.erasedOne : fillText(v.erased, { count: d.texts.absent.length }), tone: "muted" })
   }
-  if (d.rules.present && !d.rules.digestHolds) lines.push({ text: v.rules, tone: "warn" })
-  if (d.rules.differ.length > 0) lines.push({ text: v.rulesDiffer, tone: "warn" })
+  if (d.rules.present && !d.rules.digestHolds) lines.push({ text: v.rules, tone: "warn", alert: true })
+  if (d.rules.differ.length > 0) lines.push({ text: v.rulesDiffer, tone: "warn", alert: true })
   // Les décisions que la page n'a pas pu rejuger : prises sur un fait que le dossier n'a gardé qu'en partie (second tour de
   // #551, N2), ou sans leurs faits (troisième tour, c-b) ; et celles que le runner prend lui-même, qu'aucune règle du paquet
   // ne juge (quatrième tour, d-f). La première ligne du vérificateur les compte, la page aussi.
@@ -265,29 +413,97 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // La réserve d'abord, avant tout mot sur le sceau, en une ligne : une clé que l'agent pouvait lire ne prouve rien du
   // dossier (R198, R161 M5) ; hors de l'app de bureau, la garde `same-machine` ne dit que « peut-être » (R161 N8, v-b).
   const sameMachine = d.seal.custody !== "separate-machine"
+  // La clé du sceau face à celle que la note du témoin prête au commentaire, comparées avant d'en rien dire (R159 de #552,
+  // troisième tour, X1). Jamais de vert sur la seule foi de la note, que qui réécrit le dossier réécrit aussi : la ligne d'une
+  // clé listée reste neutre, et dit d'ouvrir le commentaire (quatrième tour, Y1).
+  const anchor = keyAnchor(d)
+  // Un témoin qui ne tient pas, ou dont le lien mène hors de la pull request de la mission : le dossier a changé, l'alerte le
+  // dit, et sa note ne dit rien du commentaire qui vaille d'être redit ; la ligne du sceau ne dit que d'où vient la liste des
+  // clés, ni « names no comment », ni un renvoi à une consigne que l'alerte réduit à la commande (R159 de #552, cinquième tour).
+  // Chaque note écrite, pas seulement la dernière : des notes qui s'accordent ne lèvent rien, mais chacune doit tenir
+  // (R159 de #552, relecture du neuvième tour, B). Et toute note qui porte une tête, écrite ou non, la confronte à la chaîne
+  // (relecture du dixième tour, faible 3).
+  const witnessAlert = d.witnesses.some((w) => !w.holds || !w.ended || (w.written && !w.leads) || w.headless) || d.witnessOrder !== null
   switch (d.seal.state) {
-    case "trusted": lines.push(sameMachine ? { text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" }
-      : { text: v.trusted, tone: "ok" }); break
+    case "trusted":
+      if (sameMachine) lines.push({ text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" })
+      else if (witnessAlert) lines.push({ text: v.trustedListed })
+      else if (anchor.kind === "agree") lines.push({ text: v.trusted })
+      else if (anchor.kind === "none") lines.push({ text: v.trustedNoAnchor })
+      break
     case "self": lines.push({ text: c.keysKnown ? v.self : v.selfNoKeys, tone: "warn" }); break
     // « Fini avant que TaskForce ne scelle » ne vaut que pour un dossier d'avant ce format : un dossier d'aujourd'hui sans
-    // sceau dit qu'il n'en a pas, et ce que cela veut dire (R159 de #552, second tour, v-a).
-    case "none": lines.push({ text: page.running ? v.notSealedRunning : page.legacy ? v.notSealedEnded : v.notSealed, tone: "warn" }); break
+    // sceau dit qu'il n'en a pas, et ce que cela veut dire (R159 de #552, second tour, v-a). Mais un témoin qui tient dit la
+    // tête scellée : le dossier dit lui-même qu'un sceau a existé, et il a été ôté (quatrième tour, y-b).
+    case "none":
+      if (d.witnesses.some((w) => w.written && w.holds)) lines.push({ text: v.sealRemoved, tone: "warn", alert: true })
+      else lines.push({ text: page.running ? v.notSealedRunning : page.legacy ? v.notSealedEnded : v.notSealed, tone: "warn" })
+      break
     case "broken": lines.push({ text: v.broken, tone: "warn", alert: true }); break
     case "unchecked": lines.push({ text: v.unchecked, tone: "warn" }); break
   }
+  // Le commentaire nomme une autre clé que celle du sceau : une réserve, pas une alerte, car une clé non gardée se tire à
+  // chaque démarrage du serveur ; mais rien hors de cette instance n'ancre le sceau, ni ce qui suit la tête du témoin (X1).
+  if (anchor.kind === "differ") lines.push({ text: fillText(v.otherKey, { seq: anchor.seq ?? "?" }), tone: "warn" })
   // Un sceau tardif tient, mais ne prouve rien d'avant sa date (R159, second tour de #551, N5).
   if (d.seal.late && (d.seal.state === "trusted" || d.seal.state === "self")) {
     lines.push({ text: fillText(v.late, { date: when(d.seal.sealedAt) }), tone: "warn" })
   }
   // Le témoin est la seule ancre contre qui tient la clé : un témoin qui ne tient pas dit le dossier réécrit, quel que soit
   // le sceau (R159 de #552, second tour, V1).
+  // Toute note qui porte une tête, écrite ou non : le serveur écrit la tête d'un événement réel de la fin avec chacune
+  // (relecture du dixième tour, faible 3).
   for (const witness of d.witnesses) {
-    if (witness.written && !witness.holds) {
+    if (!witness.holds) {
       lines.push({ text: fillText(v.witnessBroken, { seq: witness.at ?? "?", root: short(witness.root) }), tone: "warn", alert: true })
     }
   }
+  // Le lien du témoin, que seule sa note donne, ne mène pas à la pull request que nomme la fin de la mission sous sa tête :
+  // qui a réécrit le dossier l'a dirigé ailleurs (R159 de #552, cinquième tour, Z1).
+  // Sa tête est d'avant la fin de la mission : c'est la cause, pas un lien ailleurs (huitième tour, G3). Pour chaque note qui
+  // tient, une ligne par cause (relecture du neuvième tour, B) ; une note d'avant la fin, écrite ou non (dixième tour, faible 3).
+  const causes = new Set([
+    ...d.witnesses.filter((w) => w.holds && !w.ended).map((w) => fillText(v.witnessBeforeEnd, { seq: w.at ?? "?" })),
+    ...d.witnesses.filter((w) => w.written && w.holds && w.ended && !w.leads).map(() => v.witnessElsewhere),
+  ])
+  for (const text of causes) lines.push({ text, tone: "warn", alert: true })
+  // Une note sur une pull request sans sa tête : le serveur l'écrit avant tout essai, depuis le premier témoin (R159 de #552,
+  // relecture du septième tour, B1-bis). Ni fenêtre de reprise, ni consigne qui ne conclut pas.
+  if (d.witnesses.some((w) => w.headless)) lines.push({ text: v.witnessHeadless, tone: "warn", alert: true })
+  // Une note de témoin de trop : plus d'une note écrite, une note après la note écrite, ou une note après le dernier sceau. Le
+  // serveur n'en écrit pas, et scelle chacune en l'écrivant ; le vérificateur échoue de même (R159 de #552, relecture du sixième
+  // tour, c-a).
+  if (d.witnessOrder !== null) {
+    const order = { twoWritten: v.witnessTwoWritten, afterWritten: v.witnessAfterWritten, afterSeal: v.witnessAfterSeal }
+    lines.push({ text: order[d.witnessOrder], tone: "warn", alert: true })
+  }
+  // Une décision sur le résultat sans la fin de la mission (relecture du sixième tour, c-d). Le serveur écrit la fin avant toute
+  // décision : sa perte, dans un dossier qui commence par la mission, est une alerte. Un dossier ouvert à la décision, pour une
+  // mission que TaskForce n'a pas suivie, se dit tel quel, sans alerte. Le vérificateur dit les mêmes mots.
+  // Le sceau de la fin, le seul qui ne soit pas tardif, sans la fin ; et un dossier scellé sans son début, qui n'est pas ouvert à
+  // la décision : ce que le serveur écrit toujours manque (relecture du septième tour, c-d-bis).
+  if (d.endMissing === "removed") lines.push({ text: v.endRemoved, tone: "warn", alert: true })
+  else if (d.endMissing === "sealedWithoutEnd") lines.push({ text: v.sealedWithoutEnd, tone: "warn", alert: true })
+  else if (d.endMissing === "openedAtDecision") lines.push({ text: v.openedAtDecision })
+  if (d.startMissing) lines.push({ text: v.startMissing, tone: "warn", alert: true })
+  // Ce que le serveur écrit toujours dans le début et la fin, et qui manque à un dossier scellé (l'audit du neuvième tour).
+  if (d.required.length > 0) {
+    const parts = v.missingParts as Record<string, string>
+    const what = d.required.map((gap) => fillText(parts[gap.field] ?? gap.field, { seq: gap.seq })).join(", ")
+    lines.push({ text: fillText(v.missing, { what }), tone: "warn", alert: true })
+  }
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
-  return lines
+  // Sans note écrite, hors de la fenêtre d'une reprise : rien hors de cette TaskForce n'ancre le dossier, et la page ne conclut
+  // pas, et le dit (R159 de #552, relecture du dixième tour, le bloquant).
+  if (!lines.some((line) => line.alert) && unanchored(page)) lines.push({ text: v.unanchored, tone: "warn" })
+  // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à
+  // l'alerte ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
+  if (!lines.some((line) => line.alert)) return lines
+  return lines.map((line, i) => {
+    // Les mots du titre de l'alerte : un sceau abîmé, un texte ajouté, un paquet changé n'ont rien réécrit (y-a du quatrième tour).
+    const text = i === 0 ? fillText(v.butChanged, { line: line.text.replace(/\.$/, "") }) : line.text
+    return line.tone === "ok" ? { ...line, text, tone: undefined } : { ...line, text }
+  })
 }
 
 /** Les lignes de l'alerte d'un dossier changé après coup, à part du reste du verdict ; vide pour un dossier qui tient. */
@@ -336,7 +552,7 @@ export function summarySentence(page: VerificationPage, t: Texts): string {
   if (page.end) parts.push(fillText(s.decided, { decision: decisionWords(page.end, t), date: when(page.end.at) }))
   else if (!page.running) parts.push(noDecision(page, t))
   const sentence = parts.map(upperFirst).join(" ")
-  return page.legacy ? hideEmails(sentence, t) : sentence
+  return page.legacy ? hideEmails(sentence, t, page.addresses) : sentence
 }
 
 function request(page: VerificationPage, t: Texts): Line[] {
@@ -408,6 +624,17 @@ function changed(page: VerificationPage, t: Texts): Line[] {
     })
   }
   if (c.pullRequest) lines.push({ text: fillText(t.changed.pullRequest, { url: c.pullRequest }), link: c.pullRequest })
+  // Une fin écrite après la tête du témoin, qui nomme une autre pull request : ce que dit le dossier, sans lien ni alerte ;
+  // la seule que couvre le témoin est celle de la ligne d'avant, et de la consigne (R159 de #552, sixième tour).
+  if (c.laterPullRequest) {
+    lines.push({ text: c.pullRequest ? fillText(t.changed.laterPullRequest, { other: c.laterPullRequest, pr: c.pullRequest })
+      : fillText(t.changed.laterPullRequestNone, { other: c.laterPullRequest }) })
+  }
+  // De même pour une fin d'avant celle que couvre la tête du témoin (R159 de #552, relecture du septième tour, d-b).
+  for (const earlier of c.earlierPullRequests) {
+    lines.push({ text: c.pullRequest ? fillText(t.changed.earlierPullRequest, { other: earlier.pr, seq: earlier.seq, pr: c.pullRequest })
+      : fillText(t.changed.earlierPullRequestNone, { other: earlier.pr, seq: earlier.seq }) })
+  }
   return lines
 }
 
@@ -428,9 +655,10 @@ function classification(page: VerificationPage, t: Texts): Line[] {
   const heaviestExit = exitRules.reduce<string | null>((top, rule) => (rule.class && (!top || CLASS_ORDER.indexOf(rule.class) > CLASS_ORDER.indexOf(top)) ? rule.class : top), null)
   const quotedRules = exitRules.map((rule) => `“${rule.reason ?? rule.id}”`)
   const ruleList = quotedRules.length <= 1 ? quotedRules.join("") : `${quotedRules.slice(0, -1).join(", ")} and ${quotedRules.at(-1) ?? ""}`
+  // La ligne dit déjà que le changement est sorti de la copie : sa classe ne le redit pas (R161 O4 du troisième tour).
   const lines: Line[] = [exitRules.length === 0 ? { text: c.noExit }
     : { text: fillText(exitRules.length === 1 ? c.exitsFirstOne : c.exitsFirst, { rules: ruleList,
-      class: heaviestExit ? c.classes[heaviestExit as keyof typeof c.classes] : "?" }) }, { text: c.notComputed, tone: "muted" }]
+      class: heaviestExit ? c.exitClasses[heaviestExit as keyof typeof c.exitClasses] : "?" }) }, { text: c.notComputed, tone: "muted" }]
   const tools = c.exitTools as Record<string, string>
   for (const exit of k.exits) {
     const action = (exit.tool && tools[exit.tool]) || fillText(c.exitOther, { tool: exit.tool ?? "?" })
@@ -526,7 +754,14 @@ function actionOf(rawTool: string | null, what: string | null, t: Texts): string
 function decisionWords(d: PageDecision, t: Texts): string {
   const who = whoWords(d.who, t)
   if (d.kind === "expired") return fillText(t.decisions.expired, { action: actionWords(d, t) })
-  if (d.kind === "tooLong") return fillText(t.decisions.tooLong, { action: actionWords(d, t), max: MAX_FACT.toLocaleString("en-US") })
+  if (d.kind === "tooLong") {
+    // Par son début, avec ce que le dossier en garde : la phrase qui compte, refusée sans que personne ne soit sollicité, ne
+    // se perd pas dans la citation (R161 O5 du troisième tour de #552).
+    const kept = Array.from(d.action ?? "")
+    const max = MAX_FACT.toLocaleString("en-US")
+    if (kept.length <= QUOTE) return fillText(t.decisions.tooLong, { action: actionWords(d, t), max })
+    return fillText(t.decisions.tooLongCut, { action: actionWords({ ...d, action: kept.slice(0, QUOTE).join("") }, t), kept: kept.length, max })
+  }
   if (d.kind === "erased") return fillText(t.decisions.erased, { what: kindWords(d.erased, t), who })
   if (d.kind === "gesture") {
     const gestures = t.decisions.gestures as Record<string, string>
@@ -540,7 +775,7 @@ function decisions(page: VerificationPage, t: Texts): Line[] {
   const lines: Line[] = []
   const where = t.decisions.where as Record<string, string>
   for (const d of page.decisions) {
-    lines.push({ text: fillText(t.decisions.at, { what: upperFirst(decisionWords(d, t)), date: when(d.at), where: where[d.where ?? "taskforce"] ?? d.where ?? "" }) })
+    lines.push({ text: fillText(t.decisions.at, { what: upperFirst(decisionWords(d, t)), date: when(d.at), where: where[d.where] ?? "" }) })
     if (d.kind === "approval" || d.kind === "signature" || d.kind === "expired") {
       if (d.rule?.reason) lines.push({ text: fillText(t.decisions.rule, { reason: d.rule.reason, id: d.rule.id }), tone: "muted" })
       else if (d.ruleId) lines.push({ text: fillText(t.decisions.ruleId, { id: d.ruleId }), tone: "muted" })
@@ -588,6 +823,18 @@ function model(page: VerificationPage, t: Texts): Line[] {
   return lines
 }
 
+/**
+ * Pourquoi un témoin manque, en mots pour qui lit la page. La raison que le serveur écrit au dossier est le message qu'il
+ * donnait à qui agissait dans l'app, consigne comprise (« Try again in a moment », « reconnect GitHub in Settings ») : la
+ * page n'en garde que la cause, un mot pour celles qu'elle connaît, sinon la première proposition (R161 O2 du troisième tour
+ * de #552).
+ */
+function witnessCause(reason: string | null, t: Texts): string {
+  // La cause que lit aussi le vérificateur ; « no reason given » quand il n'en reste rien, jamais « {pr}: . » (G8).
+  const cause = causeOf(reason)
+  return cause.kind === "said" ? cause.text : t.record.witnessCauses[cause.kind]
+}
+
 function record(page: VerificationPage, t: Texts, context: WordsContext): Line[] {
   const r = page.record
   const rec = t.record
@@ -607,8 +854,6 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
   // Le sceau tel que la page l'a vérifié, jamais l'enveloppe telle qu'elle se lit (R159 de #552, second tour, V2).
   const s = page.check?.details?.seal ?? null
   const sealHolds = s !== null && (s.state === "trusted" || s.state === "self") && s.seq !== null
-  // La clé de cette instance se publie-t-elle ? Sinon, la consigne ne dit que ce que prouve la clé du commentaire (R161 N5).
-  const publishable = sealHolds && s?.kept !== false && !context.desktop && s?.keyId !== null && s?.keyId !== undefined
   if (r.seal && !page.check?.details) {
     lines.push({ text: rec.sealUnchecked, tone: "warn" })
   } else if (s && s.state === "broken") {
@@ -621,46 +866,87 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
       tone: custody === "same-machine" ? "warn" : "muted" })
     lines.push({ text: fillText(s.late ? rec.sealedLate : rec.sealedAt, { seq: s.seq ?? "?", date: when(s.sealedAt), key: short(s.keyId) }),
       tone: s.late ? "warn" : "muted" })
-    // Seulement des événements venus après le sceau, jamais « 26 à 24 » d'un sceau qui nomme un événement disparu.
-    if (s.after > 0 && s.seq !== null) lines.push({ text: fillText(rec.notAll, { from: s.seq + 1, to: r.events }), tone: "warn" })
     if (s.kept === false) lines.push({ text: rec.notKept, tone: "warn" })
   }
-  if (r.witness?.written && r.witness.holds !== true) {
-    // Il ne tient pas, ou la page n'a pas pu le comparer : jamais montré comme s'il tenait (R159 de #552, second tour, V1).
-    lines.push({ text: fillText(r.witness.holds === false ? rec.witnessBroken : rec.witnessUnchecked,
-      { seq: r.witness.seq ?? "?", root: short(r.witness.root) }), tone: "warn" })
+  // Les événements d'après le dernier sceau, que la page n'utilise pas : seule cette réserve les nomme, sans alerte (R159 de
+  // #552, huitième tour, U2). Jamais « 26 à 24 » d'un sceau qui nomme un événement disparu : la page n'a rien coupé alors.
+  if (r.unused) lines.push({ text: fillText(rec.notAll, { from: r.unused.from, to: r.unused.to }), tone: "warn" })
+  // La première note qui ne tient pas, qui nomme un événement d'avant la fin, ou, écrite, dont le lien mène ailleurs, quelle
+  // qu'elle soit : des notes écrites qui s'accordent ne lèvent rien, mais chacune doit tenir (R159 de #552, relecture du
+  // neuvième tour, B) ; toute note qui porte une tête la confronte à la chaîne (dixième tour, faible 3).
+  const failing = page.check?.details?.witnesses.find((w) => !w.holds || !w.ended || (w.written && !w.leads))
+  if (r.witness?.written && r.witness.holds === null) {
+    // La page n'a pas pu le comparer : jamais montré comme s'il tenait (R159 de #552, second tour, V1).
+    lines.push({ text: fillText(rec.witnessUnchecked, { seq: r.witness.seq ?? "?", root: short(r.witness.root) }), tone: "warn" })
+  } else if (failing && !failing.holds) {
+    // Il ne tient pas : jamais montré comme s'il tenait (V1).
+    lines.push({ text: fillText(rec.witnessBroken, { seq: failing.at ?? "?", root: short(failing.root) }), tone: "warn" })
+  } else if (failing) {
+    // Son lien mène hors de la pull request de la mission : la page ne le montre ni ne le lie (R159 de #552, cinquième
+    // tour, Z1) ; l'alerte le dit en tête. Une tête d'avant la fin de la mission le dit, sa vraie cause (huitième tour, G3).
+    lines.push({ text: failing.ended ? rec.witnessElsewhere : fillText(rec.witnessBeforeEnd, { seq: failing.at ?? "?" }), tone: "warn" })
   } else if (r.witness?.written) {
-    const url = r.witness.url ?? ""
-    // L'empreinte que la chaîne donne à cet événement, celle que le lecteur compare au commentaire : jamais la note.
-    lines.push({ text: fillText(rec.witness, { seq: r.witness.seq ?? "?", root: short(r.witness.chainRoot), url }), ...(linkable(url) ? { link: url } : {}) })
-    // La clé du commentaire, datée par GitHub : c'est elle qu'on compare à la clé qu'on vous donne, pas une liste de
-    // l'exploitant (N6). Entière : on la compare caractère par caractère.
-    if (r.witness.key) lines.push({ text: fillText(publishable ? rec.witnessKey : rec.witnessKeyNoPublish, { key: r.witness.key }), tone: "muted" })
-    // Ce que le commentaire lie, et pourquoi il ne lie pas cette page (R159 B2 et M1 de #551, R161 B4).
+    // Chaque tête que nomment les notes du témoin, reprises comprises : le commentaire montre l'une d'elles ; avec une seule, les
+    // mots ne changent pas (R159 de #552, relecture du neuvième tour, C).
+    const seq = r.expected.length > 0 ? r.expected.map((h) => h.seq).join(rec.headsOr) : "?"
+    // La pull request de la ligne 1, jamais l'adresse du commentaire que donne la note : elle peut viser n'importe quel
+    // commentaire de la pull request, un sosie qu'y poste n'importe quel compte (R159 de #552, relecture du sixième tour, A1).
+    // Le lien de la note mène à cette pull request (linkOk), qui est donc là.
+    const pr = r.anchor ?? ""
+    lines.push({ text: fillText(rec.witness, { seq, pr }), ...(linkable(pr) ? { link: pr } : {}) })
+    // Ce que le dossier dit du commentaire, jamais ce que le commentaire dit : la page ne le lit pas, et la note du témoin est
+    // dans le dossier, que qui le réécrit réécrit aussi (R159 de #552, quatrième tour, Y1). L'empreinte que la chaîne donne
+    // à cet événement, jamais celle de la note, et la clé, entières : la consigne, plus bas, dit de les comparer caractère
+    // par caractère à celles que montre le commentaire (N6), et rien d'autre ne le dit (cinquième tour).
+    const heads = r.expected.length > 0 ? headsText(r.expected, t) : "?"
+    // Sous l'alerte d'une note de trop (c-a), sa clé ne se redit pas (relecture du septième tour, remarque).
+    const key = page.check?.details?.witnessOrder == null ? r.witness.key : null
+    lines.push({ text: key ? fillText(rec.witnessSays, { key, heads }) : fillText(rec.witnessSaysDigest, { heads }) })
+    // Comparée à celle du sceau avant d'en rien dire (X1) : une autre est une réserve.
+    const anchor = keyAnchor(page.check?.details)
+    if (anchor.kind === "differ") lines.push({ text: fillText(rec.otherKey, { key: anchor.seal, seq: anchor.seq ?? "?" }), tone: "warn" })
+    // Ce que le commentaire lie, et pourquoi il ne lie pas cette page (R159 B2 et M1 de #551, R161 B4), comme le dit la note
+    // du témoin, après la tête : ce que dit le dossier, jamais un fait du commentaire (R159 de #552, cinquième tour, z-a).
     const leftOut = rec.pageLeftOut as Record<string, string>
     if (r.witness.pageLinked === true) lines.push({ text: rec.pageLinked, tone: "muted" })
     else if (r.witness.pageLinked === false) {
       const why = r.witness.pageLeftOut ?? ""
       lines.push({ text: leftOut[why] ?? (why.endsWith("-repository") ? leftOut.repository : leftOut.other), tone: "muted" })
     }
-    if (r.witness.seq !== null && r.witness.seq < r.events) lines.push({ text: fillText(rec.witnessLater, { seq: r.witness.seq }), tone: "muted" })
+    // Ce que le témoin couvre : jusqu'à la plus petite de ces têtes, par prudence ; un faussaire qui garderait la chaîne intacte
+    // jusqu'à elle ne change rien de ce qu'elle ancre (relecture du neuvième tour, C).
+    const first = r.expected[0]?.seq ?? r.witness.seq
+    if (first !== null && first < r.events) lines.push({ text: fillText(rec.witnessLater, { seq: first }), tone: "muted" })
+  } else if (r.witness?.headless) {
+    // Sur une pull request, sans sa tête : l'alerte le dit en tête ; ni fenêtre de reprise, ni cause (neuvième tour, B1-bis).
+    lines.push({ text: rec.witnessHeadless, tone: "warn" })
   } else if (r.witness) {
     // Où en est un témoin que GitHub a empêché : repris jusqu'au septième jour après la fin, ou abandonné (troisième tour de
-    // #551, c-d).
-    const reason = (r.witness.reason ?? "").replace(/\.$/, "")
-    lines.push({ text: r.witness.retrying ? fillText(rec.witnessRetrying, { reason, until: when(r.witness.until) })
-      : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt) })
-      : fillText(rec.noWitness, { reason: r.witness.reason ?? "" }), tone: "warn" })
+    // #551, c-d). De sa raison, seulement la cause (R161 O2 du troisième tour de #552).
+    const reason = witnessCause(r.witness.reason, t)
+    const past = retryPast(page)
+    // Une note après la tête, que seul le sceau couvre : ce que dit le dossier, jamais un fait de GitHub. Sans conclure : sans
+    // note écrite, rien dans la pull request ne l'ancre (R159 de #552, relecture du dixième tour, le bloquant).
+    const pr = r.anchor
+    if (!pr) lines.push({ text: fillText(rec.noWitness, { reason }), tone: "warn" })
+    else {
+      lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until), pr })
+        : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt), pr })
+        : fillText(rec.notWritten, { reason, pr }), link: pr, tone: "warn" })
+    }
+  } else if (page.running) {
+    lines.push({ text: rec.noWitnessYet, tone: "warn" })
   } else {
-    lines.push({ text: page.running ? rec.noWitnessYet : r.pullRequest ? rec.noWitnessPr : rec.noPullRequest, tone: "warn" })
+    // Pas de note : le dossier ne nomme aucun commentaire (le bloquant du dixième tour).
+    lines.push(r.anchor ? { text: rec.noWitnessNote, tone: "warn" } : { text: rec.noPullRequest, tone: "warn" })
   }
-  // La consigne de vérification : le bon fichier, et `--key` seulement quand la clé peut se publier (R161 M6). À l'écran
-  // seulement : elle parle du bouton du haut, et la page exportée a sa propre consigne (R161 N5, v-e).
-  const id = page.mission.id ?? context.runId
-  lines.push({ text: rec.verifyIntro, tone: "muted", screenOnly: true })
-  lines.push({ text: publishable ? fillText(rec.verifyJson, { id, key: s?.keyId ?? "" }) : fillText(rec.verifyNoKey, { id }), tone: "muted", screenOnly: true })
-  if (!publishable && sealHolds) lines.push({ text: rec.verifyNoKeyMeans, tone: "muted", screenOnly: true })
-  lines.push({ text: rec.verifyOpenSsl, tone: "muted", screenOnly: true })
+  // Rien hors de cette TaskForce n'ancre le dossier : la page ne conclut pas, et le dit ici aussi, sauf sous une alerte.
+  if (unanchored(page) && page.check?.details && alertLines(verdictLines(page, t, context)).length === 0) {
+    lines.push({ text: rec.unanchored, tone: "warn" })
+  }
+  // La consigne de vérification, la même que dans la page exportée (cinquième tour). Ici, à l'écran seulement : elle parle du
+  // bouton du haut, et la page exportée dit comment sortir le dossier du fichier (R161 N5, v-e).
+  for (const step of verifySteps(page, t, context, "screen")) lines.push({ ...step, screenOnly: true })
   return lines
 }
 
@@ -679,7 +965,7 @@ export function verificationSections(page: VerificationPage, t: Texts, context: 
     { id: "record", title: t.sections.record, lines: record(page, t, context) },
   ]
   // Une chaîne d'avant la 1.18 : aucun de ses courriels à l'écran ni dans la page exportée (R159, second tour, N4).
-  return page.legacy ? sections.map((section) => ({ ...section, lines: hiddenLines(section.lines, t) })) : sections
+  return page.legacy ? sections.map((section) => ({ ...section, lines: hiddenLines(section.lines, t, page.addresses) })) : sections
 }
 
 /** Le titre de la page : l'issue et le titre de la demande (R161 F4). */
@@ -687,19 +973,15 @@ export function pageTitle(page: VerificationPage, t: Texts): string {
   const issue = page.mission.issue
   if (!issue) return t.title
   const title = page.request.title.state === "text" ? fillText(t.titleOfRequest, { issue, title: page.request.title.text }) : fillText(t.titleOf, { issue })
-  return page.legacy ? hideEmails(title, t) : title
+  return page.legacy ? hideEmails(title, t, page.addresses) : title
 }
 
 /**
- * Comment vérifier la page exportée : le dossier qu'elle porte, et la commande. Une chaîne d'avant la 1.18 n'y entre pas,
- * ses courriels avec elle : seul un responsable de l'espace l'exporte en JSON (R159, second tour, N4).
+ * Comment vérifier la page exportée : la consigne de l'écran, mot pour mot, sauf la façon de sortir le dossier du fichier
+ * (R159 de #552, cinquième tour). Une chaîne d'avant la 1.18 n'y entre pas, ses courriels avec elle : seul un responsable
+ * de l'espace l'exporte en JSON (R159, second tour, N4).
  */
-export function exportHowTo(page: VerificationPage, t: Texts, context: WordsContext): string {
-  const id = page.mission.id ?? context.runId
-  if (page.legacy) return fillText(t.export.howToLegacy, { id })
-  // La clé du sceau tel que la page l'a vérifié, pas celle que l'enveloppe annonce (R159 de #552, second tour, V2).
-  const seal = page.check?.details?.seal ?? null
-  const holds = seal !== null && (seal.state === "trusted" || seal.state === "self")
-  const key = holds && seal.kept !== false && !context.desktop && seal.keyId ? fillText(t.export.key, { key: seal.keyId }) : ""
-  return fillText(t.export.howTo, { id, key })
+export function exportHowTo(page: VerificationPage, t: Texts, context: WordsContext): Line[] {
+  if (page.legacy) return [{ text: fillText(t.export.howToLegacy, { id: page.mission.id ?? context.runId }) }]
+  return verifySteps(page, t, context, "export")
 }
