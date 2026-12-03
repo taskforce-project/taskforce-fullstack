@@ -52,7 +52,7 @@
     "root": { "$ref": "#/$defs/hash" },
     "rules": {
       "type": "object",
-      "description": "The rules bundle as the mission received it (taskforce-rules/1): its digest is the one mission.started holds, so a third party judges each decision again."
+      "description": "The rules bundle as the runner received and checked it (taskforce-rules/1), rewritten where the live rules name a member by their account (approvers, a person's layer, owners named by their email before 1.18): each person is then named by their opaque id, and mission.started.rules also keeps the digest the runner checked (issuedDigest) and what was rewritten (rewritten). Its digest is the one mission.started holds, so a third party judges each decision again."
     },
     "texts": {
       "type": "object",

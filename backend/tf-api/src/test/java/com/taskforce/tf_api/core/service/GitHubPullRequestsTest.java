@@ -173,7 +173,7 @@ class GitHubPullRequestsTest {
                 "https://github.com/acme/website/pull/212#issuecomment-7") + "]", MediaType.APPLICATION_JSON));
 
         assertThat(pullRequests.findComment(1L, "acme/website", 212, List.of(HEAD), LOGIN))
-            .contains("https://github.com/acme/website/pull/212#issuecomment-7");
+            .contains(new GitHubPullRequests.Found("https://github.com/acme/website/pull/212#issuecomment-7", HEAD));
         github.verify();
     }
 
@@ -204,8 +204,9 @@ class GitHubPullRequestsTest {
         github.expect(requestTo(REPO + "/issues/212/comments?per_page=100&page=1"))
             .andRespond(withSuccess("[" + comment("TaskForce evidence of this pull request: `" + older + "`", "Acme-TaskForce",
                 "https://github.com/acme/website/pull/212#issuecomment-8") + "]", MediaType.APPLICATION_JSON));
+        // Le commentaire dit laquelle des têtes il montre : la note du témoin nomme celle-là (R159 de #552, neuvième tour, C).
         assertThat(pullRequests.findComment(1L, "acme/website", 212, List.of(older, HEAD), LOGIN))
-            .contains("https://github.com/acme/website/pull/212#issuecomment-8");
+            .contains(new GitHubPullRequests.Found("https://github.com/acme/website/pull/212#issuecomment-8", older));
     }
 
     @ParameterizedTest(name = "GitHub répond « {0} » : un échec, pas « pas trouvé »")

@@ -36,6 +36,7 @@ import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.HarnessRuleSet;
 import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.MissionDossier;
+import com.taskforce.tf_api.core.model.MissionDossierSeal;
 import com.taskforce.tf_api.core.model.IssueStatus;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.User;
@@ -533,12 +534,17 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
         em.flush();
 
         assertThat(evidenceRepository.existsWitnessNote(run.getId())).isTrue();
+        // Une note de reprise n'est pas une note écrite : la suivante peut l'être (R159 de #552, relecture du neuvième tour, B).
+        assertThat(evidenceRepository.existsWrittenWitnessNote(run.getId())).isFalse();
         assertThat(evidenceRepository.findUnwitnessed(now.minusDays(7), now.minusMinutes(5))).contains(run.getId());
         assertThat(jdbc.queryForObject("SELECT witness_tried_at IS NOT NULL FROM mission_dossiers WHERE run_id = ?", Boolean.class,
             run.getId())).isTrue();
-        // Le commentaire d'un essai d'avant porte l'une des têtes scellées du dossier, celle d'avant un geste comprise.
-        assertThat(seals.findRootsByRunId(run.getId())).containsExactlyElementsOf(jdbc.queryForList(
-            "SELECT root FROM mission_dossier_seals WHERE run_id = ? ORDER BY seq", String.class, run.getId())).hasSizeGreaterThan(1);
+        // Le commentaire d'un essai d'avant porte l'une des têtes scellées du dossier, celle d'avant un geste comprise ; la note
+        // nomme alors cette tête, son rang et sa clé (R159 de #552, relecture du neuvième tour, C).
+        assertThat(seals.findByRunIdOrderBySeqAsc(run.getId())).extracting(MissionDossierSeal::getRoot).containsExactlyElementsOf(
+            jdbc.queryForList("SELECT root FROM mission_dossier_seals WHERE run_id = ? ORDER BY seq", String.class, run.getId()))
+            .hasSizeGreaterThan(1);
+        assertThat(seals.findByRunIdOrderBySeqAsc(run.getId())).extracting(MissionDossierSeal::getSeq).isSorted();
 
         // Ses sept jours passés : il n'est plus repris, il est en retard, jusqu'à ce que le témoin ait fini.
         jdbc.update("UPDATE delivery_runs SET ended_at = ? WHERE id = ?", now.minusDays(8), run.getId());
@@ -547,6 +553,25 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
         evidence.witnessed(run.getId());
         em.flush();
         assertThat(evidenceRepository.findWitnessOverdue(now.minusDays(7))).doesNotContain(run.getId());
+    }
+
+    @Test
+    @DisplayName("R159 de #552, relecture du neuvième tour, B : une note écrite du témoin, puis rien de plus de lui au dossier")
+    void a_written_witness_note_is_the_last_one() {
+        mission();
+        Map<String, Object> written = Map.of("kind", "witness", "written", true, "comment",
+            "https://github.com/acme/website/pull/212#issuecomment-1");
+
+        assertThat(evidence.appendWitness(run.getId(), written)).isPresent();
+        em.flush();
+        assertThat(evidenceRepository.existsWrittenWitnessNote(run.getId())).isTrue();
+        int events = evidenceRepository.findByRunIdOrderBySeqAsc(run.getId()).size();
+
+        assertThat(evidence.appendWitness(run.getId(), written)).isEmpty();
+        assertThat(evidence.appendWitness(run.getId(), Map.of("kind", "witness", "written", false, "abandoned", true,
+            "reason", "TaskForce could not write it."))).isEmpty();
+        em.flush();
+        assertThat(evidenceRepository.findByRunIdOrderBySeqAsc(run.getId())).hasSize(events);
     }
 
     @Test
@@ -569,6 +594,29 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
         em.flush();
 
         assertThat(evidenceRepository.findUnwitnessed(now.minusDays(7), now.minusMinutes(5))).containsSubsequence(other.getId(), run.getId());
+    }
+
+    @Test
+    @DisplayName("R159 de #555, second tour, M1 : en retard aussi, le passage prend d'abord la mission pas encore essayée, puis celle essayée il y a le plus longtemps")
+    void the_overdue_pass_takes_untried_missions_first() {
+        mission();
+        DeliveryRun other = runRepository.saveAndFlush(DeliveryRun.builder().issue(issue).providerKey("claude-code").model("sonnet")
+            .status(DeliveryRunStatus.RUNNING).startedBy(ada).claimedBy("tf-runner-ada").origin("app").build());
+        RulesBundle bundle = rules.bundleFor(workspace, new HarnessRulesService.Work(issue.getProject().getId(), null, ada.getId()));
+        evidence.open(other, bundle, "tf-runner-ada", Map.of());
+        evidence.end(other, new DeliveryPoll(DeliveryRunStatus.DONE, "## What I did\nAgain.", null, null));
+        em.flush();
+        LocalDateTime now = LocalDateTime.now();
+        // Les deux en retard ; la première finie le plus tôt : sans essai, elle passerait d'abord.
+        jdbc.update("UPDATE delivery_runs SET ended_at = ? WHERE id = ?", now.minusDays(9), run.getId());
+        jdbc.update("UPDATE delivery_runs SET ended_at = ? WHERE id = ?", now.minusDays(8), other.getId());
+        assertThat(evidenceRepository.findWitnessOverdue(now.minusDays(7))).containsSubsequence(run.getId(), other.getId());
+
+        // Sa pull request s'est tue : son essai noté, l'autre passe devant elle.
+        evidence.witnessTried(run.getId());
+        em.flush();
+
+        assertThat(evidenceRepository.findWitnessOverdue(now.minusDays(7))).containsSubsequence(other.getId(), run.getId());
     }
 
     @Test

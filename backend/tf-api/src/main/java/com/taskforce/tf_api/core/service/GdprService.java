@@ -244,7 +244,8 @@ public class GdprService {
 
         // Anonymiser le row résiduel (tombstone) : gardé UNIQUEMENT pour l'intégrité référentielle des
         // contenus laissés ailleurs (issues, commentaires) ; plus aucune donnée perso, accès coupé.
-        u.setEmail("deleted-" + u.getId() + "@anonymized.invalid");
+        // La marque d'un compte purgé, que la purge et ceux qui le lisent partagent (User.isPurged).
+        u.setEmail(User.purgedEmail(u.getId()));
         u.setDisplayName(null);
         u.setAvatarUrl(null);
         u.setIsActive(false);

@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,7 @@ import com.taskforce.tf_api.core.repository.MissionDossierSealRepository;
 import com.taskforce.tf_api.core.repository.MissionDossierTextRepository;
 import com.taskforce.tf_api.core.repository.MissionPersonRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.core.service.PersonIds;
 import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
 
@@ -137,6 +139,8 @@ public class MissionEvidenceService {
     private final ApplicationEventPublisher publisher;
     /** Les personnes que le paquet de règles nomme, pour la copie qu'en garde le dossier (R159, second tour, N3). */
     private final UserRepository users;
+    /** Les identifiants opaques des personnes, que le dossier tire comme le paquet, dans leur propre transaction (e-d). */
+    private final PersonIds personIds;
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -165,7 +169,8 @@ public class MissionEvidenceService {
         List<User> named = new ArrayList<>();
         String delegator = personIdOf(workspaceId, run.getStartedBy(), named);
         String reporter = personIdOf(workspaceId, issue.getReporter(), named);
-        ObjectNode copy = rules == null ? null : recordCopy(rules, workspaceId, named);
+        Set<String> rewritten = new TreeSet<>();
+        ObjectNode copy = rules == null ? null : recordCopy(rules, workspaceId, named, rewritten);
         String bundle = copy == null ? null : json(copy);
         MissionDossier dossier = dossiers.findById(run.getId()).orElse(null);
         if (dossier == null) {
@@ -199,7 +204,7 @@ public class MissionEvidenceService {
         started.put("delegatedAt", utc(run.getCreatedAt()));
         started.put("origin", origin);
         started.put("agent", agent);
-        started.put("rules", copy == null ? null : rulesData(copy, workspaceId, named));
+        started.put("rules", copy == null ? null : rulesData(copy, rules, rewritten, workspaceId, named));
         started.put("runner", runner);
         if (runner != null) {
             // Ce que le runner rapportera (ses tests, l'agent et son modèle, les numéros de ses événements) vient du poste de
@@ -216,21 +221,33 @@ public class MissionEvidenceService {
         }
     }
 
-    /** L'identifiant opaque d'une personne dans cet espace, gardée pour sa note ; null sans personne. */
+    /**
+     * L'identifiant opaque d'une personne dans cet espace, gardée pour sa note ; null sans personne. Un compte purgé ne
+     * nomme plus personne : l'auteur d'une couche, une personne qu'une règle désigne par son compte, qui a écrit l'issue.
+     * Ni identifiant tiré, ni note, ni son courriel de remplacement dans le dossier (R159 de #555, E1).
+     */
     private String personIdOf(Long workspaceId, User user, List<User> named) {
         if (user == null) return null;
+        if (user.isPurged()) return UNKNOWN_PERSON;
         if (named.stream().noneMatch(u -> Objects.equals(u.getId(), user.getId()))) named.add(user);
         return personId(workspaceId, user);
     }
 
     /**
      * Les règles de la mission telles que le dossier les garde : version, empreinte, et chaque couche avec son auteur, lues
-     * dans la copie du paquet qu'il garde ({@link #recordCopy}).
+     * dans la copie du paquet qu'il garde ({@link #recordCopy}). Quand la copie a dû récrire le paquet, elles gardent aussi
+     * l'empreinte que le runner a vérifiée ({@code issuedDigest}) et ce qui a été récrit ({@code rewritten}) : sans elles,
+     * l'empreinte du runner n'était nulle part, et rien ne disait que le paquet avait changé de forme (R159 de #551,
+     * quatrième tour, d-a).
      */
-    private Map<String, Object> rulesData(ObjectNode copy, Long workspaceId, List<User> named) {
+    private Map<String, Object> rulesData(ObjectNode copy, RulesBundle rules, Set<String> rewritten, Long workspaceId, List<User> named) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("version", copy.path("version").asInt());
         data.put("digest", copy.path("digest").asText(null));
+        if (rules.digest() != null && !rules.digest().equals(copy.path("digest").asText(null))) {
+            data.put("issuedDigest", rules.digest());
+            data.put("rewritten", new ArrayList<>(rewritten));
+        }
         List<Map<String, Object>> layers = new ArrayList<>();
         for (JsonNode layer : copy.path("layers")) {
             Map<String, Object> entry = new LinkedHashMap<>();
@@ -260,18 +277,27 @@ public class MissionEvidenceService {
      * reste celle d'une personne nommée tant que son nom n'est pas effacé ; effacé, le dossier dit quand (la note
      * {@code erased}).
      */
-    ObjectNode recordCopy(RulesBundle rules, Long workspaceId, List<User> named) {
+    ObjectNode recordCopy(RulesBundle rules, Long workspaceId, List<User> named, Set<String> rewritten) {
         ObjectNode copy = JSON.valueToTree(rules);
+        // La date de la version de chaque couche, qui borne les comptes qu'un courriel d'avant la 1.18 nomme encore (d-c).
+        Map<String, LocalDateTime> written = new HashMap<>();
+        for (JsonNode layer : copy.path("layers")) {
+            ruleSets.findByWorkspaceIdAndVersion(workspaceId, layer.path("version").asInt())
+                .ifPresent(set -> written.put(layer.path("scope").asText(""), set.getCreatedAt()));
+        }
         // La table de TaskForce nomme trente fois le même propriétaire : chaque identifiant n'est cherché qu'une fois.
         Set<String> presented = new HashSet<>();
         for (JsonNode rule : copy.path("rules")) {
-            if (rule instanceof ObjectNode object) pseudonymize(object, workspaceId, named, presented);
+            if (rule instanceof ObjectNode object) {
+                pseudonymize(object, workspaceId, named, presented, rewritten, written.get(object.path("layer").asText("")));
+            }
         }
         for (JsonNode layer : copy.path("layers")) {
             if (!(layer instanceof ObjectNode object)) continue;
             if ("person".equals(object.path("scope").asText()) && object.hasNonNull("ref")) {
                 object.put("ref", userById(object.get("ref").asText()).map(user -> personIdOf(workspaceId, user, named))
                     .orElse(UNKNOWN_PERSON));
+                rewritten.add(REWRITTEN_PERSON_LAYER);
             }
             // Ses règles telles que la couche les garde, nommées comme le dossier les nomme ; ces personnes-là n'y sont pas
             // présentées : la copie ne les nomme que par cette empreinte.
@@ -279,7 +305,9 @@ public class MissionEvidenceService {
             ruleSets.findByWorkspaceIdAndVersion(workspaceId, version).ifPresent(set -> {
                 JsonNode stored = JSON.valueToTree(set.getRules() == null ? List.of() : set.getRules());
                 for (JsonNode rule : stored) {
-                    if (rule instanceof ObjectNode one) pseudonymize(one, workspaceId, new ArrayList<>(), null);
+                    if (rule instanceof ObjectNode one) {
+                        pseudonymize(one, workspaceId, new ArrayList<>(), null, new TreeSet<>(), set.getCreatedAt());
+                    }
                 }
                 object.put("digest", RulesDigest.of(stored));
             });
@@ -292,9 +320,12 @@ public class MissionEvidenceService {
      * Une règle nommée comme le dossier nomme les personnes : son propriétaire et ses approbateurs par leur
      * identifiant. Le propriétaire se lit comme le paquet le lit : son identifiant reste, présenté par sa note quand
      * {@code presented} n'est pas nul ; le repère {@code workspace-owner} reste ; un courriel d'avant la 1.18 devient
-     * l'identifiant de son compte ; tout autre texte ne nomme personne.
+     * l'identifiant de son compte, lu d'abord par le compte qui a écrit la règle ({@code addedBy}), le courriel seulement à
+     * défaut, pour un compte créé avant sa version ({@code versionAt}, R159 de #551, quatrième tour, d-c) ; tout autre texte
+     * ne nomme personne. Ce qu'elle récrit va dans {@code rewritten}.
      */
-    private void pseudonymize(ObjectNode rule, Long workspaceId, List<User> named, Set<String> presented) {
+    private void pseudonymize(ObjectNode rule, Long workspaceId, List<User> named, Set<String> presented, Set<String> rewritten,
+                              LocalDateTime versionAt) {
         String owner = rule.path("owner").asText(null);
         if (owner != null && owner.startsWith(MissionPerson.PREFIX)) {
             if (presented != null && presented.add(owner)) {
@@ -303,17 +334,31 @@ public class MissionEvidenceService {
                     .ifPresent(user -> personIdOf(workspaceId, user, named));
             }
         } else if (owner != null && owner.contains("@")) {
-            rule.put("owner", users.findByEmail(owner.strip()).map(user -> personIdOf(workspaceId, user, named)).orElse(UNKNOWN_PERSON));
+            Object addedBy = rule.hasNonNull("addedBy") ? rule.get("addedBy").asText() : null;
+            rule.put("owner", PersonIds.authorOf(users, addedBy, owner, versionAt).map(user -> personIdOf(workspaceId, user, named))
+                .orElse(UNKNOWN_PERSON));
+            rewritten.add(REWRITTEN_OWNERS);
         } else if (!HarnessRulesService.OWNER_PLACEHOLDER.equals(owner)) {
             rule.put("owner", UNKNOWN_PERSON);
+            rewritten.add(REWRITTEN_OWNERS);
         }
         JsonNode approvers = rule.path("require").path("approvers");
         if (approvers.isArray() && rule.get("require") instanceof ObjectNode require) {
             ArrayNode mapped = JSON.createArrayNode();
             approvers.forEach(ref -> mapped.add(approverId(ref.asText(), workspaceId, named)));
+            if (!mapped.equals(approvers)) rewritten.add(REWRITTEN_APPROVERS);
             require.set("approvers", mapped);
         }
     }
+
+    /**
+     * Ce que la copie du paquet a dû récrire, que {@code mission.started} dit avec l'empreinte du runner (R159 de #551,
+     * quatrième tour, d-a) : des approbateurs nommés par leur compte ({@code person:<id>}), la couche d'une personne, un
+     * propriétaire nommé par son courriel (une règle d'avant la 1.18).
+     */
+    static final String REWRITTEN_APPROVERS = "approvers";
+    static final String REWRITTEN_PERSON_LAYER = "person-layer";
+    static final String REWRITTEN_OWNERS = "owners";
 
     /** {@code person:<id>} des règles, par l'identifiant opaque de la personne ; un rôle reste un rôle. */
     private String approverId(String ref, Long workspaceId, List<User> named) {
@@ -736,8 +781,15 @@ public class MissionEvidenceService {
         if (user == null || user.getId() == null || workspaceId == null) {
             return null;
         }
-        return people.findByWorkspaceIdAndUserId(workspaceId, user.getId()).map(MissionPerson::getPerson)
-            .orElseGet(() -> people.saveAndFlush(MissionPerson.draw(workspaceId, user.getId())).getPerson());
+        // Un compte purgé ne se voit plus tirer d'identifiant : la purge a effacé le sien, et rien ne doit plus le relier à
+        // une personne (R159 de #555, E1).
+        if (user.isPurged()) {
+            return UNKNOWN_PERSON;
+        }
+        // Tiré comme le paquet le tire, dans sa propre transaction : deux prises de mission qui tirent deux identifiants
+        // neufs dans l'ordre inverse ne s'attendent plus l'une l'autre (R159 de #555, e-d) ; deux tirages du même
+        // identifiant donnent le même (R159 de #551, quatrième tour, d-b).
+        return personIds.of(workspaceId, user.getId());
     }
 
     /** L'espace d'un dossier : celui dont ses personnes portent l'identifiant. */
@@ -762,8 +814,14 @@ public class MissionEvidenceService {
         return new Actor("person", personId(workspaceId, user));
     }
 
-    /** La note qui présente une personne dans ce dossier, une fois : son identifiant, son courriel et son nom à côté. */
+    /**
+     * La note qui présente une personne dans ce dossier, une fois : son identifiant, son courriel et son nom à côté. Jamais
+     * celle d'un compte purgé : son courriel de remplacement n'entre dans aucun dossier (R159 de #555, E1).
+     */
     private void personNote(Long runId, Long workspaceId, User user) {
+        if (user == null || user.isPurged()) {
+            return;
+        }
         String id = personId(workspaceId, user);
         if (id == null || texts.existsByRunIdAndPersonAndKind(runId, id, "email")) {
             return;
@@ -1004,6 +1062,24 @@ public class MissionEvidenceService {
     }
 
     /**
+     * Une note du témoin, sous le verrou de la mission puis du dossier, dans l'ordre de tout ajout : rien après une note
+     * écrite (R159 de #552, relecture du neuvième tour, B). La tâche de fin passe par l'exécuteur {@code @Async} partagé ;
+     * retardée dans sa file au-delà du passage régulier, elle retrouve le commentaire qu'il a écrit, et ne double plus sa
+     * note. Deux témoins du même dossier s'attendent : le second ne voit qu'après le premier. Rend l'empreinte de la note, ou
+     * rien quand elle n'est pas gardée.
+     */
+    @Transactional
+    public Optional<String> appendWitness(Long runId, Map<String, ?> data) {
+        runRepository.findByIdForUpdate(runId);
+        dossiers.findByIdForUpdate(runId);
+        if (repository.existsWrittenWitnessNote(runId)) {
+            log.info("Run {} : le dossier a déjà la note écrite de son témoin, rien de plus", runId);
+            return Optional.empty();
+        }
+        return appendToDossier(runId, "note", Actor.SERVER, data);
+    }
+
+    /**
      * Ce que porte le lien du témoin vers la page du dossier (R159, second tour, M-b) : un identifiant du dossier, opaque et
      * tiré au hasard (128 bits), sans l'espace ni le numéro de la mission, posé la première fois qu'il sert. La page qu'il
      * ouvre garde ses contrôles d'accès.
@@ -1060,13 +1136,17 @@ public class MissionEvidenceService {
         // Ne dire que ce qu'on sait : une mission supprimée a pu l'être avant sa fin (c-f).
         data.put("text", "TaskForce sealed this record late, on " + EvidenceChain.AT.format(Instant.now())
             + (run == null ? ", after its mission was deleted" : ", after its mission had ended")
-            + ": the seal proves the chain as it was on that date, not what happened before.");
+            + ": the seal proves the chain as it was on that date, not what happened before. No comment is written in a pull "
+            + "request for it.");
         Optional<String> hash = appendTo(runId, "note", Actor.SERVER, data);
         if (hash.isEmpty()) {
             return false;
         }
         if (run != null && run.getEvidenceRoot() != null) run.setEvidenceRoot(hash.get());
         seal(runId, false, true);
+        // Un sceau tardif n'a pas de témoin, par décision : le dossier sort tout de suite du passage régulier du témoin,
+        // au lieu de rester dans son index à être relu, puis écarté, à chaque passage (R159 de #551, quatrième tour, d-e).
+        dossiers.markWitnessed(runId);
         return true;
     }
 

@@ -63,16 +63,26 @@ public interface DeliveryRunEvidenceRepository extends JpaRepository<DeliveryRun
 
     /**
      * Les missions scellées finies avant cet instant dont le témoin n'a toujours pas fini : ses sept jours passés, il cherche
-     * une dernière fois, puis le dossier dit qu'il abandonne (R159, troisième tour, c-d).
+     * une dernière fois, puis le dossier dit qu'il abandonne (R159, troisième tour, c-d). Dans le même ordre que
+     * {@link #findUnwitnessed} : une pull request qui se tait ne repasse pas devant les autres (R159 de #555, second tour, M1).
      */
     @Query(value = "SELECT r.id FROM mission_dossiers d JOIN delivery_runs r ON r.id = d.run_id "
         + "WHERE d.witnessed_at IS NULL AND r.evidence_root IS NOT NULL AND r.ended_at < :before "
         + "AND EXISTS (SELECT 1 FROM mission_dossier_seals s WHERE s.run_id = r.id AND NOT s.late) "
-        + "ORDER BY r.ended_at LIMIT 50", nativeQuery = true)
+        + "ORDER BY d.witness_tried_at NULLS FIRST, r.ended_at LIMIT 50", nativeQuery = true)
     List<Long> findWitnessOverdue(@Param("before") LocalDateTime before);
 
     /** Le dossier a-t-il déjà une note du témoin ? Il en garde au plus deux : le premier échec, puis l'issue (c-d). */
     @Query(value = "SELECT EXISTS (SELECT 1 FROM delivery_run_evidence e WHERE e.run_id = :runId AND e.type = 'note' "
         + "AND e.actor_kind = 'server' AND CAST(e.data AS jsonb) ->> 'kind' = 'witness')", nativeQuery = true)
     boolean existsWitnessNote(@Param("runId") Long runId);
+
+    /**
+     * Le dossier a-t-il déjà une note écrite du témoin ? Rien ne vient après elle, ni une seconde : la tâche de fin, retardée
+     * au-delà du passage régulier, retrouve le commentaire qu'il a écrit (R159 de #552, relecture du neuvième tour, B).
+     */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM delivery_run_evidence e WHERE e.run_id = :runId AND e.type = 'note' "
+        + "AND e.actor_kind = 'server' AND CAST(e.data AS jsonb) ->> 'kind' = 'witness' "
+        + "AND CAST(e.data AS jsonb) ->> 'written' = 'true')", nativeQuery = true)
+    boolean existsWrittenWitnessNote(@Param("runId") Long runId);
 }

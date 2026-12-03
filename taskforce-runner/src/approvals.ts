@@ -7,6 +7,7 @@ import { MAX_FACT, type Approval, type AskedBy, type Ruling } from "./api.js";
 import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
 import { changesTaskForce, toolFacts } from "./harness/facts.js";
+import { binding, bindingCall } from "./harness/verifier/binding.js";
 import { inputHash, sensitivePath, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
 import { describeToolInput, toolLabel } from "./stream.js";
@@ -159,28 +160,8 @@ export function preToolUseAnswer(allow: boolean): Record<string, unknown> {
   };
 }
 
-/**
- * Une décision qui lie : celle d'une règle de l'entreprise (R157), d'une règle qui porte des obligations (qui accorde,
- * combien de signatures, un seuil), ou du socle. Les préférences du poste ne la lèvent pas (`allowedInAdvance`) : elle va
- * toujours à TaskForce, où les bonnes personnes répondent ; et un accord n'y vaut qu'une fois, jamais pour la mission.
- */
-export function binding(decision: Decision): boolean {
-  return Boolean(decision.require) || Boolean(decision.rule?.layer) || Boolean(decision.rule?.id.startsWith("floor-"))
-    || Boolean(decision.rule?.when?.over);
-}
-
-/**
- * Un appel lie-t-il ? Sa décision, ou celle de l'un de ses morceaux qui demandent (une commande composée) : un seul qui
- * lie suffit, et l'accord ne vaut alors que pour cet appel.
- */
-export function bindingCall(rules: RulesBundle | undefined, factsList: Facts[], judged?: Decision): boolean {
-  if (judged && binding(judged)) return true;
-  if (!rules) return false;
-  return factsList.some((facts) => {
-    const decision = decide(rules, facts);
-    return decision.effect === "ask" && binding(decision);
-  });
-}
+// Une décision qui lie, et un appel qui lie : définis avec le vérificateur, qui rejuge un accord pour la mission (e-c).
+export { binding, bindingCall };
 
 /** Le programme d'une commande simple, sans son chemin. */
 function program(command: string | undefined): string | null {

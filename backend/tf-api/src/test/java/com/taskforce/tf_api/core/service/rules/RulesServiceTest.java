@@ -386,4 +386,60 @@ class RulesServiceTest {
         assertThatThrownBy(() -> service.add("acme", ADMIN, new RuleDraftRequest(CEO_RULE, "workspace", null, null, null)))
             .hasMessageContaining("Check the rule first");
     }
+
+    @Test
+    @DisplayName("R159 de #551, quatrième tour, d-d : l'écran sert l'empreinte de la forme nommée, jamais celle qu'une version d'avant la 1.18 calcule avec un courriel")
+    void theScreenServesTheDigestOfTheNamedForm() {
+        // Une version d'avant la 1.18 : sa règle nomme son auteur par son courriel, et l'empreinte gardée en dépend.
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("id", "ws-no-delete");
+        rule.put("when", Map.of("action", "issue.delete"));
+        rule.put("class", "irreversible");
+        rule.put("effect", "deny");
+        rule.put("owner", "pierre@example.com");
+        rule.put("reason", "Nobody deletes an issue.");
+        rule.put("text", "Nobody deletes an issue.");
+        String withEmail = HarnessRulesService.digestOf(List.of(rule));
+        rows.add(HarnessRuleSet.builder().id(1L).workspace(ws).version(1).scope(RuleScope.WORKSPACE).rules(List.of(rule))
+            .digest(withEmail).createdBy(ws.getOwner()).createdAt(java.time.LocalDateTime.of(2026, 9, 1, 9, 0)).build());
+
+        RulesResponse.RulesOverview overview = service.overview("acme", ADMIN);
+
+        String named = rules.bundleFor(ws).layers().get(0).digest();
+        assertThat(named).isNotEqualTo(withEmail);
+        assertThat(overview.layers()).singleElement().satisfies(layer -> assertThat(layer.digest()).isEqualTo(named));
+        assertThat(overview.versions()).singleElement().satisfies(v -> assertThat(v.digest()).isEqualTo(named));
+    }
+
+    @Test
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    @DisplayName("R159 de #555, remarque sur d-d : le journal d'audit garde aussi l'empreinte de la forme nommée, jamais celle d'une version qui reprend un courriel")
+    void theAuditLogKeepsTheDigestOfTheNamedForm() {
+        // Une version d'avant la 1.18 : sa règle nomme son auteur par son courriel ; les versions suivantes la reprennent.
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("id", "ws-no-delete");
+        rule.put("when", Map.of("action", "issue.delete"));
+        rule.put("class", "irreversible");
+        rule.put("effect", "deny");
+        rule.put("owner", "pierre@example.com");
+        rule.put("reason", "Nobody deletes an issue.");
+        rule.put("text", "Nobody deletes an issue.");
+        rows.add(HarnessRuleSet.builder().id(1L).workspace(ws).version(1).scope(RuleScope.WORKSPACE).rules(List.of(rule))
+            .digest(HarnessRulesService.digestOf(List.of(rule))).createdBy(ws.getOwner())
+            .createdAt(java.time.LocalDateTime.of(2026, 9, 1, 9, 0)).build());
+
+        save(draftCeoRule("workspace", null), ADMIN);
+        HarnessRuleSet added = rows.get(rows.size() - 1);
+        service.remove("acme", ADMIN, "workspace", null, (String) added.getRules().get(1).get("group"));
+        HarnessRuleSet removed = rows.get(rows.size() - 1);
+
+        org.mockito.ArgumentCaptor<Map<String, Object>> details = (org.mockito.ArgumentCaptor) org.mockito.ArgumentCaptor.forClass(Map.class);
+        verify(audit, org.mockito.Mockito.times(2)).record(eq(1L), eq(ADMIN), eq(RulesService.AUDIT_ACTION), eq("harness_rule_set"),
+            anyString(), details.capture());
+        // Chaque version garde une empreinte calculée avec le courriel ; le journal sert celle que le paquet donne.
+        assertThat(rules.digestAsNamed(ws, added)).isNotEqualTo(added.getDigest());
+        assertThat(details.getAllValues().get(0)).containsEntry("change", "added").containsEntry("digest", rules.digestAsNamed(ws, added));
+        assertThat(rules.digestAsNamed(ws, removed)).isNotEqualTo(removed.getDigest());
+        assertThat(details.getAllValues().get(1)).containsEntry("change", "removed").containsEntry("digest", rules.digestAsNamed(ws, removed));
+    }
 }

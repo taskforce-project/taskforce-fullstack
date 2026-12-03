@@ -2337,6 +2337,11 @@ export const CONSTANTS_EN = {
       notJudgedCutOne: "1 on a fact longer than the record keeps (cut at {max} characters)",
       notJudgedNoFacts: "{count} without their facts",
       notJudgedNoFactsOne: "1 without its facts",
+      notJudgedRunner: "{count} made by the runner itself, which no rule judges",
+      notJudgedRunnerOne: "1 made by the runner itself, which no rule judges",
+      // The runner writes an allowance for the whole mission without its facts: it applies what a person allowed earlier.
+      notJudgedMission: "{count} allowed by a person for this mission",
+      notJudgedMissionOne: "1 allowed by a person for this mission",
       trusted: "Its seal is signed by a key this TaskForce lists as its own, the one this record says the comment in the pull request names: “The record itself” says how to check it there.",
       // What the record names, never what GitHub holds: a witness note removed or replaced says nothing of the comment.
       trustedNoAnchor: "Its seal is signed by a key this TaskForce lists as its own. That list comes from its own database, and this record names no comment that shows the key: nothing it names anchors the key outside this TaskForce.",

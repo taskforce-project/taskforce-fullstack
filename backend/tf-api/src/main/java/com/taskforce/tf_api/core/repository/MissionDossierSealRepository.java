@@ -23,11 +23,11 @@ public interface MissionDossierSealRepository extends JpaRepository<MissionDossi
     boolean existsByRunIdAndLateTrue(Long runId);
 
     /**
-     * Les têtes scellées de ce dossier, dans l'ordre (R159, troisième tour, c-d) : un commentaire qui en porte une est son
-     * témoin, écrit à un essai d'avant, même quand un geste a scellé le dossier depuis.
+     * Les sceaux de ce dossier, dans l'ordre (R159, troisième tour, c-d) : un commentaire qui porte la tête de l'un d'eux est
+     * son témoin, écrit à un essai d'avant, même quand un geste a scellé le dossier depuis ; sa note nomme cette tête, son rang
+     * et la clé qui l'a scellée (R159 de #552, relecture du neuvième tour, C).
      */
-    @Query("SELECT s.root FROM MissionDossierSeal s WHERE s.runId = :runId ORDER BY s.seq")
-    List<String> findRootsByRunId(@Param("runId") Long runId);
+    List<MissionDossierSeal> findByRunIdOrderBySeqAsc(Long runId);
 
     /** Une clé qui a scellé des dossiers d'un espace : son identifiant, son premier et son dernier sceau, combien. */
     interface KeyUse {

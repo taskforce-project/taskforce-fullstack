@@ -83,8 +83,10 @@ class MissionEvidenceCapProbeTest {
 
     @BeforeEach
     void setUp() {
+        UserRepository users = mock(UserRepository.class);
         service = new MissionEvidenceService(repository, runRepository, dossiers, sealRepository, textRepository, ruleSets,
-            checklist, people, new EvidenceSigner("", "", ""), publisher, mock(UserRepository.class));
+            checklist, people, new EvidenceSigner("", "", ""), publisher, users,
+            new com.taskforce.tf_api.core.service.PersonIds(people, users, mock(org.springframework.transaction.PlatformTransactionManager.class)));
         User ada = User.builder().id(7L).email("ada@taskforce.dev").build();
         Workspace workspace = Workspace.builder().id(3L).slug("acme").owner(ada).build();
         Project project = Project.builder().id(12L).identifier("WEB").workspace(workspace).build();

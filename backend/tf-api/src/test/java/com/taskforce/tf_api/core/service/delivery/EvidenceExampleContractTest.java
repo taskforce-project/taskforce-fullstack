@@ -192,6 +192,9 @@ class EvidenceExampleContractTest {
                 persons.put(person.getUserId(), person);
                 return person;
             });
+            lenient().when(people.drawIfAbsent(anyLong(), anyLong(), anyString(), any())).thenAnswer(inv -> persons.putIfAbsent(
+                inv.getArgument(1), MissionPerson.builder().workspaceId(inv.getArgument(0)).userId(inv.getArgument(1))
+                    .person(inv.getArgument(2)).createdAt(inv.getArgument(3)).build()) == null ? 1 : 0);
             lenient().when(people.findByWorkspaceIdAndPerson(anyLong(), anyString()))
                 .thenAnswer(inv -> persons.values().stream().filter(p -> p.getPerson().equals(inv.getArgument(1))).findFirst());
             DeliveryRunEvidenceRepository repository = mock(DeliveryRunEvidenceRepository.class);
@@ -255,13 +258,14 @@ class EvidenceExampleContractTest {
             lenient().when(users.findById(7L)).thenReturn(Optional.of(ada));
             // Le paquet nomme le propriétaire de la table par l'identifiant que le dossier lui donne dans l'espace : le dossier
             // garde le paquet tel que le runner l'a reçu, empreinte comprise.
+            PersonIds personIds = new PersonIds(people, users, mock(PlatformTransactionManager.class));
             HarnessRulesService rulesService = new HarnessRulesService(mock(HarnessRuleSetRepository.class),
-                mock(WorkspaceMemberRepository.class), new PersonIds(people, users, mock(PlatformTransactionManager.class)));
+                mock(WorkspaceMemberRepository.class), personIds);
             RulesBundle rules = rulesService.bundleFor(workspace, new HarnessRulesService.Work(12L, null, 7L));
             received = rules.digest();
             MissionEvidenceService service = new MissionEvidenceService(repository, runRepository, dossiers, sealRepository,
                 textRepository, mock(HarnessRuleSetRepository.class), checklist, people, new EvidenceSigner("", "", ""),
-                mock(ApplicationEventPublisher.class), users);
+                mock(ApplicationEventPublisher.class), users, personIds);
 
             service.open(run, rules, "tf-runner-ada", Map.of());
             int n = 0;

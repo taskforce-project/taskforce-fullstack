@@ -1,6 +1,7 @@
 import {
   bundleDigest, canonicalJson, decideAll, firstBrokenLink, type ChainedEvent, type Facts, type Json, type RulesBundle,
 } from "../engine/rules-engine.js";
+import { bindingCall } from "./binding.js";
 import { concat, ed25519Key, ed25519Supported, fromBase64, sha256, text, utf8, verifyEd25519, type Bytes } from "./crypto.js";
 
 /**
@@ -435,9 +436,10 @@ export interface Reading {
   lateOn: string | null;
   /**
    * Les décisions que le vérificateur n'a pas pu rejuger (R159, troisième tour, c-b) : prises sur un fait coupé pour tenir
-   * au dossier, ou sans leurs faits. La première ligne les compte.
+   * au dossier, ou sans leurs faits ; celles que le runner prend lui-même, hors du paquet (quatrième tour, d-f) ; et les
+   * accords pour la mission sans faits (R159 de #555, e-c). La première ligne les compte.
    */
-  notJudged: { cut: number; noFacts: number };
+  notJudged: { cut: number; noFacts: number; runner: number; allowedForMission: number };
   /**
    * La pull request que nomme la fin de la mission sous la tête du témoin ; sans témoin, celle de la dernière fin (R159 de
    * #552, sixième tour).
@@ -503,8 +505,24 @@ export async function openSeal(envelope: unknown): Promise<SealReading> {
     : { valid: false, statement, keyId: id, reason: "the signature does not hold: the statement was changed after it was sealed" };
 }
 
-/** Les règles que le runner applique lui-même, et qu'un paquet ne rejuge pas : le plafond, un accord pour la mission. */
-const RUNNER_GATES = /^(cap:|allowed for this mission)/;
+/**
+ * Les décisions que le runner prend lui-même, hors du paquet (approvals.ts) : une action trop longue pour être accordée, le
+ * plafond des changements. Un paquet ne les rejuge pas, et la première ligne les compte. Tout autre {@code cap:} se rejuge :
+ * un runner ne soustrait plus une décision au rejugement en la nommant ainsi (R159 de #551, quatrième tour, d-f).
+ */
+const RUNNER_CAPS = new Set(["cap:fact-length", "cap:taskforce-changes"]);
+/**
+ * Un accord qu'une personne a donné pour toute la mission : il ne vient pas du paquet. Le runner ne l'applique qu'à ce que les
+ * règles demandent à une personne, jamais à une décision qui lie (approvals.ts, askPerson ; {@link bindingCall}), et l'écrit
+ * sans faits (agent.ts, onMissionAllowed) : la première ligne le compte. S'il porte des faits, il se rejuge, et seul un « ask »
+ * des règles qui ne lie pas l'accepte : sous ce nom, un runner ne soustrait plus au rejugement une action que les règles
+ * refusent, n'ont pas à demander, ou demandent à chaque fois (R159 de #555, premier tour, e-c). Aucune version étiquetée du
+ * runner n'a écrit un accord avec ses faits : les bureaux 1.4.0 à 1.12.0, qui l'appliquaient aussi à une décision qui lie,
+ * l'écrivaient sans faits, et leurs dossiers ne se rejugent pas.
+ */
+const MISSION_ALLOWANCE = /^allowed for this mission/;
+/** Pourquoi un accord pour la mission rejugé ne tient pas : la fin de sa ligne (R159 de #555, second tour, f1). */
+const ALLOWANCE_COVERS = "an allowance for the mission covers only an action the rules ask about without binding.";
 
 /** Ce que le dossier garde d'un fait jugé ; au-delà, le runner le coupe et le dit (R159, L4 ; second tour, N2). */
 export const MAX_FACT = 4000;
@@ -580,7 +598,13 @@ export interface RulesCheck {
   readonly cut: number;
   /** Les décisions des règles qui ne gardent pas leurs faits : elles ne se rejugent pas non plus (troisième tour, c-b). */
   readonly noFacts: number;
-  readonly differ: ReadonlyArray<{ readonly seq: number; readonly effect: string; readonly rule: string; readonly recorded: string; readonly recordedRule: string }>;
+  /** Les décisions que le runner prend lui-même ({@link RUNNER_CAPS}) : hors du paquet, comptées (quatrième tour, d-f). */
+  readonly runner: number;
+  /** Les accords pour la mission sans faits ({@link MISSION_ALLOWANCE}) : ils ne se rejugent pas, et sont comptés (e-c). */
+  readonly allowedForMission: number;
+  /** Chaque décision rejugée qui ne donne pas la même chose ; `allowance` : un accord pour la mission qui ne tient pas (f1). */
+  readonly differ: ReadonlyArray<{ readonly seq: number; readonly effect: string; readonly rule: string; readonly recorded: string;
+    readonly recordedRule: string; readonly allowance?: true }>;
 }
 
 /** Le sceau : ce qu'il prouve, et ce que son énoncé dit de lui. */
@@ -728,7 +752,9 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   let judged = 0;
   let cut = 0;
   let noFacts = 0;
-  const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string }> = [];
+  let runner = 0;
+  let allowedForMission = 0;
+  const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string; allowance?: true }> = [];
   if (rules) {
     let digest: string | null = null;
     try {
@@ -742,10 +768,18 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
         const data = dataOf(event);
         if (event.type !== "action.decided" || data?.kind !== "decision") continue;
         const ruleId = event.actor?.id ?? "none";
-        if (RUNNER_GATES.test(ruleId)) continue;
-        // Une décision sans ses faits ne se rejuge pas : la première ligne la compte (R159, troisième tour, c-b).
+        if (RUNNER_CAPS.has(ruleId)) {
+          runner++;
+          continue;
+        }
+        // Un accord pour la mission permet : un refus écrit sous ce nom n'en est pas un, il se compte et se rejuge comme toute
+        // décision (R159 de #555, second tour, f1 et EC1b).
+        const allowance = MISSION_ALLOWANCE.test(ruleId) && data.effect === "allow";
+        // Une décision sans ses faits ne se rejuge pas : la première ligne la compte (R159, troisième tour, c-b), un accord pour
+        // la mission à part (e-c).
         if (!Array.isArray(data.facts) || data.facts.length === 0) {
-          if (event.actor?.kind === "rule") noFacts++;
+          if (allowance) allowedForMission++;
+          else if (event.actor?.kind === "rule") noFacts++;
           continue;
         }
         // Les règles ont jugé le fait entier ; le dossier n'en garde que le début (R159, second tour, N2).
@@ -755,8 +789,12 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
         }
         const decision = decideAll(rules, data.facts as Facts[]);
         judged++;
-        if (decision.effect !== data.effect || (decision.rule?.id ?? "none") !== ruleId) {
-          differ.push({ seq: event.seq, effect: decision.effect, rule: decision.rule?.id ?? "no rule", recorded: String(data.effect), recordedRule: ruleId });
+        // Un accord pour la mission ne tient que sur une action que les règles demandent sans lier (e-c) ; sinon, sa ligne dit
+        // pourquoi (f1).
+        if (allowance ? decision.effect !== "ask" || bindingCall(rules, data.facts as Facts[], decision)
+          : decision.effect !== data.effect || (decision.rule?.id ?? "none") !== ruleId) {
+          differ.push({ seq: event.seq, effect: decision.effect, rule: decision.rule?.id ?? "no rule", recorded: String(data.effect), recordedRule: ruleId,
+            ...(allowance ? { allowance: true as const } : {}) });
         }
       }
     }
@@ -824,7 +862,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   return {
     header: { covered, differs, missing: missingFields, uncovered },
     texts: { referenced: referenced.size, matches, changed, unnamed, absent },
-    rules: { present: rules !== null, digestHolds, judged, cut, noFacts, differ },
+    rules: { present: rules !== null, digestHolds, judged, cut, noFacts, runner, allowedForMission, differ },
     gaps,
     runnerFacts: header.runnerFacts === "agent-machine",
     definitionChanged,
@@ -935,7 +973,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     lines.push({ level: "fail", text: "The rules bundle in this file is not the one the mission received (its digest does not match)." });
   } else {
     for (const d of check.rules.differ) {
-      lines.push({ level: "fail", text: `Event ${d.seq}: the rules give ${d.effect} (${d.rule}), the record says ${d.recorded} (${d.recordedRule}).` });
+      // Un accord pour la mission qui ne tient pas : sa ligne dit pourquoi, les deux effets pouvant être les mêmes (f1).
+      lines.push({ level: "fail", text: d.allowance
+        ? `Event ${d.seq}: the record says it was ${d.recordedRule}, and the rules give ${d.effect} (${d.rule}): ${ALLOWANCE_COVERS}`
+        : `Event ${d.seq}: the rules give ${d.effect} (${d.rule}), the record says ${d.recorded} (${d.recordedRule}).` });
     }
     if (check.rules.differ.length === 0) {
       lines.push({ level: "ok", text: check.rules.judged > 0
@@ -1161,7 +1202,8 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   }
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
-    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts }, pullRequest: pr, keyInComment };
+    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts, runner: check.rules.runner, allowedForMission: check.rules.allowedForMission },
+    pullRequest: pr, keyInComment };
 }
 
 /** Ce que dit une note de témoin de trop, les mots de la page (c-a). */
