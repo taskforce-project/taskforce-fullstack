@@ -94,7 +94,7 @@ class MissionWitnessProbeTest {
 
         verify(pullRequests, never()).comment(anyLong(), any(), anyInt(), any());
         ArgumentCaptor<Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(Map.class);
-        verify(evidence).appendToDossier(eq(100L), eq("note"), eq(MissionEvidenceService.Actor.SERVER), data.capture());
+        verify(evidence).appendWitness(eq(100L), data.capture());
         assertThat(data.getValue()).containsEntry("kind", "witness").containsEntry("written", false)
             .containsEntry("reason", "This mission has no pull request.");
     }

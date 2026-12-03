@@ -533,6 +533,8 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
         em.flush();
 
         assertThat(evidenceRepository.existsWitnessNote(run.getId())).isTrue();
+        // Une note de reprise n'est pas une note écrite : la suivante peut l'être (R159 de #552, relecture du neuvième tour, B).
+        assertThat(evidenceRepository.existsWrittenWitnessNote(run.getId())).isFalse();
         assertThat(evidenceRepository.findUnwitnessed(now.minusDays(7), now.minusMinutes(5))).contains(run.getId());
         assertThat(jdbc.queryForObject("SELECT witness_tried_at IS NOT NULL FROM mission_dossiers WHERE run_id = ?", Boolean.class,
             run.getId())).isTrue();
@@ -547,6 +549,25 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
         evidence.witnessed(run.getId());
         em.flush();
         assertThat(evidenceRepository.findWitnessOverdue(now.minusDays(7))).doesNotContain(run.getId());
+    }
+
+    @Test
+    @DisplayName("R159 de #552, relecture du neuvième tour, B : une note écrite du témoin, puis rien de plus de lui au dossier")
+    void a_written_witness_note_is_the_last_one() {
+        mission();
+        Map<String, Object> written = Map.of("kind", "witness", "written", true, "comment",
+            "https://github.com/acme/website/pull/212#issuecomment-1");
+
+        assertThat(evidence.appendWitness(run.getId(), written)).isPresent();
+        em.flush();
+        assertThat(evidenceRepository.existsWrittenWitnessNote(run.getId())).isTrue();
+        int events = evidenceRepository.findByRunIdOrderBySeqAsc(run.getId()).size();
+
+        assertThat(evidence.appendWitness(run.getId(), written)).isEmpty();
+        assertThat(evidence.appendWitness(run.getId(), Map.of("kind", "witness", "written", false, "abandoned", true,
+            "reason", "TaskForce could not write it."))).isEmpty();
+        em.flush();
+        assertThat(evidenceRepository.findByRunIdOrderBySeqAsc(run.getId())).hasSize(events);
     }
 
     @Test

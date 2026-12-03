@@ -1062,6 +1062,24 @@ public class MissionEvidenceService {
     }
 
     /**
+     * Une note du témoin, sous le verrou de la mission puis du dossier, dans l'ordre de tout ajout : rien après une note
+     * écrite (R159 de #552, relecture du neuvième tour, B). La tâche de fin passe par l'exécuteur {@code @Async} partagé ;
+     * retardée dans sa file au-delà du passage régulier, elle retrouve le commentaire qu'il a écrit, et ne double plus sa
+     * note. Deux témoins du même dossier s'attendent : le second ne voit qu'après le premier. Rend l'empreinte de la note, ou
+     * rien quand elle n'est pas gardée.
+     */
+    @Transactional
+    public Optional<String> appendWitness(Long runId, Map<String, ?> data) {
+        runRepository.findByIdForUpdate(runId);
+        dossiers.findByIdForUpdate(runId);
+        if (repository.existsWrittenWitnessNote(runId)) {
+            log.info("Run {} : le dossier a déjà la note écrite de son témoin, rien de plus", runId);
+            return Optional.empty();
+        }
+        return appendToDossier(runId, "note", Actor.SERVER, data);
+    }
+
+    /**
      * Ce que porte le lien du témoin vers la page du dossier (R159, second tour, M-b) : un identifiant du dossier, opaque et
      * tiré au hasard (128 bits), sans l'espace ni le numéro de la mission, posé la première fois qu'il sert. La page qu'il
      * ouvre garde ses contrôles d'accès.

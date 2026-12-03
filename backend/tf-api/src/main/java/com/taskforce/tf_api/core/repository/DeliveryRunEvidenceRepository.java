@@ -75,4 +75,13 @@ public interface DeliveryRunEvidenceRepository extends JpaRepository<DeliveryRun
     @Query(value = "SELECT EXISTS (SELECT 1 FROM delivery_run_evidence e WHERE e.run_id = :runId AND e.type = 'note' "
         + "AND e.actor_kind = 'server' AND CAST(e.data AS jsonb) ->> 'kind' = 'witness')", nativeQuery = true)
     boolean existsWitnessNote(@Param("runId") Long runId);
+
+    /**
+     * Le dossier a-t-il déjà une note écrite du témoin ? Rien ne vient après elle, ni une seconde : la tâche de fin, retardée
+     * au-delà du passage régulier, retrouve le commentaire qu'il a écrit (R159 de #552, relecture du neuvième tour, B).
+     */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM delivery_run_evidence e WHERE e.run_id = :runId AND e.type = 'note' "
+        + "AND e.actor_kind = 'server' AND CAST(e.data AS jsonb) ->> 'kind' = 'witness' "
+        + "AND CAST(e.data AS jsonb) ->> 'written' = 'true')", nativeQuery = true)
+    boolean existsWrittenWitnessNote(@Param("runId") Long runId);
 }

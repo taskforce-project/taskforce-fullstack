@@ -1091,4 +1091,23 @@ class MissionEvidenceServiceTest {
         assertThat(after).isEmpty();
         assertThat(stored).hasSize(2);
     }
+
+    @Test
+    @DisplayName("R159 de #552, relecture du neuvième tour, B : sous le verrou du dossier, rien après une note écrite du témoin")
+    void nothing_after_a_written_witness_note() {
+        startAndAct();
+        lenient().when(repository.existsWrittenWitnessNote(100L)).thenAnswer(inv -> stored.stream().anyMatch(e -> "note".equals(e.getType())
+            && e.getData().contains("\"kind\":\"witness\"") && e.getData().contains("\"written\":true")));
+        Map<String, Object> retry = Map.of("kind", "witness", "written", false, "retrying", true, "reason", "GitHub can't be reached.");
+        Map<String, Object> written = Map.of("kind", "witness", "written", true, "comment", "https://github.com/acme/website/pull/212#issuecomment-1");
+
+        assertThat(service.appendWitness(100L, retry)).isPresent();
+        assertThat(service.appendWitness(100L, written)).isPresent();
+        // La tâche de fin retardée retrouve le commentaire du passage : ni une seconde note écrite, ni rien après elle.
+        assertThat(service.appendWitness(100L, written)).isEmpty();
+        assertThat(service.appendWitness(100L, retry)).isEmpty();
+
+        // Deux témoins à la fois s'attendent sous ces verrous : MissionWitnessIntegrationTest, contre Postgres.
+        assertThat(stored.stream().filter(e -> e.getData().contains("\"kind\":\"witness\""))).hasSize(2);
+    }
 }

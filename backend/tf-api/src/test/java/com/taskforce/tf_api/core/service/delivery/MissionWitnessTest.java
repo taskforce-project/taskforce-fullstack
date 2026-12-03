@@ -94,7 +94,7 @@ class MissionWitnessTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private Map<String, Object> noted() {
         ArgumentCaptor<Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(Map.class);
-        verify(evidence).appendToDossier(eq(100L), eq("note"), eq(MissionEvidenceService.Actor.SERVER), data.capture());
+        verify(evidence).appendWitness(eq(100L), data.capture());
         return data.getValue();
     }
 
@@ -102,7 +102,7 @@ class MissionWitnessTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private List<Map<String, Object>> notes(int count) {
         ArgumentCaptor<Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(Map.class);
-        verify(evidence, times(count)).appendToDossier(eq(100L), eq("note"), eq(MissionEvidenceService.Actor.SERVER), data.capture());
+        verify(evidence, times(count)).appendWitness(eq(100L), data.capture());
         return data.getAllValues();
     }
 
@@ -180,7 +180,7 @@ class MissionWitnessTest {
     @DisplayName("R159 troisième tour, c-d : GitHub refuse à chaque essai ; le premier échec entre au dossier, et le passage régulier le reprendra")
     void a_refusal_is_kept_in_the_dossier_and_tried_again_later() {
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(evidence.appendToDossier(eq(100L), eq("note"), eq(MissionEvidenceService.Actor.SERVER), any())).thenReturn(Optional.of(HASH));
+        when(evidence.appendWitness(eq(100L), any())).thenReturn(Optional.of(HASH));
         when(pullRequests.comment(anyLong(), anyString(), anyInt(), anyString()))
             .thenThrow(new BusinessException("Connect GitHub in Settings > Integrations."));
 
@@ -198,7 +198,7 @@ class MissionWitnessTest {
     void an_unanswered_comment_is_not_posted_again_and_the_sweep_finds_it() {
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
         when(pullRequests.login(1L)).thenReturn(LOGIN);
-        when(evidence.appendToDossier(eq(100L), eq("note"), eq(MissionEvidenceService.Actor.SERVER), any())).thenReturn(Optional.of(HASH));
+        when(evidence.appendWitness(eq(100L), any())).thenReturn(Optional.of(HASH));
         when(evidence.witnessNoted(100L)).thenReturn(false, true);
         // Le commentaire s'est écrit, mais la liste de GitHub ne le montre pas encore.
         when(pullRequests.findComment(1L, "acme/website", 212, List.of(ROOT), LOGIN)).thenReturn(Optional.empty())
@@ -265,7 +265,7 @@ class MissionWitnessTest {
     @DisplayName("R159 troisième tour, c-d : GitHub injoignable aux trois essais, puis à un passage ; le suivant écrit le témoin, et le dossier n'a que deux notes")
     void a_witness_github_prevents_is_tried_again_with_two_notes_at_most() {
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(evidence.appendToDossier(eq(100L), eq("note"), eq(MissionEvidenceService.Actor.SERVER), any())).thenReturn(Optional.of(HASH));
+        when(evidence.appendWitness(eq(100L), any())).thenReturn(Optional.of(HASH));
         when(evidence.witnessNoted(100L)).thenReturn(false, true);
         BusinessException down = new GitHubPullRequests.Unanswered("GitHub can't be reached: nothing changed. Try again in a moment.");
         // Trois essais à la fin de la mission, puis un seul par passage (R159 de #551, quatrième tour, D1).
@@ -330,7 +330,7 @@ class MissionWitnessTest {
     @DisplayName("R159 troisième tour, c-d et N2 : la note du premier échec ne s'écrit pas ; le témoin a fini, le passage régulier ne le reprend pas")
     void a_first_failure_that_is_not_kept_ends_the_attempts() {
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(evidence.appendToDossier(eq(100L), eq("note"), eq(MissionEvidenceService.Actor.SERVER), any())).thenReturn(Optional.empty());
+        when(evidence.appendWitness(eq(100L), any())).thenReturn(Optional.empty());
         when(pullRequests.comment(anyLong(), anyString(), anyInt(), anyString()))
             .thenThrow(new BusinessException("GitHub refused this account."));
 
@@ -375,7 +375,7 @@ class MissionWitnessTest {
         when(sealRepository.findTopByRunIdOrderBySeqDesc(100L))
             .thenReturn(Optional.of(MissionDossierSeal.builder().runId(100L).seq(31).root(ROOT).build()));
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(evidence.appendToDossier(eq(100L), eq("note"), eq(MissionEvidenceService.Actor.SERVER), any())).thenReturn(Optional.empty());
+        when(evidence.appendWitness(eq(100L), any())).thenReturn(Optional.empty());
         when(pullRequests.findComment(eq(1L), eq("acme/website"), eq(212), eq(List.of(ROOT)), any())).thenReturn(Optional.empty())
             .thenReturn(Optional.of("https://github.com/acme/website/pull/212#issuecomment-4"));
         when(pullRequests.comment(eq(1L), eq("acme/website"), eq(212), anyString()))
@@ -411,7 +411,7 @@ class MissionWitnessTest {
         witness(URL, true).onSealed(new MissionSealed(100L, ROOT, 31));
 
         verify(pullRequests, never()).comment(anyLong(), any(), anyInt(), any());
-        verify(evidence, never()).appendToDossier(any(), any(), any(), any());
+        verify(evidence, never()).appendWitness(any(), any());
     }
 
     @Test
@@ -436,7 +436,7 @@ class MissionWitnessTest {
         when(sealRepository.findTopByRunIdOrderBySeqDesc(anyLong()))
             .thenAnswer(call -> Optional.of(MissionDossierSeal.builder().runId(call.getArgument(0)).seq(31).root(ROOT).build()));
         when(runRepository.findById(anyLong())).thenReturn(Optional.of(run));
-        when(evidence.appendToDossier(anyLong(), eq("note"), eq(MissionEvidenceService.Actor.SERVER), any())).thenReturn(Optional.of(HASH));
+        when(evidence.appendWitness(anyLong(), any())).thenReturn(Optional.of(HASH));
         // GitHub ne répond pas : chaque appel attend son délai, puis le client le dit.
         when(pullRequests.login(1L)).thenAnswer(call -> {
             Thread.sleep(300);
@@ -471,7 +471,7 @@ class MissionWitnessTest {
         when(sealRepository.findTopByRunIdOrderBySeqDesc(anyLong()))
             .thenAnswer(call -> Optional.of(MissionDossierSeal.builder().runId(call.getArgument(0)).seq(31).root(ROOT).build()));
         when(runRepository.findById(anyLong())).thenReturn(Optional.of(run));
-        when(evidence.appendToDossier(anyLong(), eq("note"), eq(MissionEvidenceService.Actor.SERVER), any())).thenReturn(Optional.of(HASH));
+        when(evidence.appendWitness(anyLong(), any())).thenReturn(Optional.of(HASH));
         // GitHub répond, et refuse : le passage passe à la mission suivante.
         when(pullRequests.login(1L)).thenThrow(new BusinessException("Reconnect GitHub in Settings > Integrations."));
         // Une minute de pause entre deux essais, à la fin d'une mission : le passage n'en fait aucune.
@@ -511,7 +511,7 @@ class MissionWitnessTest {
 
         witness.pass();
 
-        verify(evidence, never()).appendToDossier(any(), any(), any(), any());
+        verify(evidence, never()).appendWitness(any(), any());
         verify(evidence, never()).witnessTried(anyLong());
         verify(evidence, never()).witnessed(anyLong());
         verify(runRepository, never()).findById(101L);
@@ -535,7 +535,7 @@ class MissionWitnessTest {
             Thread.interrupted();
         }
 
-        verify(evidence, never()).appendToDossier(any(), any(), any(), any());
+        verify(evidence, never()).appendWitness(any(), any());
         verify(evidence, never()).witnessTried(anyLong());
         verify(evidence, never()).witnessed(anyLong());
     }
@@ -557,7 +557,7 @@ class MissionWitnessTest {
 
         witness.pass();
 
-        verify(evidence, never()).appendToDossier(any(), any(), any(), any());
+        verify(evidence, never()).appendWitness(any(), any());
         verify(evidence, never()).witnessed(anyLong());
 
         witness.pass();

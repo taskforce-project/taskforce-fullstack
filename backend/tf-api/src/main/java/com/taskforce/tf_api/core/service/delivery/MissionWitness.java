@@ -375,7 +375,7 @@ public class MissionWitness {
         if (!Boolean.TRUE.equals(noted)) {
             Optional<String> kept;
             try {
-                kept = tx.execute(status -> evidence.appendToDossier(runId, "note", MissionEvidenceService.Actor.SERVER, data));
+                kept = tx.execute(status -> evidence.appendWitness(runId, data));
             } catch (RuntimeException e) {
                 log.warn("Run {} : le témoin n'a pas pu entrer au dossier : {}", runId, LogSafe.of(e.getMessage()));
                 kept = Optional.empty();
@@ -396,10 +396,12 @@ public class MissionWitness {
     /**
      * Le témoin entre au dossier, puis il a fini : une note qui ne s'écrit pas met fin aux essais au lieu de les relancer
      * (R159, second tour, N2). Sans la fin posée, le passage régulier la retrouverait, et la reposterait sept jours durant.
+     * Sous le verrou du dossier, rien après une note écrite : la tâche de fin retardée au-delà du passage régulier ne double
+     * plus la note qu'il a écrite (R159 de #552, relecture du neuvième tour, B).
      */
     private void keep(Long runId, Map<String, Object> data) {
         try {
-            Optional<String> kept = tx.execute(status -> evidence.appendToDossier(runId, "note", MissionEvidenceService.Actor.SERVER, data));
+            Optional<String> kept = tx.execute(status -> evidence.appendWitness(runId, data));
             if (kept == null || kept.isEmpty()) log.warn("Run {} : le témoin n'est pas entré au dossier : il ne sera pas relancé", runId);
         } catch (RuntimeException e) {
             log.warn("Run {} : le témoin n'a pas pu entrer au dossier : {}", runId, LogSafe.of(e.getMessage()));
