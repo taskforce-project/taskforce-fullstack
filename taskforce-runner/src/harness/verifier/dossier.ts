@@ -435,10 +435,10 @@ export interface Reading {
   lateOn: string | null;
   /**
    * Les décisions que le vérificateur n'a pas pu rejuger (R159, troisième tour, c-b) : prises sur un fait coupé pour tenir
-   * au dossier, ou sans leurs faits ; et celles que le runner prend lui-même, hors du paquet (quatrième tour, d-f). La
-   * première ligne les compte.
+   * au dossier, ou sans leurs faits ; celles que le runner prend lui-même, hors du paquet (quatrième tour, d-f) ; et les
+   * accords pour la mission sans faits (R159 de #555, e-c). La première ligne les compte.
    */
-  notJudged: { cut: number; noFacts: number; runner: number };
+  notJudged: { cut: number; noFacts: number; runner: number; allowedForMission: number };
   /**
    * La pull request que nomme la fin de la mission sous la tête du témoin ; sans témoin, celle de la dernière fin (R159 de
    * #552, sixième tour).
@@ -510,7 +510,12 @@ export async function openSeal(envelope: unknown): Promise<SealReading> {
  * un runner ne soustrait plus une décision au rejugement en la nommant ainsi (R159 de #551, quatrième tour, d-f).
  */
 const RUNNER_CAPS = new Set(["cap:fact-length", "cap:taskforce-changes"]);
-/** Un accord qu'une personne a donné pour toute la mission : il ne vient pas du paquet non plus. */
+/**
+ * Un accord qu'une personne a donné pour toute la mission : il ne vient pas du paquet. Le runner ne l'applique qu'à ce que les
+ * règles demandent à une personne (approvals.ts, askPerson), et l'écrit sans faits (agent.ts, onMissionAllowed) : la première
+ * ligne le compte. S'il porte des faits, il se rejuge, et seul un « ask » des règles l'accepte : sous ce nom, un runner ne
+ * soustrait plus au rejugement une action que les règles refusent ou n'ont pas à demander (R159 de #555, premier tour, e-c).
+ */
 const MISSION_ALLOWANCE = /^allowed for this mission/;
 
 /** Ce que le dossier garde d'un fait jugé ; au-delà, le runner le coupe et le dit (R159, L4 ; second tour, N2). */
@@ -589,6 +594,8 @@ export interface RulesCheck {
   readonly noFacts: number;
   /** Les décisions que le runner prend lui-même ({@link RUNNER_CAPS}) : hors du paquet, comptées (quatrième tour, d-f). */
   readonly runner: number;
+  /** Les accords pour la mission sans faits ({@link MISSION_ALLOWANCE}) : ils ne se rejugent pas, et sont comptés (e-c). */
+  readonly allowedForMission: number;
   readonly differ: ReadonlyArray<{ readonly seq: number; readonly effect: string; readonly rule: string; readonly recorded: string; readonly recordedRule: string }>;
 }
 
@@ -738,6 +745,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   let cut = 0;
   let noFacts = 0;
   let runner = 0;
+  let allowedForMission = 0;
   const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string }> = [];
   if (rules) {
     let digest: string | null = null;
@@ -756,10 +764,12 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
           runner++;
           continue;
         }
-        if (MISSION_ALLOWANCE.test(ruleId)) continue;
-        // Une décision sans ses faits ne se rejuge pas : la première ligne la compte (R159, troisième tour, c-b).
+        const allowance = MISSION_ALLOWANCE.test(ruleId);
+        // Une décision sans ses faits ne se rejuge pas : la première ligne la compte (R159, troisième tour, c-b), un accord pour
+        // la mission à part (e-c).
         if (!Array.isArray(data.facts) || data.facts.length === 0) {
-          if (event.actor?.kind === "rule") noFacts++;
+          if (allowance) allowedForMission++;
+          else if (event.actor?.kind === "rule") noFacts++;
           continue;
         }
         // Les règles ont jugé le fait entier ; le dossier n'en garde que le début (R159, second tour, N2).
@@ -769,7 +779,9 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
         }
         const decision = decideAll(rules, data.facts as Facts[]);
         judged++;
-        if (decision.effect !== data.effect || (decision.rule?.id ?? "none") !== ruleId) {
+        // Un accord pour la mission ne tient que sur une action que les règles demandent, et qu'il permet (e-c).
+        if (allowance ? decision.effect !== "ask" || data.effect !== "allow"
+          : decision.effect !== data.effect || (decision.rule?.id ?? "none") !== ruleId) {
           differ.push({ seq: event.seq, effect: decision.effect, rule: decision.rule?.id ?? "no rule", recorded: String(data.effect), recordedRule: ruleId });
         }
       }
@@ -838,7 +850,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   return {
     header: { covered, differs, missing: missingFields, uncovered },
     texts: { referenced: referenced.size, matches, changed, unnamed, absent },
-    rules: { present: rules !== null, digestHolds, judged, cut, noFacts, runner, differ },
+    rules: { present: rules !== null, digestHolds, judged, cut, noFacts, runner, allowedForMission, differ },
     gaps,
     runnerFacts: header.runnerFacts === "agent-machine",
     definitionChanged,
@@ -1175,7 +1187,8 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   }
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
-    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts, runner: check.rules.runner }, pullRequest: pr, keyInComment };
+    notJudged: { cut: check.rules.cut, noFacts: check.rules.noFacts, runner: check.rules.runner, allowedForMission: check.rules.allowedForMission },
+    pullRequest: pr, keyInComment };
 }
 
 /** Ce que dit une note de témoin de trop, les mots de la page (c-a). */

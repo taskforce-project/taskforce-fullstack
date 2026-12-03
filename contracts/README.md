@@ -187,6 +187,12 @@ judges". Any other `cap:` is judged again with the bundle, like every decision. 
 wrote a record fails on a `cap:` it does not know: that is the price of judging every other decision again. A runner
 that adds one adds it to the verifier (`RUNNER_CAPS`, in the runner and in the app's copy) and to the verification page.
 
+When the bundle asks a person about an action that this person already allowed for the whole mission, the runner allows
+it without asking again, and writes the decision as `allowed for this mission (<scope>)`, effect `allow`, without its
+facts. The verifier does not judge it again: its first line counts it, "allowed by a person for this mission". A
+decision under that name that carries facts is judged again, and holds only where the bundle gives `ask` and the record
+says `allow`: an allowance for the mission never covers an action the bundle refuses, or allows without asking.
+
 ### Seal
 
 No format of TaskForce's own (E34): the seal is an in-toto Statement v1 whose subject is the head of the chain
