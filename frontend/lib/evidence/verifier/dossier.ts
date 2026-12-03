@@ -522,6 +522,8 @@ const RUNNER_CAPS = new Set(["cap:fact-length", "cap:taskforce-changes"]);
  * l'écrivaient sans faits, et leurs dossiers ne se rejugent pas.
  */
 const MISSION_ALLOWANCE = /^allowed for this mission/;
+/** Pourquoi un accord pour la mission rejugé ne tient pas : la fin de sa ligne (R159 de #555, second tour, f1). */
+const ALLOWANCE_COVERS = "an allowance for the mission covers only an action the rules ask about without binding.";
 
 /** Ce que le dossier garde d'un fait jugé ; au-delà, le runner le coupe et le dit (R159, L4 ; second tour, N2). */
 export const MAX_FACT = 4000;
@@ -601,7 +603,9 @@ export interface RulesCheck {
   readonly runner: number;
   /** Les accords pour la mission sans faits ({@link MISSION_ALLOWANCE}) : ils ne se rejugent pas, et sont comptés (e-c). */
   readonly allowedForMission: number;
-  readonly differ: ReadonlyArray<{ readonly seq: number; readonly effect: string; readonly rule: string; readonly recorded: string; readonly recordedRule: string }>;
+  /** Chaque décision rejugée qui ne donne pas la même chose ; `allowance` : un accord pour la mission qui ne tient pas (f1). */
+  readonly differ: ReadonlyArray<{ readonly seq: number; readonly effect: string; readonly rule: string; readonly recorded: string;
+    readonly recordedRule: string; readonly allowance?: true }>;
 }
 
 /** Le sceau : ce qu'il prouve, et ce que son énoncé dit de lui. */
@@ -751,7 +755,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   let noFacts = 0;
   let runner = 0;
   let allowedForMission = 0;
-  const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string }> = [];
+  const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string; allowance?: true }> = [];
   if (rules) {
     let digest: string | null = null;
     try {
@@ -769,7 +773,9 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
           runner++;
           continue;
         }
-        const allowance = MISSION_ALLOWANCE.test(ruleId);
+        // Un accord pour la mission permet : un refus écrit sous ce nom n'en est pas un, il se compte et se rejuge comme toute
+        // décision (R159 de #555, second tour, f1 et EC1b).
+        const allowance = MISSION_ALLOWANCE.test(ruleId) && data.effect === "allow";
         // Une décision sans ses faits ne se rejuge pas : la première ligne la compte (R159, troisième tour, c-b), un accord pour
         // la mission à part (e-c).
         if (!Array.isArray(data.facts) || data.facts.length === 0) {
@@ -784,10 +790,12 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
         }
         const decision = decideAll(rules, data.facts as Facts[]);
         judged++;
-        // Un accord pour la mission ne tient que sur une action que les règles demandent sans lier, et qu'il permet (e-c).
-        if (allowance ? decision.effect !== "ask" || bindingCall(rules, data.facts as Facts[], decision) || data.effect !== "allow"
+        // Un accord pour la mission ne tient que sur une action que les règles demandent sans lier (e-c) ; sinon, sa ligne dit
+        // pourquoi (f1).
+        if (allowance ? decision.effect !== "ask" || bindingCall(rules, data.facts as Facts[], decision)
           : decision.effect !== data.effect || (decision.rule?.id ?? "none") !== ruleId) {
-          differ.push({ seq: event.seq, effect: decision.effect, rule: decision.rule?.id ?? "no rule", recorded: String(data.effect), recordedRule: ruleId });
+          differ.push({ seq: event.seq, effect: decision.effect, rule: decision.rule?.id ?? "no rule", recorded: String(data.effect), recordedRule: ruleId,
+            ...(allowance ? { allowance: true as const } : {}) });
         }
       }
     }
@@ -966,7 +974,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     lines.push({ level: "fail", text: "The rules bundle in this file is not the one the mission received (its digest does not match)." });
   } else {
     for (const d of check.rules.differ) {
-      lines.push({ level: "fail", text: `Event ${d.seq}: the rules give ${d.effect} (${d.rule}), the record says ${d.recorded} (${d.recordedRule}).` });
+      // Un accord pour la mission qui ne tient pas : sa ligne dit pourquoi, les deux effets pouvant être les mêmes (f1).
+      lines.push({ level: "fail", text: d.allowance
+        ? `Event ${d.seq}: the record says it was ${d.recordedRule}, and the rules give ${d.effect} (${d.rule}): ${ALLOWANCE_COVERS}`
+        : `Event ${d.seq}: the rules give ${d.effect} (${d.rule}), the record says ${d.recorded} (${d.recordedRule}).` });
     }
     if (check.rules.differ.length === 0) {
       lines.push({ level: "ok", text: check.rules.judged > 0

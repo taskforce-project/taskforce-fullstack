@@ -569,13 +569,13 @@ describe("le reste du dossier, dit en clair", () => {
   })
 
   it("e-c de la relecture de #555 : un accord pour la mission se compte sans faits, se rejuge avec, et seul un « ask » l'accepte", async () => {
-    // La décision 7 devient un accord pour la mission, comme le serveur l'écrit, avec ces faits ou sans.
-    const allowedForMission = async (scope: string, facts: ReadonlyArray<Record<string, string>> | null) => {
+    // La décision 7 devient un accord pour la mission, comme le serveur l'écrit, avec ces faits ou sans, et cet effet.
+    const allowedForMission = async (scope: string, facts: ReadonlyArray<Record<string, string>> | null, effect = "allow") => {
       const file = example()
       const events = file.events.filter((e) => !(e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "witness")).map((e) => {
         if (e.seq !== 7) return e
         const d = Object.fromEntries(Object.entries(e.data ?? {}).filter(([field]) => field !== "facts"))
-        return { ...e, actor: { kind: "rule", id: `allowed for this mission (${scope})` }, data: { ...d, effect: "allow", ...(facts ? { facts } : {}) } }
+        return { ...e, actor: { kind: "rule", id: `allowed for this mission (${scope})` }, data: { ...d, effect, ...(facts ? { facts } : {}) } }
       })
       const record = rechained(file, events)
       return verificationPage(record, await checkRecord(record, [], at))
@@ -586,6 +586,10 @@ describe("le reste du dossier, dit en clair", () => {
     expect(verdictLines(counted, t).map((l) => l.text))
       .toContain("1 recorded decision was not judged again by this page: 1 allowed by a person for this mission.")
     expect(verdictLines(counted, t).map((l) => l.text)).not.toContain(t.verdict.rulesDiffer)
+    // EC1b : un refus écrit sous ce nom n'est pas un accord ; sans faits, il se compte sans ses faits (f1).
+    const refused = await allowedForMission("shell", null, "deny")
+    expect(refused.check?.details?.rules).toMatchObject({ allowedForMission: 0, noFacts: 1, differ: [] })
+    expect(verdictLines(refused, t).map((l) => l.text)).toContain("1 recorded decision was not judged again by this page: 1 without its facts.")
     // Avec les faits de `npm test`, que les règles refusent, d'une lecture qu'elles permettent d'office, ou d'une issue créée
     // après avoir lu du dehors, que le socle demande à chaque fois (une décision qui lie) : l'alerte.
     for (const [scope, facts, rule] of [
@@ -594,7 +598,8 @@ describe("le reste du dossier, dit en clair", () => {
       ["issue", [{ action: "issue.create", actor: "agent", tool: "mcp", untrusted: "true", sensitive: "true" }], "floor-three-at-once"],
     ] as const) {
       const page = await allowedForMission(scope, facts)
-      expect(page.check?.details?.rules.differ).toMatchObject([{ seq: 7, rule, recorded: "allow", recordedRule: `allowed for this mission (${scope})` }])
+      expect(page.check?.details?.rules.differ).toMatchObject([{ seq: 7, rule, recorded: "allow", recordedRule: `allowed for this mission (${scope})`,
+        allowance: true }])
       expect(verdictLines(page, t).map((l) => l.text)).toContain(t.verdict.rulesDiffer)
     }
     // Avec des faits que les règles demandent à une personne : il tient, rejugé.
