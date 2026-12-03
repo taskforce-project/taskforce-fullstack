@@ -193,7 +193,9 @@ public class MissionWitness {
      * dernière fois, puis le dossier dit qu'il abandonne, quand GitHub a répondu ; sur un silence, seulement dix jours après
      * la fin de la mission (R159 de #555, e-b). Un seul essai par mission, sans pause ; le premier appel que GitHub
      * laisse sans réponse (un délai passé, une erreur de son côté) arrête le passage : GitHub ne répond pas, le passage
-     * suivant reprendra, au lieu d'attendre GitHub mission après mission (D1).
+     * suivant reprendra, au lieu d'attendre GitHub mission après mission (D1). Le silence d'une mission en retard n'arrête
+     * qu'elle : son essai noté, elle passe derrière les autres, et le passage continue ; sinon, une pull request muette
+     * retiendrait tous les témoins de l'instance jusqu'à ses dix jours (R159 de #555, second tour, M1).
      */
     void pass() {
         if (evidenceRepository == null || sealRepository == null) {
@@ -204,7 +206,9 @@ public class MissionWitness {
         List<Long> overdue = tx.execute(status -> evidenceRepository.findWitnessOverdue(since));
         for (Long runId : overdue == null ? List.<Long>of() : overdue) {
             Optional<MissionSealed> sealed = lastSeal(runId);
-            if (sealed.isPresent() && !write(sealed.get(), true, false)) return;
+            if (sealed.isPresent()) write(sealed.get(), true, false);
+            // Le serveur s'arrête : le passage suivant, à son redémarrage, reprendra (e-a).
+            if (stopped()) return;
         }
         List<Long> runs = tx.execute(status -> evidenceRepository.findUnwitnessed(since, now.minus(SWEEP_GRACE)));
         for (Long runId : runs == null ? List.<Long>of() : runs) {
@@ -335,6 +339,8 @@ public class MissionWitness {
         if (silent) {
             log.info("Run {} : GitHub ne répond pas à la dernière recherche du témoin, le passage suivant cherchera encore",
                 sealed.runId());
+            // Son essai noté, elle passe derrière les autres missions en retard au passage suivant (M1).
+            tried(sealed.runId());
             return false;
         }
         if (reason == null) {
@@ -407,6 +413,11 @@ public class MissionWitness {
                 return;
             }
         }
+        tried(runId);
+    }
+
+    /** L'essai du témoin se note : le passage régulier prend d'abord les missions pas encore essayées (c-d, M1). */
+    private void tried(Long runId) {
         try {
             tx.executeWithoutResult(status -> evidence.witnessTried(runId));
         } catch (RuntimeException e) {

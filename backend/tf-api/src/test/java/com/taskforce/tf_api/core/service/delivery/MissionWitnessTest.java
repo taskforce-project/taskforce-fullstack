@@ -597,6 +597,38 @@ class MissionWitnessTest {
     }
 
     @Test
+    @DisplayName("R159 de #555, second tour, M1 : une mission en retard dont la pull request se tait n'arrête qu'elle ; la mission récente reçoit son commentaire dans le même passage")
+    void a_silent_overdue_mission_does_not_hold_the_others() {
+        run.setEndedAt(LocalDateTime.now().minusDays(8));
+        // Une autre mission, finie il y a une heure, sur une pull request qui répond.
+        DeliveryRun recent = DeliveryRun.builder().id(101L).issue(run.getIssue()).status(DeliveryRunStatus.DONE)
+            .resultUrl("https://github.com/acme/other/pull/5").endedAt(LocalDateTime.now().minusHours(1)).build();
+        when(evidenceRepository.findWitnessOverdue(any())).thenReturn(List.of(100L));
+        when(evidenceRepository.findUnwitnessed(any(), any())).thenReturn(List.of(101L));
+        when(sealRepository.findTopByRunIdOrderBySeqDesc(anyLong()))
+            .thenAnswer(call -> Optional.of(MissionDossierSeal.builder().runId(call.getArgument(0)).seq(31).root(ROOT).build()));
+        when(runRepository.findById(100L)).thenReturn(Optional.of(run));
+        when(runRepository.findById(101L)).thenReturn(Optional.of(recent));
+        when(pullRequests.login(1L)).thenReturn(LOGIN);
+        // La pull request de la mission en retard se tait : un délai passé à la lecture de ses commentaires.
+        when(pullRequests.findComment(1L, "acme/website", 212, List.of(ROOT), LOGIN))
+            .thenThrow(new GitHubPullRequests.Unanswered("GitHub can't be reached: nothing changed. Try again in a moment."));
+        when(pullRequests.comment(eq(1L), eq("acme/other"), eq(5), anyString()))
+            .thenReturn(Optional.of("https://github.com/acme/other/pull/5#issuecomment-9"));
+        when(evidence.appendWitness(anyLong(), any())).thenReturn(Optional.of(HASH));
+
+        witness(URL, true).pass();
+
+        // La mission récente a son commentaire, et son témoin a fini, dans ce passage même.
+        verify(pullRequests).comment(eq(1L), eq("acme/other"), eq(5), anyString());
+        verify(evidence).witnessed(101L);
+        // La mission en retard : rien d'abandonné ni de noté au dossier, mais son essai, pour que les autres passent devant elle.
+        verify(evidence).witnessTried(100L);
+        verify(evidence, never()).appendWitness(eq(100L), any());
+        verify(evidence, never()).witnessed(100L);
+    }
+
+    @Test
     @DisplayName("R159 de #555, e-b : au-delà de dix jours après la fin, l'abandon vient même sur un silence de GitHub, et sa note le dit")
     void beyond_ten_days_a_silence_ends_the_attempts_and_says_so() {
         run.setEndedAt(LocalDateTime.now().minusDays(11));

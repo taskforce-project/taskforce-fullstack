@@ -597,6 +597,29 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("R159 de #555, second tour, M1 : en retard aussi, le passage prend d'abord la mission pas encore essayée, puis celle essayée il y a le plus longtemps")
+    void the_overdue_pass_takes_untried_missions_first() {
+        mission();
+        DeliveryRun other = runRepository.saveAndFlush(DeliveryRun.builder().issue(issue).providerKey("claude-code").model("sonnet")
+            .status(DeliveryRunStatus.RUNNING).startedBy(ada).claimedBy("tf-runner-ada").origin("app").build());
+        RulesBundle bundle = rules.bundleFor(workspace, new HarnessRulesService.Work(issue.getProject().getId(), null, ada.getId()));
+        evidence.open(other, bundle, "tf-runner-ada", Map.of());
+        evidence.end(other, new DeliveryPoll(DeliveryRunStatus.DONE, "## What I did\nAgain.", null, null));
+        em.flush();
+        LocalDateTime now = LocalDateTime.now();
+        // Les deux en retard ; la première finie le plus tôt : sans essai, elle passerait d'abord.
+        jdbc.update("UPDATE delivery_runs SET ended_at = ? WHERE id = ?", now.minusDays(9), run.getId());
+        jdbc.update("UPDATE delivery_runs SET ended_at = ? WHERE id = ?", now.minusDays(8), other.getId());
+        assertThat(evidenceRepository.findWitnessOverdue(now.minusDays(7))).containsSubsequence(run.getId(), other.getId());
+
+        // Sa pull request s'est tue : son essai noté, l'autre passe devant elle.
+        evidence.witnessTried(run.getId());
+        em.flush();
+
+        assertThat(evidenceRepository.findWitnessOverdue(now.minusDays(7))).containsSubsequence(other.getId(), run.getId());
+    }
+
+    @Test
     @DisplayName("R159 second tour, N2 (sonde C) : le témoin a fini, sa note écrite ou non : le passage régulier ne le relance plus")
     void a_witness_that_is_done_is_not_tried_again() {
         mission();
