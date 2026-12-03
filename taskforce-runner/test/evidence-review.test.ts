@@ -150,10 +150,17 @@ describe("les altérations de la relecture R159 (#551, premier tour), avec et sa
     await refused(file, /The seal names event \d+ .*not in this chain/);
   });
 
-  it("11. le sceau retiré : avec --key, le dossier échoue ; sans, il le dit", async () => {
+  it("11. le sceau retiré : la note écrite du témoin dit la tête scellée, le dossier échoue avec ou sans --key ; sans elle, avec --key il échoue, sans il le dit", async () => {
     const file = example();
     delete file.seal;
-    const { plain, trusted } = await both(file);
+    // La ligne de l'alerte de la page (R159 de #552, quatrième tour, y-b), que le vérificateur dit depuis le septième tour.
+    for (const verdict of Object.values(await both(file))) {
+      assert.equal(verdict.ok, false, verdict.message);
+      assert.ok(verdict.message.includes("[KO] Its witness note says its head was sealed, and this file carries no seal: the seal was removed."),
+        verdict.message);
+    }
+    const { seal: _seal, ...unwitnessed } = rechain(example(), example().events.filter((e) => noteKind(e) !== "witness"));
+    const { plain, trusted } = await both(unwitnessed as File);
     assert.equal(trusted.ok, false, trusted.message);
     assert.match(trusted.message, /\[KO\] Not sealed: you gave --key/);
     assert.equal(plain.ok, true, plain.message);
@@ -169,7 +176,7 @@ describe("les altérations de la relecture R159 (#551, premier tour), avec et sa
   it("13. un événement changé, la chaîne refaite, re-signé : le témoin nomme encore l'ancienne tête", async () => {
     const file = example();
     (file.events[1]?.data as Obj).text = "Nothing to see here";
-    await refused(resign(rechain(file, file.events)), /The witness names event \d+/);
+    await refused(resign(rechain(file, file.events)), /Its witness note names event \d+/);
   });
 
   it("14. re-signé par une autre clé, la chaîne intacte : avec --key il échoue ; sans, la première ligne le dit", async () => {
