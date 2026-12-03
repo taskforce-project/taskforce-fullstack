@@ -761,10 +761,16 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     const where = typeof data.comment === "string" ? data.comment : typeof data.pullRequest === "string" ? data.pullRequest : null;
     const end = endUnder(kept, at);
     const pullRequest = end ? pullRequestOf(dataOf(end)?.resultUrl) : null;
+    const headless = witnessHeadless(data, kept);
+    // Toute note qui porte une tête la confronte à la chaîne, écrite ou non : le serveur écrit la tête d'un événement réel de
+    // la fin avec toute note sur une pull request, avant tout essai (MissionWitness). Une note écrite sans tête ne tient pas ;
+    // une note non écrite sans tête, celle d'une mission sans pull request, n'a rien à confronter, et celle d'une pull request
+    // lève déjà sa propre alerte (R159 de #552, relecture du dixième tour, faible 3).
+    const holds = written ? at !== null && kept[at - 1]?.hash === data.root : headless || at === null || kept[at - 1]?.hash === data.root;
     return {
       seq: witness.seq,
       written,
-      holds: written && at !== null && kept[at - 1]?.hash === data.root,
+      holds,
       root: typeof data.root === "string" ? data.root : null,
       at,
       where,
@@ -774,8 +780,8 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
       abandoned: !written && data.abandoned === true,
       pullRequest,
       leads: leadsTo(where, pullRequest),
-      ended: end !== undefined,
-      headless: witnessHeadless(data, kept),
+      ended: at === null || end !== undefined,
+      headless,
     };
   });
   // L'ordre des notes du témoin (c-a). Le serveur écrit le premier échec puis l'issue, et rien d'autre qu'une note écrite après
@@ -1021,6 +1027,12 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     if (w.headless) {
       // Une note sur une pull request sans sa tête : ni fenêtre de reprise, ni consigne qui ne conclut pas (B1-bis).
       lines.push({ level: "fail", text: WITNESS_HEADLESS });
+    } else if (!w.holds) {
+      // Toute note qui porte une tête, écrite ou non, la confronte à la chaîne (relecture du dixième tour, faible 3).
+      lines.push({ level: "fail", text: `Its witness note names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this record: the record was changed after it was written.` });
+    } else if (!w.ended) {
+      // Sa tête est d'avant la fin de la mission : la vraie cause, pas un lien ailleurs (huitième tour, G3). Les mots de la page.
+      lines.push({ level: "fail", text: `This record's witness note names event ${w.at ?? -1}, where the mission had not ended: TaskForce writes its witness once the mission has ended, so the record was changed after it was written.` });
     } else if (!w.written) {
       // De sa raison, la cause seule, dans les mots de la page (septième tour, les restes du sixième) ; « no reason given »
       // quand il n'en reste rien, jamais « {pr}: . » (G8). Ce que dit le dossier, sans conclure : sans note écrite, rien
@@ -1040,11 +1052,6 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       } else {
         lines.push({ level: "warn", text: `This record says TaskForce did not write its comment in the pull request ${pr}: ${cause}.` });
       }
-    } else if (!w.holds) {
-      lines.push({ level: "fail", text: `Its witness note names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this record: the record was changed after it was written.` });
-    } else if (!w.ended) {
-      // Sa tête est d'avant la fin de la mission : la vraie cause, pas un lien ailleurs (huitième tour, G3). Les mots de la page.
-      lines.push({ level: "fail", text: `This record's witness note names event ${w.at ?? -1}, where the mission had not ended: TaskForce writes its witness once the mission has ended, so the record was changed after it was written.` });
     } else if (!w.leads) {
       // Son lien mène hors de la pull request de la mission : la sortie ne le donne pas (cinquième tour, Z1).
       lines.push({ level: "fail", text: "The witness's link does not lead to this mission's pull request: the record was changed after it was written." });

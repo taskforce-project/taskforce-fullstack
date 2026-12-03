@@ -105,3 +105,34 @@ describe("onzième tour, le bloquant : sans note écrite, la vérification ne co
     assert.ok(steps(verdict.message).some((line) => line.startsWith("[--] 4. If no comment from that account shows this digest")), verdict.message);
   });
 });
+
+describe("onzième tour, faible 3 : toute note qui porte une tête la confronte à la chaîne", () => {
+  for (const [name, note] of [
+    ["D2, l'abandon", { written: false, abandoned: true, reason: GAVE_UP }],
+    ["D3, la note non écrite", { written: false, reason: REASON }],
+    ["D4, la reprise", { written: false, retrying: true, reason: REASON }],
+  ] as const) {
+    it(`${name}, la racine d'avant la réécriture gardée : la commande échoue`, async () => {
+      const { file, key } = rewrittenUnder(note, true);
+      const verdict = await run(file, { key, now: () => new Date("2026-12-05T00:00:00.000Z") });
+      assert.equal(verdict.ok, false, verdict.message);
+      assert.match(verdict.message, /\[KO\] Its witness note names event 23 with sha256:[0-9a-f]{12}\.\.\., which is not in this record/);
+    });
+  }
+
+  it("une reprise qui nomme l'événement 3, puis la note écrite sur la fin : la commande échoue pour cette cause", async () => {
+    const file = example();
+    const third = String(file.events[2]?.hash);
+    const events: Array<ChainedEvent | EventInput> = [];
+    for (const e of file.events) {
+      if (isWitness(e)) events.push({ ...bare(e), data: { kind: "witness", where: "github-pull-request", pullRequest: PR, root: third, seq: 3,
+        written: false, retrying: true, reason: REASON } as never });
+      events.push(e);
+    }
+    const built = resealed(file, events);
+    const verdict = await run(built.file, { key: built.key });
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes("[KO] This record's witness note names event 3, where the mission had not ended: TaskForce writes its "
+      + "witness once the mission has ended, so the record was changed after it was written."), verdict.message);
+  });
+});

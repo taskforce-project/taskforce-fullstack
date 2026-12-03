@@ -1973,3 +1973,32 @@ describe("onzième tour de #552, le bloquant : sans note écrite, la page ne con
     expect(textsOf(steps)).toContain(t.record.verifyChanged)
   })
 })
+
+describe("onzième tour de #552, faible 3 : toute note qui porte une tête la confronte à la chaîne", () => {
+  const reason = "GitHub can't be reached: nothing changed. Try again in a moment."
+  const late = () => new Date("2026-12-05T00:00:00.000Z")
+
+  it.each([
+    ["D2, l'abandon", { written: false, abandoned: true, reason: "TaskForce could not write it." }],
+    ["D3, la note non écrite", { written: false, reason }],
+    ["D4, la reprise", { written: false, retrying: true, reason }],
+  ] as const)("%s, la racine d'avant la réécriture gardée : l'alerte", async (_name, note) => {
+    const { file, key } = rewrittenUnder(note, { keepRoot: true })
+    const { verdict, record } = await shown(file, key, late)
+    const root = short(example().events[22]?.hash ?? "")
+    expect(alertLines(verdict).map((l) => l.text)).toEqual([t.verdict.witnessBroken.replace("{seq}", "23").replace("{root}", root)])
+    expect(record.map((l) => l.text)).toContain(t.record.witnessBroken.replace("{seq}", "23").replace("{root}", root))
+  })
+
+  it("une reprise qui nomme l'événement 3, puis la note écrite sur la fin : l'alerte de cette cause", async () => {
+    const { file, key } = afterEnd([{ head: 3, retry: true }, { head: "end" }, "apply"])
+    const { verdict } = await shown(file, key)
+    expect(alertLines(verdict).map((l) => l.text)).toEqual([t.verdict.witnessBeforeEnd.replace("{seq}", "3")])
+  })
+
+  it("le cas C, une reprise sur 23, puis la note écrite sur la décision : rien", async () => {
+    const { file, key } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply" }])
+    const { verdict } = await shown(file, key)
+    expect(alertLines(verdict)).toEqual([])
+  })
+})

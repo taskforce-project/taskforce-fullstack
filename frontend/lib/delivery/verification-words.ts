@@ -419,8 +419,9 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // dit, et sa note ne dit rien du commentaire qui vaille d'être redit ; la ligne du sceau ne dit que d'où vient la liste des
   // clés, ni « names no comment », ni un renvoi à une consigne que l'alerte réduit à la commande (R159 de #552, cinquième tour).
   // Chaque note écrite, pas seulement la dernière : des notes qui s'accordent ne lèvent rien, mais chacune doit tenir
-  // (R159 de #552, relecture du neuvième tour, B).
-  const witnessAlert = d.witnesses.some((w) => (w.written && (!w.holds || !w.leads)) || w.headless) || d.witnessOrder !== null
+  // (R159 de #552, relecture du neuvième tour, B). Et toute note qui porte une tête, écrite ou non, la confronte à la chaîne
+  // (relecture du dixième tour, faible 3).
+  const witnessAlert = d.witnesses.some((w) => !w.holds || !w.ended || (w.written && !w.leads) || w.headless) || d.witnessOrder !== null
   switch (d.seal.state) {
     case "trusted":
       if (sameMachine) lines.push({ text: desktop ? v.trustedSameMachine : v.trustedMaybeSameMachine, tone: "warn" })
@@ -448,17 +449,21 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   }
   // Le témoin est la seule ancre contre qui tient la clé : un témoin qui ne tient pas dit le dossier réécrit, quel que soit
   // le sceau (R159 de #552, second tour, V1).
+  // Toute note qui porte une tête, écrite ou non : le serveur écrit la tête d'un événement réel de la fin avec chacune
+  // (relecture du dixième tour, faible 3).
   for (const witness of d.witnesses) {
-    if (witness.written && !witness.holds) {
+    if (!witness.holds) {
       lines.push({ text: fillText(v.witnessBroken, { seq: witness.at ?? "?", root: short(witness.root) }), tone: "warn", alert: true })
     }
   }
   // Le lien du témoin, que seule sa note donne, ne mène pas à la pull request que nomme la fin de la mission sous sa tête :
   // qui a réécrit le dossier l'a dirigé ailleurs (R159 de #552, cinquième tour, Z1).
-  // Sa tête est d'avant la fin de la mission : c'est la cause, pas un lien ailleurs (huitième tour, G3). Pour chaque note
-  // écrite qui tient, une ligne par cause (relecture du neuvième tour, B).
-  const causes = new Set(d.witnesses.filter((w) => w.written && w.holds && !w.leads)
-    .map((w) => (w.ended ? v.witnessElsewhere : fillText(v.witnessBeforeEnd, { seq: w.at ?? "?" }))))
+  // Sa tête est d'avant la fin de la mission : c'est la cause, pas un lien ailleurs (huitième tour, G3). Pour chaque note qui
+  // tient, une ligne par cause (relecture du neuvième tour, B) ; une note d'avant la fin, écrite ou non (dixième tour, faible 3).
+  const causes = new Set([
+    ...d.witnesses.filter((w) => w.holds && !w.ended).map((w) => fillText(v.witnessBeforeEnd, { seq: w.at ?? "?" })),
+    ...d.witnesses.filter((w) => w.written && w.holds && w.ended && !w.leads).map(() => v.witnessElsewhere),
+  ])
   for (const text of causes) lines.push({ text, tone: "warn", alert: true })
   // Une note sur une pull request sans sa tête : le serveur l'écrit avant tout essai, depuis le premier témoin (R159 de #552,
   // relecture du septième tour, B1-bis). Ni fenêtre de reprise, ni consigne qui ne conclut pas.
@@ -864,9 +869,10 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
   // Les événements d'après le dernier sceau, que la page n'utilise pas : seule cette réserve les nomme, sans alerte (R159 de
   // #552, huitième tour, U2). Jamais « 26 à 24 » d'un sceau qui nomme un événement disparu : la page n'a rien coupé alors.
   if (r.unused) lines.push({ text: fillText(rec.notAll, { from: r.unused.from, to: r.unused.to }), tone: "warn" })
-  // La première note écrite qui ne tient pas, ou dont le lien mène ailleurs, quelle qu'elle soit : des notes écrites qui
-  // s'accordent ne lèvent rien, mais chacune doit tenir (R159 de #552, relecture du neuvième tour, B).
-  const failing = page.check?.details?.witnesses.find((w) => w.written && (!w.holds || !w.leads))
+  // La première note qui ne tient pas, qui nomme un événement d'avant la fin, ou, écrite, dont le lien mène ailleurs, quelle
+  // qu'elle soit : des notes écrites qui s'accordent ne lèvent rien, mais chacune doit tenir (R159 de #552, relecture du
+  // neuvième tour, B) ; toute note qui porte une tête la confronte à la chaîne (dixième tour, faible 3).
+  const failing = page.check?.details?.witnesses.find((w) => !w.holds || !w.ended || (w.written && !w.leads))
   if (r.witness?.written && r.witness.holds === null) {
     // La page n'a pas pu le comparer : jamais montré comme s'il tenait (R159 de #552, second tour, V1).
     lines.push({ text: fillText(rec.witnessUnchecked, { seq: r.witness.seq ?? "?", root: short(r.witness.root) }), tone: "warn" })
