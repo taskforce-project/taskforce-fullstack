@@ -25,8 +25,6 @@ import {
 const t = CONSTANTS_EN.verification
 const context = { runId: 42, desktop: false }
 const at = () => new Date("2026-11-24T09:00:00.000Z")
-/** La tête de l'exemple : l'empreinte que montre son commentaire, que la page donne quand le dossier n'en nomme aucun (d-a). */
-const HEAD23 = example().events[22]?.hash ?? ""
 const texts = (sections: Section[], id: string) => sections.find((s) => s.id === id)?.lines.map((l) => l.text) ?? []
 /** La consigne de la page exportée, ses lignes réunies : les essais y cherchent un mot, ou son absence. */
 const exportText = (page: Parameters<typeof exportHowTo>[0]) => exportHowTo(page, t, context).map((l) => l.text).join(" ")
