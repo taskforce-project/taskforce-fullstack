@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { binding } from "../src/approvals.js";
 import { chain, decideAll, type ChainedEvent, type EventInput, type Facts, type RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { verifyEvidence } from "../src/harness/verify.js";
 
@@ -25,8 +26,13 @@ const firstLine = (message: string): string => message.split("\n")[0] ?? "";
 const NPM_TEST: Facts[] = [{ action: "shell", actor: "agent", command: "npm test", tool: "Bash" }];
 /** La lecture de l'événement 7, que `read-files` permet. */
 const READ: Facts[] = [{ action: "file.read", actor: "agent", path: "src/components/footer.tsx", tool: "Read" }];
-/** La recherche sur le web de l'événement 12, que `search-web` demande. */
+/** La recherche sur le web de l'événement 12, que `search-web` demande, sans lier. */
 const SEARCH: Facts[] = [{ action: "web.search", actor: "agent", tool: "WebSearch" }];
+/**
+ * Une issue que l'agent crée après avoir lu du dehors, les données de l'entreprise en main : le socle demande
+ * (`floor-three-at-once`), et une décision du socle lie. Le runner n'y applique jamais un accord pour la mission (cd0a9a05).
+ */
+const THREE_AT_ONCE: Facts[] = [{ action: "issue.create", actor: "agent", tool: "mcp", untrusted: "true", sensitive: "true" }];
 
 /**
  * L'exemple dont la décision de l'événement 7 devient un accord pour la mission, comme le serveur l'écrit (l'acteur `rule`,
@@ -53,6 +59,10 @@ describe("e-c : un accord pour la mission est compté sans faits, rejugé avec, 
     assert.equal(decideAll(rules, NPM_TEST).rule?.id, "no-agent-scripts");
     assert.equal(decideAll(rules, READ).effect, "allow");
     assert.equal(decideAll(rules, SEARCH).effect, "ask");
+    assert.equal(binding(decideAll(rules, SEARCH)), false);
+    assert.equal(decideAll(rules, THREE_AT_ONCE).effect, "ask");
+    assert.equal(decideAll(rules, THREE_AT_ONCE).rule?.id, "floor-three-at-once");
+    assert.equal(binding(decideAll(rules, THREE_AT_ONCE)), true);
   });
 
   it("sans faits, comme le runner l'écrit : la première ligne le compte, et rien ne tombe", async () => {
@@ -76,7 +86,14 @@ describe("e-c : un accord pour la mission est compté sans faits, rejugé avec, 
       verdict.message);
   });
 
-  it("avec des faits que les règles demandent à une personne : il tient, et il est rejugé", async () => {
+  it("avec des faits que les règles demandent par une décision qui lie (le socle) : la commande échoue", async () => {
+    const verdict = await verifyEvidence(JSON.stringify(allowedForMission("issue", THREE_AT_ONCE)));
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes("[KO] Event 7: the rules give ask (floor-three-at-once), the record says allow (allowed for this mission (issue))."),
+      verdict.message);
+  });
+
+  it("avec des faits que les règles demandent à une personne, sans lier : il tient, et il est rejugé", async () => {
     const verdict = await verifyEvidence(JSON.stringify(allowedForMission("web", SEARCH)));
     assert.equal(verdict.ok, true, verdict.message);
     assert.doesNotMatch(verdict.message, /\[KO\]/);

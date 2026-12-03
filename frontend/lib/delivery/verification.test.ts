@@ -586,10 +586,12 @@ describe("le reste du dossier, dit en clair", () => {
     expect(verdictLines(counted, t).map((l) => l.text))
       .toContain("1 recorded decision was not judged again by this page: 1 allowed by a person for this mission.")
     expect(verdictLines(counted, t).map((l) => l.text)).not.toContain(t.verdict.rulesDiffer)
-    // Avec les faits de `npm test`, que les règles refusent, ou d'une lecture qu'elles permettent d'office : l'alerte.
+    // Avec les faits de `npm test`, que les règles refusent, d'une lecture qu'elles permettent d'office, ou d'une issue créée
+    // après avoir lu du dehors, que le socle demande à chaque fois (une décision qui lie) : l'alerte.
     for (const [scope, facts, rule] of [
       ["shell", [{ action: "shell", actor: "agent", command: "npm test", tool: "Bash" }], "no-agent-scripts"],
       ["read", [{ action: "file.read", actor: "agent", path: "src/components/footer.tsx", tool: "Read" }], "read-files"],
+      ["issue", [{ action: "issue.create", actor: "agent", tool: "mcp", untrusted: "true", sensitive: "true" }], "floor-three-at-once"],
     ] as const) {
       const page = await allowedForMission(scope, facts)
       expect(page.check?.details?.rules.differ).toMatchObject([{ seq: 7, rule, recorded: "allow", recordedRule: `allowed for this mission (${scope})` }])

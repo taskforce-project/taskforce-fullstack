@@ -189,9 +189,12 @@ that adds one adds it to the verifier (`RUNNER_CAPS`, in the runner and in the a
 
 When the bundle asks a person about an action that this person already allowed for the whole mission, the runner allows
 it without asking again, and writes the decision as `allowed for this mission (<scope>)`, effect `allow`, without its
-facts. The verifier does not judge it again: its first line counts it, "allowed by a person for this mission". A
-decision under that name that carries facts is judged again, and holds only where the bundle gives `ask` and the record
-says `allow`: an allowance for the mission never covers an action the bundle refuses, or allows without asking.
+facts. A decision that binds (a rule of a company layer, a rule with obligations or a threshold, or the floor) is asked
+every time, never covered by an allowance for the mission. The verifier does not judge such a decision again: its first
+line counts it, "allowed by a person for this mission". A decision under that name that carries facts is judged again,
+and holds only where the bundle gives `ask`, without binding, and the record says `allow`: an allowance for the mission
+never covers an action the bundle refuses, allows without asking, or asks about every time. No tagged runner wrote such
+a decision with its facts.
 
 ### Seal
 

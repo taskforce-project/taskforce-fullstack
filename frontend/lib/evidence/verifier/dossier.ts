@@ -2,6 +2,7 @@
 import {
   bundleDigest, canonicalJson, decideAll, firstBrokenLink, type ChainedEvent, type Facts, type Json, type RulesBundle,
 } from "../engine/rules-engine.js";
+import { bindingCall } from "./binding";
 import { concat, ed25519Key, ed25519Supported, fromBase64, sha256, text, utf8, verifyEd25519, type Bytes } from "./crypto";
 
 /**
@@ -513,9 +514,12 @@ export async function openSeal(envelope: unknown): Promise<SealReading> {
 const RUNNER_CAPS = new Set(["cap:fact-length", "cap:taskforce-changes"]);
 /**
  * Un accord qu'une personne a donné pour toute la mission : il ne vient pas du paquet. Le runner ne l'applique qu'à ce que les
- * règles demandent à une personne (approvals.ts, askPerson), et l'écrit sans faits (agent.ts, onMissionAllowed) : la première
- * ligne le compte. S'il porte des faits, il se rejuge, et seul un « ask » des règles l'accepte : sous ce nom, un runner ne
- * soustrait plus au rejugement une action que les règles refusent ou n'ont pas à demander (R159 de #555, premier tour, e-c).
+ * règles demandent à une personne, jamais à une décision qui lie (approvals.ts, askPerson ; {@link bindingCall}), et l'écrit
+ * sans faits (agent.ts, onMissionAllowed) : la première ligne le compte. S'il porte des faits, il se rejuge, et seul un « ask »
+ * des règles qui ne lie pas l'accepte : sous ce nom, un runner ne soustrait plus au rejugement une action que les règles
+ * refusent, n'ont pas à demander, ou demandent à chaque fois (R159 de #555, premier tour, e-c). Aucune version étiquetée du
+ * runner n'a écrit un accord avec ses faits : les bureaux 1.4.0 à 1.12.0, qui l'appliquaient aussi à une décision qui lie,
+ * l'écrivaient sans faits, et leurs dossiers ne se rejugent pas.
  */
 const MISSION_ALLOWANCE = /^allowed for this mission/;
 
@@ -780,8 +784,8 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
         }
         const decision = decideAll(rules, data.facts as Facts[]);
         judged++;
-        // Un accord pour la mission ne tient que sur une action que les règles demandent, et qu'il permet (e-c).
-        if (allowance ? decision.effect !== "ask" || data.effect !== "allow"
+        // Un accord pour la mission ne tient que sur une action que les règles demandent sans lier, et qu'il permet (e-c).
+        if (allowance ? decision.effect !== "ask" || bindingCall(rules, data.facts as Facts[], decision) || data.effect !== "allow"
           : decision.effect !== data.effect || (decision.rule?.id ?? "none") !== ruleId) {
           differ.push({ seq: event.seq, effect: decision.effect, rule: decision.rule?.id ?? "no rule", recorded: String(data.effect), recordedRule: ruleId });
         }
