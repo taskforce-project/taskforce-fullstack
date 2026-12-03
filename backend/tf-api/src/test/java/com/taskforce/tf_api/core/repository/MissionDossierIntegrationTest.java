@@ -36,6 +36,7 @@ import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.HarnessRuleSet;
 import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.MissionDossier;
+import com.taskforce.tf_api.core.model.MissionDossierSeal;
 import com.taskforce.tf_api.core.model.IssueStatus;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.User;
@@ -538,9 +539,12 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
         assertThat(evidenceRepository.findUnwitnessed(now.minusDays(7), now.minusMinutes(5))).contains(run.getId());
         assertThat(jdbc.queryForObject("SELECT witness_tried_at IS NOT NULL FROM mission_dossiers WHERE run_id = ?", Boolean.class,
             run.getId())).isTrue();
-        // Le commentaire d'un essai d'avant porte l'une des têtes scellées du dossier, celle d'avant un geste comprise.
-        assertThat(seals.findRootsByRunId(run.getId())).containsExactlyElementsOf(jdbc.queryForList(
-            "SELECT root FROM mission_dossier_seals WHERE run_id = ? ORDER BY seq", String.class, run.getId())).hasSizeGreaterThan(1);
+        // Le commentaire d'un essai d'avant porte l'une des têtes scellées du dossier, celle d'avant un geste comprise ; la note
+        // nomme alors cette tête, son rang et sa clé (R159 de #552, relecture du neuvième tour, C).
+        assertThat(seals.findByRunIdOrderBySeqAsc(run.getId())).extracting(MissionDossierSeal::getRoot).containsExactlyElementsOf(
+            jdbc.queryForList("SELECT root FROM mission_dossier_seals WHERE run_id = ? ORDER BY seq", String.class, run.getId()))
+            .hasSizeGreaterThan(1);
+        assertThat(seals.findByRunIdOrderBySeqAsc(run.getId())).extracting(MissionDossierSeal::getSeq).isSorted();
 
         // Ses sept jours passés : il n'est plus repris, il est en retard, jusqu'à ce que le témoin ait fini.
         jdbc.update("UPDATE delivery_runs SET ended_at = ? WHERE id = ?", now.minusDays(8), run.getId());

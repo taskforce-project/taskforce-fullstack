@@ -2,6 +2,12 @@ package com.taskforce.tf_api.core.service.delivery;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -20,13 +26,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestTemplate;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
 import com.taskforce.tf_api.core.enums.IssuePriority;
 import com.taskforce.tf_api.core.enums.IssueStatusCategory;
@@ -48,6 +60,8 @@ import com.taskforce.tf_api.core.repository.ProjectRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.GitHubPullRequests;
+import com.taskforce.tf_api.core.service.GitHubPullRequestsOver;
+import com.taskforce.tf_api.core.service.GitHubTokenSource;
 import com.taskforce.tf_api.core.service.PersonIds;
 import com.taskforce.tf_api.util.AbstractIntegrationTest;
 
@@ -55,9 +69,10 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
  * La course du témoin, contre un vrai Postgres, chaque transaction validée (R159 de #552, relecture du neuvième tour, B). La
  * tâche de fin passe par l'exécuteur {@code @Async} partagé : retardée dans sa file au-delà des cinq minutes du passage
  * régulier, elle cherche après lui, trouve le commentaire qu'il a écrit, et ajoutait une seconde note écrite, que la page
- * prenait pour un dossier changé. Le dossier n'en garde qu'une, même quand les deux écrivent à la fois.
+ * prenait pour un dossier changé. Le dossier n'en garde qu'une, même quand les deux écrivent à la fois. Et la note nomme la
+ * tête que montre le commentaire trouvé, pas celle du passage qui le trouve (C).
  */
-@DisplayName("Le témoin contre Postgres : une seule note écrite, même quand la tâche de fin et le passage régulier le trouvent tous deux (R159 de #552, B)")
+@DisplayName("Le témoin contre Postgres : une seule note écrite, sur la tête que montre son commentaire (R159 de #552, B et C)")
 @Import({MissionEvidenceService.class, EvidenceSigner.class, HarnessRulesService.class, PersonIds.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 // Deux écritures du témoin à la fois, chacune dans ses transactions : le pool de deux connexions du profil « it » ne suffit pas.
@@ -105,7 +120,7 @@ class MissionWitnessIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Override
-        public Optional<String> findComment(Long workspaceId, String repo, int number, List<String> texts, String author) {
+        public Optional<Found> findComment(Long workspaceId, String repo, int number, List<String> texts, String author) {
             if (met != null) {
                 met.countDown();
                 try {
@@ -114,7 +129,8 @@ class MissionWitnessIntegrationTest extends AbstractIntegrationTest {
                     Thread.currentThread().interrupt();
                 }
             }
-            return written || posted.get() > 0 ? Optional.of(COMMENT) : Optional.empty();
+            // Le commentaire montre la première tête scellée, celle de la fin.
+            return written || posted.get() > 0 ? Optional.of(new Found(COMMENT, texts.getFirst())) : Optional.empty();
         }
 
         @Override
@@ -210,5 +226,48 @@ class MissionWitnessIntegrationTest extends AbstractIntegrationTest {
         assertThat(met.getCount()).isZero();
         assertThat(github.posted.get()).isZero();
         assertThat(writtenNotes()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("C : un envoi resté sans réponse que GitHub a écrit, un geste scellé, puis le passage : la note nomme la tête que montre le commentaire")
+    void the_note_names_the_head_its_comment_shows() throws Exception {
+        MissionSealed atEnd = endSeal();
+        RestTemplate http = new RestTemplate();
+        MockRestServiceServer github = MockRestServiceServer.bindTo(http).build();
+        GitHubTokenSource tokens = mock(GitHubTokenSource.class);
+        when(tokens.token(workspaceId)).thenReturn(Optional.of("gho_test"));
+        String comments = "https://api.github.com/repos/acme/website/issues/212/comments";
+        String account = "{\"login\":\"acme-taskforce\"}";
+        // À la fin : pas encore de commentaire ; l'envoi part, et GitHub ne dit pas s'il l'a écrit (il l'a écrit).
+        github.expect(requestTo("https://api.github.com/user")).andRespond(withSuccess(account, MediaType.APPLICATION_JSON));
+        github.expect(requestTo(comments + "?per_page=100&page=1")).andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("[]", MediaType.APPLICATION_JSON));
+        github.expect(requestTo(comments)).andExpect(method(HttpMethod.POST)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        // Au passage, après le geste : le commentaire est là, sur la tête de la fin.
+        github.expect(requestTo("https://api.github.com/user")).andRespond(withSuccess(account, MediaType.APPLICATION_JSON));
+        github.expect(requestTo(comments + "?per_page=100&page=1")).andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("[{\"body\":\"TaskForce evidence of this pull request: `" + atEnd.root() + "` (event " + atEnd.seq()
+                + " of its record), sealed with the key `" + atEnd.keyId() + "`.\",\"user\":{\"login\":\"acme-taskforce\"},"
+                + "\"html_url\":\"" + COMMENT + "\"}]", MediaType.APPLICATION_JSON));
+        MissionWitness witness = new MissionWitness(runs, events, seals, GitHubPullRequestsOver.of(tokens, http), evidence,
+            transactionManager, "https://app.taskforce.dev", false, List.of(Duration.ZERO));
+
+        witness.write(atEnd);
+        // La personne applique le résultat : ce geste est scellé, et le dernier sceau est le sien.
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            DeliveryRun run = runs.findById(runId).orElseThrow();
+            evidence.appendAfterEnd(run, "human.decision", evidence.person(run, run.getStartedBy()),
+                Map.of("decision", "APPLY", "where", "taskforce"));
+        });
+        assertThat(seals.findTopByRunIdOrderBySeqDesc(runId).orElseThrow().getSeq()).isGreaterThan(atEnd.seq());
+        witness.pass();
+
+        github.verify();
+        JsonNode note = evidence.events(runId).stream().map(e -> e.get("data"))
+            .filter(d -> "witness".equals(d.path("kind").asText()) && d.path("written").asBoolean()).findFirst().orElseThrow();
+        assertThat(note.get("comment").asText()).isEqualTo(COMMENT);
+        assertThat(note.get("root").asText()).isEqualTo(atEnd.root());
+        assertThat(note.get("seq").asInt()).isEqualTo(atEnd.seq());
+        assertThat(note.get("key").asText()).isEqualTo(atEnd.keyId());
     }
 }

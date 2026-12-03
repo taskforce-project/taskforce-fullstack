@@ -106,6 +106,11 @@ class MissionWitnessTest {
         return data.getAllValues();
     }
 
+    /** Le commentaire du témoin que GitHub montre, sur la tête de cette mission. */
+    private static Optional<GitHubPullRequests.Found> found(String url) {
+        return Optional.of(new GitHubPullRequests.Found(url, ROOT));
+    }
+
     private String written() {
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(pullRequests).comment(eq(1L), eq("acme/website"), eq(212), body.capture());
@@ -202,7 +207,7 @@ class MissionWitnessTest {
         when(evidence.witnessNoted(100L)).thenReturn(false, true);
         // Le commentaire s'est écrit, mais la liste de GitHub ne le montre pas encore.
         when(pullRequests.findComment(1L, "acme/website", 212, List.of(ROOT), LOGIN)).thenReturn(Optional.empty())
-            .thenReturn(Optional.of("https://github.com/acme/website/pull/212#issuecomment-2"));
+            .thenReturn(found("https://github.com/acme/website/pull/212#issuecomment-2"));
         when(pullRequests.comment(anyLong(), anyString(), anyInt(), anyString()))
             .thenThrow(new GitHubPullRequests.Unanswered("GitHub refused to comment on pull request #212 (HTTP 502)."));
         MissionWitness witness = witness(URL, true);
@@ -247,18 +252,42 @@ class MissionWitnessTest {
     void it_looks_for_its_own_comments_on_every_sealed_head() {
         String older = "sha256:" + "8".repeat(64);
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
-        when(sealRepository.findRootsByRunId(100L)).thenReturn(List.of(older, ROOT));
+        when(sealRepository.findByRunIdOrderBySeqAsc(100L)).thenReturn(List.of(
+            MissionDossierSeal.builder().runId(100L).seq(29).root(older).keyId("sha256:" + "6".repeat(64)).build(),
+            MissionDossierSeal.builder().runId(100L).seq(31).root(ROOT).keyId("sha256:" + "7".repeat(64)).build()));
         when(pullRequests.login(1L)).thenReturn(LOGIN);
         when(pullRequests.findComment(1L, "acme/website", 212, List.of(older, ROOT), LOGIN))
             .thenThrow(new BusinessException("GitHub's answer for the comments of pull request #212 could not be read."))
-            .thenReturn(Optional.of("https://github.com/acme/website/pull/212#issuecomment-5"));
+            .thenReturn(found("https://github.com/acme/website/pull/212#issuecomment-5"));
 
-        witness(URL, true).write(new MissionSealed(100L, ROOT, 31));
+        witness(URL, true).write(new MissionSealed(100L, ROOT, 31, "sha256:" + "7".repeat(64)));
 
         // Une liste illisible est un échec : rien n'est posté sur un doute ; l'essai suivant la lit, et trouve le témoin.
         verify(pullRequests, never()).comment(anyLong(), anyString(), anyInt(), anyString());
         verify(pullRequests, times(1)).login(1L);
-        assertThat(noted()).containsEntry("written", true).containsEntry("comment", "https://github.com/acme/website/pull/212#issuecomment-5");
+        assertThat(noted()).containsEntry("written", true).containsEntry("comment", "https://github.com/acme/website/pull/212#issuecomment-5")
+            .containsEntry("root", ROOT).containsEntry("seq", 31);
+    }
+
+    @Test
+    @DisplayName("R159 de #552, relecture du neuvième tour, C : le commentaire trouvé montre une tête d'avant ; la note nomme celle-là, et sa clé")
+    void the_note_names_the_head_the_comment_found_shows() {
+        String older = "sha256:" + "8".repeat(64);
+        String olderKey = "sha256:" + "6".repeat(64);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(run));
+        when(sealRepository.findByRunIdOrderBySeqAsc(100L)).thenReturn(List.of(
+            MissionDossierSeal.builder().runId(100L).seq(29).root(older).keyId(olderKey).build(),
+            MissionDossierSeal.builder().runId(100L).seq(31).root(ROOT).keyId("sha256:" + "7".repeat(64)).build()));
+        when(pullRequests.login(1L)).thenReturn(LOGIN);
+        // Un envoi resté sans réponse l'a écrit sur la tête 29 ; un geste a scellé le dossier à 31 depuis.
+        when(pullRequests.findComment(1L, "acme/website", 212, List.of(older, ROOT), LOGIN))
+            .thenReturn(Optional.of(new GitHubPullRequests.Found("https://github.com/acme/website/pull/212#issuecomment-5", older)));
+
+        witness(URL, true).write(new MissionSealed(100L, ROOT, 31, "sha256:" + "7".repeat(64)));
+
+        verify(pullRequests, never()).comment(anyLong(), anyString(), anyInt(), anyString());
+        assertThat(noted()).containsEntry("written", true).containsEntry("root", older).containsEntry("seq", 29)
+            .containsEntry("key", olderKey);
     }
 
     @Test
@@ -317,7 +346,7 @@ class MissionWitnessTest {
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
         when(pullRequests.login(1L)).thenReturn(LOGIN);
         when(pullRequests.findComment(1L, "acme/website", 212, List.of(ROOT), LOGIN))
-            .thenReturn(Optional.of("https://github.com/acme/website/pull/212#issuecomment-7"));
+            .thenReturn(found("https://github.com/acme/website/pull/212#issuecomment-7"));
 
         witness(URL, true).pass();
 
@@ -377,7 +406,7 @@ class MissionWitnessTest {
         when(runRepository.findById(100L)).thenReturn(Optional.of(run));
         when(evidence.appendWitness(eq(100L), any())).thenReturn(Optional.empty());
         when(pullRequests.findComment(eq(1L), eq("acme/website"), eq(212), eq(List.of(ROOT)), any())).thenReturn(Optional.empty())
-            .thenReturn(Optional.of("https://github.com/acme/website/pull/212#issuecomment-4"));
+            .thenReturn(found("https://github.com/acme/website/pull/212#issuecomment-4"));
         when(pullRequests.comment(eq(1L), eq("acme/website"), eq(212), anyString()))
             .thenReturn(Optional.of("https://github.com/acme/website/pull/212#issuecomment-4"));
         MissionWitness witness = witness(URL, true);
@@ -552,7 +581,7 @@ class MissionWitnessTest {
             .thenReturn(LOGIN);
         // Le commentaire s'était écrit à un essai d'avant, sans que GitHub l'ait dit.
         when(pullRequests.findComment(1L, "acme/website", 212, List.of(ROOT), LOGIN))
-            .thenReturn(Optional.of("https://github.com/acme/website/pull/212#issuecomment-8"));
+            .thenReturn(found("https://github.com/acme/website/pull/212#issuecomment-8"));
         MissionWitness witness = witness(URL, true);
 
         witness.pass();

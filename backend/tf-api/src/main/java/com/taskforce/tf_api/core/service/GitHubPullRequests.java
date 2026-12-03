@@ -111,17 +111,22 @@ public class GitHubPullRequests {
     /** Au plus ce nombre de pages de cent commentaires lues pour trouver un témoin déjà écrit. */
     static final int COMMENT_PAGES = 10;
 
+    /** Un commentaire trouvé : son adresse, et celui des textes cherchés qu'il porte, la tête scellée qu'il montre. */
+    public record Found(String url, String text) {
+    }
+
     /**
-     * L'adresse du commentaire de la pull request qui porte déjà l'un de ces textes (les têtes scellées d'un dossier), ou
-     * vide (R159, second tour, M-a) : avant de poster, le témoin cherche s'il l'a déjà fait, une réponse de GitHub ayant pu
-     * se perdre après l'écriture. Par pages de cent, au plus {@value #COMMENT_PAGES}.
+     * Le commentaire de la pull request qui porte déjà l'un de ces textes (les têtes scellées d'un dossier) : son adresse, et
+     * celui qu'il porte ; ou vide (R159, second tour, M-a). Avant de poster, le témoin cherche s'il l'a déjà fait, une réponse
+     * de GitHub ayant pu se perdre après l'écriture ; sa note nomme alors la tête que montre ce commentaire, pas celle du
+     * passage qui le trouve (R159 de #552, relecture du neuvième tour, C). Par pages de cent, au plus {@value #COMMENT_PAGES}.
      *
      * <p>Seuls comptent les commentaires de {@code author}, le compte du jeton (R159, troisième tour, c-d) : sur un dépôt
      * public, qui cite la tête ne fait pas noter son commentaire au dossier. Et « pas trouvé » ne se dit que d'une liste lue
      * en entier : une lecture qui échoue, une réponse illisible ou plus de {@value #COMMENT_PAGES} pages pleines sont des
      * échecs, et le témoin ne poste pas sur un doute.</p>
      */
-    public Optional<String> findComment(Long workspaceId, String repo, int number, List<String> texts, String author) {
+    public Optional<Found> findComment(Long workspaceId, String repo, int number, List<String> texts, String author) {
         for (int page = 1; page <= COMMENT_PAGES; page++) {
             String answer = send(workspaceId, repo, "/issues/" + number + "/comments?per_page=100&page=" + page, HttpMethod.GET, null,
                 "read the comments of pull request #" + number);
@@ -135,10 +140,13 @@ public class GitHubPullRequests {
                 throw new BusinessException("GitHub's answer for the comments of pull request #" + number + " could not be read.");
             }
             for (JsonNode comment : comments) {
+                if (!author.equalsIgnoreCase(comment.path("user").path("login").asText(""))) continue;
                 String body = comment.path("body").asText("");
-                if (author.equalsIgnoreCase(comment.path("user").path("login").asText("")) && texts.stream().anyMatch(body::contains)) {
+                Optional<String> shown = texts.stream().filter(body::contains).findFirst();
+                if (shown.isPresent()) {
                     String url = comment.path("html_url").asText("");
-                    return Optional.of(url.startsWith("https://") ? url : "https://github.com/" + repo + "/pull/" + number);
+                    return Optional.of(new Found(url.startsWith("https://") ? url : "https://github.com/" + repo + "/pull/" + number,
+                        shown.get()));
                 }
             }
             if (comments.size() < 100) return Optional.empty();

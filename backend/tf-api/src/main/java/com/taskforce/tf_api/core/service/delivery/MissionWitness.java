@@ -27,6 +27,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.taskforce.tf_api.core.model.DeliveryRun;
+import com.taskforce.tf_api.core.model.MissionDossierSeal;
 import com.taskforce.tf_api.core.repository.DeliveryRunEvidenceRepository;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
 import com.taskforce.tf_api.core.repository.MissionDossierSealRepository;
@@ -260,14 +261,12 @@ public class MissionWitness {
         }
         data.put("where", "github-pull-request");
         data.put("pullRequest", target.pullRequest());
-        data.put("root", sealed.root());
-        data.put("seq", sealed.seq());
-        // La clé qui a scellé cette tête, écrite aussi dans le commentaire : publique, datée par GitHub (R159, second tour, N6).
-        if (sealed.keyId() != null) data.put("key", sealed.keyId());
+        head(data, sealed);
         String leftOut = linkLeftOut(target);
         data.put("pageLinked", leftOut == null);
         if (leftOut != null) data.put("pageLeftOut", leftOut);
-        List<String> roots = roots(sealed);
+        List<MissionSealed> heads = heads(sealed);
+        List<String> roots = heads.stream().map(MissionSealed::root).toList();
         String reason = null;
         String login = null;
         // GitHub a-t-il laissé le dernier appel sans réponse ? Le passage régulier s'arrête alors (D1).
@@ -279,11 +278,16 @@ public class MissionWitness {
             try {
                 // Le compte du jeton, lu une fois : seuls ses commentaires comptent.
                 if (login == null) login = pullRequests.login(target.workspaceId());
-                Optional<String> existing = pullRequests.findComment(target.workspaceId(), target.repo(), target.number(), roots, login);
+                Optional<GitHubPullRequests.Found> existing = pullRequests.findComment(target.workspaceId(), target.repo(),
+                    target.number(), roots, login);
                 unanswered = false;
                 if (existing.isPresent()) {
+                    // La tête que montre ce commentaire, pas celle de ce passage : un envoi resté sans réponse l'a écrit sur la
+                    // tête d'alors, et un geste a pu sceller le dossier depuis (R159 de #552, relecture du neuvième tour, C).
+                    String shown = existing.get().text();
+                    head(data, heads.stream().filter(h -> h.root().equals(shown)).findFirst().orElse(sealed));
                     data.put("written", true);
-                    data.put("comment", existing.get());
+                    data.put("comment", existing.get().url());
                     reason = null;
                     log.info("Run {} : témoin déjà écrit sur {}", sealed.runId(), target.pullRequest());
                     break;
@@ -350,13 +354,30 @@ public class MissionWitness {
         return !unanswered;
     }
 
-    /** Les têtes scellées de ce dossier : un commentaire qui porte l'une d'elles est son témoin, écrit à un essai d'avant. */
-    private List<String> roots(MissionSealed sealed) {
-        List<String> roots = new ArrayList<>();
-        List<String> sealedRoots = sealRepository == null ? null : tx.execute(status -> sealRepository.findRootsByRunId(sealed.runId()));
-        if (sealedRoots != null) roots.addAll(sealedRoots);
-        if (!roots.contains(sealed.root())) roots.add(sealed.root());
-        return roots;
+    /**
+     * Les têtes scellées de ce dossier, dans l'ordre, et celle-ci : un commentaire qui porte l'une d'elles est son témoin,
+     * écrit à un essai d'avant, et sa note nomme cette tête-là (R159 de #552, relecture du neuvième tour, C).
+     */
+    private List<MissionSealed> heads(MissionSealed sealed) {
+        List<MissionSealed> heads = new ArrayList<>();
+        List<MissionDossierSeal> seals = sealRepository == null ? null
+            : tx.execute(status -> sealRepository.findByRunIdOrderBySeqAsc(sealed.runId()));
+        if (seals != null) {
+            for (MissionDossierSeal seal : seals) heads.add(new MissionSealed(sealed.runId(), seal.getRoot(), seal.getSeq(), seal.getKeyId()));
+        }
+        if (heads.stream().noneMatch(h -> h.root().equals(sealed.root()))) heads.add(sealed);
+        return heads;
+    }
+
+    /**
+     * La tête que nomme la note : son empreinte, son rang, et la clé qui l'a scellée, écrite aussi dans le commentaire,
+     * publique et datée par GitHub (R159, second tour, N6).
+     */
+    private static void head(Map<String, Object> data, MissionSealed head) {
+        data.put("root", head.root());
+        data.put("seq", head.seq());
+        if (head.keyId() != null) data.put("key", head.keyId());
+        else data.remove("key");
     }
 
     /**
