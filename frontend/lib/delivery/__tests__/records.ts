@@ -583,12 +583,42 @@ export function rewrittenUnder(note: Record<string, unknown> | null, options: { 
 /**
  * A2 de la relecture du dixième tour de #552 : un dossier récent déguisé en dossier d'avant la 1.18, `requestedBy` réécrit en
  * adresse et `accountable` ôté ; le début garde `request`, `delegatedAt` et `origin`, l'en-tête et la note suivent ; re-signé.
+ * `strip` ôte aussi ces champs du début (A2b) ; `withoutWitness` ôte la note (A3, relecture du onzième tour).
  */
-export function disguisedAsLegacy(): { file: MissionEvidence; key: string } {
+export function disguisedAsLegacy(options: { readonly strip?: readonly string[]; readonly withoutWitness?: boolean } = {}): { file: MissionEvidence; key: string } {
   const source = example()
+  const strip = new Set(["accountable", ...(options.strip ?? [])])
   const file = { ...source, mission: { ...source.mission, requestedBy: "ada@example.com" } }
   const once = rechained(file, file.events.map((e) => (e.type !== "mission.started" ? e : { ...e, data: Object.fromEntries(Object.entries({
-    ...(e.data ?? {}), requestedBy: "ada@example.com" }).filter(([field]) => field !== "accountable")) })))
+    ...(e.data ?? {}), requestedBy: "ada@example.com" }).filter(([field]) => !strip.has(field))) })))
   const head = once.events[22]?.hash
-  return resealed(rechained(file, once.events.map((e) => (isWitnessNote(e) ? { ...e, data: { ...(e.data ?? {}), root: head } } : e))), "separate-machine")
+  return resealed(rechained(file, once.events.flatMap((e) => (!isWitnessNote(e) ? [e] : options.withoutWitness ? []
+    : [{ ...e, data: { ...(e.data ?? {}), root: head } }]))), "separate-machine")
+}
+
+/**
+ * SPAN1 à SPAN3 de la relecture du onzième tour de #552 (R159) : une mission que la mise à jour de la 1.35 vers la 1.36 a
+ * trouvée en cours. Le début qu'écrit le runner sous backend-v1.35.2 (`issue`, `requestedBy` en adresse, `agent`, `rules`,
+ * `runner`), une note du runner, un accord par cet acteur (un `who:` après la mise à jour, une adresse avant), la fin qu'écrit
+ * `end()` sous backend-v1.36.0-rc1 (`branch` et `commits` compris), puis la note écrite du témoin sur la fin, sauf sans témoin
+ * (`witness`), et le sceau. L'en-tête est celui que la chaîne donne, comme le serveur l'écrit.
+ */
+export function spanningUpgrade(approvedBy: string, options: { readonly witness?: boolean } = {}): { file: MissionEvidence; key: string } {
+  const drawn = drawKey()
+  const ended = chained([
+    { type: "mission.started", at: "2026-11-21T08:00:00.000Z", data: { issue: "WEB-7", requestedBy: "ada@example.com",
+      agent: { kind: "claude-code", model: "sonnet" }, rules: { version: 1, digest: `sha256:${"a".repeat(64)}` }, runner: "tf-runner-ada" } },
+    { type: "note", at: "2026-11-21T08:01:00.000Z", actor: { kind: "runner", id: "tf-runner-ada" }, data: { kind: "runner", head: "2".repeat(40) } },
+    { type: "human.decision", at: "2026-11-21T08:02:00.000Z", actor: { kind: "person", id: approvedBy },
+      data: { action: "web.search", approval: 1, decision: "ALLOWED" } },
+    { type: "mission.ended", at: "2026-11-22T09:00:00.000Z", data: { status: "DONE", summary: null, resultUrl: EXAMPLE_PR, error: null,
+      branch: "tf/web-7-fix-the-footer", commits: 1 } },
+  ])
+  const end = ended.events.at(-1)
+  const witness = { seq: ended.events.length + 1, at: "2026-11-22T09:00:02.000Z", type: "note", actor: { kind: "server", id: "taskforce" },
+    data: { kind: "witness", where: "github-pull-request", pullRequest: EXAMPLE_PR, root: end?.hash, seq: end?.seq, key: drawn.id, pageLinked: false,
+      pageLeftOut: "turned-off", written: true, comment: EXAMPLE_COMMENT }, prev: "", hash: "" }
+  const file = options.witness === false ? ended : rechained(ended, [...ended.events, witness])
+  const mission = { id: 7, workspace: "acme", ...headerOf(file.events as unknown as ChainedEvent[]).header }
+  return resealed({ ...file, mission }, "separate-machine", { kept: true, drawn })
 }

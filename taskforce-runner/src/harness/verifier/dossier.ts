@@ -188,19 +188,24 @@ export function legacyForm(events: readonly ActorEventLike[]): boolean {
 }
 
 /**
- * Un dossier récent, que seuls `open()` et `end()` écrivent depuis 2c83a518 (backend-v1.36.0-rc1), avec `accountable` : son
- * début porte `accountable`, ou l'un des champs qu'`open()` n'écrit qu'avec lui (`request`, `delegatedAt`, `origin`), ou une
- * de ses fins porte ce qu'`end()` écrit avec lui (`branch`, `commits`). Aucune version n'a écrit ces champs sans
- * `accountable` : un dossier récent déguisé en dossier d'avant la 1.18, `requestedBy` réécrit en adresse et `accountable` ôté,
- * reste récent, et `accountable` y est exigé (R159 de #552, relecture du dixième tour, faible 2). Un faussaire qui ôte aussi
- * ces champs passe encore pour ancien : la seule garde reste alors la consigne.
+ * Un dossier récent : son début porte `accountable`, ou l'un des champs que seul `open()` écrit avec lui, `request`,
+ * `delegatedAt`, `origin`, `mission`, `workspace`, `project` et `taskforce` depuis 2c83a518, `runnerFacts` depuis 35e0c028, tous
+ * deux dans backend-v1.36.0-rc1. Aucune version n'a écrit ces champs sans `accountable` : un dossier récent déguisé en dossier
+ * d'avant la 1.18, `requestedBy` réécrit en adresse et `accountable` ôté, reste récent, et `accountable` y est exigé (R159 de
+ * #552, relecture du dixième tour, faible 2). Seul le début le dit : une fin n'est pas toujours écrite par la version qui a
+ * écrit le début, et une mission que la mise à jour vers la 1.36 a trouvée en cours a un début de la 1.35 et une fin de la 1.36,
+ * `branch` et `commits` compris (relecture du onzième tour, SPAN). Un faussaire qui ôte aussi ces champs passe encore pour
+ * ancien : la seule garde reste alors la consigne.
  */
 export function recentForm(events: readonly EventLike[]): boolean {
   const started = events.find((e) => e.type === "mission.started");
   const start = started && isObj(started.data) ? started.data : {};
-  if (["accountable", ...START_SINCE_ACCOUNTABLE].some((field) => field in start)) return true;
-  return events.some((e) => e.type === "mission.ended" && isObj(e.data) && END_SINCE_ACCOUNTABLE.some((field) => field in (e.data as Obj)));
+  return RECENT_START.some((field) => field in start);
 }
+
+/** Ce que seul `open()` écrit dans le début, avec `accountable` ({@link recentForm}). */
+const RECENT_START: readonly string[] = ["accountable", "request", "delegatedAt", "origin", "mission", "workspace", "project", "taskforce",
+  "runnerFacts"];
 
 /** Un champ que le serveur écrit toujours dans le début ou la fin d'une mission, et qui manque, avec l'événement qui le porte. */
 /** Les champs du début et de la fin que le serveur écrit toujours ({@link requiredGaps}). */
@@ -229,9 +234,9 @@ const END_SINCE_ACCOUNTABLE: readonly RequiredField[] = ["branch", "commits"];
  *   le premier dossier (4366bc80, backend-v1.9.0-rc1), pour le runner comme pour l'agent d'essai (072719b9) ; une valeur
  *   nulle est saine, la clé ôtée ne l'est pas ;
  * - `accountable`, `mission`, `workspace`, `request`, `delegatedAt` et `origin` dans le début, `branch` et `commits` dans la fin : `open()`
- *   et `end()` les écrivent ensemble depuis 2c83a518 (backend-v1.36.0-rc1). Un dossier qui en porte un est récent
- *   ({@link recentForm}), et tous y sont exigés ; un début sans aucun n'est sain que d'avant la 1.18 ({@link legacyForm}), et
- *   rien de cette version n'y est alors exigé.
+ *   et `end()` les écrivent ensemble depuis 2c83a518 (backend-v1.36.0-rc1). Un début qui porte ce que seul `open()` écrit est
+ *   récent ({@link recentForm}), et tous y sont exigés ; un début qui n'en porte rien n'est sain que d'avant la 1.18
+ *   ({@link legacyForm}), et rien de cette version n'y est alors exigé, pas même dans une fin que la 1.36 a écrite.
  * Sans sceau, rien n'est exigé : le dossier entier n'est pas signé, et la page le dit déjà.
  */
 export function requiredGaps(events: readonly ActorEventLike[], sealed: boolean): RequiredGap[] {

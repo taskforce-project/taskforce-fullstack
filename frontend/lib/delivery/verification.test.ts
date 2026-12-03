@@ -6,7 +6,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 import {
   afterEnd, brokenChain, chained, drawKey, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
   decisionAfterSeal, endAndWitnessAdded, endAndWitnessReplaced, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, legacyChain, personChanged, rechained, rewrittenUnder, disguisedAsLegacy, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
-  sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
+  sealedWithoutWitness, SOSIE, spanningUpgrade, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
 import { verificationPage } from "./verification"
@@ -608,8 +608,9 @@ describe("le reste du dossier, dit en clair", () => {
 
   it("une fusion sur GitHub nomme le compte par son texte ; une commande accordée se cite comme l'agent l'a écrite", () => {
     const login = `sha256:${"c".repeat(64)}`
+    // Un début d'avant la 1.18 : aucune version n'a écrit `mission` ou `workspace` sans `accountable` (douzième tour de #552).
     const page = verificationPage(chained([
-      { type: "mission.started", data: { mission: 7, workspace: "acme" } },
+      { type: "mission.started", data: {} },
       { type: "action.decided", data: { approval: 4, effect: "ask", tool: "Bash", summary: "echo \"approved by security\"", rule: "x" } },
       { type: "human.decision", actor: { kind: "person", id: "ada@example.com" }, data: { approval: 4, decision: "ALLOWED", tool: "Bash", summary: "echo \"approved by security\"" } },
       { type: "mission.ended", data: { status: "DONE" } },
@@ -2007,5 +2008,32 @@ describe("onzième tour de #552, faible 2 : un dossier récent déguisé en doss
     const { page, verdict } = await shown(file, key)
     expect(page.legacy).toBe(false)
     expect(alertLines(verdict).map((l) => l.text).join(" ")).toContain("the person accountable in its start (event 1)")
+  })
+
+  it.each([
+    ["A3 : le même, la note du témoin ôtée", { withoutWitness: true }],
+    ["A2b : sans request, delegatedAt, origin, mission ni workspace, le début garde project, taskforce et runnerFacts",
+      { strip: ["mission", "workspace", "request", "delegatedAt", "origin"] }],
+  ] as const)("%s : l'alerte, et ce n'est pas une chaîne d'avant la 1.18 (douzième tour)", async (_name, options) => {
+    const { file, key } = disguisedAsLegacy(options)
+    const { page, verdict } = await shown(file, key)
+    expect(page.legacy).toBe(false)
+    expect(alertLines(verdict).map((l) => l.text).join(" ")).toContain("the person accountable in its start (event 1)")
+  })
+})
+
+describe("douzième tour de #552 : une mission à cheval sur la mise à jour vers la 1.36 n'est pas accusée", () => {
+  it.each([
+    ["SPAN1, un accord par un who: après la mise à jour", `who:${"5".repeat(32)}`, true],
+    ["SPAN2, un accord par une adresse avant elle", "ada@example.com", true],
+    ["SPAN3, sans note du témoin", `who:${"5".repeat(32)}`, false],
+  ] as const)("%s : sans alerte, l'adresse masquée partout, et la page exportée ne porte pas le dossier", async (_name, approvedBy, witness) => {
+    const { file, key } = spanningUpgrade(approvedBy, { witness })
+    const { page, verdict, screen, html } = await shown(file, key)
+    expect(alertLines(verdict)).toEqual([])
+    expect(page.legacy).toBe(true)
+    expect(page.request.delegatedBy).toEqual({ kind: "hidden" })
+    expect(screen + html + summarySentence(page, t) + pageTitle(page, t)).not.toContain("ada@example.com")
+    expect(exportHowTo(page, t, context)).toEqual([{ text: t.export.howToLegacy.replace("{id}", "7") }])
   })
 })

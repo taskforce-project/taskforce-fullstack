@@ -141,14 +141,18 @@ describe("onzième tour, faible 2 : un dossier récent déguisé en dossier d'av
   const lacks = "[KO] This record lacks what TaskForce always writes: the person accountable in its start (event 1). The record was changed "
     + "after it was written.";
 
-  /** A2 : `requestedBy` réécrit en adresse, `accountable` ôté, l'en-tête et la note qui suivent ; `bare` ôte aussi ces champs. */
-  function disguised(strip: readonly string[] = []): { file: File; key: string } {
+  /**
+   * A2 : `requestedBy` réécrit en adresse, `accountable` ôté, l'en-tête et la note qui suivent ; `strip` ôte aussi ces champs ;
+   * `withoutWitness` ôte la note (A3).
+   */
+  function disguised(strip: readonly string[] = [], withoutWitness = false): { file: File; key: string } {
     const file = example();
     const once = chain(file.events.map((e) => bare(e.type !== "mission.started" ? e : { ...e, data: Object.fromEntries(Object.entries({
       ...(e.data as Obj), requestedBy: "ada@example.com" }).filter(([k]) => k !== "accountable" && !strip.includes(k))) as never })));
     const head = String(once[22]?.hash);
     const mission = { ...file.mission, requestedBy: "ada@example.com" };
-    return resealed({ ...file, mission }, once.map((e) => (isWitness(e) ? { ...e, data: { ...(e.data as Obj), root: head } as never } : e)));
+    return resealed({ ...file, mission }, once.flatMap((e) => (!isWitness(e) ? [e] : withoutWitness ? []
+      : [{ ...e, data: { ...(e.data as Obj), root: head } as never }])));
   }
 
   it("A2 : le début garde request, delegatedAt et origin : la commande échoue", async () => {
@@ -158,7 +162,14 @@ describe("onzième tour, faible 2 : un dossier récent déguisé en dossier d'av
     assert.ok(verdict.message.includes(lacks), verdict.message);
   });
 
-  it("A2b : sans eux non plus, mais la fin garde branch et commits : la commande échoue", async () => {
+  it("A3 : le même, la note du témoin ôtée : la commande échoue", async () => {
+    const { file, key } = disguised([], true);
+    const verdict = await run(file, { key });
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes(lacks), verdict.message);
+  });
+
+  it("A2b : sans request, delegatedAt, origin, mission ni workspace, le début garde project, taskforce et runnerFacts : la commande échoue", async () => {
     const { file, key } = disguised(["mission", "workspace", "request", "delegatedAt", "origin"]);
     const verdict = await run(file, { key });
     assert.equal(verdict.ok, false, verdict.message);
