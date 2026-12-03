@@ -244,7 +244,10 @@ public class MissionChangesService {
             data.put("kind", "correction");
             data.put("delivered", result.ok());
             data.put("command", command.getId());
-            evidenceService.append(run, "note", runnerActor(run), data);
+            // Le runner peut rendre ce résultat après la fin de la mission : il entre alors à la suite du dossier scellé, et un
+            // nouveau sceau le couvre, comme tout ce qui vient après la fin ; pendant la mission, rien ne change (R159 de #552,
+            // huitième tour, U2).
+            evidenceService.appendAfterEnd(run, "note", runnerActor(run), data);
             return;
         }
         finishRevert(run, command, result);

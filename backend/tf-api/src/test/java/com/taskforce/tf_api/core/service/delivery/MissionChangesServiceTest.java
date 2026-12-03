@@ -535,7 +535,7 @@ class MissionChangesServiceTest {
     }
 
     @Test
-    @DisplayName("une correction passée : sa trace, sans autre effet")
+    @DisplayName("une correction passée, son résultat rendu après la fin : sa trace, scellée de nouveau avec le dossier, sans autre effet")
     void finishes_a_correction() {
         DeliveryRun run = doneRun();
         DeliveryRunCommand command = command(DeliveryCommandKind.CORRECTION, DeliveryCommandStatus.RUNNING, run, null);
@@ -545,7 +545,9 @@ class MissionChangesServiceTest {
 
         assertThat(command.getStatus()).isEqualTo(DeliveryCommandStatus.DONE);
         ArgumentCaptor<Map<String, Object>> data = dataCaptor();
-        verify(evidence).append(eq(run), eq("note"), any(), data.capture());
+        // Après le dernier sceau, rien ne le couvrirait : il entre comme tout ce qui vient après la fin (R159 de #552, U2).
+        verify(evidence).appendAfterEnd(eq(run), eq("note"), any(), data.capture());
+        verify(evidence, never()).append(any(), any(), any(), any());
         assertThat(data.getValue()).containsEntry("kind", "correction").containsEntry("delivered", true);
     }
 
