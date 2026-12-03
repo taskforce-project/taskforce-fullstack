@@ -154,12 +154,11 @@ function verifySteps(page: VerificationPage, t: Texts, context: WordsContext, wh
     return [intro, open, { text: fillText(rec.verifyLookYet, { heads }) }, run(rec.verifyKeyComment),
       { text: expected.length > 1 ? rec.verifyYetChangedHeads : rec.verifyYetChanged }, openSsl, holdsAgainst]
   }
-  // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé (Z2), s'il montre
-  // l'empreinte que le commentaire de cette mission montrerait : celui d'une autre mission sur la même pull request ne compte
-  // pas (R159 de #552, relecture du septième tour, d-a). Une reprise sans tête lève l'alerte (B1-bis) : jamais ici.
-  const there: Line = { text: expected.length > 0 ? fillText(rec.verifyThereDigest, { heads }) : rec.verifyThere }
-  return [intro, open, { text: rec.verifyLook }, run(published ? rec.verifyKeyPublished : ""), there, ...withoutKey(published), openSsl,
-    holdsAgainst]
+  // Aucun témoin écrit, hors de la fenêtre d'une reprise : le dossier ne nomme aucun commentaire, et rien dans la pull request
+  // ne l'ancre ({@link unanchored}). Ni ligne 4, ni ce que vaut le contrôle : il n'y en a pas ; la commande vérifie le sceau,
+  // avec la clé que l'exploitant publie (R159 de #552, relecture du dixième tour). Une reprise sans tête lève l'alerte
+  // (B1-bis) : jamais ici.
+  return [intro, open, { text: rec.verifyNoComment }, run(published ? rec.verifyKeyPublished : ""), ...withoutKey(published), openSsl]
 }
 
 /**
@@ -170,6 +169,20 @@ function retryPast(page: VerificationPage): boolean {
   const until = page.record.witness?.until ?? null
   const checkedAt = page.check ? parseServerDate(page.check.at).getTime() : Number.NaN
   return until !== null && parseServerDate(until).getTime() < checkedAt
+}
+
+/**
+ * Le dossier nomme une pull request, mais aucun commentaire écrit, hors de la fenêtre d'une reprise : pas de note, un abandon,
+ * une note non écrite, une reprise passée. Rien hors de cette TaskForce ne l'ancre, et aucun contrôle n'est honnête : le
+ * commentaire de TaskForce ne nomme pas sa mission, et c'est voulu. Sa présence accuserait à tort la mission d'une reprise sur
+ * la même pull request, et une empreinte que le dossier se donne rassurerait à tort qui tient la clé et ôte la note. La page
+ * ne conclut pas, et le dit (R159 de #552, relecture du dixième tour, le bloquant ; la décision du coordinateur).
+ */
+function unanchored(page: VerificationPage): boolean {
+  const w = page.record.witness
+  if (!page.record.anchor) return false
+  if (w?.written && w.holds === true && w.linkOk) return false
+  return !(w?.retrying === true && !retryPast(page) && w.chainRoot)
 }
 
 /**
@@ -473,6 +486,9 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     lines.push({ text: fillText(v.missing, { what }), tone: "warn", alert: true })
   }
   if (d.runnerFacts) lines.push({ text: v.runnerFacts, tone: "warn" })
+  // Sans note écrite, hors de la fenêtre d'une reprise : rien hors de cette TaskForce n'ancre le dossier, et la page ne conclut
+  // pas, et le dit (R159 de #552, relecture du dixième tour, le bloquant).
+  if (!lines.some((line) => line.alert) && unanchored(page)) lines.push({ text: v.unanchored, tone: "warn" })
   // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à
   // l'alerte ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
   if (!lines.some((line) => line.alert)) return lines
@@ -901,24 +917,24 @@ function record(page: VerificationPage, t: Texts, context: WordsContext): Line[]
     // #551, c-d). De sa raison, seulement la cause (R161 O2 du troisième tour de #552).
     const reason = witnessCause(r.witness.reason, t)
     const past = retryPast(page)
-    // Une note après la tête, que seul le sceau couvre : ce que dit le dossier, jamais un fait de GitHub, et la pull request
-    // où le commentaire trahirait une note ôtée ou remplacée (R159 de #552, cinquième tour, Z2).
+    // Une note après la tête, que seul le sceau couvre : ce que dit le dossier, jamais un fait de GitHub. Sans conclure : sans
+    // note écrite, rien dans la pull request ne l'ancre (R159 de #552, relecture du dixième tour, le bloquant).
     const pr = r.anchor
-    // Les empreintes que montrerait le commentaire de cette mission : chaque tête que nomment les notes (d-a, C).
-    const at = { heads: r.expected.length > 0 ? headsText(r.expected, t) : "?" }
     if (!pr) lines.push({ text: fillText(rec.noWitness, { reason }), tone: "warn" })
     else {
-      lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until), pr, ...at })
-        : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt), pr, ...at })
-        : fillText(rec.notWritten, { reason, pr, ...at }), link: pr, tone: "warn" })
+      lines.push({ text: r.witness.retrying ? fillText(past ? rec.witnessRetryingPast : rec.witnessRetrying, { reason, until: when(r.witness.until), pr })
+        : r.witness.abandoned ? fillText(rec.witnessAbandoned, { date: when(r.witness.notedAt), pr })
+        : fillText(rec.notWritten, { reason, pr }), link: pr, tone: "warn" })
     }
   } else if (page.running) {
     lines.push({ text: rec.noWitnessYet, tone: "warn" })
   } else {
-    // Pas de note : le dossier ne nomme aucun commentaire, et seule la pull request de la mission dit s'il y en a un (Z2), celui
-    // qui montre l'empreinte de la fin que couvre le sceau de la fin (d-a).
-    const at = { heads: r.expected.length > 0 ? headsText(r.expected, t) : "?" }
-    lines.push(r.anchor ? { text: fillText(rec.noWitnessNote, { pr: r.anchor, ...at }), link: r.anchor, tone: "warn" } : { text: rec.noPullRequest, tone: "warn" })
+    // Pas de note : le dossier ne nomme aucun commentaire (le bloquant du dixième tour).
+    lines.push(r.anchor ? { text: rec.noWitnessNote, tone: "warn" } : { text: rec.noPullRequest, tone: "warn" })
+  }
+  // Rien hors de cette TaskForce n'ancre le dossier : la page ne conclut pas, et le dit ici aussi, sauf sous une alerte.
+  if (unanchored(page) && page.check?.details && alertLines(verdictLines(page, t, context)).length === 0) {
+    lines.push({ text: rec.unanchored, tone: "warn" })
   }
   // La consigne de vérification, la même que dans la page exportée (cinquième tour). Ici, à l'écran seulement : elle parle du
   // bouton du haut, et la page exportée dit comment sortir le dossier du fichier (R161 N5, v-e).

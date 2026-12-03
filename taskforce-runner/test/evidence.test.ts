@@ -233,9 +233,11 @@ describe("le vérificateur du runner, sans TaskForce ni réseau", () => {
     assert.match(verdict.message, /\[!!\] Event 4: Events 4 to 5 from the runner never arrived/);
     assert.match(verdict.message, /\[!!\] Sealed at event 5 .*by the key the file carries .*anyone can make such a seal/);
     assert.match(verdict.message, /\[!!\] Key custody: the signing key is on the same machine as the agent/);
-    // Ce que dit le dossier, et la pull request où un commentaire dirait le contraire (R159 de #552, sixième tour).
-    // Avec l'empreinte que montrerait le commentaire de cette mission (R159 de #552, relecture du septième tour, d-a).
-    assert.match(verdict.message, /\[!!\] This record has no witness note: if a comment of TaskForce in the pull request https:\/\/github\.com\/acme\/website\/pull\/212 shows the digest sha256:[0-9a-f]{64} of event 5, this record was changed after it was written\./);
+    // Ce que dit le dossier, sans conclure : sans note écrite, rien hors de cette TaskForce ne l'ancre (R159 de #552, relecture
+    // du dixième tour).
+    assert.match(verdict.message, /\[!!\] This record has no witness note\.\n/);
+    assert.match(verdict.message, /\[!!\] Nothing outside this TaskForce anchors this record: this check cannot tell whether it was changed after it was written\./);
+    assert.doesNotMatch(verdict.message, /this record was changed after it was written|This check holds against/);
   });
 
   it("avec la clé que l'exploitant publie : son identifiant, ou sa clé publique", async () => {

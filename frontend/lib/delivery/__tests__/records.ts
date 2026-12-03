@@ -562,3 +562,20 @@ export function afterEnd(steps: readonly AfterEndStep[]): { file: MissionEvidenc
   }
   return resealed(rechained(file, events), "separate-machine", { kept: true, drawn })
 }
+
+/**
+ * D1 à D5 de la relecture du dixième tour de #552 (R159) : un événement d'avant la fin réécrit (le texte du trou, l'événement
+ * 15), la chaîne refaite, scellé par une clé que l'instance liste, celle que tient le faussaire ; la note du témoin ôtée
+ * (`null`), ou remplacée par celle-ci, sur la tête 23 de la chaîne neuve, ou sur celle d'avant la réécriture (`keepRoot`).
+ */
+export function rewrittenUnder(note: Record<string, unknown> | null, options: { readonly keepRoot?: boolean } = {}): { file: MissionEvidence; key: string } {
+  const file = example()
+  const before = file.events[22]?.hash
+  const once = rechained(file, file.events.map((e) => (e.seq === 15
+    ? { ...e, data: { ...(e.data ?? {}), text: "Event 9 from the runner arrived late." } } : e)))
+  const head = once.events[22]?.hash
+  const events = once.events.flatMap((e) => (!isWitnessNote(e) ? [e] : note === null ? []
+    : [{ ...e, data: { kind: "witness", where: "github-pull-request", pullRequest: EXAMPLE_PR, root: options.keepRoot ? before : head, seq: 23,
+      ...note } }]))
+  return resealed(rechained(file, events), "separate-machine", { kept: true })
+}

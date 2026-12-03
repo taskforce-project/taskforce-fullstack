@@ -228,16 +228,16 @@ describe("dixième tour, C : la consigne donne chaque tête que nomment les note
     assert.ok(said.includes(changedOne), said.join("\n"));
   });
 
-  it("une reprise sur 23, puis l'abandon sur la décision, 25 : la ligne de l'abandon et la ligne 4 donnent 23 et 25", async () => {
+  it("V11, une reprise sur 23, puis l'abandon sur la décision, 25 : sans note écrite, rien ne conclut (onzième tour)", async () => {
     const { file } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply", retry: true,
       note: { retrying: false, abandoned: true, reason: GAVE_UP } }]);
-    const heads = `${headAt(file, 23)} or ${headAt(file, 25)}`;
     const verdict = await run(file);
+    assert.equal(verdict.ok, true, verdict.message);
     assert.ok(verdict.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}, and stopped trying `
-      + `on ${String(file.events[25]?.at)}: if a comment of TaskForce there shows the digest ${heads}, this record was changed after it was written.`),
-    verdict.message);
-    assert.ok(steps(verdict.message).includes(`[--] 4. If a comment from that account shows the digest ${heads}, this record was changed after it `
-      + "was written."), verdict.message);
+      + `on ${String(file.events[25]?.at)}.\n`), verdict.message);
+    assert.ok(verdict.message.includes("[!!] Nothing outside this TaskForce anchors this record: this check cannot tell whether it was changed "
+      + "after it was written."), verdict.message);
+    assert.doesNotMatch(verdict.message, /this record was changed after it was written|This check holds against|^\[--\] 4\./m);
   });
 
   it("deux notes de reprise, sur 23 puis sur la décision, pendant les sept jours : la ligne 2 donne 23 et 25", async () => {

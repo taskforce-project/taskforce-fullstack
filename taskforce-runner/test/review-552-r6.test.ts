@@ -25,6 +25,8 @@ const OPERATOR = String(((JSON.parse(Buffer.from(String(example().seal?.payload)
   & { key: Obj }).key.id);
 const HEAD = example().events[22]?.hash ?? "";
 const UNTIL = "2026-12-01T13:32:09.295Z";
+/** Sans note écrite, hors de la fenêtre d'une reprise : la vérification ne conclut pas, et le dit (R159 de #552, dixième tour). */
+const UNANCHORED = "[!!] Nothing outside this TaskForce anchors this record: this check cannot tell whether it was changed after it was written.";
 const isWitness = (e: ChainedEvent): boolean => e.type === "note" && (e.data as Obj | null)?.kind === "witness";
 const bare = ({ seq, at, type, actor, data }: ChainedEvent): EventInput => ({ seq, at, type, actor, data });
 
@@ -94,9 +96,9 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
   it("T29a : la note ôtée : le dossier n'en a pas, et la pull request de la mission dit s'il en avait une", async () => {
     const file = example();
     const verdict = await run(resealed(file, file.events.filter((e) => !isWitness(e))));
-    // Avec l'empreinte de la fin que couvre le sceau de la fin (R159 de #552, relecture du septième tour, d-a).
-    assert.ok(verdict.message.includes(`[!!] This record has no witness note: if a comment of TaskForce in the pull request ${PR} shows the digest `
-      + `${HEAD} of event 23, this record was changed after it was written.`), verdict.message);
+    // Ce que dit le dossier, sans conclure : rien hors de cette TaskForce ne l'ancre (R159 de #552, relecture du dixième tour).
+    assert.ok(verdict.message.includes("[!!] This record has no witness note.\n"), verdict.message);
+    assert.ok(verdict.message.includes(UNANCHORED), verdict.message);
     assert.doesNotMatch(verdict.message, /No witness was written in the pull request|only the operator holds this chain/);
   });
 
@@ -106,7 +108,8 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
     const at = file.events.find(isWitness)?.at ?? "";
     const verdict = await run(file);
     assert.ok(verdict.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}, and stopped trying `
-      + `on ${at}: if a comment of TaskForce there shows the digest ${HEAD} of event 23, this record was changed after it was written.`), verdict.message);
+      + `on ${at}.\n`), verdict.message);
+    assert.ok(verdict.message.includes(UNANCHORED), verdict.message);
     assert.doesNotMatch(verdict.message, /No witness/);
   });
 
@@ -117,8 +120,8 @@ describe("sixième tour : le vérificateur dit ce que le dossier dit du témoin"
       + `GitHub could not be reached. It tries again until ${UNTIL}.`), soon.message);
     const late = await run(file, { now: () => new Date("2026-12-05T00:00:00.000Z") });
     assert.ok(late.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}: GitHub could not be `
-      + `reached. It was to try again until ${UNTIL}, and the record has no later note: if a comment of TaskForce there shows the digest ${HEAD} of `
-      + "event 23, this record was changed after it was written."), late.message);
+      + `reached. It was to try again until ${UNTIL}, and the record has no later note.\n`), late.message);
+    assert.ok(late.message.includes(UNANCHORED), late.message);
     assert.doesNotMatch(late.message, /Try again in a moment|No witness/);
   });
 
@@ -166,16 +169,14 @@ describe("sixième tour : la sortie finit par la consigne de la page, et le scea
     assert.equal(steps(other.message)[3], "[--] 3. The seal does not hold for the key you passed.");
   });
 
-  it("T29a, sans note : la pull request, où un commentaire dirait le dossier changé, et la clé que publie l'exploitant", async () => {
+  it("T29a, sans note : la pull request, où rien ne l'ancre, et la clé que publie l'exploitant, sans ligne 4 (dixième tour)", async () => {
     const file = example();
     const verdict = await run(resealed(file, file.events.filter((e) => !isWitness(e))));
     assert.deepEqual(steps(verdict.message), [
       "[--] To check this record against GitHub:",
       open,
-      "[--] 2. Look for TaskForce's comment there, from the GitHub account your team connected to TaskForce: this record names none.",
+      "[--] 2. This record names no comment of TaskForce there: nothing in this pull request anchors it.",
       "[--] 3. To check the seal, run this check again with --key and the key the operator publishes.",
-      `[--] 4. If a comment from that account shows the digest ${HEAD} of event 23, this record was changed after it was written.`,
-      holdsAgainst,
     ]);
   });
 

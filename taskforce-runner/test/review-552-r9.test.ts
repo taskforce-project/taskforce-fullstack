@@ -174,21 +174,23 @@ describe("neuvième tour, l'audit : ce que le serveur écrit toujours dans le d�
   });
 });
 
-describe("neuvième tour, d-a : les variantes « this record names none » donnent l'empreinte que le commentaire montrerait", () => {
-  const step4 = (digest: string, seq: number) => `[--] 4. If a comment from that account shows the digest ${digest} of event ${seq}, this record `
-    + "was changed after it was written.";
+describe("neuvième tour, d-a, revu au dixième : sans note écrite, la vérification ne conclut pas", () => {
+  // d-a concluait sur l'empreinte que le dossier se donne : qui tient la clé réécrit le dossier et ôte la note (R159 de #552,
+  // relecture du dixième tour, le bloquant). Plus de ligne 4, ni de ce que vaut un contrôle qui n'existe pas.
+  const unanchored = "[!!] Nothing outside this TaskForce anchors this record: this check cannot tell whether it was changed after it was written.";
+  const noComment = "[--] 2. This record names no comment of TaskForce there: nothing in this pull request anchors it.";
 
-  it("T29a : la note du témoin ôtée : l'empreinte de la fin que couvre le sceau de la fin", async () => {
+  it("T29a : la note du témoin ôtée : rien ne l'ancre, et la consigne le dit", async () => {
     const file = example();
     const built = resealed(file, file.events.filter((e) => !isWitness(e)));
-    const end = built.file.events.find((e) => e.type === "mission.ended") as ChainedEvent;
     const verdict = await run(built.file);
-    assert.ok(verdict.message.includes(`[!!] This record has no witness note: if a comment of TaskForce in the pull request ${PR} shows the digest `
-      + `${end.hash} of event ${end.seq}, this record was changed after it was written.`), verdict.message);
-    assert.ok(steps(verdict.message).includes(step4(end.hash, end.seq)), verdict.message);
+    assert.equal(verdict.ok, true, verdict.message);
+    assert.ok(verdict.message.includes("[!!] This record has no witness note.\n") && verdict.message.includes(unanchored), verdict.message);
+    assert.ok(steps(verdict.message).includes(noComment), verdict.message);
+    assert.doesNotMatch(verdict.message, /this record was changed after it was written|This check holds against|^\[--\] 4\./m);
   });
 
-  it("T29b : une note d'abandon : l'empreinte de sa tête", async () => {
+  it("T29b : une note d'abandon : rien ne l'ancre non plus", async () => {
     const file = example();
     const head = String(file.events[22]?.hash);
     const built = resealed(file, file.events.map((e) => (isWitness(e) ? { ...e, data: { kind: "witness", where: "github-pull-request", pullRequest: PR,
@@ -197,7 +199,8 @@ describe("neuvième tour, d-a : les variantes « this record names none » donne
     const at = built.file.events.find(isWitness)?.at ?? "";
     const verdict = await run(built.file);
     assert.ok(verdict.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}, and stopped trying `
-      + `on ${at}: if a comment of TaskForce there shows the digest ${head} of event 23, this record was changed after it was written.`), verdict.message);
-    assert.ok(steps(verdict.message).includes(step4(head, 23)), verdict.message);
+      + `on ${at}.\n`) && verdict.message.includes(unanchored), verdict.message);
+    assert.ok(steps(verdict.message).includes(noComment), verdict.message);
+    assert.doesNotMatch(verdict.message, /this record was changed after it was written|This check holds against|^\[--\] 4\./m);
   });
 });

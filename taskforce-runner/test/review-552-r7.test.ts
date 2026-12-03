@@ -21,8 +21,6 @@ const EXAMPLE = readFileSync(new URL("../../contracts/evidence/example-mission.j
 const example = (): File => JSON.parse(EXAMPLE) as File;
 const PR = "https://github.com/acme/website/pull/212";
 const SOSIE = `${PR}#issuecomment-987654321`;
-/** La tête de l'exemple, l'empreinte que montre son commentaire (d-a du neuvième tour). */
-const HEAD23 = String(example().events[22]?.hash);
 /** La clé que montre le vrai commentaire : celle qui a scellé l'exemple. */
 const REAL = String(((JSON.parse(Buffer.from(String(example().seal?.payload), "base64").toString("utf8")) as Obj).predicate as Obj
   & { key: Obj }).key.id);
@@ -299,16 +297,17 @@ describe("septième tour, les restes du sixième : la cause d'un échec du témo
   ] as const) {
     it(`la cause « ${reason} » : ${cause}`, async () => {
       const verdict = await run(noteReplaced({ written: false, reason }));
-      assert.ok(verdict.message.includes(`[!!] This record says TaskForce did not write its comment in the pull request ${PR}: ${cause}. If a `
-        + `comment of TaskForce there shows the digest ${HEAD23} of event 23, this record was changed after it was written.`), verdict.message);
+      // La cause seule, sans conclure (R159 de #552, relecture du dixième tour).
+      assert.ok(verdict.message.includes(`[!!] This record says TaskForce did not write its comment in the pull request ${PR}: ${cause}.\n`),
+        verdict.message);
     });
   }
 
   it("G8 : une note dont written est un texte, sans raison : « no reason given », jamais « : . »", async () => {
     for (const note of [{ written: "yes" }, { written: false, reason: "" }, { written: false, reason: "." }]) {
       const verdict = await run(noteReplaced(note));
-      assert.ok(verdict.message.includes(`[!!] This record says TaskForce did not write its comment in the pull request ${PR}: no reason given. `
-        + `If a comment of TaskForce there shows the digest ${HEAD23} of event 23, this record was changed after it was written.`), verdict.message);
+      assert.ok(verdict.message.includes(`[!!] This record says TaskForce did not write its comment in the pull request ${PR}: no reason given.\n`),
+        verdict.message);
       assert.doesNotMatch(verdict.message, /: \. |it was not written/);
     }
     const alone = await run(noteReplaced({ written: false, retrying: true }), { now: () => new Date("2026-11-25T00:00:00.000Z") });

@@ -68,13 +68,18 @@ describe("c-d : le vérificateur lit les deux notes du témoin", () => {
     const verdict = await verifyEvidence(JSON.stringify(withWitness(FIRST, { written: false, abandoned: true,
       reason: "TaskForce could not write it in the pull request within the seven days after the mission ended, and stopped trying" })));
     assert.match(verdict.message, /\[--\] This record says TaskForce could not write its witness at first: /);
-    // Avec l'empreinte de la tête que nomme la note (R159 de #552, relecture du septième tour, d-a).
-    assert.match(verdict.message, /\[!!\] This record says TaskForce could not write its comment in the pull request https:\/\/github\.com\/acme\/website\/pull\/212, and stopped trying on 2026-11-24T14:00:00\.000Z: if a comment of TaskForce there shows the digest sha256:[0-9a-f]{64} of event 24, this record was changed after it was written\./);
+    // Ce que dit le dossier, sans conclure : rien hors de cette TaskForce ne l'ancre (R159 de #552, relecture du dixième tour).
+    assert.ok(verdict.message.includes(`[!!] This record says TaskForce could not write its comment in the pull request ${PR}, and stopped `
+      + "trying on 2026-11-24T14:00:00.000Z.\n"), verdict.message);
+    assert.ok(verdict.message.includes("[!!] Nothing outside this TaskForce anchors this record: this check cannot tell whether it was changed "
+      + "after it was written."), verdict.message);
+    assert.equal(verdict.ok, true, verdict.message);
   });
 
   it("une raison qui finit déjà par un point n'en prend pas un second", async () => {
     const verdict = await verifyEvidence(JSON.stringify(withWitness({ written: false, reason: "This mission has no pull request." })));
-    assert.match(verdict.message, /\[!!\] This record says TaskForce did not write its comment in the pull request https:\/\/github\.com\/acme\/website\/pull\/212: This mission has no pull request\. If a comment of TaskForce there shows the digest sha256:[0-9a-f]{64} of event 24, this record was changed after it was written\./);
+    assert.ok(verdict.message.includes(`[!!] This record says TaskForce did not write its comment in the pull request ${PR}: This mission has `
+      + "no pull request.\n"), verdict.message);
     assert.doesNotMatch(verdict.message, /pull request\.\./);
   });
 });

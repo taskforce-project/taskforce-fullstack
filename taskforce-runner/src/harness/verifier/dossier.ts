@@ -1023,13 +1023,10 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       lines.push({ level: "fail", text: WITNESS_HEADLESS });
     } else if (!w.written) {
       // De sa raison, la cause seule, dans les mots de la page (septième tour, les restes du sixième) ; « no reason given »
-      // quand il n'en reste rien, jamais « {pr}: . » (G8).
+      // quand il n'en reste rien, jamais « {pr}: . » (G8). Ce que dit le dossier, sans conclure : sans note écrite, rien
+      // dans la pull request ne l'ancre (relecture du dixième tour, le bloquant).
       const found = witnessCause(w.reason);
       const cause = found.kind === "said" ? found.text : CAUSES[found.kind];
-      // Ce que montrerait le commentaire de cette mission : l'empreinte de la tête que nomme la note (d-a) ; pour la dernière,
-      // chaque tête que nomment les notes, reprises comprises (C).
-      const own = `${String(w.at !== null ? kept[w.at - 1]?.hash : undefined)} of event ${w.at ?? -1}`;
-      const shows = `a comment of TaskForce there shows the digest ${i === check.witnesses.length - 1 && heads.length > 0 ? headsWords(heads) : own}`;
       if (w.retrying && i < check.witnesses.length - 1) {
         lines.push({ level: "info", text: `This record says TaskForce could not write its witness at first: ${cause}; it tried again.` });
       } else if (pr === null) {
@@ -1037,11 +1034,11 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       } else if (w.retrying && (until === null || Date.parse(until) >= now)) {
         lines.push({ level: "warn", text: `This record says TaskForce has not written its comment in the pull request ${pr} yet: ${cause}. It tries again until ${until ?? "seven days after the mission ended"}.` });
       } else if (w.retrying) {
-        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}: ${cause}. It was to try again until ${until}, and the record has no later note: if ${shows}, this record was changed after it was written.` });
+        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}: ${cause}. It was to try again until ${until}, and the record has no later note.` });
       } else if (w.abandoned) {
-        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}, and stopped trying on ${String(events[w.seq - 1]?.at)}: if ${shows}, this record was changed after it was written.` });
+        lines.push({ level: "warn", text: `This record says TaskForce could not write its comment in the pull request ${pr}, and stopped trying on ${String(events[w.seq - 1]?.at)}.` });
       } else {
-        lines.push({ level: "warn", text: `This record says TaskForce did not write its comment in the pull request ${pr}: ${cause}. If ${shows}, this record was changed after it was written.` });
+        lines.push({ level: "warn", text: `This record says TaskForce did not write its comment in the pull request ${pr}: ${cause}.` });
       }
     } else if (!w.holds) {
       lines.push({ level: "fail", text: `Its witness note names event ${w.at ?? -1} with ${shortHash(w.root)}, which is not in this record: the record was changed after it was written.` });
@@ -1070,14 +1067,8 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
     const what = check.required.map((gap) => REQUIRED_PARTS[gap.field].replace("{seq}", String(gap.seq))).join(", ");
     lines.push({ level: "fail", text: `This record lacks what TaskForce always writes: ${what}. The record was changed after it was written.` });
   }
-  // Les empreintes que montrerait le commentaire de cette mission : chaque tête que nomment les notes du témoin, reprises
-  // comprises (C) ; sans note, la fin que couvre le sceau de la fin. Celui d'une autre mission sur la même pull request montre
-  // une autre empreinte (R159 de #552, relecture du septième tour, d-a).
-  const expected: readonly HeadAt[] = heads.length > 0 ? heads
-    : check.witnesses.length === 0 && end ? [{ digest: end.hash, seq: end.seq }] : [];
   if (check.witnesses.length === 0) {
-    lines.push(pr !== null
-      ? { level: "warn", text: `This record has no witness note: if a comment of TaskForce in the pull request ${pr} shows the digest ${headsWords(expected)}, this record was changed after it was written.` }
+    lines.push(pr !== null ? { level: "warn", text: "This record has no witness note." }
       : { level: "info", text: "This record names no pull request: nothing outside this TaskForce anchors it." });
   }
 
@@ -1086,10 +1077,15 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   // TaskForce et ce qu'il doit y montrer ; la commande, avec la clé que ce commentaire montre ; ce que dit une différence.
   // Sous un dossier changé, rien : les lignes `fail` le disent. Une clé passée qui ne tient pas ne change pas le dossier.
   const changed = lines.some((line) => line.level === "fail" && !keyFails.has(line));
+  const last = check.witnesses.at(-1);
+  const witnessed = last !== undefined && last.written && last.holds && last.leads ? last : null;
+  const yet = witnessed === null && last?.retrying === true && (until === null || Date.parse(until) >= now) && retryHead !== null;
+  // Sans note écrite, hors de la fenêtre d'une reprise, aucun contrôle n'est honnête : le commentaire de TaskForce ne nomme pas
+  // sa mission, et c'est voulu ; sa présence accuserait à tort la mission d'une reprise sur la même pull request, une empreinte
+  // que le dossier se donne rassurerait à tort qui tient la clé et ôte la note. La vérification ne conclut pas, et le dit
+  // (R159 de #552, relecture du dixième tour, le bloquant ; la décision du coordinateur). Un avertissement, pas un échec.
+  if (pr !== null && !changed && witnessed === null && !yet) lines.push({ level: "warn", text: UNANCHORED });
   if (pr !== null && !changed) {
-    const last = check.witnesses.at(-1);
-    const witnessed = last !== undefined && last.written && last.holds && last.leads ? last : null;
-    const yet = witnessed === null && last?.retrying === true && (until === null || Date.parse(until) >= now);
     const keyed = witnessed?.key !== null && witnessed?.key !== undefined;
     const holds = s.state === "trusted";
     const step = (n: number, text: string): Line => ({ level: "info", text: `${n}. ${text}` });
@@ -1111,7 +1107,7 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
           : "The seal holds for the key you passed: it anchors this record only if that comment shows it."));
       lines.push(step(4, keyed ? `If no comment from that account shows ${these}, or it shows another key, this record was changed after it was written.`
         : `If no comment from that account shows ${these}, this record was changed after it was written.`));
-    } else if (yet && retryHead !== null) {
+    } else if (yet) {
       // Pendant les sept jours d'une reprise, le commentaire peut encore venir : s'il est là, avec les critères de la ligne 2, il
       // doit montrer l'empreinte que la chaîne donne à l'événement que nomme une note de reprise, et la commande prend la clé
       // qu'il montre (R159 de #552, relecture du sixième tour, B1 ; du neuvième, C).
@@ -1122,16 +1118,16 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
       lines.push(step(4, `If it shows ${heads.length > 1 ? "none of these digests" : "another digest"}, or the command fails with that key, this record `
         + "was changed after it was written."));
     } else {
-      // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et un commentaire trouvé le dit changé, s'il montre
-      // l'empreinte que montrerait celui de cette mission (d-a). Une reprise sans tête fait échouer (B1-bis) : jamais ici.
-      lines.push(step(2, `Look for TaskForce's comment there, from ${ACCOUNT}: this record names none.`));
+      // Aucun témoin écrit : le dossier ne nomme aucun commentaire, et rien dans la pull request ne l'ancre. Ni ligne 4, ni ce
+      // que vaut le contrôle : il n'y en a pas (relecture du dixième tour, le bloquant). Une reprise sans tête fait échouer
+      // (B1-bis) : jamais ici.
+      lines.push(step(2, NAMES_NO_COMMENT));
       lines.push(step(3, options.key === undefined ? "To check the seal, run this check again with --key and the key the operator publishes."
         : holds ? "The seal holds for the key you passed." : "The seal does not hold for the key you passed."));
-      lines.push(step(4, expected.length > 0 ? `If a comment from that account shows the digest ${headsWords(expected)}, this record was `
-        + "changed after it was written." : "If it is there, this record was changed after it was written."));
     }
-    // Ce que la preuve vaut : qui tient la connexion GitHub de l'espace peut poster sous ce compte (une limite connue).
-    lines.push({ level: "info", text: "This check holds against anyone who cannot post from that GitHub account." });
+    // Ce que la preuve vaut : qui tient la connexion GitHub de l'espace peut poster sous ce compte (une limite connue). Sans
+    // note écrite ni reprise dans sa fenêtre, il n'y a pas de contrôle, et rien à en dire.
+    if (witnessed || yet) lines.push({ level: "info", text: "This check holds against anyone who cannot post from that GitHub account." });
   }
   const state = s.kind === "noSeal" || s.kind === "unreadableKey" || s.kind === "key" ? sealStateOf(s) : s.state;
   return { lines, seal: state, lateOn: s.late && (state === "trusted" || state === "self") ? s.sealedAt : null,
@@ -1144,6 +1140,14 @@ const WITNESS_ORDER: Record<NonNullable<WitnessOrder>, string> = {
   afterWritten: "This record has a witness note after the written one: TaskForce writes none after it, so the record was changed after it was written.",
   afterSeal: "This record has a witness note after its last seal: TaskForce seals each note as it writes it, so the record was changed after it was written.",
 };
+
+/**
+ * Sans note écrite, hors de la fenêtre d'une reprise : rien hors de cette TaskForce n'ancre le dossier, et la vérification ne
+ * peut pas dire s'il a changé (relecture du dixième tour, le bloquant). La page dit « this page », le vérificateur « this check ».
+ */
+const UNANCHORED = "Nothing outside this TaskForce anchors this record: this check cannot tell whether it was changed after it was written.";
+/** La ligne 2 de la consigne quand le dossier ne nomme aucun commentaire : les mots de la page. */
+const NAMES_NO_COMMENT = "This record names no comment of TaskForce there: nothing in this pull request anchors it.";
 
 /** Une note du témoin sur une pull request, sans sa tête : les mots de la page (neuvième tour, B1-bis). */
 const WITNESS_HEADLESS = "This record's witness note names a pull request but no head in this record: TaskForce writes the head with every "

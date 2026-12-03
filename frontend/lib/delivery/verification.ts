@@ -263,9 +263,9 @@ export interface PageRecord {
   readonly unused: { readonly from: number; readonly to: number } | null
   /**
    * Les empreintes que peut montrer le commentaire de TaskForce, dans l'ordre de la chaîne : chaque tête que nomment les notes
-   * du témoin, reprises comprises, avec l'empreinte que la chaîne lui donne (R159 de #552, relecture du neuvième tour, C) ; sans
-   * note, la fin que couvre le sceau de la fin. Le commentaire d'une autre mission sur la même pull request ne fait plus
-   * conclure à tort (relecture du septième tour, d-a). Vide quand rien ne se compare.
+   * du témoin, reprises comprises, avec l'empreinte que la chaîne lui donne (R159 de #552, relecture du neuvième tour, C). La
+   * consigne les donne quand une note écrite, ou une reprise dans sa fenêtre, nomme un commentaire ; sans elle, rien ne se
+   * compare (relecture du dixième tour, le bloquant). Vide sans note qui porte une tête.
    */
   readonly expected: readonly HeadAt[]
   /** Le témoin, et la clé qui a scellé sa tête, que son commentaire porte aussi (R159, second tour de #551, N6). */
@@ -822,7 +822,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       late: predicate.late === true,
     } : null,
     unused: events.length < all.length ? { from: events.length + 1, to: all.length } : null,
-    expected: heads.length > 0 ? heads : !w && shownEnd ? [{ digest: shownEnd.hash, seq: shownEnd.seq }] : [],
+    expected: heads,
     witness: w && witnessNote ? { written: w.written === true, root: str(w.root), seq: witnessAt,
       reason: str(w.reason), key: str(w.key), pageLinked: typeof w.pageLinked === "boolean" ? w.pageLinked : null,
       pageLeftOut: str(w.pageLeftOut), linkOk, endedAtHead: endedUnderHead !== undefined, headless: witnessHeadless(w, events),
