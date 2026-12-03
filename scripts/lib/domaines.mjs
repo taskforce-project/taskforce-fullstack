@@ -24,16 +24,17 @@ export const DOMAINES = [
       "issues", "issue_statuses", "issue_types", "issue_comments", "issue_activity",
       "issue_checklist_items", "issue_relations", "issue_label_assignments", "issue_worklogs",
       "issue_sequence_counters", "cycles", "cycle_issues", "attachments",
-      "member_leaves", "member_skill_profiles", "assignment_events",
+      "member_leaves", "member_skill_profiles", "assignment_events", "project_objectives",
     ],
   },
   {
     id: "4.3", titre: "IA, affectation intelligente et graphe de connaissances",
-    intro: "Le moteur d'affectation et sa mémoire. `knowledge_nodes` porte les vecteurs d'embedding utilisés par la recherche sémantique.",
+    intro: "Le moteur d'affectation et sa mémoire. `knowledge_nodes` porte les vecteurs d'embedding utilisés par la recherche sémantique. Le choix du modèle, ce que sait faire chaque modèle et le banc des modèles, avec ses essais à l'aveugle, sont gardés ici aussi.",
     tables: [
       "ai_conversation", "ai_message", "ai_documents", "ai_runs", "ai_generations", "ai_token_usage",
       "ai_insight_snapshots", "brain_workspaces", "knowledge_nodes", "knowledge_edges",
       "analysis_job", "decision_brief", "decision_priority", "saved_chart",
+      "ai_model_choices", "model_capability_runs", "model_capability_results", "model_blind_trials", "model_blind_trial_answers",
     ],
   },
   {
@@ -51,10 +52,11 @@ export const DOMAINES = [
   },
   {
     id: "4.6", titre: "Intégrations et communications",
-    intro: "Connecteurs externes, webhooks et leurs envois, notifications et leurs préférences. Les identifiants de connecteurs sont chiffrés en base (AES-256-GCM).",
+    intro: "Connecteurs externes, webhooks et leurs envois, notifications et leurs préférences. Les identifiants de connecteurs sont chiffrés en base (AES-256-GCM). Une connexion appartient à une personne ; l'entreprise choisit où TaskForce range ce qu'il écrit.",
     tables: [
       "integrations", "connector_connection", "mcp_oauth_states", "webhooks", "webhook_deliveries",
       "slack_channels", "issue_github_links", "notifications", "notification_preferences",
+      "connector_app", "mcp_oauth_client", "storage_targets", "stored_documents",
     ],
   },
   {
@@ -64,14 +66,17 @@ export const DOMAINES = [
   },
   {
     id: "4.8", titre: "Délégation aux agents de code",
-    intro: "Les tickets confiés à un agent de code (Claude Code par le runner local, ou GitHub Copilot) : chaque exécution, sa chronologie, les actions de l'agent qui attendent la décision de la personne qui a délégué, et le dossier de preuve de la mission. Ce dossier est un journal chaîné, ajouté et jamais modifié : chaque événement porte l'empreinte du précédent, et celle du dernier, posée sur `delivery_runs.evidence_root`, le scelle.",
-    tables: ["delivery_runs", "delivery_run_events", "delivery_run_approvals", "delivery_run_evidence"],
+    intro: "Les tickets confiés à un agent de code (Claude Code par le runner local, ou GitHub Copilot) : chaque exécution, sa chronologie, les actions de l'agent qui attendent la décision de la personne qui a délégué, et le dossier de preuve de la mission. Ce dossier est un journal chaîné, ajouté et jamais modifié : chaque événement porte l'empreinte du précédent, et celle du dernier, posée sur `delivery_runs.evidence_root`, le scelle. Depuis TF-J2-7 (V135), le dossier tient à sa propre ligne, `mission_dossiers`, qui ne dépend que de l'espace et survit à l'issue ; ses sceaux signés (`mission_dossier_seals`), les textes gardés à côté de la chaîne (`mission_dossier_texts`) et les identifiants opaques des personnes (`mission_people`) l'accompagnent, et la base refuse de changer ou d'effacer un événement, un sceau ou la ligne du dossier : un dossier ne part qu'avec son espace.",
+    tables: [
+      "delivery_runs", "delivery_run_events", "delivery_run_approvals", "delivery_run_approval_signatures", "delivery_run_evidence",
+      "delivery_run_changes", "delivery_run_commands", "mission_dossiers", "mission_dossier_seals", "mission_dossier_texts", "mission_people",
+    ],
   },
   {
     id: "4.9", titre: "Règles du harnais, dossiers de Cortex et évaluations",
-    intro: "Ce qui encadre les agents au-delà d'une mission. Les règles de l'espace, versionnées, jugent à la fois les actions des agents de code et les outils que Cortex veut lancer ; sans version enregistrée, la table par défaut s'applique. Chaque réponse de Cortex qui appelle un outil garde un dossier chaîné, au format de celui d'une mission, et la banque d'évaluations fige des cas tirés de ces dossiers pour les rejouer avec un modèle nommé, sans jamais toucher l'espace.",
+    intro: "Ce qui encadre les agents au-delà d'une mission. Les processus de l'espace, chaque version immuable avec son auteur et son empreinte. Les règles de l'espace, versionnées, jugent à la fois les actions des agents de code et les outils que Cortex veut lancer ; sans version enregistrée, la table par défaut s'applique. Chaque réponse de Cortex qui appelle un outil garde un dossier chaîné, au format de celui d'une mission, et la banque d'évaluations fige des cas tirés de ces dossiers pour les rejouer avec un modèle nommé, sans jamais toucher l'espace.",
     tables: [
-      "harness_rule_sets", "cortex_records", "cortex_record_events",
+      "harness_rule_sets", "process_definitions", "process_versions", "cortex_records", "cortex_record_events",
       "eval_cases", "eval_runs", "eval_results", "eval_bank_settings",
     ],
   },
