@@ -136,3 +136,32 @@ describe("onzième tour, faible 3 : toute note qui porte une tête la confronte 
       + "witness once the mission has ended, so the record was changed after it was written."), verdict.message);
   });
 });
+
+describe("onzième tour, faible 2 : un dossier récent déguisé en dossier d'avant la 1.18 reste récent", () => {
+  const lacks = "[KO] This record lacks what TaskForce always writes: the person accountable in its start (event 1). The record was changed "
+    + "after it was written.";
+
+  /** A2 : `requestedBy` réécrit en adresse, `accountable` ôté, l'en-tête et la note qui suivent ; `bare` ôte aussi ces champs. */
+  function disguised(strip: readonly string[] = []): { file: File; key: string } {
+    const file = example();
+    const once = chain(file.events.map((e) => bare(e.type !== "mission.started" ? e : { ...e, data: Object.fromEntries(Object.entries({
+      ...(e.data as Obj), requestedBy: "ada@example.com" }).filter(([k]) => k !== "accountable" && !strip.includes(k))) as never })));
+    const head = String(once[22]?.hash);
+    const mission = { ...file.mission, requestedBy: "ada@example.com" };
+    return resealed({ ...file, mission }, once.map((e) => (isWitness(e) ? { ...e, data: { ...(e.data as Obj), root: head } as never } : e)));
+  }
+
+  it("A2 : le début garde request, delegatedAt et origin : la commande échoue", async () => {
+    const { file, key } = disguised();
+    const verdict = await run(file, { key });
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.ok(verdict.message.includes(lacks), verdict.message);
+  });
+
+  it("A2b : sans eux non plus, mais la fin garde branch et commits : la commande échoue", async () => {
+    const { file, key } = disguised(["mission", "workspace", "request", "delegatedAt", "origin"]);
+    const verdict = await run(file, { key });
+    assert.equal(verdict.ok, false, verdict.message);
+    assert.match(verdict.message, /This record lacks what TaskForce always writes: the person accountable in its start \(event 1\)/);
+  });
+});

@@ -579,3 +579,16 @@ export function rewrittenUnder(note: Record<string, unknown> | null, options: { 
       ...note } }]))
   return resealed(rechained(file, events), "separate-machine", { kept: true })
 }
+
+/**
+ * A2 de la relecture du dixième tour de #552 : un dossier récent déguisé en dossier d'avant la 1.18, `requestedBy` réécrit en
+ * adresse et `accountable` ôté ; le début garde `request`, `delegatedAt` et `origin`, l'en-tête et la note suivent ; re-signé.
+ */
+export function disguisedAsLegacy(): { file: MissionEvidence; key: string } {
+  const source = example()
+  const file = { ...source, mission: { ...source.mission, requestedBy: "ada@example.com" } }
+  const once = rechained(file, file.events.map((e) => (e.type !== "mission.started" ? e : { ...e, data: Object.fromEntries(Object.entries({
+    ...(e.data ?? {}), requestedBy: "ada@example.com" }).filter(([field]) => field !== "accountable")) })))
+  const head = once.events[22]?.hash
+  return resealed(rechained(file, once.events.map((e) => (isWitnessNote(e) ? { ...e, data: { ...(e.data ?? {}), root: head } } : e))), "separate-machine")
+}

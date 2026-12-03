@@ -5,7 +5,7 @@ import { verifyEvidence } from "@/lib/evidence/verifier/verify"
 
 import {
   afterEnd, brokenChain, chained, drawKey, example, exampleKey, finalRewritten, forgedWitnessKey, inheritedTicks, lateSealed, manyFiles, olderFailed,
-  decisionAfterSeal, endAndWitnessAdded, endAndWitnessReplaced, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, legacyChain, personChanged, rechained, rewrittenUnder, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
+  decisionAfterSeal, endAndWitnessAdded, endAndWitnessReplaced, endUrlRewritten, fieldRemoved, openedAtDecision, startRemoved, withoutEvents, EXAMPLE_PR, headRewritten, laterEnd, legacyChain, personChanged, rechained, rewrittenUnder, disguisedAsLegacy, resealed, retryNote, rewrittenResealed, rewrittenWithoutWitness, running, salted,
   sealedWithoutWitness, SOSIE, witnessAdded, witnessAfterSeal, witnessLinkedTo,
   tamperedTitle, unsealedWithoutWitness, witnessedAndSealed, witnessElsewhere, witnessNoteReplaced,
 } from "./__tests__/records"
@@ -2000,5 +2000,14 @@ describe("onzième tour de #552, faible 3 : toute note qui porte une tête la co
     const { file, key } = afterEnd([{ head: "end", retry: true }, "apply", { head: "apply" }])
     const { verdict } = await shown(file, key)
     expect(alertLines(verdict)).toEqual([])
+  })
+})
+
+describe("onzième tour de #552, faible 2 : un dossier récent déguisé en dossier d'avant la 1.18 reste récent", () => {
+  it("A2 : requestedBy réécrit en adresse, accountable ôté, le début garde request : l'alerte, et ce n'est pas une chaîne d'avant la 1.18", async () => {
+    const { file, key } = disguisedAsLegacy()
+    const { page, verdict } = await shown(file, key)
+    expect(page.legacy).toBe(false)
+    expect(alertLines(verdict).map((l) => l.text).join(" ")).toContain("the person accountable in its start (event 1)")
   })
 })

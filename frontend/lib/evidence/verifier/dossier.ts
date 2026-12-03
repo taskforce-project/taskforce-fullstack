@@ -178,13 +178,29 @@ export interface ActorEventLike extends EventLike {
  * d'autre (R159 de #552, relecture du septième tour, d-c) : un dossier qui ne nomme personne par son adresse n'est pas d'avant
  * la 1.18, même sans `accountable` ni début. L'adresse se reconnaît à ce qui la distingue d'un identifiant opaque, jamais au
  * motif des courriels ({@link legacyPerson}) : un faussaire qui ôte `accountable` d'un dossier récent y garde un `requestedBy`
- * en `who:` (relecture du neuvième tour, A).
+ * en `who:` (relecture du neuvième tour, A). Un dossier qui porte une marque d'un dossier récent ({@link recentForm}) n'en est
+ * jamais une (relecture du dixième tour, faible 2).
  */
 export function legacyForm(events: readonly ActorEventLike[]): boolean {
   const started = events.find((e) => e.type === "mission.started");
   const data = started && isObj(started.data) ? started.data : {};
-  if ("accountable" in data) return false;
+  if (recentForm(events)) return false;
   return legacyPerson(data.requestedBy) || events.some((e) => e.actor?.kind === "person" && legacyPerson(e.actor.id));
+}
+
+/**
+ * Un dossier récent, que seuls `open()` et `end()` écrivent depuis 2c83a518 (backend-v1.36.0-rc1), avec `accountable` : son
+ * début porte `accountable`, ou l'un des champs qu'`open()` n'écrit qu'avec lui (`request`, `delegatedAt`, `origin`), ou une
+ * de ses fins porte ce qu'`end()` écrit avec lui (`branch`, `commits`). Aucune version n'a écrit ces champs sans
+ * `accountable` : un dossier récent déguisé en dossier d'avant la 1.18, `requestedBy` réécrit en adresse et `accountable` ôté,
+ * reste récent, et `accountable` y est exigé (R159 de #552, relecture du dixième tour, faible 2). Un faussaire qui ôte aussi
+ * ces champs passe encore pour ancien : la seule garde reste alors la consigne.
+ */
+export function recentForm(events: readonly EventLike[]): boolean {
+  const started = events.find((e) => e.type === "mission.started");
+  const start = started && isObj(started.data) ? started.data : {};
+  if (["accountable", ...START_SINCE_ACCOUNTABLE].some((field) => field in start)) return true;
+  return events.some((e) => e.type === "mission.ended" && isObj(e.data) && END_SINCE_ACCOUNTABLE.some((field) => field in (e.data as Obj)));
 }
 
 /** Un champ que le serveur écrit toujours dans le début ou la fin d'une mission, et qui manque, avec l'événement qui le porte. */
@@ -214,8 +230,9 @@ const END_SINCE_ACCOUNTABLE: readonly RequiredField[] = ["branch", "commits"];
  *   le premier dossier (4366bc80, backend-v1.9.0-rc1), pour le runner comme pour l'agent d'essai (072719b9) ; une valeur
  *   nulle est saine, la clé ôtée ne l'est pas ;
  * - `accountable`, `mission`, `workspace`, `request`, `delegatedAt` et `origin` dans le début, `branch` et `commits` dans la fin : `open()`
- *   et `end()` les écrivent ensemble depuis 2c83a518 (backend-v1.36.0-rc1) ; un début sans `accountable` n'est sain que d'avant
- *   la 1.18 ({@link legacyForm}), et rien de cette version n'y est alors exigé.
+ *   et `end()` les écrivent ensemble depuis 2c83a518 (backend-v1.36.0-rc1). Un dossier qui en porte un est récent
+ *   ({@link recentForm}), et tous y sont exigés ; un début sans aucun n'est sain que d'avant la 1.18 ({@link legacyForm}), et
+ *   rien de cette version n'y est alors exigé.
  * Sans sceau, rien n'est exigé : le dossier entier n'est pas signé, et la page le dit déjà.
  */
 export function requiredGaps(events: readonly ActorEventLike[], sealed: boolean): RequiredGap[] {
@@ -223,12 +240,13 @@ export function requiredGaps(events: readonly ActorEventLike[], sealed: boolean)
   const gaps: RequiredGap[] = [];
   const started = events.find((e) => e.type === "mission.started");
   const start = started && isObj(started.data) ? started.data : {};
-  const recent = "accountable" in start;
+  const recent = recentForm(events);
   if (started) {
     for (const field of START_ALWAYS) if (!(field in start)) gaps.push({ seq: started.seq, field });
     if (!recent) {
       if (!legacyForm(events)) gaps.push({ seq: started.seq, field: "accountable" });
     } else {
+      if (!("accountable" in start)) gaps.push({ seq: started.seq, field: "accountable" });
       if (typeof start.mission !== "number") gaps.push({ seq: started.seq, field: "mission" });
       if (typeof start.workspace !== "string") gaps.push({ seq: started.seq, field: "workspace" });
       for (const field of START_SINCE_ACCOUNTABLE) if (!(field in start)) gaps.push({ seq: started.seq, field });
