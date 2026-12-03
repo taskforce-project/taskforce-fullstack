@@ -574,7 +574,7 @@ describe("le reste du dossier, dit en clair", () => {
       const file = example()
       const events = file.events.filter((e) => !(e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "witness")).map((e) => {
         if (e.seq !== 7) return e
-        const { facts: _facts, ...d } = (e.data ?? {}) as Record<string, unknown>
+        const d = Object.fromEntries(Object.entries(e.data ?? {}).filter(([field]) => field !== "facts"))
         return { ...e, actor: { kind: "rule", id: `allowed for this mission (${scope})` }, data: { ...d, effect: "allow", ...(facts ? { facts } : {}) } }
       })
       const record = rechained(file, events)
