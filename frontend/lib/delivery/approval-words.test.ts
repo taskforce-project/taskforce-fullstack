@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CONSTANTS_EN } from "@/lib/constants_en";
-import { approvalOutcome, approvalWords, deadlineText } from "./approval-words";
+import { approvalOutcome, approvalWords, deadlineText, decidersOf, isOrdinary, namesText } from "./approval-words";
 
 const t = CONSTANTS_EN.missions;
 
@@ -80,10 +80,62 @@ describe("approvalOutcome", () => {
   it.each([
     [{ status: "ALLOWED" as const, scope: "MISSION" as const, decidedBy: "Ada" }, "Allowed for this mission by Ada"],
     [{ status: "ALLOWED" as const, scope: "ONCE" as const, decidedBy: "Ada" }, "Allowed by Ada"],
-    [{ status: "DENIED" as const, scope: "ONCE" as const, decidedBy: null }, "Refused by the person who delegated"],
+    [{ status: "DENIED" as const, scope: "ONCE" as const, decidedBy: null }, "Refused by someone TaskForce no longer knows"],
+    [{ status: "ALLOWED" as const, scope: "ONCE" as const, decidedBy: "Marcus Webb", signatures: 2, signedBy: ["Sarah Chen", "Marcus Webb"] },
+      "Allowed by Sarah Chen and Marcus Webb"],
     [{ status: "EXPIRED" as const, scope: null, decidedBy: null }, "No answer in time: refused"],
     [{ status: "PENDING" as const, scope: null, decidedBy: null }, null],
   ])("tells what became of the request: %o", (approval, line) => {
     expect(approvalOutcome(approval, t)).toBe(line);
+  });
+});
+
+describe("who decided a request (R98)", () => {
+  const words = { you: "you", someone: t.someone };
+  // A rule of the workspace names Sarah Chen, and she answered; Ada delegated and reads.
+  const bySarah = {
+    status: "ALLOWED" as const, decidedBy: "Sarah Chen", waitingFor: [["Sarah Chen"]], signatures: 1, separate: false, signedBy: ["Sarah Chen"],
+  };
+
+  it.each([
+    ["no rule names anyone", {}, true],
+    ["a rule names Sarah Chen", { waitingFor: [["Sarah Chen"]] }, false],
+    ["a rule asks two signatures", { signatures: 2 }, false],
+    ["a rule keeps the person who delegated out", { separate: true }, false],
+  ])("a request is ordinary when %s", (_label, obligations, ordinary) => {
+    expect(isOrdinary(obligations)).toBe(ordinary);
+  });
+
+  it("names the person a rule names, never the reader who delegated in her place", () => {
+    expect(decidersOf(bySarah, words, true)).toEqual(["Sarah Chen"]);
+    expect(decidersOf({ ...bySarah, status: "DENIED", signedBy: [] }, words, true)).toEqual(["Sarah Chen"]);
+  });
+
+  it("says you only for an ordinary request read by the person who delegated, the only one who answers it", () => {
+    const ordinary = { status: "ALLOWED" as const, decidedBy: "Ada" };
+    expect(decidersOf(ordinary, words, true)).toEqual(["you"]);
+    expect(decidersOf(ordinary, words, false)).toEqual(["Ada"]);
+    expect(decidersOf(ordinary, { someone: t.someone }, true)).toEqual(["Ada"]);
+  });
+
+  it("names every person who signed, once, and someone TaskForce no longer knows by those words", () => {
+    expect(decidersOf({ ...bySarah, signatures: 3, signedBy: ["Sarah Chen", "Marcus Webb", "Sarah Chen"] }, words)).toEqual(["Sarah Chen", "Marcus Webb"]);
+    expect(decidersOf({ ...bySarah, signedBy: [null as unknown as string, " "] }, words)).toEqual([t.someone]);
+    expect(decidersOf({ status: "DENIED" as const, decidedBy: null }, words, true)).toEqual(["you"]);
+    expect(decidersOf({ status: "DENIED" as const, decidedBy: null }, words, false)).toEqual([t.someone]);
+  });
+
+  it("names nobody while the request waits or after it expired", () => {
+    expect(decidersOf({ status: "PENDING" as const, decidedBy: null }, words, true)).toEqual([]);
+    expect(decidersOf({ status: "EXPIRED" as const, decidedBy: null }, words, true)).toEqual([]);
+  });
+
+  it.each([
+    [[], ""],
+    [["Sarah Chen"], "Sarah Chen"],
+    [["you", "Sarah Chen"], "you and Sarah Chen"],
+    [["you", "Sarah Chen", "Marcus Webb"], "you, Sarah Chen and Marcus Webb"],
+  ])("puts names in a row: %o", (names, text) => {
+    expect(namesText(names, t.and)).toBe(text);
   });
 });

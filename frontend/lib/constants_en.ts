@@ -2189,6 +2189,10 @@ export const CONSTANTS_EN = {
       noAnswer: "Wanted to {want}: no answer in time, so refused",
       you: "you",
       theDelegator: "the person who delegated",
+      // A person whose account is gone: their decision stays theirs, never someone else's.
+      someone: "someone TaskForce no longer knows",
+      // Who a request waits for when a rule asks for signatures without naming anyone.
+      ruleApprovers: "the people the rules ask",
       oneAllowed: "1 request, allowed by {who}",
       manyAllowed: "{count} requests, allowed by {who}",
       oneRefused: "1 request, refused",
@@ -2844,7 +2848,9 @@ export const CONSTANTS_EN = {
     outcomeAllowedForMission: "Allowed for this mission by {who}",
     outcomeRefused: "Refused by {who}",
     outcomeNoAnswer: "No answer in time: refused",
-    theDelegator: "the person who delegated",
+    // A person whose account is gone: their decision stays theirs, never someone else's.
+    someone: "someone TaskForce no longer knows",
+    and: " and ",
     // The result card on the issue (R78, the Review screen): checks from the record, never from the agent's summary.
     result: {
       ready: "Ready to review",

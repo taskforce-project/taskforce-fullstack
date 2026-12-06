@@ -41,12 +41,51 @@ export function deadlineText(minutesLeft: number, t: MissionTexts): string {
   return minutesLeft <= 1 ? t.noAnswerSoon : t.noAnswerMeansNo.replace("{minutes}", String(minutesLeft));
 }
 
+/** Ce qu'une demande dit des personnes qu'une règle de l'entreprise lui demande (R98). */
+type Obligations = Pick<DeliveryRunApproval, "waitingFor" | "signatures" | "separate">;
+
+/** Ce qu'une demande tranchée dit de qui l'a tranchée. */
+type Decided = Obligations & Pick<DeliveryRunApproval, "status" | "decidedBy" | "signedBy">;
+
+/**
+ * Une demande ordinaire : aucune règle de l'entreprise n'y désigne qui accorde (R98). Seule la personne qui a délégué y
+ * répond, puisque l'action tourne sur sa machine (`RuleApprovers.ordinary` côté serveur).
+ */
+export function isOrdinary(approval: Obligations): boolean {
+  return (approval.waitingFor?.length ?? 0) === 0 && (approval.signatures ?? 1) <= 1 && !approval.separate;
+}
+
+/**
+ * Qui a tranché une demande, par son nom, dans l'ordre : chaque personne qui a signé l'accord qu'une règle demande (R98),
+ * sinon la personne qui a décidé. Une personne que TaskForce ne connaît plus (son compte supprimé) se dit ainsi, jamais par
+ * le nom d'une autre, et jamais par celui de la personne qui a délégué. « you » seulement quand c'est sûr : une demande
+ * ordinaire, que seule la personne qui a délégué tranche, lue par elle. Le serveur ne donne que des noms : quand une règle
+ * désigne qui accorde, la ligne nomme la personne, même quand c'est elle qui lit.
+ */
+export function decidersOf(
+  approval: Decided,
+  words: { readonly someone: string; readonly you?: string },
+  readerDelegated = false,
+): string[] {
+  if (approval.status !== "ALLOWED" && approval.status !== "DENIED") return [];
+  if (readerDelegated && words.you && isOrdinary(approval)) return [words.you];
+  const signers: ReadonlyArray<string | null> = approval.status === "ALLOWED" ? approval.signedBy ?? [] : [];
+  const names = signers.length > 0 ? signers : [approval.decidedBy];
+  return [...new Set(names.map((name) => name?.trim() || words.someone))];
+}
+
+/** Des noms en une suite : « Sarah Chen », « Sarah Chen and Marcus Webb », « you, Sarah Chen and Marcus Webb ». */
+export function namesText(names: readonly string[], and: string): string {
+  if (names.length < 2) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")}${and}${names[names.length - 1]}`;
+}
+
 /** Ce qu'est devenue une demande, pour la chronologie ; null tant qu'elle attend. */
 export function approvalOutcome(
-  approval: Pick<DeliveryRunApproval, "status" | "scope" | "decidedBy">,
+  approval: Decided & Pick<DeliveryRunApproval, "scope">,
   t: MissionTexts,
 ): string | null {
-  const who = approval.decidedBy ?? t.theDelegator;
+  const who = namesText(decidersOf(approval, t), t.and);
   switch (approval.status) {
     case "ALLOWED":
       return (approval.scope === "MISSION" ? t.outcomeAllowedForMission : t.outcomeAllowed).replace("{who}", who);
