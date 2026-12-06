@@ -8,6 +8,7 @@ import {
   Bell,
   ChevronsUpDown,
   CircleHelp,
+  LogIn,
   LogOut,
   Monitor,
   Moon,
@@ -40,7 +41,7 @@ import { UserAvatar } from "@/components/ui/user-avatar"
 import { analyticsConfigured, openConsentPreferences } from "@/lib/analytics/consent"
 import { appVersion } from "@/lib/app-version"
 import { useAuth } from "@/lib/contexts/auth-context"
-import { IS_DESKTOP } from "@/lib/desktop"
+import { desktopBridge, IS_DESKTOP, isLocalAddress } from "@/lib/desktop"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useSettingsStore } from "@/lib/store/settings-store"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
@@ -65,6 +66,10 @@ export function NavUser() {
 
   const name = user ? (user.displayName ?? `${user.firstName} ${user.lastName}`) : "…"
   const email = user?.email ?? ""
+  // Profil de l'app desktop qui n'a jamais eu de compte : son adresse technique ne se montre pas (lib/desktop.ts).
+  const shownEmail = isLocalAddress(email) ? "" : email
+  // App desktop sans compte : rien à quitter, le menu mène à la connexion, dans les réglages du compte.
+  const withoutAccount = IS_DESKTOP && desktopBridge()?.signedIn === false
   const avatar = user ? getAvatarUrl(user) : ""
 
   // logout() fait déjà un rechargement complet vers /auth/login (vide les stores en mémoire : pas de mélange de comptes
@@ -86,7 +91,7 @@ export function NavUser() {
                 <UserAvatar email={email} name={name} avatarUrl={avatar} className="size-8" />
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">{name}</span>
-                  <span className="truncate text-xs text-muted-foreground">{workspace?.name ?? email}</span>
+                  <span className="truncate text-xs text-muted-foreground">{workspace?.name ?? shownEmail}</span>
                 </div>
                 <ChevronsUpDown className="ml-auto size-4" />
               </SidebarMenuButton>
@@ -102,7 +107,7 @@ export function NavUser() {
                   <UserAvatar email={email} name={name} avatarUrl={avatar} className="size-8" />
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{name}</span>
-                    <span className="truncate text-xs text-muted-foreground">{email}</span>
+                    {shownEmail && <span className="truncate text-xs text-muted-foreground">{shownEmail}</span>}
                   </div>
                 </div>
               </DropdownMenuLabel>
@@ -143,10 +148,17 @@ export function NavUser() {
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleLogout}>
-                <LogOut />
-                {t.common.logout}
-              </DropdownMenuItem>
+              {withoutAccount ? (
+                <DropdownMenuItem onClick={() => openSettings("account")}>
+                  <LogIn />
+                  {t.desktopAccount.signIn}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={handleLogout}>
+                  <LogOut />
+                  {t.common.logout}
+                </DropdownMenuItem>
+              )}
               {/* Ce que le pied de page portait dans l'app (revue UX du 01/11/2026) : les textes légaux, le choix des
                   cookies quand des statistiques sont configurées, et la version qui tourne, le commit au survol. */}
               <DropdownMenuSeparator />

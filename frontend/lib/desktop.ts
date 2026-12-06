@@ -1,12 +1,31 @@
 /**
  * App desktop : l'interface tourne dans la fenêtre de la coque Electron (`desktop/`), qui lui expose
  * `window.taskforceDesktop` (cf. `desktop/src/preload.ts`). L'interface et l'API y partagent l'origine de la fenêtre
- * (proxy local de la coque) ; la session est le jeton de lancement que donne la coque ; la connexion, le mot de passe,
- * la double authentification et la suppression du compte se gèrent sur le compte TaskForce en ligne.
+ * (proxy local de la coque) ; la session est le jeton de lancement que donne la coque. Le compte TaskForce est
+ * facultatif (le CEO, 06/12/2026) : sa connexion, son mot de passe, sa double authentification et sa suppression se
+ * gèrent en ligne.
  */
 
 /** Vrai dans le build desktop de l'interface (`NEXT_PUBLIC_DESKTOP=true`), figé au build comme toute `NEXT_PUBLIC_*`. */
 export const IS_DESKTOP = process.env.NEXT_PUBLIC_DESKTOP === "true";
+
+/**
+ * Domaine de l'adresse d'un profil sans compte (cf. `desktop/src/profiles.ts`) : le backend local reconnaît la personne
+ * à son adresse, celle-ci n'en est pas une vraie (`.invalid`, RFC 2606). L'interface ne la montre pas.
+ */
+const LOCAL_DOMAIN = "@local.invalid";
+
+/** L'adresse d'un profil de l'app desktop qui n'a jamais eu de compte. */
+export function isLocalAddress(email: string | null | undefined): boolean {
+  return typeof email === "string" && email.toLowerCase().endsWith(LOCAL_DOMAIN);
+}
+
+/** Le compte de l'app desktop, lu à l'instant dans la coque. */
+export interface DesktopAccountState {
+  signedIn: boolean;
+  /** Adresse du compte connecté ; vide sans compte. */
+  email: string;
+}
 
 /**
  * App desktop : la connexion de GitHub et de Slack par OAuth n'y marche pas encore (PC-060) ; la pilule de l'accueil
@@ -147,12 +166,21 @@ export interface DesktopBridge {
   readonly version: string;
   readonly platform: string;
   readonly email: string;
+  /** Un compte était connecté au lancement ; `account()` dit l'état du moment. Absent d'une coque plus ancienne. */
+  readonly signedIn?: boolean;
   /** Compte déjà configuré sur la webapp (onboarding fait en ligne) : l'app en a repris les réglages. */
   readonly onboardedOnline?: boolean;
   /** Qui installe les mises à jour : l'app elle-même, ou le Microsoft Store pour sa version Store. Absent : l'app. */
   readonly updates?: "app" | "store";
-  /** Déconnecte le compte de cet ordinateur : la coque oublie la session et rouvre l'écran de connexion. */
+  /** Déconnecte le compte de cet ordinateur : la coque oublie la session, l'app se relance sur le même travail. */
   signOut(): Promise<void>;
+  /**
+   * Sans compte jusque-là : la connexion (ou la création du compte, `signUp`) dans le navigateur relie un compte au
+   * travail de cet ordinateur, puis l'app se relance. Absent d'une coque plus ancienne.
+   */
+  signIn?(signUp: boolean): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Le compte du moment : une session fermée en ligne l'a peut-être détaché depuis le lancement. */
+  account?(): Promise<DesktopAccountState>;
   /** Ouvre le compte TaskForce en ligne (mot de passe, double authentification, suppression) dans le navigateur. */
   openAccountPage(): Promise<void>;
   checkForUpdates(): Promise<DesktopUpdateCheck>;

@@ -40,6 +40,7 @@ import { EvalBankPanel } from "@/components/settings/eval-bank-panel"
 import { InstanceAiPanel } from "@/components/settings/instance-ai-panel"
 import { DesktopSessionsCard } from "@/components/settings/desktop-sessions-card"
 import { showUpdateState } from "@/components/desktop/desktop-update-toast"
+import { DesktopSignInPrompt } from "@/components/desktop/desktop-sign-in-prompt"
 import { PasskeysCard } from "@/components/settings/passkeys-card"
 import { BrandLogo } from "@/components/ui/brand-logo"
 import { ProfileOverview } from "@/components/profile/profile-overview"
@@ -63,6 +64,7 @@ import { notifyProgress } from "@/lib/notify"
 import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
 import { useDesktopTransferStore } from "@/lib/store/desktop-transfer-store"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
+import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 export type SettingsSection =
@@ -375,28 +377,44 @@ function ProfilePanel() {
 }
 
 /**
- * Compte dans l'app desktop : le compte TaskForce vit en ligne (adresse, mot de passe, double authentification,
- * suppression), l'app ne garde que la session de cet ordinateur et les projets.
+ * Compte dans l'app desktop. Il est facultatif (le CEO, 06/12/2026) : sans lui, l'app propose de se connecter, ce qui
+ * relie un compte au travail de cet ordinateur ; avec lui, le compte vit en ligne (adresse, mot de passe, double
+ * authentification, suppression) et l'app ne garde que la session de cet ordinateur.
  */
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
+  const t = usePreferencesStore((s) => s.t.desktopAccount)
+  const account = useDesktopAccountStore((s) => s.account)
+  const load = useDesktopAccountStore((s) => s.load)
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Account info" description="Your TaskForce account is online. Your projects stay on this computer.">
-        <div className="flex flex-col gap-5">
-          <FormField label="Email" hint="Change it, your password or two-step verification from your online account.">
-            <StyledInput type="email" value={user?.email ?? ""} readOnly />
-          </FormField>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => void desktopBridge()?.openAccountPage()}>
-              Manage account online
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void logout()}>
-              Sign out of this computer
-            </Button>
+      {account?.signedIn === false && (
+        <SectionCard title={t.title} description={t.withoutAccount}>
+          <DesktopSignInPrompt />
+        </SectionCard>
+      )}
+      {account?.signedIn === true && (
+        <SectionCard title={t.infoTitle} description={t.infoDescription}>
+          <div className="flex flex-col gap-5">
+            <FormField label={t.email} hint={t.emailHint}>
+              <StyledInput type="email" value={account.email || user?.email || ""} readOnly />
+            </FormField>
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void desktopBridge()?.openAccountPage()}>
+                {t.manageOnline}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void logout()}>
+                {t.signOut}
+              </Button>
+            </div>
           </div>
-        </div>
-      </SectionCard>
+        </SectionCard>
+      )}
       <DesktopAppSection />
     </div>
   )

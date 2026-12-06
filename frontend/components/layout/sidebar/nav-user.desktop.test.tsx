@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+
+const state = vi.hoisted(() => ({
+  bridge: { signedIn: false } as { signedIn?: boolean },
+  email: "local-1f0c@local.invalid",
+  logout: vi.fn().mockResolvedValue(undefined),
+}))
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/acme", useParams: () => ({ workspace: "acme" }) }))
+vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "system", setTheme: vi.fn() }) }))
+vi.mock("@/lib/contexts/auth-context", () => ({
+  useAuth: () => ({
+    user: { id: "1", email: state.email, firstName: "Grace", lastName: "", displayName: "Grace Hopper" },
+    logout: state.logout,
+  }),
+}))
+vi.mock("@/lib/analytics/consent", () => ({ analyticsConfigured: () => false, openConsentPreferences: vi.fn() }))
+// Build desktop, pont de la coque réduit au compte ; la reconnaissance de l'adresse locale reste la vraie.
+vi.mock("@/lib/desktop", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/desktop")>()),
+  IS_DESKTOP: true,
+  desktopBridge: () => state.bridge,
+}))
+
+import { NavUser } from "./nav-user"
+import { SidebarProvider } from "@/components/ui/sidebar"
+import { useSettingsStore } from "@/lib/store/settings-store"
+import { useWorkspaceStore } from "@/lib/store/workspace-store"
+
+async function openMenu() {
+  const user = userEvent.setup()
+  render(<SidebarProvider><NavUser /></SidebarProvider>)
+  await user.click(screen.getByRole("button", { name: /Grace Hopper/ }))
+  return user
+}
+
+/** La personne, dans l'app desktop, avec ou sans compte (le compte est facultatif depuis le 06/12/2026). */
+describe("NavUser in the desktop app", () => {
+  const openSettings = vi.fn()
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    state.bridge = { signedIn: false }
+    state.email = "local-1f0c@local.invalid"
+    useSettingsStore.setState({ openSettings })
+    useWorkspaceStore.setState({ workspaces: [], activeWorkspace: null, workspacesLoaded: true })
+  })
+
+  it("keeps the technical address of a profile without an account out of sight", async () => {
+    await openMenu()
+
+    expect(screen.queryByText(/local\.invalid/)).not.toBeInTheDocument()
+  })
+
+  it("leads to signing in, in the account settings, when the app has no account", async () => {
+    const user = await openMenu()
+
+    expect(screen.queryByRole("menuitem", { name: "Log out" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("menuitem", { name: "Sign in" }))
+    expect(openSettings).toHaveBeenCalledWith("account")
+  })
+
+  it("logs out of the account as before when one is signed in", async () => {
+    state.bridge = { signedIn: true }
+    state.email = "grace@example.com"
+    const user = await openMenu()
+
+    expect(screen.getAllByText("grace@example.com").length).toBeGreaterThan(0)
+    await user.click(screen.getByRole("menuitem", { name: "Log out" }))
+    expect(state.logout).toHaveBeenCalled()
+  })
+
+  it("takes an older shell, which always had an account, as signed in", async () => {
+    state.bridge = {}
+    state.email = "grace@example.com"
+    await openMenu()
+
+    expect(screen.getByRole("menuitem", { name: "Log out" })).toBeInTheDocument()
+  })
+})

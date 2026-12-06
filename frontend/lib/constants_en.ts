@@ -319,6 +319,23 @@ export const CONSTANTS_EN = {
     skipToContent: "Skip to main content",
   },
 
+  // The account in the desktop app, in its settings. The account is optional since 06/12/2026: the person works on this
+  // computer without one, and signing in links an account to that work without moving it (desktop/src/profiles.ts).
+  desktopAccount: {
+    title: "TaskForce account",
+    withoutAccount: "You're using TaskForce on this computer without an account.",
+    linkExplained: "Signing in links your TaskForce account to the work on this computer. Nothing moves, and TaskForce keeps working offline.",
+    signIn: "Sign in",
+    createAccount: "Create an account",
+    continueInBrowser: "Continue in your browser. TaskForce opens again when you're done.",
+    infoTitle: "Account info",
+    infoDescription: "Your TaskForce account is online. Your work stays on this computer.",
+    email: "Email",
+    emailHint: "Change it, your password or two-step verification from your online account.",
+    manageOnline: "Manage account online",
+    signOut: "Sign out of this computer",
+  },
+
   // Desktop app update, in one toast that stays (desktop-update-toast.tsx). Since 05/11/2026 the installer runs without
   // a window: this toast is where an update that didn't install is told.
   desktopUpdate: {
