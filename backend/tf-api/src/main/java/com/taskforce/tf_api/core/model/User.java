@@ -40,6 +40,25 @@ import lombok.Setter;
 @Builder
 public class User {
 
+    /**
+     * Le domaine du courriel que la purge d'un compte pose sur la ligne qui reste ({@code GdprService.purgeAccount}) : la
+     * seule marque d'un compte purgé, que la purge et ceux qui le lisent partagent (R159 de #555, E1).
+     */
+    public static final String PURGED_DOMAIN = "@anonymized.invalid";
+
+    /** Le courriel de remplacement que la purge pose sur la ligne de ce compte. */
+    public static String purgedEmail(Long id) {
+        return "deleted-" + id + PURGED_DOMAIN;
+    }
+
+    /**
+     * Le compte a été purgé : sa ligne ne reste que pour l'intégrité des contenus laissés ailleurs (issues, commentaires),
+     * sans nom ni courriel. Elle ne nomme plus personne : ni une règle, ni une couche, ni une personne d'un dossier.
+     */
+    public boolean isPurged() {
+        return email != null && email.endsWith(PURGED_DOMAIN);
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
