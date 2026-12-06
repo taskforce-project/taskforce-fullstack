@@ -160,6 +160,13 @@ describes). The repository's settings are not read: the runner launches Claude C
 cannot read is listed rather than guessed (`providerUnread`): the Windows registry policy or macOS managed preferences,
 and the settings Anthropic's server pushes; any of them may name another provider.
 
+No secret leaves, not even into the record. When a tool call carries a secret of a recognized form (the floor's `secret`
+fact), each of its facts that carries it is replaced by `[TaskForce withheld this text: it carries a secret]` before the
+gate judges the call, and so is any text the runner relays about the agent's work (the call as the timeline and the
+decision show it, an error, what the agent writes), read whole before it is cut. The record keeps no digest of the
+call's input, nor of what a write would have left. The floor refuses the call on those facts, so whoever judges the
+decision again with what the record keeps finds the same refusal.
+
 ### Gaps and the cap
 
 The runner numbers its events (`n`: 1, 2, 3...) and sends a batch again until it gets through. The server keeps the

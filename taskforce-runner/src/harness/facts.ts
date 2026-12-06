@@ -255,6 +255,17 @@ function escapes(pattern: string): boolean {
 const LOCAL_READS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep"]);
 
 /**
+ * Ce qui part à TaskForce à la place d'un texte qui porte un secret : un fait, le texte de la chronologie ou d'une décision.
+ * Un secret ne sort pas, pas même par le dossier (R157).
+ */
+export const WITHHELD = "[TaskForce withheld this text: it carries a secret]";
+
+/** Un texte tel qu'il part à TaskForce : retenu entier s'il porte un secret d'un format reconnu, lui-même sinon. */
+export function withhold(text: string): string {
+  return secretIn(text) ? WITHHELD : text;
+}
+
+/**
  * Le fait `secret` du socle (R157 : aucun secret ne sort) : ce que l'appel enverrait ou écrirait (une commande, une
  * adresse, une requête, le contenu d'un fichier, les arguments d'un outil) porte un secret d'un format reconnu. Le moteur
  * compilé le reconnaît, comme le serveur.
@@ -291,13 +302,20 @@ function outgoing(toolName: string, toolInput: unknown): string {
 /**
  * Les faits d'un appel d'outil : plusieurs pour une commande composée (un par morceau) ou une action qu'on ne sait pas
  * borner, aucun pour un outil interne. Le plus strict l'emporte (`decideAll`). Un appel qui porte un secret le dit dans
- * chacun de ses faits : le socle le refuse.
+ * chacun de ses faits : le socle le refuse. Ces faits partent au dossier, pour qu'un tiers rejuge la décision : la valeur
+ * qui porte le secret (une commande, une adresse) y est retenue, avant même que la porte ne juge, et le socle refuse sur ces
+ * faits-là, que le dossier garde tels quels.
  * `tool_input` vient de Claude Code : on n'en lit que ce qui sert à juger.
  */
 export function toolFacts(toolName: string, toolInput: unknown, workDir: string): Facts[] {
   if (INTERNAL_TOOLS.has(toolName)) return [];
   const facts = describedFacts(toolName, toolInput, workDir);
-  return carriesSecret(toolName, toolInput) ? facts.map((f) => ({ ...f, secret: "true" })) : facts;
+  if (!carriesSecret(toolName, toolInput)) return facts;
+  return facts.map((f) => {
+    const kept: Facts = {};
+    for (const [key, value] of Object.entries(f)) kept[key] = typeof value === "string" ? withhold(value) : value;
+    return { ...kept, secret: "true" };
+  });
 }
 
 function describedFacts(toolName: string, toolInput: unknown, workDir: string): Facts[] {
