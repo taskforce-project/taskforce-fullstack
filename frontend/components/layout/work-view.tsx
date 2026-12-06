@@ -174,6 +174,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
   const t = usePreferencesStore((s) => s.t.workView)
   const missions = usePreferencesStore((s) => s.t.missions)
   const sequenceTexts = usePreferencesStore((s) => s.t.missionSequence)
+  const rulesTexts = usePreferencesStore((s) => s.t.rules)
   const listed = useDeliveryStore((s) => s.workspaceRuns.find((r) => r.id === runId))
   const latest = useDeliveryStore((s) => (listed ? s.runs[listed.issueId] : undefined))
   const activity = useDeliveryStore((s) => s.activity[runId])
@@ -244,7 +245,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
   const approvals = activity?.approvals ?? NO_APPROVALS
   const proof = proofOf(evidence)
   const you = isMine(run, viewerId)
-  const sequence = missionSequence(run, activity, sequenceTexts, you)
+  const sequence = missionSequence(run, activity, sequenceTexts, you, rulesTexts)
   const pull = pullRequestOf(run.resultUrl)
   const minutes = workMinutes(run) ?? elapsedMinutes(run.claimedAt ?? run.createdAt, now)
   const agent = missionAgentName(run, missions.agent)
@@ -307,7 +308,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
         <MissionSteps
           steps={sequence.steps}
           showCommands={showCommands}
-          waitingLabel={you ? undefined : sequenceTexts.states.waitingOther}
+          waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther}
           waiting={pending.length > 0 ? (
             <div className="flex flex-col gap-2">
               {pending.map((approval) => (

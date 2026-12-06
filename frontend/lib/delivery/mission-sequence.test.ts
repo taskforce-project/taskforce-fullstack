@@ -508,6 +508,35 @@ describe("Waiting for you", () => {
       .toBe("Waiting for the person who delegated: 2 requests")
   })
 
+  describe("when a rule names who answers (R98)", () => {
+    const RULES = CONSTANTS_EN.rules
+    const forSarah = pending({ canDecide: false, waitingFor: [["Sarah Chen"]], binding: true })
+    const ruled = (asked: readonly DeliveryRunApproval[], you = true, rules: typeof RULES | null = RULES) =>
+      missionSequence(RUN, { events: [], approvals: [...asked] }, t, you, rules ?? undefined)
+
+    it("waits for the people the rule names, never for the person who delegated in their place", () => {
+      expect(ruled([forSarah]).status).toBe("Waiting for Sarah Chen: 1 request")
+      expect(ruled([forSarah, pending({ id: 2, canDecide: false, waitingFor: [["Sarah Chen", "role:admin"], ["Marcus Webb"]] })]).status)
+        .toBe("Waiting for Sarah Chen, and Sarah Chen or an admin, and Marcus Webb: 2 requests")
+    })
+
+    it("names the person who delegated for an ordinary request, beside the people of a rule", () => {
+      expect(ruled([pending({ canDecide: false }), { ...forSarah, id: 2 }]).status).toBe("Waiting for Pierre and Sarah Chen: 2 requests")
+    })
+
+    it("says the people the rules ask, without the words of the rules or without names", () => {
+      expect(ruled([forSarah], true, null).status).toBe("Waiting for the people the rules ask: 1 request")
+      expect(ruled([pending({ canDecide: false, signatures: 2 })]).status).toBe("Waiting for the people the rules ask: 1 request")
+    })
+
+    it("the waiting step waits for the reader only when the reader can answer", () => {
+      expect(ruled([forSarah]).waitsForYou).toBe(false)
+      expect(ruled([{ ...forSarah, canDecide: true }], false).waitsForYou).toBe(true)
+      expect(sequence(DONE, S08, [], true).waitsForYou).toBe(true)
+      expect(sequence(DONE, S08, [], false).waitsForYou).toBe(false)
+    })
+  })
+
   it.each([
     ["a write", { tool: "Write", summary: "a.ts" }, "do", "Wants to write a.ts"],
     ["the start of the mission", { tool: "Start the mission", summary: "Start SOLO-151" }, "understand", "Wants to start the mission"],
@@ -624,11 +653,20 @@ describe("collapseRepeats", () => {
 })
 
 describe("Approvals say what was allowed, in sentences", () => {
+  // A rule of the workspace names Sarah Chen, and she answered (R98): never "you" for the person who delegated.
+  const BY_SARAH: Partial<DeliveryRunApproval> = {
+    scope: "ONCE", waitingFor: [["Sarah Chen"]], signatures: 1, separate: false, signedBy: ["Sarah Chen"], decidedBy: "Sarah Chen", binding: true,
+  }
+
   it.each([
     ["for the mission, by the viewer", approval(), true, "Ran a script: allowed by you for this mission"],
     ["for the mission, by someone else", approval(), false, "Ran a script: allowed by Pierre for this mission"],
     ["once", approval({ scope: "ONCE" }), true, "Ran a script: allowed by you"],
-    ["no name known", approval({ decidedBy: null }), false, "Ran a script: allowed by the person who delegated for this mission"],
+    ["no name known", approval({ decidedBy: null }), false, "Ran a script: allowed by someone TaskForce no longer knows for this mission"],
+    ["by the person a rule names, read by the person who delegated", approval({ ...BY_SARAH }), true, "Ran a script: allowed by Sarah Chen"],
+    ["by two people a rule asks", approval({ ...BY_SARAH, signatures: 2, signedBy: ["Sarah Chen", "Marcus Webb"], decidedBy: "Marcus Webb" }), true,
+      "Ran a script: allowed by Sarah Chen and Marcus Webb"],
+    ["refused by the person a rule names", approval({ ...BY_SARAH, status: "DENIED", signedBy: [] }), true, "Wanted to run a script: refused by Sarah Chen"],
     ["refused", approval({ status: "DENIED", scope: null }), true, "Wanted to run a script: refused by you"],
     ["no answer", approval({ status: "EXPIRED", scope: null }), true, "Wanted to run a script: no answer in time, so refused"],
     ["still waiting", approval({ status: "PENDING" }), true, "Wants to run a script"],
@@ -647,7 +685,11 @@ describe("Approvals say what was allowed, in sentences", () => {
     ["one, allowed", [approval()], true, "1 request, allowed by you"],
     ["two, allowed", [approval(), approval({ id: 2 })], true, "2 requests, allowed by you"],
     ["two, allowed by someone", [approval(), approval({ id: 2 })], false, "2 requests, allowed by Pierre"],
-    ["no name", [approval({ decidedBy: null })], false, "1 request, allowed by the person who delegated"],
+    ["no name", [approval({ decidedBy: null })], false, "1 request, allowed by someone TaskForce no longer knows"],
+    ["by the person a rule names, read by the person who delegated", [approval({ ...BY_SARAH })], true, "1 request, allowed by Sarah Chen"],
+    ["by the reader, then by the person a rule names", [approval(), approval({ ...BY_SARAH, id: 2 })], true, "2 requests, allowed by you and Sarah Chen"],
+    ["each person once, read by a teammate", [approval(), approval({ ...BY_SARAH, id: 2 }), approval({ id: 3 })], false,
+      "3 requests, allowed by Pierre and Sarah Chen"],
     ["one, refused", [approval({ status: "DENIED" })], true, "1 request, refused"],
     ["two, refused", [approval({ status: "DENIED" }), approval({ id: 2, status: "EXPIRED" })], true, "2 requests, refused"],
     ["mixed", [approval(), approval({ id: 2, status: "DENIED" }), approval({ id: 3 })], true, "3 requests: 2 allowed, 1 refused"],
