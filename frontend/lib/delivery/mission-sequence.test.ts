@@ -508,6 +508,35 @@ describe("Waiting for you", () => {
       .toBe("Waiting for the person who delegated: 2 requests")
   })
 
+  describe("when a rule names who answers (R98)", () => {
+    const RULES = CONSTANTS_EN.rules
+    const forSarah = pending({ canDecide: false, waitingFor: [["Sarah Chen"]], binding: true })
+    const ruled = (asked: readonly DeliveryRunApproval[], you = true, rules: typeof RULES | null = RULES) =>
+      missionSequence(RUN, { events: [], approvals: [...asked] }, t, you, rules ?? undefined)
+
+    it("waits for the people the rule names, never for the person who delegated in their place", () => {
+      expect(ruled([forSarah]).status).toBe("Waiting for Sarah Chen: 1 request")
+      expect(ruled([forSarah, pending({ id: 2, canDecide: false, waitingFor: [["Sarah Chen", "role:admin"], ["Marcus Webb"]] })]).status)
+        .toBe("Waiting for Sarah Chen, and Sarah Chen or an admin, and Marcus Webb: 2 requests")
+    })
+
+    it("names the person who delegated for an ordinary request, beside the people of a rule", () => {
+      expect(ruled([pending({ canDecide: false }), { ...forSarah, id: 2 }]).status).toBe("Waiting for Pierre and Sarah Chen: 2 requests")
+    })
+
+    it("says the people the rules ask, without the words of the rules or without names", () => {
+      expect(ruled([forSarah], true, null).status).toBe("Waiting for the people the rules ask: 1 request")
+      expect(ruled([pending({ canDecide: false, signatures: 2 })]).status).toBe("Waiting for the people the rules ask: 1 request")
+    })
+
+    it("the waiting step waits for the reader only when the reader can answer", () => {
+      expect(ruled([forSarah]).waitsForYou).toBe(false)
+      expect(ruled([{ ...forSarah, canDecide: true }], false).waitsForYou).toBe(true)
+      expect(sequence(DONE, S08, [], true).waitsForYou).toBe(true)
+      expect(sequence(DONE, S08, [], false).waitsForYou).toBe(false)
+    })
+  })
+
   it.each([
     ["a write", { tool: "Write", summary: "a.ts" }, "do", "Wants to write a.ts"],
     ["the start of the mission", { tool: "Start the mission", summary: "Start SOLO-151" }, "understand", "Wants to start the mission"],

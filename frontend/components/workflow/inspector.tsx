@@ -388,6 +388,7 @@ function Activity({ slug, projectId, node, me }: Readonly<{
 }>) {
   const t = usePreferencesStore((s) => s.t.workflow.inspector)
   const sequenceTexts = usePreferencesStore((s) => s.t.missionSequence)
+  const rulesTexts = usePreferencesStore((s) => s.t.rules)
   const activityTexts = usePreferencesStore((s) => s.t.issueActivity)
   const run = node.run?.run ?? null
   const runActivity = useDeliveryStore((s) => (run ? s.activity[run.id] : undefined))
@@ -407,11 +408,12 @@ function Activity({ slug, projectId, node, me }: Readonly<{
   }, [slug, projectId, runId, issueId, fetchActivity, fetchIssueActivity])
 
   if (run) {
-    const sequence = missionSequence(run, runActivity, sequenceTexts, isMine(run, me))
+    const sequence = missionSequence(run, runActivity, sequenceTexts, isMine(run, me), rulesTexts)
     return (
       <div className="flex flex-col gap-2">
         <p className="text-[13px] text-foreground">{sequence.status}</p>
-        <MissionSteps steps={sequence.steps} showCommands={showCommands} />
+        <MissionSteps steps={sequence.steps} showCommands={showCommands}
+          waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther} />
         <label className="flex w-fit items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" checked={showCommands} onChange={(event) => setShowCommands(event.target.checked)} />
           {sequenceTexts.showCommands}

@@ -335,6 +335,16 @@ describe("WorkView", () => {
       fireEvent.click(screen.getByRole("button", { name: "Approvals: 1 request, refused" }))
       expect(screen.getByText("Wanted to run a script: refused by Sarah Chen")).toBeInTheDocument()
     })
+
+    it("while it waits, the header says it waits for Sarah Chen, not for Ada", () => {
+      const asked = { ...BY_SARAH, status: "PENDING" as const, decidedAt: null, decidedBy: null, signedBy: [], signedAt: [],
+        expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() }
+      useDeliveryStore.setState({ activity: { 100: { events: WORKING.events.slice(0, 2), approvals: [asked] } } })
+      render(<WorkView runId={100} />)
+
+      expect(screen.getByText("Waiting for Sarah Chen: 1 request")).toBeInTheDocument()
+      expect(screen.queryByText("Waiting for Ada: 1 request")).toBeNull()
+    })
   })
 
   describe("the proof", () => {

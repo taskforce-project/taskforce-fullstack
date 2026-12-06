@@ -1,7 +1,8 @@
 import type { DeliveryRun, DeliveryRunActivity, DeliveryRunApproval, DeliveryRunEvent } from "@/lib/api/delivery-service"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
-import { decidersOf } from "@/lib/delivery/approval-words"
+import { decidersOf, isOrdinary } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
+import { allOf, type RulesTexts } from "@/lib/rules/rule-words"
 
 // ---------------------------------------------------------------------------
 // La mission comme un déroulé (R138, séance n°20) : les événements bruts d'une mission deviennent cinq étapes, toujours
@@ -44,6 +45,12 @@ export interface MissionSequence {
   readonly steps: readonly MissionStep[]
   /** Où en est la mission, en une phrase (« Waiting for you: 1 request », « Ready for your review »). */
   readonly status: string
+  /**
+   * L'étape qui attend attend la personne qui lit : une demande qu'elle peut trancher, ou, sans demande, la relecture de
+   * la personne qui a délégué. Faux quand une règle désigne quelqu'un d'autre (R98) : l'étape dit alors qu'elle attend
+   * une réponse, jamais « you ».
+   */
+  readonly waitsForYou: boolean
 }
 
 /** Ce que le déroulé lit de la mission. */
@@ -651,7 +658,30 @@ function failureWords(error: string | null, t: SequenceTexts): string {
   return /\bagain\b/i.test(reason) ? said : `${said}${t.status.failedNext}`
 }
 
-function statusOf(run: SequencedRun, pending: readonly DeliveryRunApproval[], current: MissionStepKey, t: SequenceTexts, you: boolean): string {
+/**
+ * Qui la mission attend, en mots (R98) : pour une demande ordinaire, la personne qui a délégué, seule à y répondre ; pour
+ * une demande qu'une règle désigne, ses personnes et ses rôles, chaque liste une fois. Sans les mots des règles, ou quand la
+ * règle demande des signatures sans nommer personne, « the people the rules ask ». Jamais la personne qui a délégué à la
+ * place de celles qu'une règle désigne.
+ */
+function waitedOn(pending: readonly DeliveryRunApproval[], run: SequencedRun, t: SequenceTexts, rules: RulesTexts | undefined): string {
+  const who: string[] = []
+  if (pending.some((approval) => isOrdinary(approval))) who.push(delegatorOf(run, t))
+  const ruled = pending.filter((approval) => !isOrdinary(approval))
+  const sets = ruled.flatMap((approval) => approval.waitingFor ?? [])
+  if (sets.length > 0 && rules) who.push(allOf([...new Map(sets.map((set) => [set.join("|"), set] as const)).values()], rules))
+  if (ruled.some((approval) => (approval.waitingFor?.length ?? 0) === 0) || (sets.length > 0 && !rules)) who.push(t.requests.ruleApprovers)
+  return joined([...new Set(who)], t)
+}
+
+function statusOf(
+  run: SequencedRun,
+  pending: readonly DeliveryRunApproval[],
+  current: MissionStepKey,
+  t: SequenceTexts,
+  you: boolean,
+  rules: RulesTexts | undefined,
+): string {
   const s = t.status
   switch (run.status) {
     case "QUEUED":
@@ -661,7 +691,7 @@ function statusOf(run: SequencedRun, pending: readonly DeliveryRunApproval[], cu
       if (pending.some((approval) => approval.canDecide)) {
         return pending.length === 1 ? s.waitingOne : fillText(s.waitingMany, { count: pending.length })
       }
-      return fillText(pending.length === 1 ? s.waitingOtherOne : s.waitingOtherMany, { who: delegatorOf(run, t), count: pending.length })
+      return fillText(pending.length === 1 ? s.waitingOtherOne : s.waitingOtherMany, { who: waitedOn(pending, run, t, rules), count: pending.length })
     case "DONE":
       return outcomeWords(run, t, you)
     default:
@@ -671,12 +701,16 @@ function statusOf(run: SequencedRun, pending: readonly DeliveryRunApproval[], cu
   }
 }
 
-/** Le déroulé d'une mission. `you` : la personne qui regarde est celle qui a délégué. */
+/**
+ * Le déroulé d'une mission. `you` : la personne qui regarde est celle qui a délégué. `rules` : les mots des règles, pour
+ * nommer les personnes et les rôles qu'une règle désigne quand la mission les attend (R98).
+ */
 export function missionSequence(
   run: SequencedRun,
   activity: Pick<DeliveryRunActivity, "events" | "approvals"> | undefined,
   t: SequenceTexts,
   you = true,
+  rules?: RulesTexts,
 ): MissionSequence {
   const { placed, wrote, planned } = readEvents(run, activity?.events ?? [], t)
   const pending = run.status === "RUNNING" ? (activity?.approvals ?? []).filter((approval) => approval.status === "PENDING") : []
@@ -703,7 +737,11 @@ export function missionSequence(
       current: key === current,
     }
   })
-  return { steps, status: statusOf(run, pending, current, t, you) }
+  return {
+    steps,
+    status: statusOf(run, pending, current, t, you, rules),
+    waitsForYou: pending.length > 0 ? pending.some((approval) => approval.canDecide) : you,
+  }
 }
 
 /** Une même phrase de suite ne se lit qu'une fois, avec son nombre : quatre commentaires, une ligne. */

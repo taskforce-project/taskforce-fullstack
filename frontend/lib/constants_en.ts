@@ -2191,6 +2191,8 @@ export const CONSTANTS_EN = {
       theDelegator: "the person who delegated",
       // A person whose account is gone: their decision stays theirs, never someone else's.
       someone: "someone TaskForce no longer knows",
+      // Who a request waits for when a rule asks for signatures without naming anyone.
+      ruleApprovers: "the people the rules ask",
       oneAllowed: "1 request, allowed by {who}",
       manyAllowed: "{count} requests, allowed by {who}",
       oneRefused: "1 request, refused",
