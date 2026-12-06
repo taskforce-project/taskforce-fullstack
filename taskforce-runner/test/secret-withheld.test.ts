@@ -7,7 +7,8 @@ import { ApprovalServer, exactAction, type ApprovalApi } from "../src/approvals.
 import { chain, decideAll, type ChainedEvent, type Decision, type EventInput, type Facts, type RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { toolFacts, WITHHELD } from "../src/harness/facts.js";
 import { verifyEvidence } from "../src/harness/verify.js";
-import { describeToolInput, toEvents } from "../src/stream.js";
+import { describeToolInput, parseAgentOutput, toEvents } from "../src/stream.js";
+import { outputTail } from "../src/tests.js";
 
 /**
  * Un secret ne sort pas, pas même par le dossier (le socle, R157) : ce que le runner envoie à TaskForce d'un appel qui en
@@ -88,6 +89,43 @@ describe("un appel qui porte un secret : ce qui part à TaskForce ne le porte pa
     assert.equal(events.length, 4);
     noToken(events);
     assert.ok(events.every((e) => e.text === WITHHELD), JSON.stringify(events));
+  });
+});
+
+describe("un texte qui part en entier : le résumé de l'agent, la sortie de ses tests", () => {
+  const MARK = "[TaskForce withheld a secret here]";
+  const result = (text: string): string => JSON.stringify({ type: "result", subtype: "success", is_error: false, result: text });
+
+  it("le résumé, qui va au résultat et à la pull request : chaque secret retenu, le reste tel quel", () => {
+    const outcome = parseAgentOutput(0, result(`## What I did\nI used ${TOKEN} to call the API.\n\n## What to check\nNothing.`), "");
+    assert.equal(outcome.ok, true);
+    noToken(outcome);
+    assert.equal(outcome.text, `## What I did\nI used ${MARK} to call the API.\n\n## What to check\nNothing.`);
+  });
+
+  it("le message d'un échec aussi, retenu avant sa coupe : un jeton à cheval sur elle ne laisse pas son début", () => {
+    const failed = parseAgentOutput(1, "", `${"x".repeat(3880)} ${TOKEN}`);
+    assert.equal(failed.ok, false);
+    noToken(failed);
+    const refused = parseAgentOutput(0, JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true,
+      result: `The API answered 401 for ${TOKEN}` }), "");
+    noToken(refused);
+    assert.match(refused.text, /401 for \[TaskForce withheld a secret here\]$/);
+  });
+
+  it("la fin de la sortie des tests, qui va au dossier et à la pull request : retenue sur la sortie entière, avant la coupe", () => {
+    const tail = outputTail({ stdout: `connecting with ${TOKEN}\n${"ok\n".repeat(5)}`, stderr: "" });
+    noToken(tail);
+    assert.match(tail, /^connecting with \[TaskForce withheld a secret here\]/);
+    // Le jeton à cheval sur le début de la fin gardée : ni lui, ni son reste.
+    const long = outputTail({ stdout: `${TOKEN}${"y".repeat(10)}\n${"z".repeat(2980)}`, stderr: "" }, 3000);
+    noToken(long);
+    assert.ok(!/x{8}/.test(long), long.slice(0, 80));
+  });
+
+  it("un résumé sans secret se lit comme avant", () => {
+    assert.equal(parseAgentOutput(0, result("All good."), "").text, "All good.");
+    assert.equal(outputTail({ stdout: "3 passing", stderr: "" }), "3 passing");
   });
 });
 

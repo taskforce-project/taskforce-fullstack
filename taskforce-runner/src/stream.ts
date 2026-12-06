@@ -1,5 +1,6 @@
 import { isAbsolute, relative } from "node:path";
 
+import { maskSecrets } from "./harness/engine/rules-engine.js";
 import { withhold } from "./harness/facts.js";
 
 /**
@@ -183,9 +184,15 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
 
 /**
  * Résultat du run d'après la ligne `type: "result"` de la sortie (la dernière si plusieurs), ou d'après le code de
- * sortie et stderr quand elle manque.
+ * sortie et stderr quand elle manque. Ce texte part en entier (au résultat, à la pull request) : chaque secret d'un format
+ * reconnu y est retenu, avant toute coupe (R157 : aucun secret ne sort).
  */
 export function parseAgentOutput(code: number | null, stdout: string, stderr: string): AgentOutcome {
+  const outcome = agentOutcome(code, stdout, stderr);
+  return { ...outcome, text: maskSecrets(outcome.text) };
+}
+
+function agentOutcome(code: number | null, stdout: string, stderr: string): AgentOutcome {
   let result: Record<string, unknown> | null = null;
   for (const raw of stdout.split(/\r?\n/)) {
     const line = raw.trim();
@@ -212,7 +219,7 @@ export function parseAgentOutput(code: number | null, stdout: string, stderr: st
       || (typeof result?.subtype === "string" ? `Claude Code stopped: ${result.subtype}` : "")
       || stderr.trim().split(/\r?\n/).slice(-3).join(" | ")
       || `Claude Code exited with code ${code}`;
-    return { ok: false, text: reason.slice(0, 3900), costUsd, turns, sessionId, sessionLost: lost };
+    return { ok: false, text: maskSecrets(reason).slice(0, 3900), costUsd, turns, sessionId, sessionLost: lost };
   }
   if (!resultText) {
     return { ok: false, text: "Claude Code finished without a summary.", costUsd, turns, sessionId };

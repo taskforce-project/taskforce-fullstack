@@ -126,6 +126,19 @@ class HarnessLayersContractTest {
         assertThat(SecretScan.in(text)).isEqualTo(secret);
     }
 
+    static Stream<Arguments> masks() {
+        return items(contract("rules/layer-cases.json").get("masks")).map(c -> Arguments.of(
+            sampleOf(c), c.get("masked").asText()));
+    }
+
+    /** Un texte qui part en entier, chaque secret retenu et le reste tel quel : les mêmes cas que le runner rejoue. */
+    @ParameterizedTest(name = "« {0} »")
+    @MethodSource("masks")
+    void mask(String text, String masked) {
+        assertThat(SecretScan.mask(text)).isEqualTo(masked);
+        assertThat(SecretScan.in(SecretScan.mask(text))).isFalse();
+    }
+
     @Test
     @DisplayName("les formats qu'on n'écrit pas en clair dans le dépôt sont reconnus aussi")
     void secretsBuiltAtRunTime() {

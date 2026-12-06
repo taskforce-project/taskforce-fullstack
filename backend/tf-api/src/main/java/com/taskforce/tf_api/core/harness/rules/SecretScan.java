@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.core.harness.rules;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -33,11 +34,58 @@ public final class SecretScan {
         "-----BEGIN [A-Z ]*PRIVATE KEY-----",                    // clé privée
         "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")); // jeton de session (JWT)
 
+    /** Ce qui remplace un secret dans un texte qui part : ni lui, ni sa longueur. */
+    public static final String WITHHELD = "[TaskForce withheld a secret here]";
+
     private SecretScan() {
     }
 
     /** Vrai quand le texte porte au moins un secret d'un format reconnu. */
     public static boolean in(String text) {
         return text != null && !text.isEmpty() && SECRET.matcher(text).find();
+    }
+
+    /**
+     * Le texte, chaque secret d'un format reconnu remplacé par {@link #WITHHELD}, le reste tel quel : un texte qui part en
+     * entier (le résumé de l'agent, la sortie de ses tests) garde ce qu'il dit sans ce qu'il ne doit pas porter. Le jeton est
+     * retenu jusqu'au bout de ses caractères, même au-delà de ce que son format exige ; une clé privée, de sa première ligne
+     * à sa dernière, ou jusqu'à la fin du texte quand elle n'y finit pas.
+     */
+    public static String mask(String text) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+        Matcher matcher = SECRET.matcher(text);
+        StringBuilder out = null;
+        int last = 0;
+        while (matcher.find()) {
+            int start = matcher.start();
+            if (start < last) {
+                continue; // dans une part déjà retenue
+            }
+            int end = matcher.end();
+            if (text.startsWith("-----BEGIN", start)) {
+                int tag = text.indexOf("-----END", end);
+                int close = tag < 0 ? -1 : text.indexOf("-----", tag + 8);
+                end = close < 0 ? text.length() : close + 5;
+            } else {
+                while (end < text.length() && tokenChar(text.charAt(end))) {
+                    end++;
+                }
+            }
+            if (out == null) {
+                out = new StringBuilder(text.length());
+            }
+            out.append(text, last, start).append(WITHHELD);
+            last = end;
+        }
+        if (out == null) {
+            return text;
+        }
+        return out.append(text, last, text.length()).toString();
+    }
+
+    private static boolean tokenChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
     }
 }

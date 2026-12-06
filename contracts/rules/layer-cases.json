@@ -288,5 +288,13 @@
     { "text": "sk-short is not a key", "secret": false },
     { "text": "npm test && git status", "secret": false },
     { "text": "", "secret": false }
+  ],
+  "masks": [
+    { "parts": ["I called the API with gh", "p_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx and it worked."], "masked": "I called the API with [TaskForce withheld a secret here] and it worked." },
+    { "parts": ["Two keys: npm", "_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-extra, then gl", "pat-bbbbbbbbbbbbbbbbbbbbbbbb."], "masked": "Two keys: [TaskForce withheld a secret here], then [TaskForce withheld a secret here]." },
+    { "parts": ["Key:\n-----BEGIN RSA PRIVATE KEY", "-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n-----END RSA PRIVATE KEY-----\nDone."], "masked": "Key:\n[TaskForce withheld a secret here]\nDone." },
+    { "parts": ["-----BEGIN PRIVATE KEY", "-----\nMIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEA"], "masked": "[TaskForce withheld a secret here]" },
+    { "text": "The token starts with ghp_ and is kept in the vault.", "masked": "The token starts with ghp_ and is kept in the vault." },
+    { "text": "", "masked": "" }
   ]
 }

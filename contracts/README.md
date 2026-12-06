@@ -165,7 +165,11 @@ fact), each of its facts that carries it is replaced by `[TaskForce withheld thi
 gate judges the call, and so is any text the runner relays about the agent's work (the call as the timeline and the
 decision show it, an error, what the agent writes), read whole before it is cut. The record keeps no digest of the
 call's input, nor of what a write would have left. The floor refuses the call on those facts, so whoever judges the
-decision again with what the record keeps finds the same refusal.
+decision again with what the record keeps finds the same refusal. A text that leaves whole, the agent's final summary
+(the result of the mission and the pull request) and the end of the tests' output, keeps what it says: only each
+secret is replaced by `[TaskForce withheld a secret here]`, a token to the end of its characters, a private key from its
+first line to its last, before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
+the cases `masks` of `rules/layer-cases.json` hold both sides together.
 
 ### Gaps and the cap
 
