@@ -64,6 +64,11 @@ public class DeliveryActivityService {
     /** Plafond de la chronologie d'un run : au-delà, les événements sont ignorés (le run, lui, continue). */
     static final int MAX_EVENTS_PER_RUN = 500;
     static final int MAX_TEXT = 2000;
+    /**
+     * Ce qu'une demande d'accord garde de l'action : tout ce que {@code RunnerApprovalRequest.summary} accepte (V136). La
+     * personne accorde ce qu'elle lit, la demande ne coupe donc pas ce que le runner envoie.
+     */
+    static final int MAX_SUMMARY = 4000;
     /** Lecture d'une page de chronologie par le front. */
     static final int PAGE = 200;
 
@@ -167,7 +172,7 @@ public class DeliveryActivityService {
         DeliveryRunApproval approval = approvalRepository.save(DeliveryRunApproval.builder()
             .run(run)
             .tool(tool.strip())
-            .summary(clip(summary))
+            .summary(clip(summary, MAX_SUMMARY))
             .askedBy(byRunner ? "runner" : "agent")
             .action(ruling == null ? null : blankToNull(ruling.action()))
             .ruleId(refused ? judged.rule().id() : ruling == null ? null : blankToNull(ruling.rule()))
@@ -614,8 +619,12 @@ public class DeliveryActivityService {
     }
 
     private static String clip(String text) {
+        return clip(text, MAX_TEXT);
+    }
+
+    private static String clip(String text, int max) {
         String value = text == null ? "" : text.strip();
-        return value.length() > MAX_TEXT ? value.substring(0, MAX_TEXT - 3) + "..." : value;
+        return value.length() > max ? value.substring(0, max - 3) + "..." : value;
     }
 
     private static String blankToNull(String value) {

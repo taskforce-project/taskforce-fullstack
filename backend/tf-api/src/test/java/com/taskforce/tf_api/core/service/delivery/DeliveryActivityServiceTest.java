@@ -238,6 +238,23 @@ class DeliveryActivityServiceTest {
     }
 
     @Test
+    void an_approval_keeps_the_whole_action_the_runner_sends() {
+        // Une commande sur plusieurs lignes, aussi longue que la demande l'accepte : la personne lit tout ce qu'elle accorde.
+        String head = "npm ci\nnpm run build\n";
+        String summary = head + "x".repeat(DeliveryActivityService.MAX_SUMMARY - head.length());
+        ArgumentCaptor<DeliveryRunApproval> saved = ArgumentCaptor.forClass(DeliveryRunApproval.class);
+
+        service.openApproval(run, "Bash", summary, false, new RunnerApprovalRequest("Bash", summary));
+
+        verify(approvalRepository).save(saved.capture());
+        assertThat(saved.getValue().getSummary()).isEqualTo(summary).hasSize(DeliveryActivityService.MAX_SUMMARY);
+        ArgumentCaptor<Map<String, Object>> data = mapCaptor();
+        verify(evidenceService).append(eq(run), eq("action.decided"), eq(MissionEvidenceService.Actor.SERVER), data.capture());
+        assertThat(data.getValue()).containsEntry("summary", summary);
+        verify(notificationService).notifyAgentApproval(run.getIssue(), delegator, "Bash", summary, false);
+    }
+
+    @Test
     void an_older_runner_s_request_has_no_rule() {
         ArgumentCaptor<DeliveryRunApproval> saved = ArgumentCaptor.forClass(DeliveryRunApproval.class);
 
