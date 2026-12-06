@@ -106,6 +106,11 @@ class MissionChangesServiceTest {
         lenient().when(rulesService.bundleFor(any(), any())).thenReturn(RULES);
         lenient().when(userRepository.getReferenceById(USER_ID)).thenReturn(ada);
         lenient().when(userRepository.findByEmail("ada@taskforce.dev")).thenReturn(Optional.of(ada));
+        // Le dossier nomme une personne par son identifiant opaque (R159, M6 ; le détail, MissionEvidenceServiceTest).
+        lenient().when(evidence.person(any(), any())).thenAnswer(i -> {
+            User user = i.getArgument(1);
+            return new MissionEvidenceService.Actor("person", user == null ? "unknown" : "person:" + user.getId());
+        });
         lenient().when(commandRepository.save(any())).thenAnswer(i -> {
             DeliveryRunCommand command = i.getArgument(0);
             if (command.getId() == null) command.setId(55L);
@@ -337,7 +342,7 @@ class MissionChangesServiceTest {
         assertThat(saved.getValue().getPath()).isEqualTo("a.txt");
         assertThat(saved.getValue().getStatus()).isEqualTo(DeliveryCommandStatus.PENDING);
         ArgumentCaptor<Map<String, Object>> data = dataCaptor();
-        verify(evidence).appendAfterEnd(eq(run), eq("human.decision"), eq(new MissionEvidenceService.Actor("person", "ada@taskforce.dev")), data.capture());
+        verify(evidence).appendAfterEnd(eq(run), eq("human.decision"), eq(new MissionEvidenceService.Actor("person", "person:7")), data.capture());
         assertThat(data.getValue()).containsEntry("decision", "REVERT_FILE").containsEntry("path", "a.txt");
         verify(visibilityGuard).assertCanWrite(project, USER_ID);
     }
@@ -530,7 +535,7 @@ class MissionChangesServiceTest {
     }
 
     @Test
-    @DisplayName("une correction passée : sa trace, sans autre effet")
+    @DisplayName("une correction passée, son résultat rendu après la fin : sa trace, scellée de nouveau avec le dossier, sans autre effet")
     void finishes_a_correction() {
         DeliveryRun run = doneRun();
         DeliveryRunCommand command = command(DeliveryCommandKind.CORRECTION, DeliveryCommandStatus.RUNNING, run, null);
@@ -540,7 +545,9 @@ class MissionChangesServiceTest {
 
         assertThat(command.getStatus()).isEqualTo(DeliveryCommandStatus.DONE);
         ArgumentCaptor<Map<String, Object>> data = dataCaptor();
-        verify(evidence).append(eq(run), eq("note"), any(), data.capture());
+        // Après le dernier sceau, rien ne le couvrirait : il entre comme tout ce qui vient après la fin (R159 de #552, U2).
+        verify(evidence).appendAfterEnd(eq(run), eq("note"), any(), data.capture());
+        verify(evidence, never()).append(any(), any(), any(), any());
         assertThat(data.getValue()).containsEntry("kind", "correction").containsEntry("delivered", true);
     }
 
