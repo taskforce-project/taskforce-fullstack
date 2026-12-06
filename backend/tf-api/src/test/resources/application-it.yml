@@ -12,6 +12,10 @@ spring:
     hikari:
       maximum-pool-size: 2
       minimum-idle: 0
+      # Une attente de verrou de plus de vingt secondes fait échouer l'essai au lieu de le laisser attendre sans fin : un
+      # essai qui tient une ligne dans sa transaction pendant qu'un tirage REQUIRES_NEW l'attend ne se bloque plus (R159 de
+      # #555, second tour, l'essai de E1).
+      connection-init-sql: SET lock_timeout = '20s'
   jpa:
     hibernate:
       ddl-auto: validate
