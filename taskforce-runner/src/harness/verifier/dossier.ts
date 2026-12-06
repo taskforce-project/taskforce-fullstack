@@ -506,11 +506,12 @@ export async function openSeal(envelope: unknown): Promise<SealReading> {
 }
 
 /**
- * Les décisions que le runner prend lui-même, hors du paquet (approvals.ts) : une action trop longue pour être accordée, le
- * plafond des changements. Un paquet ne les rejuge pas, et la première ligne les compte. Tout autre {@code cap:} se rejuge :
- * un runner ne soustrait plus une décision au rejugement en la nommant ainsi (R159 de #551, quatrième tour, d-f).
+ * Les décisions que le runner prend lui-même, hors du paquet (approvals.ts) : une action trop longue pour être accordée (un
+ * de ses faits, ou l'action entière qu'une demande montre), le plafond des changements. Un paquet ne les rejuge pas, et la
+ * première ligne les compte. Tout autre {@code cap:} se rejuge : un runner ne soustrait plus une décision au rejugement en
+ * la nommant ainsi (R159 de #551, quatrième tour, d-f).
  */
-const RUNNER_CAPS = new Set(["cap:fact-length", "cap:taskforce-changes"]);
+const RUNNER_CAPS = new Set(["cap:fact-length", "cap:approval-length", "cap:taskforce-changes"]);
 /**
  * Un accord qu'une personne a donné pour toute la mission : il ne vient pas du paquet. Le runner ne l'applique qu'à ce que les
  * règles demandent à une personne, jamais à une décision qui lie (approvals.ts, askPerson ; {@link bindingCall}), et l'écrit
