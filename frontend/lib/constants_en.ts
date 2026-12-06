@@ -2830,6 +2830,11 @@ export const CONSTANTS_EN = {
     noAnswerMeansNo: "No answer in {minutes} min means no. You will see that it was refused.",
     noAnswerSoon: "No answer in less than a minute means no. You will see that it was refused.",
     showCommand: "Show the command",
+    // The command a request carries, whole (R133: the raw at two clicks, nothing removed), folded after a few lines.
+    commandShowAll: "Show all: {lines} lines, {characters} characters",
+    commandShowAllOneLine: "Show all: {characters} characters",
+    commandShowLess: "Show less",
+    commandUnseen: "Characters that don't show on screen are marked with their code: {codes}.",
     waitingFor: "Waiting for the person who delegated this task to answer.",
     allowed: "Allowed: the agent goes on",
     allowedForMission: "Allowed for this mission",

@@ -70,8 +70,20 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
   it("l'interrupteur de la vue montre la commande tout de suite", () => {
     show(approval({ action: "shell" }), { showCommand: true });
 
-    expect(screen.getByText("Bash python scripts/gen.py")).toBeVisible();
+    expect(screen.getByText("python scripts/gen.py")).toBeVisible();
+    expect(screen.getByText("Bash")).toBeVisible();
     expect(screen.queryByText("Show the command")).toBeNull();
+  });
+
+  it("la commande se lit entière avant les boutons, sauts de ligne compris", () => {
+    const summary = `${"echo step; ".repeat(40)}\nnpm publish --tag next`;
+    const { container } = show(approval({ action: "shell", summary }), { showCommand: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Show all: 2 lines, 463 characters" }));
+    const command = container.querySelector("code");
+    expect(command?.textContent).toBe(summary);
+    const allow = screen.getByRole("button", { name: "Allow for this mission" });
+    expect((command?.compareDocumentPosition(allow) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("une action sans règle se dit en mots, jamais par le nom de l'outil", () => {
@@ -149,13 +161,14 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
   });
 
   describe("compact : dans la conversation et sur l'issue", () => {
-    it("une ligne et ses deux boutons, sans le pourquoi", async () => {
+    it("une ligne, la commande repliée et ses deux boutons, sans le pourquoi", async () => {
       vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
       show(approval({ action: "shell", reason: "Commands can change things." }), { compact: true });
 
       expect(screen.getByRole("group", { name: "Claude Code wants to run a command" })).toBeInTheDocument();
       expect(screen.queryByText("Commands can change things.")).toBeNull();
-      expect(screen.queryByText("Show the command")).toBeNull();
+      expect(screen.getByText("Show the command").closest("details")).not.toHaveAttribute("open");
+      expect(screen.getByText("python scripts/gen.py")).toBeInTheDocument();
       expect(screen.getByText(/means no/)).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Allow for this mission" }));

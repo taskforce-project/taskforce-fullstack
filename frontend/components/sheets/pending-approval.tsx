@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Loader2, ShieldQuestion } from "lucide-react"
 import { toast } from "sonner"
 
+import { ApprovalCommand } from "@/components/sheets/approval-command"
 import { Button } from "@/components/ui/button"
 import type { DeliveryRunApproval } from "@/lib/api/delivery-service"
 import { approvalWords, deadlineText } from "@/lib/delivery/approval-words"
@@ -30,11 +31,11 @@ function Said({ label, children }: Readonly<{ label: string; children: React.Rea
 
 /**
  * « Accorder » (R78, séance n°13) : la demande dite en mots, ce que l'agent veut faire, pourquoi on la pose (la raison
- * de la règle), sa tâche, ce qui se passe si l'on refuse ; la commande reste repliée (R49, R133). Un accord de l'agent vaut
- * pour le reste de la mission (R46) ; une demande de TaskForce lui-même (une sortie, un départ), ou une décision qui lie
- * (une règle de l'entreprise, des obligations, le socle), vaut une fois. Sans
- * réponse, c'est non, et le déroulé le dit ensuite. `compact` : dans la conversation et sur l'issue, une ligne et ses deux
- * boutons (ce qui attend se montre là où l'on regarde) ; le pourquoi se lit dans la vue du travail.
+ * de la règle), sa tâche, ce qui se passe si l'on refuse ; la commande reste repliée (R49, R133), entière derrière un clic,
+ * avant les boutons. Un accord de l'agent vaut pour le reste de la mission (R46) ; une demande de TaskForce lui-même (une
+ * sortie, un départ), ou une décision qui lie (une règle de l'entreprise, des obligations, le socle), vaut une fois. Sans
+ * réponse, c'est non, et le déroulé le dit ensuite. `compact` : dans la conversation et sur l'issue, une ligne, la commande
+ * repliée et les deux boutons (ce qui attend se montre là où l'on regarde) ; le pourquoi se lit dans la vue du travail.
  */
 export function PendingApproval({ slug, runId, approval, goal, run, compact = false, showCommand = false }: Readonly<{
   slug: string
@@ -84,6 +85,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           <ShieldQuestion className="size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
           <span className="min-w-0 break-words">{words.title}</span>
         </span>
+        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} />}
         {approval.canDecide ? buttons : <span className="text-[11px] text-muted-foreground">{waiting}</span>}
         {approval.canDecide && obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
         <span className="text-[11px] text-muted-foreground">{deadline}</span>
@@ -91,7 +93,6 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
     )
   }
 
-  const command = `${approval.tool} ${approval.summary}`
   return (
     <div className="flex flex-col border border-shape-yellow/50 bg-background text-xs" role="group" aria-label={words.title}>
       <div className="flex flex-col gap-0.5 border-b border-shape-yellow/40 bg-tint-yellow px-2.5 py-2">
@@ -108,6 +109,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         <Said label={t.ifRefused}>{words.ifRefused}</Said>
       </dl>
       <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
+        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} />
         {approval.canDecide ? (
           <>
             {buttons}
@@ -118,14 +120,6 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           </>
         ) : (
           <span className="text-[11px] text-muted-foreground">{waiting} {deadline}</span>
-        )}
-        {showCommand ? (
-          <code className="block overflow-x-auto whitespace-pre-wrap break-all bg-muted px-1.5 py-1 font-mono text-[11px]">{command}</code>
-        ) : (
-          <details className="text-[11px]">
-            <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t.showCommand}</summary>
-            <code className="mt-1 block overflow-x-auto whitespace-pre-wrap break-all bg-muted px-1.5 py-1 font-mono text-[11px]">{command}</code>
-          </details>
         )}
       </div>
     </div>

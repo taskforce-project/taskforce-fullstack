@@ -41,6 +41,17 @@ describe("DecisionPanel", () => {
     expect(screen.getByText("This can't be undone.")).toBeInTheDocument()
   })
 
+  it("keeps the whole command one click away, before the decision", () => {
+    const summary = `npm ci\n${"x".repeat(300)}`
+    const { container } = render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)} approval={approval(9, { summary })} now={now} />)
+
+    const details = screen.getByText("Show the command").closest("details")
+    expect(details).not.toHaveAttribute("open")
+    details?.setAttribute("open", "")
+    fireEvent.click(screen.getByRole("button", { name: "Show all: 2 lines, 307 characters" }))
+    expect(container.querySelector("code")?.textContent).toBe(summary)
+  })
+
   it("approves once, with the reason, then reads the mission again", async () => {
     render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)} approval={approval(9)} now={now} />)
     expect(screen.getByText("No rule of your workspace covers this: the agent asks before it acts.")).toBeInTheDocument()
