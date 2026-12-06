@@ -135,6 +135,12 @@ export function globMatch(pattern: string, value: string): boolean;
 /** Le texte porte-t-il un secret d'un format reconnu ? C'est le fait `secret` du socle : aucun secret ne sort. */
 export function secretIn(text: string): boolean;
 
+/**
+ * Le texte, chaque secret d'un format reconnu remplacé par « [TaskForce withheld a secret here] », le reste tel quel : ce qui
+ * part en entier de la machine (le résumé de l'agent, la sortie de ses tests) ne le porte pas.
+ */
+export function maskSecrets(text: string): string;
+
 /** La classe d'une action selon le socle, d'après ses seuls faits ; null quand ils ne suffisent pas (une commande). */
 export function floorClass(facts: Facts): ActionClass | null;
 
