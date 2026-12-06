@@ -9,16 +9,24 @@ This folder holds the Electron shell. The app itself is the rest of the reposito
 | --- | --- | --- |
 | `jre/` | a JDK 21 (`jlink`) | the Java of the backend |
 | `backend/` | `backend/tf-api` | the API, with the Spring profile `desktop` |
-| `postgres/` | the `desktop-postgres` workflow | PostgreSQL 18 with pgvector, one cluster per account; on Windows, the empty cluster and `pgcmd.exe` of the Store version |
+| `postgres/` | the `desktop-postgres` workflow | PostgreSQL 18 with pgvector, one cluster per profile; on Windows, the empty cluster and `pgcmd.exe` of the Store version |
 | `frontend/` | `frontend`, built with `NEXT_PUBLIC_DESKTOP=true` | the interface, a Next standalone server |
 | `runner/` | `taskforce-runner` | the runner that lets Claude Code work on delegated tasks |
 
 ## How it works
 
+- **Profiles, with or without an account.** The account is optional. The work of a person lives in a profile
+  (`src/profiles.ts`): its data folder, settings and secrets. On the first start the person types a name and gets
+  started, or signs in. An account links to a profile and unlinks from it without moving anything: a sign-in finds the
+  profile already linked to that account, then the one linked to the same address, then the open profile if it never
+  had an account, else a profile under the account's id, where the folders of earlier versions already are. A session
+  that ends online, a sign-out or an account of another account service unlink the account; the app keeps running on
+  the same work.
 - **Sign-in.** The shell opens the web app's `/auth/desktop` page in the browser, where the person signs in or creates
   their account as on the web, then lets the app in. The app gets a one-time code back on 127.0.0.1 (PKCE), exchanges
-  it for its own session and keeps it encrypted by the system keychain; no Keycloak page is shown.
-- **Local stack.** At each start the shell starts the account's database, the backend and the interface, then a local
+  it for its own session and keeps it encrypted by the system keychain; no Keycloak page is shown. Signing in from
+  Settings restarts the app on the linked profile, so that the backend gets the account's identity.
+- **Local stack.** At each start the shell starts the profile's database, the backend and the interface, then a local
   proxy that gives the interface and the API one origin on 127.0.0.1. A launch token drawn at each start is the only
   way into the API; the window gets it through the preload bridge.
 - **AI.** The backend talks to the provider chosen in Settings > AI itself: Ollama on the computer, an
@@ -37,8 +45,8 @@ This folder holds the Electron shell. The app itself is the rest of the reposito
   download in the Microsoft Store version, which has no microphone. Audio never leaves the computer; the log keeps
   durations, never the text.
 - **Screens.** Every window outside the main one is the same screen: the sign-in's window (1000 x 640), with the
-  painted panel on the left, and only the right side changes. The sign-in (`static/signin.html`), then the start, an
-  update, signing out and their failures (`static/splash.html`: a step, a bar, a note, and for a failure what to do,
+  painted panel on the left, and only the right side changes. The welcome (`static/signin.html`: a name to start
+  without an account, or the sign-in), then the start, an update, signing in or out and their failures (`static/splash.html`: a step, a bar, a note, and for a failure what to do,
   with its buttons) share one stylesheet (`static/shell.css`) and one left panel (`static/panel.js`). A screen opens
   where the one before it was, so that only its right side seems to change.
 - **Updates.** The app checks the `desktop-latest` release at start and every six hours, downloads in the background
