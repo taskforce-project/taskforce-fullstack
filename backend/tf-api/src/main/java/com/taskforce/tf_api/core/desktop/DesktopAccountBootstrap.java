@@ -59,6 +59,12 @@ public class DesktopAccountBootstrap implements ApplicationRunner {
     /** Plus grande photo reprise ; la coque n'en dépose pas de plus grande. */
     static final long MAX_AVATAR_BYTES = 5L * 1024 * 1024;
 
+    /**
+     * Domaine de l'adresse qu'une personne gardée par un import rend au compte relié qui porte la sienne : réservé
+     * (RFC 2606), il ne reçoit jamais de courrier.
+     */
+    static final String IMPORTED_ADDRESS_DOMAIN = "@imported.invalid";
+
     private final DesktopProperties properties;
     private final UserRepository userRepository;
     private final UserService userService;
@@ -213,6 +219,27 @@ public class DesktopAccountBootstrap implements ApplicationRunner {
     }
 
     /**
+     * L'adresse que prend l'utilisateur local, rendue par celui qui la tient. Le compte est facultatif depuis le
+     * 06/12/2026 : une personne peut travailler sans compte (adresse locale), importer un fichier d'espace où elle
+     * figure sous sa vraie adresse, que l'import garde alors dans un utilisateur inactif (DesktopImportedPeople), puis
+     * relier son compte. Cet utilisateur inactif prend une adresse réservée et garde ses tickets et commentaires. Une
+     * personne active ne rend rien : le backend reconnaît la personne à son adresse, et ouvrirait l'app en son nom.
+     */
+    private void freeAddress(User user, String email) {
+        userRepository.findByEmail(email)
+            .filter(holder -> !holder.getId().equals(user.getId()))
+            .ifPresent(holder -> {
+                if (Boolean.TRUE.equals(holder.getIsActive())) {
+                    throw new IllegalStateException("Another person of this app already has the address of the account: sign in "
+                        + "with that person's account, or remove them from the workspace files you imported");
+                }
+                holder.setEmail("imported-" + holder.getId() + IMPORTED_ADDRESS_DOMAIN);
+                userRepository.saveAndFlush(holder);
+                log.info("Adresse du compte relié reprise à la personne gardée par un import {}", holder.getId());
+            });
+    }
+
+    /**
      * Le compte hébergé fait foi pour l'adresse et l'identifiant ; le nom affiché, lui, se règle dans l'app et n'est
      * pas écrasé à chaque lancement.
      */
@@ -223,6 +250,7 @@ public class DesktopAccountBootstrap implements ApplicationRunner {
             changed = true;
         }
         if (!account.email().equalsIgnoreCase(user.getEmail())) {
+            freeAddress(user, account.email());
             user.setEmail(account.email());
             changed = true;
         }
