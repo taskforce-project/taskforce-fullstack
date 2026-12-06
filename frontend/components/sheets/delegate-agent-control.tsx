@@ -27,6 +27,7 @@ export function DelegateAgentControl({
   goal,
 }: Readonly<{ workspaceSlug: string; projectId: number; issueId: number; goal?: string }>) {
   const texts = usePreferencesStore((s) => s.t.missionSequence)
+  const rulesTexts = usePreferencesStore((s) => s.t.rules)
   const workView = usePreferencesStore((s) => s.t.window.workView)
   const { openMission } = usePaneNavigation()
   const run = useDeliveryStore((s) => s.runs[issueId])
@@ -61,7 +62,7 @@ export function DelegateAgentControl({
   if (!run) return null
 
   const you = isMine(run, viewerId)
-  const sequence = missionSequence(run, activity, texts, you)
+  const sequence = missionSequence(run, activity, texts, you, rulesTexts)
   const current = sequence.steps.find((step) => step.current)
   const pending = running ? (activity?.approvals ?? []).filter((approval) => approval.status === "PENDING") : []
 
