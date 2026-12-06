@@ -11,6 +11,8 @@ import {
   decideApproval,
   downloadEvidence,
   getEvidence,
+  getEvidenceKeys,
+  getEvidenceLink,
   applyRun,
   discardRun,
   markRunDone,
@@ -245,6 +247,23 @@ describe('delivery-service', () => {
     expect(apiClient.get).toHaveBeenCalledWith(DELIVERY_ROUTES.EVIDENCE(SLUG, 100), { params: { format: 'json' }, silentError: true });
   });
 
+  it('GET les clés qui scellent les dossiers de l\'instance, pour vérifier un sceau dans l\'app (R161 B1)', async () => {
+    const keys = { current: { id: 'sha256:aa' }, used: [] };
+    vi.mocked(apiClient.get).mockResolvedValue(envelope(keys));
+
+    await expect(getEvidenceKeys(SLUG)).resolves.toEqual(keys);
+
+    expect(apiClient.get).toHaveBeenCalledWith('/api/workspaces/acme/delivery/evidence/key', { silentError: true });
+  });
+
+  it('GET où mène le lien du témoin, qui ne nomme ni l\'espace ni la mission (R159, second tour de #551, M-b)', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue(envelope({ workspace: 'acme', runId: 42 }));
+
+    await expect(getEvidenceLink('0123456789abcdef0123456789abcdef')).resolves.toEqual({ workspace: 'acme', runId: 42 });
+
+    expect(apiClient.get).toHaveBeenCalledWith('/api/evidence/links/0123456789abcdef0123456789abcdef', { silentError: true });
+  });
+
   it('GET les agents pour un projet donné', async () => {
     vi.mocked(apiClient.get).mockResolvedValue(envelope([]));
 
@@ -286,6 +305,18 @@ describe('delivery-service : les gestes de la carte de résultat (R78)', () => {
     await markRunDone(SLUG, 100);
 
     expect(apiClient.post).toHaveBeenCalledWith('/api/workspaces/acme/delivery/runs/100/done', {});
+  });
+
+  it('discardRun et markRunDone : la raison du geste part sans ses blancs, rien sans elle (TF-J2-7)', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue(envelope(null));
+
+    await discardRun(SLUG, 100, '  Wrong approach  ');
+    await markRunDone(SLUG, 100, 'Already fixed');
+    await discardRun(SLUG, 101, '   ');
+
+    expect(apiClient.post).toHaveBeenCalledWith(DELIVERY_ROUTES.DISCARD(SLUG, 100), { reason: 'Wrong approach' });
+    expect(apiClient.post).toHaveBeenCalledWith(DELIVERY_ROUTES.DONE(SLUG, 100), { reason: 'Already fixed' });
+    expect(apiClient.post).toHaveBeenCalledWith(DELIVERY_ROUTES.DISCARD(SLUG, 101), {});
   });
 
   it.each([
