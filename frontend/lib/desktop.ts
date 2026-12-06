@@ -84,43 +84,6 @@ export interface DesktopMcpConnection {
   current: boolean;
 }
 
-/** Projet de la webapp, que l'app peut apporter sur l'ordinateur. */
-export interface DesktopWebProject {
-  id: number;
-  name: string;
-  identifier: string;
-  issueCount: number;
-}
-
-/** Espace de la personne dans la webapp, avec les projets qu'elle y voit. */
-export interface DesktopWebWorkspace {
-  slug: string;
-  name: string;
-  projects: DesktopWebProject[];
-}
-
-/** Projet créé de l'autre côté ; `url` : son adresse dans la webapp, pour un projet envoyé en ligne. */
-export interface DesktopMovedProject {
-  id: number;
-  name: string;
-  workspace: string;
-  url?: string;
-}
-
-/** Espace créé de l'autre côté, avec son Brain OS et ses projets ; `url` : son adresse dans la webapp. */
-export interface DesktopMovedWorkspace {
-  slug: string;
-  name: string;
-  url?: string;
-}
-
-/** Déplacement d'un projet : l'espace et le projet d'origine, l'espace qui le reçoit de l'autre côté. */
-export interface DesktopProjectMove {
-  workspace: string;
-  projectId: number;
-  target: string;
-}
-
 /** Dépôt GitHub tel que le `gh` de la personne le voit. */
 export interface DesktopGitHubRepo {
   fullName: string;
@@ -234,23 +197,6 @@ export interface DesktopBridge {
     openSignInPage(): Promise<void>;
     waitForSignIn(): Promise<{ ok: true } | { ok: false; error: string }>;
     cancelSignIn(): Promise<void>;
-  };
-  /**
-   * Projets entre la webapp et cet ordinateur : la coque joint la webapp avec la session de l'app, qui ne passe jamais
-   * par la page. Le projet est copié ; l'original reste où il était.
-   */
-  projects: {
-    web(): Promise<DesktopResult<DesktopWebWorkspace[]>>;
-    /** Copie un projet de la webapp (`workspace`, `projectId`) dans un espace de cet ordinateur (`target`). */
-    bring(move: DesktopProjectMove): Promise<DesktopResult<DesktopMovedProject>>;
-    /** Copie un projet de cet ordinateur dans un espace de la webapp (`target`). */
-    send(move: DesktopProjectMove): Promise<DesktopResult<DesktopMovedProject>>;
-    /** Copie un espace entier de la webapp (Brain OS et projets) sur cet ordinateur, comme un nouvel espace. */
-    bringWorkspace(input: { workspace: string }): Promise<DesktopResult<DesktopMovedWorkspace>>;
-    /** Copie un espace entier de cet ordinateur dans la webapp, comme un nouvel espace. */
-    sendWorkspace(input: { workspace: string }): Promise<DesktopResult<DesktopMovedWorkspace>>;
-    /** Ouvre une adresse de la webapp dans le navigateur. */
-    openWeb(url: string): Promise<void>;
   };
   /** La voix transcrite sur l'ordinateur (R80, R132). Absente là où le moteur n'est pas embarqué (version du Store). */
   readonly voice?: {

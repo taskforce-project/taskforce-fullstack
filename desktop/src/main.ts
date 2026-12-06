@@ -28,7 +28,6 @@ import {
   type Point,
   type ScreenState,
 } from "./screen";
-import { readMove, readWorkspaceMove, Transfer, type LocalApi } from "./transfer";
 import { pendingOutcome, readPending, updateScreenRect } from "./update-pending";
 import {
   announceInstalled,
@@ -618,32 +617,6 @@ function registerIpc(): void {
     if (!isWorkspaceSlug(slug)) return { ok: false, error: "Unknown workspace" };
     return settle(disconnectMcp(slug));
   });
-  // Projets entre la webapp et cet ordinateur : la session de l'app reste dans la coque, la page ne voit que le résultat.
-  ipcMain.handle("desktop:web-projects", () => withSession((token) => transfer.webProjects(token)));
-  ipcMain.handle("desktop:bring-project", (_event, input: unknown) => {
-    const move = readMove(input);
-    if (!move) return { ok: false, error: "Unknown project or workspace" };
-    return withSession((token, local) =>
-      transfer.bring(token, { workspace: move.workspace, projectId: move.projectId }, move.target, local));
-  });
-  ipcMain.handle("desktop:send-project", (_event, input: unknown) => {
-    const move = readMove(input);
-    if (!move) return { ok: false, error: "Unknown project or workspace" };
-    return withSession((token, local) =>
-      transfer.send(token, { workspace: move.workspace, projectId: move.projectId }, move.target, local));
-  });
-  ipcMain.handle("desktop:bring-workspace", (_event, input: unknown) => {
-    const move = readWorkspaceMove(input);
-    if (!move) return { ok: false, error: "Unknown workspace" };
-    return withSession((token, local) => transfer.bringWorkspace(token, move.workspace, local));
-  });
-  ipcMain.handle("desktop:send-workspace", (_event, input: unknown) => {
-    const move = readWorkspaceMove(input);
-    if (!move) return { ok: false, error: "Unknown workspace" };
-    return withSession((token, local) => transfer.sendWorkspace(token, move.workspace, local));
-  });
-  ipcMain.handle("desktop:open-web", (_event, url: unknown) =>
-    transfer.isWebAddress(url) ? shell.openExternal(url) : undefined);
   ipcMain.handle("desktop:sign-out", async () => {
     const profile = stack?.profile ?? settings.profile();
     if (profile && settings.account()) {
@@ -658,25 +631,8 @@ function registerIpc(): void {
   });
 }
 
-const transfer = new Transfer();
-
 /** Notifications du système encore affichées. */
 const notices = new Set<Notification>();
-
-/** Action qui joint la webapp avec la session de l'app, et l'API locale avec le jeton de lancement. */
-async function withSession<T>(
-  action: (token: string, local: LocalApi) => Promise<T>,
-): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
-  if (!stack) return { ok: false, error: "TaskForce is still starting" };
-  const token = settings.secret(stack.profile.id, "sessionToken");
-  if (!token) return { ok: false, error: "Sign out, then sign in again to reach the web app" };
-  const result = await settle(action(token, { origin: stack.origin, launchToken: stack.launchToken }));
-  if (!result.ok) {
-    log.warn(`Project move failed: ${result.error}`);
-    return { ok: false, error: Transfer.errorMessage(result.error) };
-  }
-  return result;
-}
 
 /** Réponse d'une action de la coque : la valeur, ou le message à montrer. */
 async function settle<T>(promise: Promise<T>): Promise<{ ok: true; value: T } | { ok: false; error: string }> {

@@ -62,7 +62,6 @@ import { USER_ROUTES } from "@/lib/config/api-routes"
 import { cn } from "@/lib/utils"
 import { notifyProgress } from "@/lib/notify"
 import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
-import { useDesktopTransferStore } from "@/lib/store/desktop-transfer-store"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { parseServerDate } from "@/lib/utils/server-date"
@@ -1079,15 +1078,12 @@ function SecurityPanel() {
 }
 
 /**
- * Déplacer ou garder l'espace entier : son fichier (Brain OS et projets), l'import d'un tel fichier comme nouvel
- * espace, et dans l'app desktop la copie directe vers la webapp.
+ * Déplacer ou garder l'espace entier : son fichier (Brain OS et projets), et l'import d'un tel fichier comme nouvel
+ * espace, sur cet ordinateur ou sur un autre.
  */
 function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
   const router = useRouter()
   const importWorkspace = useWorkspaceStore((s) => s.importWorkspace)
-  const sendWorkspace = useDesktopTransferStore((s) => s.sendWorkspace)
-  const openWeb = useDesktopTransferStore((s) => s.openWeb)
-  const moving = useDesktopTransferStore((s) => s.moving)
   const [importing, setImporting] = useState(false)
 
   async function handleDownload() {
@@ -1113,18 +1109,6 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
     router.push(`/${workspace.slug}`)
   }
 
-  async function handleSend() {
-    const workspace = await sendWorkspace(slug)
-    if (!workspace) {
-      toast.error(useDesktopTransferStore.getState().error ?? "The workspace wasn't copied. Please try again.")
-      return
-    }
-    const url = workspace.url
-    toast.success(`"${workspace.name}" is in the web app`, url
-      ? { action: { label: "Open", onClick: () => openWeb(url) } }
-      : undefined)
-  }
-
   return (
     <SectionCard
       title="Move or back up this workspace"
@@ -1135,7 +1119,7 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
           <div>
             <p className="text-sm font-medium text-foreground">Workspace file</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Download it to keep a copy, or to open it in the {IS_DESKTOP ? "web app" : "desktop app"}.
+              Download it to keep a copy, or to open it {IS_DESKTOP ? "on another computer" : "in the desktop app"}.
             </p>
           </div>
           <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" onClick={() => void handleDownload()}>
@@ -1158,19 +1142,6 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
             />
           </label>
         </div>
-        {IS_DESKTOP && (
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-foreground">Copy to the web app</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Creates a new workspace in the web app with all of this one. It stays on this computer too.
-              </p>
-            </div>
-            <Button size="sm" className="h-8 shrink-0 text-xs" disabled={moving !== null} onClick={() => void handleSend()}>
-              {moving !== null ? "Copying…" : "Copy"}
-            </Button>
-          </div>
-        )}
       </div>
     </SectionCard>
   )

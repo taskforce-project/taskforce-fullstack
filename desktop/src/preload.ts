@@ -83,17 +83,6 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
     waitForSignIn: (): Promise<unknown> => ipcRenderer.invoke("desktop:github-sign-in-wait"),
     cancelSignIn: (): Promise<void> => ipcRenderer.invoke("desktop:github-sign-in-cancel"),
   },
-  // Projets entre la webapp et cet ordinateur : la session de l'app reste dans la coque.
-  projects: {
-    web: (): Promise<unknown> => ipcRenderer.invoke("desktop:web-projects"),
-    bring: (input: { workspace: string; projectId: number; target: string }): Promise<unknown> =>
-      ipcRenderer.invoke("desktop:bring-project", input),
-    send: (input: { workspace: string; projectId: number; target: string }): Promise<unknown> =>
-      ipcRenderer.invoke("desktop:send-project", input),
-    bringWorkspace: (input: { workspace: string }): Promise<unknown> => ipcRenderer.invoke("desktop:bring-workspace", input),
-    sendWorkspace: (input: { workspace: string }): Promise<unknown> => ipcRenderer.invoke("desktop:send-workspace", input),
-    openWeb: (url: string): Promise<void> => ipcRenderer.invoke("desktop:open-web", url),
-  },
   // La voix transcrite sur la machine (voice.ts) : absente là où le moteur n'est pas embarqué. Rien n'en sort.
   voice: bootstrap.voice
     ? {
