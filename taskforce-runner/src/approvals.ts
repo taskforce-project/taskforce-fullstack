@@ -10,7 +10,7 @@ import { changesTaskForce, toolFacts } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
 import { inputHash, sensitivePath, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
-import { describeToolInput, toolLabel } from "./stream.js";
+import { approvalText, MAX_APPROVAL_TEXT, toolLabel } from "./stream.js";
 
 /**
  * La porte locale de Claude Code (spécification de la v2, §7.1), deux hooks HTTP servis par ce serveur local :
@@ -97,14 +97,27 @@ export const CHANGES_CAP = "cap:taskforce-changes";
  */
 export const TOO_LONG_TO_ASK = "cap:fact-length";
 
-const TOO_LONG = `Denied: this action is too long for TaskForce to have it approved (one part of it is longer than ${MAX_FACT} `
-  + "characters). Split it into shorter commands and run them one after the other.";
+/**
+ * Une demande d'accord montre l'action en entier (approvalText), et TaskForce en garde {@link MAX_APPROVAL_TEXT}
+ * caractères : la personne accorde ce qu'elle lit. Une action plus longue se refuse de même, sans rien demander ; la
+ * décision va au dossier sous ce nom.
+ */
+export const TOO_LONG_TO_SHOW = "cap:approval-length";
 
-function tooLongRule(): Rule {
+/** Un seul message à l'agent pour les deux refus : il découpe l'action dans les deux cas. */
+const TOO_LONG = `Denied: this action is too long for TaskForce to have it approved (one part of it longer than ${MAX_FACT} `
+  + `characters, or all of it longer than ${MAX_APPROVAL_TEXT} characters). Split it into shorter commands and run them one `
+  + "after the other.";
+
+/** Le refus d'une action trop longue, sous le nom de ce qui dépasse : un de ses faits, ou l'action entière. */
+function tooLongRule(id: typeof TOO_LONG_TO_ASK | typeof TOO_LONG_TO_SHOW): Rule {
   return {
-    id: TOO_LONG_TO_ASK, when: {}, class: "irreversible", effect: "deny", inverse: null, owner: "runner", review: "",
-    reason: `One part of this action is longer than the ${MAX_FACT} characters TaskForce keeps: the person asked could not `
-      + "see all of it, and TaskForce could not judge it again.",
+    id, when: {}, class: "irreversible", effect: "deny", inverse: null, owner: "runner", review: "",
+    reason: id === TOO_LONG_TO_ASK
+      ? `One part of this action is longer than the ${MAX_FACT} characters TaskForce keeps: the person asked could not `
+        + "see all of it, and TaskForce could not judge it again."
+      : `This action is longer than the ${MAX_APPROVAL_TEXT} characters TaskForce shows whole: the person asked could not `
+        + "see all of it.",
   };
 }
 
@@ -250,7 +263,8 @@ export async function requestDecision(
   let approval: Approval;
   try {
     approval = await api.requestApproval(runId, tool, summary, askedBy, ruling);
-    log.info(`Approval requested in TaskForce: ${tool} ${summary.slice(0, 80)}`);
+    // Le journal garde une ligne : la demande, elle, porte la commande entière, sauts de ligne compris.
+    log.info(`Approval requested in TaskForce: ${tool} ${summary.slice(0, 80).replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ")}`);
   } catch (e) {
     log.warn(`Approval request refused by TaskForce, action denied: ${(e as Error).message}`);
     return null;
@@ -386,11 +400,14 @@ export class ApprovalServer {
 
   /**
    * Demande à la personne qui a délégué, sauf si elle a déjà autorisé pour toute la mission chacun des morceaux qui
-   * demandent (R46) ; vrai seulement si elle autorise. `decision` : ce que la porte a jugé, quand la demande vient du
-   * hook `PreToolUse` (le plafond y demande à la place d'une règle).
+   * demandent (R46) ; `allowed` seulement si elle autorise. `decision` : ce que la porte a jugé, quand la demande vient
+   * du hook `PreToolUse` (le plafond y demande à la place d'une règle). `too-long` : l'action ne tient pas entière dans
+   * une demande, refusée sans rien demander.
    */
   private async askPerson(tool: string, toolInput: unknown, decision?: Decision): Promise<"allowed" | "denied" | "too-long"> {
-    const summary = describeToolInput(tool, toolInput, this.workDir) || "(no details)";
+    // La demande porte l'action entière, telle que la personne l'accorde (approvalText).
+    const text = approvalText(tool, toolInput, this.workDir);
+    const summary = text.trim() ? text : "(no details)";
     const { scopes, binds, ...ruling } = this.ruling(tool, toolInput, decision);
     // Un accord pour la mission ne couvre jamais une décision qui lie : elle se demande à chaque fois.
     if (!binds && scopes.every((s) => this.allowedForMission.has(s))) {
@@ -399,11 +416,13 @@ export class ApprovalServer {
       this.options.onMissionAllowed?.(tool, scope, toolInput);
       return "allowed";
     }
-    // Aucune demande sur un fait coupé (C1) : refusée sur place, et le dossier garde ce refus avec le fait coupé.
+    // Aucune demande sur un fait coupé (C1), ni sur une action qu'elle ne montrerait pas en entier : la personne accorde ce
+    // qu'elle lit. Refusée sur place ; le dossier garde ce refus, avec ses faits, sous le nom de ce qui dépasse.
     const facts = this.factsOf(tool, toolInput);
-    if (tooLongToAsk(facts)) {
+    const tooLong = tooLongToAsk(facts) ? TOO_LONG_TO_ASK : summary.length > MAX_APPROVAL_TEXT ? TOO_LONG_TO_SHOW : null;
+    if (tooLong) {
       log.warn(`Denied without asking: ${tool} is longer than TaskForce can have approved`);
-      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule() }, toolInput, facts);
+      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(tooLong) }, toolInput, facts);
       return "too-long";
     }
     await this.options.beforeAsk?.().catch(() => undefined);

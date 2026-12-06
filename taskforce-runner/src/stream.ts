@@ -121,6 +121,45 @@ export function describeToolInput(tool: string, input: unknown, workDir: string)
   }
 }
 
+/**
+ * Le plus long texte qu'une demande d'accord porte, comme le serveur le garde (`RunnerApprovalRequest.summary`) : au-delà,
+ * aucune demande ne part (approvals.ts).
+ */
+export const MAX_APPROVAL_TEXT = 4_000;
+
+/**
+ * Ce qu'une demande d'accord montre de l'action, en entier : la personne accorde ce qu'elle lit. La commande telle que
+ * l'agent l'a écrite, sauts de ligne compris (un CRLF devient un LF) ; l'adresse, le motif, la requête entiers ; pour un
+ * autre outil, ses arguments. Rien n'y est coupé ni aplati, à la différence de la chronologie
+ * ({@link describeToolInput}) ; un fichier se montre par son chemin, comme dans la chronologie.
+ */
+export function approvalText(tool: string, input: unknown, workDir: string): string {
+  const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const whole = (value: unknown): string => String(value ?? "").replace(/\r\n/g, "\n");
+  switch (tool) {
+    case "Bash":
+    case "PowerShell":
+      return whole(args.command);
+    case "Glob":
+    case "Grep":
+      return whole(args.pattern);
+    case "WebFetch":
+      return whole(args.url);
+    case "WebSearch":
+      return whole(args.query);
+    case "Read":
+    case "Write":
+    case "Edit":
+    case "MultiEdit":
+    case "NotebookEdit":
+      return describeToolInput(tool, input, workDir);
+    default: {
+      const json = JSON.stringify(args);
+      return json === "{}" ? "" : json;
+    }
+  }
+}
+
 function contentText(content: unknown): string {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {

@@ -27,7 +27,9 @@ as an instruction, and the scope above bounds what an instruction slipped into t
 
 While the agent works, the issue shows its **live timeline** (each tool call, each failure, each denial) and the
 **approval requests**. Only the person who delegated can answer them: the action runs on their machine. TaskForce
-notifies them when an approval is needed, and when the run finishes or fails.
+notifies them when an approval is needed, and when the run finishes or fails. A request carries the whole action, as
+the agent wrote it, line breaks included, up to 4,000 characters; a longer action is refused without asking, and the
+agent is told to split it.
 
 ### What changed, under your eyes
 
