@@ -377,8 +377,13 @@ const WORKSPACE_OWNER = "workspace-owner"
  */
 export const EMAIL = SHARED_EMAIL
 
-/** Le refus du runner d'une action trop longue pour être accordée (`approvals.ts`, troisième tour de #551, C1). */
+/**
+ * Les refus du runner d'une action trop longue pour être accordée (`approvals.ts`) : un de ses faits dépasse ce que le
+ * dossier garde (troisième tour de #551, C1), ou l'action entière ce qu'une demande montre.
+ */
 const TOO_LONG_TO_ASK = "cap:fact-length"
+export const TOO_LONG_TO_SHOW = "cap:approval-length"
+const TOO_LONG = new Set([TOO_LONG_TO_ASK, TOO_LONG_TO_SHOW])
 
 /** Les gestes de la personne sur le résultat : la décision de fin est le dernier d'entre eux. */
 const END_GESTURES = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE", "STOP"])
@@ -745,11 +750,12 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       decisions.push({ ...base, kind: d.decision === "SIGNED" ? "signature" : "approval", decision: String(d.decision ?? "") })
     } else if (e.type === "action.decided" && typeof d.approval === "number" && d.effect === "deny" && e.actor.kind === "server") {
       decisions.push({ ...base, kind: "expired", decision: "EXPIRED", who: null, where: "taskforce" })
-    } else if (e.type === "action.decided" && d.kind === "decision" && e.actor.kind === "rule" && e.actor.id === TOO_LONG_TO_ASK) {
-      // Une demande d'accord ne part jamais sur un fait coupé : le runner refuse l'action (troisième tour de #551, C1).
+    } else if (e.type === "action.decided" && d.kind === "decision" && e.actor.kind === "rule" && TOO_LONG.has(e.actor.id)) {
+      // Une demande d'accord ne part jamais sur un fait coupé (troisième tour de #551, C1), ni sur une action qu'elle ne
+      // montrerait pas entière : le runner refuse l'action. `ruleId` dit lequel, pour la phrase.
       const facts = Array.isArray(d.facts) && isObj(d.facts[0]) ? d.facts[0] : {}
       decisions.push({ ...base, kind: "tooLong", decision: "DENIED", who: null, where: "runner",
-        action: str(d.text) ?? str(facts.command) ?? str(facts.path), rule: null, ruleId: null })
+        action: str(d.text) ?? str(facts.command) ?? str(facts.path), rule: null, ruleId: e.actor.id })
     } else if (e.type === "human.decision" && typeof d.decision === "string" && GESTURES.has(d.decision)) {
       const merger = d.decision === "MERGE" ? (refText(d.by) ?? str(d.by)) : null
       decisions.push({ ...base, kind: "gesture", decision: d.decision, action: str(d.pullRequest) ?? str(d.path),

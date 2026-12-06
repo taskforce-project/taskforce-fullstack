@@ -622,6 +622,40 @@ describe("le reste du dossier, dit en clair", () => {
     expect(lines).not.toContain(t.decisions.noReason)
   })
 
+  it("une action trop longue pour qu'une demande la montre entière se lit de même, avec sa raison (cap:approval-length)", async () => {
+    const command = `echo ${"a".repeat(30)} && echo ${"b".repeat(30)}`
+    const page = verificationPage(chained([
+      { type: "mission.started", data: { mission: 7, workspace: "acme", accountable: "who:0" } },
+      { type: "action.decided", actor: { kind: "rule", id: "cap:approval-length" }, data: { kind: "decision", tool: "Bash", text: command, effect: "deny",
+        facts: [{ action: "shell", tool: "Bash", command }] } },
+      { type: "mission.ended", data: { status: "DONE" } },
+    ]))
+    const lines = texts(verificationSections(page, t, context), "decisions")
+    expect(lines.some((l) => l.startsWith(`The runner refused the command “${command}”, as the agent wrote it: all of it was longer than 4,000 `
+      + "characters, too long for TaskForce to show it whole to the person asked, so no one was asked,"))).toBe(true)
+    expect(lines).not.toContain(t.decisions.noReason)
+
+    // Citée par son début, avec ce que le dossier en garde (R161 O5).
+    const long = `echo ${"c".repeat(395)}`
+    const cut = verificationPage(chained([
+      { type: "mission.started", data: { mission: 7, workspace: "acme", accountable: "who:0" } },
+      { type: "action.decided", actor: { kind: "rule", id: "cap:approval-length" }, data: { kind: "decision", tool: "Bash", text: long, effect: "deny",
+        facts: [{ action: "shell", tool: "Bash", command: long }] } },
+      { type: "mission.ended", data: { status: "DONE" } },
+    ]))
+    expect(texts(verificationSections(cut, t, context), "decisions").some((l) => l.startsWith(`The runner refused the command “${long.slice(0, 120)}”, `
+      + "as the agent wrote it (the record keeps 400 characters of it): all of it was longer than 4,000 characters, too long for TaskForce to show "
+      + "it whole to the person asked, so no one was asked,"))).toBe(true)
+
+    // Le vérificateur le compte parmi les décisions du runner, sans le rejuger.
+    const file = example()
+    const events = file.events.filter((e) => !(e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "witness")).map((e) =>
+      (e.seq === 7 ? { ...e, actor: { ...e.actor, id: "cap:approval-length" }, data: { ...(e.data ?? {}), effect: "deny" } } : e))
+    const record = rechained(file, events)
+    const refused = verificationPage(record, await checkRecord(record, [], at))
+    expect(refused.check?.details?.rules).toMatchObject({ runner: 1, differ: [] })
+  })
+
   it("R161 O5 du troisième tour : la commande refusée se cite par ses 120 premiers caractères, avec ce que le dossier en garde", () => {
     // Le texte d'une action refusée, tel que le runner le garde : 400 caractères.
     const command = `psql -c "${"SELECT id, name FROM accounts; ".repeat(20)}`.slice(0, 400)
