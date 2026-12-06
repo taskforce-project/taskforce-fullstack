@@ -1,5 +1,6 @@
 import type { DeliveryRun, DeliveryRunActivity, DeliveryRunApproval, DeliveryRunEvent } from "@/lib/api/delivery-service"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
+import { decidersOf } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
 
 // ---------------------------------------------------------------------------
@@ -720,11 +721,15 @@ export function collapseRepeats(lines: readonly MissionLine[]): { line: MissionL
 // Les accords : ce qui a été permis, en phrases
 // ---------------------------------------------------------------------------
 
-/** « Ran a script: allowed by you for this mission » ; la commande reste derrière l'interrupteur (R133). */
-export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t: SequenceTexts, you = false): MissionLine {
+/**
+ * « Ran a script: allowed by Sarah Chen » ; la commande reste derrière l'interrupteur (R133). La ligne nomme qui a tranché
+ * ({@link decidersOf}) : « you » seulement pour une demande ordinaire lue par la personne qui a délégué
+ * (`readerDelegated`), jamais elle à la place d'une personne qu'une règle désigne (R98).
+ */
+export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t: SequenceTexts, readerDelegated = false): MissionLine {
   const g = requestGesture(approval, run)
   const r = t.requests
-  const who = you ? r.you : (approval.decidedBy ?? r.theDelegator)
+  const who = joined(decidersOf(approval, r, readerDelegated), t)
   const sentence = approval.status === "ALLOWED"
     ? fillText(approval.scope === "MISSION" ? r.allowedForMission : r.allowed, { did: didOf(g, t), who })
     : approval.status === "DENIED"
@@ -741,13 +746,16 @@ export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t
   }
 }
 
-/** Les accords en une phrase : « 2 requests, allowed by you ». */
-export function approvalsSentence(approvals: readonly DeliveryRunApproval[], t: SequenceTexts, you = false): string {
+/**
+ * Les accords en une phrase : « 2 requests, allowed by you and Sarah Chen ». Chaque personne qui a tranché une fois, dans
+ * l'ordre des demandes, comme {@link approvalLine} les nomme.
+ */
+export function approvalsSentence(approvals: readonly DeliveryRunApproval[], t: SequenceTexts, readerDelegated = false): string {
   const r = t.requests
   const count = approvals.length
   const allowed = approvals.filter((approval) => approval.status === "ALLOWED")
   if (allowed.length === count) {
-    const who = you ? r.you : (allowed[0]?.decidedBy ?? r.theDelegator)
+    const who = joined([...new Set(allowed.flatMap((approval) => decidersOf(approval, r, readerDelegated)))], t)
     return fillText(count === 1 ? r.oneAllowed : r.manyAllowed, { count, who })
   }
   if (allowed.length === 0) return fillText(count === 1 ? r.oneRefused : r.manyRefused, { count })

@@ -304,6 +304,39 @@ describe("WorkView", () => {
     expect(screen.queryByRole("button", { name: /^Approvals/ })).toBeNull()
   })
 
+  describe("who decided, when a rule names someone else (R98)", () => {
+    // Ada delegated and reads; a rule of the workspace asks Sarah Chen, and Sarah answered.
+    const ADA = { ...RUN, startedById: 8, startedByName: "Ada" }
+    const BY_SARAH = {
+      id: 10, tool: "Bash", summary: "python scripts/gen.py", status: "ALLOWED" as const, createdAt: null, expiresAt: null,
+      decidedAt: "2026-11-07T10:01:30", decidedBy: "Sarah Chen", canDecide: false, scope: "ONCE" as const, askedBy: "agent" as const,
+      action: "shell", rule: "payments-review", reason: "Payments need a second pair of eyes.", waitingFor: [["Sarah Chen"]],
+      signatures: 1, separate: false, signedBy: ["Sarah Chen"], signedAt: ["2026-11-07T10:01:30"], binding: true,
+    }
+
+    beforeEach(() => {
+      useUserStore.setState({ user: { id: "8", email: "ada@acme.dev", firstName: "Ada", lastName: "L", displayName: "Ada" } })
+      useDeliveryStore.setState({ workspaceRuns: [ADA], runs: { 28: ADA } })
+    })
+
+    it("names Sarah Chen, never the person who delegated in her place", () => {
+      useDeliveryStore.setState({ activity: { 100: { events: [], approvals: [BY_SARAH] } } })
+      render(<WorkView runId={100} />)
+
+      fireEvent.click(screen.getByRole("button", { name: "Approvals: 1 request, allowed by Sarah Chen" }))
+      expect(screen.getByText("Ran a script: allowed by Sarah Chen")).toBeInTheDocument()
+      expect(screen.queryByText(/by you/)).toBeNull()
+    })
+
+    it("names her refusal too", () => {
+      useDeliveryStore.setState({ activity: { 100: { events: [], approvals: [{ ...BY_SARAH, status: "DENIED" as const, signedBy: [] }] } } })
+      render(<WorkView runId={100} />)
+
+      fireEvent.click(screen.getByRole("button", { name: "Approvals: 1 request, refused" }))
+      expect(screen.getByText("Wanted to run a script: refused by Sarah Chen")).toBeInTheDocument()
+    })
+  })
+
   describe("the proof", () => {
     it.each([
       ["while it builds", EVIDENCE, "A record of 2 events so far: the verification page checks it"],
