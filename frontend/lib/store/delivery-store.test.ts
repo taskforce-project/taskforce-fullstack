@@ -17,6 +17,8 @@ vi.mock('../api/delivery-service', () => ({
   decideApproval: vi.fn(),
   downloadEvidence: vi.fn(),
   getEvidence: vi.fn(),
+  getEvidenceKeys: vi.fn(),
+  getEvidenceLink: vi.fn(),
   applyRun: vi.fn(),
   discardRun: vi.fn(),
   markRunDone: vi.fn(),
@@ -351,8 +353,16 @@ describe('delivery-store', () => {
     let ok = false;
     await act(async () => { ok = await useDeliveryStore.getState().decideApproval('acme', 100, 9, true); });
     expect(ok).toBe(true);
-    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, true, false);
+    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, true, false, null);
     expect(useDeliveryStore.getState().activity[100]?.approvals[0]?.status).toBe('ALLOWED');
+  });
+
+  // Le workflow décide depuis un nœud (séance n°25) : la raison facultative part avec la décision, au dossier.
+  it('decideApproval sends the reason of the decision when the person gives one', async () => {
+    vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
+    vi.mocked(svc.getRunActivity).mockResolvedValue({ events: [], approvals: [] });
+    await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, false, false, 'Not on Friday'); });
+    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, false, false, 'Not on Friday');
   });
 
   it.each([[true, undefined], [false, new Error('404')]] as const)('downloadEvidence -> %s', async (expected, failure) => {
@@ -381,6 +391,66 @@ describe('delivery-store', () => {
     await act(async () => { read = await useDeliveryStore.getState().fetchEvidence('acme', 100); });
     expect(useDeliveryStore.getState().evidence[100]).toBeNull();
     expect(svc.getEvidence).toHaveBeenCalledWith('acme', 100);
+  });
+
+  // La page de vérification (R159 P2) : qui ne peut pas lire le dossier lit le même message que s'il n'existait pas.
+  it('fetchEvidence reads a 403 like a 404: no record to show, and nothing that says which', async () => {
+    const denied = new AxiosError('Forbidden', 'ERR_BAD_REQUEST', {} as InternalAxiosRequestConfig, undefined,
+      { status: 403, data: {}, headers: {}, statusText: '', config: {} } as AxiosResponse);
+    vi.mocked(svc.getEvidence).mockRejectedValueOnce(denied);
+    act(() => useDeliveryStore.setState({ evidence: {} }));
+
+    await act(async () => { await useDeliveryStore.getState().fetchEvidence('acme', 101); });
+
+    expect(useDeliveryStore.getState().evidence[101]).toBeNull();
+    expect(useDeliveryStore.getState().evidenceLegacy[101]).toBe(false);
+  });
+
+  // Un dossier d'avant la 1.18 (R159, second tour de #551, N4) : la personne peut le lire, pas en JSON ; la page le dit.
+  it('fetchEvidence marks the refusal of the JSON of a record from before 1.18, which the person can read', async () => {
+    const legacy = new AxiosError('Forbidden', 'ERR_BAD_REQUEST', {} as InternalAxiosRequestConfig, undefined,
+      { status: 403, data: { message: 'This record was written before TaskForce 1.18 and names people by their email: only an owner or admin of the workspace can export it as JSON.' },
+        headers: {}, statusText: '', config: {} } as AxiosResponse);
+    vi.mocked(svc.getEvidence).mockRejectedValueOnce(legacy);
+    act(() => useDeliveryStore.setState({ evidence: {}, evidenceLegacy: {} }));
+
+    await act(async () => { await useDeliveryStore.getState().fetchEvidence('acme', 102); });
+
+    expect(useDeliveryStore.getState().evidence[102]).toBeNull();
+    expect(useDeliveryStore.getState().evidenceLegacy[102]).toBe(true);
+  });
+
+  // Le lien du témoin, `/verify/<id>` (R159, second tour de #551, M-b) : où il mène, ou à rien que la personne puisse lire.
+  it('fetchEvidenceLink keeps where a link leads, null for a link to nothing readable, nothing on another error', async () => {
+    const missing = new AxiosError('Not found', 'ERR_BAD_REQUEST', {} as InternalAxiosRequestConfig, undefined,
+      { status: 404, data: {}, headers: {}, statusText: '', config: {} } as AxiosResponse);
+    vi.mocked(svc.getEvidenceLink)
+      .mockResolvedValueOnce({ workspace: 'acme', runId: 42 })
+      .mockRejectedValueOnce(missing)
+      .mockRejectedValueOnce(new Error('offline'));
+    act(() => useDeliveryStore.setState({ evidenceLinks: {} }));
+
+    await expect(useDeliveryStore.getState().fetchEvidenceLink('a'.repeat(32))).resolves.toEqual({ workspace: 'acme', runId: 42 });
+    expect(useDeliveryStore.getState().evidenceLinks['a'.repeat(32)]).toEqual({ workspace: 'acme', runId: 42 });
+    await expect(useDeliveryStore.getState().fetchEvidenceLink('b'.repeat(32))).resolves.toBeNull();
+    expect(useDeliveryStore.getState().evidenceLinks['b'.repeat(32)]).toBeNull();
+    await expect(useDeliveryStore.getState().fetchEvidenceLink('c'.repeat(32))).resolves.toBeNull();
+    expect(useDeliveryStore.getState().evidenceLinks).not.toHaveProperty('c'.repeat(32));
+    expect(svc.getEvidenceLink).toHaveBeenCalledWith('a'.repeat(32));
+  });
+
+  // La page vérifie le sceau face aux clés de l'instance (R161 B1) : la clé du moment et celles qui ont servi.
+  it('fetchEvidenceKeys keeps the ids of the keys of the instance, null when it cannot read them', async () => {
+    vi.mocked(svc.getEvidenceKeys)
+      .mockResolvedValueOnce({ current: { id: 'sha256:aa', custody: 'same-machine', kept: false, publicKey: 'k' }, used: [{ id: 'sha256:bb' }] } as Awaited<ReturnType<typeof svc.getEvidenceKeys>>)
+      .mockRejectedValueOnce(new Error('offline'));
+    act(() => useDeliveryStore.setState({ evidenceKeys: {} }));
+
+    await expect(useDeliveryStore.getState().fetchEvidenceKeys('acme')).resolves.toEqual(['sha256:aa', 'sha256:bb']);
+    expect(useDeliveryStore.getState().evidenceKeys.acme).toEqual(['sha256:aa', 'sha256:bb']);
+    await expect(useDeliveryStore.getState().fetchEvidenceKeys('acme')).resolves.toBeNull();
+    expect(useDeliveryStore.getState().evidenceKeys.acme).toBeNull();
+    expect(svc.getEvidenceKeys).toHaveBeenCalledWith('acme');
   });
 
   it('decideApproval returns false when the server refuses', async () => {
@@ -447,7 +517,7 @@ describe('delivery-store : les gestes de la carte de résultat (R78)', () => {
     await act(async () => { ok = await useDeliveryStore.getState().markRunDone('acme', 28, 100); });
 
     expect(ok).toBe(true);
-    expect(svc.markRunDone).toHaveBeenCalledWith('acme', 100);
+    expect(svc.markRunDone).toHaveBeenCalledWith('acme', 100, undefined);
     expect(useDeliveryStore.getState().runs[28]?.outcome).toBe('MARKED_DONE');
     expect(useDeliveryStore.getState().resultErrors[100]).toBeUndefined();
   });
@@ -475,6 +545,18 @@ describe('delivery-store : les gestes de la carte de résultat (R78)', () => {
     await act(async () => { await useDeliveryStore.getState().discardRun('acme', 28, 100); });
 
     expect(useDeliveryStore.getState().resultErrors[100]).toBeUndefined();
+  });
+
+  it('discardRun et markRunDone : la raison du geste part au service, pour le dossier (TF-J2-7)', async () => {
+    vi.mocked(svc.discardRun).mockResolvedValue(undefined);
+    vi.mocked(svc.markRunDone).mockResolvedValue(undefined);
+    vi.mocked(svc.getIssueRun).mockResolvedValue(null);
+
+    await act(async () => { await useDeliveryStore.getState().discardRun('acme', 28, 100, 'Wrong approach'); });
+    await act(async () => { await useDeliveryStore.getState().markRunDone('acme', 28, 100, 'Already fixed'); });
+
+    expect(svc.discardRun).toHaveBeenCalledWith('acme', 100, 'Wrong approach');
+    expect(svc.markRunDone).toHaveBeenCalledWith('acme', 100, 'Already fixed');
   });
 
   it('stopRun : la mission se relit, sa chronologie et ce qui attend aussi', async () => {
@@ -568,6 +650,63 @@ describe('delivery-store : les missions d’un projet (R166)', () => {
     expect(ids()).toEqual([9, 8, 7]);
     expect(rows).toHaveLength(3);
     expect(useDeliveryStore.getState().projectRuns[PROJECT]).toMatchObject({ page: 1, last: true });
+  });
+
+  // Le workflow lit toutes les missions du projet (séance n°25) : 300 missions en 6 pages de 50, jamais en un appel.
+  it('fetchAllProjectRuns lit toutes les pages, par 50, trois à la fois, et les pose une fois toutes lues', async () => {
+    const all = Array.from({ length: 120 }, (_, i) => row(i + 1, `2026-11-${String(1 + (i % 12)).padStart(2, '0')}T10:00:00`));
+    vi.mocked(svc.listProjectRuns).mockImplementation(async (_slug, _project, pageNumber = 0, size = 20) => page(
+      all.slice(pageNumber * size, (pageNumber + 1) * size),
+      { pageNumber, pageSize: size, totalElements: all.length, totalPages: Math.ceil(all.length / size), last: (pageNumber + 1) * size >= all.length },
+    ));
+
+    let rows: ProjectRun[] | null = null;
+    await act(async () => { rows = await useDeliveryStore.getState().fetchAllProjectRuns('acme', PROJECT); });
+
+    expect(svc.listProjectRuns).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(svc.listProjectRuns).mock.calls.map((call) => call[2])).toEqual([0, 1, 2]);
+    expect(vi.mocked(svc.listProjectRuns).mock.calls.every((call) => call[3] === 50)).toBe(true);
+    expect(rows).toHaveLength(120);
+    expect(useDeliveryStore.getState().projectRuns[PROJECT]).toMatchObject({ page: 2, last: true, total: 120 });
+  });
+
+  it('fetchAllProjectRuns garde une ligne relue pendant sa lecture, plus récente, et une mission créée entre-temps', async () => {
+    useDeliveryStore.setState({ projectRuns: { [PROJECT]: { rows: [row(9, '2026-11-13T10:00:00')], page: 0, last: true, total: 1 } } });
+    let release: (value: ProjectRunsPage) => void = () => {};
+    vi.mocked(svc.listProjectRuns).mockImplementation(() => new Promise<ProjectRunsPage>((resolve) => { release = resolve; }));
+    let rows: ProjectRun[] | null = null;
+    await act(async () => {
+      const reading = useDeliveryStore.getState().fetchAllProjectRuns('acme', PROJECT);
+      // Pendant la lecture des pages, un événement fait relire la mission 9 (elle a fini) et en fait connaître une nouvelle.
+      vi.mocked(svc.getProjectRun).mockResolvedValueOnce(row(9, '2026-11-13T10:00:00', { run: makeRun({ id: 9, issueId: 90, createdAt: '2026-11-13T10:00:00', status: 'DONE' }) }));
+      await useDeliveryStore.getState().fetchProjectRun('acme', PROJECT, 9);
+      vi.mocked(svc.getProjectRun).mockResolvedValueOnce(row(12, '2026-11-13T12:00:00'));
+      await useDeliveryStore.getState().fetchProjectRun('acme', PROJECT, 12);
+      // La page arrive ensuite, avec la mission 9 encore au travail, et sans la nouvelle.
+      release(page([row(9, '2026-11-13T10:00:00'), row(8, '2026-11-13T09:00:00')]));
+      rows = await reading;
+    });
+    expect(ids()).toEqual([12, 9, 8]);
+    expect(useDeliveryStore.getState().projectRuns[PROJECT]?.rows.find((r) => r.run.id === 9)?.run.status).toBe('DONE');
+    expect(rows).toHaveLength(3);
+  });
+
+  it('fetchAllProjectRuns borne les pages lues, garde une mission une fois, et rend null en cas d’échec', async () => {
+    const twice = row(5, '2026-11-05T10:00:00');
+    vi.mocked(svc.listProjectRuns).mockImplementation(async (_slug, _project, pageNumber = 0) => page(
+      pageNumber === 0 ? [row(6, '2026-11-06T10:00:00'), twice] : [twice, row(4, '2026-11-04T10:00:00')],
+      { pageNumber, totalElements: 5000, totalPages: 100, last: false },
+    ));
+    await act(async () => { await useDeliveryStore.getState().fetchAllProjectRuns('acme', PROJECT); });
+    expect(svc.listProjectRuns).toHaveBeenCalledTimes(40);
+    expect(ids()?.filter((id) => id === 5)).toHaveLength(1);
+    expect(useDeliveryStore.getState().projectRuns[PROJECT]?.last).toBe(false);
+
+    vi.mocked(svc.listProjectRuns).mockRejectedValue(new Error('down'));
+    let rows: ProjectRun[] | null = [];
+    await act(async () => { rows = await useDeliveryStore.getState().fetchAllProjectRuns('acme', PROJECT); });
+    expect(rows).toBeNull();
+    expect(ids()).toEqual([6, 5, 4]);
   });
 
   it('fetchProjectRuns rend null en cas d’échec, et les lignes d’avant restent', async () => {

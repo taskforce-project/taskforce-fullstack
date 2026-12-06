@@ -13,9 +13,16 @@ export interface PaneRoute {
 
 const ID = /^\d+$/
 
+/** La section de la page de vérification d'une mission (R212), et du lien de son témoin (`/verify/<id>`). */
+export const VERIFICATION = "verification"
+
 export function paneOf(pathname: string | null | undefined): PaneRoute | null {
   const segments = (pathname ?? "").split("/").filter(Boolean)
+  // Le lien du témoin, hors de tout espace : il ouvre la page de vérification, et en porte le nom (second tour de #551, M-b).
+  if (segments[0] === "verify" && segments.length === 2) return { section: VERIFICATION, projectId: null }
   if (segments.length < 2) return null
+  // La page de vérification d'une mission a son propre nom de volet, pas celui de la vue du travail (R161 M7).
+  if (segments[1] === "missions" && segments[3] === VERIFICATION && segments.length === 4) return { section: VERIFICATION, projectId: null }
   const section = segments[1]
   const projectId = section === "projects" && ID.test(segments[2] ?? "") ? Number(segments[2]) : null
   return { section, projectId }
@@ -26,6 +33,13 @@ export const homePath = (slug: string): string => `/${slug}`
 
 /** Le tableau d'un projet. */
 export const boardPath = (slug: string, projectId: number): string => `/${slug}/projects/${projectId}`
+
+/**
+ * Le workflow d'un projet (séance n°25, W1) : la vue du projet au rang du tableau, pilotée sur ses nœuds. Le nœud choisi
+ * est dans l'adresse (`?node=issue-{id}`).
+ */
+export const workflowPath = (slug: string, projectId: number, node?: string | null): string =>
+  `${boardPath(slug, projectId)}/workflow${node ? `?node=${encodeURIComponent(node)}` : ""}`
 
 /** Une issue, dans le volet, par-dessus le tableau de son projet : sa carte de résultat comprise quand une mission a fini. */
 export const issuePath = (slug: string, projectId: number, issueId: number): string =>

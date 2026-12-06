@@ -53,6 +53,7 @@ import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.service.NotificationService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
+import com.taskforce.tf_api.core.service.TestPersonIds;
 import com.taskforce.tf_api.core.service.brain.BrainAccessGuard;
 import com.taskforce.tf_api.core.service.rules.RuleApprovers;
 import com.taskforce.tf_api.shared.exception.BusinessException;
@@ -95,7 +96,7 @@ class DeliveryApprovalObligationsTest {
     void setUp() {
         LocalRunnerSettings settings = new LocalRunnerSettings(true, "delivery-runner", "tf-runner-", "tf_runner_owner", 120, 10, 15, 10);
         service = new DeliveryActivityService(runRepository, eventRepository, approvalRepository, userRepository,
-            visibilityGuard, access, notificationService, settings, evidenceService, new HarnessRulesService(ruleSets, members),
+            visibilityGuard, access, notificationService, settings, evidenceService, new HarnessRulesService(ruleSets, members, TestPersonIds.inMemory()),
             new RuleApprovers(members, projectMembers), signatures, members, feed);
         delegator = User.builder().id(7L).email("ada@example.com").displayName("Ada").build();
         finance = User.builder().id(42L).email("marie@example.com").displayName("Marie Martin").build();
@@ -128,6 +129,11 @@ class DeliveryApprovalObligationsTest {
         lenient().when(signatures.findByApprovalIdOrderBySignedAtAsc(anyLong())).thenAnswer(inv -> List.copyOf(signed));
         lenient().when(signatures.existsByApprovalIdAndUserId(anyLong(), anyLong())).thenAnswer(inv ->
             signed.stream().anyMatch(s -> s.getUser().getId().equals(inv.getArgument(1))));
+        // Le dossier nomme une personne par son identifiant opaque (R159, M6 ; le détail, MissionEvidenceServiceTest).
+        lenient().when(evidenceService.person(any(), any())).thenAnswer(inv -> {
+            User user = inv.getArgument(1);
+            return new MissionEvidenceService.Actor("person", user == null ? "unknown" : "person:" + user.getId());
+        });
     }
 
     /** La couche de l'organisation, avec une règle de l'entreprise. */
@@ -205,6 +211,11 @@ class DeliveryApprovalObligationsTest {
 
         service.decide("acme", 100L, 9L, true, 5L);
         assertThat(approval.getStatus()).isEqualTo(DeliveryApprovalStatus.PENDING);
+        // La première signature se lit avec son heure à elle (R159, L10).
+        assertThat(service.activity("acme", 100L, 0, 7L).approvals()).singleElement().satisfies(view -> {
+            assertThat(view.signedBy()).hasSize(1);
+            assertThat(view.signedAt()).hasSize(1).doesNotContainNull();
+        });
         assertThatThrownBy(() -> service.decide("acme", 100L, 9L, true, 5L))
             .isInstanceOf(BusinessException.class).hasMessageContaining("already answered");
 
@@ -219,6 +230,23 @@ class DeliveryApprovalObligationsTest {
         service.decide("acme", 100L, 9L, true, 6L);
 
         assertThat(approval.getStatus()).isEqualTo(DeliveryApprovalStatus.ALLOWED);
+    }
+
+    @Test
+    @DisplayName("une signature qui attend celles des autres garde aussi sa raison au dossier, sans les espaces autour")
+    void aSignatureKeepsItsReason() {
+        companyRule(Map.of("action", "file.write"), Map.of("signatures", 2, "separate", true));
+        service.openApproval(run, "Edit", "src/accounting/ledger.ts", false, editInAccounting());
+        DeliveryRunApproval approval = opened();
+
+        assertThat(service.decide("acme", 100L, 9L, true, false, "  Checked with the auditors  ", 5L)).isNull();
+
+        assertThat(approval.getStatus()).isEqualTo(DeliveryApprovalStatus.PENDING);
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        ArgumentCaptor<Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(Map.class);
+        verify(evidenceService).append(eq(run), eq("human.decision"), any(), data.capture());
+        assertThat(data.getValue()).containsEntry("decision", "SIGNED").containsEntry("signatures", 1)
+            .containsEntry("reason", "Checked with the auditors");
     }
 
     @Test

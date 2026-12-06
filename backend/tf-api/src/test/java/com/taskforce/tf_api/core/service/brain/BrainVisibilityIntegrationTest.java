@@ -227,7 +227,8 @@ class BrainVisibilityIntegrationTest extends AbstractIntegrationTest {
             mock(com.taskforce.tf_api.core.service.agent.ScreenContext.class),
             mock(com.taskforce.tf_api.core.service.agent.IssueMaterial.class),
             mock(com.taskforce.tf_api.core.service.agent.tools.ProjectResolver.class),
-            mock(com.taskforce.tf_api.core.service.AiConversationService.class));
+            mock(com.taskforce.tf_api.core.service.AiConversationService.class),
+            mock(com.taskforce.tf_api.core.service.agent.TargetSystems.class));
         searchBrainTool = new SearchBrainTool(search, access);
         // Les gestes sur une issue ne servent pas ici : les arguments de brain_search passent tels quels.
         IssueGestures gestures = mock(IssueGestures.class);
@@ -236,7 +237,7 @@ class BrainVisibilityIntegrationTest extends AbstractIntegrationTest {
             mock(SmartAssignService.class), search, mock(AnalyticsService.class), cortex, gestures,
             mock(com.taskforce.tf_api.core.service.mcpserver.ProjectGestures.class));
         mcp = new McpServerService(tools, mapper, userRepository, new JwtIdentityResolver(environment),
-            new com.taskforce.tf_api.core.harness.rules.HarnessRulesService(ruleSetRepository, workspaceMemberRepository),
+            new com.taskforce.tf_api.core.harness.rules.HarnessRulesService(ruleSetRepository, workspaceMemberRepository, com.taskforce.tf_api.core.service.TestPersonIds.inMemory()),
             workspaceRepository, mock(com.taskforce.tf_api.core.service.AuditService.class));
     }
 

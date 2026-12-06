@@ -15,6 +15,8 @@ import {
   stopRun as stopRunApi,
   downloadEvidence as downloadEvidenceApi,
   getEvidence,
+  getEvidenceKeys,
+  getEvidenceLink,
   provisionRunner as provisionRunnerApi,
   getMissionChanges,
   getMissionFileDiff,
@@ -29,9 +31,11 @@ import {
   type DeliveryRunActivity,
   type MissionChanges,
   type MissionEvidence,
+  type EvidenceLink,
   type MissionFileDiff,
   type OpenApproval,
   type ProjectRun,
+  type ProjectRunsPage,
   type ProjectRunStep,
   type RunnerProvision,
   type RunnerStatus,
@@ -70,8 +74,27 @@ interface DeliveryState {
   activity: Record<number, DeliveryRunActivity>;
   /** Par runId : pourquoi le dernier geste sur la carte de résultat n'a pas abouti (GitHub refuse, conflits...). */
   resultErrors: Record<number, string>;
-  /** Le dossier de preuve par runId, tel que la vue du travail l'a lu ; `null` : pas (encore) de dossier. */
+  /**
+   * Le dossier de preuve par runId, tel que la vue du travail l'a lu ; `null` : pas (encore) de dossier, ou un dossier
+   * que la personne ne peut pas lire (la page de vérification le dit d'un seul message, R159 P2).
+   */
   evidence: Record<number, MissionEvidence | null>;
+  /**
+   * Par runId : le dossier est d'avant la 1.18 et la personne, qui peut le lire, n'est pas responsable de l'espace : le
+   * serveur ne lui en donne pas le JSON, qui nomme les personnes par leur courriel (R159, second tour, N4). La page le dit,
+   * au lieu du message neutre d'un dossier qu'on ne peut pas lire.
+   */
+  evidenceLegacy: Record<number, boolean>;
+  /**
+   * Par espace : les identifiants des clés qui scellent les dossiers de l'instance (celle d'aujourd'hui, puis celles qui ont
+   * déjà scellé) ; `null` : la route ne s'est pas lue, et la page ne compare un sceau à aucune clé.
+   */
+  evidenceKeys: Record<string, string[] | null>;
+  /**
+   * Par identifiant de lien du témoin (`/verify/<id>`) : où il mène ; `null` : à rien que la personne puisse lire (le
+   * serveur ne dit pas lequel). Absent : pas encore lu, ou la lecture a échoué (R159, second tour de #551, M-b).
+   */
+  evidenceLinks: Record<string, EvidenceLink | null>;
   /** Par runId : les fichiers changés et ce que la personne peut en faire (R139). */
   missionChanges: Record<number, MissionChanges>;
   /** Par runId puis par fichier : le diff lu ; `null` : il n'a pas pu se lire. */
@@ -94,6 +117,13 @@ interface DeliveryState {
    */
   fetchProjectRuns: (slug: string, projectId: number, page?: number) => Promise<ProjectRun[] | null>;
   /**
+   * Lit toutes les missions du projet (le workflow, séance n°25), page après page, jamais en un seul appel : la première
+   * page, puis les autres, trois à la fois, jusqu'à `PROJECT_RUN_PAGES_MAX` pages. Elles se posent une fois toutes lues,
+   * à la place de celles d'avant (rien ne saute à l'écran). Rend les lignes ; `null` en cas d'échec, où celles d'avant
+   * restent.
+   */
+  fetchAllProjectRuns: (slug: string, projectId: number) => Promise<ProjectRun[] | null>;
+  /**
    * Relit une mission du projet (le topic l'a annoncée) : sa ligne est remplacée, ou une mission nouvelle prend sa place
    * dans l'ordre du serveur. `null` en cas d'échec ; une mission que la personne ne voit plus quitte la liste.
    */
@@ -111,8 +141,11 @@ interface DeliveryState {
   provisionRunner: () => Promise<RunnerProvision | null>;
   /** Lit la suite de la chronologie d'un run (après le dernier événement connu) et ses demandes. */
   fetchActivity: (slug: string, runId: number) => Promise<DeliveryRunActivity | null>;
-  /** Autorise une fois, ou pour le reste de la mission (`forMission`, R46), ou refuse ; `true` si la décision est enregistrée. */
-  decideApproval: (slug: string, runId: number, approvalId: number, allow: boolean, forMission?: boolean) => Promise<boolean>;
+  /**
+   * Autorise une fois, ou pour le reste de la mission (`forMission`, R46), ou refuse ; `true` si la décision est enregistrée.
+   * `reason` (le workflow) entre au dossier avec elle.
+   */
+  decideApproval: (slug: string, runId: number, approvalId: number, allow: boolean, forMission?: boolean, reason?: string | null) => Promise<boolean>;
   /** Télécharge le dossier de preuve d'un run ; `false` si le run n'en a pas (run de la v1) ou en cas d'erreur. */
   downloadEvidence: (slug: string, runId: number, format: "json" | "md") => Promise<boolean>;
   /**
@@ -120,11 +153,18 @@ interface DeliveryState {
    * encore, run de la v1) ou en cas d'erreur, où le dossier lu d'avant reste.
    */
   fetchEvidence: (slug: string, runId: number) => Promise<MissionEvidence | null>;
-  /** Les gestes de la carte de résultat (R78) ; `false` (ou `null`) en cas d'échec, la raison dans `resultErrors`. */
+  /** Lit les clés de l'instance pour cet espace ; `null` en cas d'échec, gardé tel quel. */
+  fetchEvidenceKeys: (slug: string) => Promise<string[] | null>;
+  /** Où mène le lien du témoin d'un dossier ; null quand il ne mène à rien de lisible, ou que la lecture échoue. */
+  fetchEvidenceLink: (id: string) => Promise<EvidenceLink | null>;
+  /**
+   * Les gestes de la carte de résultat (R78) ; `false` (ou `null`) en cas d'échec, la raison dans `resultErrors`. `reason` :
+   * pourquoi, si la personne le dit ; elle entre au dossier de la mission avec le geste (TF-J2-7).
+   */
   applyRun: (slug: string, issueId: number, runId: number, reason?: string) => Promise<boolean>;
-  discardRun: (slug: string, issueId: number, runId: number) => Promise<boolean>;
+  discardRun: (slug: string, issueId: number, runId: number, reason?: string) => Promise<boolean>;
   /** Une mission qui n'a rien changé : l'issue se termine (rejeu de la 1.8.0). */
-  markRunDone: (slug: string, issueId: number, runId: number) => Promise<boolean>;
+  markRunDone: (slug: string, issueId: number, runId: number, reason?: string) => Promise<boolean>;
   retryRun: (slug: string, issueId: number, runId: number, note: string) => Promise<DeliveryRun | null>;
   /** Relit les fichiers de la mission ; `null` en cas d'échec, où la liste d'avant reste. */
   fetchMissionChanges: (slug: string, runId: number) => Promise<MissionChanges | null>;
@@ -155,7 +195,29 @@ export interface ProjectRunsState {
   total: number;
 }
 
+/** La taille d'une page des missions d'un projet quand le workflow les lit toutes : le plafond du serveur. */
+export const PROJECT_RUN_PAGE_SIZE = 50;
+/** Les pages lues au plus : 2 000 missions. Au-delà, les plus anciennes restent à lire (elles ne portent rien qui attend). */
+export const PROJECT_RUN_PAGES_MAX = 40;
+/** Les pages lues en même temps, au plus. */
+const PROJECT_RUN_CONCURRENCY = 3;
+
+/**
+ * Le début du refus que le serveur oppose au JSON d'un dossier d'avant la 1.18, pour une personne qui peut lire le dossier
+ * sans être responsable de l'espace (`MissionDossierAccess.LEGACY`, R159, second tour, N4) : sa chaîne nomme les
+ * personnes par leur courriel, et seul l'export Markdown les masque.
+ */
+export const LEGACY_REFUSAL = "This record was written before TaskForce 1.18";
+
 /** Les lignes d'une page ajoutées à celles déjà lues, une fois chacune (une mission a pu glisser d'une page à l'autre). */
+/**
+ * Une horloge qui ne fait qu'avancer : quand chaque mission a été relue seule (un événement l'a demandé), et quand chaque
+ * lecture de toutes les pages a commencé. Une ligne relue après le début de la lecture des pages est au moins aussi
+ * récente que l'événement qui l'a fait relire : quand les pages arrivent, elle reste, au lieu de la ligne de la page.
+ */
+let readClock = 0;
+const rowReadAt = new Map<number, number>();
+
 function appendRows(rows: ProjectRun[], next: ProjectRun[]): ProjectRun[] {
   const fresh = new Map(next.map((row) => [row.run.id, row]));
   return [...rows.filter((row) => !fresh.has(row.run.id)), ...next];
@@ -234,6 +296,9 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   activity: {},
   resultErrors: {},
   evidence: {},
+  evidenceLegacy: {},
+  evidenceKeys: {},
+  evidenceLinks: {},
   missionChanges: {},
   fileDiffs: {},
   changeComments: {},
@@ -379,9 +444,45 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     }
   },
 
+  fetchAllProjectRuns: async (slug, projectId) => {
+    const started = ++readClock;
+    try {
+      const first = await listProjectRuns(slug, projectId, 0, PROJECT_RUN_PAGE_SIZE);
+      const pages = Math.min(first.totalPages, PROJECT_RUN_PAGES_MAX);
+      const rest = Array.from({ length: Math.max(0, pages - 1) }, (_, i) => i + 1);
+      const read: ProjectRunsPage[] = [first];
+      for (let at = 0; at < rest.length; at += PROJECT_RUN_CONCURRENCY) {
+        const batch = rest.slice(at, at + PROJECT_RUN_CONCURRENCY);
+        read.push(...await Promise.all(batch.map((page) => listProjectRuns(slug, projectId, page, PROJECT_RUN_PAGE_SIZE))));
+      }
+      // Une mission créée pendant la lecture fait glisser les pages : une fois chacune, dans l'ordre du serveur.
+      const paged = read.reduce<ProjectRun[]>((all, page) => appendRows(all, page.content), []);
+      const last = read.at(-1) ?? first;
+      let rows: ProjectRun[] = paged;
+      set((state) => {
+        // Les lignes relues seules pendant la lecture des pages gardent leur version, plus récente ; une mission créée
+        // pendant la lecture, que les pages n'ont pas encore, reste aussi.
+        const fresher = (state.projectRuns[projectId]?.rows ?? []).filter((row) => (rowReadAt.get(row.run.id) ?? 0) > started);
+        const byId = new Map(fresher.map((row) => [row.run.id, row] as const));
+        rows = [...paged.map((row) => byId.get(row.run.id) ?? row), ...fresher.filter((row) => !paged.some((p) => p.run.id === row.run.id))]
+          .sort(newerFirst);
+        return {
+          projectRuns: {
+            ...state.projectRuns,
+            [projectId]: { rows, page: last.pageNumber, last: pages >= first.totalPages, total: first.totalElements },
+          },
+        };
+      });
+      return rows;
+    } catch {
+      return null;
+    }
+  },
+
   fetchProjectRun: async (slug, projectId, runId) => {
     try {
       const row = await getProjectRun(slug, projectId, runId);
+      rowReadAt.set(runId, ++readClock);
       set((state) => {
         // Les missions d'un projet pas encore lu ne commencent pas par une ligne seule : la liste se lit d'abord.
         const current = state.projectRuns[projectId];
@@ -480,9 +581,9 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     }
   },
 
-  decideApproval: async (slug, runId, approvalId, allow, forMission = false) => {
+  decideApproval: async (slug, runId, approvalId, allow, forMission = false, reason = null) => {
     try {
-      await decideApprovalApi(slug, runId, approvalId, allow, forMission);
+      await decideApprovalApi(slug, runId, approvalId, allow, forMission, reason);
       // Répondre fait baisser le nombre aussitôt (R128) ; la relecture qui suit dit la vérité du serveur.
       set((state) => ({ openApprovals: answered(state.openApprovals, runId) }));
       await Promise.all([get().fetchActivity(slug, runId), get().fetchOpenApprovals(slug)]);
@@ -509,8 +610,41 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
       set((state) => ({ evidence: { ...state.evidence, [runId]: evidence } }));
       return evidence;
     } catch (e) {
-      // 404 : la mission n'a pas encore de dossier (ou n'en aura pas, run de la v1). Une autre erreur garde la lecture d'avant.
-      if (getErrorStatus(e) === 404) set((state) => ({ evidence: { ...state.evidence, [runId]: null } }));
+      // 404 : la mission n'a pas encore de dossier (ou n'en aura pas, run de la v1) ; 403 : la personne ne peut pas le lire.
+      // Les deux se disent d'un seul message, qui ne dit pas lequel (R159 P2). Une autre erreur garde la lecture d'avant.
+      const status = getErrorStatus(e);
+      // Le JSON d'un dossier d'avant la 1.18, refusé à qui peut le lire sans être responsable de l'espace (N4) : la page le
+      // dit, cette personne sachant déjà que le dossier existe.
+      const legacy = status === 403 && getErrorMessage(e).startsWith(LEGACY_REFUSAL);
+      if (status === 404 || status === 403) {
+        set((state) => ({ evidence: { ...state.evidence, [runId]: null }, evidenceLegacy: { ...state.evidenceLegacy, [runId]: legacy } }));
+      }
+      return null;
+    }
+  },
+
+  fetchEvidenceLink: async (id) => {
+    try {
+      const link = await getEvidenceLink(id);
+      set((state) => ({ evidenceLinks: { ...state.evidenceLinks, [id]: link } }));
+      return link;
+    } catch (e) {
+      // 404 : un lien qui ne mène à rien, ou à un dossier que la personne ne peut pas lire ; une autre erreur ne dit rien
+      // du lien, et la page propose de réessayer.
+      const status = getErrorStatus(e);
+      if (status === 404 || status === 403 || status === 400) set((state) => ({ evidenceLinks: { ...state.evidenceLinks, [id]: null } }));
+      return null;
+    }
+  },
+
+  fetchEvidenceKeys: async (slug) => {
+    try {
+      const keys = await getEvidenceKeys(slug);
+      const ids = [keys.current.id, ...keys.used.map((key) => key.id)].filter((id): id is string => typeof id === "string");
+      set((state) => ({ evidenceKeys: { ...state.evidenceKeys, [slug]: ids } }));
+      return ids;
+    } catch {
+      set((state) => ({ evidenceKeys: { ...state.evidenceKeys, [slug]: null } }));
       return null;
     }
   },
@@ -527,9 +661,9 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     }
   },
 
-  discardRun: async (slug, issueId, runId) => {
+  discardRun: async (slug, issueId, runId, reason) => {
     try {
-      await discardRunApi(slug, runId);
+      await discardRunApi(slug, runId, reason);
       set((state) => ({ resultErrors: withoutError(state.resultErrors, runId) }));
       await get().fetchRun(slug, issueId);
       return true;
@@ -539,9 +673,9 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     }
   },
 
-  markRunDone: async (slug, issueId, runId) => {
+  markRunDone: async (slug, issueId, runId, reason) => {
     try {
-      await markRunDoneApi(slug, runId);
+      await markRunDoneApi(slug, runId, reason);
       set((state) => ({ resultErrors: withoutError(state.resultErrors, runId) }));
       await get().fetchRun(slug, issueId);
       return true;

@@ -191,14 +191,20 @@ export async function applyRun(slug: string, runId: number, reason = ""): Promis
   await apiClient.post(DELIVERY_ROUTES.APPLY(slug, runId), reason.trim() ? { reason: reason.trim() } : {});
 }
 
-/** « Discard » : la pull request est fermée, sa branche supprimée. */
-export async function discardRun(slug: string, runId: number): Promise<void> {
-  await apiClient.post(DELIVERY_ROUTES.DISCARD(slug, runId), {});
+/**
+ * « Discard » : la pull request est fermée, sa branche supprimée. La raison, si la personne en donne une, entre au dossier
+ * de la mission (TF-J2-7), sans ses blancs.
+ */
+export async function discardRun(slug: string, runId: number, reason = ""): Promise<void> {
+  await apiClient.post(DELIVERY_ROUTES.DISCARD(slug, runId), reason.trim() ? { reason: reason.trim() } : {});
 }
 
-/** « Mark as done » : la mission n'a rien changé (ni pull request ni commit), l'issue se termine. */
-export async function markRunDone(slug: string, runId: number): Promise<void> {
-  await apiClient.post(DELIVERY_ROUTES.DONE(slug, runId), {});
+/**
+ * « Mark as done » : la mission n'a rien changé (ni pull request ni commit), l'issue se termine. La raison, si la personne
+ * en donne une, entre au dossier de la mission (TF-J2-7).
+ */
+export async function markRunDone(slug: string, runId: number, reason = ""): Promise<void> {
+  await apiClient.post(DELIVERY_ROUTES.DONE(slug, runId), reason.trim() ? { reason: reason.trim() } : {});
 }
 
 /** « Try again » : le résultat écarté, la remarque postée sur l'issue, une nouvelle mission ; rend cette mission. */
@@ -303,6 +309,8 @@ export interface DeliveryRunApproval {
   separate?: boolean;
   /** Qui a déjà accordé, quand il en faut plusieurs. */
   signedBy?: string[];
+  /** L'heure de chaque signature, dans l'ordre de `signedBy` (UTC sans fuseau, à lire avec `parseServerDate`). */
+  signedAt?: (string | null)[];
   /**
    * La décision lie : une règle de l'entreprise, une règle qui porte des obligations (qui accorde, des signatures, un
    * seuil), ou le socle. L'accord n'y vaut qu'une fois : l'écran n'offre pas « pour cette mission ».
@@ -398,13 +406,18 @@ export async function getRunActivity(slug: string, runId: number, after: number)
   return res.data.data;
 }
 
-/** Autorise ou refuse une action demandée par l'agent. */
+/**
+ * Autorise ou refuse une action demandée par l'agent. `reason` : pourquoi, en une ligne, si la personne le dit ; il entre au
+ * dossier de preuve avec la décision (le workflow, séance n°25).
+ */
 export async function decideApproval(
-  slug: string, runId: number, approvalId: number, allow: boolean, forMission = false,
+  slug: string, runId: number, approvalId: number, allow: boolean, forMission = false, reason?: string | null,
 ): Promise<void> {
+  const why = reason?.trim();
   await apiClient.post(DELIVERY_ROUTES.DECIDE(slug, runId, approvalId), {
     decision: allow ? "ALLOW" : "DENY",
     ...(allow && forMission ? { scope: "MISSION" } : {}),
+    ...(why ? { reason: why } : {}),
   });
 }
 
@@ -430,11 +443,59 @@ export interface MissionEvidenceEvent {
   hash: string;
 }
 
-/** Le dossier de preuve d'une mission, tel qu'il se construit : ses événements et l'empreinte du dernier. */
+/**
+ * Le dossier de preuve d'une mission, tel qu'il se construit : ses événements et l'empreinte du dernier ; puis, depuis
+ * TF-J2-7, l'en-tête tiré de la chaîne, le paquet de règles de la mission, les textes gardés à côté de la chaîne et le
+ * dernier sceau (contracts/evidence). La page de vérification le lit, et lui seul (`lib/delivery/verification.ts`).
+ */
 export interface MissionEvidence {
   format: string;
   events: MissionEvidenceEvent[];
   root: string;
+  mission?: Record<string, unknown>;
+  rules?: Record<string, unknown>;
+  /** Chaque texte par son empreinte : le SHA-256 de son sel suivi du texte (R159, M6). */
+  texts?: Record<string, { salt: string; text: string }>;
+  seal?: Record<string, unknown>;
+}
+
+/** Une clé qui scelle, ou a scellé, les dossiers de l'instance (R159, M3). */
+export interface EvidenceKey {
+  id: string;
+  algorithm: string;
+  publicKey: string | null;
+  custody: string | null;
+  kept: boolean | null;
+  firstUsed: string | null;
+  lastUsed: string | null;
+  seals: number | null;
+}
+
+/** Les clés de l'instance : celle qui scelle aujourd'hui, et celles qui ont déjà scellé des dossiers de l'espace. */
+export interface EvidenceKeys {
+  current: EvidenceKey;
+  used: EvidenceKey[];
+}
+
+/** Les clés qui scellent les dossiers de cette instance, pour vérifier un sceau dans l'app. Une erreur remonte. */
+export async function getEvidenceKeys(slug: string): Promise<EvidenceKeys> {
+  const res = await apiClient.get<{ data: EvidenceKeys }>(DELIVERY_ROUTES.EVIDENCE_KEY(slug), { silentError: true });
+  return res.data.data;
+}
+
+/** Où mène le lien du témoin d'un dossier : l'adresse de son espace et sa mission (R159, second tour de #551, M-b). */
+export interface EvidenceLink {
+  workspace: string;
+  runId: number;
+}
+
+/**
+ * Le lien du témoin, `/verify/<id>` : un identifiant opaque du dossier, qui ne nomme ni l'espace ni la mission. Un lien
+ * qui ne mène à rien, ou à un dossier que la personne ne peut pas lire, répond 404 ; l'erreur remonte à l'appelant.
+ */
+export async function getEvidenceLink(id: string): Promise<EvidenceLink> {
+  const res = await apiClient.get<{ data: EvidenceLink }>(DELIVERY_ROUTES.EVIDENCE_LINK(id), { silentError: true });
+  return res.data.data;
 }
 
 /**
