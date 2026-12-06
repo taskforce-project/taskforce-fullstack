@@ -10,6 +10,14 @@
 >
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
+> **▶ MAJ 06/12/2026 - Un appel qui porte un secret : ce que le runner en rapporte ne le porte plus (avant l'étape 1, en correctif à part).** `[runner]` PR [#565](https://github.com/taskforce-project/taskforce-fullstack/pull/565)
+> - **Pourquoi** : trouvé en concevant l'étape 1 (le web et les sources). Le socle refuse un appel qui porte un secret d'un format reconnu (R157), mais ce que TaskForce garde de cet appel (ses faits, le texte de la chronologie et de la décision, l'empreinte de son entrée) doit aussi ne pas le porter. Le coordinateur a demandé une PR à part, petite, qui puisse partir seule.
+> - **Le correctif** (`d08c2aa1`) : la valeur qui porte le secret est retenue avant que la porte ne juge (`[TaskForce withheld this text: it carries a secret]`), et le socle refuse sur ces faits-là : rejugée avec ce que le dossier garde, la décision est la même, pour ce vérificateur comme pour un plus ancien. Tout texte relayé du flux de l'agent qui porte un secret est retenu entier, lu avant la coupe. Ni empreinte de l'entrée, ni de ce qu'une écriture aurait laissé. `contracts/README.md` et `contracts/agent/adapter.md` le disent.
+> - **Essais** : `taskforce-runner/test/secret-withheld.test.ts`, huit cas ; sept échouent sur `dev` (`fe99a8d6`) et passent après, le huitième garde l'appel sans secret.
+> - **Vérifié** : runner : `npm test`, 838 essais, aucun échec ; `tsc --noEmit` propre ; la copie du vérificateur dans l'app, inchangée.
+> - **Reste hors de cette PR** : le résumé final de l'agent, qui part au résultat et à la pull request comme avant.
+> - **Suite** : la relecture R159, puis l'étape 1, sur `feat/step1-web-sources`.
+
 > **▶ MAJ 06/12/2026 - Release 1.18.0 sur `main` et desktop 1.15.0 : le dossier signé d'une mission et sa page de vérification (TF-J2-7, l'étape 0 de la direction du 01/12). PAS DÉPLOYÉE sur le web : les VM de l'école sont toujours hors ligne.** `[release]`
 > - **Décision du CEO** : « t'as mon go pour la prod » (06/12/2026), après son test de `dev` dans Docker et dans l'app desktop de dev, le 03/12.
 > - **Sur `main`** : release #558 (`48758a39`, commit-tree : l'arbre exact de `dev` à `fb98fc9f`, puis la version produit 1.18.0 en plomberie ; étiquettes backend et frontend `minor`, landing `patch`). Dedans : le dossier complet et signé (#551, V135), sa page de vérification et le vérificateur partagé (#552, douze tours de relecture R159), le témoin et les personnes côté serveur (#555, trois tours).
