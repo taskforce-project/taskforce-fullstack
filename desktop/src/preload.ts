@@ -9,6 +9,7 @@ interface Bootstrap {
   version: string;
   platform: string;
   email: string;
+  signedIn: boolean;
   onboardedOnline: boolean;
   updates: "app" | "store";
   voice: boolean;
@@ -21,9 +22,14 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
   version: bootstrap.version,
   platform: bootstrap.platform,
   email: bootstrap.email,
+  // Un compte connecté au lancement ; `account()` dit l'état du moment.
+  signedIn: bootstrap.signedIn === true,
   onboardedOnline: bootstrap.onboardedOnline === true,
   updates: bootstrap.updates === "store" ? "store" : "app",
   signOut: (): Promise<void> => ipcRenderer.invoke("desktop:sign-out"),
+  // Sans compte jusque-là : la connexion dans le navigateur relie un compte au travail de ce poste, puis l'app se relance.
+  signIn: (signUp: boolean): Promise<unknown> => ipcRenderer.invoke("desktop:sign-in", signUp === true),
+  account: (): Promise<unknown> => ipcRenderer.invoke("desktop:account"),
   openAccountPage: (): Promise<void> => ipcRenderer.invoke("desktop:account-page"),
   checkForUpdates: (): Promise<unknown> => ipcRenderer.invoke("desktop:check-updates"),
   // Mise à jour : son état (téléchargement, prête), reçu à chaque changement, et le redémarrage sur la nouvelle version.

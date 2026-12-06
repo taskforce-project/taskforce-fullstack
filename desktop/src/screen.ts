@@ -8,9 +8,9 @@
  */
 
 /** Une action d'un écran d'échec. */
-export type ScreenAction = "quit" | "logs" | "retry" | "signin";
+export type ScreenAction = "quit" | "logs" | "retry";
 
-const ACTIONS: readonly ScreenAction[] = ["quit", "logs", "retry", "signin"];
+const ACTIONS: readonly ScreenAction[] = ["quit", "logs", "retry"];
 
 export function isScreenAction(value: unknown): value is ScreenAction {
   return typeof value === "string" && (ACTIONS as readonly string[]).includes(value);
@@ -44,12 +44,9 @@ export const SCREENS = {
   /** Premier lancement après une mise à jour : les mots de l'installeur qui lui passe la main. */
   updated: { step: "Opening TaskForce", note: UPDATED_NOTE },
   notUpdated: (version: string): ScreenState => ({ step: `TaskForce ${version} didn't install`, note: NOT_UPDATED_NOTE }),
-  signingOut: { step: "Signing out", note: "TaskForce opens the sign-in in a moment." },
-  signedOut: {
-    step: "You're signed out",
-    note: "Your session ended, or this computer was signed out from your account settings. Sign in again to keep using TaskForce here. Your projects stay on this computer.",
-    actions: ["signin"],
-  },
+  // Le compte se détache du profil ou s'y relie : l'app se relance sur le même travail (profiles.ts).
+  signingOut: { step: "Signing out", note: "TaskForce opens again in a moment.\nYour work stays on this computer." },
+  signingIn: { step: "Signing in", note: "TaskForce opens again with your account in a moment." },
   startFailed: (detail: string): ScreenState => ({
     step: "TaskForce could not start",
     note: "Something stopped it while it was getting ready. Try again; if it happens again, the logs say what went wrong.",

@@ -1,15 +1,16 @@
 import { join } from "node:path";
 
 import { API_URL } from "./account";
-import type { Account } from "./settings";
 import { log } from "./log";
 import { freePort, waitForOk } from "./net";
 import { backendJar, javaPath } from "./paths";
 import { serviceEnv, startService, type Service } from "./proc";
 import { DATABASE_USER, type EmbeddedPostgres } from "./postgres";
+import type { BackendIdentity } from "./profiles";
 
 export interface BackendOptions {
-  account: Account;
+  /** La personne du profil ouvert, avec ou sans compte (cf. profiles.ts, `backendIdentity`). */
+  identity: BackendIdentity;
   dataDir: string;
   database: EmbeddedPostgres;
   databasePassword: string;
@@ -73,11 +74,11 @@ export class Backend {
       TF_DESKTOP_LAUNCH_TOKEN: options.launchToken,
       TF_DESKTOP_DATA_DIR: options.dataDir,
       TF_DESKTOP_UI_URL: options.uiOrigin,
-      TF_DESKTOP_ACCOUNT_SUBJECT: options.account.subject,
-      TF_DESKTOP_ACCOUNT_EMAIL: options.account.email,
-      TF_DESKTOP_ACCOUNT_GIVEN_NAME: options.account.givenName,
-      TF_DESKTOP_ACCOUNT_FAMILY_NAME: options.account.familyName,
-      TF_DESKTOP_ACCOUNT_PROFILE: options.account.profile ? JSON.stringify(options.account.profile) : "",
+      TF_DESKTOP_ACCOUNT_SUBJECT: options.identity.subject,
+      TF_DESKTOP_ACCOUNT_EMAIL: options.identity.email,
+      TF_DESKTOP_ACCOUNT_GIVEN_NAME: options.identity.givenName,
+      TF_DESKTOP_ACCOUNT_FAMILY_NAME: options.identity.familyName,
+      TF_DESKTOP_ACCOUNT_PROFILE: options.identity.profile ? JSON.stringify(options.identity.profile) : "",
       TF_ENCRYPTION_KEY: options.encryptionKey,
       CORS_ALLOWED_ORIGINS: options.uiOrigin,
       // La passerelle de modèles du backend lit les mêmes variables que sur un serveur.

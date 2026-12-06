@@ -57,11 +57,13 @@ describe("what a screen says, passed to the page through its address", () => {
 
   it("knows only the actions the page can show", () => {
     const labels = /const LABELS = \{([^}]+)\}/.exec(page("splash.html"))?.[1] ?? "";
-    for (const action of ["quit", "logs", "retry", "signin"]) {
+    for (const action of ["quit", "logs", "retry"]) {
       assert.equal(isScreenAction(action), true);
       assert.match(labels, new RegExp(`\\b${action}:`));
     }
     assert.equal(isScreenAction("delete"), false);
+    // Plus d'écran « déconnecté » : une session fermée en ligne détache le compte, le travail continue (profiles.ts).
+    assert.equal(isScreenAction("signin"), false);
     assert.equal(isScreenAction(1), false);
   });
 
@@ -72,7 +74,7 @@ describe("what a screen says, passed to the page through its address", () => {
       SCREENS.updated,
       SCREENS.notUpdated("1.12.10"),
       SCREENS.signingOut,
-      SCREENS.signedOut,
+      SCREENS.signingIn,
       SCREENS.startFailed(""),
     ].map((state) => state.step);
     for (const step of steps) assert.ok(step.length <= 32, `too long for one line: ${step}`);

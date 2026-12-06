@@ -3,42 +3,76 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'self' file:; script-src 'self' file: 'unsafe-inline'">
-  <title>Sign in to TaskForce</title>
-  <!-- L'écran de la coque (shell.css, panel.js) : à droite, la connexion. -->
+  <title>Welcome to TaskForce</title>
+  <!-- L'écran de la coque (shell.css, panel.js) : à droite, l'accueil. Sans compte, un nom suffit (profiles.ts). -->
   <link rel="stylesheet" href="shell.css">
 </head>
 <body>
   <script src="panel.js"></script>
   <main>
     <div>
-      <h1>Sign in to TaskForce</h1>
-      <p class="lead">Use your free TaskForce account. Your browser opens to sign in, then you come back here.</p>
+      <h1>Welcome to TaskForce</h1>
+      <p class="lead">Start on this computer, no account needed. Your work stays here.</p>
     </div>
+    <form class="start" id="start" novalidate>
+      <label for="name">Your name</label>
+      <input id="name" name="name" type="text" autocomplete="name" maxlength="60" spellcheck="false" aria-describedby="status">
+      <div class="actions">
+        <button class="primary" type="submit">Get started</button>
+      </div>
+    </form>
+    <p class="or" aria-hidden="true">or</p>
     <div class="actions">
-      <button class="primary" id="signin" type="button">Sign in</button>
+      <button id="signin" type="button">Sign in</button>
       <button id="signup" type="button">Create an account</button>
     </div>
     <p class="status" id="status" role="status" aria-live="polite"></p>
-    <p class="note">Your projects stay on this computer. TaskForce keeps your session so you don't have to sign in at each start.</p>
+    <p class="note">An account lets you work with a team. You can also sign in later, from Settings.</p>
   </main>
   <script>
     const status = document.getElementById("status");
-    const buttons = [document.getElementById("signin"), document.getElementById("signup")];
+    const form = document.getElementById("start");
+    const name = document.getElementById("name");
+    const buttons = [...document.querySelectorAll("button")];
+    function busy(on) {
+      buttons.forEach((b) => (b.disabled = on));
+      name.disabled = on;
+    }
+    function say(text, error) {
+      status.className = error ? "status error" : "status";
+      status.textContent = text;
+    }
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!name.value.trim()) {
+        name.setAttribute("aria-invalid", "true");
+        say("Enter your name to get started.", true);
+        name.focus();
+        return;
+      }
+      name.removeAttribute("aria-invalid");
+      busy(true);
+      say("Opening TaskForce.", false);
+      const result = await window.taskforceSignIn.start(name.value);
+      if (!result.ok) {
+        say(result.error || "TaskForce couldn't start. Try again.", true);
+        busy(false);
+      }
+    });
     async function start(signUp) {
-      buttons.forEach((b) => (b.disabled = true));
-      status.className = "status";
-      status.textContent = "Continue in your browser. This window updates when you're done.";
+      busy(true);
+      say("Continue in your browser. This window updates when you're done.", false);
       const result = signUp ? await window.taskforceSignIn.signUp() : await window.taskforceSignIn.signIn();
       if (!result.ok) {
-        status.className = "status error";
-        status.textContent = result.error || "Sign-in didn't finish. Try again.";
-        buttons.forEach((b) => (b.disabled = false));
+        say(result.error || "Sign-in didn't finish. Try again.", true);
+        busy(false);
       } else {
-        status.textContent = "Signed in. Opening TaskForce.";
+        say("Signed in. Opening TaskForce.", false);
       }
     }
     document.getElementById("signin").addEventListener("click", () => start(false));
     document.getElementById("signup").addEventListener("click", () => start(true));
+    name.focus();
   </script>
 </body>
 </html>

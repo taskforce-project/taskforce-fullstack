@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 
 import { DEFAULT_AI_SETTINGS, keySlot, type AiSettings } from "./ai";
+import { linkAccount, linkedAccount, localProfile, migrate, profileFor, type Profile, type ProfileSettings } from "./profiles";
 
 /** Compte TaskForce connecté, tel que l'API du compte le rend à la connexion. */
 export interface Account {
-  /** Service de comptes qui l'a connecté : un compte d'un autre service (développement, nouvelle adresse) ne s'ouvre pas. */
+  /** Service de comptes qui l'a connecté : un compte d'un autre service (développement, nouvelle adresse) se détache. */
   issuer: string;
   subject: string;
   email: string;
@@ -25,7 +26,7 @@ export interface Account {
   avatarUrl?: string | null;
 }
 
-/** Secrets d'un compte sur ce poste, chiffrés par le système (DPAPI, Trousseau, libsecret). */
+/** Secrets d'un profil sur ce poste, chiffrés par le système (DPAPI, Trousseau, libsecret). */
 interface AccountSecrets {
   /** Jeton de session de l'app (`tfa_`), ouvert par la connexion dans la webapp et prolongé à chaque lancement. */
   sessionToken?: string;
@@ -41,25 +42,39 @@ interface AccountSecrets {
   aiAnthropicKey?: string;
 }
 
-interface StoredSettings {
-  account?: Account;
-  /** Fournisseur d'IA choisi, par identifiant de compte (sans la clé, gardée avec les secrets). */
+/**
+ * Réglages de la coque. Tout ce qui appartient à une personne est rangé par l'identifiant de son profil (profiles.ts) :
+ * celui du compte qui l'a ouvert pour les profils d'avant le compte facultatif, d'où des clés inchangées.
+ */
+interface StoredSettings extends ProfileSettings {
+  /** Fournisseur d'IA choisi, par profil (sans la clé, gardée avec les secrets). */
   ai?: Record<string, AiSettings>;
-  /** Port de la fenêtre, par identifiant de compte : une origine stable garde le stockage du navigateur. */
+  /** Port de la fenêtre, par profil : une origine stable garde le stockage du navigateur. */
   windowPorts?: Record<string, number>;
-  /** Secrets chiffrés, par identifiant de compte (base64 du texte chiffré). */
+  /** Secrets chiffrés, par profil (base64 du texte chiffré). */
   secrets?: Record<string, Record<keyof AccountSecrets, string | undefined>>;
 }
 
 const file = (): string => join(app.getPath("userData"), "settings.json");
 
+/** Les réglages, ceux d'avant le compte facultatif lus comme un profil (cf. `migrate`). */
 function read(): StoredSettings {
   try {
-    return existsSync(file()) ? (JSON.parse(readFileSync(file(), "utf8")) as StoredSettings) : {};
+    return existsSync(file()) ? migrate(JSON.parse(readFileSync(file(), "utf8")) as StoredSettings) : {};
   } catch {
     return {};
   }
 }
+
+const openProfile = (stored: StoredSettings): Profile | undefined =>
+  stored.current === undefined ? undefined : stored.profiles?.[stored.current];
+
+/** Les réglages avec `profile` gardé, et ouvert au prochain lancement. */
+const withProfile = (stored: StoredSettings, profile: Profile): StoredSettings => ({
+  ...stored,
+  current: profile.id,
+  profiles: { ...(stored.profiles ?? {}), [profile.id]: profile },
+});
 
 /** Écriture atomique : un fichier à moitié écrit ne doit jamais faire perdre la session. */
 function write(settings: StoredSettings): void {
@@ -86,61 +101,91 @@ function decrypt(value: string | undefined): string | undefined {
 }
 
 export const settings = {
+  /** Le profil qui s'ouvre sur ce poste ; aucun au premier lancement : l'accueil s'ouvre. */
+  profile(): Profile | undefined {
+    return openProfile(read());
+  },
+
+  /** Ouvre un profil sans compte, au nom donné à l'accueil : il devient celui du poste. */
+  startWithoutAccount(name: string): Profile {
+    const profile = localProfile(name);
+    write({ ...withProfile(read(), profile), account: undefined });
+    return profile;
+  },
+
+  /**
+   * Connexion réussie : le compte se relie au profil que choisit `profileFor` (profiles.ts), qui devient celui du poste ;
+   * sa session est gardée chiffrée avec les secrets de ce profil.
+   */
+  signedIn(account: Account, sessionToken: string): Profile {
+    const current = read();
+    const target = profileFor(linkedAccount(account), Object.values(current.profiles ?? {}), openProfile(current));
+    const profile = linkAccount(target, linkedAccount(account));
+    write({ ...withProfile(current, profile), account });
+    this.setSecret(profile.id, "sessionToken", sessionToken);
+    return profile;
+  },
+
+  /** Le compte connecté au profil ouvert, s'il y en a un. */
   account(): Account | undefined {
     return read().account;
   },
 
+  /** Le compte relu en ligne (adresse ou nom changés) : le profil s'en souvient aussi. */
   setAccount(account: Account): void {
     const current = read();
-    write({ ...current, account });
+    const profile = openProfile(current);
+    write({ ...(profile ? withProfile(current, linkAccount(profile, linkedAccount(account))) : current), account });
   },
 
-  /** Oublie le compte connecté sur ce poste (ses données restent sur le disque, pour sa prochaine connexion). */
-  clearAccount(): void {
+  /**
+   * Détache le compte du profil ouvert (déconnexion, session fermée en ligne, autre service de comptes) : la session est
+   * oubliée, le profil et son travail restent, et il se souvient du compte pour la prochaine connexion.
+   */
+  unlinkAccount(): void {
     const current = read();
-    if (current.account) {
-      const secrets = { ...(current.secrets ?? {}) };
-      const entry = secrets[current.account.subject];
-      if (entry) secrets[current.account.subject] = { ...entry, sessionToken: undefined, refreshToken: undefined };
-      write({ ...current, account: undefined, secrets });
-    }
+    const profile = openProfile(current);
+    const secrets = { ...(current.secrets ?? {}) };
+    const entry = profile ? secrets[profile.id] : undefined;
+    if (profile && entry) secrets[profile.id] = { ...entry, sessionToken: undefined, refreshToken: undefined };
+    write({ ...current, account: undefined, secrets });
   },
 
-  aiSettings(subject: string): AiSettings {
-    return { ...DEFAULT_AI_SETTINGS, ...(read().ai?.[subject] ?? {}) };
+  aiSettings(profileId: string): AiSettings {
+    return { ...DEFAULT_AI_SETTINGS, ...(read().ai?.[profileId] ?? {}) };
   },
 
-  setAiSettings(subject: string, ai: AiSettings): void {
+  setAiSettings(profileId: string, ai: AiSettings): void {
     const current = read();
-    write({ ...current, ai: { ...(current.ai ?? {}), [subject]: ai } });
+    write({ ...current, ai: { ...(current.ai ?? {}), [profileId]: ai } });
   },
 
   /** Clé du fournisseur d'IA donné, gardée dans le trousseau ; aucune pour Ollama ou sans IA. */
-  aiKey(subject: string, provider: AiSettings["provider"]): string | undefined {
+  aiKey(profileId: string, provider: AiSettings["provider"]): string | undefined {
     const slot = keySlot(provider);
-    return slot ? this.secret(subject, slot) : undefined;
+    return slot ? this.secret(profileId, slot) : undefined;
   },
 
-  windowPort(subject: string): number | undefined {
-    return read().windowPorts?.[subject];
+  windowPort(profileId: string): number | undefined {
+    return read().windowPorts?.[profileId];
   },
 
-  setWindowPort(subject: string, port: number): void {
+  setWindowPort(profileId: string, port: number): void {
     const current = read();
-    if (current.windowPorts?.[subject] === port) return;
-    write({ ...current, windowPorts: { ...(current.windowPorts ?? {}), [subject]: port } });
+    if (current.windowPorts?.[profileId] === port) return;
+    write({ ...current, windowPorts: { ...(current.windowPorts ?? {}), [profileId]: port } });
   },
 
-  secret(subject: string, name: keyof AccountSecrets): string | undefined {
-    return decrypt(read().secrets?.[subject]?.[name]);
+  secret(profileId: string, name: keyof AccountSecrets): string | undefined {
+    return decrypt(read().secrets?.[profileId]?.[name]);
   },
 
-  setSecret(subject: string, name: keyof AccountSecrets, value: string | undefined): void {
+  setSecret(profileId: string, name: keyof AccountSecrets, value: string | undefined): void {
     const current = read();
     const secrets = { ...(current.secrets ?? {}) };
-    const entry = { ...(secrets[subject] ?? {}) } as Record<keyof AccountSecrets, string | undefined>;
+    const entry = { ...(secrets[profileId] ?? {}) } as Record<keyof AccountSecrets, string | undefined>;
     entry[name] = value === undefined ? undefined : encrypt(value);
-    secrets[subject] = entry;
+    secrets[profileId] = entry;
     write({ ...current, secrets });
   },
 };

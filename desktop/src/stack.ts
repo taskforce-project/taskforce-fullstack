@@ -11,15 +11,18 @@ import { GitHubRelay } from "./github-relay";
 import { log } from "./log";
 import { McpCallback } from "./mcp-callback";
 import { randomToken } from "./net";
-import { accountDataDir } from "./paths";
+import { profileDataDir } from "./paths";
 import { EmbeddedPostgres } from "./postgres";
+import { backendIdentity, type Profile } from "./profiles";
 import { Proxy } from "./proxy";
 import { Runner } from "./runner";
 import { settings, type Account } from "./settings";
 
-/** Tout ce qui tourne pour le compte connecté : base, backend, interface et relais de la fenêtre. */
+/** Tout ce qui tourne pour le profil ouvert : base, backend, interface et relais de la fenêtre. */
 export interface Stack {
-  account: Account;
+  profile: Profile;
+  /** Le compte connecté au démarrage ; aucun pour un profil sans compte ou déconnecté. */
+  account: Account | undefined;
   dataDir: string;
   launchToken: string;
   origin: string;
@@ -40,24 +43,25 @@ function within(step: Promise<void>, ms: number): Promise<void> {
   ]);
 }
 
-/** Secret d'un compte sur ce poste, créé au premier lancement puis gardé chiffré par le système. */
-function accountSecret(subject: string, name: "databasePassword" | "encryptionKey"): string {
-  const existing = settings.secret(subject, name);
+/** Secret d'un profil sur ce poste, créé au premier lancement puis gardé chiffré par le système. */
+function profileSecret(profileId: string, name: "databasePassword" | "encryptionKey"): string {
+  const existing = settings.secret(profileId, name);
   if (existing) return existing;
   const created = randomBytes(32).toString("hex");
-  settings.setSecret(subject, name, created);
+  settings.setSecret(profileId, name, created);
   return created;
 }
 
 /**
- * Démarre l'app du compte. La base d'abord ; puis le backend et l'interface en parallèle (le backend prend le plus
- * de temps) ; le relais enfin, qui ouvre l'origine de la fenêtre, et le runner de Claude Code.
+ * Démarre l'app du profil, avec le compte connecté s'il y en a un. La base d'abord ; puis le backend et l'interface en
+ * parallèle (le backend prend le plus de temps) ; le relais enfin, qui ouvre l'origine de la fenêtre, et le runner de
+ * Claude Code.
  */
-export async function startStack(account: Account, onStep: (step: string) => void,
+export async function startStack(profile: Profile, account: Account | undefined, onStep: (step: string) => void,
                                  onConnected: (path: string | null) => void = () => undefined): Promise<Stack> {
-  const dataDir = accountDataDir(account.subject);
+  const dataDir = profileDataDir(profile.id);
   const launchToken = randomToken("tfd_");
-  const database = new EmbeddedPostgres(dataDir, accountSecret(account.subject, "databasePassword"));
+  const database = new EmbeddedPostgres(dataDir, profileSecret(profile.id, "databasePassword"));
   const backend = new Backend();
   const frontend = new Frontend();
   const proxy = new Proxy();
@@ -65,7 +69,7 @@ export async function startStack(account: Account, onStep: (step: string) => voi
   const runnerSecret = randomToken("tfs_");
   const shellSecret = randomToken("tfsh_");
   const ai = new BackendAi(() => backend.port, launchToken, shellSecret);
-  const aiChoice = settings.aiSettings(account.subject);
+  const aiChoice = settings.aiSettings(profile.id);
   const github = new GitHubRelay();
   // Le retour d'une connexion à un outil : la fenêtre revient au premier plan, sur la page où l'app finit la connexion.
   const mcpCallback = new McpCallback((_outcome, path) => onConnected(path));
@@ -83,7 +87,7 @@ export async function startStack(account: Account, onStep: (step: string) => voi
   };
 
   // La photo du compte en ligne se télécharge pendant que la base démarre ; le backend la reprend à son démarrage.
-  const avatar = downloadAccountAvatar(account.avatarUrl, dataDir);
+  const avatar = downloadAccountAvatar(account?.avatarUrl, dataDir);
 
   try {
     const fresh = !database.initialized;
@@ -100,8 +104,8 @@ export async function startStack(account: Account, onStep: (step: string) => voi
       },
     }, dataDir, app.getVersion(), fresh);
 
-    const origin = await proxy.reserve(settings.windowPort(account.subject));
-    settings.setWindowPort(account.subject, proxy.port);
+    const origin = await proxy.reserve(settings.windowPort(profile.id));
+    settings.setWindowPort(profile.id, proxy.port);
     // Le retour des connexions aux outils, sur un port fixe : le backend doit connaître son adresse avant de démarrer.
     const mcpRedirectUri = await mcpCallback.start();
     await github.start();
@@ -109,15 +113,15 @@ export async function startStack(account: Account, onStep: (step: string) => voi
     onStep("Opening your workspace");
     await Promise.all([
       backend.start({
-        account,
+        identity: backendIdentity(profile, account),
         dataDir,
         database,
-        databasePassword: accountSecret(account.subject, "databasePassword"),
-        encryptionKey: accountSecret(account.subject, "encryptionKey"),
+        databasePassword: profileSecret(profile.id, "databasePassword"),
+        encryptionKey: profileSecret(profile.id, "encryptionKey"),
         launchToken,
         uiOrigin: origin,
         // Le fournisseur d'IA de la personne, clé du trousseau comprise : en mémoire du backend seulement.
-        ai: aiEnvironment(aiChoice, settings.aiKey(account.subject, aiChoice.provider)),
+        ai: aiEnvironment(aiChoice, settings.aiKey(profile.id, aiChoice.provider)),
         shellSecret,
         github: { url: github.url(), token: github.token },
         runnerSecret,
@@ -129,7 +133,7 @@ export async function startStack(account: Account, onStep: (step: string) => voi
     mcpCallback.connect(backend.port);
     runner.start({ apiPort: backend.port, secret: runnerSecret, dataDir });
     log.info(`TaskForce ready at ${origin}`);
-    return { account, dataDir, launchToken, origin, ai, github, updateNotice: updateNotice(previous, app.getVersion(), fresh), stop };
+    return { profile, account, dataDir, launchToken, origin, ai, github, updateNotice: updateNotice(previous, app.getVersion(), fresh), stop };
   } catch (error) {
     await stop();
     throw error;

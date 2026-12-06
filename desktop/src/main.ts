@@ -11,6 +11,7 @@ import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
 import { appLogDir, fromStore, storeDataDir } from "./paths";
 import { applyPermissions } from "./permissions";
+import { readName, type Profile } from "./profiles";
 import { settings, type Account } from "./settings";
 import { startStack, type Stack } from "./stack";
 import { toolsStatus } from "./tools";
@@ -51,8 +52,8 @@ import {
 } from "./window-chrome";
 
 /**
- * Coque de l'app desktop : connexion au compte TaskForce, puis base, backend et interface sur la machine, dans une
- * fenêtre. Une seule instance : relancer l'app ramène la fenêtre ouverte.
+ * Coque de l'app desktop : le profil de la personne, avec ou sans compte TaskForce (profiles.ts), puis base, backend et
+ * interface sur la machine, dans une fenêtre. Une seule instance : relancer l'app ramène la fenêtre ouverte.
  */
 
 let stack: Stack | null = null;
@@ -117,33 +118,34 @@ async function main(): Promise<void> {
   const pending = readPending(app.getPath("userData"));
   const first = firstScreen(pending && { outcome: pendingOutcome(pending, app.getVersion()), version: pending.version });
 
-  // Un compte connecté par un autre service de comptes (développement, changement d'adresse) demande une reconnexion.
+  // Le profil du poste, et son compte s'il y en a un. Un compte connecté par un autre service de comptes (développement,
+  // changement d'adresse) se détache : le travail reste, une connexion le relie de nouveau.
+  let profile = settings.profile();
   let account = settings.account();
-  if (account?.issuer !== ACCOUNT_SERVER) account = undefined;
-  let signInWin: BrowserWindow | null = null;
+  if (account && account.issuer !== ACCOUNT_SERVER) {
+    log.info("The account comes from another account service: signed out of this computer, the work stays");
+    settings.unlinkAccount();
+    account = undefined;
+  }
+  let welcome: BrowserWindow | null = null;
   let refreshed: Promise<"valid" | "ended" | "offline"> = Promise.resolve("valid");
-  if (!account) {
-    ({ account, window: signInWin } = await signInWindow(place));
-  } else if (!account.profile || account.avatarUrl === undefined) {
+  if (!profile) {
+    ({ profile, account, window: welcome } = await welcomeWindow(place));
+  } else if (account && (!account.profile || account.avatarUrl === undefined)) {
     // Compte connecté par une version qui ne gardait pas les réglages ou la photo du compte en ligne : on les relit
     // avant de démarrer, pour que l'app les reprenne dès ce lancement (hors ligne, elle démarre sans).
-    const state = await refreshAccount(account);
+    const state = await refreshAccount(profile, account);
     if (state === "ended") {
-      sessionEnded(place);
-      return;
+      sessionEnded();
+      account = undefined;
+    } else {
+      account = settings.account() ?? account;
     }
-    account = settings.account() ?? account;
-  } else {
-    refreshed = refreshAccount(account);
+  } else if (account) {
+    refreshed = refreshAccount(profile, account);
   }
-  if (!(await openApp(account, signInWin, first, place))) return;
-  // Session fermée en ligne : traitée une fois la pile démarrée, pour qu'elle s'arrête proprement. Les mises à jour
-  // attendent l'app relancée : démarrées pendant l'arrêt, elles pourraient retrouver une version téléchargée lors d'un
-  // lancement précédent, qui s'installerait en quittant et fermerait l'app relancée.
-  if ((await refreshed) === "ended") {
-    sessionEnded(place);
-    return;
-  }
+  if (!(await openApp(profile, account, welcome, first, place))) return;
+  if ((await refreshed) === "ended") sessionEnded();
   startUpdater();
   prepareVoiceInBackground();
 }
@@ -164,10 +166,10 @@ function initialPlace(): Point | null {
 
 /**
  * Relit le compte en ligne et prolonge sa session ; hors ligne, l'app continue avec le compte connu. `ended` : la
- * session a été fermée en ligne (réglages de la webapp), l'app doit demander de se reconnecter.
+ * session a été fermée en ligne (page du compte, expirée, compte désactivé), le compte se détache du profil.
  */
-async function refreshAccount(account: Account): Promise<"valid" | "ended" | "offline"> {
-  const sessionToken = settings.secret(account.subject, "sessionToken");
+async function refreshAccount(profile: Profile, account: Account): Promise<"valid" | "ended" | "offline"> {
+  const sessionToken = settings.secret(profile.id, "sessionToken");
   if (!sessionToken) return "ended";
   try {
     const fresh = await refresh(sessionToken);
@@ -181,32 +183,40 @@ async function refreshAccount(account: Account): Promise<"valid" | "ended" | "of
 }
 
 /**
- * Session fermée en ligne : l'app oublie le compte sur ce poste et le dit dans l'écran de la coque, à la place de sa
- * fenêtre ; « Sign in » la redémarre sur la connexion (`screen:act`). Le compte s'efface avant : l'app rouverte, par la
- * relance ou par l'installeur d'une mise à jour prête (cf. `restartApp`), montre la connexion.
+ * Session fermée en ligne (déconnectée depuis la page du compte, expirée, compte désactivé) : le compte se détache du
+ * profil et l'app continue sans compte, sur le même travail ; une connexion depuis les réglages le relie de nouveau.
  */
-function sessionEnded(place: Point | null): void {
-  log.info("Session ended online: signing out of this computer");
-  settings.clearAccount();
-  if (mainWindow) void screenOver(mainWindow, SCREENS.signedOut);
-  else openScreen(SCREENS.signedOut, place);
+function sessionEnded(): void {
+  log.info("Session ended online: the account is signed out of this computer, the work stays");
+  settings.unlinkAccount();
 }
 
-/** Écran de connexion : se résout une fois le compte connecté, la fenêtre encore ouverte (cf. `openApp`). */
-function signInWindow(place: Point | null): Promise<{ account: Account; window: BrowserWindow }> {
+/**
+ * L'accueil, au premier lancement sur un poste : commencer sans compte, un nom suffit (le CEO, 06/12/2026 : compte
+ * facultatif), ou se connecter. Se résout une fois le profil ouvert, la fenêtre encore ouverte (cf. `openApp`).
+ */
+function welcomeWindow(place: Point | null): Promise<{ profile: Profile; account: Account | undefined; window: BrowserWindow }> {
   return new Promise((resolve) => {
-    // Comme la page de connexion de la webapp : la peinture et l'app à gauche, la connexion à droite.
-    const window = shellWindow({ place, title: "Sign in to TaskForce", preload: "signin-preload.js", controls: true });
+    // Comme la page de connexion de la webapp : la peinture et l'app à gauche, l'accueil à droite.
+    const window = shellWindow({ place, title: "Welcome to TaskForce", preload: "signin-preload.js", controls: true });
     void window.loadFile(staticPage("signin.html"));
 
+    ipcMain.removeHandler("signin:local");
+    ipcMain.handle("signin:local", (_event, input: unknown) => {
+      const name = readName(input);
+      if (!name) return { ok: false, error: "Enter your name, up to 60 characters." };
+      const profile = settings.startWithoutAccount(name);
+      log.info("Started without an account");
+      resolve({ profile, account: undefined, window });
+      return { ok: true };
+    });
     ipcMain.removeHandler("signin:start");
-    ipcMain.handle("signin:start", async (_event, signUp: boolean) => {
+    ipcMain.handle("signin:start", async (_event, signUp: unknown) => {
       try {
-        const result = await signIn(openBrowser, signUp);
-        settings.setAccount(result.account);
-        settings.setSecret(result.account.subject, "sessionToken", result.sessionToken);
+        const result = await signIn(openBrowser, signUp === true);
+        const profile = settings.signedIn(result.account, result.sessionToken);
         log.info("Signed in");
-        resolve({ account: result.account, window });
+        resolve({ profile, account: result.account, window });
         return { ok: true };
       } catch (error) {
         log.warn(`Sign-in failed: ${(error as Error).message}`);
@@ -214,7 +224,7 @@ function signInWindow(place: Point | null): Promise<{ account: Account; window: 
       }
     });
     window.on("closed", () => {
-      if (!settings.account()) app.quit();
+      if (!settings.profile()) app.quit();
     });
   });
 }
@@ -380,17 +390,21 @@ async function relaunchApp(stopping: ScreenState | null): Promise<void> {
 /** Ce que l'écran fait pour redémarrer, par la mise à jour ou par une relance (cf. updater.ts). */
 const restart: RestartScreen = { prepare: prepareUpdate, relaunch: () => relaunchApp(SCREENS.signingOut) };
 
+/** Le même redémarrage après une connexion depuis l'app : le backend reçoit l'identité du compte à son démarrage. */
+const signingIn: RestartScreen = { prepare: prepareUpdate, relaunch: () => relaunchApp(SCREENS.signingIn) };
+
 /**
- * Démarre la pile du compte derrière l'écran de la coque, puis ouvre la fenêtre de l'app. La fenêtre précédente
- * (connexion) laisse sa place à l'écran, qui s'ouvre à l'identique par-dessus : seule la droite change. `false` si la
+ * Démarre la pile du profil derrière l'écran de la coque, puis ouvre la fenêtre de l'app. La fenêtre précédente
+ * (accueil) laisse sa place à l'écran, qui s'ouvre à l'identique par-dessus : seule la droite change. `false` si la
  * pile n'a pas démarré : l'écran le dit, avec ses actions.
  */
-async function openApp(account: Account, previous: BrowserWindow | null, first: ScreenState, place: Point | null): Promise<boolean> {
+async function openApp(profile: Profile, account: Account | undefined, previous: BrowserWindow | null, first: ScreenState,
+                       place: Point | null): Promise<boolean> {
   const splash = openScreen(first, previous ? previous.getBounds() : place, previous !== null);
   if (previous) closeWhenShown(splash, previous);
   try {
     // Le retour d'une connexion à un outil ramène la fenêtre de l'app, sur la page où elle finit la connexion.
-    stack = await startStack(account, (text) => showScreen(splash, withNote(first, text)), returnFromTool);
+    stack = await startStack(profile, account, (text) => showScreen(splash, withNote(first, text)), returnFromTool);
   } catch (error) {
     log.error(`Start failed: ${(error as Error).stack ?? error}`);
     // L'échec se dit dans l'écran, à la place des étapes : essayer encore, ouvrir les journaux, quitter.
@@ -463,9 +477,11 @@ function registerIpc(): void {
       launchToken: stack?.launchToken ?? "",
       version: app.getVersion(),
       platform: process.platform,
-      email: stack?.account.email ?? "",
+      email: stack?.account?.email ?? "",
+      // Un compte était connecté au démarrage ; `desktop:account` dit l'état du moment.
+      signedIn: stack?.account !== undefined,
       // Compte déjà configuré sur la webapp : l'interface ne remontre pas l'accueil des nouveaux comptes.
-      onboardedOnline: stack?.account.profile?.onboardingCompleted === true,
+      onboardedOnline: stack?.account?.profile?.onboardingCompleted === true,
       // Qui installe les mises à jour : l'app elle-même, ou le Microsoft Store pour sa version Store.
       updates: fromStore() ? "store" : "app",
       // La voix transcrite sur la machine, là où le moteur est embarqué (cf. voice.ts).
@@ -473,6 +489,26 @@ function registerIpc(): void {
     };
   });
   ipcMain.handle("desktop:account-page", () => shell.openExternal(accountPageUrl()));
+  // Le compte du profil ouvert, lu à l'instant : une session fermée en ligne l'a peut-être détaché depuis le lancement.
+  ipcMain.handle("desktop:account", () => {
+    const account = settings.account();
+    return { signedIn: account !== undefined, email: account?.email ?? "" };
+  });
+  // Se connecter depuis l'app, sans compte jusque-là : le compte se relie au profil (profiles.ts, `profileFor`), puis
+  // l'app se relance pour que le backend reçoive son identité.
+  ipcMain.handle("desktop:sign-in", async (_event, signUp: unknown) => {
+    if (settings.account()) return { ok: false, error: "You're already signed in." };
+    try {
+      const result = await signIn(openBrowser, signUp === true);
+      settings.signedIn(result.account, result.sessionToken);
+      log.info("Signed in from the app");
+      setImmediate(() => void restartApp(signingIn));
+      return { ok: true };
+    } catch (error) {
+      log.warn(`Sign-in failed: ${(error as Error).message}`);
+      return { ok: false, error: signInError((error as Error).message) };
+    }
+  });
   // Événement reçu pendant que la fenêtre n'est pas au premier plan : notification du système (cf. notify.ts).
   ipcMain.on("desktop:notify", (event, input: unknown) => {
     const notice = readNotice(input);
@@ -497,14 +533,14 @@ function registerIpc(): void {
   ipcMain.handle("desktop:ai-get", () => aiView());
   ipcMain.handle("desktop:ai-save", async (_event, input: unknown) => {
     if (!stack) return { ok: false, error: "TaskForce is still starting" };
-    const subject = stack.account.subject;
+    const profileId = stack.profile.id;
     try {
       const { settings: next, apiKey } = parseAiInput(input);
-      settings.setAiSettings(subject, next);
+      settings.setAiSettings(profileId, next);
       // Une clé par fournisseur : celle qu'on tape va au fournisseur choisi, jamais à un autre.
       const slot = keySlot(next.provider);
-      if (apiKey !== undefined && slot) settings.setSecret(subject, slot, apiKey || undefined);
-      const state = await stack.ai.apply(aiEnvironment(next, settings.aiKey(subject, next.provider)));
+      if (apiKey !== undefined && slot) settings.setSecret(profileId, slot, apiKey || undefined);
+      const state = await stack.ai.apply(aiEnvironment(next, settings.aiKey(profileId, next.provider)));
       return { ok: true, view: await aiView(state) };
     } catch (error) {
       return { ok: false, error: (error as Error).message };
@@ -520,8 +556,7 @@ function registerIpc(): void {
     if (!isScreenAction(action) || !current || BrowserWindow.fromWebContents(event.sender) !== current) return;
     if (action === "quit") app.quit();
     else if (action === "logs") await shell.openPath(appLogDir());
-    else if (action === "retry") await relaunchApp(null);
-    else await restartApp(restart);
+    else await relaunchApp(null);
   });
   ipcMain.handle("desktop:open-logs", () => shell.openPath(appLogDir()));
   // Le dossier où TaskForce range ce qu'il écrit (séance n°22, R156) : choisi par la personne, dans la boîte du système.
@@ -610,14 +645,14 @@ function registerIpc(): void {
   ipcMain.handle("desktop:open-web", (_event, url: unknown) =>
     transfer.isWebAddress(url) ? shell.openExternal(url) : undefined);
   ipcMain.handle("desktop:sign-out", async () => {
-    const account = stack?.account ?? settings.account();
-    if (account) {
-      const sessionToken = settings.secret(account.subject, "sessionToken");
+    const profile = stack?.profile ?? settings.profile();
+    if (profile && settings.account()) {
+      const sessionToken = settings.secret(profile.id, "sessionToken");
       if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
     }
-    // Le compte s'efface avant le redémarrage : l'app rouverte, par la relance ou par l'installeur d'une mise à jour
-    // prête (cf. `restartApp`), montre la connexion.
-    settings.clearAccount();
+    // Le compte se détache avant le redémarrage : l'app rouverte, par la relance ou par l'installeur d'une mise à jour
+    // prête (cf. `restartApp`), rouvre le même travail, sans compte.
+    settings.unlinkAccount();
     log.info("Signed out");
     await restartApp(restart);
   });
@@ -633,7 +668,7 @@ async function withSession<T>(
   action: (token: string, local: LocalApi) => Promise<T>,
 ): Promise<{ ok: true; value: T } | { ok: false; error: string }> {
   if (!stack) return { ok: false, error: "TaskForce is still starting" };
-  const token = settings.secret(stack.account.subject, "sessionToken");
+  const token = settings.secret(stack.profile.id, "sessionToken");
   if (!token) return { ok: false, error: "Sign out, then sign in again to reach the web app" };
   const result = await settle(action(token, { origin: stack.origin, launchToken: stack.launchToken }));
   if (!result.ok) {
@@ -658,11 +693,11 @@ async function settle<T>(promise: Promise<T>): Promise<{ ok: true; value: T } | 
  */
 async function aiView(state?: AiState) {
   if (!stack) throw new Error("TaskForce is still starting");
-  const subject = stack.account.subject;
-  const chosen = settings.aiSettings(subject);
+  const profileId = stack.profile.id;
+  const chosen = settings.aiSettings(profileId);
   return {
     settings: chosen,
-    hasApiKey: Boolean(settings.aiKey(subject, chosen.provider)),
+    hasApiKey: Boolean(settings.aiKey(profileId, chosen.provider)),
     state: state ?? (await stack.ai.state(true)),
   };
 }
