@@ -174,10 +174,11 @@ result, the issue, the notification) and the brief the record keeps next to its 
 written), keeps what it says: only each secret is replaced by `[TaskForce withheld a secret here]`, a token to the end of its characters, a private key from its
 first line to its last, before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
 the cases `masks` of `rules/layer-cases.json` hold both sides together. A secret is recognized by its form, the same in
-the server and in the runner, as written or once the `%XX` escapes of the text are decoded, once or twice: a token is
-one when no ASCII letter, digit or underscore comes right before it (nor right after, for an AWS key), whatever else
-does, an accented letter or an ideogram included. A word (a run without blanks) that carries a secret only once decoded,
-an address most often, is masked whole. A secret encoded otherwise (base64), cut into pieces, or glued to an ASCII
+the server and in the runner, as written, once the `%XX` escapes of the text are decoded, once or twice, or once its
+JSON escapes are read (`\n`, `\t`, `\u000a`...): a token is one when no ASCII letter, digit or underscore comes right
+before it (nor right after, for an AWS key), whatever else does, an accented letter or an ideogram included. A word (a
+run without blanks) that carries a secret only once decoded or read, an address or a text written in JSON most often,
+is masked whole. A secret encoded otherwise (base64), cut into pieces, or glued to an ASCII
 letter, a digit or an underscore is not seen.
 
 ### Gaps and the cap

@@ -1,7 +1,7 @@
 import { isAbsolute, relative } from "node:path";
 
 import { maskSecrets } from "./harness/engine/rules-engine.js";
-import { withhold } from "./harness/facts.js";
+import { inputCarriesSecret, withhold, WITHHELD } from "./harness/facts.js";
 
 /**
  * Lecture de la sortie `--output-format stream-json` de Claude Code : une ligne JSON par message.
@@ -130,8 +130,9 @@ export function describeToolInput(tool: string, input: unknown, workDir: string)
     case "WebSearch":
       return shown(String(args.query ?? ""), 200);
     default: {
+      // Les arguments se lisent texte par texte, comme pour les faits (second tour de R159, N1).
       const json = JSON.stringify(args);
-      return json === "{}" ? "" : shown(json, 300);
+      return json === "{}" ? "" : inputCarriesSecret(args) ? WITHHELD : shown(json, 300);
     }
   }
 }
