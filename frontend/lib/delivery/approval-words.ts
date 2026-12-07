@@ -18,7 +18,13 @@ export interface ApprovalWords {
   ifRefused: string;
 }
 
-type Asked = Pick<DeliveryRunApproval, "tool" | "askedBy" | "action" | "reason">;
+type Asked = Pick<DeliveryRunApproval, "tool" | "askedBy" | "action" | "reason"> & { readonly summary?: string };
+
+/**
+ * Un chemin absolu (`/home/…`, `C:\…`, `\\serveur\…`) : le runner montre ainsi un fichier hors de la copie, par son
+ * chemin réel, et un fichier de la copie par son chemin relatif (R159 de #567, M5).
+ */
+const OUTSIDE = /^(?:[A-Za-z]:[\\/]|[\\/])/;
 
 const isAction = (action: string | null | undefined, t: MissionTexts): action is ActionKey =>
   Boolean(action) && action !== "other" && Object.prototype.hasOwnProperty.call(t.actions, action as string);
@@ -28,9 +34,11 @@ export function approvalWords(approval: Asked, t: MissionTexts, want?: string): 
   const actor = approval.askedBy === "runner" ? t.taskforce : t.agent;
   const known = isAction(approval.action, t) ? t.actions[approval.action] : null;
   const words = known ?? t.actions.other;
+  // Un fichier hors de la copie ne se dit jamais « dans la copie » (R159 de #567, M5).
+  const outside = "willOutside" in words && OUTSIDE.test(approval.summary ?? "");
   return {
     title: `${actor} ${t.wantsTo} ${known ? words.want : (want ?? `${words.want} ${approval.tool}`)}`,
-    will: words.will,
+    will: outside ? words.willOutside : words.will,
     why: approval.reason?.trim() || t.noRule,
     ifRefused: words.ifRefused,
   };

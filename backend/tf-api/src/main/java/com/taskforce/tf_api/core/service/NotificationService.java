@@ -432,9 +432,12 @@ public class NotificationService {
         return recipients;
     }
 
+    /** Coupe à {@code maxLength} unités, jamais entre les deux moitiés d'un caractère (R159 de #567, L9). */
     private String truncate(String text, int maxLength) {
         if (text == null) return null;
-        return text.length() > maxLength ? text.substring(0, maxLength) + "…" : text;
+        if (text.length() <= maxLength) return text;
+        int end = Character.isHighSurrogate(text.charAt(maxLength - 1)) ? maxLength - 1 : maxLength;
+        return text.substring(0, end) + "…";
     }
 
     private Workspace resolveWorkspace(String slug) {

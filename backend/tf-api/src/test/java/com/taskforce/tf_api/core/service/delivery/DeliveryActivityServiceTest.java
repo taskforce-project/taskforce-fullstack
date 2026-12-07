@@ -238,6 +238,47 @@ class DeliveryActivityServiceTest {
     }
 
     @Test
+    void an_approval_keeps_the_text_as_sent_and_says_how_much_it_kept() {
+        // Des espaces et un séparateur (U+001C) au bord : des caractères de la commande, jamais rognés (R159 de #567, L2).
+        String summary = "  rm -rf build \u001c ";
+        ArgumentCaptor<DeliveryRunApproval> saved = ArgumentCaptor.forClass(DeliveryRunApproval.class);
+
+        RunnerApprovalResponse response = service.openApproval(run, "Bash", summary, false, new RunnerApprovalRequest("Bash", summary));
+
+        verify(approvalRepository).save(saved.capture());
+        assertThat(saved.getValue().getSummary()).isEqualTo(summary);
+        assertThat(response.summaryLength()).isEqualTo(summary.length());
+    }
+
+    @Test
+    void a_text_longer_than_a_request_keeps_is_cut_and_the_runner_learns_it() {
+        // Le runner compare ce que la demande a gardé à ce qu'il a envoyé, et refuse l'action (R159 de #567, M3).
+        String summary = "x".repeat(DeliveryActivityService.MAX_SUMMARY - 1) + "😀";
+
+        RunnerApprovalResponse response = service.openApproval(run, "Bash", summary, false, null);
+
+        // Jamais au milieu d'une paire de substitution.
+        assertThat(response.summaryLength()).isEqualTo(DeliveryActivityService.MAX_SUMMARY - 1);
+    }
+
+    @Test
+    void an_approval_keeps_the_whole_action_the_runner_sends() {
+        // Une commande sur plusieurs lignes, aussi longue que la demande l'accepte : la personne lit tout ce qu'elle accorde.
+        String head = "npm ci\nnpm run build\n";
+        String summary = head + "x".repeat(DeliveryActivityService.MAX_SUMMARY - head.length());
+        ArgumentCaptor<DeliveryRunApproval> saved = ArgumentCaptor.forClass(DeliveryRunApproval.class);
+
+        service.openApproval(run, "Bash", summary, false, new RunnerApprovalRequest("Bash", summary));
+
+        verify(approvalRepository).save(saved.capture());
+        assertThat(saved.getValue().getSummary()).isEqualTo(summary).hasSize(DeliveryActivityService.MAX_SUMMARY);
+        ArgumentCaptor<Map<String, Object>> data = mapCaptor();
+        verify(evidenceService).append(eq(run), eq("action.decided"), eq(MissionEvidenceService.Actor.SERVER), data.capture());
+        assertThat(data.getValue()).containsEntry("summary", summary);
+        verify(notificationService).notifyAgentApproval(run.getIssue(), delegator, "Bash", summary, false);
+    }
+
+    @Test
     void an_older_runner_s_request_has_no_rule() {
         ArgumentCaptor<DeliveryRunApproval> saved = ArgumentCaptor.forClass(DeliveryRunApproval.class);
 

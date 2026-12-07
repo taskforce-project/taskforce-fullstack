@@ -1,8 +1,6 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-import { homeRelative } from "./guard.js";
-
 /**
  * Lecture de la sortie `--output-format stream-json` de Claude Code : une ligne JSON par message.
  *
@@ -134,36 +132,11 @@ function clip(text: string, max = MAX_TEXT): string {
 }
 
 /**
- * Comment un chemin hors du dossier de travail se montre : `name`, son seul nom (la chronologie ne doit pas exposer
- * l'arborescence du poste) ; `real`, son chemin réel entier, à partir de `~` (une demande de validation, où la personne
- * doit voir où l'action écrit pour en décider).
+ * Chemin montré dans la chronologie : relatif au dossier de travail ; hors de lui, son seul nom, la chronologie ne devant
+ * pas exposer l'arborescence du poste. La demande, elle, montre le chemin réel entier ({@link approvalPath}).
  */
-export type OutsidePaths = "name" | "real";
-
-/** Le chemin réel d'un fichier, liens, jonctions et noms courts résolus : le fichier, ou son plus proche parent qui existe. */
-function realFile(path: string): string {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    const parent = dirname(path);
-    return parent === path ? path : join(realFile(parent), basename(path));
-  }
-}
-
-/**
- * Chemin montré relatif au dossier de travail ; hors de lui, selon `outside`. Pour une demande (`real`), le dedans et le
- * dehors se jugent sur le chemin réel, comme la porte le juge (facts.ts) : un lien de la copie qui mène dehors se montre
- * où il mène, jamais sous un nom qui a l'air dans la copie (R159, revue de la porte, M1).
- */
-function shownPath(path: unknown, workDir: string, outside: OutsidePaths = "name"): string {
+function shownPath(path: unknown, workDir: string): string {
   if (typeof path !== "string" || !path) return "";
-  if (outside === "real") {
-    const target = realFile(resolve(workDir, path));
-    const rel = relative(realFile(resolve(workDir)), target);
-    if (rel === "") return ".";
-    const inside = rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-    return inside ? rel.split(sep).join("/") : homeRelative(target);
-  }
   if (!isAbsolute(path)) return path;
   const rel = relative(workDir, path);
   if (rel === "") return ".";
@@ -177,11 +150,8 @@ export function toolLabel(name: string): string {
   return mcp ? `${mcp[1]}: ${mcp[2]}` : name;
 }
 
-/**
- * Résumé lisible de l'appel d'un outil, pour la chronologie et pour une demande de validation. `outside` : comment se
- * montre un fichier hors du dossier de travail ({@link OutsidePaths}).
- */
-export function describeToolInput(tool: string, input: unknown, workDir: string, outside: OutsidePaths = "name"): string {
+/** Résumé lisible de l'appel d'un outil, pour la chronologie et le dossier ; une demande montre {@link approvalText}. */
+export function describeToolInput(tool: string, input: unknown, workDir: string): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   switch (tool) {
     case "Bash":
@@ -191,11 +161,11 @@ export function describeToolInput(tool: string, input: unknown, workDir: string,
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return shownPath(args.file_path ?? args.notebook_path, workDir, outside);
+      return shownPath(args.file_path ?? args.notebook_path, workDir);
     case "Glob":
     case "Grep": {
       // Où l'outil cherche, quand ce n'est pas la copie elle-même : le motif seul ne le dit pas (M1).
-      const where = shownPath(args.path, workDir, outside);
+      const where = shownPath(args.path, workDir);
       const pattern = String(args.pattern ?? "");
       return clip(where && where !== "." ? `${pattern} in ${where}` : pattern, 200);
     }
@@ -206,6 +176,72 @@ export function describeToolInput(tool: string, input: unknown, workDir: string,
     default: {
       const json = JSON.stringify(args);
       return json === "{}" ? "" : clip(json, 300);
+    }
+  }
+}
+
+/**
+ * Le plus long texte qu'une demande d'accord porte, comme le serveur le garde (`RunnerApprovalRequest.summary`) : au-delà,
+ * aucune demande ne part (approvals.ts).
+ */
+export const MAX_APPROVAL_TEXT = 4_000;
+
+/** Le chemin réel d'un fichier, liens, jonctions et noms courts résolus : le fichier, ou son plus proche parent qui existe. */
+function realFile(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realFile(parent), basename(path));
+  }
+}
+
+/**
+ * Un fichier tel qu'une demande d'accord le montre (R159 de #567, M5) : son chemin dans la copie, relatif, quand il y tombe
+ * vraiment, liens suivis ; sinon son chemin réel entier, pour que la personne lise où l'écriture tombe, et jamais un nom
+ * qui a l'air dans la copie.
+ */
+export function approvalPath(path: unknown, workDir: string): string {
+  if (typeof path !== "string" || !path) return "";
+  const target = realFile(resolve(workDir, path));
+  const rel = relative(realFile(resolve(workDir)), target);
+  if (rel === "") return ".";
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? target : rel.split(sep).join("/");
+}
+
+/**
+ * Ce qu'une demande d'accord montre de l'action, en entier : la personne accorde ce qu'elle lit. La commande telle que
+ * l'agent l'a écrite, chacun de ses caractères, le CR d'un CRLF compris : l'écran le marque (R159 de #567, L1) ;
+ * l'adresse, le motif, la requête entiers ; pour un autre outil, ses arguments. Rien n'y est coupé ni aplati, à la
+ * différence de la chronologie ({@link describeToolInput}) ; un fichier se montre par son chemin réel.
+ */
+export function approvalText(tool: string, input: unknown, workDir: string): string {
+  const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const whole = (value: unknown): string => String(value ?? "");
+  switch (tool) {
+    case "Bash":
+    case "PowerShell":
+      return whole(args.command);
+    case "Glob":
+    case "Grep": {
+      // Où la recherche regarde, quand ce n'est pas la copie elle-même : son chemin réel entier hors de la copie
+      // (R159, revue de la porte, M1).
+      const where = approvalPath(args.path, workDir);
+      return where && where !== "." ? `${whole(args.pattern)} in ${where}` : whole(args.pattern);
+    }
+    case "WebFetch":
+      return whole(args.url);
+    case "WebSearch":
+      return whole(args.query);
+    case "Read":
+    case "Write":
+    case "Edit":
+    case "MultiEdit":
+    case "NotebookEdit":
+      return approvalPath(args.file_path ?? args.notebook_path, workDir);
+    default: {
+      const json = JSON.stringify(args);
+      return json === "{}" ? "" : json;
     }
   }
 }
