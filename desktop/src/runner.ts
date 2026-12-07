@@ -4,6 +4,10 @@ import { dirname, join } from "node:path";
 
 import { log } from "./log";
 import { resourcesDir } from "./paths";
+import { runnerHome } from "./runner-gate";
+
+/** Le runner embarqué, lancé par le Node d'Electron. */
+export const runnerScript = (): string => join(resourcesDir(), "runner", "dist", "index.js");
 
 /** Client du runner que l'app lance : le backend du profil desktop n'admet que lui (DesktopRunnerTokens). */
 export const RUNNER_CLIENT_ID = "tf-runner-desktop";
@@ -45,9 +49,9 @@ export class Runner {
       TASKFORCE_API_URL: `http://127.0.0.1:${options.apiPort}/api`,
       TASKFORCE_RUNNER_CLIENT_ID: RUNNER_CLIENT_ID,
       TASKFORCE_RUNNER_CLIENT_SECRET: options.secret,
-      TASKFORCE_RUNNER_HOME: join(options.dataDir, "runner"),
+      TASKFORCE_RUNNER_HOME: runnerHome(options.dataDir),
     });
-    const child = spawn(process.execPath, [join(resourcesDir(), "runner", "dist", "index.js")], {
+    const child = spawn(process.execPath, [runnerScript()], {
       env,
       cwd: options.dataDir,
       windowsHide: true,

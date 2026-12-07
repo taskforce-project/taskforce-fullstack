@@ -11,6 +11,8 @@ import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
 import { appLogDir, fromStore, storeDataDir } from "./paths";
 import { applyPermissions } from "./permissions";
+import { runnerScript } from "./runner";
+import { acceptRunnerSettings, registerRunnerGate, runnerHome } from "./runner-gate";
 import { settings, type Account } from "./settings";
 import { startStack, type Stack } from "./stack";
 import { toolsStatus } from "./tools";
@@ -551,6 +553,8 @@ function registerIpc(): void {
   });
   // Outils de la personne pour les tâches de Claude Code : Claude Code, git et GitHub CLI, installés et connectés ?
   ipcMain.handle("desktop:tools-status", () => toolsStatus());
+  // L'alerte de la porte du runner (runner-gate.ts) : ce qu'elle a vu changer, et l'accepter comme `--accept-settings`.
+  registerRunnerGate(ipcMain, () => (stack ? runnerHome(stack.dataDir) : null), (home) => acceptRunnerSettings(runnerScript(), home));
   // GitHub par le `gh` de la personne (dépôts, création, connexion) : son jeton reste dans le trousseau du système.
   ipcMain.handle("desktop:github-repos", () => settle(listRepos()));
   ipcMain.handle("desktop:github-repo", (_event, fullName: unknown) =>
