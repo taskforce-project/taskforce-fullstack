@@ -196,6 +196,15 @@ export function signInQuestion(match: SignInMatch & { kind: SignInQuestionKind }
   };
 }
 
+/**
+ * Le profil sans son compte (R159, M4 de la PR 1) : quand l'adresse du compte est déjà celle d'une autre personne dans
+ * ce travail, la personne continue sans le compte. Le profil garde son nom ; son identité devient locale.
+ */
+export function withoutAccount(profile: Profile): Profile {
+  const name = profileName(profile);
+  return { id: profile.id, ...(name ? { name } : {}), ...(profile.lastOpened ? { lastOpened: profile.lastOpened } : {}) };
+}
+
 /** Le profil relié au compte : son dossier ne change pas, il se souvient du compte. */
 export function linkAccount(profile: Profile, account: LinkedAccount): Profile {
   return { ...profile, account };

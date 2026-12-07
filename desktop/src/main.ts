@@ -21,6 +21,7 @@ import {
   type SignInAnswer,
 } from "./profiles";
 import { settings, type Account } from "./settings";
+import { AddressTakenError } from "./backend";
 import { startStack, type Stack } from "./stack";
 import { toolsStatus } from "./tools";
 import {
@@ -424,9 +425,12 @@ async function openApp(profile: Profile, account: Account | undefined, previous:
     stack = await startStack(profile, account, (text) => showScreen(splash, withNote(first, text)), returnFromTool);
   } catch (error) {
     log.error(`Start failed: ${(error as Error).stack ?? error}`);
-    // L'échec se dit dans l'écran, à la place des étapes : essayer encore, ouvrir les journaux, quitter.
+    // L'échec se dit dans l'écran, à la place des étapes : essayer encore, ouvrir les journaux, quitter. L'adresse du
+    // compte déjà portée par une autre personne de ce travail : continuer sans le compte (R159, M4 de la PR 1).
     quitting = true;
-    showScreen(splash, SCREENS.startFailed((error as Error).message));
+    showScreen(splash, error instanceof AddressTakenError && account
+      ? SCREENS.addressTaken(account.email)
+      : SCREENS.startFailed((error as Error).message));
     return false;
   }
 
@@ -621,7 +625,11 @@ function registerIpc(): void {
     if (!isScreenAction(action) || !current || BrowserWindow.fromWebContents(event.sender) !== current) return;
     if (action === "quit") app.quit();
     else if (action === "logs") await shell.openPath(appLogDir());
-    else await relaunchApp(null);
+    else if (action === "detach") {
+      settings.continueWithoutAccount();
+      log.info("Continuing without the account: its address belongs to another person of this work");
+      await relaunchApp(null);
+    } else await relaunchApp(null);
   });
   ipcMain.handle("desktop:open-logs", () => shell.openPath(appLogDir()));
   // Le dossier où TaskForce range ce qu'il écrit (séance n°22, R156) : choisi par la personne, dans la boîte du système.

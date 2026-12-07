@@ -154,14 +154,17 @@ class DesktopAccountBootstrapTest {
     }
 
     @Test
-    @DisplayName("une adresse tenue par une autre personne active arrête le démarrage, plutôt que d'ouvrir l'app en son nom")
+    @DisplayName("une adresse tenue par une autre personne active arrête le démarrage avec le code que la coque lit "
+        + "pour proposer de continuer sans le compte (R159, M4)")
     void an_address_held_by_an_active_person_stops_the_start() {
         User local = User.builder().id(1L).keycloakId("kc-sub-1").email("kc-sub-1@local.invalid").displayName("Ada").isActive(true).build();
         User other = User.builder().id(2L).keycloakId("kc-other").email("ada@example.com").displayName("Ada").isActive(true).build();
         when(userRepository.findByKeycloakId("kc-sub-1")).thenReturn(Optional.of(local));
         when(userRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(other));
 
-        assertThatThrownBy(() -> bootstrap().run(null)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> bootstrap().run(null))
+            .isInstanceOfSatisfying(DesktopAddressTakenException.class,
+                taken -> assertThat(taken.getExitCode()).isEqualTo(78));
         verify(userRepository, never()).save(any());
         verify(userRepository, never()).saveAndFlush(any());
     }

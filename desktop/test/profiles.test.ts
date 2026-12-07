@@ -17,6 +17,7 @@ import {
   signInProfile,
   signInQuestion,
   touched,
+  withoutAccount,
   type LinkedAccount,
   type Profile,
   type SignInAnswer,
@@ -211,6 +212,15 @@ describe("profiles", () => {
       name: "Ada",
       lastOpened: "2026-12-07T10:00:00.000Z",
     });
+  });
+
+  it("drops the account of a profile that continues without it, and keeps the person's name", () => {
+    assert.deepEqual(withoutAccount({ id: "kc-ada", account: ADA, lastOpened: "2026-12-07T10:00:00.000Z" }), {
+      id: "kc-ada",
+      name: "Ada Lovelace",
+      lastOpened: "2026-12-07T10:00:00.000Z",
+    });
+    assert.deepEqual(withoutAccount({ id: "kc-x", account: { ...ADA, givenName: "", familyName: "", email: "" } }), { id: "kc-x" });
   });
 
   it("links an account to a profile without changing where its work is kept", () => {

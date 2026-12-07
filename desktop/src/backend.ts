@@ -8,6 +8,22 @@ import { serviceEnv, startService, type Service } from "./proc";
 import { DATABASE_USER, type EmbeddedPostgres } from "./postgres";
 import type { BackendIdentity } from "./profiles";
 
+/**
+ * Code de sortie du backend quand l'adresse du compte relié est déjà celle d'une autre personne active de ce travail
+ * (`DesktopAddressTakenException`, côté Java) : il ne démarre pas en son nom.
+ */
+export const ADDRESS_TAKEN_EXIT = 78;
+
+/** Le backend s'est arrêté au démarrage : l'adresse du compte est celle d'une autre personne de ce travail. */
+export class AddressTakenError extends Error {}
+
+/** L'échec d'un démarrage, dit d'après le code de sortie du backend. */
+export function startFailure(exitCode: number | null, error: Error): Error {
+  return exitCode === ADDRESS_TAKEN_EXIT
+    ? new AddressTakenError("The account's address belongs to another person of this work")
+    : error;
+}
+
 export interface BackendOptions {
   /** La personne du profil ouvert, avec ou sans compte (cf. profiles.ts, `backendIdentity`). */
   identity: BackendIdentity;
@@ -109,7 +125,11 @@ export class Backend {
     const started = Date.now();
     this.service = startService(javaPath(), args, { env, logFile: join(options.dataDir, "logs", "backend.log") });
     const service = this.service;
-    await waitForOk(this.port, "/readyz", 180_000, () => service.running());
+    try {
+      await waitForOk(this.port, "/readyz", 180_000, () => service.running());
+    } catch (error) {
+      throw startFailure(service.process.exitCode, error as Error);
+    }
     log.info(`Backend ready on 127.0.0.1:${this.port} in ${Math.round((Date.now() - started) / 100) / 10} s`);
   }
 

@@ -7,10 +7,10 @@
  * leurs échecs ont donc la fenêtre de la connexion, à la même place d'un écran à l'autre ; l'installeur dessine le même.
  */
 
-/** Une action d'un écran d'échec. */
-export type ScreenAction = "quit" | "logs" | "retry";
+/** Une action d'un écran d'échec ; `detach` : continuer sans le compte (cf. `addressTaken`). */
+export type ScreenAction = "quit" | "logs" | "retry" | "detach";
 
-const ACTIONS: readonly ScreenAction[] = ["quit", "logs", "retry"];
+const ACTIONS: readonly ScreenAction[] = ["quit", "logs", "retry", "detach"];
 
 export function isScreenAction(value: unknown): value is ScreenAction {
   return typeof value === "string" && (ACTIONS as readonly string[]).includes(value);
@@ -53,6 +53,16 @@ export const SCREENS = {
     note: "Something stopped it while it was getting ready. Try again; if it happens again, the logs say what went wrong.",
     actions: ["quit", "logs", "retry"],
     detail,
+  }),
+  /**
+   * L'adresse du compte relié est déjà celle d'une autre personne de ce travail (R159, M4 de la PR 1) : le backend local
+   * reconnaît la personne à son adresse, il ne démarre pas en son nom. La personne continue sans le compte. Deux actions
+   * seulement : la cause est connue, et le libellé de la principale tient ainsi sur une ligne.
+   */
+  addressTaken: (email: string): ScreenState => ({
+    step: "Your address is already used",
+    note: `Another person in this work uses ${email}.\nContinue without the account: your work stays here.`,
+    actions: ["quit", "detach"],
   }),
 } satisfies Record<string, ScreenState | ((value: string) => ScreenState)>;
 

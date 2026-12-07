@@ -223,15 +223,16 @@ public class DesktopAccountBootstrap implements ApplicationRunner {
      * 06/12/2026 : une personne peut travailler sans compte (adresse locale), importer un fichier d'espace où elle
      * figure sous sa vraie adresse, que l'import garde alors dans un utilisateur inactif (DesktopImportedPeople), puis
      * relier son compte. Cet utilisateur inactif prend une adresse réservée et garde ses tickets et commentaires. Une
-     * personne active ne rend rien : le backend reconnaît la personne à son adresse, et ouvrirait l'app en son nom.
+     * personne active ne rend rien : le backend reconnaît la personne à son adresse, et ouvrirait l'app en son nom. Il
+     * s'arrête alors avec un code que la coque lit pour proposer de continuer sans le compte.
      */
     private void freeAddress(User user, String email) {
         userRepository.findByEmail(email)
             .filter(holder -> !holder.getId().equals(user.getId()))
             .ifPresent(holder -> {
                 if (Boolean.TRUE.equals(holder.getIsActive())) {
-                    throw new IllegalStateException("Another person of this app already has the address of the account: sign in "
-                        + "with that person's account, or remove them from the workspace files you imported");
+                    throw new DesktopAddressTakenException("Another person of this app already has the address of the account: "
+                        + "continue without the account, or sign in with that person's account");
                 }
                 holder.setEmail("imported-" + holder.getId() + IMPORTED_ADDRESS_DOMAIN);
                 userRepository.saveAndFlush(holder);

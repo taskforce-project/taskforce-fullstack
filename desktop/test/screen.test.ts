@@ -59,13 +59,20 @@ describe("what a screen says, passed to the page through its address", () => {
     assert.equal(params.get("detail"), "Database did not start: exit code 1 & more");
   });
 
+  it("lets a person whose account's address is taken continue without the account (R159, M4)", () => {
+    const params = read(SCREENS.addressTaken("ada@example.com"));
+    assert.equal(params.get("step"), "Your address is already used");
+    assert.match(params.get("note") ?? "", /ada@example\.com/);
+    assert.equal(params.get("actions"), "quit,detach");
+  });
+
   it("keeps the step while the start goes through its stages", () => {
     assert.deepEqual(withNote(SCREENS.updated, "Starting the database"), { step: "Opening TaskForce", note: "Starting the database" });
   });
 
   it("knows only the actions the page can show", () => {
     const labels = /const LABELS = \{([^}]+)\}/.exec(page("splash.html"))?.[1] ?? "";
-    for (const action of ["quit", "logs", "retry"]) {
+    for (const action of ["quit", "logs", "retry", "detach"]) {
       assert.equal(isScreenAction(action), true);
       assert.match(labels, new RegExp(`\\b${action}:`));
     }
@@ -85,6 +92,7 @@ describe("what a screen says, passed to the page through its address", () => {
       SCREENS.signingIn,
       SCREENS.switching,
       SCREENS.startFailed(""),
+      SCREENS.addressTaken("ada@example.com"),
     ].map((state) => state.step);
     for (const step of steps) assert.ok(step.length <= 32, `too long for one line: ${step}`);
   });

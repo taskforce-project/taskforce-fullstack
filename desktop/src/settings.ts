@@ -13,6 +13,7 @@ import {
   signInMatch,
   signInProfile,
   touched,
+  withoutAccount,
   type Profile,
   type ProfileSettings,
   type SignInAnswer,
@@ -172,6 +173,17 @@ export const settings = {
     if (!profile || current.account) return undefined;
     write({ ...current, current: profileId });
     return profile;
+  },
+
+  /**
+   * Le profil ouvert continue sans son compte (R159, M4 de la PR 1) : l'adresse du compte est celle d'une autre personne
+   * de ce travail. La session est oubliée ; le profil garde son nom et prend une identité locale.
+   */
+  continueWithoutAccount(): void {
+    this.unlinkAccount();
+    const current = read();
+    const profile = openProfile(current);
+    if (profile) write(withProfile(current, withoutAccount(profile)));
   },
 
   /** Le compte connecté au profil ouvert, s'il y en a un. */

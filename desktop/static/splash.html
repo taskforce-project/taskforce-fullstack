@@ -25,7 +25,7 @@
     // Ce que l'écran dit arrive par l'adresse, mise à jour par la coque : l'étape (#step=), une ligne qui dit ce qui se
     // passe (#note=) ; pour un échec, ses actions (#actions=, la dernière est la principale) et le détail brut
     // (#detail=), à un clic.
-    const LABELS = { quit: "Quit", logs: "Open logs", retry: "Try again" };
+    const LABELS = { quit: "Quit", logs: "Open logs", retry: "Try again", detach: "Continue without the account" };
     const wait = document.getElementById("wait");
     function render() {
       const params = new URLSearchParams(location.hash.slice(1));
