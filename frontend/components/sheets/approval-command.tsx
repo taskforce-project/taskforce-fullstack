@@ -21,8 +21,11 @@ function CommandText({ text }: Readonly<{ text: string }>) {
   )
 }
 
-/** L'outil, puis la commande entière, repliée après quelques lignes ; « Show all » est un bouton, au clavier comme à la souris. */
-function CommandBlock({ tool, text }: Readonly<{ tool: string; text: string }>) {
+/**
+ * L'outil, puis la commande entière, repliée après quelques lignes ; « Show all » est un bouton, au clavier comme à la souris.
+ * `onUnfold` : la commande vient d'être montrée entière (la carte n'accorde qu'après, R159 de #567, M1).
+ */
+function CommandBlock({ tool, text, onUnfold }: Readonly<{ tool: string; text: string; onUnfold?: () => void }>) {
   const t = usePreferencesStore((s) => s.t.missions)
   const [all, setAll] = useState(false)
   const id = useId()
@@ -38,7 +41,7 @@ function CommandBlock({ tool, text }: Readonly<{ tool: string; text: string }>) 
         <code><CommandText text={all || !fold.folded ? text : fold.head} /></code>
       </pre>
       {fold.folded && (
-        <button type="button" aria-expanded={all} aria-controls={id} onClick={() => setAll((open) => !open)}
+        <button type="button" aria-expanded={all} aria-controls={id} onClick={() => { if (!all) onUnfold?.(); setAll(!all) }}
           className={`w-fit text-muted-foreground underline-offset-2 hover:text-foreground hover:underline ${FOCUS}`}>
           {all ? t.commandShowLess : showAll}
         </button>
@@ -53,13 +56,18 @@ function CommandBlock({ tool, text }: Readonly<{ tool: string; text: string }>) 
  * de supprimé) : derrière « Show the command », l'outil puis la commande entière, en chasse fixe et à la ligne, repliée
  * après quelques lignes. `open` : l'interrupteur « Show commands » de la vue du travail est mis, le premier clic tombe.
  */
-export function ApprovalCommand({ tool, text, open = false }: Readonly<{ tool: string; text: string; open?: boolean }>) {
+export function ApprovalCommand({ tool, text, open = false, onUnfold }: Readonly<{
+  tool: string
+  text: string
+  open?: boolean
+  onUnfold?: () => void
+}>) {
   const t = usePreferencesStore((s) => s.t.missions)
-  if (open) return <CommandBlock tool={tool} text={text} />
+  if (open) return <CommandBlock tool={tool} text={text} onUnfold={onUnfold} />
   return (
     <details className="min-w-0 text-[11px]">
       <summary className={`w-fit cursor-pointer text-muted-foreground hover:text-foreground ${FOCUS}`}>{t.showCommand}</summary>
-      <div className="mt-1"><CommandBlock tool={tool} text={text} /></div>
+      <div className="mt-1"><CommandBlock tool={tool} text={text} onUnfold={onUnfold} /></div>
     </details>
   )
 }

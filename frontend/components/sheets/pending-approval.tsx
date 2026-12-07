@@ -1,12 +1,13 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import { Loader2, ShieldQuestion } from "lucide-react"
 import { toast } from "sonner"
 
 import { ApprovalCommand } from "@/components/sheets/approval-command"
 import { Button } from "@/components/ui/button"
 import type { DeliveryRunApproval } from "@/lib/api/delivery-service"
+import { foldCommand } from "@/lib/delivery/approval-command"
 import { approvalWords, deadlineText } from "@/lib/delivery/approval-words"
 import { obligationWords } from "@/lib/rules/rule-words"
 import { requestWant, requestWords, type SequencedRun } from "@/lib/delivery/mission-sequence"
@@ -52,6 +53,10 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const rulesText = usePreferencesStore((s) => s.t.rules)
   const decide = useDeliveryStore((s) => s.decideApproval)
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null)
+  // Une commande repliée ne s'accorde qu'une fois montrée entière : sa fin ne se cache pas sous les boutons (R159 de #567, M1).
+  const [unfolded, setUnfolded] = useState(false)
+  const unread = foldCommand(approval.summary).folded && !unfolded
+  const hintId = useId()
   const words = approvalWords(approval, t, requestWant(approval, run, sequence))
   // Une décision qui lie (une règle de l'entreprise, des obligations, le socle) ne s'accorde qu'une fois.
   const forMission = approval.askedBy !== "runner" && !approval.binding
@@ -72,9 +77,11 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
       <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null} onClick={() => onDecide(false)}>
         {busy === "deny" ? <Loader2 className="size-3 animate-spin" /> : t.refuse}
       </Button>
-      <Button size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null} onClick={() => onDecide(true)}>
+      <Button size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null || unread} onClick={() => onDecide(true)}
+        aria-describedby={unread ? hintId : undefined}>
         {busy === "allow" ? <Loader2 className="size-3 animate-spin" /> : forMission ? t.allowForMission : t.allowOnce}
       </Button>
+      {unread && <span id={hintId} className="text-[11px] text-muted-foreground">{t.commandShowAllFirst}</span>}
     </div>
   )
 
@@ -85,7 +92,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           <ShieldQuestion className="size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
           <span className="min-w-0 break-words">{words.title}</span>
         </span>
-        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} />}
+        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} onUnfold={() => setUnfolded(true)} />}
         {approval.canDecide ? buttons : <span className="text-[11px] text-muted-foreground">{waiting}</span>}
         {approval.canDecide && obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
         <span className="text-[11px] text-muted-foreground">{deadline}</span>
@@ -109,7 +116,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         <Said label={t.ifRefused}>{words.ifRefused}</Said>
       </dl>
       <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
-        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} />
+        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} onUnfold={() => setUnfolded(true)} />
         {approval.canDecide ? (
           <>
             {buttons}
