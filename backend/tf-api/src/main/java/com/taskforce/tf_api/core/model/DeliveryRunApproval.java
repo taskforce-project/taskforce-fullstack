@@ -51,8 +51,8 @@ public class DeliveryRunApproval extends AuditableEntity {
     @Column(nullable = false, length = 120)
     private String tool;
 
-    /** Ce que l'action ferait (commande, fichier, adresse), tel que le runner l'a résumé. */
-    @Column(nullable = false, length = 2000)
+    /** Ce que l'action ferait (commande, fichier, adresse), en entier, tel que la personne l'accorde (V136). */
+    @Column(nullable = false, length = 4000)
     private String summary;
 
     /** Qui demande : {@code agent} (une action de l'agent) ou {@code runner} (TaskForce lui-même : sortie, tests, départ). */
