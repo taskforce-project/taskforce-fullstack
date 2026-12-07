@@ -63,8 +63,9 @@ services:
       KC_HEALTH_ENABLED: "true"
       # Passkeys : l'API ouvre la session par échange de jetons (keycloak/scripts/passkey-sessions.sh, une fois).
       KC_FEATURES: token-exchange,admin-fine-grained-authz:v1
-      # Le tas borné à la place qu'il a : la machine a 4 Go pour tout.
-      JAVA_OPTS_KC_HEAP: "-XX:MaxHeapFreeRatio=30 -XX:MaxRAMPercentage=65"
+      # Le tas borné à la place qu'il a : la machine a 4 Go pour tout. MinHeapFreeRatio sous MaxHeapFreeRatio : sans lui,
+      # la JVM garde son défaut (40), au-dessus de 30, et refuse de démarrer.
+      JAVA_OPTS_KC_HEAP: "-XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:MaxRAMPercentage=65"
       # Les placeholders du realm importé (keycloak/realms/prod).
       FRONTEND_URL: https://app.${BASE_DOMAIN:-taskforce-project.fr}
       API_URL: https://api.${BASE_DOMAIN:-taskforce-project.fr}
