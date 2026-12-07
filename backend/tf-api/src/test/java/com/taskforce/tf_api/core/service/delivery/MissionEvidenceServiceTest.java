@@ -1110,4 +1110,131 @@ class MissionEvidenceServiceTest {
         // Deux témoins à la fois s'attendent sous ces verrous : MissionWitnessIntegrationTest, contre Postgres.
         assertThat(stored.stream().filter(e -> e.getData().contains("\"kind\":\"witness\""))).hasSize(2);
     }
+
+    @Nested
+    @DisplayName("le web et les sources (ADR-032)")
+    class TheWeb {
+
+        private RulesBundle floor2() {
+            return new RulesBundle("taskforce-rules/1", "acme", 12L, 3, DIGEST, null, List.of(), null,
+                List.of(new RulesBundle.Layer("project", "12", 3, "sha256:" + "b".repeat(64))), 2);
+        }
+
+        @Test
+        @DisplayName("mission.started garde les sources fournies : une adresse de la tâche telle quelle, une source de l'espace avec qui l'a donnée et quand")
+        void the_start_keeps_the_provided_sources() throws Exception {
+            User bob = User.builder().id(8L).email("bob@taskforce.dev").build();
+            service.open(run, rules(), "tf-runner-ada", Map.of(), List.of(
+                new MissionSources.Source("https://github.com/acme/lib/issues/42", MissionSources.TASK, null, null),
+                new MissionSources.Source("https://docs.spring.io/spring-boot/", MissionSources.WORKSPACE, bob,
+                    LocalDateTime.of(2026, 12, 6, 9, 0))));
+
+            JsonNode sources = data(0).get("sources");
+            assertThat(sources).hasSize(2);
+            // Une adresse de la tâche : elle seule, d'où elle vient, et personne.
+            assertThat(sources.get(0).get("url").asText()).isEqualTo("https://github.com/acme/lib/issues/42");
+            assertThat(sources.get(0).get("from").asText()).isEqualTo("task");
+            assertThat(sources.get(0).size()).isEqualTo(2);
+            assertThat(sources.get(1).get("from").asText()).isEqualTo("workspace");
+            // Qui l'a donnée, par son identifiant opaque, comme toute personne du dossier ; son courriel n'y entre pas.
+            assertThat(sources.get(1).get("by").asText()).isEqualTo(persons.get(8L).getPerson());
+            assertThat(sources.get(1).get("at").asText()).isEqualTo("2026-12-06T09:00:00.000Z");
+            assertThat(stored.getFirst().getData()).doesNotContain("@taskforce.dev");
+        }
+
+        @Test
+        @DisplayName("une mission que TaskForce n'a pas donnée avec ses sources n'en porte pas")
+        void without_sources_the_start_has_none() throws Exception {
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+
+            assertThat(data(0).has("sources")).isFalse();
+        }
+
+        @Test
+        @DisplayName("une lecture entre au dossier à son résultat : ce qui est parti, sa source, ce que l'outil en dit, l'empreinte de ce que l'agent a reçu")
+        void a_read_keeps_what_left_and_what_came_back() throws Exception {
+            String input = "sha256:" + "e".repeat(64);
+            String got = "sha256:" + "c".repeat(64);
+            boolean kept = service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebFetch",
+                "https://docs.spring.io/spring-boot/x", null, null, 1, null, input, null, null, null, null,
+                new RunnerEventsRequest.Read("web.fetch", "https://docs.spring.io/spring-boot/x", null, "provided", true, 200, "OK",
+                    "text/html; charset=utf-8", 12345L, 34567L, "https://docs.spring.io/spring-boot/x/", 812L, null,
+                    new RunnerEventsRequest.Received(got, 12400, 12800), "2026-12-06T10:43:00.000Z")));
+
+            assertThat(kept).isTrue();
+            assertThat(stored.getFirst().getType()).isEqualTo("action.result");
+            assertThat(stored.getFirst().getActorKind()).isEqualTo("agent");
+            JsonNode read = data(0);
+            assertThat(read.get("kind").asText()).isEqualTo("read");
+            assertThat(read.get("tool").asText()).isEqualTo("WebFetch");
+            assertThat(read.get("input").asText()).isEqualTo(input);
+            assertThat(read.get("action").asText()).isEqualTo("web.fetch");
+            assertThat(read.get("url").asText()).isEqualTo("https://docs.spring.io/spring-boot/x");
+            assertThat(read.get("source").asText()).isEqualTo("provided");
+            assertThat(read.get("ok").asBoolean()).isTrue();
+            assertThat(read.get("status").asInt()).isEqualTo(200);
+            assertThat(read.get("contentType").asText()).isEqualTo("text/html; charset=utf-8");
+            assertThat(read.get("pageChars").asLong()).isEqualTo(12345L);
+            assertThat(read.get("bytes").asLong()).isEqualTo(34567L);
+            assertThat(read.get("finalUrl").asText()).isEqualTo("https://docs.spring.io/spring-boot/x/");
+            assertThat(read.get("durationMs").asLong()).isEqualTo(812L);
+            assertThat(read.get("received").get("sha256").asText()).isEqualTo(got);
+            assertThat(read.get("received").get("chars").asLong()).isEqualTo(12400L);
+            assertThat(read.get("readAt").asText()).isEqualTo("2026-12-06T10:43:00.000Z");
+        }
+
+        @Test
+        @DisplayName("une recherche garde sa requête et les adresses trouvées")
+        void a_search_keeps_its_query_and_what_it_found() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebSearch", "spring boot 4 jackson", null, null, 1, null,
+                null, null, null, null, null,
+                new RunnerEventsRequest.Read("web.search", null, "spring boot 4 jackson", null, true, null, null, null, null, null,
+                    null, null, List.of("https://docs.spring.io/a", "https://github.com/b"),
+                    new RunnerEventsRequest.Received("sha256:" + "d".repeat(64), 900, 900), null)));
+
+            JsonNode read = data(0);
+            assertThat(read.get("query").asText()).isEqualTo("spring boot 4 jackson");
+            assertThat(read.get("results")).extracting(JsonNode::asText).containsExactly("https://docs.spring.io/a", "https://github.com/b");
+            assertThat(read.has("url")).isFalse();
+            assertThat(read.has("readAt")).isFalse();
+        }
+
+        @Test
+        @DisplayName("un dossier jugé par le socle 2 est au format 2 : l'export et le sceau le nomment, la tête et le témoin ne changent pas")
+        void a_record_of_floor_2_is_of_the_second_format() throws Exception {
+            service.open(run, floor2(), "tf-runner-ada", Map.of(), List.of());
+            service.end(run, new DeliveryPoll(DeliveryRunStatus.DONE, "done", null, null));
+
+            JsonNode file = file();
+            assertThat(file.get("format").asText()).isEqualTo("taskforce-evidence/2");
+            assertThat(file.get("rules").get("floor").asInt()).isEqualTo(2);
+            EvidenceSeal.Opened opened = EvidenceSeal.open(file.get("seal"));
+            assertThat(opened.valid()).as(opened.reason()).isTrue();
+            assertThat(opened.statement().get("predicateType").asText())
+                .isEqualTo("https://taskforce-project.fr/contracts/taskforce-evidence/2");
+            assertThat(opened.statement().get("predicate").get("format").asText()).isEqualTo("taskforce-evidence/2");
+            // La tête de la chaîne ne dépend pas du format : le sujet du sceau, la racine de l'export, celle de la mission et ce
+            // que le témoin écrit dans la pull request sont la même.
+            String root = file.get("root").asText();
+            assertThat(root).isEqualTo(stored.getLast().getHash()).isEqualTo(run.getEvidenceRoot());
+            assertThat(opened.statement().get("subject").get(0).get("digest").get("sha256").asText())
+                .isEqualTo(root.substring("sha256:".length()));
+            assertThat(EvidenceChain.firstBrokenLink(service.events(100L))).isEqualTo(-1);
+            ArgumentCaptor<MissionSealed> sealed = ArgumentCaptor.forClass(MissionSealed.class);
+            verify(publisher).publishEvent(sealed.capture());
+            assertThat(sealed.getValue().root()).isEqualTo(root);
+        }
+
+        @Test
+        @DisplayName("un dossier d'un paquet qui ne nomme pas son socle reste au premier format, et son sceau aussi")
+        void a_record_without_a_floor_stays_of_the_first_format() throws Exception {
+            service.open(run, rules(), "tf-runner-ada", Map.of(), List.of());
+            service.end(run, new DeliveryPoll(DeliveryRunStatus.DONE, "done", null, null));
+
+            JsonNode file = file();
+            assertThat(file.get("format").asText()).isEqualTo("taskforce-evidence/1");
+            assertThat(EvidenceSeal.open(file.get("seal")).statement().get("predicateType").asText())
+                .isEqualTo(EvidenceSeal.PREDICATE_TYPE);
+        }
+    }
 }

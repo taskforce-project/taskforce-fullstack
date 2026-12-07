@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://taskforce-project.fr/contracts/taskforce-evidence-2.schema.json",
+  "title": "TaskForce evidence file, version 2",
+  "description": "The chained journal of one mission: who asked, which agent acted, on which sources, under which rules, who decided, what left the sandbox. Each event is chained to the previous one (see contracts/README.md); the header comes from the chain; an exported file is checked without TaskForce by recomputing the hashes, the header, the texts kept beside the chain, the decisions judged again with the rules bundle, and the seal. Version 2 is the format of a mission judged by floor 2 of the rules (ADR-032; its rules bundle has floor 2): its fields are those of version 1, mission.started also names the sources the mission was given, and each reading of the web is kept at its result, as an action.result of kind read. A verifier that reads only version 1 refuses it rather than judging its decisions with a floor that asked before every reading of the web.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "mission", "events", "root"],
+  "properties": {
+    "format": { "const": "taskforce-evidence/2" },
+    "mission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "workspace", "requestedBy", "agent", "rules"],
+      "properties": {
+        "id": { "type": "integer" },
+        "workspace": { "type": "string" },
+        "project": { "type": ["integer", "null"] },
+        "issue": { "type": ["string", "null"], "description": "The issue key, for example WEB-48." },
+        "requestedBy": {
+          "type": ["string", "null"],
+          "description": "The person who delegated, by the opaque id the chain names people with (who: and 32 hex digits, one per person and workspace; their email and name are texts kept beside the chain, in a note of kind person). Null in a file opened before 1.18, whose chain does not say."
+        },
+        "agent": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "enum": ["claude-code", "internal", "codex", "cursor", "gemini", "copilot"] },
+            "version": { "type": ["string", "null"] },
+            "model": { "type": ["string", "null"] }
+          }
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["version", "digest"],
+          "properties": {
+            "version": { "type": "integer" },
+            "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" }
+          }
+        },
+        "runner": { "type": ["string", "null"] },
+        "runnerFacts": {
+          "const": "agent-machine",
+          "description": "Present when a runner took the mission: what it reports (its tests, the agent and its model, the numbers of its events) comes from the computer where the agent works, whatever the custody of the key."
+        },
+        "taskforce": { "type": ["string", "null"] }
+      }
+    },
+    "events": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/event" } },
+    "root": { "$ref": "#/$defs/hash" },
+    "rules": {
+      "type": "object",
+      "description": "The rules bundle as the runner received and checked it (taskforce-rules/1), rewritten where the live rules name a member by their account (approvers, a person's layer, owners named by their email before 1.18): each person is then named by their opaque id, and mission.started.rules also keeps the digest the runner checked (issuedDigest) and what was rewritten (rewritten). Its digest is the one mission.started holds, so a third party judges each decision again. Its floor is 2."
+    },
+    "texts": {
+      "type": "object",
+      "description": "The texts kept beside the chain, by their hash: the chain holds only their sha256 and length. The hash is the SHA-256 of the text's salt followed by the text, so a hash left alone does not confirm a guess. An erased text is absent, with its salt.",
+      "propertyNames": { "pattern": "^sha256:[0-9a-f]{64}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["salt", "text"],
+        "properties": {
+          "salt": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "128 random bits, drawn for this text." },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "seal": { "$ref": "#/$defs/envelope" }
+  },
+  "$defs": {
+    "hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "envelope": {
+      "type": "object",
+      "description": "The last seal: a DSSE envelope of an in-toto Statement v1, signed in Ed25519 (contracts/README.md, Seal).",
+      "required": ["payload", "payloadType", "signatures"],
+      "properties": {
+        "payload": { "type": "string", "description": "The canonical JSON of the statement, in base64." },
+        "payloadType": { "const": "application/vnd.in-toto+json" },
+        "signatures": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["keyid", "sig"],
+            "properties": {
+              "keyid": { "$ref": "#/$defs/hash" },
+              "sig": { "type": "string", "description": "The Ed25519 signature of the DSSE pre-authentication encoding, in base64." }
+            }
+          }
+        }
+      }
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "at", "type", "actor", "data", "prev", "hash"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1 },
+        "at": { "type": "string", "format": "date-time" },
+        "type": {
+          "enum": [
+            "mission.started", "mission.ended",
+            "action.requested", "action.decided", "action.result",
+            "source.read", "test.result",
+            "exit.intent", "exit.result",
+            "human.decision", "limit.reached", "note"
+          ]
+        },
+        "actor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "id"],
+          "properties": {
+            "kind": { "enum": ["agent", "person", "rule", "runner", "server"] },
+            "id": { "type": "string" }
+          }
+        },
+        "data": { "type": "object", "description": "Integers, strings, booleans, null, arrays and objects only: no decimal numbers. In mission.started, sources lists the sources the mission was given: { url, from: task or workspace, and for a source of the workspace by and at }. A reading of the web is an action.result of kind read: { tool, text, input, action: web.search or web.fetch, url or query (whole, unless withheld for a secret or cut to 4,000 characters), source (provided or found, for a page), ok, status, statusText, contentType, pageChars, bytes, finalUrl, durationMs, results (the addresses a search found, 20 at most), received: { sha256, chars, bytes } (the fingerprint of what the agent received), readAt }." },
+        "prev": { "$ref": "#/$defs/hash" },
+        "hash": { "$ref": "#/$defs/hash" }
+      }
+    }
+  }
+}

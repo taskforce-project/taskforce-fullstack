@@ -84,9 +84,10 @@ public class DeliveryActivityService {
 
     /**
      * Ce qui va au dossier sans aller à la chronologie affichée : les décisions des règles (une ligne par action la
-     * noierait), le brief remis à l'agent et ce que l'agent dit de lui-même au démarrage.
+     * noierait), le brief remis à l'agent, ce que l'agent dit de lui-même au démarrage, et chaque lecture du web à son
+     * résultat (la chronologie montre déjà l'appel).
      */
-    private static final Set<String> EVIDENCE_ONLY = Set.of("decision", "brief", "agent");
+    private static final Set<String> EVIDENCE_ONLY = Set.of("decision", "brief", "agent", "read");
 
     /** La portée d'un accord : une fois, ou pour le reste de la mission (R46). */
     public static final String SCOPE_ONCE = "ONCE";
