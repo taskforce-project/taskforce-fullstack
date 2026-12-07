@@ -49,6 +49,22 @@ describe("chronologie : lignes stream-json -> événements", () => {
     assert.equal(describeToolInput("Read", { file_path: outside }, WORK), "notes.txt");
   });
 
+  it("une écriture par une jonction qui sort de la copie : la chronologie et le dossier n'en montrent que le nom (R159, revue de #571)", () => {
+    const work = mkdtempSync(join(tmpdir(), "tf-copy-"));
+    const outside = mkdtempSync(join(tmpdir(), "tf-outside-"));
+    try {
+      mkdirSync(join(outside, "skills"));
+      symlinkSync(outside, join(work, "cfglink"), "junction");
+      // La porte la juge hors de la copie, sur le chemin réel : jamais « cfglink/skills/hooks.json », qui a l'air dedans.
+      assert.equal(describeToolInput("Write", { file_path: join(work, "cfglink", "skills", "hooks.json") }, work), "hooks.json");
+      // Dans la copie, le chemin relatif, même pour un fichier qui n'existe pas encore.
+      assert.equal(describeToolInput("Write", { file_path: join(work, "src", "new.ts") }, work), "src/new.ts");
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
   it("Glob et Grep disent où ils cherchent : à la personne par le chemin réel entier, à la chronologie par le nom (R159, M1)", () => {
     const elsewhere = mkdtempSync(join(tmpdir(), "tf-search-"));
     try {

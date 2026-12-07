@@ -132,16 +132,19 @@ function clip(text: string, max = MAX_TEXT): string {
 }
 
 /**
- * Chemin montré dans la chronologie : relatif au dossier de travail ; hors de lui, son seul nom, la chronologie ne devant
- * pas exposer l'arborescence du poste. La demande, elle, montre le chemin réel entier ({@link approvalPath}).
+ * Chemin montré dans la chronologie et au dossier : relatif au dossier de travail quand le fichier y tombe vraiment ;
+ * sinon son seul nom, la chronologie ne devant pas exposer l'arborescence du poste. Le dedans et le dehors se jugent sur
+ * le chemin réel, comme la porte les juge (facts.ts) : une écriture par un lien de la copie qui mène dehors ne se montre
+ * pas sous un chemin qui a l'air dans la copie (R159, revue de #571). La demande, elle, montre le chemin réel entier
+ * ({@link approvalPath}).
  */
 function shownPath(path: unknown, workDir: string): string {
   if (typeof path !== "string" || !path) return "";
-  if (!isAbsolute(path)) return path;
-  const rel = relative(workDir, path);
+  const target = realFile(resolve(workDir, path));
+  const rel = relative(realFile(resolve(workDir)), target);
   if (rel === "") return ".";
-  if (!rel.startsWith("..") && !isAbsolute(rel)) return rel.replaceAll("\\", "/");
-  return path.split(/[\\/]/).pop() ?? path;
+  const inside = rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  return inside ? rel.split(sep).join("/") : basename(target);
 }
 
 /** Nom court d'un outil : `mcp__taskforce__get_issue` -> `taskforce: get_issue`. */
