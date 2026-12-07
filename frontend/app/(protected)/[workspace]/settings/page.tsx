@@ -102,7 +102,7 @@ const ALL_SECTIONS: SectionConfig[] = [
   { key: "integrations",  label: "Integrations",   icon: <Webhook className="h-4 w-4" />,    group: "Workspace" },
   { key: "agents",        label: "Agents",         icon: <Bot className="h-4 w-4" />,        group: "Workspace" },
   // Les règles de l'entreprise par couches (R157) : le libellé vient des textes de l'interface.
-  { key: "rules",         label: CONSTANTS_EN.rules.settingsLabel, icon: <Scale className="h-4 w-4" />, group: "Workspace" },
+  { key: "rules",         label: CONSTANTS_EN.rules.settingsLabelWorkspace, icon: <Scale className="h-4 w-4" />, group: "Workspace" },
   // Où TaskForce range ce qu'il écrit (R156).
   { key: "storage",       label: CONSTANTS_EN.storage.settingsLabel, icon: <HardDrive className="h-4 w-4" />, group: "Workspace" },
   { key: "audit",         label: "Audit log",      icon: <Activity className="h-4 w-4" />,    group: "Workspace" },

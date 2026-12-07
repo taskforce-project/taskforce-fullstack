@@ -9,8 +9,8 @@ import { chainOf, checkDossier, type DossierCheck } from "@/lib/evidence/verifie
 export interface RecordCheck {
   /** Quand la page a vérifié (ISO, UTC). */
   readonly at: string
-  /** La chaîne tient, ou pourquoi elle ne tient pas. */
-  readonly chain: "holds" | "format" | "unreadable" | "link" | "root"
+  /** La chaîne tient, ou pourquoi elle ne tient pas ; `newer` : un dossier d'un format plus récent, que la page ne lit pas. */
+  readonly chain: "holds" | "format" | "newer" | "unreadable" | "link" | "root"
   /** L'événement où la chaîne casse. */
   readonly brokenAt: number | null
   /** Ce que prouve le reste du dossier ; nul quand la chaîne ne tient pas. */
