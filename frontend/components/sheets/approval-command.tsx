@@ -10,13 +10,28 @@ const FOCUS = "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ri
 
 const count = (n: number): string => n.toLocaleString("en-US")
 
+/**
+ * Une ligne de la commande, sous son numéro : trop longue pour l'écran, elle continue en retrait, sans numéro, et ne
+ * passe pas pour une commande de plus. Lue de gauche à droite comme elle s'écrit : des lettres de droite à gauche ne
+ * déplacent pas les caractères qui les entourent (R159 de #567, L4 et L5). Le numéro n'est pas du texte, la copie ne le
+ * prend pas.
+ */
+const LINE = "relative block pl-7 [unicode-bidi:bidi-override] before:absolute before:left-0 before:w-5 before:text-right "
+  + "before:text-muted-foreground before:content-[attr(data-line)]"
+
 /** Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. */
 function CommandText({ text }: Readonly<{ text: string }>) {
+  const lines = text.split("\n")
   return (
     <>
-      {commandParts(text).map((part) => part.kind === "text"
-        ? <span key={part.at}>{part.text}</span>
-        : <span key={part.at} className="mx-px rounded-[2px] bg-tint-yellow px-0.5 text-ink-yellow">{part.code}</span>)}
+      {lines.map((line, n) => (
+        <span key={n} data-line={n + 1} className={LINE}>
+          {commandParts(line).map((part) => part.kind === "text"
+            ? <span key={part.at}>{part.text}</span>
+            : <span key={part.at} className="mx-px rounded-[2px] bg-tint-yellow px-0.5 text-ink-yellow">{part.code}</span>)}
+          {n < lines.length - 1 && "\n"}
+        </span>
+      ))}
     </>
   )
 }
@@ -37,8 +52,8 @@ function CommandBlock({ tool, text, onUnfold }: Readonly<{ tool: string; text: s
   return (
     <div className="flex min-w-0 flex-col gap-1 text-[11px]">
       <span className="font-medium text-muted-foreground">{tool}</span>
-      <pre id={id} className="whitespace-pre-wrap break-all bg-muted px-1.5 py-1 font-mono text-[11px] leading-relaxed text-foreground">
-        <code><CommandText text={all || !fold.folded ? text : fold.head} /></code>
+      <pre id={id} className="whitespace-pre-wrap wrap-anywhere bg-muted px-1.5 py-1 font-mono text-[11px] leading-relaxed text-foreground">
+        <code dir="ltr"><CommandText text={all || !fold.folded ? text : fold.head} /></code>
       </pre>
       {fold.folded && (
         <button type="button" aria-expanded={all} aria-controls={id} onClick={() => { if (!all) onUnfold?.(); setAll(!all) }}

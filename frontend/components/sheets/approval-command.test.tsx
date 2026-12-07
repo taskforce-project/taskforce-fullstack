@@ -60,6 +60,24 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
     expect(screen.getByText("<b>Bash</b>")).toBeInTheDocument()
   })
 
+  it("une ligne de la commande par ligne numérotée, lue de gauche à droite, le texte intact (R159 de #567, L4 et L5)", () => {
+    const text = "npm ci\nnpm publish --access public\nשלום && rm -rf x"
+    const { container } = render(<ApprovalCommand tool="Bash" text={text} open />)
+    const code = container.querySelector("pre code")
+    const lines = Array.from(container.querySelectorAll("pre code [data-line]"))
+
+    // Le numéro vient de data-line : une ligne d'affichage coupée n'en a pas, et la copie garde la commande telle quelle.
+    expect(lines.map((line) => line.getAttribute("data-line"))).toEqual(["1", "2", "3"])
+    expect(lines.map((line) => line.textContent)).toEqual(["npm ci\n", "npm publish --access public\n", "שלום && rm -rf x"])
+    expect(code?.textContent).toBe(text)
+    // Des lettres de droite à gauche ne réordonnent pas ce qui les entoure.
+    expect(code).toHaveAttribute("dir", "ltr")
+    for (const line of lines) expect(line).toHaveClass("[unicode-bidi:bidi-override]")
+    // On coupe entre les mots d'abord : « --access » ne se lit plus « - » puis « -access ».
+    expect(container.querySelector("pre")).toHaveClass("wrap-anywhere")
+    expect(container.querySelector("pre")).not.toHaveClass("break-all")
+  })
+
   it("un caractère qui ne se voit pas est montré par son code, et la carte le dit", () => {
     const { container } = render(<ApprovalCommand tool="Bash" text={"ls ‮txt.sh​"} open />)
 
