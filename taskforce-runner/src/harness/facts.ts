@@ -332,7 +332,8 @@ export function toolFacts(toolName: string, toolInput: unknown, workDir: string)
     const kept: Facts = {};
     for (const [key, value] of Object.entries(f)) {
       const shown = typeof value === "string" ? withhold(value) : value;
-      if (shown !== value) withheld = true;
+      // Un texte égal à la marque est un texte retenu : le socle le refuse, et le vérificateur l'admet (second tour, N2).
+      if (shown !== value || value === WITHHELD) withheld = true;
       kept[key] = shown;
     }
     return kept;

@@ -56,7 +56,7 @@ describe("M3 : la marque d'un fait retenu n'est admise que dans le refus du socl
     const verdict = await verifyEvidence(record({ rule: "read-files", effect: "allow",
       facts: [{ action: "file.read", tool: "Read", path: WITHHELD, actor: "agent" }] }));
     assert.equal(verdict.ok, false);
-    assert.match(verdict.message, /\[KO\] Event 2: a fact is withheld as carrying a secret, and the record says allow \(read-files\): only the floor's refusal of a secret \(floor-no-secret\), on facts that say so, withholds one\./);
+    assert.match(verdict.message, /\[KO\] Event 2: a fact is withheld as carrying a secret, and the record says allow \(read-files\): only a refusal, on facts that say they carry a secret, withholds one\./);
   });
 
   it("un refus de floor-no-secret dont le fait marqué ne dit pas le secret : de même", async () => {
