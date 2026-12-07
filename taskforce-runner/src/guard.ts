@@ -126,6 +126,21 @@ export function settingsChangedText(keys: string[], env: NodeJS.ProcessEnv = pro
     + `${homeRelative(userSettingsPath(env))}), so the runner stopped the mission. Check this file ${CHECK_BEFORE}.`;
 }
 
+/**
+ * Une mission d'avant s'est arrêtée sur un changement des réglages de la personne, et ce changement est encore là : la
+ * mission ne part pas (R159, revue de la porte, M4).
+ */
+export function heldSettingsText(keys: string[], env: NodeJS.ProcessEnv = process.env): string {
+  return `Claude Code's settings on this computer still differ from before the mission that stopped (${keys.join(", ")} in `
+    + `${homeRelative(userSettingsPath(env))}), so the runner does not start this mission. Check this file ${CHECK_BEFORE}.`;
+}
+
+/** De même pour la politique du registre. */
+export function heldPolicyText(): string {
+  return `Claude Code's policy in the Windows registry (${POLICY_KEY}) still differs from before the mission that stopped, `
+    + `so the runner does not start this mission. Check this policy ${CHECK_BEFORE}.`;
+}
+
 /** La politique du registre a changé pendant la mission. */
 export function policyChangedText(): string {
   return `Claude Code's policy in the Windows registry (${POLICY_KEY}) changed during the mission, so the runner stopped `
@@ -156,6 +171,8 @@ export interface GuardSources {
 export interface GateChange {
   rule: string;
   text: string;
+  /** Les clés des réglages de la personne qui ont changé ; absentes quand c'est la politique du registre. */
+  keys?: string[];
 }
 
 /** Ce qui tient la porte, relevé au début d'une mission puis comparé à chaque étape. */
@@ -181,6 +198,16 @@ export class ConfigGuard {
   async changes(): Promise<GateChange | null> {
     if ((await this.sources.readPolicy()) !== this.start.policy) return { rule: POLICY_CHANGED, text: policyChangedText() };
     const keys = this.userChanges();
-    return keys.length > 0 ? { rule: SETTINGS_CHANGED, text: settingsChangedText(keys, this.sources.env) } : null;
+    return keys.length > 0 ? { rule: SETTINGS_CHANGED, text: settingsChangedText(keys, this.sources.env), keys } : null;
+  }
+
+  /** Ce que la porte était au début de la mission : une alerte le garde pour la mission suivante (checkpoints.ts). */
+  snapshot(): GateConfig {
+    return { user: { ...this.start.user }, policy: this.start.policy };
+  }
+
+  /** Le fichier des réglages de la personne, dit dans les messages. */
+  get env(): NodeJS.ProcessEnv | undefined {
+    return this.sources.env;
   }
 }

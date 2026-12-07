@@ -21,11 +21,12 @@ import { ApiError, TaskforceApi, type Claim, type RunResult } from "./api.js";
 import { askInTaskForce } from "./approvals.js";
 import { ChangeTracker, changedPaths, liveIndexPath, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
+import { holdFile, MissionGate } from "./checkpoints.js";
 import { loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import { exitFacts, judgeExit, type ExitVerdict } from "./exits.js";
 import { finalizeCommits, openPullRequest, prepareWorktree, pushBranch, removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree } from "./git.js";
-import { alarmEvents, ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy, type GateChange } from "./guard.js";
+import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
 import { startHeartbeat } from "./heartbeat.js";
@@ -87,22 +88,6 @@ async function ensureAgentReady(config: RunnerConfig): Promise<void> {
 /** Durée maximale des tests du projet (S1) : au-delà, ils sont arrêtés et le résultat le dit. */
 const TEST_TIMEOUT_MS = 15 * 60_000;
 
-/**
- * La porte a cédé du côté de Claude Code (guard.ts) : le dossier de preuve garde la décision du runner, la chronologie
- * une ligne d'échec, et la mission s'arrête là, sans rien sortir du poste.
- */
-async function stopForGate(relay: EventRelay, change: GateChange): Promise<never> {
-  // Par la chronologie numérotée de la mission, à la suite de ce qui attend encore (R159, revue de la porte, M2 a).
-  relay.push(alarmEvents(change.rule, change.text));
-  await relay.flush();
-  throw new Error(change.text);
-}
-
-/** Avant l'agent et après les tests du projet : ce qui tient la porte n'a pas bougé depuis le début de la mission. */
-async function holdGate(relay: EventRelay, guard: ConfigGuard): Promise<void> {
-  const change = await guard.changes();
-  if (change) await stopForGate(relay, change);
-}
 
 /**
  * Une décision du runner pour la chronologie et le dossier de preuve : une sortie (`exit`), faite ou non, ou le
@@ -170,8 +155,11 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     const rules = verifiedBundle(claim.rules);
     log.info(`Rules v${rules.version} (${rules.rules.length} rules, ${rules.digest?.slice(0, 15)}...)`);
     await ensureAgentReady(config);
-    // Ce qui tient la porte du côté de Claude Code, relevé avant que le dépôt ne fasse quoi que ce soit (guard.ts).
+    // Ce qui tient la porte du côté de Claude Code, relevé avant que le dépôt ne fasse quoi que ce soit (guard.ts), et ses
+    // points de contrôle (checkpoints.ts) : une alerte d'une mission d'avant qui tient encore l'arrête ici.
     const guard = await ConfigGuard.begin();
+    const gate = new MissionGate(guard, relay, holdFile(config.home), claim.runId);
+    await gate.start();
     const ask = (tool: string, summary: string): Promise<boolean> =>
       askInTaskForce(api, claim.runId, tool, summary, config.agent.approvalTimeoutMinutes * 60_000, undefined, "runner");
     // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1).
@@ -197,7 +185,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       // Un premier relevé tout de suite : ce que la branche porte déjà sur une reprise, et TaskForce sait qu'il peut suivre.
       await changes.publish();
       // Les commandes de préparation du dépôt ont tourné : la porte tient-elle encore ?
-      await holdGate(relay, guard);
+      await gate.hold();
       const { agentConfig, token } = await startAgentSession(config, api);
       log.info("Claude Code at work (follow it live in TaskForce)...");
       const outcome = await runAgent(agentConfig, claim, worktree.path, token, {
@@ -207,11 +195,11 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       session = outcome.session;
       logOutcome(outcome);
       // Ce que la session a pu changer de la porte se voit avant tout commit ; un arrêt de l'agent pour elle est déjà dit.
-      const gateChange = outcome.alarm ? null : await guard.changes();
+      const gateChange = await gate.afterAgent(outcome);
       // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
       if (!outcome.ok || gateChange) {
         await changes.finish();
-        if (gateChange) await stopForGate(relay, gateChange);
+        if (gateChange) await gate.stop(gateChange);
         throw new Error(outcome.text);
       }
 
@@ -274,7 +262,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       // Arrêtée pendant ses tests : rien ne sort du poste.
       signal.throwIfAborted();
       // Les tests font tourner le code du dépôt sur ce poste : rien ne sort si la porte a bougé pendant ce temps.
-      await holdGate(relay, guard);
+      await gate.hold();
       if (commits === 0) {
         result = { status: "DONE", summary: cut(`No code change was needed.\n\n${outcome.text}`, 7900) };
       } else if (!config.push) {
@@ -331,7 +319,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       const folder = scratch;
       const changes = new ChangeTracker(api, claim.runId, () => scratchChanges(folder));
       await changes.publish();
-      await holdGate(relay, guard);
+      await gate.hold();
       const { agentConfig, token } = await startAgentSession(config, api);
       log.info("Claude Code at work on a repo-less task (follow it live in TaskForce)...");
       const outcome = await runAgent(agentConfig, claim, scratch, token, {
@@ -340,9 +328,9 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       }, api);
       session = outcome.session;
       logOutcome(outcome);
-      const gateChange = outcome.alarm ? null : await guard.changes();
+      const gateChange = await gate.afterAgent(outcome);
       await changes.finish();
-      if (gateChange) await stopForGate(relay, gateChange);
+      if (gateChange) await gate.stop(gateChange);
       if (!outcome.ok) throw new Error(outcome.text);
       result = { status: "DONE", summary: cut(outcome.text, 7900) };
     }

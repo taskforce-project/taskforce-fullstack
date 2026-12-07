@@ -222,10 +222,12 @@ server's tests replay them in Java.
   `PreToolUse` hook that applies the rules needs `onFailure: "block"`, which came with 2.1.295, and the way the runner
   holds its settings for the whole task was checked against 2.1.312: the runner refuses an older Claude Code before
   each task (update it with `npm install -g @anthropic-ai/claude-code`).
-- **Claude Code's settings during a task.** The runner's own settings keep its hooks on for the whole task. A change to
-  your Claude Code settings while a task runs is held back until the task ends, and the task stops if the change
-  touches hooks, permissions, the environment or the commands Claude Code runs. On Windows, the runner takes no task
-  while a Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`) sets any of these.
+- **Claude Code's settings during a task.** A task starts without your own Claude Code settings, and the runner's
+  settings keep its hooks on for the whole task. The task stops if your settings change while it runs on what touches
+  hooks, permissions, the environment or the commands Claude Code runs: something on this computer wrote there. The
+  next task does not start while that change is still there; a change you make between two tasks blocks nothing. On
+  Windows, the runner takes no task while a Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`)
+  sets any of these.
 - A failed run keeps its worktree in `~/.taskforce-runner/worktrees/run-<id>`: it is the trace of what the agent did.
   The failure message shows on the issue and in the "AI Workflows" panel.
 
