@@ -219,6 +219,20 @@ class DeliveryRunApprovalRepositoryIntegrationTest extends AbstractIntegrationTe
         assertThat(approvalRepository.findById(allowed.getId()).orElseThrow().getStatus()).isEqualTo(DeliveryApprovalStatus.ALLOWED);
     }
 
+    @Test
+    @DisplayName("une demande garde l'action entière : 4000 caractères, sauts de ligne compris (V136)")
+    void a_request_keeps_the_whole_action() {
+        DeliveryRun run = persistRun(persistIssue(web, "Fix the footer"), DeliveryRunStatus.RUNNING, pierre, LocalDateTime.now());
+        String head = "npm ci\nnpm run build\n";
+        String summary = head + "x".repeat(4000 - head.length());
+        DeliveryRunApproval saved = approvalRepository.saveAndFlush(DeliveryRunApproval.builder()
+            .run(run).tool("Bash").summary(summary).status(DeliveryApprovalStatus.PENDING)
+            .expiresAt(LocalDateTime.now().plusMinutes(5)).build());
+        em.clear();
+
+        assertThat(approvalRepository.findById(saved.getId()).orElseThrow().getSummary()).isEqualTo(summary);
+    }
+
     private Notification persistNotification(User recipient, String issueIdentifier, String type) {
         return notificationRepository.saveAndFlush(Notification.builder()
             .recipient(recipient).workspace(workspace).type(type).urgency("warning").title("A title")

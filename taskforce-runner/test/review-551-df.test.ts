@@ -39,8 +39,8 @@ describe("d-f : seules les décisions que le runner prend lui-même échappent a
       /1 recorded decision was not judged again: 1 made by the runner itself, which no rule judges\.$/);
   });
 
-  it("cap:taskforce-changes, le plafond des changements, de même", async () => {
-    const verdict = await verifyEvidence(JSON.stringify(decidedBy("cap:taskforce-changes", () => "deny")));
+  it("cap:taskforce-changes, le plafond des changements, de même, sous sa demande (son effet, R159 de #567, M4)", async () => {
+    const verdict = await verifyEvidence(JSON.stringify(decidedBy("cap:taskforce-changes", () => "ask")));
     assert.equal(verdict.ok, true, verdict.message);
     assert.match(verdict.message.split("\n")[0] ?? "", /1 made by the runner itself, which no rule judges\.$/);
   });

@@ -168,10 +168,12 @@ describe("WorkView", () => {
     expect(region.getByRole("button", { expanded: true })).toHaveTextContent("UnderstandWants to open nodejs.org")
     const card = region.getByRole("group", { name: "Claude Code wants to open a web page" })
     expect(within(card).getByRole("button", { name: "Allow for this mission" })).toBeInTheDocument()
-    expect(within(card).queryByText("https://nodejs.org")).toBeNull()
+    expect(within(card).getByText("https://nodejs.org")).not.toBeVisible()
 
     fireEvent.click(screen.getByRole("switch", { name: "Show commands" }))
-    expect(within(region.getByRole("group", { name: "Claude Code wants to open a web page" })).getByText("WebFetch https://nodejs.org")).toBeInTheDocument()
+    const shown = within(region.getByRole("group", { name: "Claude Code wants to open a web page" }))
+    expect(shown.getByText("https://nodejs.org")).toBeVisible()
+    expect(shown.getByText("WebFetch")).toBeVisible()
   })
 
   it("for a teammate, the wait is someone else's", () => {

@@ -23,6 +23,8 @@ function eachFile(dir: string): Record<string, typeof OWN_FILE> {
  */
 const WORKFLOW_ELSEWHERE = [
   "components/agent/node-in-chat.tsx",
+  // La commande d'une demande, sous la décision (et sur la carte de la mission).
+  "components/sheets/approval-command.tsx",
   "lib/hooks/use-project-live.ts",
   "lib/hooks/use-project-realtime.ts",
   "lib/hooks/use-waiting-live.ts",
@@ -96,6 +98,8 @@ export default defineConfig({
         "components/delivery/verification-view.tsx",
         // Le lien du témoin qui l'ouvre (R159, second tour de #551, M-b).
         "components/delivery/verification-link.tsx",
+        // La commande entière d'une demande, sous la décision.
+        "components/sheets/approval-command.tsx",
       ],
       // Objectifs de couverture.
       // Vitest 4 (18/10/2026) compte les branches et les instructions sur l'AST (`??`, `?.`,
