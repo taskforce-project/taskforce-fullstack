@@ -26,6 +26,10 @@ describe("les clés de la porte dans des réglages de Claude Code", () => {
     }
   });
 
+  it("les autres réglages qui font lancer une commande à Claude Code en font partie aussi (R159, L1)", () => {
+    for (const key of ["proxyAuthHelper", "gcpAuthRefresh", "subagentStatusLine"]) assert.ok(GATE_KEYS.includes(key), key);
+  });
+
   it("des réglages qui ne sont pas un objet n'ont aucune clé", () => {
     for (const value of [null, 3, "x", [1, 2]]) assert.deepEqual(gateValues(value), {});
   });

@@ -88,7 +88,6 @@ async function ensureAgentReady(config: RunnerConfig): Promise<void> {
 /** Durée maximale des tests du projet (S1) : au-delà, ils sont arrêtés et le résultat le dit. */
 const TEST_TIMEOUT_MS = 15 * 60_000;
 
-
 /**
  * Une décision du runner pour la chronologie et le dossier de preuve : une sortie (`exit`), faite ou non, ou le
  * démarrage de la mission (`decision`, au seul dossier), numérotée à la suite de celles de l'agent. Elle part avant la

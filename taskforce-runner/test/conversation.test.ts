@@ -130,7 +130,7 @@ describe("la porte cède pendant la mission : le runner arrête l'agent, et le d
       }, recorder);
       assert.equal(outcome.ok, false);
       assert.equal(outcome.alarm, true);
-      assert.match(outcome.text, /^Claude Code ran Write without passing it to the mission's rules first/);
+      assert.match(outcome.text, /^Claude Code tried to run Write without passing it to the mission's rules first/);
       const decision = events.find((e) => e.kind === "decision" && e.rule === GATE_SILENT);
       assert.equal(decision?.effect, "deny");
       assert.equal(decision?.tool, "Write");

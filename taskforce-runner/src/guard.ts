@@ -21,6 +21,8 @@ export const GATE_KEYS: readonly string[] = [
   "disableAllHooks", "allowManagedHooksOnly", "hooks", "allowedHttpHookUrls", "httpHookAllowedEnvVars", "permissions",
   "env", "apiKeyHelper", "awsAuthRefresh", "awsCredentialExport", "otelHeadersHelper", "statusLine", "fileSuggestion",
   "enabledPlugins", "extraKnownMarketplaces", "agent", "sandbox",
+  // D'autres réglages qui font lancer une commande à Claude Code (R159, revue de la porte, L1).
+  "proxyAuthHelper", "gcpAuthRefresh", "subagentStatusLine",
 ];
 
 /** La politique de Claude Code dans le registre de l'utilisateur (Windows), valeur `Settings`. */
@@ -113,10 +115,11 @@ export function changedKeys(before: Record<string, string>, after: Record<string
 
 const CHECK_BEFORE = "before delegating again";
 
-/** La porte a cédé pendant une action : Claude Code l'a lancée sans la faire juger. */
+/** La porte a cédé pendant une action : Claude Code a voulu la lancer sans la faire juger. */
 export function gateSilentText(tool: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   const where = platform === "win32" ? `${homeRelative(userSettingsPath(env))} and ${POLICY_KEY}` : homeRelative(userSettingsPath(env));
-  return `Claude Code ran ${tool} without passing it to the mission's rules first, so the runner stopped the mission. `
+  // « tried to » : souvent, Claude Code a refusé l'action lui-même, et rien n'a tourné (L4).
+  return `Claude Code tried to run ${tool} without passing it to the mission's rules first, so the runner stopped the mission. `
     + `Check Claude Code's settings on this computer (${where}) ${CHECK_BEFORE}.`;
 }
 
