@@ -169,7 +169,9 @@ decision again with what the record keeps finds the same refusal. A text that le
 (the result of the mission and the pull request) and the end of the tests' output, keeps what it says: only each
 secret is replaced by `[TaskForce withheld a secret here]`, a token to the end of its characters, a private key from its
 first line to its last, before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
-the cases `masks` of `rules/layer-cases.json` hold both sides together.
+the cases `masks` of `rules/layer-cases.json` hold both sides together. A secret is recognized by its form, the same in
+the server and in the runner: a token is one when no ASCII letter, digit or underscore comes right before it (nor right
+after, for an AWS key), whatever else does, an accented letter or an ideogram included.
 
 ### Gaps and the cap
 

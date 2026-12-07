@@ -284,6 +284,9 @@
     { "parts": ["curl -H \"Authorization: Bearer tfp_", "0123456789abcdefghijABCDEFGHIJ0123456789xyz\" https://example.com"], "secret": true },
     { "parts": ["git remote set-url origin https://ghp_", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@github.com/acme/app.git"], "secret": true },
     { "parts": ["Session: eyJhbGciOiJIUzI1NiJ9", ".eyJzdWIiOiJ0ZXN0LXVzZXIifQ", ".c2lnbmF0dXJlLWZha2U"], "secret": true },
+    { "parts": ["Clé : égh", "p_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "secret": true },
+    { "parts": ["日本gh", "p_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"], "secret": true },
+    { "parts": ["aws AKIA", "ABCDEFGHIJKLMNOPé"], "secret": true },
     { "text": "The token starts with ghp_ and is kept in the vault.", "secret": false },
     { "text": "sk-short is not a key", "secret": false },
     { "text": "npm test && git status", "secret": false },
@@ -294,6 +297,9 @@
     { "parts": ["Two keys: npm", "_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-extra, then gl", "pat-bbbbbbbbbbbbbbbbbbbbbbbb."], "masked": "Two keys: [TaskForce withheld a secret here], then [TaskForce withheld a secret here]." },
     { "parts": ["Key:\n-----BEGIN RSA PRIVATE KEY", "-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n-----END RSA PRIVATE KEY-----\nDone."], "masked": "Key:\n[TaskForce withheld a secret here]\nDone." },
     { "parts": ["-----BEGIN PRIVATE KEY", "-----\nMIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEA"], "masked": "[TaskForce withheld a secret here]" },
+    { "parts": ["Clé : égh", "p_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa fin"], "masked": "Clé : é[TaskForce withheld a secret here] fin" },
+    { "parts": ["日本gh", "p_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb。"], "masked": "日本[TaskForce withheld a secret here]。" },
+    { "parts": ["aws AKIA", "ABCDEFGHIJKLMNOPé ok"], "masked": "aws [TaskForce withheld a secret here]é ok" },
     { "text": "The token starts with ghp_ and is kept in the vault.", "masked": "The token starts with ghp_ and is kept in the vault." },
     { "text": "", "masked": "" }
   ]

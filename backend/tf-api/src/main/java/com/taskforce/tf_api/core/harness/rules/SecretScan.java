@@ -15,24 +15,32 @@ import java.util.regex.Pattern;
  */
 public final class SecretScan {
 
+    /**
+     * Devant un secret : ni une lettre, ni un chiffre, ni un trait bas, en ASCII. Des bornes écrites, pour que Java et le
+     * moteur compilé lisent les mêmes, quel que soit le caractère voisin (R159 de #565, M1).
+     */
+    private static final String BEFORE = "(?<![A-Za-z0-9_])";
+    /** Derrière la clé AWS, la seule dont le format a une longueur fixe : de même. */
+    private static final String AFTER = "(?![A-Za-z0-9_])";
+
     private static final Pattern SECRET = Pattern.compile(String.join("|",
-        "\\btf[adpr]_[A-Za-z0-9_-]{40,}",                        // jetons de TaskForce (personnel, desktop, runner)
-        "\\bwhsec_[A-Za-z0-9_-]{30,}",                           // secret de signature d'un webhook
-        "\\bgh[pousr]_[A-Za-z0-9]{36,}",                         // GitHub
-        "\\bgithub_pat_[A-Za-z0-9_]{50,}",                       // GitHub, jeton à grain fin
-        "\\bglpat-[A-Za-z0-9_-]{20,}",                           // GitLab
-        "\\bxox[abposr]-[A-Za-z0-9-]{10,}",                      // Slack
-        "\\bsk-[A-Za-z0-9_-]{32,}",                              // OpenAI, Anthropic (sk-ant-...) et compatibles
-        "\\bgsk_[A-Za-z0-9]{40,}",                               // Groq
-        "\\b(?:sk|rk)_live_[A-Za-z0-9]{20,}",                    // Stripe, clés de production
-        "\\bAKIA[0-9A-Z]{16}\\b",                                // AWS, identifiant de clé d'accès
-        "\\bAIza[0-9A-Za-z_-]{35}",                              // Google, clé d'API
-        "\\bnpm_[A-Za-z0-9]{36}",                                // npm
-        "\\bhf_[A-Za-z0-9]{34,}",                                // Hugging Face
-        "\\blin_api_[A-Za-z0-9]{40}",                            // Linear
-        "\\b(?:secret|ntn)_[A-Za-z0-9]{40,}",                    // Notion
+        BEFORE + "tf[adpr]_[A-Za-z0-9_-]{40,}",                  // jetons de TaskForce (personnel, desktop, runner)
+        BEFORE + "whsec_[A-Za-z0-9_-]{30,}",                     // secret de signature d'un webhook
+        BEFORE + "gh[pousr]_[A-Za-z0-9]{36,}",                   // GitHub
+        BEFORE + "github_pat_[A-Za-z0-9_]{50,}",                 // GitHub, jeton à grain fin
+        BEFORE + "glpat-[A-Za-z0-9_-]{20,}",                     // GitLab
+        BEFORE + "xox[abposr]-[A-Za-z0-9-]{10,}",                // Slack
+        BEFORE + "sk-[A-Za-z0-9_-]{32,}",                        // OpenAI, Anthropic (sk-ant-...) et compatibles
+        BEFORE + "gsk_[A-Za-z0-9]{40,}",                         // Groq
+        BEFORE + "(?:sk|rk)_live_[A-Za-z0-9]{20,}",              // Stripe, clés de production
+        BEFORE + "AKIA[0-9A-Z]{16}" + AFTER,                     // AWS, identifiant de clé d'accès
+        BEFORE + "AIza[0-9A-Za-z_-]{35}",                        // Google, clé d'API
+        BEFORE + "npm_[A-Za-z0-9]{36}",                          // npm
+        BEFORE + "hf_[A-Za-z0-9]{34,}",                          // Hugging Face
+        BEFORE + "lin_api_[A-Za-z0-9]{40}",                      // Linear
+        BEFORE + "(?:secret|ntn)_[A-Za-z0-9]{40,}",              // Notion
         "-----BEGIN [A-Z ]*PRIVATE KEY-----",                    // clé privée
-        "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")); // jeton de session (JWT)
+        BEFORE + "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")); // jeton de session (JWT)
 
     /** Ce qui remplace un secret dans un texte qui part : ni lui, ni sa longueur. */
     public static final String WITHHELD = "[TaskForce withheld a secret here]";
