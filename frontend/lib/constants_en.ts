@@ -319,6 +319,13 @@ export const CONSTANTS_EN = {
     skipToContent: "Skip to main content",
   },
 
+  // The frame of the online service's pages (lib/account-only.ts): the account only, the work lives in the desktop app.
+  accountShell: {
+    name: "TaskForce account",
+    getTheApp: "Get the desktop app",
+    signOut: "Sign out",
+  },
+
   // Desktop app update, in one toast that stays (desktop-update-toast.tsx). Since 05/11/2026 the installer runs without
   // a window: this toast is where an update that didn't install is told.
   desktopUpdate: {
