@@ -120,7 +120,7 @@ class WorkspaceSourceServiceTest {
         WorkspaceSourcesResponse response = service.list("acme", MEMBER);
 
         assertThat(response.canEdit()).isFalse();
-        assertThat(response.sources()).extracting(WorkspaceSourcesResponse.Source::url).containsExactly("https://docs.spring.io/spring-boot/");
+        assertThat(response.sources()).extracting(WorkspaceSourcesResponse.WorkspaceSourceView::url).containsExactly("https://docs.spring.io/spring-boot/");
         assertThatThrownBy(() -> service.add("acme", MEMBER, new WorkspaceSourceRequest("https://example.com/", null)))
             .isInstanceOf(ForbiddenException.class);
         assertThatThrownBy(() -> service.remove("acme", MEMBER, 1L)).isInstanceOf(ForbiddenException.class);

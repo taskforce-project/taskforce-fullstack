@@ -103,8 +103,8 @@ public class WorkspaceSourceService {
     }
 
     private WorkspaceSourcesResponse response(Workspace ws, boolean canEdit) {
-        List<WorkspaceSourcesResponse.Source> sources = repository.findByWorkspaceIdOrderByAddedAtAscIdAsc(ws.getId()).stream()
-            .map(s -> new WorkspaceSourcesResponse.Source(s.getId(), s.getUrl(), s.getNote(), nameOf(s.getAddedBy()), s.getAddedAt()))
+        List<WorkspaceSourcesResponse.WorkspaceSourceView> sources = repository.findByWorkspaceIdOrderByAddedAtAscIdAsc(ws.getId()).stream()
+            .map(s -> new WorkspaceSourcesResponse.WorkspaceSourceView(s.getId(), s.getUrl(), s.getNote(), nameOf(s.getAddedBy()), s.getAddedAt()))
             .toList();
         return new WorkspaceSourcesResponse(sources, canEdit, MissionSources.MAX_WORKSPACE);
     }

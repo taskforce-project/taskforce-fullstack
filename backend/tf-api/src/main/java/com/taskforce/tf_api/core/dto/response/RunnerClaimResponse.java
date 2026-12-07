@@ -43,7 +43,7 @@ public record RunnerClaimResponse(
     RulesBundle rules,
     String testCommand,
     FollowUp followUp,
-    List<Source> sources
+    List<ProvidedSource> sources
 ) {
 
     /** Une tâche neuve. */
@@ -89,5 +89,5 @@ public record RunnerClaimResponse(
      * l'identique) ou {@code workspace} (donnée dans les sources de l'espace, qui couvre aussi ce qui est sous elle quand
      * elle finit par « / »).
      */
-    public record Source(String url, String from) {}
+    public record ProvidedSource(String url, String from) {}
 }

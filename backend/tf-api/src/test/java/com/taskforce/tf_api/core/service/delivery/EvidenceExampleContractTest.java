@@ -327,8 +327,8 @@ class EvidenceExampleContractTest {
             service.runnerEvent(run, new RunnerEventsRequest.Event("tool", "WebSearch", query, null, null, ++n, null, null, null, null,
                 null, null));
             service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebSearch", query, null, null, ++n, null, input(query), null,
-                null, null, null, new RunnerEventsRequest.Read("web.search", null, query, null, true, null, null, null, null, null, null,
-                    null, List.of("https://docs.example.com/footer", PAGE), new RunnerEventsRequest.Received("sha256:" + "9".repeat(64),
+                null, null, null, new RunnerEventsRequest.WebRead("web.search", null, query, null, true, null, null, null, null, null, null,
+                    null, List.of("https://docs.example.com/footer", PAGE), new RunnerEventsRequest.WebReadReceived("sha256:" + "9".repeat(64),
                     1874, 1874), "2026-11-22T08:05:02.000Z")));
             decision(service, run, ++n, "WebFetch", PAGE, Map.of("action", "web.fetch", "tool", "WebFetch", "url", PAGE,
                 "host", "community.example.org", "source", "found", "sensitive", "true", "untrusted", "true"), null);
@@ -361,8 +361,8 @@ class EvidenceExampleContractTest {
             service.runnerEvent(run, new RunnerEventsRequest.Event("tool", "WebFetch", PAGE, null, null, ++n, null, null, null, null,
                 null, null));
             service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebFetch", PAGE, null, null, ++n, null, input(PAGE), null,
-                null, null, null, new RunnerEventsRequest.Read("web.fetch", PAGE, null, "found", true, 200, "OK", "text/html", 5120L,
-                    18342L, null, 640L, null, new RunnerEventsRequest.Received("sha256:" + "a".repeat(64), 5310, 5402),
+                null, null, null, new RunnerEventsRequest.WebRead("web.fetch", PAGE, null, "found", true, 200, "OK", "text/html", 5120L,
+                    18342L, null, 640L, null, new RunnerEventsRequest.WebReadReceived("sha256:" + "a".repeat(64), 5310, 5402),
                     "2026-11-22T08:06:11.000Z")));
             service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "git push", "allowed by the rule push-agent-branch-private",
                 "allow", "push-agent-branch-private", ++n, null, null, null, null, null, null));

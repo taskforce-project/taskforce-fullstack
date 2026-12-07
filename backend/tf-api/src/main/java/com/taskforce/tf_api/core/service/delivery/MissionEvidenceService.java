@@ -719,7 +719,7 @@ public class MissionEvidenceService {
      * personne avait fourni la page, ce que l'outil en dit, l'empreinte de ce que l'agent a reçu, et l'heure du poste à son
      * arrivée ({@code readAt}). Une lecture que la porte a refusée se garde aussi, avec l'erreur que l'agent a reçue.
      */
-    static Map<String, Object> read(RunnerEventsRequest.Read read) {
+    static Map<String, Object> read(RunnerEventsRequest.WebRead read) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("action", read.action());
         if (read.url() != null) data.put("url", EvidenceIntake.clip(read.url(), MAX_FACT));

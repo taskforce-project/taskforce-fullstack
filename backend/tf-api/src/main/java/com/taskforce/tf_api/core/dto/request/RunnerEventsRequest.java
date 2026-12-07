@@ -88,7 +88,7 @@ public record RunnerEventsRequest(
         Test test,
 
         @Valid
-        Read read
+        WebRead read
     ) {
 
         /** Un événement de la chronologie, sans décision. */
@@ -115,7 +115,7 @@ public record RunnerEventsRequest(
      * texte, le type du contenu, sa longueur, sa taille, l'adresse réellement lue, la durée), les adresses qu'une recherche a
      * trouvées, l'empreinte de ce que l'agent a reçu, et l'heure du poste à son arrivée.
      */
-    public record Read(
+    public record WebRead(
         @NotBlank @Pattern(regexp = "web\\.fetch|web\\.search", message = "action must be web.fetch or web.search") String action,
         @Size(max = 4000) String url,
         @Size(max = 4000) String query,
@@ -129,12 +129,12 @@ public record RunnerEventsRequest(
         @Size(max = 4000) String finalUrl,
         @Min(0) Long durationMs,
         @Size(max = 20) List<@Size(max = 300) String> results,
-        @NotNull @Valid Received received,
+        @NotNull @Valid WebReadReceived received,
         @Size(max = 40) String at
     ) {}
 
     /** Ce que l'agent a reçu de sa lecture : l'empreinte du résultat tel que sa session le garde, en caractères et en octets. */
-    public record Received(
+    public record WebReadReceived(
         @NotNull @Pattern(regexp = SHA256, message = "sha256 must be a sha256 digest") String sha256,
         @Min(0) long chars,
         @Min(0) long bytes

@@ -1157,9 +1157,9 @@ class MissionEvidenceServiceTest {
             String got = "sha256:" + "c".repeat(64);
             boolean kept = service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebFetch",
                 "https://docs.spring.io/spring-boot/x", null, null, 1, null, input, null, null, null, null,
-                new RunnerEventsRequest.Read("web.fetch", "https://docs.spring.io/spring-boot/x", null, "provided", true, 200, "OK",
+                new RunnerEventsRequest.WebRead("web.fetch", "https://docs.spring.io/spring-boot/x", null, "provided", true, 200, "OK",
                     "text/html; charset=utf-8", 12345L, 34567L, "https://docs.spring.io/spring-boot/x/", 812L, null,
-                    new RunnerEventsRequest.Received(got, 12400, 12800), "2026-12-06T10:43:00.000Z")));
+                    new RunnerEventsRequest.WebReadReceived(got, 12400, 12800), "2026-12-06T10:43:00.000Z")));
 
             assertThat(kept).isTrue();
             assertThat(stored.getFirst().getType()).isEqualTo("action.result");
@@ -1188,9 +1188,9 @@ class MissionEvidenceServiceTest {
         void a_search_keeps_its_query_and_what_it_found() throws Exception {
             service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebSearch", "spring boot 4 jackson", null, null, 1, null,
                 null, null, null, null, null,
-                new RunnerEventsRequest.Read("web.search", null, "spring boot 4 jackson", null, true, null, null, null, null, null,
+                new RunnerEventsRequest.WebRead("web.search", null, "spring boot 4 jackson", null, true, null, null, null, null, null,
                     null, null, List.of("https://docs.spring.io/a", "https://github.com/b"),
-                    new RunnerEventsRequest.Received("sha256:" + "d".repeat(64), 900, 900), null)));
+                    new RunnerEventsRequest.WebReadReceived("sha256:" + "d".repeat(64), 900, 900), null)));
 
             JsonNode read = data(0);
             assertThat(read.get("query").asText()).isEqualTo("spring boot 4 jackson");

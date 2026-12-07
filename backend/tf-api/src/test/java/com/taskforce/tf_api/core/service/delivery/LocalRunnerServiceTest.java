@@ -208,9 +208,9 @@ class LocalRunnerServiceTest {
         RunnerClaimResponse claim = service.claim(RUNNER).orElseThrow();
 
         assertThat(claim.sources()).containsExactly(
-            new RunnerClaimResponse.Source("https://github.com/acme/lib/issues/42", "task"),
-            new RunnerClaimResponse.Source("https://docs.example.com/guide", "task"),
-            new RunnerClaimResponse.Source("https://docs.spring.io/spring-boot/", "workspace"));
+            new RunnerClaimResponse.ProvidedSource("https://github.com/acme/lib/issues/42", "task"),
+            new RunnerClaimResponse.ProvidedSource("https://docs.example.com/guide", "task"),
+            new RunnerClaimResponse.ProvidedSource("https://docs.spring.io/spring-boot/", "workspace"));
         verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), any(), eq(List.of(
             new MissionSources.Source("https://github.com/acme/lib/issues/42", "task", null, null),
             new MissionSources.Source("https://docs.example.com/guide", "task", null, null),

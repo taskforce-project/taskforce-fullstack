@@ -10,7 +10,7 @@ import java.util.List;
  * @param canEdit l'appelant peut en ajouter et en retirer : propriétaire ou administrateur de l'espace
  * @param max     ce qu'un espace garde de sources, au plus
  */
-public record WorkspaceSourcesResponse(List<Source> sources, boolean canEdit, int max) {
+public record WorkspaceSourcesResponse(List<WorkspaceSourceView> sources, boolean canEdit, int max) {
 
     /**
      * Une source.
@@ -21,5 +21,5 @@ public record WorkspaceSourcesResponse(List<Source> sources, boolean canEdit, in
      * @param addedBy qui l'a donnée : son nom affiché, sinon son adresse ; null quand cette personne n'existe plus
      * @param addedAt quand
      */
-    public record Source(Long id, String url, String note, String addedBy, LocalDateTime addedAt) {}
+    public record WorkspaceSourceView(Long id, String url, String note, String addedBy, LocalDateTime addedAt) {}
 }
