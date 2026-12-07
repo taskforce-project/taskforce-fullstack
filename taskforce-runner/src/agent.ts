@@ -12,7 +12,9 @@ import type { Exposure } from "./harness/exposure.js";
 import { log } from "./log.js";
 import { run, type StdinChannel } from "./proc.js";
 import { buildFollowUpPrompt, buildPrompt, buildReplyPrompt } from "./prompt.js";
-import { agentInfo, describeToolInput, parseAgentOutput, toEvents, toolLabel, WriteWatcher, type AgentOutcome } from "./stream.js";
+import {
+  agentInfo, describeToolInput, parseAgentOutput, readEvent, ReadWatcher, toEvents, toolLabel, WriteWatcher, type AgentOutcome,
+} from "./stream.js";
 import { cut } from "./text.js";
 
 export type { AgentOutcome } from "./stream.js";
@@ -420,6 +422,8 @@ export async function runAgent(
     stopped: opts.signal,
     rules: opts.rules,
     exposure: opts.exposure,
+    // Les sources fournies de la mission : une page lue dit si une personne l'a donnée (ADR-032).
+    ...(claim.sources ? { sources: claim.sources } : {}),
     allowedInAdvance: config.agent.extraAllowedTools,
     // Au-delà de ce nombre de changements dans TaskForce sur la mission, chacun se demande (R110).
     maxTaskForceChanges: config.agent.maxTaskForceChanges,
@@ -462,6 +466,10 @@ export async function runAgent(
   let started: { version?: string; model?: string; session?: string } | null = null;
   const served: string[] = [];
 
+  // Ce que l'agent lit sur le web, gardé au dossier à chaque résultat (ADR-032) : seulement pour un serveur qui le connaît,
+  // c'est-à-dire qui donne les sources de la mission ; un serveur plus ancien refuserait tout le lot.
+  const reads = claim.sources ? new ReadWatcher(claim.sources) : null;
+
   /** Un passage de l'agent ; `resume` : la session à continuer. */
   const attempt = async (resume: string | null): Promise<AgentOutcome> => {
     let conversation: AgentConversation | null = null;
@@ -491,6 +499,7 @@ export async function runAgent(
             const model = servedModel(message);
             if (model && !served.includes(model)) served.push(model);
             relay.push(toEvents(message, workDir));
+            if (reads) relay.push(reads.reads(message).map(readEvent));
             if (watcher.wrote(message)) opts.onWrite?.();
             (conversation as AgentConversation | null)?.heard(message);
           } catch {

@@ -1,7 +1,11 @@
 import { isAbsolute, relative } from "node:path";
 
+import { MAX_FACT, type ReadRecord, type RunnerEvent } from "./api.js";
 import { maskSecrets } from "./harness/engine/rules-engine.js";
-import { withhold } from "./harness/facts.js";
+import { carriesSecret, withhold } from "./harness/facts.js";
+import { sourceOf, type ProvidedSource } from "./harness/verifier/sources.js";
+import { inputHash, jcs, sha256 } from "./harness/written.js";
+import { cut } from "./text.js";
 
 /**
  * Lecture de la sortie `--output-format stream-json` de Claude Code : une ligne JSON par message.
@@ -75,6 +79,188 @@ export class WriteWatcher {
     }
     return wrote;
   }
+}
+
+/** Les outils de Claude Code qui lisent le web, et l'action de chacun (ADR-032). */
+const WEB_READERS: Readonly<Record<string, "web.fetch" | "web.search">> = { WebFetch: "web.fetch", WebSearch: "web.search" };
+
+/** Ce qu'une recherche a trouvé, au plus, et la longueur gardée de chaque adresse : ce qu'elle a montré, pas ce qui est parti. */
+const MAX_RESULTS = 20;
+const MAX_RESULT_URL = 300;
+
+/**
+ * Ce que le texte rendu par WebFetch dit de la page sur sa première ligne (Claude Code 2.1.312, essayé le 06/12/2026) :
+ * « Fetched <adresse> (HTTP 200 OK, text/html, 172 characters). ».
+ */
+const FETCHED = /^Fetched (\S+) \(HTTP (\d{3})(?: ([^,)]*))?, ([^,)]+), ([\d,]+) characters\)/;
+
+/** Les adresses des liens qu'une recherche montre, dans son texte : « Links: [{"title":…,"url":"…"}] ». */
+const LINK_URL = /"url":"((?:[^"\\]|\\.)*)"/g;
+
+/**
+ * Ce que l'agent a reçu, tel que sa session le garde (le contenu du `tool_result`) : un texte, ou le JSON canonique d'une
+ * liste de blocs. Son empreinte se recalcule depuis la session gardée sur le poste (R212).
+ */
+function received(content: unknown): { sha256: string; chars: number; bytes: number } {
+  let text: string;
+  if (typeof content === "string") {
+    text = content;
+  } else {
+    try {
+      text = jcs(content ?? null);
+    } catch {
+      text = JSON.stringify(content ?? null);
+    }
+  }
+  return { sha256: sha256(text), chars: [...text].length, bytes: Buffer.byteLength(text, "utf8") };
+}
+
+/**
+ * Le texte que l'outil a rendu, pour en lire ce qu'il dit : le texte lui-même, ou ceux de ses blocs de texte, dans l'ordre.
+ * L'empreinte, elle, se prend sur le contenu tel que la session le garde ({@link received}).
+ */
+function textOf(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((block) => (block && typeof block === "object" && (block as Record<string, unknown>).type === "text"
+      ? (block as Record<string, unknown>).text : undefined))
+    .filter((text): text is string => typeof text === "string")
+    .join("\n");
+}
+
+const num = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+const str = (value: unknown): string | undefined => (typeof value === "string" && value.length > 0 ? value : undefined);
+
+/**
+ * Ce que le dossier garde d'une adresse ou d'une requête : entière, sauf si elle porte un secret (retenue) ou dépasse ce
+ * qu'il garde d'un fait (coupée d'une coupe marquée, plutôt que de faire refuser tout le lot). Une lecture que la porte a
+ * refusée a aussi son résultat, l'erreur que l'agent a reçue : elle se garde, avec ce que l'agent avait écrit.
+ */
+function kept(text: string): string {
+  return cut(withhold(text), MAX_FACT);
+}
+
+/** Les adresses qu'une recherche a trouvées : celles que Claude Code donne à part, sinon celles de son texte. */
+function foundBy(result: Record<string, unknown> | null, text: string): string[] {
+  const urls: string[] = [];
+  const blocks = Array.isArray(result?.results) ? result.results : [];
+  for (const block of blocks) {
+    const content = block && typeof block === "object" ? (block as Record<string, unknown>).content : undefined;
+    for (const hit of Array.isArray(content) ? content : []) {
+      const url = hit && typeof hit === "object" ? str((hit as Record<string, unknown>).url) : undefined;
+      if (url) urls.push(url);
+    }
+  }
+  if (urls.length === 0) {
+    for (const match of text.matchAll(LINK_URL)) {
+      try {
+        urls.push(JSON.parse(`"${match[1] ?? ""}"`) as string);
+      } catch {
+        // un lien mal formé ne se garde pas
+      }
+    }
+  }
+  return [...new Set(urls)].slice(0, MAX_RESULTS).map((url) => withhold(url.slice(0, MAX_RESULT_URL)));
+}
+
+/**
+ * Lit la sortie de l'agent pour garder chaque lecture du web à son résultat (ADR-032) : l'appel (son entrée), puis le
+ * résultat de même identifiant, sous-agents compris. Ce qui est parti (l'adresse, la requête) vient de l'entrée ; ce que
+ * l'agent a reçu, de son résultat, par son empreinte ; ce que l'outil en dit, de sa première ligne, ou du résultat que
+ * Claude Code donne à part (`tool_use_result`), quand la ligne en porte un.
+ */
+export class ReadWatcher {
+  private readonly open = new Map<string, { tool: string; action: "web.fetch" | "web.search"; input: Record<string, unknown> }>();
+
+  /** @param sources les sources fournies de la mission, pour dire si une page en est une ; absentes, rien ne le dit. */
+  constructor(private readonly sources?: readonly ProvidedSource[]) {}
+
+  /** Les lectures que cette ligne de la sortie achève : une par résultat de WebFetch ou de WebSearch. */
+  reads(message: unknown, now: () => Date = () => new Date()): ReadEntry[] {
+    if (!message || typeof message !== "object") return [];
+    const line = message as Record<string, unknown>;
+    const content = ((line.message ?? {}) as Record<string, unknown>).content;
+    if (!Array.isArray(content)) return [];
+    const parts = content as Array<Record<string, unknown>>;
+    if (line.type === "assistant") {
+      for (const part of parts) {
+        const action = typeof part.name === "string" ? WEB_READERS[part.name] : undefined;
+        if (part.type === "tool_use" && action && typeof part.id === "string") {
+          this.open.set(part.id, { tool: String(part.name), action,
+            input: (part.input && typeof part.input === "object" ? part.input : {}) as Record<string, unknown> });
+        }
+      }
+      return [];
+    }
+    if (line.type !== "user") return [];
+    const results = parts.filter((part) => part.type === "tool_result");
+    // Le résultat que Claude Code donne à part n'est sûrement celui d'un appel que si la ligne n'en porte qu'un.
+    const given = results.length === 1 && line.tool_use_result && typeof line.tool_use_result === "object"
+      ? (line.tool_use_result as Record<string, unknown>) : null;
+    const entries: ReadEntry[] = [];
+    for (const part of results) {
+      const id = typeof part.tool_use_id === "string" ? part.tool_use_id : "";
+      const call = this.open.get(id);
+      if (!call) continue;
+      this.open.delete(id);
+      // Un appel qui porte un secret n'a pas d'empreinte d'entrée au dossier, pas plus que sa décision (R157).
+      const input = carriesSecret(call.tool, call.input) ? null : inputHash(call.input);
+      entries.push({ tool: call.tool, input, read: this.record(call.action, call.input, part, given, now()) });
+    }
+    return entries;
+  }
+
+  private record(action: "web.fetch" | "web.search", input: Record<string, unknown>, part: Record<string, unknown>,
+    given: Record<string, unknown> | null, at: Date): ReadRecord {
+    const got = received(part.content);
+    const said = textOf(part.content);
+    const ok = part.is_error !== true;
+    const base = { action, ok, received: got, at: at.toISOString() };
+    if (action === "web.search") {
+      const query = typeof input.query === "string" ? input.query : "";
+      return { ...base, ...(query ? { query: kept(query) } : {}), ...(ok ? { results: foundBy(given, said) } : {}) };
+    }
+    const url = typeof input.url === "string" ? input.url : "";
+    const header = ok ? FETCHED.exec(said) : null;
+    const status = num(given?.code) ?? (header ? Number(header[2]) : undefined);
+    const statusText = str(given?.codeText) ?? (header ? str(header[3]?.trim()) : undefined);
+    const finalUrl = str(given?.url) ?? (header ? header[1] : undefined);
+    return {
+      ...base,
+      ...(url ? { url: kept(url) } : {}),
+      ...(url && this.sources ? { source: sourceOf(url, this.sources) } : {}),
+      ...(status !== undefined ? { status } : {}),
+      ...(statusText ? { statusText } : {}),
+      ...(header?.[4] ? { contentType: header[4].trim() } : {}),
+      ...(header?.[5] ? { pageChars: Number(header[5].replace(/,/g, "")) } : {}),
+      ...(num(given?.bytes) !== undefined ? { bytes: num(given?.bytes) } : {}),
+      ...(finalUrl && finalUrl !== url ? { finalUrl: kept(finalUrl) } : {}),
+      ...(num(given?.durationMs) !== undefined ? { durationMs: num(given?.durationMs) } : {}),
+    };
+  }
+}
+
+/**
+ * Une lecture achevée : l'outil, l'empreinte de son entrée (la même que celle de la décision qui l'a jugée, `exactAction`),
+ * et ce que le dossier en garde.
+ */
+export interface ReadEntry {
+  tool: string;
+  input: string | null;
+  read: ReadRecord;
+}
+
+/**
+ * Une lecture telle qu'elle part au dossier (ADR-032), au seul dossier, comme une décision : son texte dit ce qui est parti,
+ * l'adresse ou la requête, que `read` porte entière.
+ */
+export function readEvent(entry: ReadEntry): RunnerEvent {
+  const what = entry.read.url ?? entry.read.query ?? "";
+  return {
+    kind: "read", tool: toolLabel(entry.tool), text: shown(what, 300) || "(no details)",
+    ...(entry.input ? { input: entry.input } : {}), read: entry.read,
+  };
 }
 
 const MAX_TEXT = 600;
