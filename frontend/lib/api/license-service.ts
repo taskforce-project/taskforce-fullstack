@@ -1,0 +1,35 @@
+/**
+ * La licence du poste, dans l'app desktop : `GET /api/desktop/license`. Le service en ligne la signe pour l'équipe du
+ * compte, le backend local la vérifie sans réseau (cf. `DesktopLicenseService`). Sans équipe, l'état est `FREE` : l'usage
+ * seul est gratuit, rien n'y manque.
+ */
+import { apiClient } from "./client"
+import { DESKTOP_LICENSE_ROUTES } from "../config/api-routes"
+
+/**
+ * - `FREE` : aucune licence pour ce compte sur ce poste ;
+ * - `ACTIVE` : elle vaut ; `ENDING` : elle vaut, et l'offre finit dans moins de 14 jours ;
+ * - `GRACE` : non renouvelée faute de réseau, 14 jours de grâce ; `EXPIRED` : elle ne vaut plus ;
+ * - `CLOCK` : l'horloge du poste recule sous la dernière heure vue, il faut repasser en ligne.
+ */
+export type LicenseState = "FREE" | "ACTIVE" | "ENDING" | "GRACE" | "EXPIRED" | "CLOCK"
+
+/** L'offre d'une équipe : l'essai, l'attribution à la main (le pilote), l'abonnement. */
+export type LicensePlan = "TRIAL" | "GRANTED" | "TEAM"
+
+export interface LicenseStatus {
+  state: LicenseState
+  plan: LicensePlan | null
+  organization: string | null
+  role: "OWNER" | "ADMIN" | "MEMBER" | null
+  seats: number | null
+  /** Dates de l'API, en UTC sans fuseau : à lire avec `parseServerDate`. */
+  expiresAt: string | null
+  endsAt: string | null
+  graceUntil: string | null
+}
+
+export async function getLicenseStatus(): Promise<LicenseStatus> {
+  const res = await apiClient.get<{ data: LicenseStatus }>(DESKTOP_LICENSE_ROUTES.STATUS, { silentError: true })
+  return res.data.data
+}

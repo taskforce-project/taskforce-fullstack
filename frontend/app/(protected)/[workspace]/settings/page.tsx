@@ -43,6 +43,7 @@ import { DesktopSessionsCard } from "@/components/settings/desktop-sessions-card
 import { DataExport } from "@/components/settings/data-export"
 import { showUpdateState } from "@/components/desktop/desktop-update-toast"
 import { DesktopOtherWork } from "@/components/desktop/desktop-other-work"
+import { DesktopPlanCard } from "@/components/desktop/desktop-plan-card"
 import { DesktopSignInPrompt } from "@/components/desktop/desktop-sign-in-prompt"
 import { PasskeysCard } from "@/components/settings/passkeys-card"
 import { BrandLogo } from "@/components/ui/brand-logo"
@@ -386,6 +387,7 @@ function ProfilePanel() {
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
   const t = usePreferencesStore((s) => s.t.desktopAccount)
+  const planTitle = usePreferencesStore((s) => s.t.desktopLicense.title)
   const account = useDesktopAccountStore((s) => s.account)
   const profiles = useDesktopAccountStore((s) => s.profiles)
   const load = useDesktopAccountStore((s) => s.load)
@@ -435,6 +437,10 @@ function DesktopAccountPanel() {
           <DesktopOtherWork others={profiles.others} />
         </SectionCard>
       )}
+      {/* L'offre du poste : gratuite pour une personne seule, l'équipe sinon (le CEO, 06/12/2026). */}
+      <SectionCard title={planTitle}>
+        <DesktopPlanCard />
+      </SectionCard>
       <DesktopAppSection />
     </div>
   )

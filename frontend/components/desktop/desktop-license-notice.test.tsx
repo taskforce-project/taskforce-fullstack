@@ -1,0 +1,67 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+
+vi.mock("@/lib/api/license-service", () => ({ getLicenseStatus: vi.fn() }))
+
+/** Build desktop : le drapeau est figé au chargement, le composant et son store sont rechargés avec lui. */
+async function load() {
+  vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
+  vi.resetModules()
+  const service = await import("@/lib/api/license-service")
+  const { DesktopLicenseNotice } = await import("./desktop-license-notice")
+  const { DesktopPlanCard } = await import("./desktop-plan-card")
+  return { DesktopLicenseNotice, DesktopPlanCard, getLicenseStatus: vi.mocked(service.getLicenseStatus) }
+}
+
+const BASE = { plan: "TEAM" as const, organization: "Analytical Engines", role: "OWNER" as const, seats: 5,
+  expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null }
+
+describe("the license of the desktop app on screen", () => {
+  beforeEach(() => vi.clearAllMocks())
+  afterEach(() => vi.unstubAllEnvs())
+
+  it("warns at the top of the window while the team plan waits for the network, until dismissed", async () => {
+    const { DesktopLicenseNotice, getLicenseStatus } = await load()
+    getLicenseStatus.mockResolvedValue({ ...BASE, state: "GRACE", graceUntil: "2027-04-14T10:00:00" })
+    const user = userEvent.setup()
+
+    render(<DesktopLicenseNotice />)
+
+    expect(await screen.findByRole("status")).toHaveTextContent("TaskForce couldn't renew your team plan.")
+    await user.click(screen.getByRole("button", { name: "Dismiss" }))
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  })
+
+  it("says nothing at the top of the window while the plan is fine, or free", async () => {
+    const { DesktopLicenseNotice, getLicenseStatus } = await load()
+    getLicenseStatus.mockResolvedValue({ ...BASE, state: "ACTIVE" })
+
+    render(<DesktopLicenseNotice />)
+
+    await vi.waitFor(() => expect(getLicenseStatus).toHaveBeenCalled())
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  })
+
+  it("shows the plan in the settings: the team, its seats and the role", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    getLicenseStatus.mockResolvedValue({ ...BASE, state: "ACTIVE" })
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Team")).toBeInTheDocument()
+    expect(screen.getByText("Analytical Engines, 5 seats. You are the owner.")).toBeInTheDocument()
+    expect(screen.getByText("Renewed online each time TaskForce starts.")).toBeInTheDocument()
+  })
+
+  it("shows a free plan for a person on her own", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    getLicenseStatus.mockResolvedValue({ state: "FREE", plan: null, organization: null, role: null, seats: null,
+      expiresAt: null, endsAt: null, graceUntil: null })
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Free")).toBeInTheDocument()
+    expect(screen.getByText("Everything you do on your own is free, on this computer.")).toBeInTheDocument()
+  })
+})

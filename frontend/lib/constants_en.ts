@@ -478,6 +478,31 @@ export const CONSTANTS_EN = {
     signOut: "Sign out of this computer",
   },
 
+  // The license of a team on this computer (the CEO, 06/12/2026: TaskForce is free for one person, a team pays). The
+  // local backend checks it without network; the plan card is in Settings > Account, the notice at the top of the window.
+  desktopLicense: {
+    title: "Plan",
+    free: "Free",
+    freeHint: "Everything you do on your own is free, on this computer.",
+    trial: "Team trial",
+    granted: "Team, offered",
+    team: "Team",
+    organization: "{organization}, {seats}. You are {role}.",
+    seat: "1 seat",
+    seats: "{count} seats",
+    owner: "the owner",
+    admin: "an admin",
+    member: "a member",
+    renewed: "Renewed online each time TaskForce starts.",
+    endsOn: "Ends on {date}.",
+    endingTrial: "Your team trial ends on {date}. Your work stays on this computer.",
+    ending: "Your team plan ends on {date}. Your work stays on this computer.",
+    grace: "TaskForce couldn't renew your team plan. Connect to the internet before {date} to keep it.",
+    expired: "Your team plan has ended. Your work stays on this computer, and everything you do on your own stays free.",
+    clock: "Your computer's clock is behind. Set it to the right time, then open TaskForce again.",
+    dismiss: "Dismiss",
+  },
+
   // Desktop app update, in one toast that stays (desktop-update-toast.tsx). Since 05/11/2026 the installer runs without
   // a window: this toast is where an update that didn't install is told.
   desktopUpdate: {
