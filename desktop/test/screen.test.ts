@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 
 import {
   centeredIn,
+  failedStartScreen,
   firstScreen,
   isScreenAction,
   parseScreenRect,
@@ -64,6 +65,14 @@ describe("what a screen says, passed to the page through its address", () => {
     assert.equal(params.get("step"), "Your address is already used");
     assert.match(params.get("note") ?? "", /ada@example\.com/);
     assert.equal(params.get("actions"), "quit,detach");
+  });
+
+  it("lets the work continue without the account even when it is only remembered, after a sign-out (R159, second round)", () => {
+    const taken = new Error("taken");
+    assert.deepEqual(failedStartScreen(taken, true, { email: "ada@example.com" }, undefined), SCREENS.addressTaken("ada@example.com"));
+    assert.deepEqual(failedStartScreen(taken, true, undefined, { email: "ada@example.com" }), SCREENS.addressTaken("ada@example.com"));
+    assert.deepEqual(failedStartScreen(taken, true, undefined, undefined), SCREENS.startFailed("taken"));
+    assert.deepEqual(failedStartScreen(new Error("disk full"), false, { email: "ada@example.com" }, undefined), SCREENS.startFailed("disk full"));
   });
 
   it("keeps the step while the start goes through its stages", () => {

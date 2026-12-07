@@ -37,6 +37,7 @@ import { startStack, type Stack } from "./stack";
 import { toolsStatus } from "./tools";
 import {
   centeredIn,
+  failedStartScreen,
   firstScreen,
   isScreenAction,
   placeFromArgs,
@@ -439,9 +440,7 @@ async function openApp(profile: Profile, account: Account | undefined, previous:
     // L'échec se dit dans l'écran, à la place des étapes : essayer encore, ouvrir les journaux, quitter. L'adresse du
     // compte déjà portée par une autre personne de ce travail : continuer sans le compte (R159, M4 de la PR 1).
     quitting = true;
-    showScreen(splash, error instanceof AddressTakenError && account
-      ? SCREENS.addressTaken(account.email)
-      : SCREENS.startFailed((error as Error).message));
+    showScreen(splash, failedStartScreen(error as Error, error instanceof AddressTakenError, account, profile.account));
     return false;
   }
 

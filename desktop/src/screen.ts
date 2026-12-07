@@ -67,6 +67,17 @@ export const SCREENS = {
 } satisfies Record<string, ScreenState | ((value: string) => ScreenState)>;
 
 /**
+ * L'écran d'un démarrage qui a échoué. L'adresse du compte déjà prise par une autre personne de ce travail propose de
+ * continuer sans le compte, qu'il soit connecté ou seulement retenu par le profil après une déconnexion ou une session
+ * fermée (R159, second tour de #568) : l'identité du backend reste alors celle du dernier compte.
+ */
+export function failedStartScreen(error: Error, addressTaken: boolean, account: { email: string } | undefined,
+                                  remembered: { email: string } | undefined): ScreenState {
+  const email = account?.email ?? remembered?.email;
+  return addressTaken && email ? SCREENS.addressTaken(email) : SCREENS.startFailed(error.message);
+}
+
+/**
  * Le premier écran d'un lancement. Juste après une mise à jour, les mots de l'installeur qui passe la main, ceux de sa
  * fenêtre à cet instant ; la version qui n'a pas pris, si l'installeur a rouvert l'ancienne. Sinon, le démarrage.
  */
