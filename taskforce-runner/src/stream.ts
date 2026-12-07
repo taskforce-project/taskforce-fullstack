@@ -1,4 +1,5 @@
-import { isAbsolute, relative } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { homeRelative } from "./guard.js";
 
@@ -134,18 +135,40 @@ function clip(text: string, max = MAX_TEXT): string {
 
 /**
  * Comment un chemin hors du dossier de travail se montre : `name`, son seul nom (la chronologie ne doit pas exposer
- * l'arborescence du poste) ; `real`, le chemin entier à partir de `~` (une demande de validation, où la personne doit
- * voir où l'action écrit pour en décider).
+ * l'arborescence du poste) ; `real`, son chemin réel entier, à partir de `~` (une demande de validation, où la personne
+ * doit voir où l'action écrit pour en décider).
  */
 export type OutsidePaths = "name" | "real";
 
-/** Chemin montré relatif au dossier de travail ; hors de lui, selon `outside`. */
+/** Le chemin réel d'un fichier, liens, jonctions et noms courts résolus : le fichier, ou son plus proche parent qui existe. */
+function realFile(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realFile(parent), basename(path));
+  }
+}
+
+/**
+ * Chemin montré relatif au dossier de travail ; hors de lui, selon `outside`. Pour une demande (`real`), le dedans et le
+ * dehors se jugent sur le chemin réel, comme la porte le juge (facts.ts) : un lien de la copie qui mène dehors se montre
+ * où il mène, jamais sous un nom qui a l'air dans la copie (R159, revue de la porte, M1).
+ */
 function shownPath(path: unknown, workDir: string, outside: OutsidePaths = "name"): string {
   if (typeof path !== "string" || !path) return "";
+  if (outside === "real") {
+    const target = realFile(resolve(workDir, path));
+    const rel = relative(realFile(resolve(workDir)), target);
+    if (rel === "") return ".";
+    const inside = rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+    return inside ? rel.split(sep).join("/") : homeRelative(target);
+  }
   if (!isAbsolute(path)) return path;
   const rel = relative(workDir, path);
-  if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return rel.replaceAll("\\", "/");
-  return outside === "real" ? homeRelative(path) : path.split(/[\\/]/).pop() ?? path;
+  if (rel === "") return ".";
+  if (!rel.startsWith("..") && !isAbsolute(rel)) return rel.replaceAll("\\", "/");
+  return path.split(/[\\/]/).pop() ?? path;
 }
 
 /** Nom court d'un outil : `mcp__taskforce__get_issue` -> `taskforce: get_issue`. */
@@ -170,8 +193,12 @@ export function describeToolInput(tool: string, input: unknown, workDir: string,
     case "NotebookEdit":
       return shownPath(args.file_path ?? args.notebook_path, workDir, outside);
     case "Glob":
-    case "Grep":
-      return clip(String(args.pattern ?? ""), 200);
+    case "Grep": {
+      // Où l'outil cherche, quand ce n'est pas la copie elle-même : le motif seul ne le dit pas (M1).
+      const where = shownPath(args.path, workDir, outside);
+      const pattern = String(args.pattern ?? "");
+      return clip(where && where !== "." ? `${pattern} in ${where}` : pattern, 200);
+    }
     case "WebFetch":
       return clip(String(args.url ?? ""), 300);
     case "WebSearch":

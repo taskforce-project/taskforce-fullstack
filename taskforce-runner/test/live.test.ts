@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
@@ -10,6 +10,7 @@ import {
   type ApprovalApi, type ApprovalServerOptions,
 } from "../src/approvals.js";
 import { EventRelay } from "../src/events.js";
+import { homeRelative } from "../src/guard.js";
 import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { inputHash } from "../src/harness/written.js";
 import { describeToolInput, GateWatch, toEvents, toolLabel } from "../src/stream.js";
@@ -55,6 +56,32 @@ describe("chronologie : lignes stream-json -> événements", () => {
     const elsewhere = process.platform === "win32" ? "D:\\shared\\notes.txt" : "/srv/shared/notes.txt";
     assert.equal(describeToolInput("Write", { file_path: elsewhere }, WORK, "real"), elsewhere.split("\\").join("/"));
     assert.equal(describeToolInput("Edit", { file_path: inWork("src/app.ts") }, WORK, "real"), "src/app.ts");
+  });
+
+  it("le chemin réel, liens et jonctions suivis : un chemin qui a l'air dans la copie mais en sort se montre où il mène (R159, M1)", () => {
+    const work = mkdtempSync(join(tmpdir(), "tf-copy-"));
+    const outside = mkdtempSync(join(tmpdir(), "tf-outside-"));
+    try {
+      mkdirSync(join(outside, "skills"));
+      symlinkSync(outside, join(work, "cfglink"), "junction");
+      const real = homeRelative(join(realpathSync.native(outside), "skills", "hooks.json"));
+      assert.equal(describeToolInput("Write", { file_path: join(work, "cfglink", "skills", "hooks.json") }, work, "real"), real);
+      // Dans la copie, le chemin relatif, même pour un fichier qui n'existe pas encore ; la chronologie ne change pas.
+      assert.equal(describeToolInput("Write", { file_path: join(work, "src", "new.ts") }, work, "real"), "src/new.ts");
+      assert.equal(describeToolInput("Write", { file_path: join(work, "cfglink", "skills", "hooks.json") }, work), "cfglink/skills/hooks.json");
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("Glob et Grep disent où ils cherchent, à la personne comme à la chronologie (R159, M1)", () => {
+    assert.equal(describeToolInput("Grep", { pattern: "token", path: join(homedir(), ".claude") }, WORK, "real"), "token in ~/.claude");
+    assert.equal(describeToolInput("Glob", { pattern: "**/*.ts", path: inWork("src") }, WORK, "real"), "**/*.ts in src");
+    // Sans chemin, le dossier de la copie : le motif seul ; la chronologie ne montre que le nom d'un dossier hors de la copie.
+    assert.equal(describeToolInput("Grep", { pattern: "token" }, WORK, "real"), "token");
+    assert.equal(describeToolInput("Grep", { pattern: "token", path: WORK }, WORK), "token");
+    assert.equal(describeToolInput("Grep", { pattern: "token", path: join(homedir(), ".claude") }, WORK), "token in .claude");
   });
 
   it("échec d'outil gardé, résultat réussi ignoré, refus de TaskForce non doublé", () => {
