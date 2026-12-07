@@ -6,8 +6,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { MAX_FACT, type Approval, type AskedBy, type Ruling } from "./api.js";
 import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
-import { changesTaskForce, toolFacts } from "./harness/facts.js";
+import { carriesSecret, changesTaskForce, toolFacts, withhold } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
+import type { ProvidedSource } from "./harness/verifier/sources.js";
 import { inputHash, sensitivePath, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
 import { describeToolInput, toolLabel } from "./stream.js";
@@ -70,6 +71,11 @@ export interface ApprovalServerOptions {
    * même que Claude Code ne soit arrêté ; rien ne tourne après le plafond sans être dit.
    */
   stopped?: AbortSignal;
+  /**
+   * Les sources fournies de la mission, quand TaskForce les donne (ADR-032) : une page lue dit si son adresse en est une,
+   * et le socle ne demande pas une page qu'une personne a fournie.
+   */
+  sources?: readonly ProvidedSource[];
   /** Attente maximale d'une décision ; au-delà, refus. */
   waitMs: number;
   /** Intervalle de lecture de la décision. */
@@ -108,9 +114,37 @@ function tooLongRule(): Rule {
   };
 }
 
+/**
+ * Une lecture du web dont l'adresse ou la requête dépasse ce que le dossier garde (ADR-032) : rien ne sort sans être gardé
+ * entier, même quand les règles la permettent. Une adresse de cette taille sert à emporter des données, pas à lire une page.
+ */
+function tooLongToKeep(): Rule {
+  return {
+    id: TOO_LONG_TO_ASK, when: {}, class: "irreversible", effect: "deny", inverse: null, owner: "runner", review: "",
+    reason: `This web address or query is longer than the ${MAX_FACT} characters TaskForce keeps: it would leave without being `
+      + "kept whole in the record, so it doesn't leave.",
+  };
+}
+
 /** Un fait plus long que ce que le dossier garde : aucune demande d'accord ne part sur lui. */
 export function tooLongToAsk(facts: readonly Facts[]): boolean {
   return facts.some((part) => Object.values(part).some((value) => typeof value === "string" && value.length > MAX_FACT));
+}
+
+/** Une lecture du web : une recherche ou une page (ADR-032). */
+function readsTheWeb(facts: readonly Facts[]): boolean {
+  return facts.some((part) => part.action === "web.fetch" || part.action === "web.search");
+}
+
+/**
+ * Ce qu'une personne lit d'une demande : pour une lecture du web, l'adresse ou la requête entière, ce qu'elle laisserait
+ * partir (ADR-032) ; pour toute autre action, son résumé. Un texte qui porte un secret est retenu.
+ */
+export function askSummary(tool: string, toolInput: unknown, workDir: string): string {
+  const input = (toolInput && typeof toolInput === "object" ? toolInput : {}) as Record<string, unknown>;
+  const whole = tool === "WebFetch" ? input.url : tool === "WebSearch" ? input.query : undefined;
+  if (typeof whole === "string" && whole.trim()) return withhold(whole.trim()).slice(0, MAX_FACT);
+  return describeToolInput(tool, toolInput, workDir) || "(no details)";
 }
 
 /** La réponse au hook `PreToolUse` pour une action trop longue pour être accordée. */
@@ -206,6 +240,9 @@ export function missionScopes(rules: RulesBundle | undefined, factsList: Facts[]
  */
 export function exactAction(tool: string, toolInput: unknown, workDir: string): { input?: string; written?: Written } {
   const file = written(tool, toolInput, workDir);
+  // Un appel qui porte un secret : le socle le refuse, rien ne s'accorde, et le dossier ne garde ni l'empreinte de son
+  // entrée ni celle de ce qu'il aurait écrit (R157 : aucun secret ne sort). Le chemin reste.
+  if (carriesSecret(tool, toolInput)) return file ? { written: { path: file.path } } : {};
   // L'entrée d'une écriture porte le contenu : vers un fichier qui peut tenir un secret, ni l'un ni l'autre n'a
   // d'empreinte, qui confirmerait un secret court (R159, L3). Le chemin reste.
   const input = file && sensitivePath(file.path) ? null : inputHash(toolInput);
@@ -372,9 +409,12 @@ export class ApprovalServer {
     this.options.exposure?.took(toolFacts(tool, toolInput, this.workDir));
   }
 
-  /** Les faits d'un appel, avec ceux du socle que la mission porte (l'acteur, les données sensibles, le contenu de dehors). */
+  /**
+   * Les faits d'un appel, avec ceux du socle que la mission porte (l'acteur, les données sensibles, le contenu de dehors),
+   * et pour une page lue, si une personne l'a fournie.
+   */
   private factsOf(tool: string, toolInput: unknown): Facts[] {
-    const facts = toolFacts(tool, toolInput, this.workDir);
+    const facts = toolFacts(tool, toolInput, this.workDir, this.options.sources);
     return this.options.exposure ? this.options.exposure.with(facts) : facts;
   }
 
@@ -390,7 +430,7 @@ export class ApprovalServer {
    * hook `PreToolUse` (le plafond y demande à la place d'une règle).
    */
   private async askPerson(tool: string, toolInput: unknown, decision?: Decision): Promise<"allowed" | "denied" | "too-long"> {
-    const summary = describeToolInput(tool, toolInput, this.workDir) || "(no details)";
+    const summary = askSummary(tool, toolInput, this.workDir);
     const { scopes, binds, ...ruling } = this.ruling(tool, toolInput, decision);
     // Un accord pour la mission ne couvre jamais une décision qui lie : elle se demande à chaque fois.
     if (!binds && scopes.every((s) => this.allowedForMission.has(s))) {
@@ -423,7 +463,10 @@ export class ApprovalServer {
     const rules = this.options.rules;
     const facts = this.factsOf(tool, input.tool_input);
     const ruled: Decision = rules ? decideAll(rules, facts) : { effect: "ask", rule: null };
-    const decision = this.capped(tool, ruled);
+    // Ce qui part sur le web ne sort pas sans être gardé entier au dossier (ADR-032), même quand les règles le permettent.
+    const kept: Decision = ruled.effect !== "deny" && readsTheWeb(facts) && tooLongToAsk(facts)
+      ? { effect: "deny", rule: tooLongToKeep() } : ruled;
+    const decision = this.capped(tool, kept);
     this.options.onDecision?.(tool, decision, input.tool_input, facts);
     return decision;
   }

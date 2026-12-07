@@ -255,10 +255,10 @@ public class DeliveryController {
 
     /**
      * GET /api/workspaces/{slug}/delivery/runs/{runId}/evidence?format=json|md|dsse : le dossier de preuve de la mission
-     * (spécification de la v2, §9 ; TF-J2-7). En JSON, le fichier {@code taskforce-evidence/1} tel quel, sans enveloppe
-     * d'API : l'en-tête tiré de la chaîne, les événements, le paquet de règles, les textes gardés à côté et le dernier
-     * sceau ; il se vérifie sans TaskForce ({@code npm run verify}). En Markdown, le même, lisible, avec le résultat du
-     * recalcul. En DSSE, le dernier sceau seul : l'enveloppe signée de l'énoncé in-toto, pour les outils standard. Le
+     * (spécification de la v2, §9 ; TF-J2-7). En JSON, le fichier {@code taskforce-evidence/1} ou {@code /2} (ADR-032)
+     * tel quel, sans enveloppe d'API : l'en-tête tiré de la chaîne, les événements, le paquet de règles, les textes gardés
+     * à côté et le dernier sceau ; il se vérifie sans TaskForce ({@code npm run verify}). En Markdown, le même, lisible,
+     * avec le résultat du recalcul. En DSSE, le dernier sceau seul : l'enveloppe signée de l'énoncé in-toto, pour les outils standard. Le
      * dossier survit à son issue : il se lit encore après sa suppression. 404 pour un run sans dossier.
      */
     @GetMapping("/runs/{runId}/evidence")

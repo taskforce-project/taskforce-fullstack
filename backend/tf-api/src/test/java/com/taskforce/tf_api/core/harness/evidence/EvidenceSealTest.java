@@ -128,4 +128,37 @@ class EvidenceSealTest {
             + "\"signatures\":[{\"keyid\":\"x\",\"sig\":\"AA==\"}]}")).reason()).contains("TaskForce evidence statement");
         assertThat(EvidenceSeal.open(null).valid()).isFalse();
     }
+
+    @Test
+    @DisplayName("le sceau d'un dossier du second format le nomme, dans son type et dans son prédicat, et s'ouvre ; la tête reste son sujet (ADR-032)")
+    void a_seal_of_the_second_format_names_it() throws Exception {
+        ObjectNode statement = EvidenceSeal.statement(EvidenceSeal.FORMAT_2, header, ROOT, 7, "2026-12-06T10:00:00.000Z", key, false);
+
+        assertThat(statement.get("predicateType").asText()).isEqualTo("https://taskforce-project.fr/contracts/taskforce-evidence/2");
+        assertThat(statement.get("predicate").get("format").asText()).isEqualTo("taskforce-evidence/2");
+        assertThat(statement.get("subject").get(0).get("digest").get("sha256").asText()).isEqualTo("c".repeat(64));
+        assertThat(EvidenceSeal.open(sealed(statement)).valid()).isTrue();
+        assertThat(EvidenceSeal.formatOf(1)).isEqualTo(EvidenceSeal.FORMAT);
+        assertThat(EvidenceSeal.formatOf(2)).isEqualTo(EvidenceSeal.FORMAT_2);
+    }
+
+    @Test
+    @DisplayName("un sceau dont le prédicat nomme un autre format que son type ne s'ouvre pas, même bien signé")
+    void a_seal_whose_format_is_not_its_type_does_not_open() throws Exception {
+        ObjectNode statement = EvidenceSeal.statement(EvidenceSeal.FORMAT_2, header, ROOT, 7, "2026-12-06T10:00:00.000Z", key, false);
+        ((ObjectNode) statement.get("predicate")).put("format", EvidenceSeal.FORMAT);
+
+        EvidenceSeal.Opened opened = EvidenceSeal.open(sealed(statement));
+
+        assertThat(opened.valid()).isFalse();
+        assertThat(opened.reason()).contains("format is not the one its type names");
+    }
+
+    @Test
+    @DisplayName("un sceau d'un format que ce serveur ne connaît pas ne s'ouvre pas")
+    void a_seal_of_an_unknown_format_does_not_open() throws Exception {
+        ObjectNode statement = EvidenceSeal.statement("taskforce-evidence/3", header, ROOT, 7, "2026-12-06T10:00:00.000Z", key, false);
+
+        assertThat(EvidenceSeal.open(sealed(statement)).reason()).contains("TaskForce evidence statement");
+    }
 }

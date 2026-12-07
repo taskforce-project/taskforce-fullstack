@@ -30,6 +30,9 @@ export interface RuleConditions {
   sensitivity?: string
   actor?: "agent" | "person"
   over?: RuleThreshold
+  /** Une page lue : son site (un motif), et si une personne l'a donnée comme source (ADR-032). */
+  host?: string
+  source?: "provided" | "found"
 }
 
 /** Ce qu'une règle qui demande ajoute : qui accorde (un seul suffit), combien signent, la séparation des rôles. */

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -30,7 +31,8 @@ public record RunnerEventsRequest(
      *                (une règle, au seul dossier de preuve), {@code exit} (une sortie faite ou non par le runner),
      *                {@code limit} (le plafond d'événements du runner atteint), {@code test} (les tests du projet lancés
      *                par le runner après l'agent, S1), {@code brief} (le texte remis à l'agent, au seul dossier) ou
-     *                {@code agent} (l'agent réellement lancé : sa version, son modèle, sa session)
+     *                {@code agent} (l'agent réellement lancé : sa version, son modèle, sa session), ou {@code read} (une
+     *                lecture du web à son résultat, au seul dossier, ADR-032)
      * @param effect  pour {@code decision}, l'effet de la règle ; pour {@code exit}, ce qui s'est passé : {@code allow}
      *                si la sortie est faite, {@code deny} sinon
      * @param rule    pour {@code decision}, la règle qui l'a donnée ; absente quand aucune ne s'applique
@@ -43,11 +45,13 @@ public record RunnerEventsRequest(
      * @param body    pour {@code brief}, le texte entier remis à l'agent : il est gardé à côté de la chaîne
      * @param agent   pour {@code agent}, ce que l'agent dit de lui-même au démarrage
      * @param test    pour {@code test}, ce que le runner a lancé et ce qu'il en a lu
+     * @param read    pour {@code read}, ce que le dossier garde de la lecture ; {@code input} porte l'empreinte de l'entrée,
+     *                la même que celle de la décision qui l'a jugée
      */
     public record Event(
         @NotBlank
-        @Pattern(regexp = "start|text|tool|error|denied|decision|exit|limit|test|brief|agent",
-            message = "kind must be start, text, tool, error, denied, decision, exit, limit, test, brief or agent")
+        @Pattern(regexp = "start|text|tool|error|denied|decision|exit|limit|test|brief|agent|read",
+            message = "kind must be start, text, tool, error, denied, decision, exit, limit, test, brief, agent or read")
         String kind,
 
         @Size(max = 120)
@@ -81,7 +85,10 @@ public record RunnerEventsRequest(
         Agent agent,
 
         @Valid
-        Test test
+        Test test,
+
+        @Valid
+        Read read
     ) {
 
         /** Un événement de la chronologie, sans décision. */
@@ -93,7 +100,45 @@ public record RunnerEventsRequest(
         public Event(String kind, String tool, String text, String effect, String rule) {
             this(kind, tool, text, effect, rule, null, null, null, null, null, null, null);
         }
+
+        /** Un événement comme les envoie un runner d'avant l'étape 1 : sans lecture du web. */
+        public Event(String kind, String tool, String text, String effect, String rule, Integer n,
+                     List<Map<String, String>> facts, String input, Written written, String body, Agent agent, Test test) {
+            this(kind, tool, text, effect, rule, n, facts, input, written, body, agent, test, null);
+        }
     }
+
+    /**
+     * Une lecture du web à son résultat (ADR-032) : ce qui est parti (l'adresse ou la requête, entière : le runner coupe
+     * d'une coupe marquée ce qui dépasse 4 000 caractères), si une personne avait fourni la page ({@code provided} ou
+     * {@code found}, seulement quand TaskForce a donné les sources), ce que Claude Code dit du résultat (le statut, son
+     * texte, le type du contenu, sa longueur, sa taille, l'adresse réellement lue, la durée), les adresses qu'une recherche a
+     * trouvées, l'empreinte de ce que l'agent a reçu, et l'heure du poste à son arrivée.
+     */
+    public record Read(
+        @NotBlank @Pattern(regexp = "web\\.fetch|web\\.search", message = "action must be web.fetch or web.search") String action,
+        @Size(max = 4000) String url,
+        @Size(max = 4000) String query,
+        @Pattern(regexp = "provided|found", message = "source must be provided or found") String source,
+        boolean ok,
+        @Min(100) @Max(999) Integer status,
+        @Size(max = 120) String statusText,
+        @Size(max = 200) String contentType,
+        @Min(0) Long pageChars,
+        @Min(0) Long bytes,
+        @Size(max = 4000) String finalUrl,
+        @Min(0) Long durationMs,
+        @Size(max = 20) List<@Size(max = 300) String> results,
+        @NotNull @Valid Received received,
+        @Size(max = 40) String at
+    ) {}
+
+    /** Ce que l'agent a reçu de sa lecture : l'empreinte du résultat tel que sa session le garde, en caractères et en octets. */
+    public record Received(
+        @NotNull @Pattern(regexp = SHA256, message = "sha256 must be a sha256 digest") String sha256,
+        @Min(0) long chars,
+        @Min(0) long bytes
+    ) {}
 
     /**
      * Une écriture de fichier jugée par les règles : le chemin dans la copie, et l'empreinte de ce que le fichier contiendra

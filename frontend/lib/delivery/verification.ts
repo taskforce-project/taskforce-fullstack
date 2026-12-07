@@ -1,16 +1,18 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
 import {
-  EMAIL as SHARED_EMAIL, endMissing, endUnder, leadsTo, legacyForm, legacyPerson, pullRequestOf, sealedPart, witnessHead, witnessHeadless, witnessHeads,
-  type HeadAt,
+  EMAIL as SHARED_EMAIL, endMissing, endUnder, FORMAT_2, leadsTo, legacyForm, legacyPerson, pullRequestOf, sealedPart, witnessHead, witnessHeadless,
+  witnessHeads, type HeadAt,
 } from "@/lib/evidence/verifier/dossier"
+import { providedBy, type ProvidedSource } from "@/lib/evidence/verifier/sources"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import type { RecordCheck } from "./verification-check"
 
 /**
  * La page de vérification d'une mission (R212, séance n°30), assemblée par du code depuis son dossier exporté
- * (`taskforce-evidence/1`), et depuis lui seul : jamais par l'agent, jamais à la main. Sept rubriques : la demande, ce qui
- * a changé, la classe, les vérifications, ce qui n'a pas été vérifié, les décisions, le modèle ; puis ce que vaut le
+ * (`taskforce-evidence/1` ou `/2`), et depuis lui seul : jamais par l'agent, jamais à la main. Huit rubriques : la demande,
+ * ce que l'agent a lu sur le web (ADR-032), ce qui a changé, la classe, les vérifications, ce qui n'a pas été vérifié, les
+ * décisions, le modèle ; puis ce que vaut le
  * dossier lui-même, tel que la page l'a vérifié (`RecordCheck`). Une rubrique que le dossier ne sait pas remplir le dit.
  * Le seul texte de l'agent montré comme tel est son résumé ; ses autres mots (des noms de fichiers, une commande, une
  * erreur) se citent, marqués. Rien ici ne dit qu'un changement est conforme à quoi que ce soit (R187).
@@ -192,7 +194,52 @@ export type NotChecked =
   | { readonly kind: "summary" }
   | { readonly kind: "noReviewer" }
   | { readonly kind: "ciNotRead" }
+  | { readonly kind: "webContent" }
   | { readonly kind: "nothingChecked" }
+
+/** D'où vient une page lue : donnée dans la tâche, dans les sources de l'espace (et par qui), ou trouvée par l'agent. */
+export type PageSource =
+  | { readonly kind: "task" }
+  | { readonly kind: "workspace"; readonly by: Who | null }
+  | { readonly kind: "found" }
+
+/** Ce qui a jugé une lecture : permise sans demander, demandée (et la réponse), ou refusée (et pourquoi). */
+export type PageReadDecision =
+  | { readonly kind: "allowed" }
+  | { readonly kind: "asked"; readonly answer: "ALLOWED" | "DENIED" | "EXPIRED" | null; readonly who: Who | null }
+  | { readonly kind: "refused"; readonly why: "secret" | "tooLong" | "rule"; readonly rule: PageRule | null; readonly ruleId: string | null }
+
+/** 2. Une lecture du web, à son résultat (ADR-032). */
+export interface PageRead {
+  readonly seq: number
+  /** Quand le résultat est arrivé, à l'horloge du poste, sinon l'heure de l'événement. */
+  readonly at: string
+  readonly action: "web.search" | "web.fetch"
+  /** Ce qui est parti : l'adresse, ou la requête, telles que le dossier les garde. Jamais un lien. */
+  readonly what: string
+  /** Elle portait un secret : le dossier ne la garde pas. */
+  readonly withheld: boolean
+  readonly ok: boolean
+  readonly status: number | null
+  readonly statusText: string | null
+  readonly bytes: number | null
+  /** Une recherche : combien d'adresses elle a trouvées. */
+  readonly results: number | null
+  /** Une page : d'où elle vient, recalculé depuis les sources de la mission ; nul quand la mission n'en avait pas. */
+  readonly source: PageSource | null
+  /** L'empreinte de ce que l'agent a reçu de son outil, et sa longueur. */
+  readonly received: { readonly sha256: string; readonly chars: number | null } | null
+  readonly decision: PageReadDecision | null
+}
+
+/** 2. Ce que l'agent a lu sur le web (ADR-032). */
+export interface PageReading {
+  /** Le dossier garde ce que l'agent lit : un dossier du second format, celui d'une mission jugée par le socle 2. */
+  readonly kept: boolean
+  /** Des décisions sur des lectures du web dont le dossier ne garde pas la lecture : son runner ne la gardait pas. */
+  readonly decidedOnly: number
+  readonly reads: readonly PageRead[]
+}
 
 /** Une décision d'une personne, ou de ce qui en tient lieu (une demande échue, la fusion sur GitHub). */
 export interface PageDecision {
@@ -345,6 +392,7 @@ export interface VerificationPage {
    */
   readonly addresses: readonly string[]
   readonly request: PageRequest
+  readonly reading: PageReading
   readonly changes: PageChanges
   readonly classOf: PageClass
   readonly checks: readonly PageCheck[]
@@ -366,6 +414,12 @@ const data = (e: MissionEvidenceEvent): Obj => (isObj(e.data) ? e.data : {})
 
 /** L'identifiant opaque d'une personne dans le dossier : `who:` depuis le second tour de R159, `person:` au premier. */
 const OPAQUE_PERSON = /^(who|person):[0-9a-f]{32}$/
+
+/** Une valeur que le runner a retenue parce qu'elle portait un secret (taskforce-runner, facts.ts). */
+const WITHHELD = "[TaskForce withheld this text: it carries a secret]"
+
+/** La règle du socle qui refuse un appel qui porte un secret (RulesFloor.NO_SECRET). */
+const NO_SECRET = "floor-no-secret"
 
 /** Le repère du paquet par défaut pour qui répond d'une règle (`HarnessRulesService.OWNER_PLACEHOLDER`, contracts/README.md). */
 const WORKSPACE_OWNER = "workspace-owner"
@@ -654,6 +708,66 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     judged, asked, refused,
   }
 
+  // 2. Ce que l'agent a lu sur le web (ADR-032) : chaque lecture à son résultat ; d'où vient une page, recalculé depuis les
+  // sources que la mission a reçues, jamais pris de la lecture ; et la décision qui l'a jugée, par l'empreinte de son entrée.
+  const listed = Array.isArray(s.sources) ? s.sources.filter(isObj) : null
+  const sources: ProvidedSource[] | null = listed ? listed.map((g) => ({ url: String(g.url ?? ""), from: g.from === "task" ? "task" as const
+    : "workspace" as const, by: typeof g.by === "string" ? g.by : null })) : null
+  const ruled = new Map<string, { effect: unknown; ruleId: string }>()
+  const askedFor = new Map<string, number>()
+  const answers = new Map<number, { answer: "ALLOWED" | "DENIED" | "EXPIRED"; who: Who | null }>()
+  let webDecisions = 0
+  for (const e of events) {
+    const d = data(e)
+    if (e.type === "action.decided" && d.kind === "decision") {
+      const part = Array.isArray(d.facts) && isObj(d.facts[0]) ? d.facts[0] : {}
+      if (part.action === "web.fetch" || part.action === "web.search") webDecisions++
+      if (typeof d.input === "string") ruled.set(d.input, { effect: d.effect, ruleId: e.actor.id })
+    }
+    if (e.type === "action.decided" && typeof d.approval === "number" && d.effect === "ask" && typeof d.input === "string") {
+      askedFor.set(d.input, d.approval)
+    }
+    if (e.type === "action.decided" && typeof d.approval === "number" && d.effect === "deny" && e.actor.kind === "server") {
+      answers.set(d.approval, { answer: "EXPIRED", who: null })
+    }
+    if (e.type === "human.decision" && typeof d.approval === "number" && (d.decision === "ALLOWED" || d.decision === "DENIED")) {
+      answers.set(d.approval, { answer: d.decision, who: actor(e) })
+    }
+  }
+  const readDecision = (d: Obj, withheld: boolean): PageReadDecision | null => {
+    const input = str(d.input)
+    const decided = input ? ruled.get(input) : undefined
+    // Un appel qui portait un secret n'a pas d'empreinte d'entrée, et le socle l'a refusé (R157).
+    if (!decided) return withheld && d.ok === false ? { kind: "refused", why: "secret", rule: null, ruleId: null } : null
+    if (decided.effect === "deny") {
+      const why = decided.ruleId === TOO_LONG_TO_ASK ? "tooLong" as const : decided.ruleId === NO_SECRET ? "secret" as const : "rule" as const
+      return { kind: "refused", why, rule: ruleOf(decided.ruleId), ruleId: decided.ruleId }
+    }
+    if (decided.effect === "ask") {
+      const approval = input ? askedFor.get(input) : undefined
+      const answered = approval !== undefined ? answers.get(approval) : undefined
+      return { kind: "asked", answer: answered?.answer ?? null, who: answered?.who ?? null }
+    }
+    return { kind: "allowed" }
+  }
+  const reads: PageRead[] = events.filter((e) => e.type === "action.result" && data(e).kind === "read").map((e) => {
+    const d = data(e)
+    const action = d.action === "web.search" ? "web.search" as const : "web.fetch" as const
+    const what = (action === "web.search" ? str(d.query) : str(d.url)) ?? ""
+    const withheld = what === WITHHELD
+    const given = action === "web.fetch" && sources && !withheld ? providedBy(what, sources) : null
+    const source: PageSource | null = action !== "web.fetch" || sources === null || withheld ? null
+      : given === null ? { kind: "found" } : given.from === "task" ? { kind: "task" } : { kind: "workspace", by: who(given.by) }
+    const got = isObj(d.received) ? d.received : null
+    return {
+      seq: e.seq, at: str(d.readAt) ?? e.at, action, what, withheld, ok: d.ok !== false, status: num(d.status),
+      statusText: str(d.statusText), bytes: num(d.bytes), results: Array.isArray(d.results) ? d.results.length : null, source,
+      received: got && typeof got.sha256 === "string" ? { sha256: got.sha256, chars: num(got.chars) } : null,
+      decision: readDecision(d, withheld),
+    }
+  })
+  const reading: PageReading = { kept: file.format === FORMAT_2, decidedOnly: reads.length === 0 ? webDecisions : 0, reads }
+
   // 4. Les vérifications, et 5. ce qui ne l'a pas été.
   // Une décision sur le résultat sans la fin de la mission : la mission n'est pas en cours, son dossier a perdu sa fin, et le
   // verdict le dit (R159 de #552, relecture du sixième tour, c-d). Un dossier scellé ne l'est qu'à la fin, ou tard : sa
@@ -720,6 +834,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   if (changes.summary.state !== "none") notChecked.push({ kind: "summary" })
   if (changes.commits !== null && changes.commits > 0) notChecked.push({ kind: "noReviewer" })
   if (pullRequest) notChecked.push({ kind: "ciNotRead" })
+  // Ce que l'agent a lu sur le web : d'où et son empreinte, jamais si c'est vrai (ADR-032).
+  if (reads.some((r) => r.ok)) notChecked.push({ kind: "webContent" })
   if (checks.length === 0 && !notChecked.some((n) => n.kind === "noTestRecord" || n.kind === "noTestYet")) {
     notChecked.push({ kind: "nothingChecked" })
   }
@@ -848,6 +964,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     legacy,
     addresses,
     request: pageRequest,
+    reading,
     changes,
     classOf: pageClass,
     checks,

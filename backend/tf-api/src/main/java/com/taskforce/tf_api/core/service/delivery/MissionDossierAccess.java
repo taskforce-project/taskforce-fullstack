@@ -57,7 +57,7 @@ public class MissionDossierAccess {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    /** Le dossier en JSON ({@code taskforce-evidence/1}), en Markdown, ou son dernier sceau seul (l'enveloppe DSSE). */
+    /** Le dossier en JSON ({@code taskforce-evidence/1} ou {@code /2}), en Markdown, ou son dernier sceau seul (l'enveloppe DSSE). */
     public enum Format { JSON, MARKDOWN, DSSE }
 
     @Transactional(readOnly = true)

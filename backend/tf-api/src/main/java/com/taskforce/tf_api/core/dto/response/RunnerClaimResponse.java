@@ -24,6 +24,9 @@ import com.taskforce.tf_api.core.harness.rules.RulesBundle;
  * @param rules            paquet de règles que le runner applique à chaque action, avec son empreinte
  * @param testCommand      commande de test du projet, lancée par le runner après l'agent (S1), ou null
  * @param followUp         une reprise : la personne a commenté des lignes, l'agent repart sur la même branche (R139), ou null
+ * @param sources          les sources fournies de la mission (ADR-032) : les adresses de la tâche, puis les sources de
+ *                         l'espace ; toujours là, vide s'il n'y en a pas. Leur présence dit aussi au runner que TaskForce
+ *                         garde ce que l'agent lit sur le web : un serveur d'avant ne les donne pas
  */
 public record RunnerClaimResponse(
     Long runId,
@@ -39,7 +42,8 @@ public record RunnerClaimResponse(
     LocalDateTime sessionExpiresAt,
     RulesBundle rules,
     String testCommand,
-    FollowUp followUp
+    FollowUp followUp,
+    List<Source> sources
 ) {
 
     /** Une tâche neuve. */
@@ -47,7 +51,15 @@ public record RunnerClaimResponse(
                                String projectName, String workspaceSlug, String repoFullName, String model,
                                LocalDateTime sessionExpiresAt, RulesBundle rules, String testCommand) {
         this(runId, issueId, issueKey, title, description, projectId, projectName, workspaceSlug, repoFullName, model,
-            sessionExpiresAt, rules, testCommand, null);
+            sessionExpiresAt, rules, testCommand, null, List.of());
+    }
+
+    /** Une tâche, neuve ou reprise, sans source fournie. */
+    public RunnerClaimResponse(Long runId, Long issueId, String issueKey, String title, String description, Long projectId,
+                               String projectName, String workspaceSlug, String repoFullName, String model,
+                               LocalDateTime sessionExpiresAt, RulesBundle rules, String testCommand, FollowUp followUp) {
+        this(runId, issueId, issueKey, title, description, projectId, projectName, workspaceSlug, repoFullName, model,
+            sessionExpiresAt, rules, testCommand, followUp, List.of());
     }
 
     /**
@@ -71,4 +83,11 @@ public record RunnerClaimResponse(
 
     /** Un commentaire sur une ligne : {@code side} vaut {@code new} ou {@code old}. */
     public record Comment(String path, int line, String side, String text) {}
+
+    /**
+     * Une source fournie : l'adresse, et d'où elle vient, {@code task} (écrite dans la tâche, qui ne vaut que lue à
+     * l'identique) ou {@code workspace} (donnée dans les sources de l'espace, qui couvre aussi ce qui est sous elle quand
+     * elle finit par « / »).
+     */
+    public record Source(String url, String from) {}
 }

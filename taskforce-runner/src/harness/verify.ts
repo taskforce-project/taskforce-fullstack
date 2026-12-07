@@ -1,4 +1,4 @@
-import { bundleDigest, type RulesBundle } from "./engine/rules-engine.js";
+import { bundleDigest, floorVersion, type RulesBundle } from "./engine/rules-engine.js";
 
 /**
  * Ce que le runner vérifie avec les empreintes du moteur de règles (celui du serveur, compilé en JavaScript :
@@ -15,6 +15,11 @@ export function verifiedBundle(value: unknown): RulesBundle {
   const bundle = value as RulesBundle | null;
   if (!bundle || bundle.format !== "taskforce-rules/1" || !Array.isArray(bundle.rules)) {
     throw new Error("No valid rules came with the task: the mission does not start without rules.");
+  }
+  // Un paquet émis pour un socle plus récent que celui de ce runner ne se juge pas ici (ADR-032).
+  if (typeof bundle.floor === "number" && bundle.floor > floorVersion()) {
+    throw new Error(`The rules that came with the task were issued for a newer TaskForce (floor ${bundle.floor}, this runner `
+      + `knows up to ${floorVersion()}): update the runner. The mission does not start.`);
   }
   if (!bundle.digest || bundleDigest(bundle) !== bundle.digest) {
     throw new Error("The rules that came with the task do not match their digest: the mission does not start.");

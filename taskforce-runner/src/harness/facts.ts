@@ -2,6 +2,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { secretIn, type Facts } from "./engine/rules-engine.js";
+import { hostOf, sourceOf, type ProvidedSource } from "./verifier/sources.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -255,6 +256,17 @@ function escapes(pattern: string): boolean {
 const LOCAL_READS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep"]);
 
 /**
+ * Ce qui part à TaskForce à la place d'un texte qui porte un secret : un fait, le texte de la chronologie ou d'une décision.
+ * Un secret ne sort pas, pas même par le dossier (R157).
+ */
+export const WITHHELD = "[TaskForce withheld this text: it carries a secret]";
+
+/** Un texte tel qu'il part à TaskForce : retenu entier s'il porte un secret d'un format reconnu, lui-même sinon. */
+export function withhold(text: string): string {
+  return secretIn(text) ? WITHHELD : text;
+}
+
+/**
  * Le fait `secret` du socle (R157 : aucun secret ne sort) : ce que l'appel enverrait ou écrirait (une commande, une
  * adresse, une requête, le contenu d'un fichier, les arguments d'un outil) porte un secret d'un format reconnu. Le moteur
  * compilé le reconnaît, comme le serveur.
@@ -291,16 +303,44 @@ function outgoing(toolName: string, toolInput: unknown): string {
 /**
  * Les faits d'un appel d'outil : plusieurs pour une commande composée (un par morceau) ou une action qu'on ne sait pas
  * borner, aucun pour un outil interne. Le plus strict l'emporte (`decideAll`). Un appel qui porte un secret le dit dans
- * chacun de ses faits : le socle le refuse.
- * `tool_input` vient de Claude Code : on n'en lit que ce qui sert à juger.
+ * chacun de ses faits : le socle le refuse. Ces faits partent au dossier, pour qu'un tiers rejuge la décision : la valeur
+ * qui porte le secret (une commande, une adresse) y est retenue, avant même que la porte ne juge, et le socle refuse sur ces
+ * faits-là, que le dossier garde tels quels.
+ * `tool_input` vient de Claude Code : on n'en lit que ce qui sert à juger. `sources` : les sources fournies de la mission,
+ * quand TaskForce les a données ; une page lue dit alors si son adresse en est une (ADR-032).
  */
-export function toolFacts(toolName: string, toolInput: unknown, workDir: string): Facts[] {
+export function toolFacts(toolName: string, toolInput: unknown, workDir: string, sources?: readonly ProvidedSource[]): Facts[] {
   if (INTERNAL_TOOLS.has(toolName)) return [];
-  const facts = describedFacts(toolName, toolInput, workDir);
-  return carriesSecret(toolName, toolInput) ? facts.map((f) => ({ ...f, secret: "true" })) : facts;
+  const facts = describedFacts(toolName, toolInput, workDir, sources);
+  if (!carriesSecret(toolName, toolInput)) return facts;
+  return facts.map((f) => {
+    const kept: Facts = {};
+    for (const [key, value] of Object.entries(f)) kept[key] = typeof value === "string" ? withhold(value) : value;
+    return { ...kept, secret: "true" };
+  });
 }
 
-function describedFacts(toolName: string, toolInput: unknown, workDir: string): Facts[] {
+/**
+ * Les faits d'une lecture du web (ADR-032) : ce qui part de la machine, en entier. Une page : son adresse telle que
+ * l'agent l'a écrite, son hôte tel que l'URL standard le lit, et si une personne l'a fournie ; une recherche : sa
+ * requête. Le socle n'en fait une lecture que s'il voit ce qui part ; sans adresse ou sans requête, elle reste demandée.
+ */
+function webFacts(toolName: string, input: Record<string, unknown>, sources?: readonly ProvidedSource[]): Facts {
+  if (toolName === "WebSearch") {
+    const query = typeof input.query === "string" ? input.query : "";
+    return query ? { action: "web.search", tool: toolName, query } : { action: "web.search", tool: toolName };
+  }
+  const url = typeof input.url === "string" ? input.url : "";
+  const facts: Facts = { action: "web.fetch", tool: toolName };
+  if (!url) return facts;
+  facts.url = url;
+  const host = hostOf(url);
+  if (host) facts.host = host;
+  if (sources) facts.source = sourceOf(url, sources);
+  return facts;
+}
+
+function describedFacts(toolName: string, toolInput: unknown, workDir: string, sources?: readonly ProvidedSource[]): Facts[] {
   const input = (toolInput && typeof toolInput === "object" ? toolInput : {}) as Record<string, unknown>;
 
   const fileAction = FILE_TOOLS[toolName];
@@ -321,8 +361,7 @@ function describedFacts(toolName: string, toolInput: unknown, workDir: string): 
     return parts.length > 0 ? shellFacts(parts, workDir) : [{ tool: "Bash", command }];
   }
 
-  if (toolName === "WebFetch") return [{ action: "web.fetch", tool: toolName }];
-  if (toolName === "WebSearch") return [{ action: "web.search", tool: toolName }];
+  if (toolName === "WebFetch" || toolName === "WebSearch") return [webFacts(toolName, input, sources)];
 
   const mcp = /^mcp__taskforce__([a-z_]+)$/.exec(toolName);
   if (mcp) {

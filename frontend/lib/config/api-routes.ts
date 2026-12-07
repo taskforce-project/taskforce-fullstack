@@ -429,6 +429,15 @@ export const RULES_ROUTES = {
 } as const;
 
 /**
+ * Les sources de l'espace (ADR-032) : les adresses du web que ses agents lisent sans demander. Tout membre les lit, les
+ * propriétaires et administrateurs les tiennent. Backend: @RequestMapping("/api/workspaces/{slug}/sources").
+ */
+export const SOURCES_ROUTES = {
+  SOURCES: (slug: string) => `/api/workspaces/${slug}/sources`,
+  SOURCE: (slug: string, id: number) => `/api/workspaces/${slug}/sources/${id}`,
+} as const;
+
+/**
  * Les processus (ADR-027) : les workflows par défaut, et les processus d'un projet, leurs versions, leur vérification,
  * l'import et l'export en BPMN 2.0, la publication d'une version. Backend: @RequestMapping("/api/workspaces/{slug}")
  * de ProcessController.

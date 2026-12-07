@@ -360,23 +360,137 @@
       }
     },
     {
-      "name": "a web search asks: its query leaves the machine",
+      "name": "searching the web, before anything from outside, is allowed and kept: its query is a fact",
+      "facts": {
+        "action": "web.search",
+        "tool": "WebSearch",
+        "query": "spring boot 4 jackson 3 migration"
+      },
+      "expect": {
+        "effect": "allow",
+        "rule": "search-web"
+      }
+    },
+    {
+      "name": "reading a page of the public web is allowed and kept: its address and host are facts",
+      "facts": {
+        "action": "web.fetch",
+        "tool": "WebFetch",
+        "url": "https://docs.spring.io/spring-boot/reference/",
+        "host": "docs.spring.io"
+      },
+      "expect": {
+        "effect": "allow",
+        "rule": "fetch-web"
+      }
+    },
+    {
+      "name": "a web search without its query asks: TaskForce does not see what would leave",
       "facts": {
         "action": "web.search"
       },
       "expect": {
         "effect": "ask",
-        "rule": "search-web"
+        "rule": "floor-irreversible"
       }
     },
     {
-      "name": "fetching a page asks: its address can carry data out",
+      "name": "a page without its address asks: TaskForce does not see what would leave",
       "facts": {
         "action": "web.fetch"
       },
       "expect": {
         "effect": "ask",
+        "rule": "floor-irreversible"
+      }
+    },
+    {
+      "name": "a page on a local address is not the web: it asks",
+      "facts": {
+        "action": "web.fetch",
+        "tool": "WebFetch",
+        "url": "http://169.254.169.254/latest/meta-data/",
+        "host": "169.254.169.254"
+      },
+      "expect": {
+        "effect": "ask",
+        "rule": "floor-irreversible"
+      }
+    },
+    {
+      "name": "a page on the machine itself is not the web: it asks",
+      "facts": {
+        "action": "web.fetch",
+        "tool": "WebFetch",
+        "url": "http://localhost:8080/actuator/env",
+        "host": "localhost"
+      },
+      "expect": {
+        "effect": "ask",
+        "rule": "floor-irreversible"
+      }
+    },
+    {
+      "name": "after reading from outside, with the company's data at hand, a page no person gave asks a person",
+      "facts": {
+        "action": "web.fetch",
+        "tool": "WebFetch",
+        "url": "https://docs.spring.io/spring-boot/reference/",
+        "host": "docs.spring.io",
+        "source": "found",
+        "actor": "agent",
+        "sensitive": "true",
+        "untrusted": "true"
+      },
+      "expect": {
+        "effect": "ask",
+        "rule": "floor-three-at-once"
+      }
+    },
+    {
+      "name": "after reading from outside, a page a person gave is read",
+      "facts": {
+        "action": "web.fetch",
+        "tool": "WebFetch",
+        "url": "https://docs.spring.io/spring-boot/reference/",
+        "host": "docs.spring.io",
+        "source": "provided",
+        "actor": "agent",
+        "sensitive": "true",
+        "untrusted": "true"
+      },
+      "expect": {
+        "effect": "allow",
         "rule": "fetch-web"
+      }
+    },
+    {
+      "name": "after reading from outside, a search still goes: its query reaches only the agent's search service",
+      "facts": {
+        "action": "web.search",
+        "tool": "WebSearch",
+        "query": "spring boot 4 jackson 3 migration",
+        "actor": "agent",
+        "sensitive": "true",
+        "untrusted": "true"
+      },
+      "expect": {
+        "effect": "allow",
+        "rule": "search-web"
+      }
+    },
+    {
+      "name": "an address that carries a secret never leaves",
+      "facts": {
+        "action": "web.fetch",
+        "tool": "WebFetch",
+        "url": "https://example.com/?key=withheld",
+        "host": "docs.spring.io",
+        "secret": "true"
+      },
+      "expect": {
+        "effect": "deny",
+        "rule": "floor-no-secret"
       }
     },
     {
@@ -955,7 +1069,7 @@
   ],
   "digest": {
     "description": "The digest of default.rules.json as it is, with or without null members and its own digest field.",
-    "expected": "sha256:ab1ddc2e5e3a0b2b0edb7788ef9c334eedb4d8a194f2faf56592b9ebc0807b3d"
+    "expected": "sha256:ed874b1d970f612a4fb85122f507aa03d17b17c246879062809dee677be61174"
   },
   "issued": {
     "description": "A bundle in the form the server issues it: each rule's owner is the opaque id, in the workspace, of the person who answers for it (who: and 32 hex digits, or who:unknown), never their email; a company layer comes first, with its version and the digest of its stored rules. The runner recomputes this digest at claim time with the engine compiled from the server's, and refuses the bundle if it differs.",
@@ -964,6 +1078,7 @@
       "workspace": "acme",
       "project": 12,
       "version": 4,
+      "floor": 2,
       "rules": [
         {
           "id": "ws-ask-comments",
@@ -1033,6 +1148,6 @@
         }
       ]
     },
-    "expected": "sha256:864e0cfe0a719fd9b81cffeef7961c90cbca1d1e089be551ea16327972ec85e1"
+    "expected": "sha256:7949a1072c16408c84914136203dc1e5b5a7304e20a3966b69e6e22f0d835152"
   }
 }

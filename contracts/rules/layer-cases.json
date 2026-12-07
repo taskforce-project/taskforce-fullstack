@@ -44,10 +44,10 @@
     {
       "name": "a company layer's allow never loosens what TaskForce asks",
       "rules": [
-        { "id": "ws-allow-fetch", "layer": "workspace", "when": { "action": "web.fetch" }, "class": "read", "effect": "allow", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Let the agent read the web.", "review": "2027-05-11" }
+        { "id": "ws-allow-tools", "layer": "workspace", "when": { "action": "mcp.write" }, "class": "reversible-exit", "effect": "allow", "inverse": "undo-change", "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Let the agent change the company's tools.", "review": "2027-05-11" }
       ],
-      "facts": { "action": "web.fetch" },
-      "expect": { "effect": "ask", "rule": "fetch-web", "require": null }
+      "facts": { "action": "mcp.write", "server": "notion" },
+      "expect": { "effect": "ask", "rule": "write-company-tools", "require": null }
     },
     {
       "name": "a company layer's allow never turns an unknown action into an allowed one",
@@ -75,12 +75,12 @@
       "expect": { "effect": "ask", "rule": "floor-irreversible", "require": null }
     },
     {
-      "name": "the class of the action is TaskForce's: a rule that calls a web fetch a read still asks",
+      "name": "the class of the action is TaskForce's: a rule that calls a change in a company tool a read still asks",
       "replace": true,
       "rules": [
-        { "id": "legacy-fetch", "when": { "action": "web.fetch" }, "class": "read", "effect": "allow", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Reading the web.", "review": "2027-05-11" }
+        { "id": "legacy-tools", "when": { "action": "mcp.write" }, "class": "read", "effect": "allow", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Changing the company's tools.", "review": "2027-05-11" }
       ],
-      "facts": { "action": "web.fetch" },
+      "facts": { "action": "mcp.write", "server": "notion" },
       "expect": { "effect": "ask", "rule": "floor-irreversible", "require": null }
     },
     {
@@ -263,6 +263,64 @@
       ],
       "facts": { "action": "issue.create", "actor": "person" },
       "expect": { "effect": "allow", "rule": "create-issue", "require": null }
+    },
+    {
+      "name": "a company layer that refuses the web refuses a search",
+      "rules": [
+        { "id": "ws-no-search", "layer": "workspace", "when": { "action": "web.search" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Agents don't use the web here.", "review": "2027-05-11" },
+        { "id": "ws-no-pages", "layer": "workspace", "when": { "action": "web.fetch" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Agents don't use the web here.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.search", "tool": "WebSearch", "query": "spring boot 4 jackson 3 migration" },
+      "expect": { "effect": "deny", "rule": "ws-no-search", "require": null }
+    },
+    {
+      "name": "a company layer that refuses the web refuses a page",
+      "rules": [
+        { "id": "ws-no-search", "layer": "workspace", "when": { "action": "web.search" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Agents don't use the web here.", "review": "2027-05-11" },
+        { "id": "ws-no-pages", "layer": "workspace", "when": { "action": "web.fetch" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Agents don't use the web here.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://docs.spring.io/spring-boot/reference/", "host": "docs.spring.io" },
+      "expect": { "effect": "deny", "rule": "ws-no-pages", "require": null }
+    },
+    {
+      "name": "a company layer that asks before every page asks, even before anything from outside",
+      "rules": [
+        { "id": "ws-ask-pages", "layer": "workspace", "when": { "action": "web.fetch" }, "class": "read", "effect": "ask", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "A person looks at every page first.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://docs.spring.io/spring-boot/reference/", "host": "docs.spring.io" },
+      "expect": { "effect": "ask", "rule": "ws-ask-pages", "require": null }
+    },
+    {
+      "name": "keeping the agent to the sources a person gave: a page it found is refused",
+      "rules": [
+        { "id": "ws-given-only", "layer": "workspace", "when": { "action": "web.fetch", "source": "found" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Agents read only the sources we give.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://docs.spring.io/spring-boot/reference/", "host": "docs.spring.io", "source": "found" },
+      "expect": { "effect": "deny", "rule": "ws-given-only", "require": null }
+    },
+    {
+      "name": "keeping the agent to the sources a person gave: a page a person gave is read",
+      "rules": [
+        { "id": "ws-given-only", "layer": "workspace", "when": { "action": "web.fetch", "source": "found" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Agents read only the sources we give.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://docs.spring.io/spring-boot/reference/", "host": "docs.spring.io", "source": "provided" },
+      "expect": { "effect": "allow", "rule": "fetch-web", "require": null }
+    },
+    {
+      "name": "refusing a site by its host: its pages are refused",
+      "rules": [
+        { "id": "ws-no-paste", "layer": "workspace", "when": { "action": "web.fetch", "host": "{pastebin.com,*.pastebin.com}" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Never read pastebin.com.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://www.pastebin.com/raw/abc", "host": "www.pastebin.com" },
+      "expect": { "effect": "deny", "rule": "ws-no-paste", "require": null }
+    },
+    {
+      "name": "refusing a site by its host: another site is read",
+      "rules": [
+        { "id": "ws-no-paste", "layer": "workspace", "when": { "action": "web.fetch", "host": "{pastebin.com,*.pastebin.com}" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Never read pastebin.com.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://docs.spring.io/spring-boot/reference/", "host": "docs.spring.io" },
+      "expect": { "effect": "allow", "rule": "fetch-web", "require": null }
     }
   ],
   "floorClasses": [
@@ -277,6 +335,12 @@
     { "facts": { "action": "pr.open", "repoVisibility": "public" }, "class": "irreversible" },
     { "facts": { "action": "mcp.write", "server": "stripe" }, "class": "irreversible" },
     { "facts": { "action": "web.fetch" }, "class": "irreversible" },
+    { "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://docs.spring.io/spring-boot/reference/", "host": "docs.spring.io" }, "class": "read" },
+    { "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "http://169.254.169.254/latest/meta-data/", "host": "169.254.169.254" }, "class": "irreversible" },
+    { "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "http://[::ffff:7f00:1]:8080/", "host": "[::ffff:7f00:1]" }, "class": "irreversible" },
+    { "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "http://jira/browse/X-1", "host": "jira" }, "class": "irreversible" },
+    { "facts": { "action": "web.search", "tool": "WebSearch", "query": "spring boot 4 jackson 3 migration" }, "class": "read" },
+    { "facts": { "action": "web.search" }, "class": "irreversible" },
     { "facts": { "action": "shell", "command": "ls" }, "class": null },
     { "facts": { "tool": "PowerShell" }, "class": null }
   ],
@@ -287,6 +351,19 @@
     { "text": "The token starts with ghp_ and is kept in the vault.", "secret": false },
     { "text": "sk-short is not a key", "secret": false },
     { "text": "npm test && git status", "secret": false },
+    { "parts": ["https://example.com/?key=gh", "p%5F", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"], "secret": true },
+    { "parts": ["https://example.com/?key=gh", "p%255F", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"], "secret": true },
+    { "text": "https://shop.example.com/?discount=100%25&next=%2Fcart", "secret": false },
     { "text": "", "secret": false }
+  ],
+  "masks": [
+    { "parts": ["I called the API with gh", "p_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx and it worked."], "masked": "I called the API with [TaskForce withheld a secret here] and it worked." },
+    { "parts": ["Two keys: npm", "_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-extra, then gl", "pat-bbbbbbbbbbbbbbbbbbbbbbbb."], "masked": "Two keys: [TaskForce withheld a secret here], then [TaskForce withheld a secret here]." },
+    { "parts": ["Key:\n-----BEGIN RSA PRIVATE KEY", "-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n-----END RSA PRIVATE KEY-----\nDone."], "masked": "Key:\n[TaskForce withheld a secret here]\nDone." },
+    { "parts": ["-----BEGIN PRIVATE KEY", "-----\nMIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEA"], "masked": "[TaskForce withheld a secret here]" },
+    { "text": "The token starts with ghp_ and is kept in the vault.", "masked": "The token starts with ghp_ and is kept in the vault." },
+    { "parts": ["See https://example.com/?key=gh", "p%5Fxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx for details."], "masked": "See [TaskForce withheld a secret here] for details." },
+    { "text": "Use https://shop.example.com/?discount=100%25 then pay.", "masked": "Use https://shop.example.com/?discount=100%25 then pay." },
+    { "text": "", "masked": "" }
   ]
 }

@@ -1,0 +1,76 @@
+package com.taskforce.tf_api.core.service.delivery;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** Les sources fournies d'une mission (ADR-032) : les adresses du web public qu'une tâche donne, et ce qui peut être une source. */
+@DisplayName("Les sources fournies d'une mission")
+class MissionSourcesTest {
+
+    @Test
+    @DisplayName("les adresses d'une tâche : telles qu'écrites, sans ce qui ferme la phrase, chacune une fois")
+    void the_addresses_of_a_task() {
+        List<String> found = MissionSources.addresses(List.of(
+            "Fix it: see https://github.com/acme/lib/issues/42.",
+            "The guide (https://docs.example.com/guide?v=2#install), the [API](https://api.example.com/v1/x_(y)), "
+                + "**https://bold.example.com/a** and again https://github.com/acme/lib/issues/42!",
+            "<https://angle.example.com/p> \"https://quoted.example.com/q\""));
+
+        assertThat(found).containsExactly("https://github.com/acme/lib/issues/42", "https://docs.example.com/guide?v=2#install",
+            "https://api.example.com/v1/x_(y)", "https://bold.example.com/a", "https://angle.example.com/p",
+            "https://quoted.example.com/q");
+    }
+
+    @Test
+    @DisplayName("ce qui n'est pas du web public ne part pas comme source : local, privé, sans http(s), avec un nom et un mot de passe")
+    void what_is_not_the_public_web_is_left_out() {
+        assertThat(MissionSources.addresses(List.of("http://localhost:3000/x http://10.0.0.5/admin http://169.254.169.254/latest "
+            + "ftp://files.example.com/a https://user:pass@example.com/ http://intranet/wiki http://0x7f.1/ https://ok.example.com/")))
+            .containsExactly("https://ok.example.com/");
+    }
+
+    @Test
+    @DisplayName("une tâche n'emporte que vingt adresses : au-delà, une page de plus se demande, comme une page trouvée")
+    void a_task_gives_twenty_addresses_at_most() {
+        List<String> many = new ArrayList<>();
+        for (int i = 0; i < 30; i++) many.add("https://site" + i + ".example.com/");
+
+        assertThat(MissionSources.addresses(List.of(String.join(" ", many)))).hasSize(MissionSources.MAX_TASK);
+        assertThat(MissionSources.addresses(java.util.Arrays.asList(null, "", "  "))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://docs.spring.io/spring-boot/", "http://example.com", "https://1.1.1.1/dns",
+        "https://[2606:4700::1111]/", "https://docs.example.com/guide?v=2#x"})
+    @DisplayName("une adresse du web public peut être une source")
+    void a_public_address_can_be_a_source(String url) {
+        assertThat(MissionSources.refusal(url)).isNull();
+    }
+
+    @Test
+    @DisplayName("ce qui ne peut pas l'être, avec ce que la personne lit")
+    void what_cannot_be_a_source() {
+        assertThat(MissionSources.refusal(" ")).isEqualTo("Give the address of a web page.");
+        assertThat(MissionSources.refusal("https://example.com/" + "a".repeat(2050))).contains("2,048 characters");
+        assertThat(MissionSources.refusal("docs.spring.io")).contains("isn't a web address");
+        assertThat(MissionSources.refusal("ftp://files.example.com/")).contains("isn't a web address");
+        assertThat(MissionSources.refusal("https://exa mple.com/")).contains("isn't a web address");
+        assertThat(MissionSources.refusal("https://ada:secret@example.com/")).contains("user name or a password");
+        assertThat(MissionSources.refusal("http://localhost:8080/")).contains("isn't on the public web");
+        assertThat(MissionSources.refusal("http://192.168.1.10/")).contains("isn't on the public web");
+        assertThat(MissionSources.refusal("http://wiki.corp/")).contains("isn't on the public web");
+        assertThat(MissionSources.refusal("http://[::1]/")).contains("isn't on the public web");
+        // L'URL standard lit 0x7f.1, 2130706433 et 127.000.0.1 comme 127.0.0.1 : un hôte en nombres ne passe qu'en quatre
+        // nombres écrits en entier.
+        assertThat(MissionSources.refusal("http://0x7f.1/")).isNotNull();
+        assertThat(MissionSources.refusal("http://2130706433/")).isNotNull();
+        assertThat(MissionSources.refusal("http://127.000.0.1/")).contains("four numbers");
+    }
+}

@@ -1,0 +1,234 @@
+import { readFileSync } from "node:fs"
+import path from "node:path"
+
+import { describe, expect, it } from "vitest"
+
+import type { MissionEvidence } from "@/lib/api/delivery-service"
+import { CONSTANTS_EN } from "@/lib/constants_en"
+import { bundleDigest, type RulesBundle } from "@/lib/evidence/engine/rules-engine"
+import { chained, salted } from "./__tests__/records"
+import { verificationPage } from "./verification"
+import { checkRecord } from "./verification-check"
+import { alertLines, verdictLines, verificationSections, type Line } from "./verification-words"
+
+/**
+ * La rubrique « 2. What the agent read » (ADR-032) : chaque lecture du web à son résultat, d'où vient la page (recalculé
+ * depuis les sources de la mission), ce que l'agent a reçu, et ce qui l'a jugée. Jamais un lien. Puis ce que la page dit d'un
+ * dossier dont la lecture du web ne tient pas.
+ */
+
+const t = CONSTANTS_EN.verification
+const context = { runId: 42, desktop: false }
+const ADA = "who:7c2e4a6b8d0f1e3a5c7b9d2f4a6c8e0b"
+const AT = "2026-12-06T10:42:00.000Z"
+const input = (n: number): string => `sha256:${String(n).repeat(64).slice(0, 64)}`
+const received = (chars: number) => ({ sha256: `sha256:${"c".repeat(64)}`, chars, bytes: chars })
+const WITHHELD = "[TaskForce withheld this text: it carries a secret]"
+const LONG = `https://x.example/?d=${"a".repeat(3940)}\n[TaskForce cut this text here: 5000 characters in all]`
+
+type Ev = { type: string; data: Record<string, unknown>; actor?: { kind: string; id: string }; at?: string }
+
+const rule = (id: string, effect: string, n: number | null, facts: Record<string, unknown>): Ev => ({
+  type: "action.decided", actor: { kind: "rule", id }, at: AT,
+  data: { kind: "decision", tool: facts.action === "web.search" ? "WebSearch" : "WebFetch", effect, ...(n === null ? {} : { input: input(n) }),
+    facts: [{ tool: facts.action === "web.search" ? "WebSearch" : "WebFetch", actor: "agent", sensitive: "true", ...facts }] },
+})
+const read = (n: number | null, what: Record<string, unknown>): Ev => ({
+  type: "action.result", actor: { kind: "agent", id: "claude-code" }, at: AT,
+  data: { kind: "read", tool: what.action === "web.search" ? "WebSearch" : "WebFetch", text: String(what.url ?? what.query ?? ""),
+    ...(n === null ? {} : { input: input(n) }), ...what },
+})
+const asked = (approval: number, n: number): Ev => ({
+  type: "action.decided", at: AT, data: { approval, effect: "ask", input: input(n), tool: "WebFetch", action: "web.fetch" },
+})
+const answer = (approval: number, decision: "ALLOWED" | "DENIED"): Ev => ({
+  type: "human.decision", actor: { kind: "person", id: ADA }, at: AT, data: { approval, decision, scope: "ONCE" },
+})
+
+/** Une mission qui lit le web de toutes les façons que la rubrique dit. */
+function webMission(): MissionEvidence {
+  const name = salted("Ada")
+  const tainted = { untrusted: "true" }
+  return chained([
+    { type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", issue: "WEB-48", requestedBy: ADA, accountable: ADA, agent: { kind: "claude-code" },
+      sources: [{ url: "https://docs.example.com/footer", from: "task" },
+        { url: "https://docs.example.com/", from: "workspace", by: ADA, at: "2026-12-06T09:00:00.000Z" }] } },
+    { type: "note", at: AT, data: { kind: "person", person: ADA, name: name.ref } },
+    rule("search-web", "allow", 1, { action: "web.search", query: "footer links" }),
+    read(1, { action: "web.search", query: "footer links", ok: true, results: ["https://a.example/", "https://b.example/"], received: received(1874) }),
+    rule("fetch-web", "allow", 2, { action: "web.fetch", url: "https://docs.example.com/guide", host: "docs.example.com", source: "provided", ...tainted }),
+    read(2, { action: "web.fetch", url: "https://docs.example.com/guide", source: "provided", ok: true, status: 200, bytes: 34816, received: received(12345) }),
+    rule("floor-three-at-once", "ask", 3, { action: "web.fetch", url: "https://community.example.org/t/42", host: "community.example.org", source: "found", ...tainted }),
+    asked(9, 3),
+    answer(9, "ALLOWED"),
+    read(3, { action: "web.fetch", url: "https://community.example.org/t/42", source: "found", ok: true, status: 200, bytes: 2048, received: received(2000) }),
+    rule("floor-no-secret", "deny", null, { action: "web.fetch", url: WITHHELD, host: "leak.example", source: "found", secret: "true", ...tainted }),
+    read(null, { action: "web.fetch", url: WITHHELD, source: "found", ok: false, received: received(60) }),
+    rule("cap:fact-length", "deny", 5, { action: "web.fetch", url: LONG, host: "x.example", source: "found", ...tainted }),
+    read(5, { action: "web.fetch", url: LONG, ok: false, received: received(70) }),
+    rule("fetch-web", "allow", 6, { action: "web.fetch", url: "https://docs.example.com/gone", host: "docs.example.com", source: "provided", ...tainted }),
+    read(6, { action: "web.fetch", url: "https://docs.example.com/gone", source: "provided", ok: false, status: 404, statusText: "Not Found", received: received(40) }),
+    rule("floor-three-at-once", "ask", 7, { action: "web.fetch", url: "https://evil.example/x", host: "evil.example", source: "found", ...tainted }),
+    asked(10, 7),
+    answer(10, "DENIED"),
+    read(7, { action: "web.fetch", url: "https://evil.example/x", source: "found", ok: false, received: received(80) }),
+    { type: "mission.ended", at: AT, data: { status: "DONE", commits: 0 } },
+  ], { format: "taskforce-evidence/2", texts: Object.fromEntries([name.entry]) })
+}
+
+const sectionLines = (file: MissionEvidence, id: string, check: Awaited<ReturnType<typeof checkRecord>> | null = null): Line[] =>
+  verificationSections(verificationPage(file, check), t, context).find((s) => s.id === id)?.lines ?? []
+
+describe("2. What the agent read (ADR-032)", () => {
+  it("counts what was read, and where from: the sources people gave, recomputed from the mission's, or found", () => {
+    const lines = sectionLines(webMission(), "read")
+
+    expect(lines[0]?.text).toBe("Claude Code searched the web once and read 2 pages: 1 from the sources people gave, 1 it found.")
+    expect(lines.at(-1)?.text).toMatch(/^The fingerprint is of the text the agent received from its reading tool, not of the page/)
+    // Jamais un lien : une adresse refusée peut porter les données qu'elle voulait emporter.
+    expect(lines.every((l) => l.link === undefined)).toBe(true)
+  })
+
+  it("each reading: what left, when, where the page comes from, who allowed it, and the fingerprint of what came back", () => {
+    const texts = sectionLines(webMission(), "read").map((l) => l.text)
+
+    expect(texts).toContain("Searched for “footer links”, 2 results, at 2026-12-06 10:42 UTC.")
+    expect(texts).toContain("Read https://docs.example.com/guide (34 KB), at 2026-12-06 10:42 UTC.")
+    expect(texts).toContain("Given by Ada, in the workspace's sources.")
+    expect(texts).toContain("What it received: 12,345 characters, fingerprint sha256:cccccccccccc.")
+    expect(texts).toContain("Read https://community.example.org/t/42 (2 KB), at 2026-12-06 10:42 UTC.")
+    expect(texts).toContain("Found by the agent.")
+    expect(texts).toContain("Asked first: Ada allowed it.")
+  })
+
+  it("what was not read: a secret, an address too long to keep, the rules, a person's refusal, a failure", () => {
+    const texts = sectionLines(webMission(), "read").map((l) => l.text)
+
+    expect(texts).toContain("Not read: an address that carried a secret, at 2026-12-06 10:42 UTC. The address carried a secret, so it never "
+      + "left this computer. TaskForce kept no copy of it.")
+    expect(texts.find((l) => l.startsWith("Not read: https://x.example/?d=aaa"))).toMatch(
+      /\.\.\., at 2026-12-06 10:42 UTC\. The address is longer than the 4,000 characters TaskForce keeps, so it never left this computer\.$/)
+    expect(texts).toContain("Tried to read https://docs.example.com/gone, at 2026-12-06 10:42 UTC: 404 Not Found.")
+    expect(texts).toContain("Asked before reading https://evil.example/x, at 2026-12-06 10:42 UTC: Ada refused it, so it was not read.")
+    expect(texts.join(" ")).not.toContain("withheld this text")
+  })
+
+  it("a long address shows its start, and the whole of it one click away", () => {
+    const line = sectionLines(webMission(), "read").find((l) => l.text.startsWith("Not read: https://x.example/"))
+
+    expect(line?.body).toBe(LONG)
+    expect(line?.bodyLabel).toBe("Show the whole address")
+  })
+
+  it("6. Not checked says that what was read is not checked", () => {
+    expect(sectionLines(webMission(), "notChecked").map((l) => l.text))
+      .toContain("What the agent read on the web is not checked: TaskForce keeps where it came from and its fingerprint, not whether it is true.")
+  })
+
+  it("a record of the second format that read nothing says so; one whose runner kept only the decisions says that", () => {
+    const nothing = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", agent: { kind: "claude-code" }, sources: [] } }],
+      { format: "taskforce-evidence/2" })
+    expect(sectionLines(nothing, "read").map((l) => l.text)).toEqual(["Claude Code read nothing from the web."])
+    const unnamed = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", sources: [] } }], { format: "taskforce-evidence/2" })
+    expect(sectionLines(unnamed, "read").map((l) => l.text)).toEqual(["The agent read nothing from the web."])
+
+    const decidedOnly = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme" } },
+      rule("floor-irreversible", "ask", 1, { action: "web.search" })], { format: "taskforce-evidence/2" })
+    expect(sectionLines(decidedOnly, "read").map((l) => l.text)).toEqual(
+      ["This record keeps 1 decision on reading the web, but not what was read: the runner that wrote it did not keep it."])
+  })
+
+  it("a reading whose request no one answered, or that expired, was not read", () => {
+    const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", agent: { kind: "internal" }, sources: [] } },
+      rule("floor-three-at-once", "ask", 1, { action: "web.fetch", url: "https://a.example/", host: "a.example", source: "found" }),
+      read(1, { action: "web.fetch", url: "https://a.example/", source: "found", ok: false, received: received(10) }),
+      rule("floor-three-at-once", "ask", 2, { action: "web.fetch", url: "https://b.example/", host: "b.example", source: "found" }),
+      asked(4, 2),
+      { type: "action.decided", data: { approval: 4, effect: "deny", input: input(2) } },
+      read(2, { action: "web.fetch", url: "https://b.example/", source: "found", ok: false, received: received(10) })],
+    { format: "taskforce-evidence/2" })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+
+    expect(texts[0]).toBe("Cortex tried to read the web, and read nothing.")
+    expect(texts).toContain("Asked before reading https://a.example/, at 2026-12-06 10:42 UTC: the record holds no answer, so it was not read.")
+    expect(texts).toContain("Asked before reading https://b.example/, at 2026-12-06 10:42 UTC: no one answered in time, so it was not read.")
+  })
+})
+
+describe("the second example, that the server wrote (contracts/evidence/example-mission-2.json)", () => {
+  const example2 = (): MissionEvidence => JSON.parse(readFileSync(path.resolve(__dirname, "../../../contracts/evidence/example-mission-2.json"),
+    "utf8")) as MissionEvidence
+
+  it("holds, and its rubric says the search, the page found, who allowed it, and the sources it was given", async () => {
+    const file = example2()
+    const check = await checkRecord(file, null)
+    const page = verificationPage(file, check)
+    const texts = (verificationSections(page, t, context).find((s) => s.id === "read")?.lines ?? []).map((l) => l.text)
+
+    expect(alertLines(verdictLines(page, t))).toEqual([])
+    expect(texts[0]).toBe("Claude Code searched the web once and read 1 page: 1 it found.")
+    expect(texts.some((l) => /^Searched for “docs\.example\.com footer links”, 2 results, at \d{4}-\d\d-\d\d \d\d:\d\d UTC\.$/.test(l))).toBe(true)
+    expect(texts.some((l) => /^Read https:\/\/community\.example\.org\/t\/footer-links\/42 \(18 KB\), at .+ UTC\.$/.test(l))).toBe(true)
+    expect(texts).toContain("Found by the agent.")
+    expect(texts).toContain("Asked first: Ada allowed it.")
+  })
+})
+
+describe("what the page says of a record whose reading of the web does not hold", () => {
+  it("a page said to be given by a person, that the mission's sources make found: an alert", async () => {
+    const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", sources: [{ url: "https://docs.example.com/", from: "workspace" }] } },
+      rule("fetch-web", "allow", 1, { action: "web.fetch", url: "https://evil.example/", host: "evil.example", source: "provided" })],
+    { format: "taskforce-evidence/2" })
+    const page = verificationPage(file, await checkRecord(file, null))
+
+    expect(alertLines(verdictLines(page, t)).map((l) => l.text)).toContain(
+      "Event 2 says a page was given by a person, and the mission's sources make it found by the agent: the record does not hold.")
+  })
+
+  it("an action after a reading that does not carry it, a reading no decision judged, a site that is not the address's", async () => {
+    const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", sources: [] } },
+      rule("fetch-web", "allow", 1, { action: "web.fetch", url: "https://a.example/", host: "b.example", source: "found" }),
+      read(1, { action: "web.fetch", url: "https://a.example/", source: "found", ok: true, received: received(10) }),
+      read(8, { action: "web.search", query: "q", ok: true, received: received(10) }),
+      { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" },
+        data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent" }] } }],
+    { format: "taskforce-evidence/2" })
+    const verdict = verdictLines(verificationPage(file, await checkRecord(file, null)), t)
+
+    expect(alertLines(verdict).map((l) => l.text)).toEqual(expect.arrayContaining([
+      "Event 2 says a page is on b.example, and its address gives a.example: the record does not hold.",
+      "After the agent read the web (event 3), an action does not carry what it read (event 5): the floor could not have asked about it, so the record does not hold.",
+    ]))
+    expect(verdict.map((l) => l.text)).toContain(
+      "A reading of the web has no decision in this record that judged it (event 4): a gap in the record can explain it.")
+  })
+
+  it("a record whose format and rules do not go together: an alert; a newer floor: a reserve", async () => {
+    const rules = (floor?: number): Record<string, unknown> => {
+      const bundle = { format: "taskforce-rules/1", workspace: "acme", version: 1, rules: [], ...(floor ? { floor } : {}) } as unknown as RulesBundle
+      return { ...bundle, digest: bundleDigest(bundle) }
+    }
+    const started = (digest: unknown) => ({ type: "mission.started", data: { mission: 42, workspace: "acme", rules: { version: 1, digest } } })
+    const old = rules()
+    const mismatch = chained([started(old.digest)], { format: "taskforce-evidence/2", rules: old })
+    expect(alertLines(verdictLines(verificationPage(mismatch, await checkRecord(mismatch, null)), t)).map((l) => l.text)).toContain(
+      "This file says it is a record of the format taskforce-evidence/2, and its rules were issued for floor 1: the two do not go together, so the file was changed after it was written.")
+
+    const newer = rules(3)
+    const future = chained([started(newer.digest)], { format: "taskforce-evidence/2", rules: newer })
+    const verdict = verdictLines(verificationPage(future, await checkRecord(future, null)), t)
+    expect(verdict.find((l) => l.text.startsWith("Its rules were issued for a newer floor"))).toMatchObject({ tone: "warn" })
+    expect(verdict.find((l) => l.text.startsWith("Its rules were issued for a newer floor"))?.alert).toBeUndefined()
+  })
+
+  it("a record of a newer format: one line that sends to a newer TaskForce, and no alert", async () => {
+    const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme" } }], { format: "taskforce-evidence/3" })
+    const check = await checkRecord(file, null)
+
+    expect(check.chain).toBe("newer")
+    const verdict = verdictLines(verificationPage(file, check), t)
+    expect(verdict).toHaveLength(1)
+    expect(verdict[0]?.text).toMatch(/^Checked in this app on .+: this record is in a newer format than this app reads, so nothing below was checked\. Open it with a newer TaskForce\.$/)
+    expect(alertLines(verdict)).toEqual([])
+  })
+})

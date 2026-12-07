@@ -72,6 +72,19 @@ public final class RulesEngineJs {
         }
     }
 
+    /**
+     * Le texte, chaque secret d'un format reconnu retenu ({@link SecretScan#mask}) : ce qui part en entier de la machine
+     * (le résumé de l'agent, la sortie de ses tests) ne le porte pas.
+     */
+    @JSExport
+    public static String maskSecrets(String text) {
+        try {
+            return SecretScan.mask(text);
+        } catch (RuntimeException e) {
+            throw error(e);
+        }
+    }
+
     /** La classe d'une action selon le socle, d'après ses faits ({@link RulesFloor#classOf}) ; null s'ils ne suffisent pas. */
     @JSExport
     public static String floorClass(JSObject facts) {
@@ -80,6 +93,12 @@ public final class RulesEngineJs {
         } catch (RuntimeException e) {
             throw error(e);
         }
+    }
+
+    /** Le socle de ce moteur ({@link RulesFloor#VERSION}) : un paquet émis pour un socle plus récent ne se juge pas ici. */
+    @JSExport
+    public static int floorVersion() {
+        return RulesFloor.VERSION;
     }
 
     /** L'empreinte d'un paquet (contracts/README.md, règle 6), sans son champ {@code digest} ni ses membres nuls. */

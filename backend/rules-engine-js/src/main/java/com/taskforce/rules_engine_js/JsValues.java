@@ -43,14 +43,17 @@ final class JsValues {
             RulesBundle.Condition when = isObject(w)
                 ? new RulesBundle.Condition(string(w, "action"), string(w, "tool"), string(w, "command"),
                     string(w, "path"), string(w, "branch"), string(w, "repoVisibility"), string(w, "server"),
-                    string(w, "sensitivity"), string(w, "actor"), threshold(member(w, "over")))
+                    string(w, "sensitivity"), string(w, "actor"), threshold(member(w, "over")), string(w, "host"),
+                    string(w, "source"))
                 : null;
             list.add(new RulesBundle.Rule(string(r, "id"), when, string(r, "class"), string(r, "effect"),
                 string(r, "inverse"), string(r, "owner"), string(r, "reason"), string(r, "review"),
                 string(r, "layer"), string(r, "text"), require(member(r, "require"))));
         }
+        // Le socle pour lequel le paquet est émis ; sans numéro, le premier (ADR-032).
+        int floor = optionalInteger(b, "floor");
         return new RulesBundle(string(b, "format"), string(b, "workspace"), null, integer(b, "version"),
-            string(b, "digest"), string(b, "issuedAt"), list, string(b, "process"), null);
+            string(b, "digest"), string(b, "issuedAt"), list, string(b, "process"), null, floor < 0 ? null : floor);
     }
 
     /** Un seuil {@code {fact, value}} ; absent, la condition n'en pose pas. */

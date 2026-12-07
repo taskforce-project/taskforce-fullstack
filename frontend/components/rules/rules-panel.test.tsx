@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event"
 import { RulesPanel } from "./rules-panel"
 import { CEO_RULE, CEO_STATEMENT, overview } from "./rules-test-data"
 import { useRulesStore } from "@/lib/store/rules-store"
+import { useSourcesStore } from "@/lib/store/sources-store"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 
 const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }))
@@ -12,12 +13,16 @@ vi.mock("sonner", () => ({ toast }))
 
 const fetchRules = vi.fn()
 const removeRule = vi.fn()
+const fetchSources = vi.fn()
 
 beforeEach(() => {
   vi.clearAllMocks()
   fetchRules.mockResolvedValue(null)
   useWorkspaceStore.setState({ activeWorkspace: { slug: "acme" } as never })
   useRulesStore.setState({ overview: overview(), slug: "acme", loading: false, loadFailed: false, error: null, fetchRules, removeRule })
+  fetchSources.mockResolvedValue(null)
+  useSourcesStore.setState({ sources: { sources: [], canEdit: true, max: 100 }, slug: "acme", loadFailed: false, saving: false, error: null,
+    fetchSources })
 })
 
 describe("RulesPanel", () => {
@@ -64,8 +69,20 @@ describe("RulesPanel", () => {
     expect(screen.getByText("Only an owner or admin of the workspace changes these rules.")).toBeInTheDocument()
   })
 
+  it("the workspace's screen is its rules and its sources (ADR-032)", async () => {
+    render(<RulesPanel />)
+
+    expect(screen.getByRole("heading", { name: "Rules and sources" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument()
+    await waitFor(() => expect(fetchSources).toHaveBeenCalledWith("acme"))
+  })
+
   it("in a project: this project's rules first, then those of the workspace, read-only", () => {
     render(<RulesPanel projectId={12} slug="acme" />)
+
+    // Les sources sont celles de l'espace : l'écran d'un projet ne les montre pas.
+    expect(screen.getByRole("heading", { name: "Rules" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Sources" })).not.toBeInTheDocument()
 
     expect(screen.getByText("This project")).toBeInTheDocument()
     expect(screen.getByText("No rule of your own yet.")).toBeInTheDocument()

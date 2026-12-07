@@ -72,6 +72,35 @@ describe("la conversation avec l'agent, par son vrai processus (R140)", () => {
     });
   });
 
+  it("ce que l'agent lit sur le web part au dossier, à un serveur qui donne les sources de la mission, et seulement à lui (ADR-032)", async () => {
+    await withAgent(async (config, work) => {
+      const sent: Array<Record<string, unknown>> = [];
+      const sink = { ...api, events: async (_run: number, events: Array<Record<string, unknown>>) => { sent.push(...events); } };
+      const sources = [{ url: "https://docs.example.com/", from: "workspace" as const, by: "who:7c2e4a6b8d0f1e3a5c7b9d2f4a6c8e0b" }];
+      const outcome = await runAgent(config, { ...claim, title: "read-the-web", sources }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES,
+      }, sink);
+      assert.equal(outcome.ok, true, outcome.text);
+      const reads = sent.filter((e) => e.kind === "read");
+      assert.equal(reads.length, 2, JSON.stringify(sent.map((e) => e.kind)));
+      const [page, search] = reads as Array<{ tool: string; input?: string; read: Record<string, unknown> }>;
+      assert.equal(page?.tool, "WebFetch");
+      assert.match(page?.input ?? "", /^sha256:[0-9a-f]{64}$/);
+      assert.deepEqual({ ...page?.read, at: "", received: "" }, {
+        action: "web.fetch", ok: true, url: "https://docs.example.com/guide?v=2", source: "provided", status: 200, statusText: "OK",
+        contentType: "text/html", pageChars: 1204, at: "", received: "",
+      });
+      assert.deepEqual(search?.read.results, ["https://docs.example.com/guide"]);
+      assert.equal(search?.read.query, "example guide");
+
+      // Un serveur d'avant ne donne pas de sources : il ne reçoit aucun événement de lecture, qui lui ferait refuser le lot.
+      sent.length = 0;
+      await runAgent(config, { ...claim, title: "read-the-web" }, work, "token", { mode: "repo", branch: "tf/web-12-r7", rules: RULES }, sink);
+      assert.equal(sent.filter((e) => e.kind === "read").length, 0);
+      assert.ok(sent.length > 0);
+    });
+  });
+
   it("une correction tapée pendant le travail arrive à l'agent, et le canal se referme à la fin", async () => {
     await withAgent(async (config, work) => {
       const told: boolean[] = [];

@@ -128,7 +128,7 @@ class HarnessRulesServiceTest {
     @DisplayName("la couche de l'organisation passe avant la table, sans ses cas, et seulement ce qui durcit")
     void theWorkspaceLayerTightensOnly() {
         add(row(RuleScope.WORKSPACE, 4, List.of(rule("ws-ask-comments", "comment.create", "ask"),
-            rule("ws-allow-fetch", "web.fetch", "allow"))));
+            rule("ws-allow-tools", "mcp.write", "allow"))));
 
         RulesBundle bundle = service.bundleFor(workspace);
 
@@ -138,7 +138,7 @@ class HarnessRulesServiceTest {
             assertThat(r.layer()).isEqualTo("workspace");
             assertThat(r.text()).isEqualTo("Written by the company.");
         });
-        assertThat(bundle.rules()).extracting(RulesBundle.Rule::id).doesNotContain("ws-allow-fetch");
+        assertThat(bundle.rules()).extracting(RulesBundle.Rule::id).doesNotContain("ws-allow-tools");
         assertThat(bundle.layers()).singleElement().satisfies(l -> {
             assertThat(l.scope()).isEqualTo("workspace");
             assertThat(l.version()).isEqualTo(4);
@@ -146,7 +146,20 @@ class HarnessRulesServiceTest {
         });
         assertThat(new ObjectMapper().valueToTree(bundle).toString()).doesNotContain("cases").doesNotContain("addedBy");
         assertThat(RulesEngine.decide(bundle, Map.of("action", "comment.create")).effect()).isEqualTo("ask");
-        assertThat(RulesEngine.decide(bundle, Map.of("action", "web.fetch")).rule().id()).isEqualTo("fetch-web");
+        assertThat(RulesEngine.decide(bundle, Map.of("action", "mcp.write")).rule().id()).isEqualTo("write-company-tools");
+    }
+
+    @Test
+    @DisplayName("le paquet dit le socle pour lequel il est émis, et son empreinte le couvre (ADR-032)")
+    void theBundleNamesItsFloor() {
+        RulesBundle bundle = service.bundleFor(workspace);
+
+        assertThat(bundle.floor()).isEqualTo(RulesFloor.VERSION);
+        assertThat(new ObjectMapper().valueToTree(bundle).get("floor").asInt()).isEqualTo(2);
+        assertThat(bundle.digest()).isEqualTo(RulesDigest.of(new ObjectMapper().valueToTree(bundle)));
+        // Une lecture du web qui dit ce qui part est une lecture au socle 2 : la table la permet.
+        assertThat(RulesEngine.decide(bundle, Map.of("action", "web.fetch", "url", "https://docs.spring.io/",
+            "host", "docs.spring.io")).rule().id()).isEqualTo("fetch-web");
     }
 
     @Test

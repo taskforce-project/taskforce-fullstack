@@ -74,9 +74,9 @@ export const DOMAINES = [
   },
   {
     id: "4.9", titre: "Règles du harnais, dossiers de Cortex et évaluations",
-    intro: "Ce qui encadre les agents au-delà d'une mission. Les processus de l'espace, chaque version immuable avec son auteur et son empreinte. Les règles de l'espace, versionnées, jugent à la fois les actions des agents de code et les outils que Cortex veut lancer ; sans version enregistrée, la table par défaut s'applique. Chaque réponse de Cortex qui appelle un outil garde un dossier chaîné, au format de celui d'une mission, et la banque d'évaluations fige des cas tirés de ces dossiers pour les rejouer avec un modèle nommé, sans jamais toucher l'espace.",
+    intro: "Ce qui encadre les agents au-delà d'une mission. Les processus de l'espace, chaque version immuable avec son auteur et son empreinte. Les règles de l'espace, versionnées, jugent à la fois les actions des agents de code et les outils que Cortex veut lancer ; sans version enregistrée, la table par défaut s'applique. Les sources de l'espace sont les adresses du web que ses propriétaires et administrateurs donnent aux agents, qui les lisent sans demander (ADR-032, V136). Chaque réponse de Cortex qui appelle un outil garde un dossier chaîné, au format de celui d'une mission, et la banque d'évaluations fige des cas tirés de ces dossiers pour les rejouer avec un modèle nommé, sans jamais toucher l'espace.",
     tables: [
-      "harness_rule_sets", "process_definitions", "process_versions", "cortex_records", "cortex_record_events",
+      "harness_rule_sets", "workspace_sources", "process_definitions", "process_versions", "cortex_records", "cortex_record_events",
       "eval_cases", "eval_runs", "eval_results", "eval_bank_settings",
     ],
   },

@@ -125,7 +125,7 @@ public class MissionEvidenceService {
         Map.entry("start", "note"), Map.entry("text", "note"), Map.entry("tool", "action.requested"),
         Map.entry("error", "action.result"), Map.entry("denied", "action.decided"), Map.entry("decision", "action.decided"),
         Map.entry("exit", "exit.result"), Map.entry("limit", "limit.reached"), Map.entry("test", "test.result"),
-        Map.entry("brief", "note"), Map.entry("agent", "note"));
+        Map.entry("brief", "note"), Map.entry("agent", "note"), Map.entry("read", "action.result"));
 
     private final DeliveryRunEvidenceRepository repository;
     private final DeliveryRunRepository runRepository;
@@ -161,6 +161,18 @@ public class MissionEvidenceService {
      */
     @Transactional
     public void open(DeliveryRun run, RulesBundle rules, String runner, Map<String, Object> extras) {
+        open(run, rules, runner, extras, null);
+    }
+
+    /**
+     * Comme {@link #open(DeliveryRun, RulesBundle, String, Map)}, avec les sources fournies de la mission (ADR-032) : les
+     * adresses de la tâche, et les sources de l'espace avec qui les a données et quand. Le dossier les garde telles qu'elles
+     * sont parties avec la mission ; le vérificateur en recalcule chaque page « fournie ». Null : une mission que TaskForce
+     * n'a pas donnée avec ses sources, qui n'en porte pas.
+     */
+    @Transactional
+    public void open(DeliveryRun run, RulesBundle rules, String runner, Map<String, Object> extras,
+                     List<MissionSources.Source> sources) {
         Issue issue = run.getIssue();
         Project project = issue.getProject();
         // Les personnes entrent par leur identifiant opaque dans cet espace ; leur courriel et leur nom, à côté, dans des
@@ -212,6 +224,20 @@ public class MissionEvidenceService {
             started.put("runnerFacts", AGENT_MACHINE);
         }
         started.put("taskforce", null);
+        if (sources != null) {
+            List<Map<String, Object>> given = new ArrayList<>();
+            for (MissionSources.Source source : sources) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("url", source.url());
+                entry.put("from", source.from());
+                if (MissionSources.WORKSPACE.equals(source.from())) {
+                    entry.put("by", personIdOf(workspaceId, source.by(), named));
+                    entry.put("at", source.at() == null ? null : utc(source.at()));
+                }
+                given.add(entry);
+            }
+            started.put("sources", given);
+        }
         if (extras != null) {
             started.putAll(extras);
         }
@@ -630,6 +656,7 @@ public class MissionEvidenceService {
         if (event.facts() != null && !event.facts().isEmpty()) data.put("facts", facts(event.facts()));
         if (event.input() != null) data.put("input", event.input());
         if (event.written() != null) data.put("written", written(event.written()));
+        if (event.read() != null) data.putAll(read(event.read()));
         if (event.test() != null) {
             RunnerEventsRequest.Test test = event.test();
             data.put("command", EvidenceIntake.clip(test.command(), 500));
@@ -685,6 +712,37 @@ public class MissionEvidenceService {
             out.add(clean);
         }
         return out;
+    }
+
+    /**
+     * Ce que le dossier garde d'une lecture du web (ADR-032) : ce qui est parti (l'adresse ou la requête, entière), si une
+     * personne avait fourni la page, ce que l'outil en dit, l'empreinte de ce que l'agent a reçu, et l'heure du poste à son
+     * arrivée ({@code readAt}). Une lecture que la porte a refusée se garde aussi, avec l'erreur que l'agent a reçue.
+     */
+    static Map<String, Object> read(RunnerEventsRequest.Read read) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("action", read.action());
+        if (read.url() != null) data.put("url", EvidenceIntake.clip(read.url(), MAX_FACT));
+        if (read.query() != null) data.put("query", EvidenceIntake.clip(read.query(), MAX_FACT));
+        if (read.source() != null) data.put("source", read.source());
+        data.put("ok", read.ok());
+        if (read.status() != null) data.put("status", read.status());
+        if (read.statusText() != null) data.put("statusText", EvidenceIntake.clip(read.statusText().strip(), 120));
+        if (read.contentType() != null) data.put("contentType", EvidenceIntake.clip(read.contentType().strip(), 200));
+        if (read.pageChars() != null) data.put("pageChars", read.pageChars());
+        if (read.bytes() != null) data.put("bytes", read.bytes());
+        if (read.finalUrl() != null) data.put("finalUrl", EvidenceIntake.clip(read.finalUrl(), MAX_FACT));
+        if (read.durationMs() != null) data.put("durationMs", read.durationMs());
+        if (read.results() != null) {
+            data.put("results", read.results().stream().filter(Objects::nonNull).map(r -> EvidenceIntake.clip(r, 300)).toList());
+        }
+        Map<String, Object> received = new LinkedHashMap<>();
+        received.put("sha256", read.received().sha256());
+        received.put("chars", read.received().chars());
+        received.put("bytes", read.received().bytes());
+        data.put("received", received);
+        if (read.at() != null) data.put("readAt", EvidenceIntake.clip(read.at(), 40));
+        return data;
     }
 
     static Map<String, Object> written(RunnerEventsRequest.Written written) {
@@ -1177,7 +1235,7 @@ public class MissionEvidenceService {
         }
         boolean lateSeal = late || seals.existsByRunIdAndLateTrue(runId);
         String at = EvidenceChain.AT.format(Instant.now());
-        ObjectNode statement = EvidenceSeal.statement(header(dossier, events), root, seq, at, signer.key(), lateSeal);
+        ObjectNode statement = EvidenceSeal.statement(formatOf(dossier), header(dossier, events), root, seq, at, signer.key(), lateSeal);
         byte[] payload = EvidenceSeal.payload(statement);
         byte[] signature = signer.sign(EvidenceSeal.pae(EvidenceSeal.PAYLOAD_TYPE, payload));
         ObjectNode envelope = EvidenceSeal.envelope(payload, signer.key().id(), signature);
@@ -1203,6 +1261,15 @@ public class MissionEvidenceService {
         return events;
     }
 
+    /**
+     * Le format d'un dossier : celui du socle qui a jugé sa mission, que nomme le paquet de règles qu'il garde (ADR-032). Un
+     * dossier sans paquet, ou d'un paquet qui ne nomme pas son socle, reste au premier format, et se vérifie comme avant.
+     */
+    static String formatOf(MissionDossier dossier) {
+        String bundle = dossier.getRulesBundle();
+        return bundle == null ? FORMAT : EvidenceSeal.formatOf(parse(bundle).path("floor").asInt(1));
+    }
+
     /** Le dossier d'une mission, s'il en a un : il peut survivre à la mission. */
     @Transactional(readOnly = true)
     public Optional<MissionDossier> dossier(Long runId) {
@@ -1210,7 +1277,8 @@ public class MissionEvidenceService {
     }
 
     /**
-     * Le dossier au format {@code taskforce-evidence/1}, ou vide si la mission n'en a pas (run de la v1) : l'en-tête tiré
+     * Le dossier au format {@code taskforce-evidence/1}, ou {@code /2} pour une mission jugée par le socle 2 (ADR-032), ou
+     * vide si la mission n'en a pas (run de la v1) : l'en-tête tiré
      * de la chaîne, les événements, la racine, le paquet de règles de la mission, les textes gardés à côté (sauf ceux qu'on
      * a effacés), et le dernier sceau. Rien n'y est lu de la mission ni de son issue : il s'exporte encore après elles.
      */
@@ -1222,7 +1290,7 @@ public class MissionEvidenceService {
             return Optional.empty();
         }
         ObjectNode file = JSON.createObjectNode();
-        file.put("format", FORMAT);
+        file.put("format", formatOf(dossier));
         file.set("mission", header(dossier, events));
         ArrayNode list = file.putArray("events");
         events.forEach(list::add);

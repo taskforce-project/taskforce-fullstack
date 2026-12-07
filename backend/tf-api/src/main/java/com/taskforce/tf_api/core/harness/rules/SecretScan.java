@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.core.harness.rules;
 
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -11,6 +12,10 @@ import java.util.regex.Pattern;
  *
  * <p>Ce qui n'a pas de forme reconnaissable (un mot de passe, une clé maison) n'est pas vu ici : ce fait-là reste à
  * produire par qui connaît les secrets de l'espace.</p>
+ *
+ * <p>Un texte se lit tel quel, puis ses échappements d'adresse ({@code %XX}) dépliés, deux fois pour un double
+ * encodage : un jeton dans une adresse du web ne passe pas pour autre chose (ADR-032). Un secret encodé autrement
+ * (base64, coupé en morceaux) n'est pas vu.</p>
  */
 public final class SecretScan {
 
@@ -33,11 +38,125 @@ public final class SecretScan {
         "-----BEGIN [A-Z ]*PRIVATE KEY-----",                    // clé privée
         "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")); // jeton de session (JWT)
 
+    /** Ce qui remplace un secret dans un texte qui part : ni lui, ni sa longueur. */
+    public static final String WITHHELD = "[TaskForce withheld a secret here]";
+
     private SecretScan() {
     }
 
-    /** Vrai quand le texte porte au moins un secret d'un format reconnu. */
+    /** Vrai quand le texte porte au moins un secret d'un format reconnu, tel quel ou une fois ses {@code %XX} dépliés. */
     public static boolean in(String text) {
-        return text != null && !text.isEmpty() && SECRET.matcher(text).find();
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        if (SECRET.matcher(text).find()) {
+            return true;
+        }
+        String once = decoded(text);
+        if (once.equals(text)) {
+            return false;
+        }
+        if (SECRET.matcher(once).find()) {
+            return true;
+        }
+        String twice = decoded(once);
+        return !twice.equals(once) && SECRET.matcher(twice).find();
+    }
+
+    /**
+     * Les échappements {@code %XX} d'une adresse dépliés, chacun lu comme le caractère de ce code ; le reste tel quel. Les
+     * formats reconnus sont en ASCII : un octet suffit à les retrouver.
+     */
+    static String decoded(String text) {
+        if (text.indexOf('%') < 0) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '%' && i + 2 < text.length()) {
+                int hi = Character.digit(text.charAt(i + 1), 16);
+                int lo = Character.digit(text.charAt(i + 2), 16);
+                if (hi >= 0 && lo >= 0) {
+                    out.append((char) (hi * 16 + lo));
+                    i += 2;
+                    continue;
+                }
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
+    /**
+     * Le texte, chaque secret d'un format reconnu remplacé par {@link #WITHHELD}, le reste tel quel : un texte qui part en
+     * entier (le résumé de l'agent, la sortie de ses tests) garde ce qu'il dit sans ce qu'il ne doit pas porter. Le jeton est
+     * retenu jusqu'au bout de ses caractères, même au-delà de ce que son format exige ; une clé privée, de sa première ligne
+     * à sa dernière, ou jusqu'à la fin du texte quand elle n'y finit pas. Un mot (une suite sans blanc) qui ne porte un
+     * secret qu'une fois ses {@code %XX} dépliés, une adresse le plus souvent, est retenu entier : la même reconnaissance
+     * que {@link #in}.
+     */
+    public static String mask(String text) {
+        if (text == null || text.isEmpty()) {
+            return text;
+        }
+        String raw = maskRaw(text);
+        return raw.indexOf('%') < 0 ? raw : maskEscaped(raw);
+    }
+
+    /** Les secrets écrits tels quels. */
+    private static String maskRaw(String text) {
+        Matcher matcher = SECRET.matcher(text);
+        StringBuilder out = null;
+        int last = 0;
+        while (matcher.find()) {
+            int start = matcher.start();
+            if (start < last) {
+                continue; // dans une part déjà retenue
+            }
+            int end = matcher.end();
+            if (text.startsWith("-----BEGIN", start)) {
+                int tag = text.indexOf("-----END", end);
+                int close = tag < 0 ? -1 : text.indexOf("-----", tag + 8);
+                end = close < 0 ? text.length() : close + 5;
+            } else {
+                while (end < text.length() && tokenChar(text.charAt(end))) {
+                    end++;
+                }
+            }
+            if (out == null) {
+                out = new StringBuilder(text.length());
+            }
+            out.append(text, last, start).append(WITHHELD);
+            last = end;
+        }
+        if (out == null) {
+            return text;
+        }
+        return out.append(text, last, text.length()).toString();
+    }
+
+    /** Un mot qui ne porte un secret qu'une fois ses {@code %XX} dépliés : retenu entier, les blancs gardés tels quels. */
+    private static String maskEscaped(String text) {
+        StringBuilder out = new StringBuilder(text.length());
+        int i = 0;
+        while (i < text.length()) {
+            if (Character.isWhitespace(text.charAt(i))) {
+                out.append(text.charAt(i));
+                i++;
+                continue;
+            }
+            int start = i;
+            while (i < text.length() && !Character.isWhitespace(text.charAt(i))) {
+                i++;
+            }
+            String word = text.substring(start, i);
+            out.append(word.indexOf('%') >= 0 && in(word) ? WITHHELD : word);
+        }
+        return out.toString();
+    }
+
+    private static boolean tokenChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
     }
 }

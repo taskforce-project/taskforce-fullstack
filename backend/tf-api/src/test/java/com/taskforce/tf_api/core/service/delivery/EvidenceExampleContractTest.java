@@ -69,6 +69,10 @@ import com.taskforce.tf_api.core.service.PersonIds;
  * ({@code npm test}, {@code npm run verify}), la page de vérification le lit, et ce test le vérifie en Java : les deux
  * côtés lisent l'en-tête, le sceau et les décisions de la même façon. {@link #a_fresh_mission_exports_a_dossier_that_holds}
  * en écrit un neuf dans {@code target/example-mission.json}, de quoi refaire l'exemple quand le format change.
+ *
+ * <p>Deux exemples : {@code example-mission.json}, du premier format, écrit avant l'étape 1, que les vérificateurs lisent
+ * toujours ; et {@code example-mission-2.json}, du second (ADR-032), qu'écrit le serveur d'aujourd'hui : la même mission, ses
+ * sources, une recherche permise, et une page trouvée que le socle demande, accordée, chacune gardée à son résultat.</p>
  */
 @DisplayName("L'exemple du dossier exporté (contracts/evidence/example-mission.json)")
 class EvidenceExampleContractTest {
@@ -76,8 +80,12 @@ class EvidenceExampleContractTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private static JsonNode example() throws IOException {
+        return example("example-mission.json");
+    }
+
+    private static JsonNode example(String name) throws IOException {
         Path dir = Path.of(System.getProperty("contracts.dir", "../../contracts"));
-        return JSON.readTree(Files.readString(dir.resolve("evidence/example-mission.json"), StandardCharsets.UTF_8));
+        return JSON.readTree(Files.readString(dir.resolve("evidence/" + name), StandardCharsets.UTF_8));
     }
 
     /** Tout ce qu'un tiers vérifie d'un dossier exporté, sans TaskForce. */
@@ -156,6 +164,25 @@ class EvidenceExampleContractTest {
         assertThat(witness).isNotNull();
         String key = EvidenceSeal.open(example().get("seal")).statement().get("predicate").get("key").get("id").asText();
         assertThat(witness.path("key").asText()).as("the witness's key").matches("sha256:[0-9a-f]{64}").isEqualTo(key);
+    }
+
+    @Test
+    @DisplayName("l'exemple du second format tient, et garde ce que l'agent a lu : les sources, la recherche, la page demandée et accordée")
+    void the_second_example_holds_and_keeps_what_was_read() throws Exception {
+        JsonNode file = example("example-mission-2.json");
+
+        holds(file);
+        assertThat(file.get("format").asText()).isEqualTo(EvidenceSeal.FORMAT_2);
+        assertThat(file.get("rules").get("floor").asInt()).isEqualTo(2);
+        assertThat(EvidenceSeal.open(file.get("seal")).statement().get("predicateType").asText())
+            .isEqualTo(EvidenceSeal.predicateType(EvidenceSeal.FORMAT_2));
+        JsonNode started = file.get("events").get(0).get("data");
+        assertThat(started.get("sources")).extracting(s -> s.get("from").asText()).containsExactly("task", "workspace");
+        List<String> reads = new ArrayList<>();
+        file.get("events").forEach(e -> {
+            if ("read".equals(e.get("data").path("kind").asText())) reads.add(e.get("data").get("action").asText());
+        });
+        assertThat(reads).containsExactly("web.search", "web.fetch");
     }
 
     @Test
@@ -243,7 +270,8 @@ class EvidenceExampleContractTest {
             Workspace workspace = Workspace.builder().id(3L).slug("acme").owner(ada).build();
             Project project = Project.builder().id(12L).identifier("WEB").workspace(workspace).build();
             Issue issue = Issue.builder().id(55L).sequenceNumber(48).title("Fix the footer links")
-                .description("The footer still links to the old documentation site. Point the three links to docs.example.com.")
+                .description("The footer still links to the old documentation site. Point the three links to the pages listed on "
+                    + "https://docs.example.com/footer.")
                 .reporter(grace).createdAt(LocalDateTime.of(2026, 11, 20, 9, 30)).project(project).build();
             DeliveryRun run = DeliveryRun.builder().id(42L).issue(issue).providerKey("claude-code").model("sonnet")
                 .status(DeliveryRunStatus.RUNNING).startedBy(ada).claimedBy("tf-runner-ada").origin("app").build();
@@ -267,7 +295,10 @@ class EvidenceExampleContractTest {
                 textRepository, mock(HarnessRuleSetRepository.class), checklist, people, new EvidenceSigner("", "", ""),
                 mock(ApplicationEventPublisher.class), users, personIds);
 
-            service.open(run, rules, "tf-runner-ada", Map.of());
+            // Les sources fournies (ADR-032) : l'adresse que donne la tâche, et le site de documentation que l'espace donne.
+            service.open(run, rules, "tf-runner-ada", Map.of(), List.of(
+                new MissionSources.Source("https://docs.example.com/footer", MissionSources.TASK, null, null),
+                new MissionSources.Source("https://docs.example.com/", MissionSources.WORKSPACE, ada, LocalDateTime.of(2026, 11, 21, 10, 0))));
             int n = 0;
             service.runnerEvent(run, new RunnerEventsRequest.Event("brief", null, "The brief given to Claude Code", null, null, ++n,
                 null, null, null, "You are working on a task delegated from TaskForce: WEB-48 - Fix the footer links\n...", null, null));
@@ -288,35 +319,51 @@ class EvidenceExampleContractTest {
             service.runnerEvent(run, new RunnerEventsRequest.Event("tool", "Edit", "src/components/footer.tsx", null, null, ++n,
                 null, null, null, null, null, null));
             service.checked(run, items.getFirst());
-            decision(service, run, ++n, "WebSearch", "docs.example.com footer links", Map.of("action", "web.search",
-                "tool", "WebSearch"), null);
+            // Le web (ADR-032) : une recherche, permise, au dossier à son résultat ; puis une page qu'aucune personne n'a donnée,
+            // que le socle demande sur une mission qui touche le code de l'entreprise, accordée, lue.
+            String query = "docs.example.com footer links";
+            decision(service, run, ++n, "WebSearch", query, Map.of("action", "web.search", "tool", "WebSearch", "query", query,
+                "sensitive", "true"), null);
+            service.runnerEvent(run, new RunnerEventsRequest.Event("tool", "WebSearch", query, null, null, ++n, null, null, null, null,
+                null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebSearch", query, null, null, ++n, null, input(query), null,
+                null, null, null, new RunnerEventsRequest.Read("web.search", null, query, null, true, null, null, null, null, null, null,
+                    null, List.of("https://docs.example.com/footer", PAGE), new RunnerEventsRequest.Received("sha256:" + "9".repeat(64),
+                    1874, 1874), "2026-11-22T08:05:02.000Z")));
+            decision(service, run, ++n, "WebFetch", PAGE, Map.of("action", "web.fetch", "tool", "WebFetch", "url", PAGE,
+                "host", "community.example.org", "source", "found", "sensitive", "true", "untrusted", "true"), null);
             // La demande ouverte par le serveur, puis l'accord de la personne, comme DeliveryActivityService les écrit.
             Map<String, Object> asked = new LinkedHashMap<>();
             asked.put("approval", 9);
-            asked.put("tool", "WebSearch");
-            asked.put("summary", "docs.example.com footer links");
-            asked.put("action", "web.search");
-            asked.put("rule", "search-web");
+            asked.put("tool", "WebFetch");
+            asked.put("summary", PAGE);
+            asked.put("action", "web.fetch");
+            asked.put("rule", "floor-three-at-once");
             asked.put("askedBy", "agent");
             asked.put("effect", "ask");
             asked.put("asked", service.person(run, ada).id());
-            asked.put("input", "sha256:" + "6".repeat(64));
-            asked.put("facts", List.of(Map.of("action", "web.search", "tool", "WebSearch", "actor", "agent")));
+            asked.put("input", input(PAGE));
+            asked.put("facts", List.of(Map.of("action", "web.fetch", "tool", "WebFetch", "url", PAGE, "host", "community.example.org",
+                "source", "found", "actor", "agent", "sensitive", "true", "untrusted", "true")));
             service.append(run, "action.decided", MissionEvidenceService.Actor.SERVER, asked);
             Map<String, Object> decided = new LinkedHashMap<>();
             decided.put("approval", 9);
-            decided.put("tool", "WebSearch");
-            decided.put("summary", "docs.example.com footer links");
-            decided.put("action", "web.search");
-            decided.put("rule", "search-web");
+            decided.put("tool", "WebFetch");
+            decided.put("summary", PAGE);
+            decided.put("action", "web.fetch");
+            decided.put("rule", "floor-three-at-once");
             decided.put("decision", "ALLOWED");
             decided.put("scope", "ONCE");
-            decided.put("reason", "Only the public docs site, to check the new addresses.");
+            decided.put("reason", "A public forum thread about these links: only its address leaves.");
             service.append(run, "human.decision", service.person(run, ada), decided);
             // L'événement suivant n'arrive jamais : le dossier marque le trou.
             ++n;
-            service.runnerEvent(run, new RunnerEventsRequest.Event("tool", "WebSearch", "docs.example.com footer links", null, null,
-                ++n, null, null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("tool", "WebFetch", PAGE, null, null, ++n, null, null, null, null,
+                null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebFetch", PAGE, null, null, ++n, null, input(PAGE), null,
+                null, null, null, new RunnerEventsRequest.Read("web.fetch", PAGE, null, "found", true, 200, "OK", "text/html", 5120L,
+                    18342L, null, 640L, null, new RunnerEventsRequest.Received("sha256:" + "a".repeat(64), 5310, 5402),
+                    "2026-11-22T08:06:11.000Z")));
             service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "git push", "allowed by the rule push-agent-branch-private",
                 "allow", "push-agent-branch-private", ++n, null, null, null, null, null, null));
             service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "gh pr create", "allowed by the rule open-pull-request",
@@ -368,6 +415,14 @@ class EvidenceExampleContractTest {
             return service.dossierJson(42L).orElseThrow();
         }
 
+        /** La page trouvée que l'agent lit, après sa recherche. */
+        static final String PAGE = "https://community.example.org/t/footer-links/42";
+
+        /** L'empreinte de l'entrée d'un outil, comme le runner la calcule : la même pour sa décision et pour sa lecture. */
+        private static String input(String text) {
+            return EvidenceChain.sha256("{\"input\":\"" + text + "\"}");
+        }
+
         /** Une décision des règles, telle que le runner l'envoie : les faits jugés, l'action exacte, la règle qui l'a donnée. */
         private static void decision(MissionEvidenceService service, DeliveryRun run, int n, String tool, String text,
                                      Map<String, String> facts, RunnerEventsRequest.Written written) {
@@ -377,8 +432,7 @@ class EvidenceExampleContractTest {
             judged.put("actor", "agent");
             RulesEngine.Decision decision = RulesEngine.decideAll(rules, List.of(judged));
             service.runnerEvent(run, new RunnerEventsRequest.Event("decision", tool, text, decision.effect(),
-                decision.rule() == null ? null : decision.rule().id(), n, List.of(judged),
-                EvidenceChain.sha256("{\"input\":\"" + text + "\"}"), written, null, null, null));
+                decision.rule() == null ? null : decision.rule().id(), n, List.of(judged), input(text), written, null, null, null));
         }
     }
 

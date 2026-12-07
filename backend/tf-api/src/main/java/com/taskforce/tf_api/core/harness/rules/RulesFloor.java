@@ -21,14 +21,28 @@ import com.taskforce.tf_api.core.harness.rules.RulesEngine.Decision;
  *   une écriture ou une communication au-dehors est demandée.</li>
  * </ol>
  *
+ * <p>Le socle porte un numéro, que le paquet de règles dit ({@code floor}) : le moteur juge avec celui-là. Au socle 2,
+ * l'exception à R1 pour la lecture du web (ADR-032) : une recherche ou une page lue est une lecture quand le socle voit ce
+ * qui part (la requête, l'adresse et son hôte) et que l'hôte est sur l'internet public. Elle reste sous les deux autres
+ * gardes : un secret ne part pas ; après un contenu de dehors, sur des données de l'entreprise, une page qu'aucune personne
+ * n'a fournie est demandée. Au socle 1, et pour une lecture dont il ne voit pas ce qui part, une lecture du web reste une
+ * sortie à sens unique.</p>
+ *
  * <p>Les faits qu'il lit : {@code actor} ({@code agent} ou {@code person} ; absent, c'est un agent), {@code secret},
- * {@code untrusted} et {@code sensitive} ({@code "true"} quand ils tiennent). Ceux qui jugent une action les produisent :
- * le runner pour Claude Code, le serveur pour Cortex et pour les gestes d'une personne.</p>
+ * {@code untrusted} et {@code sensitive} ({@code "true"} quand ils tiennent), et pour une lecture du web {@code query},
+ * {@code url}, {@code host} et {@code source} ({@code provided} pour une adresse fournie par une personne). Ceux qui jugent
+ * une action les produisent : le runner pour Claude Code, le serveur pour Cortex et pour les gestes d'une personne.</p>
  */
 public final class RulesFloor {
 
     public static final String OWNER = "TaskForce";
     private static final String REVIEW = "2027-01-31";
+
+    /**
+     * Le socle de ce moteur : 2 depuis l'exception à R1 pour la lecture du web (ADR-032). Un paquet émis pour un socle plus
+     * récent ne se juge pas ici : le moteur le refuse plutôt que de le juger avec des gardes qui ne sont plus les siennes.
+     */
+    public static final int VERSION = 2;
 
     public static final String READ = "read";
     public static final String SANDBOX_WRITE = "sandbox-write";
@@ -51,18 +65,25 @@ public final class RulesFloor {
     private static final Set<String> SANDBOX = Set.of("file.write", "git.commit", "mission.start");
     private static final Set<String> REVERSIBLE = Set.of("issue.create", "issue.update", "comment.create",
         "project.create", "knowledge.create");
-    private static final Set<String> ONE_WAY = Set.of("web.search", "web.fetch", "mcp.write", "issue.delete",
-        "harness.change");
+    private static final Set<String> ONE_WAY = Set.of("mcp.write", "issue.delete", "harness.change");
+    /** Lire le web : une recherche, une page. Au socle 1, des sorties à sens unique ; au socle 2, des lectures (ADR-032). */
+    private static final Set<String> WEB_READS = Set.of("web.search", "web.fetch");
 
     private RulesFloor() {
+    }
+
+    /** La classe d'une action selon le socle de ce moteur ({@link #VERSION}). */
+    public static String classOf(Map<String, String> facts) {
+        return classOf(facts, VERSION);
     }
 
     /**
      * La classe d'une action selon TaskForce, d'après ses seuls faits ; nulle quand ils ne suffisent pas (une commande :
      * les règles en décident). Pousser n'est réversible que sur la branche de l'agent d'un dépôt privé, une pull request
-     * que sur un dépôt privé ; ailleurs, ou sans savoir, c'est une porte qui ne se referme pas.
+     * que sur un dépôt privé ; ailleurs, ou sans savoir, c'est une porte qui ne se referme pas. Une lecture du web est une
+     * lecture au socle 2, quand le socle voit ce qui part ({@link #seesWhatLeaves}).
      */
-    public static String classOf(Map<String, String> facts) {
+    public static String classOf(Map<String, String> facts, int floor) {
         String action = facts.get("action");
         if (action == null) {
             return null;
@@ -75,6 +96,9 @@ public final class RulesFloor {
         }
         if (REVERSIBLE.contains(action)) {
             return REVERSIBLE_EXIT;
+        }
+        if (WEB_READS.contains(action)) {
+            return floor >= 2 && seesWhatLeaves(facts) ? READ : IRREVERSIBLE;
         }
         if (ONE_WAY.contains(action)) {
             return IRREVERSIBLE;
@@ -91,10 +115,28 @@ public final class RulesFloor {
     }
 
     /**
-     * La décision des règles, durcie par le socle. Le socle ne relâche jamais : il ne rend que plus strict ou pareil, et
-     * une décision qui refuse déjà garde la règle qui l'a prise.
+     * Le socle voit ce qu'une lecture du web envoie : la requête d'une recherche ; l'adresse d'une page et son hôte, sur
+     * l'internet public. Sans cela (un adaptateur qui ne les donne pas, une adresse locale), il ne peut garder ni le secret
+     * ni les données de l'entreprise : la lecture reste une sortie à sens unique.
      */
+    static boolean seesWhatLeaves(Map<String, String> facts) {
+        if ("web.search".equals(facts.get("action"))) {
+            return present(facts.get("query"));
+        }
+        String host = facts.get("host");
+        return present(facts.get("url")) && present(host) && !LocalHost.is(host);
+    }
+
+    /** La décision des règles, durcie par le socle de ce moteur. */
     static Decision apply(Decision decision, Map<String, String> facts) {
+        return apply(decision, facts, VERSION);
+    }
+
+    /**
+     * La décision des règles, durcie par le socle {@code floor}. Le socle ne relâche jamais : il ne rend que plus strict ou
+     * pareil, et une décision qui refuse déjà garde la règle qui l'a prise.
+     */
+    static Decision apply(Decision decision, Map<String, String> facts, int floor) {
         if (RulesEngine.DENY.equals(decision.effect())) {
             return decision;
         }
@@ -109,11 +151,12 @@ public final class RulesFloor {
             return decision;
         }
         Rule rule = decision.rule();
-        String actionClass = classOf(facts);
+        String actionClass = classOf(facts, floor);
         if (IRREVERSIBLE.equals(actionClass) || (rule != null && !reversible(rule))) {
             return new Decision(RulesEngine.ASK, IRREVERSIBLE_NEEDS_PERSON);
         }
-        if (isTrue(facts.get("untrusted")) && isTrue(facts.get("sensitive")) && goesOut(actionClass, rule)) {
+        if (isTrue(facts.get("untrusted")) && isTrue(facts.get("sensitive"))
+                && (goesOut(actionClass, rule) || carriesOut(facts, floor))) {
             return new Decision(RulesEngine.ASK, THREE_AT_ONCE);
         }
         return decision;
@@ -141,6 +184,19 @@ public final class RulesFloor {
             return true;
         }
         return !READ.equals(rule.actionClass()) && !SANDBOX_WRITE.equals(rule.actionClass());
+    }
+
+    /**
+     * Une lecture du web qui peut emporter des données de l'entreprise (ADR-032) : une page dont l'adresse n'est pas une
+     * source fournie par une personne, puisque l'agent en compose l'adresse et qu'elle part vers l'hôte qu'elle nomme. Une
+     * recherche ne va qu'au service de recherche de l'éditeur de l'agent, que l'auteur d'une page lue ne lit pas : elle part.
+     */
+    private static boolean carriesOut(Map<String, String> facts, int floor) {
+        return floor >= 2 && "web.fetch".equals(facts.get("action")) && !"provided".equals(facts.get("source"));
+    }
+
+    private static boolean present(String fact) {
+        return fact != null && !fact.isBlank();
     }
 
     private static boolean isTrue(String fact) {

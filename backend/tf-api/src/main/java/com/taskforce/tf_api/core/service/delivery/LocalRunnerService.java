@@ -62,6 +62,7 @@ public class LocalRunnerService {
     private final RunnerPresenceService presence;
     private final DeliveryAgentProviderRegistry providers;
     private final ProjectDeliveryFeed feed;
+    private final MissionSources missionSources;
 
     public LocalRunnerService(
         DeliveryRunRepository runRepository,
@@ -74,7 +75,8 @@ public class LocalRunnerService {
         MissionEvidenceService evidenceService,
         RunnerPresenceService presence,
         DeliveryAgentProviderRegistry providers,
-        ProjectDeliveryFeed feed
+        ProjectDeliveryFeed feed,
+        MissionSources missionSources
     ) {
         this.runRepository = runRepository;
         this.userRepository = userRepository;
@@ -87,6 +89,7 @@ public class LocalRunnerService {
         this.presence = presence;
         this.providers = providers;
         this.feed = feed;
+        this.missionSources = missionSources;
     }
 
     /**
@@ -133,6 +136,10 @@ public class LocalRunnerService {
             RulesBundle rules = rulesService.bundleFor(project.getWorkspace(),
                 new HarnessRulesService.Work(project.getId(), null, owner.getId()));
             RunnerClaimResponse.FollowUp followUp = followUpOf(candidate);
+            // Les sources fournies (ADR-032) : les adresses de la tâche et des commentaires qui la reprennent, puis celles de
+            // l'espace. Les mêmes partent avec la mission et entrent à son dossier.
+            List<MissionSources.Source> sources = missionSources.of(issue, project.getWorkspace().getId(),
+                followUp == null ? List.of() : followUp.comments().stream().map(RunnerClaimResponse.Comment::text).toList());
             RunnerClaimResponse claim = new RunnerClaimResponse(
                 runId,
                 issue.getId(),
@@ -147,7 +154,8 @@ public class LocalRunnerService {
                 now.plus(settings.sessionTtl()),
                 rules,
                 project.getTestCommand(),
-                followUp);
+                followUp,
+                sources.stream().map(s -> new RunnerClaimResponse.Source(s.url(), s.from())).toList());
 
             String externalRef = "runner:" + runner.clientId() + ":" + UUID.randomUUID();
             int won = runRepository.claim(runId, runner.clientId(), externalRef, now,
@@ -161,7 +169,7 @@ public class LocalRunnerService {
                     extras.put("comments", followUp.comments().size());
                 }
                 // Le dossier s'ouvre avec la demande telle qu'elle part, et le paquet de règles remis au runner (TF-J2-7).
-                runRepository.findById(runId).ifPresent(run -> evidenceService.open(run, rules, runner.clientId(), extras));
+                runRepository.findById(runId).ifPresent(run -> evidenceService.open(run, rules, runner.clientId(), extras, sources));
                 // La mise à jour en masse a détaché les entités : les identifiants lus plus haut suffisent à l'annonce.
                 feed.run(project.getId(), runId, issue.getId(), DeliveryRunStatus.RUNNING);
                 log.info("Run {} réclamé par le runner {} (issue {}, pour {})",

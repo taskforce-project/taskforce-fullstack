@@ -30,8 +30,10 @@ import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
+import com.taskforce.tf_api.core.model.WorkspaceSource;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.core.repository.WorkspaceSourceRepository;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
 import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.ForbiddenException;
@@ -69,6 +71,7 @@ class LocalRunnerServiceTest {
     @Mock private MissionEvidenceService evidenceService;
     @Mock private DeliveryAgentProviderRegistry providers;
     @Mock private ProjectDeliveryFeed feed;
+    @Mock private WorkspaceSourceRepository workspaceSources;
 
     private static final RulesBundle RULES = new RulesBundle(
         RulesBundle.FORMAT, "acme", null, 3, "sha256:" + "a".repeat(64), null, List.of());
@@ -81,13 +84,14 @@ class LocalRunnerServiceTest {
     void setUp() {
         LocalRunnerSettings settings = new LocalRunnerSettings(true, "delivery-runner", "tf-runner-", "tf_runner_owner", 120, 10, 15);
         service = new LocalRunnerService(runRepository, userRepository, visibilityGuard, deliveryRunner, settings, activityService,
-            rulesService, evidenceService, presence, providers, feed);
+            rulesService, evidenceService, presence, providers, feed, new MissionSources(workspaceSources));
         owner = User.builder().id(7L).email(OWNER_EMAIL).keycloakId("kc-7").isActive(true).build();
     }
 
     private DeliveryRun run(Long id, DeliveryRunStatus status, String claimedBy, User startedBy, LocalDateTime claimedAt) {
         Workspace ws = mock(Workspace.class);
         lenient().when(ws.getSlug()).thenReturn("acme");
+        lenient().when(ws.getId()).thenReturn(3L);
         Project project = mock(Project.class);
         lenient().when(project.getId()).thenReturn(12L);
         lenient().when(project.getName()).thenReturn("Website");
@@ -180,8 +184,37 @@ class LocalRunnerServiceTest {
         // La demande, l'agent et les règles sont posés par le dossier lui-même (MissionEvidenceServiceTest) : ici, il s'ouvre
         // avec le paquet remis au runner et le runner qui la porte.
         ArgumentCaptor<java.util.Map<String, Object>> extras = (ArgumentCaptor) ArgumentCaptor.forClass(java.util.Map.class);
-        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), extras.capture());
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), extras.capture(), eq(List.of()));
         assertThat(extras.getValue()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("claim : les sources fournies partent avec la tâche et entrent au dossier : ses adresses du web, puis celles de l'espace (ADR-032)")
+    void claim_gives_the_provided_sources() {
+        DeliveryRun queued = run(100L, DeliveryRunStatus.QUEUED, null, owner, null);
+        when(queued.getIssue().getDescription()).thenReturn("See https://github.com/acme/lib/issues/42. Not http://localhost:3000/x, "
+            + "nor ftp://files.example.com/a, and [the guide](https://docs.example.com/guide).");
+        User marie = User.builder().id(8L).email("marie@acme.test").build();
+        LocalDateTime added = LocalDateTime.of(2026, 12, 6, 9, 0);
+        when(workspaceSources.findByWorkspaceIdOrderByAddedAtAscIdAsc(3L)).thenReturn(List.of(WorkspaceSource.builder()
+            .id(1L).workspaceId(3L).url("https://docs.spring.io/spring-boot/").addedBy(marie).addedAt(added).build()));
+        when(userRepository.findByEmail(OWNER_EMAIL)).thenReturn(Optional.of(owner));
+        when(runRepository.findClaimable(eq("claude-code"), eq(DeliveryRunStatus.QUEUED), eq(7L), any())).thenReturn(List.of(queued));
+        when(visibilityGuard.canWrite(any(Project.class), eq(7L))).thenReturn(true);
+        when(runRepository.claim(eq(100L), eq("tf-runner-pierre"), anyString(), any(), any(), any())).thenReturn(1);
+        when(rulesService.bundleFor(any(), any())).thenReturn(RULES);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(queued));
+
+        RunnerClaimResponse claim = service.claim(RUNNER).orElseThrow();
+
+        assertThat(claim.sources()).containsExactly(
+            new RunnerClaimResponse.Source("https://github.com/acme/lib/issues/42", "task"),
+            new RunnerClaimResponse.Source("https://docs.example.com/guide", "task"),
+            new RunnerClaimResponse.Source("https://docs.spring.io/spring-boot/", "workspace"));
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), any(), eq(List.of(
+            new MissionSources.Source("https://github.com/acme/lib/issues/42", "task", null, null),
+            new MissionSources.Source("https://docs.example.com/guide", "task", null, null),
+            new MissionSources.Source("https://docs.spring.io/spring-boot/", "workspace", marie, added))));
     }
 
     @Test
@@ -215,7 +248,7 @@ class LocalRunnerServiceTest {
         assertThat(followUp.pullRequestUrl()).isEqualTo("https://github.com/acme/website/pull/212");
         assertThat(followUp.comments()).containsExactly(new RunnerClaimResponse.Comment("src/a.ts", 12, "new", "Use the helper"));
         ArgumentCaptor<java.util.Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(java.util.Map.class);
-        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), data.capture());
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), data.capture(), eq(List.of()));
         assertThat(data.getValue()).containsEntry("followUpOf", 60L).containsEntry("comments", 1);
     }
 

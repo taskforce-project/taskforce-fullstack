@@ -55,14 +55,18 @@ class HarnessLayersContractTest {
         return facts;
     }
 
-    /** Le paquet d'un cas : ses règles, puis la table par défaut, sauf quand elles sont tout le paquet. */
+    /**
+     * Le paquet d'un cas : ses règles, puis la table par défaut, sauf quand elles sont tout le paquet ; pour le socle que dit
+     * la table par défaut, comme le runner le rejoue ({@code { ...defaults, rules }}).
+     */
     private static RulesBundle bundleOf(JsonNode c) {
+        RulesBundle defaults = JSON.convertValue(contract("rules/default.rules.json"), RulesBundle.class);
         List<RulesBundle.Rule> rules = new ArrayList<>(JSON.convertValue(c.get("rules"),
             new TypeReference<List<RulesBundle.Rule>>() {}));
         if (!c.path("replace").asBoolean(false)) {
-            rules.addAll(JSON.convertValue(contract("rules/default.rules.json"), RulesBundle.class).rules());
+            rules.addAll(defaults.rules());
         }
-        return new RulesBundle(RulesBundle.FORMAT, "template", null, 1, null, null, rules);
+        return new RulesBundle(RulesBundle.FORMAT, "template", null, 1, null, null, rules, null, null, defaults.floor());
     }
 
     static Stream<Arguments> layerCases() {
@@ -124,6 +128,19 @@ class HarnessLayersContractTest {
     @MethodSource("secrets")
     void secret(String text, boolean secret) {
         assertThat(SecretScan.in(text)).isEqualTo(secret);
+    }
+
+    static Stream<Arguments> masks() {
+        return items(contract("rules/layer-cases.json").get("masks")).map(c -> Arguments.of(
+            sampleOf(c), c.get("masked").asText()));
+    }
+
+    /** Un texte qui part en entier, chaque secret retenu et le reste tel quel : les mêmes cas que le runner rejoue. */
+    @ParameterizedTest(name = "« {0} »")
+    @MethodSource("masks")
+    void mask(String text, String masked) {
+        assertThat(SecretScan.mask(text)).isEqualTo(masked);
+        assertThat(SecretScan.in(SecretScan.mask(text))).isFalse();
     }
 
     @Test

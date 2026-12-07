@@ -160,4 +160,80 @@ class RuleCasesTest {
         assertThat(RuleCases.run(wantsSomeoneElse, bundle(accounting())).passed()).isFalse();
         assertThat(RuleCases.run(wantsFinance, bundle(null)).passed()).isFalse();
     }
+
+    /** Le paquet du socle 2, celui que TaskForce émet depuis l'étape 1 : la lecture du web y est permise (ADR-032). */
+    private static RulesBundle floor2(List<Map<String, Object>> companyRules) {
+        List<RulesBundle.Rule> rules = new ArrayList<>();
+        int n = 0;
+        for (Map<String, Object> companyRule : companyRules) {
+            Map<String, Object> engine = new LinkedHashMap<>(companyRule);
+            engine.put("id", "ws-rule-" + n++);
+            engine.put("class", "irreversible");
+            engine.put("owner", "admin@example.com");
+            engine.put("reason", "A company rule.");
+            engine.put("review", "2027-05-11");
+            engine.put("layer", "workspace");
+            rules.add(JSON.convertValue(engine, RulesBundle.Rule.class));
+        }
+        rules.addAll(defaults);
+        return new RulesBundle(RulesBundle.FORMAT, "acme", null, 1, null, null, rules, null, null, 2);
+    }
+
+    private static Map<String, Object> webRule(Map<String, Object> when, String effect) {
+        Map<String, Object> rule = new LinkedHashMap<>();
+        rule.put("when", when);
+        rule.put("effect", effect);
+        return rule;
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "Agents do not use the web, a search                         | web.search | deny",
+        "Agents do not use the web, a page                           | web.fetch  | deny",
+        "Ask me before the agent reads anything on the web, a page  | web.fetch  | ask",
+    })
+    @DisplayName("une règle sur le web : son cas lit une vraie page, ou fait une vraie recherche, et passe avec le socle 2 (ADR-032)")
+    void aWebRuleCaseIsARealRead(String label, String action, String effect) {
+        Map<String, Object> rule = webRule(Map.of("action", action), effect);
+
+        List<RuleCases.Case> cases = RuleCases.generated(rule, floor2(List.of()));
+
+        assertThat(cases).hasSize(1);
+        if ("web.fetch".equals(action)) {
+            assertThat(cases.get(0).facts()).containsEntry("url", "https://docs.example.com/guide").containsEntry("host", "docs.example.com");
+        } else {
+            assertThat(cases.get(0).facts()).containsKey("query");
+        }
+        assertThat(RuleCases.run(cases.get(0), floor2(List.of(rule))).passed()).isTrue();
+        // Sans la règle, la même lecture est permise : c'est le défaut.
+        assertThat(RuleCases.run(cases.get(0), floor2(List.of())).decision().effect()).isEqualTo("allow");
+    }
+
+    @Test
+    @DisplayName("« Agents read only the sources we give » : une page trouvée est refusée, une page fournie, juste à côté, se lit")
+    void onlyTheSourcesWeGive() {
+        Map<String, Object> rule = webRule(Map.of("action", "web.fetch", "source", "found"), "deny");
+
+        List<RuleCases.Case> cases = RuleCases.generated(rule, floor2(List.of()));
+
+        assertThat(cases).hasSize(2);
+        assertThat(cases.get(0).facts()).containsEntry("source", "found");
+        assertThat(cases.get(0).expect().effect()).isEqualTo("deny");
+        assertThat(cases.get(1).facts()).containsEntry("source", "provided");
+        assertThat(cases.get(1).expect().effect()).isEqualTo("allow");
+        assertThat(cases).allSatisfy(c -> assertThat(RuleCases.run(c, floor2(List.of(rule))).passed()).isTrue());
+    }
+
+    @Test
+    @DisplayName("« Never read pastebin.com » : pastebin est refusé, un autre site, juste à côté, se lit")
+    void neverReadASite() {
+        Map<String, Object> rule = webRule(Map.of("action", "web.fetch", "host", "{pastebin.com,*.pastebin.com}"), "deny");
+
+        List<RuleCases.Case> cases = RuleCases.generated(rule, floor2(List.of()));
+
+        assertThat(cases.get(0).facts()).containsEntry("host", "pastebin.com").containsEntry("url", "https://pastebin.com/guide");
+        assertThat(cases.get(1).facts()).containsEntry("host", "docs.example.org").containsEntry("url", "https://docs.example.org/guide");
+        assertThat(cases.get(1).expect().effect()).isEqualTo("allow");
+        assertThat(cases).allSatisfy(c -> assertThat(RuleCases.run(c, floor2(List.of(rule))).passed()).isTrue());
+    }
 }

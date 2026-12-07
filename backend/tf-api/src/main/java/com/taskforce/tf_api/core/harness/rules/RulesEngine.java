@@ -22,7 +22,9 @@ import com.taskforce.tf_api.core.harness.rules.RulesBundle.Rule;
  *   {@code harness.change}, l'action que TaskForce garde : seule sa table en décide.</li>
  *   <li>Quand la décision est de demander, les obligations de toutes les règles qui demandent s'ajoutent : chaque liste
  *   de personnes désignées, le plus grand nombre de signatures, la séparation de qui prépare et de qui signe (R98).</li>
- *   <li>Le socle ({@link RulesFloor}) passe en dernier, après toutes les couches, et aucune ne le relâche.</li>
+ *   <li>Le socle ({@link RulesFloor}) passe en dernier, après toutes les couches, et aucune ne le relâche. C'est celui
+ *   pour lequel le paquet est émis ({@code floor}, 1 sans numéro) ; un paquet d'un socle plus récent que celui de ce
+ *   moteur ne se juge pas.</li>
  * </ol>
  */
 public final class RulesEngine {
@@ -70,6 +72,8 @@ public final class RulesEngine {
         new Field("server", Condition::server, false),
         new Field("sensitivity", Condition::sensitivity, true),
         new Field("actor", Condition::actor, true),
+        new Field("host", Condition::host, false),
+        new Field("source", Condition::source, true),
     };
 
     private RulesEngine() {
@@ -77,6 +81,11 @@ public final class RulesEngine {
 
     /** @param facts ce qu'on sait de l'action, par nom de condition ; un fait absent ne satisfait jamais une condition. */
     public static Decision decide(RulesBundle bundle, Map<String, String> facts) {
+        int floor = bundle.floorVersion();
+        if (floor > RulesFloor.VERSION) {
+            throw new IllegalArgumentException("These rules were issued for floor " + floor + " of TaskForce, and this rules "
+                + "engine knows floors up to " + RulesFloor.VERSION + ": use a newer version of TaskForce to judge them.");
+        }
         boolean ours = HARNESS_CHANGE.equals(facts.get("action"));
         Rule winner = null;
         for (Rule rule : bundle.rules()) {
@@ -93,7 +102,7 @@ public final class RulesEngine {
         }
         String effect = winner == null ? ASK : winner.effect();
         Obligations require = ASK.equals(effect) ? obligations(bundle, facts) : null;
-        return RulesFloor.apply(new Decision(effect, winner, require), facts);
+        return RulesFloor.apply(new Decision(effect, winner, require), facts, floor);
     }
 
     /**

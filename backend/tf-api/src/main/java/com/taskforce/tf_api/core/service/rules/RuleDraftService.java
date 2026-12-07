@@ -202,9 +202,9 @@ public class RuleDraftService {
         - mission.start: starting a coding mission ("repoVisibility")
         - issue.read, issue.create, issue.update, issue.delete, comment.create, project.create: TaskForce's issues, comments and projects
         - knowledge.search, knowledge.create: the workspace's notes
-        - web.search, web.fetch: the web
+        - web.search: searching the web; web.fetch: reading a web page ("host": the site, for example "docs.spring.io"; "source": "provided" for a page a person gave, in the task or in the workspace's sources, "found" for a page the agent found). The facts of a page read are its "url" and its "host", those of a search its "query". Reading the web is allowed by default. An exception for a site ("except Stack Overflow") isn't a rule: say so in "unclear", and that the site goes in the workspace's sources while the rule speaks of pages "found". A sentence that only names sources ("our sources are...") isn't a rule either: say in "unclear" to add them to the workspace's sources.
         - mcp.read, mcp.write: reading or changing data in a company tool connected to TaskForce ("server": the tool's key; "tool": the tool's own action name; an amount above a threshold is "over": {"fact": "arg.<argument name>", "value": <whole number>})
-        "path", "command", "branch", "server" and "tool" are patterns: * is any text without /, ** is any text, {a,b} is a or b. A module or folder named X anywhere in the repository is "**/X/**".
+        "path", "command", "branch", "server", "tool" and "host" are patterns: * is any text without /, ** is any text, {a,b} is a or b. A module or folder named X anywhere in the repository is "**/X/**".
         "actor": "agent" or "person", only when the rule speaks of agents or of people acting themselves.
         """;
 

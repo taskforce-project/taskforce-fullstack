@@ -159,9 +159,11 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     expect(texts(verificationSections(noId, t, { runId: 77, desktop: false }), "record").join(" ")).toContain("evidence-run-77.json")
   })
 
-  it("les mots : sept rubriques puis le dossier, dans l'ordre de R212 ; seul le résumé est de l'agent ; jamais « conforme »", () => {
+  it("les mots : huit rubriques puis le dossier, dans l'ordre de R212 et d'ADR-032 ; seul le résumé est de l'agent ; jamais « conforme »", () => {
     const sections = verificationSections(page, t, context)
-    expect(sections.map((s) => s.id)).toEqual(["request", "changed", "classification", "checks", "notChecked", "decisions", "model", "record"])
+    expect(sections.map((s) => s.id)).toEqual(["request", "read", "changed", "classification", "checks", "notChecked", "decisions", "model", "record"])
+    // Un dossier écrit avant que TaskForce ne garde ce que l'agent lit le dit, sans rien inventer.
+    expect(sections[1]?.lines.map((l) => l.text)).toEqual(["This record was written before TaskForce kept what the agent read."])
     const agent = sections.flatMap((s) => s.lines).filter((l) => l.tone === "agent")
     expect(agent).toHaveLength(1)
     expect(agent[0]?.blocks?.length).toBeGreaterThan(0)
