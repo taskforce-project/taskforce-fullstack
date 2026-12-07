@@ -151,6 +151,9 @@ services:
       TF_HUMAN_CHALLENGE_SECRET: ${TF_HUMAN_CHALLENGE_SECRET:?TF_HUMAN_CHALLENGE_SECRET is required}
       TF_TURNSTILE_SITE_KEY: ${TF_TURNSTILE_SITE_KEY:-}
       TF_TURNSTILE_SECRET_KEY: ${TF_TURNSTILE_SECRET_KEY:-}
+      # La clé qui signe les licences de l'app desktop : ops/cloud/license-key.sh la tire sur la machine et l'écrit dans
+      # .env.cloud (ops/cloud/README.md, étape 10). Sans elle, le service ne rend aucune licence.
+      TF_LICENSE_SIGNING_KEY: ${TF_LICENSE_SIGNING_KEY:-}
       # La JVM tient dans sa limite ci-dessous.
       JAVA_OPTS: "-Xmx512m -Xms128m -XX:+UseSerialGC -Duser.timezone=UTC"
     depends_on:

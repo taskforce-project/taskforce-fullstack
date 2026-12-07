@@ -221,7 +221,9 @@ The file says what each line is. The secrets are drawn on the machine, for examp
 - Cloudflare Turnstile's keys. Optional, but do it before you open the sign-up to everyone: each sign-up sends an
   e-mail, and without Turnstile a patient robot can use up Brevo's daily quota, which also stops the password resets;
 - optionally the GitHub and Google applications for "Sign in with GitHub or Google";
-- the public key and the places of the backups (step 7).
+- the public key and the places of the backups (step 7);
+- the key that signs the desktop app's team licenses (`TF_LICENSE_SIGNING_KEY`): `ops/cloud/license-key.sh` draws it
+  and writes this line (step 10). Empty, the service gives no license and every app stays on the free plan.
 
 **Keep a copy of `.env.cloud` in your password manager.** On a new machine, a backup only works with the same file:
 the encryption key reads the encrypted columns, and Keycloak's client secret is also inside the backup.
@@ -463,6 +465,51 @@ docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d
 
 PostgreSQL, Keycloak and `cloudflared` also have an exact version, in `docker-compose.cloud.yml`: they change with the
 repository, after its checks, never because their publisher released something.
+
+## 10. Team licenses
+
+The desktop app is free for a person on their own; a team pays. The service signs the license of each member of a
+team with a key drawn here, which never leaves the machine. The desktop app only opens the licenses of the public keys
+it carries, without network, for 30 days at most between two starts online, then 14 days of grace with a notice.
+
+**The license key, once.** On the server, from the repository:
+
+```bash
+bash ops/cloud/license-key.sh
+docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d backend
+```
+
+The script draws the key with `openssl`, writes it into `.env.cloud` (`TF_LICENSE_SIGNING_KEY`) without printing it,
+and prints its public key. It refuses to replace a key that is already there. Then:
+
+- update the copy of `.env.cloud` in your password manager: on a new machine, only the same key signs licenses that
+  the apps open;
+- put the public key in `desktop/src/license.ts` (`PRODUCTION_LICENSE_KEYS`) and publish a desktop version. Until
+  then, the apps open no license and stay on the free plan.
+
+**Change keys.** Draw the next key into a file of its own, so that the current one goes on signing:
+
+```bash
+touch .env.cloud.next
+ENV_FILE=.env.cloud.next bash ops/cloud/license-key.sh
+```
+
+Add the public key it prints to `PRODUCTION_LICENSE_KEYS`, after a comma, and publish a desktop version. Once the apps
+have updated, put the `TF_LICENSE_SIGNING_KEY` line of `.env.cloud.next` in `.env.cloud`, in place of the old one,
+restart the backend, update the copy in your password manager and delete `.env.cloud.next`. A later desktop version
+removes the old public key.
+
+**Give a team plan by hand**, before payments go online: a trial, or the plan offered to the pilot. Each person needs a
+TaskForce account, made in the desktop app or on `app.<domain>`. Then:
+
+```bash
+bash ops/cloud/grant-license.sh grant ada@example.com "Analytical Engines" TRIAL 2 30   # or GRANTED 3 90
+bash ops/cloud/grant-license.sh add bob@example.com ada@example.com                     # within the seats
+bash ops/cloud/grant-license.sh show
+```
+
+Each app gets its license at its next start online. Settings, Account shows the plan; two weeks before the end of a
+trial or of an offered plan, a notice at the top of the window says so, and the work stays on the computer after it.
 
 ## If Oracle is not an option
 

@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# A team plan given by hand, before Stripe (ops/cloud/README.md, step 10): a trial, or a plan offered to the pilot. The
+# person must have a TaskForce account, made in the desktop app or on the account pages, so that the service knows the
+# address. Run on the service's machine, from the repository.
+#   bash ops/cloud/grant-license.sh grant <owner email> <team name> <TRIAL|GRANTED> <seats> <days>
+#   bash ops/cloud/grant-license.sh add <member email> <owner email> [MEMBER|ADMIN]
+#   bash ops/cloud/grant-license.sh remove <member email>
+#   bash ops/cloud/grant-license.sh show
+# The desktop apps get the change at their next start online: the license is signed again at each one.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+REPO="$(cd "$HERE/../.." && pwd)"
+ENV_FILE="${ENV_FILE:-$REPO/.env.cloud}"
+PG_CONTAINER="${PG_CONTAINER:-taskforce-postgres-cloud}"
+
+setting() { grep -E "^$1=" "$ENV_FILE" 2>/dev/null | tail -n 1 | cut -d= -f2- | tr -d '"' || true; }
+DB_USER="$(setting DB_USER)"; DB_USER="${DB_USER:-taskforce}"
+DB_NAME="$(setting DB_NAME)"; DB_NAME="${DB_NAME:-taskforce}"
+
+usage() { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+psql_run() { docker exec -i "$PG_CONTAINER" psql -U "$DB_USER" -d "$DB_NAME" -v ON_ERROR_STOP=1 -q "$@"; }
+# The active person behind an address, or nothing.
+person() { psql_run -tA -v email="$1" <<'SQL'
+SELECT id FROM users WHERE lower(email) = lower(:'email') AND is_active;
+SQL
+}
+require_person() {
+  if [ -z "$(person "$1")" ]; then
+    echo "[grant-license] no active account has the address $1: ask them to make their account, then run this again" >&2
+    exit 1
+  fi
+}
+
+case "${1:-}" in
+  grant)
+    [ $# -eq 6 ] || usage
+    email="$2"; name="$3"; plan="$4"; seats="$5"; days="$6"
+    case "$plan" in TRIAL|GRANTED) ;; *) echo "[grant-license] the plan is TRIAL or GRANTED: TEAM comes from Stripe" >&2; exit 2 ;; esac
+    [[ "$seats" =~ ^[1-9][0-9]*$ ]] || { echo "[grant-license] seats: a number, 1 or more" >&2; exit 2; }
+    [[ "$days" =~ ^[1-9][0-9]*$ ]] || { echo "[grant-license] days: a number, 1 or more" >&2; exit 2; }
+    require_person "$email"
+    # Never fewer seats than the people already in the team.
+    members="$(psql_run -tA -v email="$email" <<'SQL'
+SELECT count(m.id) FROM organizations o JOIN users u ON u.id = o.owner_id
+LEFT JOIN organization_members m ON m.organization_id = o.id
+WHERE lower(u.email) = lower(:'email');
+SQL
+)"
+    if [ "${members:-0}" -gt "$seats" ]; then
+      echo "[grant-license] the team of $email has $members people: give it $members seats or more, or remove someone first" >&2
+      exit 1
+    fi
+    # The owner's team, made or updated, and the owner in it. A person is in one team only: an owner who was a member
+    # of another team moves to this one.
+    psql_run -v email="$email" -v name="$name" -v plan="$plan" -v seats="$seats" -v days="$days" <<'SQL'
+BEGIN;
+INSERT INTO organizations (uuid, name, owner_id, plan, seats, paid_until, created_at, updated_at, created_by, updated_by)
+SELECT gen_random_uuid(), :'name', u.id, :'plan', :seats,
+       (now() AT TIME ZONE 'UTC') + make_interval(days => :days),
+       now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', 'grant-license.sh', 'grant-license.sh'
+FROM users u
+WHERE lower(u.email) = lower(:'email') AND u.is_active
+  AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.owner_id = u.id);
+UPDATE organizations o
+SET name = :'name', plan = :'plan', seats = :seats,
+    paid_until = (now() AT TIME ZONE 'UTC') + make_interval(days => :days),
+    updated_at = now() AT TIME ZONE 'UTC', updated_by = 'grant-license.sh'
+FROM users u
+WHERE o.owner_id = u.id AND lower(u.email) = lower(:'email');
+INSERT INTO organization_members (organization_id, user_id, role, created_at, updated_at, created_by, updated_by)
+SELECT o.id, u.id, 'OWNER', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', 'grant-license.sh', 'grant-license.sh'
+FROM organizations o JOIN users u ON u.id = o.owner_id
+WHERE lower(u.email) = lower(:'email')
+ON CONFLICT (user_id) DO UPDATE
+SET organization_id = EXCLUDED.organization_id, role = 'OWNER',
+    updated_at = now() AT TIME ZONE 'UTC', updated_by = 'grant-license.sh';
+COMMIT;
+SQL
+    echo "[grant-license] $name: $plan, $seats seat(s), for $days day(s), owned by $email"
+    ;;
+  add)
+    [ $# -eq 3 ] || [ $# -eq 4 ] || usage
+    member="$2"; owner="$3"; role="${4:-MEMBER}"
+    case "$role" in MEMBER|ADMIN) ;; *) echo "[grant-license] the role is MEMBER or ADMIN" >&2; exit 2 ;; esac
+    require_person "$member"
+    require_person "$owner"
+    # Refused when the team has no seat left: the seats are what the team pays for.
+    result="$(psql_run -tA -v member="$member" -v owner="$owner" -v role="$role" <<'SQL'
+WITH team AS (
+  SELECT o.id, o.seats, (SELECT count(*) FROM organization_members m WHERE m.organization_id = o.id) AS taken
+  FROM organizations o JOIN users u ON u.id = o.owner_id
+  WHERE lower(u.email) = lower(:'owner')
+), added AS (
+  INSERT INTO organization_members (organization_id, user_id, role, created_at, updated_at, created_by, updated_by)
+  SELECT team.id, u.id, :'role', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', 'grant-license.sh', 'grant-license.sh'
+  FROM team, users u
+  WHERE lower(u.email) = lower(:'member') AND u.is_active AND team.taken < team.seats
+  ON CONFLICT (user_id) DO NOTHING
+  RETURNING 1
+)
+SELECT CASE
+  WHEN NOT EXISTS (SELECT 1 FROM team) THEN 'no-team'
+  WHEN EXISTS (SELECT 1 FROM added) THEN 'added'
+  WHEN EXISTS (SELECT 1 FROM organization_members m JOIN users u ON u.id = m.user_id
+               WHERE lower(u.email) = lower(:'member')) THEN 'elsewhere'
+  WHEN (SELECT taken >= seats FROM team) THEN 'full'
+  ELSE 'elsewhere'
+END;
+SQL
+)"
+    case "$result" in
+      added) echo "[grant-license] $member joins the team of $owner as $role" ;;
+      no-team) echo "[grant-license] $owner owns no team: grant one first" >&2; exit 1 ;;
+      full) echo "[grant-license] the team of $owner has no seat left: grant more seats first" >&2; exit 1 ;;
+      *) echo "[grant-license] $member is already in a team: remove them from it first" >&2; exit 1 ;;
+    esac
+    ;;
+  remove)
+    [ $# -eq 2 ] || usage
+    psql_run -v email="$2" <<'SQL'
+DELETE FROM organization_members m USING users u
+WHERE m.user_id = u.id AND lower(u.email) = lower(:'email') AND m.role <> 'OWNER';
+SQL
+    echo "[grant-license] $2 left their team, if they were in one (an owner stays: change the team's plan instead)"
+    ;;
+  show)
+    psql_run <<'SQL'
+SELECT o.name AS team, o.plan, o.seats, to_char(o.paid_until, 'YYYY-MM-DD HH24:MI') AS "until (UTC)",
+       u.email AS person, m.role
+FROM organizations o
+JOIN organization_members m ON m.organization_id = o.id
+JOIN users u ON u.id = m.user_id
+ORDER BY o.name, m.role, u.email;
+SQL
+    ;;
+  *) usage ;;
+esac
