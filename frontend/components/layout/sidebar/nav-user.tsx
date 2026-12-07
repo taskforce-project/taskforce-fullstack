@@ -42,6 +42,7 @@ import { analyticsConfigured, openConsentPreferences } from "@/lib/analytics/con
 import { appVersion } from "@/lib/app-version"
 import { useAuth } from "@/lib/contexts/auth-context"
 import { desktopBridge, IS_DESKTOP, isLocalAddress } from "@/lib/desktop"
+import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useSettingsStore } from "@/lib/store/settings-store"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
@@ -68,8 +69,11 @@ export function NavUser() {
   const email = user?.email ?? ""
   // Profil de l'app desktop qui n'a jamais eu de compte : son adresse technique ne se montre pas (lib/desktop.ts).
   const shownEmail = isLocalAddress(email) ? "" : email
-  // App desktop sans compte : rien à quitter, le menu mène à la connexion, dans les réglages du compte.
-  const withoutAccount = IS_DESKTOP && desktopBridge()?.signedIn === false
+  // App desktop sans compte : rien à quitter, le menu mène à la connexion, dans les réglages du compte. Le compte du
+  // moment est relu à chaque ouverture du menu : une session fermée en ligne le détache pendant que l'app tourne.
+  const account = useDesktopAccountStore((s) => s.account)
+  const loadAccount = useDesktopAccountStore((s) => s.load)
+  const withoutAccount = IS_DESKTOP && (account ? !account.signedIn : desktopBridge()?.signedIn === false)
   const avatar = user ? getAvatarUrl(user) : ""
 
   // logout() fait déjà un rechargement complet vers /auth/login (vide les stores en mémoire : pas de mélange de comptes
@@ -82,7 +86,9 @@ export function NavUser() {
     <>
       <SidebarMenu>
         <SidebarMenuItem>
-          <DropdownMenu>
+          <DropdownMenu onOpenChange={(open) => {
+            if (open && IS_DESKTOP) void loadAccount()
+          }}>
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton
                 size="lg"

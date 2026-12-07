@@ -3,7 +3,7 @@ import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const state = vi.hoisted(() => ({
-  bridge: { signedIn: false } as { signedIn?: boolean },
+  bridge: { signedIn: false } as { signedIn?: boolean; account?: () => Promise<{ signedIn: boolean; email: string }> },
   email: "local-1f0c@local.invalid",
   logout: vi.fn().mockResolvedValue(undefined),
 }))
@@ -25,6 +25,7 @@ vi.mock("@/lib/desktop", async (importOriginal) => ({
 
 import { NavUser } from "./nav-user"
 import { SidebarProvider } from "@/components/ui/sidebar"
+import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { useSettingsStore } from "@/lib/store/settings-store"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 
@@ -45,6 +46,7 @@ describe("NavUser in the desktop app", () => {
     state.email = "local-1f0c@local.invalid"
     useSettingsStore.setState({ openSettings })
     useWorkspaceStore.setState({ workspaces: [], activeWorkspace: null, workspacesLoaded: true })
+    useDesktopAccountStore.setState({ account: null, signingIn: false, error: null })
   })
 
   it("keeps the technical address of a profile without an account out of sight", async () => {
@@ -69,6 +71,16 @@ describe("NavUser in the desktop app", () => {
     expect(screen.getAllByText("grace@example.com").length).toBeGreaterThan(0)
     await user.click(screen.getByRole("menuitem", { name: "Log out" }))
     expect(state.logout).toHaveBeenCalled()
+  })
+
+  it("reads the account of the moment when the menu opens: a session that ended online since the launch offers Sign in", async () => {
+    // Connecté au lancement, la session a été fermée en ligne depuis : la coque a détaché le compte.
+    state.bridge = { signedIn: true, account: vi.fn().mockResolvedValue({ signedIn: false, email: "" }) }
+    state.email = "grace@example.com"
+    await openMenu()
+
+    expect(await screen.findByRole("menuitem", { name: "Sign in" })).toBeInTheDocument()
+    expect(screen.queryByRole("menuitem", { name: "Log out" })).not.toBeInTheDocument()
   })
 
   it("takes an older shell, which always had an account, as signed in", async () => {
