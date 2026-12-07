@@ -187,9 +187,9 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
     assert.equal(args[args.indexOf("--model") + 1], "claude-sonnet-5"); // modèle choisi à la délégation
   });
 
-  it("ignore les réglages du dépôt cloné (hooks, URL d'API) : seuls ceux de la personne et du runner", () => {
+  it("ni les réglages du dépôt cloné, ni ceux de la personne (skills, agents, plugins) : seuls ceux du runner (R159, B1)", () => {
     const args = agentArgs(config(), claim, "/tmp/mcp.json", "/tmp/settings.json");
-    assert.equal(args[args.indexOf("--setting-sources") + 1], "user");
+    assert.equal(args[args.indexOf("--setting-sources") + 1], "");
     assert.equal(args[args.indexOf("--settings") + 1], "/tmp/settings.json");
   });
 

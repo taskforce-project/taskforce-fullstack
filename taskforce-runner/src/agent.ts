@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { appendFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 
 import type { Claim, RunnerEvent } from "./api.js";
@@ -129,11 +128,12 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
     "--disallowedTools", DENIED_TOOLS.join(","),
     "--mcp-config", mcpConfigPath,
     "--strict-mcp-config",
-    // Seuls les réglages de la personne (et ceux du runner, via --settings) sont lus, jamais ceux du dépôt
-    // cloné : en -p, Claude Code charge sinon `.claude/settings*.json` du dépôt sans demander, et un dépôt
-    // piégé pourrait y déclarer des hooks qui s'exécutent sur le poste, ou rediriger l'URL de l'API.
-    // Vérifié sur la CLI 2.1.293 : sans ce drapeau le hook du dépôt s'exécute, avec, seul celui du runner.
-    "--setting-sources", "user",
+    // Seuls les réglages du runner (--settings) et ceux que l'organisation gère sont lus : ni ceux du dépôt cloné (en -p,
+    // Claude Code charge sinon `.claude/settings*.json` du dépôt sans demander, et un dépôt piégé pourrait y déclarer des
+    // hooks ou rediriger l'URL de l'API), ni ceux de la personne : ses skills, ses agents et ses plugins font tourner des
+    // commandes hors de la porte, et le garde ne les voit pas (R159, revue de la porte, B1). Vérifié sur la CLI 2.1.312,
+    // avec la connexion par abonnement : la session part, sans aucune de ces sources ; les hooks du runner tiennent.
+    "--setting-sources", "",
     "--settings", settingsPath,
     "--max-turns", String(config.agent.maxTurns),
   ];
@@ -332,14 +332,12 @@ function managedEnv(dir: string): Record<string, string> {
 
 /**
  * L'environnement qui choisit le fournisseur au lancement de Claude Code (R159, second tour, L-c) : celui que le runner
- * lui passe, puis l'`env` des réglages qu'il charge, dans l'ordre où ils l'emportent : ceux de l'utilisateur
- * (`CLAUDE_CONFIG_DIR`, sinon `~/.claude`), puis ceux de l'organisation. Ceux du dépôt n'y sont pas : le runner lance
- * Claude Code avec `--setting-sources user` (voir {@link agentArgs}), qui ne les lit pas. Un script de l'agent peut récrire
- * les réglages de l'utilisateur pour les missions suivantes : le dossier dit que c'est la configuration du lancement.
+ * lui passe, puis l'`env` des réglages de l'organisation, qui l'emporte. Ni ceux du dépôt ni ceux de la personne n'y
+ * sont : le runner lance Claude Code avec `--setting-sources ""` (voir {@link agentArgs}), qui ne les lit pas (R159, revue
+ * de la porte, B1). Le dossier dit que c'est la configuration du lancement.
  */
-export function launchEnv(env: NodeJS.ProcessEnv, home: string = homedir(), managed: string = managedSettingsDir()): NodeJS.ProcessEnv {
-  const configDir = env.CLAUDE_CONFIG_DIR?.trim() || join(home, ".claude");
-  return { ...env, ...settingsEnv(join(configDir, "settings.json")), ...managedEnv(managed) };
+export function launchEnv(env: NodeJS.ProcessEnv, managed: string = managedSettingsDir()): NodeJS.ProcessEnv {
+  return { ...env, ...managedEnv(managed) };
 }
 
 /** Le modèle qui a réellement répondu, tel qu'une réponse de l'agent le nomme ; null pour les autres lignes. */
