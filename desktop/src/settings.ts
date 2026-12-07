@@ -144,7 +144,7 @@ export const settings = {
    */
   signedIn(account: Account, sessionToken: string, answer?: SignInAnswer): Profile {
     const current = read();
-    const target = signInProfile(this.signInMatch(account), linkedAccount(account), answer);
+    const target = signInProfile(this.signInMatch(account), linkedAccount(account), answer, Object.values(current.profiles ?? {}));
     const profile = linkAccount(target, linkedAccount(account));
     write({ ...withProfile(current, profile), account });
     this.setSecret(profile.id, "sessionToken", sessionToken);
@@ -164,14 +164,29 @@ export const settings = {
   },
 
   /**
-   * Ouvre un autre profil du poste au prochain lancement. Le compte connecté, s'il y en a un, doit être détaché avant :
-   * il appartient au profil ouvert.
+   * Ouvre un autre profil du poste au prochain lancement, sans compte : seulement un travail qui n'en a jamais eu, sous
+   * son identité locale (profiles.ts, `listOpening`). Le compte connecté, s'il y en a un, doit être détaché avant : il
+   * appartient au profil ouvert.
    */
   openProfile(profileId: string): Profile | undefined {
     const current = read();
     const profile = current.profiles?.[profileId];
-    if (!profile || current.account) return undefined;
+    if (!profile || profile.account || current.account) return undefined;
     write({ ...current, current: profileId });
+    return profile;
+  },
+
+  /**
+   * Ouvre au prochain lancement le travail d'un compte, avec ce compte qui vient de se connecter (vérifié par l'appelant,
+   * profiles.ts, `opensWith`) : il s'y relie et sa session est gardée avec les secrets de ce profil.
+   */
+  openWithAccount(profileId: string, account: Account, sessionToken: string): Profile | undefined {
+    const current = read();
+    const target = current.profiles?.[profileId];
+    if (!target || current.account) return undefined;
+    const profile = linkAccount(target, linkedAccount(account));
+    write({ ...withProfile(current, profile), account });
+    this.setSecret(profile.id, "sessionToken", sessionToken);
     return profile;
   },
 

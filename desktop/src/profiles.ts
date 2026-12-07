@@ -37,6 +37,9 @@ export interface Profile {
 /** Préfixe d'un profil ouvert sans compte. */
 export const LOCAL_PREFIX = "local-";
 
+/** Préfixe d'un espace à part ouvert par un compte dont l'identifiant range déjà un autre travail (cf. `signInProfile`). */
+export const ACCOUNT_PREFIX = "account-";
+
 /**
  * Domaine de l'adresse d'un profil sans compte. Le backend local reconnaît la personne à son adresse ; `.invalid` est
  * réservé (RFC 2606) et ne reçoit jamais de courrier. Chaque profil a la sienne : un fichier d'espace exporté par l'un
@@ -101,10 +104,18 @@ export interface ProfileSummary {
   email: string;
   /** Sa dernière ouverture (ISO 8601) ; vide si l'app ne la connaît pas. */
   lastOpened: string;
+  /** Relié à un compte : il ne se rouvre qu'en se connectant à ce compte (cf. `listOpening`). */
+  needsSignIn: boolean;
 }
 
 export function profileSummary(profile: Profile): ProfileSummary {
-  return { id: profile.id, name: profileName(profile), email: profile.account?.email ?? "", lastOpened: profile.lastOpened ?? "" };
+  return {
+    id: profile.id,
+    name: profileName(profile),
+    email: profile.account?.email ?? "",
+    lastOpened: profile.lastOpened ?? "",
+    needsSignIn: listOpening(profile).kind === "sign-in",
+  };
 }
 
 /** Le profil, ouvert à l'instant : sa dernière ouverture est notée. */
@@ -117,7 +128,8 @@ export function touched(profile: Profile, now: Date): Profile {
  * passe jamais à un compte sans qu'elle le dise (R159, B1 et M1 de la PR 1) :
  * 1. `linked` : le profil déjà relié à ce compte, même service et même identifiant ;
  * 2. `folder` : le dossier que ce compte a sur le poste, d'un lancement d'avant le compte facultatif, rangé sous son
- *    identifiant ; il passe avant le travail fait sans compte (M2) ;
+ *    identifiant ; il passe avant le travail fait sans compte (M2). S'il a continué sans compte (« Continue without the
+ *    account »), quelqu'un a pu y travailler entre-temps : il se demande, comme `unlinked` (R159, second tour) ;
  * 3. `same-email` : un profil relié à la même adresse sur un service de comptes que l'app connaît (le sien, dont
  *    l'annuaire a pu être refait) ; à confirmer : l'adresse a pu changer de mains ;
  * 4. `unlinked` : le profil ouvert, qui n'a jamais eu de compte ; à confirmer en le nommant ;
@@ -145,6 +157,7 @@ export function signInMatch(account: LinkedAccount, profiles: readonly Profile[]
   const linked = profiles.find((p) => p.account?.issuer === account.issuer && p.account.subject === account.subject);
   if (linked) return { kind: "linked", profile: linked };
   const own = profiles.find((p) => p.id === account.subject);
+  if (own && isLocalProfile(own)) return { kind: "unlinked", profile: own };
   if (own || context.hasFolder(account.subject)) return { kind: "folder", profile: own ?? { id: account.subject } };
   const candidates = current ? [current, ...profiles] : profiles;
   const sameEmail = candidates.find((p) => p.account !== undefined && context.servers.includes(p.account.issuer)
@@ -165,12 +178,38 @@ export type SignInAnswer = "link" | "separate";
 
 /**
  * Le profil qu'ouvre la connexion. Sans réponse, ou à `separate`, rien de ce qu'il faut confirmer n'est relié : le
- * compte ouvre un espace à part. Le travail d'un autre compte ne se relie jamais.
+ * compte ouvre un espace à part, sous son identifiant, ou sous un identifiant neuf si un profil le porte déjà. Le travail
+ * d'un autre compte ne se relie jamais.
  */
-export function signInProfile(match: SignInMatch, account: LinkedAccount, answer?: SignInAnswer): Profile {
+export function signInProfile(match: SignInMatch, account: LinkedAccount, answer?: SignInAnswer,
+                              profiles: readonly Profile[] = []): Profile {
   if (!needsAnswer(match)) return match.profile;
   if (answer === "link" && match.kind !== "other-account") return match.profile;
-  return { id: account.subject };
+  const taken = match.profile.id === account.subject || profiles.some((p) => p.id === account.subject);
+  return { id: taken ? `${ACCOUNT_PREFIX}${randomUUID()}` : account.subject };
+}
+
+/**
+ * Ce qu'il faut pour rouvrir un autre travail du poste depuis les réglages (R159, second tour) : un travail relié à un
+ * compte ne s'ouvre qu'en se connectant à ce compte, jamais sous son identité sans elle ; un travail sans compte
+ * s'ouvre sous son identité locale, et le bouton dit laquelle.
+ */
+export type ListOpening = { kind: "sign-in"; email: string } | { kind: "local"; name: string };
+
+export function listOpening(profile: Profile): ListOpening {
+  return profile.account ? { kind: "sign-in", email: profile.account.email } : { kind: "local", name: profileName(profile) };
+}
+
+/**
+ * Le compte qui vient de se connecter est-il celui de ce travail ? Même service et même identifiant ; ou même adresse
+ * sur un service que l'app connaît, dont l'annuaire a pu être refait (comme `same-email`, la personne ayant choisi ce
+ * travail-là).
+ */
+export function opensWith(profile: Profile, account: LinkedAccount, servers: readonly string[]): boolean {
+  const known = profile.account;
+  if (!known) return false;
+  if (known.issuer === account.issuer && known.subject === account.subject) return true;
+  return servers.includes(known.issuer) && sameAddress(known.email, account.email);
 }
 
 /** La question posée à la personne, avec de quoi reconnaître le travail trouvé. */

@@ -39,6 +39,11 @@ export interface DesktopProfileSummary {
   email: string;
   /** Sa dernière ouverture (ISO 8601) ; vide si la coque ne la connaît pas. */
   lastOpened: string;
+  /**
+   * Relié à un compte : il ne se rouvre qu'en se connectant à ce compte, jamais sous son identité sans elle ; sinon il
+   * s'ouvre sous son nom, sans compte (R159, second tour de #568). Absent d'une coque plus ancienne.
+   */
+  needsSignIn?: boolean;
 }
 
 /** Les profils du poste : celui qui est ouvert, et les autres. */

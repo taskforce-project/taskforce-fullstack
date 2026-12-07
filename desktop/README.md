@@ -22,8 +22,9 @@ This folder holds the Electron shell. The app itself is the rest of the reposito
   already linked to that account, else the folder that account has on the computer. It asks before anything else:
   linking a profile linked to the same address on an account service the app knows, linking the open profile started
   without an account (naming who started it), or opening a separate space when the open profile is linked to another
-  account; the work of another account is never linked. Each profile of the computer opens again from Settings >
-  Account, the account signing out first. A session that ends online, a sign-out or an account of another account
+  account; the work of another account is never linked. Other work of the computer opens again from Settings >
+  Account, the account signing out first: work linked to an account only by signing in with that account, work
+  without an account under its own name. A session that ends online, a sign-out or an account of another account
   service unlink the account; the app keeps running on the same work. When the account's address belongs to another
   person of that work, the backend does not start in their name (exit code 78) and the person continues without the
   account.

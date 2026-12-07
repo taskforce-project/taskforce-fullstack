@@ -20,8 +20,8 @@ async function load() {
 }
 
 const OTHERS: DesktopProfileSummary[] = [
-  { id: "local-1", name: "Alice", email: "", lastOpened: "2026-12-06T09:00:00.000Z" },
-  { id: "kc-old", name: "", email: "ada@example.com", lastOpened: "" },
+  { id: "local-1", name: "Alice", email: "", lastOpened: "2026-12-06T09:00:00.000Z", needsSignIn: false },
+  { id: "kc-ada", name: "", email: "ada@example.com", lastOpened: "", needsSignIn: true },
 ]
 
 describe("the other work kept on this computer (R159, B1)", () => {
@@ -42,7 +42,30 @@ describe("the other work kept on this computer (R159, B1)", () => {
     expect(screen.getByText(/^Last opened .*2026$/)).toBeInTheDocument()
     expect(screen.getByText("Unnamed work")).toBeInTheDocument()
     expect(screen.getByText("ada@example.com")).toBeInTheDocument()
-    expect(screen.getByRole("button", { name: "Open Alice" })).toBeEnabled()
+  })
+
+  it("opens work without an account under its own name, and says so (R159, second round)", async () => {
+    installBridge()
+    const { DesktopOtherWork } = await load()
+
+    render(<DesktopOtherWork others={OTHERS} />)
+
+    expect(screen.getByRole("button", { name: "Open as Alice" })).toHaveTextContent("Open as Alice")
+  })
+
+  it("opens work linked to an account only by signing in with that account: Carol cannot work as Ada", async () => {
+    const bridge = installBridge()
+    bridge.openProfile.mockReturnValue(new Promise(() => undefined))
+    const { DesktopOtherWork } = await load()
+    const user = userEvent.setup()
+
+    render(<DesktopOtherWork others={OTHERS} />)
+    const button = screen.getByRole("button", { name: "Sign in as ada@example.com to open Unnamed work" })
+    expect(button).toHaveTextContent("Sign in to open")
+    await user.click(button)
+
+    expect(bridge.openProfile).toHaveBeenCalledWith("kc-ada")
+    expect(await screen.findByRole("status")).toHaveTextContent("Continue in your browser")
   })
 
   it("opens a work, then waits for the app to open again", async () => {
@@ -52,22 +75,22 @@ describe("the other work kept on this computer (R159, B1)", () => {
     const user = userEvent.setup()
 
     render(<DesktopOtherWork others={OTHERS} />)
-    await user.click(screen.getByRole("button", { name: "Open Alice" }))
+    await user.click(screen.getByRole("button", { name: "Open as Alice" }))
 
     expect(bridge.openProfile).toHaveBeenCalledWith("local-1")
     expect(await screen.findByRole("status")).toHaveTextContent("Opening that work")
-    expect(screen.getByRole("button", { name: "Open Alice" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Open as Alice" })).toBeDisabled()
   })
 
   it("says why a work didn't open", async () => {
     const bridge = installBridge()
-    bridge.openProfile.mockResolvedValue({ ok: false, error: "This work is no longer on this computer." })
+    bridge.openProfile.mockResolvedValue({ ok: false, error: "This work is linked to ada@example.com. Sign in with that account to open it." })
     const { DesktopOtherWork } = await load()
     const user = userEvent.setup()
 
     render(<DesktopOtherWork others={OTHERS} />)
-    await user.click(screen.getByRole("button", { name: "Open Unnamed work" }))
+    await user.click(screen.getByRole("button", { name: "Sign in as ada@example.com to open Unnamed work" }))
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("This work is no longer on this computer.")
+    expect(await screen.findByRole("alert")).toHaveTextContent("This work is linked to ada@example.com.")
   })
 })

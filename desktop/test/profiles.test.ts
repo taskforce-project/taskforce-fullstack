@@ -9,7 +9,9 @@ import {
   localAddress,
   localProfile,
   migrate,
+  listOpening,
   needsAnswer,
+  opensWith,
   profileName,
   profileSummary,
   readName,
@@ -76,8 +78,16 @@ describe("profiles", () => {
       const match = signInMatch(ADA, [local], local, onDisk);
       assert.deepEqual(match, { kind: "folder", profile: { id: "kc-ada" } });
       assert.equal(needsAnswer(match), false);
-      const kept: Profile = { id: "kc-ada", lastOpened: "2026-11-30T08:00:00.000Z" };
+      // Rangé sous l'identifiant du compte, relié depuis à un autre identifiant de la même personne (M1).
+      const kept: Profile = { id: "kc-ada", account: { ...ADA, subject: "kc-ada-new" }, lastOpened: "2026-11-30T08:00:00.000Z" };
       assert.deepEqual(signInMatch(ADA, [local, kept], local, known), { kind: "folder", profile: kept });
+    });
+
+    it("asks before linking the work done without an account under the account's id, after continuing without it", () => {
+      const detached = withoutAccount({ id: "kc-ada", account: ADA });
+      const match = signInMatch(ADA, [detached], detached, known);
+      assert.deepEqual(match, { kind: "unlinked", profile: detached });
+      assert.equal(needsAnswer(match), true);
     });
 
     it("asks before linking the work of the same address: the address may have changed hands", () => {
@@ -127,6 +137,13 @@ describe("profiles", () => {
     it("is a separate space when the person keeps the work apart, or does not answer", () => {
       assert.deepEqual(signInProfile({ kind: "unlinked", profile: local }, ADA, "separate"), { id: "kc-ada" });
       assert.deepEqual(signInProfile({ kind: "unlinked", profile: local }, ADA), { id: "kc-ada" });
+    });
+
+    it("is a separate space under a new id when the account's id already keeps other work", () => {
+      const detached: Profile = { id: "kc-ada", name: "Ada Lovelace" };
+      const apart = signInProfile({ kind: "unlinked", profile: detached }, ADA, "separate", [detached]);
+      assert.match(apart.id, /^account-[0-9a-f-]{36}$/);
+      assert.deepEqual(signInProfile({ kind: "other-account", profile: local }, ADA, "separate", [local, detached]).id.startsWith("account-"), true);
     });
 
     it("never links the work of another account", () => {
@@ -189,6 +206,30 @@ describe("profiles", () => {
     assert.equal(profiles["kc-bob"]?.account, BOB);
   });
 
+  describe("opening other work of the computer from the settings (R159, second round)", () => {
+    const CAROL: LinkedAccount = { issuer: SERVICE, subject: "kc-carol", email: "carol@example.com", givenName: "Carol", familyName: "" };
+    const ada: Profile = { id: "kc-ada", account: ADA };
+
+    it("asks for the account of work linked to one, never takes its identity without it", () => {
+      assert.deepEqual(listOpening(ada), { kind: "sign-in", email: "ada@example.com" });
+      // Carol, signed in on her own work, cannot open Ada's: only Ada's account opens it.
+      assert.equal(opensWith(ada, CAROL, [SERVICE]), false);
+      assert.equal(opensWith(ada, ADA, [SERVICE]), true);
+    });
+
+    it("accepts the same address on a known account service, whose directory may have been rebuilt", () => {
+      assert.equal(opensWith(ada, { ...ADA, subject: "kc-ada-2", email: "ADA@example.com" }, [SERVICE]), true);
+      assert.equal(opensWith(ada, { ...ADA, subject: "kc-ada-2" }, ["http://localhost:8080"]), false);
+    });
+
+    it("opens work without an account under its own local name", () => {
+      const alice: Profile = { id: "local-1", name: "Alice" };
+      assert.deepEqual(listOpening(alice), { kind: "local", name: "Alice" });
+      assert.equal(opensWith(alice, ADA, [SERVICE]), false);
+      assert.deepEqual(backendIdentity(alice, undefined), { subject: "local-1", email: "local-1@local.invalid", givenName: "Alice", familyName: "" });
+    });
+  });
+
   it("names a profile by the name given at the welcome, else by its account", () => {
     assert.equal(profileName({ id: "local-1", name: " Grace " }), "Grace");
     assert.equal(profileName({ id: "kc-ada", account: ADA }), "Ada Lovelace");
@@ -202,8 +243,15 @@ describe("profiles", () => {
       name: "Ada Lovelace",
       email: "ada@example.com",
       lastOpened: "2026-12-07T10:00:00.000Z",
+      needsSignIn: true,
     });
-    assert.deepEqual(profileSummary({ id: "local-1", name: "Grace" }), { id: "local-1", name: "Grace", email: "", lastOpened: "" });
+    assert.deepEqual(profileSummary({ id: "local-1", name: "Grace" }), {
+      id: "local-1",
+      name: "Grace",
+      email: "",
+      lastOpened: "",
+      needsSignIn: false,
+    });
   });
 
   it("notes when a profile was last opened", () => {

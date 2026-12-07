@@ -2,7 +2,16 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, s
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { ACCOUNT_SERVER, accountPageUrl, refresh, revoke, SessionEndedError, signIn, signInError } from "./account";
+import {
+  ACCOUNT_SERVER,
+  accountPageUrl,
+  KNOWN_ACCOUNT_SERVERS,
+  refresh,
+  revoke,
+  SessionEndedError,
+  signIn,
+  signInError,
+} from "./account";
 import { aiEnvironment, keySlot, parseAiInput, type AiState } from "./ai";
 import { BACKUPS } from "./backup";
 import { connectMcp, disconnectMcp, isPersonalToken, isWorkspaceSlug, mcpConnection } from "./claude";
@@ -13,7 +22,9 @@ import { appLogDir, earlierAccountWork, fromStore, storeDataDir } from "./paths"
 import { applyPermissions } from "./permissions";
 import {
   linkedAccount,
+  listOpening,
   needsAnswer,
+  opensWith,
   profileSummary,
   readName,
   signInQuestion,
@@ -564,18 +575,34 @@ function registerIpc(): void {
         .sort((a, b) => b.lastOpened.localeCompare(a.lastOpened)),
     };
   });
-  // Rouvrir le travail d'un autre profil du poste : le compte connecté se détache d'abord (il appartient au profil
-  // ouvert), puis l'app se relance sur l'autre profil.
+  // Rouvrir le travail d'un autre profil du poste (R159, second tour) : un travail relié à un compte ne s'ouvre qu'en se
+  // connectant à ce compte, jamais sous son identité sans elle ; un travail sans compte s'ouvre sous son identité locale.
+  // Le compte connecté se détache d'abord (il appartient au profil ouvert), puis l'app se relance sur l'autre profil.
   ipcMain.handle("desktop:open-profile", async (_event, profileId: unknown) => {
     const currentId = stack?.profile.id ?? settings.profile()?.id;
     const target = settings.profiles().find((profile) => profile.id === profileId);
     if (!target || target.id === currentId) return { ok: false, error: "This work is no longer on this computer." };
+    const opening = listOpening(target);
+    let signedIn: Awaited<ReturnType<typeof signIn>> | undefined;
+    if (opening.kind === "sign-in") {
+      try {
+        signedIn = await signIn(openBrowser, false);
+      } catch (error) {
+        log.warn(`Sign-in to open another profile failed: ${(error as Error).message}`);
+        return { ok: false, error: signInError((error as Error).message) };
+      }
+      if (!opensWith(target, linkedAccount(signedIn.account), KNOWN_ACCOUNT_SERVERS)) {
+        await revoke(signedIn.sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
+        return { ok: false, error: `This work is linked to ${opening.email}. Sign in with that account to open it.` };
+      }
+    }
     const sessionToken = currentId && settings.account() ? settings.secret(currentId, "sessionToken") : undefined;
     if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
     settings.unlinkAccount();
-    settings.openProfile(target.id);
-    log.info("Opening another profile of this computer");
-    setImmediate(() => void restartApp(switching));
+    if (signedIn) settings.openWithAccount(target.id, signedIn.account, signedIn.sessionToken);
+    else settings.openProfile(target.id);
+    log.info(`Opening another profile of this computer (${opening.kind})`);
+    setImmediate(() => void restartApp(signedIn ? signingIn : switching));
     return { ok: true };
   });
   // Événement reçu pendant que la fenêtre n'est pas au premier plan : notification du système (cf. notify.ts).
