@@ -11,6 +11,8 @@
 .env.dev
 .env.prod
 .env.test
+# Le service en ligne (docker-compose.cloud.yml) : ses secrets restent sur sa machine.
+.env.cloud
 *.dev
 *.prod
 *.env

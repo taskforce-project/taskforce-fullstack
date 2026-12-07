@@ -1,0 +1,191 @@
+# ===============================
+# DOCKER COMPOSE - LE SERVICE EN LIGNE (profil `cloud`)
+# ===============================
+# Ce qui reste en ligne quand le travail se fait dans l'app desktop (le CEO, 06/12/2026) : les comptes et la connexion de
+# l'app, puis, dans les lots suivants, la licence, Stripe et ce qu'une équipe partage. Le backend en profils `prod,cloud`
+# (CloudRoutes : tout le reste répond 404), Keycloak, PostgreSQL, les seules pages du compte (NEXT_PUBLIC_ACCOUNT_ONLY)
+# et le tunnel Cloudflare : aucun port n'est publié sur la machine. Pensé pour une VM ARM de 2 OCPU et 4 Go (offre
+# gratuite d'Oracle) : environ 1,3 Go en marche. La procédure pas à pas : ops/cloud/README.md.
+#
+#   docker compose -f docker-compose.cloud.yml --env-file .env.cloud pull
+#   docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d
+# ===============================
+
+name: taskforce-cloud
+
+services:
+  postgres:
+    # pgvector : le schéma est celui de tout le backend, dont des colonnes `vector`.
+    image: pgvector/pgvector:pg18
+    container_name: taskforce-postgres-cloud
+    environment:
+      TZ: UTC
+      PGTZ: UTC
+      POSTGRES_DB: ${DB_NAME:-taskforce}
+      POSTGRES_USER: ${DB_USER:-taskforce}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      # pg18 refuse les données à la racine du volume.
+      PGDATA: /var/lib/postgresql/data/pgdata
+    # Peu de mémoire et peu de connexions : des comptes, pas du travail.
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    volumes:
+      - postgres_cloud_data:/var/lib/postgresql/data
+      # La base `keycloak_prod` et l'extension `vector`, au premier démarrage d'un volume vide.
+      - ./backend/tf-api/src/main/resources/db/init-prod:/docker-entrypoint-initdb.d:ro
+    networks:
+      - taskforce-cloud
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-taskforce}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: always
+    mem_limit: 256m
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.5.2
+    container_name: taskforce-keycloak-cloud
+    command: start --import-realm
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_prod
+      KC_DB_USERNAME: ${DB_USER:-taskforce}
+      KC_DB_PASSWORD: ${DB_PASSWORD}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?KEYCLOAK_ADMIN_USERNAME is required}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD is required}
+      KC_HOSTNAME: https://auth.${BASE_DOMAIN:-taskforce-project.fr}
+      KC_HTTP_ENABLED: "true"
+      # Le backend joint Keycloak par son nom de service : ses appels internes gardent leur adresse.
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      # Derrière le tunnel Cloudflare, qui termine le TLS.
+      KC_PROXY_HEADERS: xforwarded
+      KC_CACHE: local
+      KC_HEALTH_ENABLED: "true"
+      # Passkeys : l'API ouvre la session par échange de jetons (keycloak/scripts/passkey-sessions.sh, une fois).
+      KC_FEATURES: token-exchange,admin-fine-grained-authz:v1
+      # Le tas borné à la place qu'il a : la machine a 4 Go pour tout.
+      JAVA_OPTS_KC_HEAP: "-XX:MaxHeapFreeRatio=30 -XX:MaxRAMPercentage=65"
+      # Les placeholders du realm importé (keycloak/realms/prod).
+      FRONTEND_URL: https://app.${BASE_DOMAIN:-taskforce-project.fr}
+      API_URL: https://api.${BASE_DOMAIN:-taskforce-project.fr}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:?KEYCLOAK_CLIENT_SECRET is required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./keycloak/realms/prod:/opt/keycloak/data/import:ro
+      - ./keycloak/themes/taskforce:/opt/keycloak/themes/taskforce:ro
+    networks:
+      - taskforce-cloud
+    healthcheck:
+      # Keycloak 26 sert ses sondes sur son port de gestion, 9000 ; l'image n'a pas curl.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    restart: always
+    mem_limit: 768m
+
+  backend:
+    image: ghcr.io/taskforce-project/taskforce-fullstack/cloud-backend:${TF_CLOUD_TAG:-latest}
+    build:
+      context: ./backend/tf-api
+      dockerfile: Dockerfile
+    container_name: taskforce-backend-cloud
+    environment:
+      TZ: UTC
+      SPRING_PROFILES_ACTIVE: prod,cloud
+      SERVER_PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${DB_NAME:-taskforce}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-taskforce}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME:-taskforce}
+      DB_USER: ${DB_USER:-taskforce}
+      DB_PASSWORD: ${DB_PASSWORD}
+      # Keycloak : joint par son nom de service ; l'émetteur des jetons est son adresse publique.
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_PUBLIC_URL: https://auth.${BASE_DOMAIN:-taskforce-project.fr}
+      KEYCLOAK_REALM: taskforce-prod
+      KEYCLOAK_CLIENT_ID: taskforce-api
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
+      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      APP_URL: https://app.${BASE_DOMAIN:-taskforce-project.fr}
+      FRONTEND_URL: https://app.${BASE_DOMAIN:-taskforce-project.fr}
+      APP_API_URL: https://api.${BASE_DOMAIN:-taskforce-project.fr}
+      CORS_ALLOWED_ORIGINS: https://app.${BASE_DOMAIN:-taskforce-project.fr}
+      # Les e-mails des comptes : codes d'inscription, réinitialisation du mot de passe.
+      MAIL_HOST: ${MAIL_HOST:?MAIL_HOST is required}
+      MAIL_PORT: ${MAIL_PORT:-587}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-noreply@taskforce-project.fr}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-TaskForce}
+      TF_ENCRYPTION_KEY: ${TF_ENCRYPTION_KEY:?TF_ENCRYPTION_KEY is required}
+      TF_HUMAN_CHALLENGE_SECRET: ${TF_HUMAN_CHALLENGE_SECRET:-}
+      TF_TURNSTILE_SITE_KEY: ${TF_TURNSTILE_SITE_KEY:-}
+      TF_TURNSTILE_SECRET_KEY: ${TF_TURNSTILE_SECRET_KEY:-}
+      # La JVM tient dans sa limite ci-dessous.
+      JAVA_OPTS: "-Xmx512m -Xms128m -XX:+UseSerialGC -Duser.timezone=UTC"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - taskforce-cloud
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/readyz >/dev/null 2>&1 || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    restart: always
+    mem_limit: 900m
+
+  frontend:
+    image: ghcr.io/taskforce-project/taskforce-fullstack/cloud-frontend:${TF_CLOUD_TAG:-latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      # Figées au build (Next.js les inline dans le bundle du navigateur).
+      args:
+        NEXT_PUBLIC_ACCOUNT_ONLY: "true"
+        NEXT_PUBLIC_BASE_DOMAIN: ${BASE_DOMAIN:-taskforce-project.fr}
+        NEXT_PUBLIC_API_URL: https://api.${BASE_DOMAIN:-taskforce-project.fr}
+        NEXT_PUBLIC_API_URL_SSR: http://backend:8080
+        NEXT_PUBLIC_SITE_URL: https://${BASE_DOMAIN:-taskforce-project.fr}
+        NEXT_PUBLIC_AUTH_SOCIAL_READY: ${AUTH_SOCIAL_READY:-}
+    container_name: taskforce-frontend-cloud
+    environment:
+      NODE_ENV: production
+    depends_on:
+      - backend
+    networks:
+      - taskforce-cloud
+    restart: always
+    mem_limit: 256m
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: taskforce-cloudflared-cloud
+    # Le tunnel sort de la machine vers Cloudflare : aucun port n'y entre. Ses adresses publiques se règlent dans le tableau
+    # de bord de Cloudflare (app. vers frontend:3000, api. vers backend:8080, auth. vers keycloak:8080).
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
+    depends_on:
+      - frontend
+      - backend
+      - keycloak
+    networks:
+      - taskforce-cloud
+    restart: always
+    mem_limit: 64m
+
+volumes:
+  postgres_cloud_data:
+
+networks:
+  taskforce-cloud:
