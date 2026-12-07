@@ -2840,9 +2840,9 @@ export const CONSTANTS_EN = {
     commandShowAll: "Show all: {lines} lines, {characters} characters",
     commandShowAllOneLine: "Show all: {characters} characters",
     commandShowLess: "Show less",
-    commandUnseen: "Characters that don't show on screen are marked with their code: {codes}.",
     // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
     commandShowAllFirst: "Show all of the command to allow it.",
+    commandUnseen: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
     waitingFor: "Waiting for the person who delegated this task to answer.",
     allowed: "Allowed: the agent goes on",
     allowedForMission: "Allowed for this mission",

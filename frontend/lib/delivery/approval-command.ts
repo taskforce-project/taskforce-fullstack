@@ -18,10 +18,38 @@ export type CommandPart =
  * tabulation), ceux de mise en forme (sens d'écriture, largeur nulle, étiquettes), les séparateurs autres que l'espace,
  * les remplissages et les sélecteurs de variante.
  */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}͏ᅟᅠ⠀ㅤ︀-️ﾠ\u{E0100}-\u{E01EF}]/u
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}͏ᅟᅠ⠀ㅤ︀-️ﾠ\u{E0100}-\u{E01EF}]/u
 
+/**
+ * Les lettres d'autres écritures qui se lisent comme des lettres latines (les sosies d'UTS #39) : « gіthub.com » avec un і
+ * cyrillique se lit « github.com » (R159 de #567, M2). Écrites par leur code, pour que ce fichier ne trompe personne.
+ */
+const LOOKALIKES: ReadonlySet<number> = new Set([
+  // Cyrillique
+  0x0405, 0x0406, 0x0408, 0x0410, 0x0412, 0x0415, 0x041a, 0x041c, 0x041d, 0x041e, 0x0420, 0x0421, 0x0422, 0x0425, 0x04ae,
+  0x0430, 0x0433, 0x0435, 0x043e, 0x0440, 0x0441, 0x0443, 0x0445, 0x0455, 0x0456, 0x0458, 0x04af, 0x04bb, 0x04cf, 0x0501,
+  0x051b, 0x051d,
+  // Grec
+  0x0391, 0x0392, 0x0395, 0x0396, 0x0397, 0x0399, 0x039a, 0x039c, 0x039d, 0x039f, 0x03a1, 0x03a4, 0x03a5, 0x03a7, 0x03b1,
+  0x03b3, 0x03b9, 0x03bd, 0x03bf, 0x03c1, 0x03c5, 0x03f2, 0x03f3,
+  // Arménien
+  0x054d, 0x0555, 0x0566, 0x0570, 0x0578, 0x057d, 0x0581, 0x0585,
+  // Latin hors ASCII que NFKC ne ramène pas : i sans point, alpha et g latins, petites capitales
+  0x0131, 0x01c0, 0x0251, 0x0261, 0x0269, 0x1d04, 0x1d0f, 0x1d1c, 0x1d20, 0x1d21, 0x1d22, 0xa731,
+])
+
+/**
+ * Un caractère hors ASCII qui se fait passer pour une lettre ou un chiffre latin : un sosie d'une autre écriture, ou une
+ * forme de compatibilité (pleine chasse, lettre mathématique, `ℓ`) que NFKC ramène à de l'ASCII.
+ */
+function lookalike(char: string): boolean {
+  const code = char.codePointAt(0) ?? 0
+  return code > 0x7f && (LOOKALIKES.has(code) || /^[A-Za-z0-9]+$/.test(char.normalize("NFKC")))
+}
+
+/** Un caractère que l'écran ne montre pas pour ce qu'il est : invisible, ou sosie d'une lettre latine. */
 function unseen(char: string): boolean {
-  return char !== "\n" && char !== "\t" && char !== " " && UNSEEN.test(char)
+  return char !== "\n" && char !== "\t" && char !== " " && (UNSEEN.test(char) || lookalike(char))
 }
 
 /** Le code d'un caractère : `U+202E`. */

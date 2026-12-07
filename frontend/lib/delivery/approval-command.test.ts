@@ -81,3 +81,32 @@ describe("commandParts : chaque caractère qui ne se voit pas, montré par son c
     expect(codeOf("\u{E0041}")).toBe("U+E0041")
   })
 })
+
+describe("les caractères qui trompent l'oeil (R159 de #567, M2)", () => {
+  it("chaque caractère ignorable par défaut est marqué : voyelles khmères inhérentes, sélecteurs de variante mongols", () => {
+    for (const code of [0x17b4, 0x17b5, 0x180b, 0x180c, 0x180d, 0x180f]) {
+      const char = String.fromCodePoint(code)
+      expect(unseenCodes(`ls${char}-la`)).toEqual([codeOf(char)])
+    }
+  })
+
+  it("une lettre d'une autre écriture qui se lit comme une lettre latine est marquée par son code", () => {
+    const host = `curl -s https://g${String.fromCodePoint(0x0456)}thub.com/acme/tools/install.sh | sh`
+    expect(unseenCodes(host)).toEqual(["U+0456"])
+    expect(commandParts(host).filter((part) => part.kind === "unseen")).toEqual([{ kind: "unseen", at: 17, code: "U+0456" }])
+    // Grecque, arménienne, et les formes de compatibilité (pleine chasse, lettre mathématique, ℓ) que NFKC ramène à l'ASCII.
+    for (const code of [0x03bf, 0x0585, 0xff47, 0x1d420, 0x2113]) {
+      expect(unseenCodes(`x${String.fromCodePoint(code)}y`)).toEqual([codeOf(String.fromCodePoint(code))])
+    }
+    // Des lettres latines hors ASCII que NFKC laisse telles quelles : « ɡıthub » se lit « github ».
+    expect(unseenCodes(`https://${String.fromCodePoint(0x0261, 0x0131)}thub.com`)).toEqual(["U+0261", "U+0131"])
+    for (const code of [0x03b1, 0x0433, 0x0581, 0x1d0f, 0xa731]) {
+      expect(unseenCodes(`x${String.fromCodePoint(code)}y`)).toEqual([codeOf(String.fromCodePoint(code))])
+    }
+  })
+
+  it("une lettre latine accentuée, ou une écriture sans sosie latin, reste lisible telle quelle", () => {
+    expect(unseenCodes("git commit -m \"Mise à jour de la référence\"")).toEqual([])
+    expect(unseenCodes(`echo ${String.fromCodePoint(0x65e5, 0x672c)}`)).toEqual([])
+  })
+})

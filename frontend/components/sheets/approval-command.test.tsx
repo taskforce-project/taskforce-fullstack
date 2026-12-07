@@ -65,6 +65,6 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
 
     expect(container.querySelector("pre code")?.textContent).toBe("ls U+202Etxt.shU+200B")
     expect(screen.getByText("U+202E")).toHaveClass("text-ink-yellow")
-    expect(screen.getByText("Characters that don't show on screen are marked with their code: U+202E, U+200B.")).toBeInTheDocument()
+    expect(screen.getByText("Characters that don't show on screen, or that pass for Latin letters, are marked with their code: U+202E, U+200B.")).toBeInTheDocument()
   })
 })
