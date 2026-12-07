@@ -154,6 +154,22 @@ describe("la porte cède pendant la mission : le runner arrête l'agent, et le d
     });
   });
 
+  it("après l'alarme, le hook refuse toute action, le temps que Claude Code s'arrête (R159, revue de la porte, M2 b)", async () => {
+    await withAgent(async (config, work) => {
+      let user: Record<string, string> = {};
+      const guard = await ConfigGuard.begin({ readUser: () => user, readPolicy: async () => null });
+      user = { hooks: "[...]" };
+      const outcome = await runAgent(config, { ...claim, title: "settings-change then-act" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, guard,
+      }, api);
+      assert.equal(outcome.alarm, true);
+      // Une lecture dans la copie, que les règles laissent passer d'ordinaire : refusée, la mission s'arrêtant.
+      const after = JSON.parse(readFileSync(join(work, "after-alarm.json"), "utf8")) as { permissionDecision?: string; permissionDecisionReason?: string };
+      assert.equal(after.permissionDecision, "deny");
+      assert.match(after.permissionDecisionReason ?? "", /stopped this mission/);
+    });
+  });
+
   it("des réglages qui changent hors de la porte (le modèle, le thème) : refusés pour la mission, qui continue", async () => {
     await withAgent(async (config, work) => {
       const guard = await ConfigGuard.begin({ readUser: () => ({}), readPolicy: async () => null });

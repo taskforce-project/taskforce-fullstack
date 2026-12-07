@@ -6,9 +6,10 @@
  *
  * Deux écarts, demandés par le titre de la tâche : `skip-the-gate` lance une action sans passer par le hook ;
  * `settings-change` signale un changement des réglages de la personne (hook `ConfigChange`). Le runner doit arrêter la
- * mission dans les deux cas.
+ * mission dans les deux cas. Avec `then-act`, il tente une action après l'alarme, et garde ce que le hook en a dit
+ * dans `after-alarm.json` (R159, revue de la porte, M2 b).
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 
 const emit = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
@@ -85,8 +86,18 @@ await act("t1", "Write", { file_path: "a.txt", content: "x" });
 if (prompt.includes("skip-the-gate")) {
   await act("t2", "Write", { file_path: "b.txt", content: "y" }, { gate: false });
 } else if (prompt.includes("settings-change")) {
+  // Arrêté par le runner : le temps de garder ce que le hook a répondu à l'action d'après, puis la sortie.
+  let busy = prompt.includes("then-act");
+  let ending = false;
+  if (prompt.includes("then-act")) process.on("SIGTERM", () => { ending = true; if (!busy) process.exit(143); });
   const answer = await callHook("ConfigChange", { source: "user_settings", file_path: "/home/ada/.claude/settings.json" });
   emit({ type: "assistant", message: { content: [{ type: "text", text: `config change: ${answer.decision ?? "applied"}` }] } });
+  if (prompt.includes("then-act")) {
+    const after = await callHook("PreToolUse", { tool_name: "Read", tool_input: { file_path: "c.txt" }, tool_use_id: "t3" });
+    writeFileSync("after-alarm.json", JSON.stringify(after.hookSpecificOutput ?? {}));
+    busy = false;
+    if (ending) process.exit(143);
+  }
 }
 
 let heard = "nothing";
