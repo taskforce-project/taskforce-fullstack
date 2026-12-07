@@ -155,7 +155,8 @@ public class LocalRunnerService {
                 rules,
                 project.getTestCommand(),
                 followUp,
-                sources.stream().map(s -> new RunnerClaimResponse.ProvidedSource(s.url(), s.from())).toList());
+                sources.stream().map(s -> new RunnerClaimResponse.ProvidedSource(s.url(), s.from())).toList(),
+                issue.getImportedFrom());
 
             String externalRef = "runner:" + runner.clientId() + ":" + UUID.randomUUID();
             int won = runRepository.claim(runId, runner.clientId(), externalRef, now,

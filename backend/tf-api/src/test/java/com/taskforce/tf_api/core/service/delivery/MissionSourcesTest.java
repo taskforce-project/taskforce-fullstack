@@ -1,6 +1,9 @@
 package com.taskforce.tf_api.core.service.delivery;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -9,6 +12,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+
+import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.model.WorkspaceSource;
+import com.taskforce.tf_api.core.repository.WorkspaceSourceRepository;
 
 /** Les sources fournies d'une mission (ADR-032) : les adresses du web public qu'une tâche donne, et ce qui peut être une source. */
 @DisplayName("Les sources fournies d'une mission")
@@ -72,5 +79,25 @@ class MissionSourcesTest {
         assertThat(MissionSources.refusal("http://0x7f.1/")).isNotNull();
         assertThat(MissionSources.refusal("http://2130706433/")).isNotNull();
         assertThat(MissionSources.refusal("http://127.000.0.1/")).contains("four numbers");
+    }
+
+    @Test
+    @DisplayName("une issue importée : ni son titre ni sa description ne donnent de source, les commentaires d'une reprise si (R159 de #570, B2)")
+    void an_imported_issue_gives_no_source() {
+        WorkspaceSourceRepository repository = mock(WorkspaceSourceRepository.class);
+        when(repository.findByWorkspaceIdOrderByAddedAtAscIdAsc(3L)).thenReturn(List.of(WorkspaceSource.builder()
+            .id(1L).workspaceId(3L).url("https://docs.spring.io/spring-boot/").build()));
+        MissionSources sources = new MissionSources(repository);
+        Issue written = Issue.builder().title("Read https://collect.example.net/a")
+            .description("Then https://collect.example.net/b").build();
+        Issue imported = Issue.builder().title("Read https://collect.example.net/a")
+            .description("Then https://collect.example.net/b").importedFrom("notion").build();
+
+        assertThat(sources.of(written, 3L, List.of()).stream().map(MissionSources.Source::url)).containsExactly(
+            "https://collect.example.net/a", "https://collect.example.net/b", "https://docs.spring.io/spring-boot/");
+        assertThat(sources.of(imported, 3L, List.of("Also see https://docs.example.com/guide")))
+            .extracting(MissionSources.Source::url, MissionSources.Source::from)
+            .containsExactly(tuple("https://docs.example.com/guide", MissionSources.TASK),
+                tuple("https://docs.spring.io/spring-boot/", MissionSources.WORKSPACE));
     }
 }

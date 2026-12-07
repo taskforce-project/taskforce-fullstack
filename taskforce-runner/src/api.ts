@@ -42,6 +42,12 @@ export interface Claim {
    * l'événement de lecture, qui lui ferait refuser tout son lot.
    */
   sources?: ProvidedSource[];
+  /**
+   * L'outil de l'entreprise d'où l'issue a été importée, ou null pour une issue écrite dans TaskForce. Son texte a été
+   * écrit par n'importe qui dans cet outil : la mission part avec un contenu du dehors en main (R158 ; R159 de #570, B2).
+   * Un serveur plus ancien ne le dit pas.
+   */
+  importedFrom?: string | null;
 }
 
 /**

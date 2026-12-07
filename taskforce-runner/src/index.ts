@@ -157,8 +157,9 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       askInTaskForce(api, claim.runId, tool, summary, config.agent.approvalTimeoutMinutes * 60_000, undefined, "runner");
     // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1).
     const visibility = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
-    // Ce que la mission a en main pour le socle (R158) : les données de l'entreprise, puis ce qu'elle prend du web.
-    const exposure = Exposure.forMission(claim.repoFullName, visibility);
+    // Ce que la mission a en main pour le socle (R158) : les données de l'entreprise, le contenu d'une issue importée,
+    // puis ce qu'elle prend du web.
+    const exposure = Exposure.forMission(claim.repoFullName, visibility, claim.importedFrom);
     const start = await judgeExit(rules, { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() },
       "Start the mission", `Start ${claim.issueKey} on ${claim.repoFullName ?? "a scratch folder"} (${visibility ?? "no repository"})`, ask);
     await traceExit(relay, "mission.start", start, "decision");

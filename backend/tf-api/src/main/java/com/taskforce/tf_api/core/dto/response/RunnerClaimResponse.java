@@ -27,6 +27,9 @@ import com.taskforce.tf_api.core.harness.rules.RulesBundle;
  * @param sources          les sources fournies de la mission (ADR-032) : les adresses de la tâche, puis les sources de
  *                         l'espace ; toujours là, vide s'il n'y en a pas. Leur présence dit aussi au runner que TaskForce
  *                         garde ce que l'agent lit sur le web : un serveur d'avant ne les donne pas
+ * @param importedFrom     l'outil de l'entreprise d'où l'issue a été importée (la clé de son connecteur), ou null pour une
+ *                         issue écrite dans TaskForce : son texte a été écrit par n'importe qui dans cet outil, et le runner
+ *                         la tient pour un contenu du dehors dès le début (R158 ; R159 de #570, B2)
  */
 public record RunnerClaimResponse(
     Long runId,
@@ -43,7 +46,8 @@ public record RunnerClaimResponse(
     RulesBundle rules,
     String testCommand,
     FollowUp followUp,
-    List<ProvidedSource> sources
+    List<ProvidedSource> sources,
+    String importedFrom
 ) {
 
     /** Une tâche neuve. */
@@ -51,7 +55,7 @@ public record RunnerClaimResponse(
                                String projectName, String workspaceSlug, String repoFullName, String model,
                                LocalDateTime sessionExpiresAt, RulesBundle rules, String testCommand) {
         this(runId, issueId, issueKey, title, description, projectId, projectName, workspaceSlug, repoFullName, model,
-            sessionExpiresAt, rules, testCommand, null, List.of());
+            sessionExpiresAt, rules, testCommand, null, List.of(), null);
     }
 
     /** Une tâche, neuve ou reprise, sans source fournie. */
@@ -59,7 +63,7 @@ public record RunnerClaimResponse(
                                String projectName, String workspaceSlug, String repoFullName, String model,
                                LocalDateTime sessionExpiresAt, RulesBundle rules, String testCommand, FollowUp followUp) {
         this(runId, issueId, issueKey, title, description, projectId, projectName, workspaceSlug, repoFullName, model,
-            sessionExpiresAt, rules, testCommand, followUp, List.of());
+            sessionExpiresAt, rules, testCommand, followUp, List.of(), null);
     }
 
     /**
