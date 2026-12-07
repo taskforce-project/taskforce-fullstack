@@ -140,7 +140,7 @@ public final class RulesFloor {
         if (RulesEngine.DENY.equals(decision.effect())) {
             return decision;
         }
-        if (isTrue(facts.get("secret"))) {
+        if (isTrue(facts.get("secret")) || hidesWhatLeaves(facts)) {
             return new Decision(RulesEngine.DENY, NO_SECRET);
         }
         boolean person = "person".equals(facts.get("actor"));
@@ -160,6 +160,18 @@ public final class RulesFloor {
             return new Decision(RulesEngine.ASK, THREE_AT_ONCE);
         }
         return decision;
+    }
+
+    /**
+     * Une page dont l'adresse porte une tabulation, un saut de ligne ou un retour chariot (R159 de #570, B1) : l'URL
+     * standard, que suivent les clients HTTP, les retire avant de lire l'adresse. Ce qui part n'est donc pas ce qui a été
+     * jugé, et un jeton coupé par l'un d'eux partirait entier : l'adresse se tient pour une adresse qui porte un secret.
+     * Aucune adresse réelle n'en porte.
+     */
+    private static boolean hidesWhatLeaves(Map<String, String> facts) {
+        String url = facts.get("url");
+        return "web.fetch".equals(facts.get("action")) && url != null
+            && (url.indexOf('\t') >= 0 || url.indexOf('\n') >= 0 || url.indexOf('\r') >= 0);
     }
 
     /** La classe que déclare une règle qui autorise : irréversible, ou une sortie sans action qui la défait, ne l'est pas. */

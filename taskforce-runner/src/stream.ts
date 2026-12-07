@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 
 import { MAX_FACT, type ReadRecord, type RunnerEvent } from "./api.js";
 import { maskSecrets } from "./harness/engine/rules-engine.js";
-import { carriesSecret, inputCarriesSecret, withhold, WITHHELD } from "./harness/facts.js";
+import { carriesSecret, inputCarriesSecret, withhold, WITHHELD, withholdAddress } from "./harness/facts.js";
 import { sourceOf, type ProvidedSource } from "./harness/verifier/sources.js";
 import { inputHash, jcs, sha256 } from "./harness/written.js";
 import { cut } from "./text.js";
@@ -142,6 +142,11 @@ function kept(text: string): string {
   return cut(withhold(text), MAX_FACT);
 }
 
+/** Une adresse telle que le dossier la garde : comme {@link kept}, retenue aussi quand elle porte un secret une fois partie. */
+function keptAddress(url: string): string {
+  return cut(withholdAddress(url), MAX_FACT);
+}
+
 /** Les adresses qu'une recherche a trouvées : celles que Claude Code donne à part, sinon celles de son texte. */
 function foundBy(result: Record<string, unknown> | null, text: string): string[] {
   const urls: string[] = [];
@@ -162,7 +167,7 @@ function foundBy(result: Record<string, unknown> | null, text: string): string[]
       }
     }
   }
-  return [...new Set(urls)].slice(0, MAX_RESULTS).map((url) => withhold(url.slice(0, MAX_RESULT_URL)));
+  return [...new Set(urls)].slice(0, MAX_RESULTS).map((url) => (withholdAddress(url) === url ? url.slice(0, MAX_RESULT_URL) : WITHHELD));
 }
 
 /**
@@ -229,14 +234,14 @@ export class ReadWatcher {
     const finalUrl = str(given?.url) ?? (header ? header[1] : undefined);
     return {
       ...base,
-      ...(url ? { url: kept(url) } : {}),
+      ...(url ? { url: keptAddress(url) } : {}),
       ...(url && this.sources ? { source: sourceOf(url, this.sources) } : {}),
       ...(status !== undefined ? { status } : {}),
       ...(statusText ? { statusText } : {}),
       ...(header?.[4] ? { contentType: header[4].trim() } : {}),
       ...(header?.[5] ? { pageChars: Number(header[5].replace(/,/g, "")) } : {}),
       ...(num(given?.bytes) !== undefined ? { bytes: num(given?.bytes) } : {}),
-      ...(finalUrl && finalUrl !== url ? { finalUrl: kept(finalUrl) } : {}),
+      ...(finalUrl && finalUrl !== url ? { finalUrl: keptAddress(finalUrl) } : {}),
       ...(num(given?.durationMs) !== undefined ? { durationMs: num(given?.durationMs) } : {}),
     };
   }
@@ -312,8 +317,11 @@ export function describeToolInput(tool: string, input: unknown, workDir: string)
     case "Glob":
     case "Grep":
       return shown(String(args.pattern ?? ""), 200);
-    case "WebFetch":
-      return shown(String(args.url ?? ""), 300);
+    case "WebFetch": {
+      // Une adresse se lit aussi telle qu'elle part (R159 de #570, B1).
+      const url = String(args.url ?? "");
+      return withholdAddress(url) === url ? clip(url, 300) : WITHHELD;
+    }
     case "WebSearch":
       return shown(String(args.query ?? ""), 200);
     default: {
@@ -372,7 +380,8 @@ export function approvalText(tool: string, input: unknown, workDir: string): str
     case "Grep":
       return whole(args.pattern);
     case "WebFetch":
-      return whole(args.url);
+      // Une adresse se lit aussi telle qu'elle part (R159 de #570, B1).
+      return withholdAddress(String(args.url ?? ""));
     case "WebSearch":
       return whole(args.query);
     case "Read":

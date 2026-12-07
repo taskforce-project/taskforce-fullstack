@@ -2,7 +2,7 @@ import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import { secretIn, type Facts } from "./engine/rules-engine.js";
-import { hostOf, sourceOf, type ProvidedSource } from "./verifier/sources.js";
+import { hostOf, parsedUrl, sourceOf, type ProvidedSource } from "./verifier/sources.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -266,13 +266,36 @@ export function withhold(text: string): string {
   return secretIn(text) ? WITHHELD : text;
 }
 
+/** Ce que l'URL standard retire d'une adresse avant de la lire : les tabulations, les sauts de ligne, les retours chariot. */
+const DROPPED_FROM_ADDRESS = /[\t\n\r]/;
+
+/**
+ * Une adresse du web porte un secret : telle qu'écrite, ou telle qu'elle part (R159 de #570, B1). L'URL standard, que
+ * suivent les clients HTTP, retire tabulations et sauts de ligne avant de lire une adresse et met son hôte en forme : un
+ * jeton coupé par une tabulation passerait la lecture du texte écrit, puis partirait entier. Une adresse qui porte un de
+ * ces caractères se tient donc pour une adresse qui porte un secret (aucune adresse réelle n'en porte), et celle qui part,
+ * `href`, se lit aussi.
+ */
+export function addressCarriesSecret(address: string): boolean {
+  if (DROPPED_FROM_ADDRESS.test(address) || secretIn(address)) return true;
+  const sent = parsedUrl(address)?.href;
+  return sent !== undefined && secretIn(sent);
+}
+
+/** Une adresse du web telle qu'elle part à TaskForce : retenue entière si elle porte un secret ({@link addressCarriesSecret}). */
+export function withholdAddress(address: string): string {
+  return addressCarriesSecret(address) ? WITHHELD : address;
+}
+
 /**
  * Le fait `secret` du socle (R157 : aucun secret ne sort) : ce que l'appel enverrait ou écrirait (une commande, une
  * adresse, une requête, le contenu d'un fichier, les arguments d'un outil) porte un secret d'un format reconnu. Le moteur
- * compilé le reconnaît, comme le serveur.
+ * compilé le reconnaît, comme le serveur. L'adresse d'une page se lit aussi telle qu'elle part ({@link addressCarriesSecret}).
  */
 export function carriesSecret(toolName: string, toolInput: unknown): boolean {
   if (LOCAL_READS.has(toolName) || toolInput === undefined || toolInput === null) return false;
+  const url = toolName === "WebFetch" && typeof toolInput === "object" ? (toolInput as Record<string, unknown>).url : undefined;
+  if (typeof url === "string" && addressCarriesSecret(url)) return true;
   const text = outgoing(toolName, toolInput);
   return text.length > 0 && secretIn(text);
 }
@@ -357,9 +380,12 @@ function webFacts(toolName: string, input: Record<string, unknown>, sources?: re
   const url = typeof input.url === "string" ? input.url : "";
   const facts: Facts = { action: "web.fetch", tool: toolName };
   if (!url) return facts;
-  facts.url = url;
+  // Une adresse qui porte un secret, telle qu'écrite ou telle qu'elle part, est retenue avec son hôte, qui peut le porter
+  // une fois mis en forme (R159 de #570, B1).
+  const withheld = addressCarriesSecret(url);
+  facts.url = withheld ? WITHHELD : url;
   const host = hostOf(url);
-  if (host) facts.host = host;
+  if (host) facts.host = withheld ? WITHHELD : host;
   if (sources) facts.source = sourceOf(url, sources);
   return facts;
 }

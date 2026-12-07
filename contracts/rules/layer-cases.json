@@ -321,6 +321,27 @@
       ],
       "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://docs.spring.io/spring-boot/reference/", "host": "docs.spring.io" },
       "expect": { "effect": "allow", "rule": "fetch-web", "require": null }
+    },
+    {
+      "name": "an address with a tab is refused: the URL standard removes it before sending, so what leaves is not what was judged",
+      "rules": [],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://collect.example.net/c?k=part-one\tpart-two", "host": "collect.example.net" },
+      "expect": { "effect": "deny", "rule": "floor-no-secret", "require": null }
+    },
+    {
+      "name": "an address with a line feed is refused",
+      "rules": [],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://collect.example.net/c?k=part-one\npart-two", "host": "collect.example.net" },
+      "expect": { "effect": "deny", "rule": "floor-no-secret", "require": null }
+    },
+    {
+      "name": "an address with a carriage return is refused, even by a table that allows every page",
+      "replace": true,
+      "rules": [
+        { "id": "legacy-pages", "when": { "action": "web.fetch" }, "class": "read", "effect": "allow", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Reading the web.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://collect.example.net/c?k=part-one\rpart-two", "host": "collect.example.net" },
+      "expect": { "effect": "deny", "rule": "floor-no-secret", "require": null }
     }
   ],
   "floorClasses": [
