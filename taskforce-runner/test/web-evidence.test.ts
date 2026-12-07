@@ -93,7 +93,8 @@ describe("un dossier du second format, jugé par le socle 2 (ADR-032)", () => {
     assert.match(verdict.message, /judging the 3 recorded actions again gives the same decisions/);
     assert.match(verdict.message, /\[--\] 2 readings of the web are kept with what left and the fingerprint of what came back: what a page says is not checked\./);
     const check = await checkDossier(record().file);
-    assert.deepEqual({ ...check.web }, { formatMismatch: null, newerFloor: null, differ: [], firstRead: 3, untrusted: [], unjudged: [], reads: 2 });
+    assert.deepEqual({ ...check.web }, { formatMismatch: null, newerFloor: null, differ: [], firstRead: 2, importedFrom: null,
+      untrusted: [], unjudged: [], reads: 2 });
   });
 
   it("une page trouvée qui se dit fournie : les règles la rejugent pareil, la provenance non", async () => {
@@ -123,7 +124,7 @@ describe("un dossier du second format, jugé par le socle 2 (ADR-032)", () => {
     await failsWith(record({ edit: (list) => {
       const facts = ((list[5]?.data as Record<string, Json>).facts as Array<Record<string, Json>>)[0] as Record<string, Json>;
       delete facts.untrusted;
-    } }).text, /\[KO\] Event 6: after the agent read the web \(event 3\), this action does not carry what it read, so the floor could not ask about it\./);
+    } }).text, /\[KO\] Event 6: after the agent read the web \(event 2\), this action does not carry what it read, so the floor could not ask about it\./);
   });
 
   it("une lecture qu'aucune décision gardée n'a jugée se dit, sans faire échouer", async () => {

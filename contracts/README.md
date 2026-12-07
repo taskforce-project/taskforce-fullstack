@@ -215,8 +215,10 @@ server that gives the mission its sources: an older server would refuse the whol
 
 The verifier reads both formats, and checks what the second adds: the format goes with the bundle's floor (the second
 with floor 2, the first without); each page's `host` is the host of its `url`, and its `source` is the one the
-mission's sources give, recomputed with the same code (`verifier/sources.ts`); after the first reading that returned
-something, every action of the agent carries `untrusted`. A reading with no decision that judged it is said, a gap
+mission's sources give, recomputed with the same code (`verifier/sources.ts`); after the first reading, the earlier of
+the first decision that allows the agent to read the web and the first reading that returned something, every action
+of the agent carries `untrusted`, and from the start when the task was imported from a company tool
+(`mission.started.request.importedFrom`). A reading with no decision that judged it is said, a gap
 being able to explain it. A value withheld for a secret is compared to nothing. Faced with a newer format, it says one
 line, `This record is in a newer format (taskforce-evidence/3): use a newer verifier.`, and nothing else. A verifier
 that reads only the first format answers `Not a TaskForce evidence file (taskforce-evidence/1) with events.`: it never

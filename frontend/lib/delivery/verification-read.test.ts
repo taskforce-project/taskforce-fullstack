@@ -197,10 +197,26 @@ describe("what the page says of a record whose reading of the web does not hold"
 
     expect(alertLines(verdict).map((l) => l.text)).toEqual(expect.arrayContaining([
       "Event 2 says a page is on b.example, and its address gives a.example: the record does not hold.",
-      "After the agent read the web (event 3), an action does not carry what it read (event 5): the floor could not have asked about it, so the record does not hold.",
+      "After the agent read the web (event 2), an action does not carry what it read (event 5): the floor could not have asked about it, so the record does not hold.",
     ]))
     expect(verdict.map((l) => l.text)).toContain(
       "A reading of the web has no decision in this record that judged it (event 4): a gap in the record can explain it.")
+  })
+
+  it("a task imported from a company tool: every action of the agent carries it as content from outside (R159 of #570, B2)", async () => {
+    const decision = (n: number) => rule("write-sandbox-files", "allow", n, { action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent" })
+    const started = (importedFrom: string | null) => ({ type: "mission.started",
+      data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, importedFrom } } })
+    const one = chained([started("notion"), decision(1)], { format: "taskforce-evidence/2" })
+    const two = chained([started("notion"), decision(1), decision(2)], { format: "taskforce-evidence/2" })
+    const written = chained([started(null), decision(1)], { format: "taskforce-evidence/2" })
+
+    expect(alertLines(verdictLines(verificationPage(one, await checkRecord(one, null)), t)).map((l) => l.text)).toContain(
+      "The task was imported from notion, written there by anyone, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(alertLines(verdictLines(verificationPage(two, await checkRecord(two, null)), t)).map((l) => l.text)).toContain(
+      "The task was imported from notion, written there by anyone, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+    expect(alertLines(verdictLines(verificationPage(written, await checkRecord(written, null)), t)).map((l) => l.text).join(" "))
+      .not.toMatch(/content from outside/)
   })
 
   it("a record whose format and rules do not go together: an alert; a newer floor: a reserve", async () => {

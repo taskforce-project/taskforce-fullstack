@@ -418,7 +418,13 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
       : fillText(v.webSource, { seq: differ.seq, recorded: sources[differ.recorded] ?? differ.recorded, expected: sources[differ.expected] ?? differ.expected }),
       tone: "warn", alert: true })
   }
-  if (web.untrusted.length > 0) {
+  // Une tâche importée d'un outil de l'entreprise : le contenu du dehors est là dès le début (R159 de #570, B2).
+  if (web.untrusted.length > 0 && web.importedFrom !== null) {
+    lines.push({ text: web.untrusted.length === 1
+      ? fillText(v.webUntrustedImportedOne, { tool: web.importedFrom, seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrustedImported, { tool: web.importedFrom, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
+      tone: "warn", alert: true })
+  } else if (web.untrusted.length > 0) {
     lines.push({ text: web.untrusted.length === 1 ? fillText(v.webUntrustedOne, { first: web.firstRead ?? "?", seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrusted, { first: web.firstRead ?? "?", count: web.untrusted.length, seqs: web.untrusted.join(", ") }), tone: "warn", alert: true })
   }

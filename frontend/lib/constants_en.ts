@@ -2373,6 +2373,8 @@ export const CONSTANTS_EN = {
       },
       webUntrustedOne: "After the agent read the web (event {first}), an action does not carry what it read (event {seq}): the floor could not have asked about it, so the record does not hold.",
       webUntrusted: "After the agent read the web (event {first}), {count} actions do not carry what it read (events {seqs}): the floor could not have asked about them, so the record does not hold.",
+      webUntrustedImportedOne: "The task was imported from {tool}, written there by anyone, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
+      webUntrustedImported: "The task was imported from {tool}, written there by anyone, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
       webUnjudgedOne: "A reading of the web has no decision in this record that judged it (event {seq}): a gap in the record can explain it.",
       webUnjudged: "{count} readings of the web have no decision in this record that judged them (events {seqs}): a gap in the record can explain it.",
       header: "Its header was changed after it was written: {fields}.",

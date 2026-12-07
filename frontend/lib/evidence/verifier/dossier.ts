@@ -712,9 +712,17 @@ export interface WebCheck {
   readonly newerFloor: number | null;
   /** Les pages dont le site ou la provenance ne sont pas ceux que donnent leur adresse et les sources de la mission. */
   readonly differ: ReadonlyArray<{ readonly seq: number; readonly fact: "host" | "source"; readonly recorded: string; readonly expected: string }>;
-  /** La première lecture du web qui a rendu quelque chose, dans un dossier du second format. */
+  /**
+   * La première lecture du web, dans un dossier du second format : la plus tôt de la première décision qui en permet une
+   * à l'agent et du premier résultat d'une lecture qui a rendu quelque chose (R159 de #570, M4).
+   */
   readonly firstRead: number | null;
-  /** Les décisions de l'agent, après cette lecture, qui ne portent pas le contenu de dehors (`untrusted`). */
+  /**
+   * L'outil de l'entreprise d'où la tâche a été importée, dans un dossier du second format : la mission a un contenu du
+   * dehors en main dès son début (R158 ; R159 de #570, B2). Null pour une tâche écrite dans TaskForce.
+   */
+  readonly importedFrom: string | null;
+  /** Les décisions de l'agent, après cette lecture ou dès le début d'une tâche importée, qui ne portent pas `untrusted`. */
   readonly untrusted: readonly number[];
   /** Les lectures qu'aucune décision gardée n'a jugées. */
   readonly unjudged: readonly number[];
@@ -795,14 +803,28 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
       if (data.action === "web.fetch") page(event.seq, data);
     }
   }
-  const first = format === FORMAT_2
-    ? kept.find((e) => e.type === "action.result" && dataOf(e)?.kind === "read" && dataOf(e)?.ok === true) : undefined;
-  const untrusted = first === undefined ? [] : kept.filter((e) => {
+  // La première lecture : la première décision qui permet à l'agent de lire le web (le runner porte `untrusted` dès qu'il la
+  // permet), ou le premier résultat d'une lecture qui a rendu quelque chose (une lecture demandée, puis accordée). Un
+  // résultat perdu, ou qui se dit échoué, ne la recule pas (R159 de #570, M4).
+  const allowsRead = (e: ChainedEvent): boolean => {
     const data = dataOf(e);
-    return e.seq > first.seq && e.type === "action.decided" && data?.kind === "decision" && Array.isArray(data.facts)
+    return e.type === "action.decided" && data?.kind === "decision" && data.effect === "allow" && Array.isArray(data.facts)
+      && data.facts.some((part) => isObj(part) && (part.action === "web.fetch" || part.action === "web.search")
+        && part.actor !== "person");
+  };
+  const readSomething = (e: ChainedEvent): boolean => e.type === "action.result" && dataOf(e)?.kind === "read" && dataOf(e)?.ok === true;
+  const first = format === FORMAT_2 ? kept.find((e) => allowsRead(e) || readSomething(e)) : undefined;
+  // Une tâche importée d'un outil de l'entreprise : le contenu du dehors est là dès le début (B2).
+  const request = started ? dataOf(started)?.request : undefined;
+  const importedFrom = format === FORMAT_2 && isObj(request) && typeof request.importedFrom === "string" && request.importedFrom
+    ? request.importedFrom : null;
+  const since = importedFrom !== null ? started : first;
+  const untrusted = since === undefined ? [] : kept.filter((e) => {
+    const data = dataOf(e);
+    return e.seq > since.seq && e.type === "action.decided" && data?.kind === "decision" && Array.isArray(data.facts)
       && data.facts.some((part) => isObj(part) && part.actor === "agent" && part.untrusted !== "true");
   }).map((e) => e.seq);
-  return { formatMismatch, newerFloor, differ, firstRead: first?.seq ?? null, untrusted, unjudged, reads };
+  return { formatMismatch, newerFloor, differ, firstRead: first?.seq ?? null, importedFrom, untrusted, unjudged, reads };
 }
 
 /** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
@@ -1384,7 +1406,10 @@ function webLines(web: WebCheck): Line[] {
       : `Event ${d.seq}: the record says the page was ${SOURCE_WORDS[d.recorded] ?? d.recorded}, and the mission's sources make it ${SOURCE_WORDS[d.expected] ?? d.expected}.` });
   }
   if (web.untrusted.length > 0) {
-    lines.push({ level: "fail", text: `${web.untrusted.length === 1 ? "Event" : "Events"} ${seqs(web.untrusted)}: after the agent read the web (event ${web.firstRead ?? -1}), ${web.untrusted.length === 1 ? "this action does" : "these actions do"} not carry what it read, so the floor could not ask about ${web.untrusted.length === 1 ? "it" : "them"}.` });
+    const one = web.untrusted.length === 1;
+    lines.push({ level: "fail", text: web.importedFrom !== null
+      ? `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: the task was imported from ${web.importedFrom}, written there by anyone, and ${one ? "this action does" : "these actions do"} not carry it as content from outside, so the floor could not ask about ${one ? "it" : "them"}.`
+      : `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: after the agent read the web (event ${web.firstRead ?? -1}), ${one ? "this action does" : "these actions do"} not carry what it read, so the floor could not ask about ${one ? "it" : "them"}.` });
   }
   if (web.unjudged.length > 0) {
     lines.push({ level: "warn", text: `${web.unjudged.length === 1 ? "Event" : "Events"} ${seqs(web.unjudged)}: the agent read the web with no decision in this record that judged ${web.unjudged.length === 1 ? "it" : "them"} (a gap in the record can explain it).` });
