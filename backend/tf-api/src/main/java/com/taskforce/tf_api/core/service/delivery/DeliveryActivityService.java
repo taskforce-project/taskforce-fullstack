@@ -172,7 +172,7 @@ public class DeliveryActivityService {
         DeliveryRunApproval approval = approvalRepository.save(DeliveryRunApproval.builder()
             .run(run)
             .tool(tool.strip())
-            .summary(clip(summary, MAX_SUMMARY))
+            .summary(whole(summary))
             .askedBy(byRunner ? "runner" : "agent")
             .action(ruling == null ? null : blankToNull(ruling.action()))
             .ruleId(refused ? judged.rule().id() : ruling == null ? null : blankToNull(ruling.rule()))
@@ -610,7 +610,8 @@ public class DeliveryActivityService {
     }
 
     private static RunnerApprovalResponse toRunnerResponse(DeliveryRunApproval approval) {
-        return new RunnerApprovalResponse(approval.getId(), approval.getStatus().name(), approval.getExpiresAt(), approval.getScope());
+        return new RunnerApprovalResponse(approval.getId(), approval.getStatus().name(), approval.getExpiresAt(), approval.getScope(),
+            approval.getSummary() == null ? 0 : approval.getSummary().length());
     }
 
     private static String displayName(User user) {
@@ -620,6 +621,18 @@ public class DeliveryActivityService {
 
     private static String clip(String text) {
         return clip(text, MAX_TEXT);
+    }
+
+    /**
+     * Le texte d'une demande d'accord tel que la personne l'accorde : jamais rogné, un espace ou un U+001C au bord est un
+     * caractère de la commande (R159 de #567, L2) ; borné à {@link #MAX_SUMMARY}, sans « ... » et jamais au milieu d'une
+     * paire de substitution. La réponse dit au runner ce qui a été gardé, et il refuse l'action quand ce n'est pas tout (M3).
+     */
+    static String whole(String text) {
+        String value = text == null ? "" : text;
+        if (value.length() <= MAX_SUMMARY) return value;
+        int end = Character.isHighSurrogate(value.charAt(MAX_SUMMARY - 1)) ? MAX_SUMMARY - 1 : MAX_SUMMARY;
+        return value.substring(0, end);
     }
 
     private static String clip(String text, int max) {
