@@ -115,6 +115,9 @@ export function changedKeys(before: Record<string, string>, after: Record<string
 
 const CHECK_BEFORE = "before delegating again";
 
+/** Comment accepter un changement qu'on a fait soi-même (N1, revue de #571) : l'alerte tombe, les missions repartent. */
+export const ACCEPT = "If you made this change yourself, run `npm run accept-settings` in the runner's folder.";
+
 /** La porte a cédé pendant une action : Claude Code a voulu la lancer sans la faire juger. */
 export function gateSilentText(tool: string, env: NodeJS.ProcessEnv = process.env, platform: NodeJS.Platform = process.platform): string {
   const where = platform === "win32" ? `${homeRelative(userSettingsPath(env))} and ${POLICY_KEY}` : homeRelative(userSettingsPath(env));
@@ -126,7 +129,7 @@ export function gateSilentText(tool: string, env: NodeJS.ProcessEnv = process.en
 /** Les réglages de la personne ont changé pendant la mission, sur des clés qui touchent la porte. */
 export function settingsChangedText(keys: string[], env: NodeJS.ProcessEnv = process.env): string {
   return `Claude Code's settings on this computer changed during the mission (${keys.join(", ")} in `
-    + `${homeRelative(userSettingsPath(env))}), so the runner stopped the mission. Check this file ${CHECK_BEFORE}.`;
+    + `${homeRelative(userSettingsPath(env))}), so the runner stopped the mission. Check this file ${CHECK_BEFORE}. ${ACCEPT}`;
 }
 
 /**
@@ -135,19 +138,19 @@ export function settingsChangedText(keys: string[], env: NodeJS.ProcessEnv = pro
  */
 export function heldSettingsText(keys: string[], env: NodeJS.ProcessEnv = process.env): string {
   return `Claude Code's settings on this computer still differ from before the mission that stopped (${keys.join(", ")} in `
-    + `${homeRelative(userSettingsPath(env))}), so the runner does not start this mission. Check this file ${CHECK_BEFORE}.`;
+    + `${homeRelative(userSettingsPath(env))}), so the runner does not start this mission. Check this file ${CHECK_BEFORE}. ${ACCEPT}`;
 }
 
 /** De même pour la politique du registre. */
 export function heldPolicyText(): string {
   return `Claude Code's policy in the Windows registry (${POLICY_KEY}) still differs from before the mission that stopped, `
-    + `so the runner does not start this mission. Check this policy ${CHECK_BEFORE}.`;
+    + `so the runner does not start this mission. Check this policy ${CHECK_BEFORE}. ${ACCEPT}`;
 }
 
 /** La politique du registre a changé pendant la mission. */
 export function policyChangedText(): string {
   return `Claude Code's policy in the Windows registry (${POLICY_KEY}) changed during the mission, so the runner stopped `
-    + `the mission. Check this policy ${CHECK_BEFORE}.`;
+    + `the mission. Check this policy ${CHECK_BEFORE}. ${ACCEPT}`;
 }
 
 /**

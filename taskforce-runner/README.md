@@ -228,7 +228,9 @@ server's tests replay them in Java.
 - **Claude Code's settings during a task.** A task starts without your own Claude Code settings, and the runner's
   settings keep its hooks on for the whole task. The task stops if your settings change while it runs on what touches
   hooks, permissions, the environment or the commands Claude Code runs: something on this computer wrote there. The
-  next task does not start while that change is still there; a change you make between two tasks blocks nothing. On
+  next task does not start while that change is still there. If you made the change yourself (a plugin enabled, a
+  permission added), accept it with `npm run accept-settings` in the runner's folder: tasks start again with your
+  settings as they are. A change you make between two tasks blocks nothing. On
   Windows, the runner takes no task while a Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`)
   sets any of these.
 - A failed run keeps its worktree in `~/.taskforce-runner/worktrees/run-<id>`: it is the trace of what the agent did.

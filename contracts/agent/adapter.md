@@ -66,8 +66,9 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   The runner stops the mission when the change touches hooks, permissions, the environment or the commands Claude Code
   runs (`taskforce-runner/src/guard.ts`); it checks the same keys, and on Windows Claude Code's registry policy, before
   the agent, after it, and after the project's tests (`taskforce-runner/src/checkpoints.ts`). Such an alert holds: the
-  next mission does not start while what it saw change is still there. A change made between two missions blocks
-  nothing, since missions start without the person's settings.
+  next mission does not start while what it saw change is still there, unless the person accepts the change
+  (`npm run accept-settings`). A change made between two missions blocks nothing, since missions start without the
+  person's settings.
 - Every tool call read in the `stream-json` output must have reached `PreToolUse` (same `tool_use_id`) before its
   result: otherwise the runner stops Claude Code and the run fails, with the runner's decision in the evidence record.
   Claude Code's own refusals before the hook (an input it rejects, an unknown tool, a tool's own check) do not count,

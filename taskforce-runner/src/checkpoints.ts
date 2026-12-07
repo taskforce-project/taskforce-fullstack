@@ -68,6 +68,16 @@ export function readHold(file: string): GateHold | null {
   return null;
 }
 
+/**
+ * `--accept-settings` : la personne a fait elle-même le changement qu'une alerte a vu (N1, revue de #571). L'alerte tombe,
+ * et les missions partent avec les réglages tels qu'ils sont. Rend l'alerte levée, ou null s'il n'y en avait pas.
+ */
+export function acceptSettings(file: string): GateHold | null {
+  const hold = readHold(file);
+  rmSync(file, { force: true });
+  return hold;
+}
+
 export class MissionGate {
   constructor(
     private readonly guard: Guard,

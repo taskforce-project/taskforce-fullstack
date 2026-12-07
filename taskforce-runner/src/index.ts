@@ -10,7 +10,8 @@
  * Modèle « pull » : le backend ne peut pas joindre un poste local, c'est le runner qui vient chercher le
  * travail. Il ne fusionne jamais rien : la décision reste humaine.
  *
- * Options : `--check` (vérifie l'installation, ne réclame rien), `--once` (traite au plus un run puis sort).
+ * Options : `--check` (vérifie l'installation, ne réclame rien), `--once` (traite au plus un run puis sort),
+ * `--accept-settings` (accepte un changement des réglages de Claude Code qu'une alerte de la porte a vu).
  */
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ import { ApiError, TaskforceApi, type Claim, type RunResult } from "./api.js";
 import { askInTaskForce } from "./approvals.js";
 import { ChangeTracker, changedPaths, liveIndexPath, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
-import { holdFile, MissionGate } from "./checkpoints.js";
+import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
 import { loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import { exitFacts, judgeExit, type ExitVerdict } from "./exits.js";
@@ -439,6 +440,16 @@ async function check(config: RunnerConfig, api: TaskforceApi): Promise<boolean> 
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
   const config = loadConfig();
+
+  // La personne a fait elle-même le changement qu'une alerte de la porte a vu : l'alerte tombe (N1, revue de #571).
+  if (args.has("--accept-settings")) {
+    const lifted = acceptSettings(holdFile(config.home));
+    log.info(lifted
+      ? `The alert from run #${lifted.run} is lifted: missions start again with Claude Code's settings as they are now.`
+      : "No alert holds: missions start with Claude Code's settings as they are.");
+    process.exit(0);
+  }
+
   const api = new TaskforceApi(config);
 
   if (args.has("--check")) {

@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import type { RunnerEvent } from "../src/api.js";
-import { holdFile, MissionGate, readHold, type Guard } from "../src/checkpoints.js";
+import { acceptSettings, holdFile, MissionGate, readHold, type Guard } from "../src/checkpoints.js";
 import { EventRelay } from "../src/events.js";
-import { alarmEvents, POLICY_CHANGED, SETTINGS_CHANGED, type GateChange, type GateConfig } from "../src/guard.js";
+import {
+  alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, policyChangedText, SETTINGS_CHANGED, settingsChangedText,
+  type GateChange, type GateConfig,
+} from "../src/guard.js";
 
 /**
  * R159, revue de la porte. M3 : les points de contrôle de la mission (au départ, avant l'agent, après lui, après les
@@ -136,5 +141,38 @@ describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas reven
     await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 42).start();
     writeFileSync(holdFile(home), "{not json");
     await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 43).start();
+  }));
+});
+
+describe("N1 : un changement que la personne a fait elle-même s'accepte, par une commande claire (R159, revue de #571)", () => {
+  const ENABLED: GateChange = { rule: SETTINGS_CHANGED, text: "Claude Code's settings on this computer changed", keys: ["enabledPlugins"] };
+  const withPlugin: GateConfig = { user: { ...START.user, enabledPlugins: "{\"a@m\":true,\"b@m\":true}" }, policy: null };
+
+  it("acceptSettings lève l'alerte : la mission suivante part avec les réglages tels qu'ils sont", withHome(async (home) => {
+    // La personne active un plugin pendant une mission : la mission s'arrête, l'alerte tient.
+    await assert.rejects(new MissionGate(fakeGuard(START, [ENABLED]), fakeRelay(), holdFile(home), 42).hold());
+    await assert.rejects(new MissionGate(fakeGuard(withPlugin), fakeRelay(), holdFile(home), 43).start());
+    // Elle l'accepte : l'alerte tombe, et la mission part avec son plugin.
+    assert.equal(acceptSettings(holdFile(home))?.run, 42);
+    await new MissionGate(fakeGuard(withPlugin), fakeRelay(), holdFile(home), 44).start();
+    assert.equal(acceptSettings(holdFile(home)), null, "nothing left to accept");
+  }));
+
+  it("les messages nomment la commande", () => {
+    for (const text of [settingsChangedText(["hooks"], ENV), heldSettingsText(["hooks"], ENV), policyChangedText(), heldPolicyText()]) {
+      assert.match(text, /If you made this change yourself, run `npm run accept-settings` in the runner's folder\.$/);
+    }
+  });
+
+  it("taskforce-runner --accept-settings lève l'alerte du dossier du runner, et le dit", withHome(async (home) => {
+    await assert.rejects(new MissionGate(fakeGuard(START, [ENABLED]), fakeRelay(), holdFile(home), 42).hold());
+    const run = (): string => execFileSync(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+      "--accept-settings"], {
+      encoding: "utf8",
+      env: { ...process.env, TASKFORCE_RUNNER_HOME: home, TASKFORCE_RUNNER_CLIENT_ID: "runner", TASKFORCE_RUNNER_CLIENT_SECRET: "secret" },
+    });
+    assert.match(run(), /The alert from run #42 is lifted/);
+    assert.ok(!existsSync(holdFile(home)));
+    assert.match(run(), /No alert holds/);
   }));
 });
