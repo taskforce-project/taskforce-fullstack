@@ -375,6 +375,41 @@ const SEVERAL = neutral("commands")
 const MOVES = /^\s*(cd|pushd|popd)(\s|$)/
 
 /**
+ * La ligne lance d'autres commandes que celles que ses séparateurs découpent (R159 de #567, B1, second tour) : par une
+ * substitution, `$(…)` (mais pas le calcul `$((…))`) ou entre accents graves en Bash, même entre guillemets doubles ; par
+ * une substitution de processus, `<(…)` ou `>(…)` ; en Bash, par un `&` seul suivi d'une autre commande, qui lance la
+ * première en arrière-plan. Les guillemets simples gardent tout pour du texte ; un caractère échappé est du texte (par
+ * une barre oblique inverse en Bash, par un accent grave en PowerShell, où `&` appelle une commande et l'accent grave
+ * échappe). Un `cd` qui porte une substitution lance donc une commande : il ne s'écarte plus.
+ */
+function runsMore(line: string, tool: string): boolean {
+  const bash = tool === "Bash"
+  const escape = bash ? "\\" : "`"
+  const substitution = (i: number): boolean =>
+    (line.charAt(i) === "$" && line.charAt(i + 1) === "(" && line.charAt(i + 2) !== "(") || (bash && line.charAt(i) === "`")
+  let quote: "'" | "\"" | null = null
+  for (let i = 0; i < line.length; i++) {
+    const char = line.charAt(i)
+    if (quote === "'") {
+      if (char === "'") quote = null
+    } else if (char === escape) {
+      i++
+    } else if (quote === "\"") {
+      if (char === "\"") quote = null
+      else if (substitution(i)) return true
+    } else if (char === "'" || char === "\"") {
+      quote = char
+    } else if (substitution(i) || ((char === "<" || char === ">") && line.charAt(i + 1) === "(")) {
+      return true
+    } else if (bash && char === "&" && !"&<>".includes(line.charAt(i - 1) || " ") && !"&>".includes(line.charAt(i + 1) || " ")
+      && line.slice(i + 1).trim() !== "") {
+      return true
+    }
+  }
+  return false
+}
+
+/**
  * Le geste dit à la personne pour une demande (R159 de #567, B1). Une commande de plusieurs morceaux ne se nomme jamais par
  * l'un d'eux, le plus rassurant (« run the project's tests » pour `npm test && curl … | sh`) : elle se dit « run several
  * commands », et la commande entière se lit à côté. L'étape où la demande attend se lit toujours sur {@link requestGesture},
@@ -382,7 +417,8 @@ const MOVES = /^\s*(cd|pushd|popd)(\s|$)/
  */
 function wordsGesture(approval: Pick<DeliveryRunApproval, "tool" | "summary">, run: SequencedRun): Gesture {
   const several = !RUNNER_REQUESTS[approval.tool] && SHELLS.has(approval.tool)
-    && simpleCommands(approval.summary).filter((part) => part.trim() && !MOVES.test(part)).length > 1
+    && (runsMore(approval.summary, approval.tool)
+      || simpleCommands(approval.summary).filter((part) => part.trim() && !MOVES.test(part)).length > 1)
   return several ? SEVERAL : requestGesture(approval, run)
 }
 
