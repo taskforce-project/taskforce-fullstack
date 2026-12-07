@@ -1,0 +1,111 @@
+package com.taskforce.tf_api.modules.licensing.service;
+
+import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
+import java.util.Optional;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.taskforce.tf_api.core.model.User;
+import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.core.service.DesktopSessionService;
+import com.taskforce.tf_api.modules.licensing.domain.Organization;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationMember;
+import com.taskforce.tf_api.modules.licensing.dto.DesktopLicenseResponse;
+import com.taskforce.tf_api.modules.licensing.repository.OrganizationMemberRepository;
+
+/**
+ * Les licences du service en ligne : à chaque relecture du compte par l'app desktop, la licence de l'organisation du
+ * compte, signée pour le poste de la session. Elle vaut {@link #VALIDITY} sans être renouvelée, jamais au-delà de la fin
+ * de l'offre ; l'app la renouvelle à chaque lancement en ligne. Aucune licence n'est gardée : elle se refait à chaque
+ * demande d'après l'organisation.
+ */
+@Service
+@Profile("!desktop")
+public class LicenseIssuer {
+
+    static final Duration VALIDITY = Duration.ofDays(30);
+
+    private final DesktopSessionService sessions;
+    private final UserRepository users;
+    private final OrganizationMemberRepository members;
+    private final LicenseSigningKey signingKey;
+    private final Clock clock;
+
+    @Autowired
+    public LicenseIssuer(DesktopSessionService sessions, UserRepository users, OrganizationMemberRepository members,
+                         LicenseSigningKey signingKey) {
+        this(sessions, users, members, signingKey, Clock.systemUTC());
+    }
+
+    LicenseIssuer(DesktopSessionService sessions, UserRepository users, OrganizationMemberRepository members,
+                  LicenseSigningKey signingKey, Clock clock) {
+        this.sessions = sessions;
+        this.users = users;
+        this.members = members;
+        this.signingKey = signingKey;
+        this.clock = clock;
+    }
+
+    /**
+     * La licence du compte d'une session de l'app desktop. Vide si la session n'est plus valable (l'app demande alors
+     * de se reconnecter) ; une réponse sans licence si le compte n'est dans aucune organisation active, ou si le service
+     * n'a pas de clé.
+     */
+    @Transactional(readOnly = true)
+    public Optional<DesktopLicenseResponse> forSession(String sessionToken) {
+        return sessions.userOf(sessionToken)
+            .flatMap(users::findById)
+            .map(user -> issue(user, sessionToken).map(DesktopLicenseResponse::of)
+                .orElseGet(() -> new DesktopLicenseResponse(null)));
+    }
+
+    /** La licence signée d'une personne pour le poste de cette session, si son organisation est active. */
+    Optional<ObjectNode> issue(User user, String sessionToken) {
+        Optional<KeyPair> keys = signingKey.keys();
+        if (keys.isEmpty()) {
+            return Optional.empty();
+        }
+        Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        return members.findWithOrganizationByUserId(user.getId())
+            .filter(member -> member.getOrganization().activeAt(LocalDateTime.ofInstant(now, ZoneOffset.UTC)))
+            .map(member -> LicenseEnvelope.sign(license(user, member, sessionToken, now).toJson(),
+                keys.get().getPrivate(), keys.get().getPublic()));
+    }
+
+    /**
+     * Ce que dit la licence : l'offre a une fin (l'essai, l'attribution à la main), la licence ne la dépasse pas et
+     * l'app prévient avant. L'abonnement qui se renouvelle (lot Stripe) n'en aura pas.
+     */
+    static License license(User user, OrganizationMember member, String sessionToken, Instant now) {
+        Organization organization = member.getOrganization();
+        Instant ends = organization.getPaidUntil().toInstant(ZoneOffset.UTC);
+        Instant renewBy = now.plus(VALIDITY);
+        return new License(user.getKeycloakId(), user.getEmail(), organization.getUuid(), organization.getName(),
+            member.getRole(), organization.getPlan(), organization.getSeats(), now,
+            renewBy.isBefore(ends) ? renewBy : ends, ends, device(sessionToken));
+    }
+
+    /** L'empreinte de la session du poste, en hexadécimal : la coque la calcule de même ({@code desktop/src/license.ts}). */
+    static String device(String sessionToken) {
+        try {
+            return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(sessionToken.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+}

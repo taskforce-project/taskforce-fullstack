@@ -1,0 +1,96 @@
+package com.taskforce.tf_api.modules.licensing.service;
+
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
+import java.util.Optional;
+import java.util.UUID;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationPlan;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationRole;
+
+/**
+ * Ce qu'une licence dit, version 1 : à quel compte elle revient ({@code sub}, {@code email}), son organisation et son rôle,
+ * l'offre et les sièges, quand le service l'a signée ({@code iat}) et jusqu'à quand elle vaut sans être renouvelée
+ * ({@code exp}, 30 jours au plus). {@code ends} est la fin de l'offre quand elle en a une (un essai, une attribution
+ * à la main, un abonnement résilié) : la licence ne la dépasse pas, et l'app prévient avant. {@code device} est
+ * l'empreinte SHA-256 de la session du poste : copiée sur un autre poste, la licence ne vaut pas.
+ *
+ * <p>Les instants sont en UTC, au format ISO-8601 ({@code 2026-12-07T10:00:00Z}).</p>
+ */
+public record License(
+    String subject,
+    String email,
+    UUID organizationId,
+    String organizationName,
+    OrganizationRole role,
+    OrganizationPlan plan,
+    int seats,
+    Instant issuedAt,
+    Instant expiresAt,
+    Instant endsAt,
+    String device
+) {
+
+    public static final int VERSION = 1;
+
+    /** Le corps signé de la licence. */
+    public ObjectNode toJson() {
+        ObjectNode json = JsonNodeFactory.instance.objectNode();
+        json.put("v", VERSION);
+        json.put("sub", subject);
+        json.put("email", email);
+        ObjectNode org = json.putObject("org");
+        org.put("id", organizationId.toString());
+        org.put("name", organizationName);
+        org.put("role", role.name());
+        json.put("plan", plan.name());
+        json.put("seats", seats);
+        json.put("iat", issuedAt.toString());
+        json.put("exp", expiresAt.toString());
+        if (endsAt != null) {
+            json.put("ends", endsAt.toString());
+        }
+        json.put("device", device);
+        return json;
+    }
+
+    /**
+     * La licence d'un corps signé, si l'app la comprend : une autre version, un champ manquant ou mal formé, et elle ne
+     * vaut rien.
+     */
+    public static Optional<License> from(JsonNode json) {
+        if (json == null || !json.isObject() || json.path("v").asInt(-1) != VERSION) {
+            return Optional.empty();
+        }
+        try {
+            JsonNode org = json.path("org");
+            License license = new License(
+                text(json, "sub"),
+                text(json, "email"),
+                UUID.fromString(text(org, "id")),
+                text(org, "name"),
+                OrganizationRole.valueOf(text(org, "role")),
+                OrganizationPlan.valueOf(text(json, "plan")),
+                json.path("seats").asInt(0),
+                Instant.parse(text(json, "iat")),
+                Instant.parse(text(json, "exp")),
+                json.hasNonNull("ends") ? Instant.parse(text(json, "ends")) : null,
+                text(json, "device"));
+            return license.seats() > 0 && license.issuedAt().isBefore(license.expiresAt())
+                ? Optional.of(license) : Optional.empty();
+        } catch (IllegalArgumentException | DateTimeParseException e) {
+            return Optional.empty();
+        }
+    }
+
+    private static String text(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        if (!value.isTextual() || value.asText().isBlank()) {
+            throw new IllegalArgumentException("The license has no " + field);
+        }
+        return value.asText();
+    }
+}

@@ -266,6 +266,7 @@ class RateLimitFilterTest {
         "/api/auth/desktop/token, 10",
         "/api/auth/desktop/revoke, 10",
         "/api/auth/desktop/session, 20",
+        "/api/auth/desktop/license, 20",
     })
     @DisplayName("les routes qui acceptent un code, une passkey ou l'app de bureau sont limitées comme la connexion")
     void sign_in_routes_are_limited(String path, int limit) throws Exception {

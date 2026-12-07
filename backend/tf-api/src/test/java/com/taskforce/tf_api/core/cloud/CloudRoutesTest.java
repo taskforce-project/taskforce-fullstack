@@ -23,6 +23,7 @@ class CloudRoutesTest {
         "POST, /api/auth/desktop/token",
         "POST, /api/auth/desktop/session",
         "POST, /api/auth/desktop/revoke",
+        "POST, /api/auth/desktop/license",
         // Le compte.
         "GET, /api/users/me",
         "POST, /api/users/me/2fa/setup",
@@ -49,6 +50,8 @@ class CloudRoutesTest {
         "GET, /api/workspaces/acme/projects",
         "GET, /api/workspaces/acme/delivery/runs/1/evidence",
         "POST, /api/assistant/chat",
+        // Ce que la licence vaut sur le poste : le backend de l'app le dit, sans réseau.
+        "GET, /api/desktop/license",
         // La copie entre la webapp et l'app desktop : plus aucun espace n'est gardé en ligne.
         "POST, /api/auth/desktop/transfer/projects",
         "POST, /api/auth/desktop/transfer/workspace",
@@ -65,6 +68,7 @@ class CloudRoutesTest {
         "DELETE, /api/users/me",
         "GET, /api/auth/login",
         "GET, /api/logs/client",
+        "GET, /api/auth/desktop/license",
         "PUT, /api/users/me/2fa",
         "HEAD, /api/users/me",
         // R159 sur #569, F1 : la route des erreurs du navigateur est /api/logs/client.

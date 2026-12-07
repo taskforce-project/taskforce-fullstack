@@ -1,0 +1,86 @@
+package com.taskforce.tf_api.modules.licensing.repository;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+import com.taskforce.tf_api.core.model.User;
+import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.modules.licensing.domain.Organization;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationMember;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationPlan;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationRole;
+import com.taskforce.tf_api.util.AbstractIntegrationTest;
+
+/**
+ * Les organisations et leurs membres contre un <b>vrai Postgres</b> (V138) : la migration, le mapping que Hibernate valide,
+ * la requête qui rend l'organisation d'une personne avec elle, et les contraintes que la licence suppose.
+ */
+@DisplayName("Organisations et membres (intégration Postgres)")
+class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired private UserRepository users;
+    @Autowired private TestEntityManager entities;
+    @Autowired private OrganizationMemberRepository members;
+    @Autowired private JdbcTemplate jdbc;
+
+    private User ada;
+    private Organization engines;
+
+    @BeforeEach
+    void seed() {
+        ada = users.save(User.builder().keycloakId("kc-ada-org").email("ada-org@it.dev").displayName("Ada").isActive(true).build());
+        engines = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Analytical Engines").owner(ada)
+            .plan(OrganizationPlan.GRANTED).seats(3).paidUntil(LocalDateTime.of(2027, 3, 31, 0, 0)).build());
+    }
+
+    @Test
+    @DisplayName("l'organisation d'une personne se lit avec elle, et personne d'autre ne la reçoit")
+    void the_organization_of_a_person_comes_with_her() {
+        members.saveAndFlush(OrganizationMember.builder().organization(engines).user(ada).role(OrganizationRole.OWNER).build());
+        User bob = users.save(User.builder().keycloakId("kc-bob-org").email("bob-org@it.dev").displayName("Bob").isActive(true).build());
+
+        assertThat(members.findWithOrganizationByUserId(ada.getId())).hasValueSatisfying(member -> {
+            assertThat(member.getRole()).isEqualTo(OrganizationRole.OWNER);
+            assertThat(member.getOrganization().getName()).isEqualTo("Analytical Engines");
+            assertThat(member.getOrganization().getPlan()).isEqualTo(OrganizationPlan.GRANTED);
+        });
+        assertThat(members.findWithOrganizationByUserId(bob.getId())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("une personne n'est membre que d'une organisation : sa licence n'en porte qu'une")
+    void one_organization_per_person() {
+        Organization other = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Other").owner(ada)
+            .plan(OrganizationPlan.TRIAL).seats(1).paidUntil(LocalDateTime.of(2027, 1, 6, 0, 0)).build());
+        members.saveAndFlush(OrganizationMember.builder().organization(engines).user(ada).role(OrganizationRole.OWNER).build());
+
+        assertThatThrownBy(() -> members.saveAndFlush(
+            OrganizationMember.builder().organization(other).user(ada).role(OrganizationRole.MEMBER).build()))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("la base refuse une offre qu'elle ne connaît pas")
+    void the_database_refuses_an_unknown_plan() {
+        assertThatThrownBy(() -> jdbc.update("UPDATE organizations SET plan = 'PLATINUM' WHERE id = ?", engines.getId()))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("la base refuse une organisation sans siège")
+    void the_database_refuses_no_seat() {
+        assertThatThrownBy(() -> jdbc.update("UPDATE organizations SET seats = 0 WHERE id = ?", engines.getId()))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+}

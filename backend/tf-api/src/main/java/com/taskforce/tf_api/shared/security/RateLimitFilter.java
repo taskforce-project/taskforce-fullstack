@@ -160,7 +160,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 || path.startsWith("/api/auth/desktop/revoke")) {
             return RateProfile.AUTH_STRICT;
         }
-        if (path.startsWith("/api/auth/refresh-token") || path.startsWith("/api/auth/desktop/session")) {
+        // La licence se demande avec la session de l'app, comme sa relecture (modules/licensing).
+        if (path.startsWith("/api/auth/refresh-token") || path.startsWith("/api/auth/desktop/session")
+                || path.startsWith("/api/auth/desktop/license")) {
             return RateProfile.AUTH_REFRESH;
         }
         if (path.startsWith("/api/auth/passkey/options")) {

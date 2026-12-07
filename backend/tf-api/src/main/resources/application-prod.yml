@@ -277,3 +277,8 @@ springdoc:
   swagger-ui:
     enabled: false
 
+# La clé qui signe les licences de l'app desktop (modules/licensing) : une clé privée Ed25519 en PKCS#8, née sur le
+# serveur (ops/cloud/license-key.sh). Sans elle, le service ne rend aucune licence.
+licensing:
+  signing-key: ${TF_LICENSE_SIGNING_KEY:}
+  signing-key-file: ${TF_LICENSE_SIGNING_KEY_FILE:}
