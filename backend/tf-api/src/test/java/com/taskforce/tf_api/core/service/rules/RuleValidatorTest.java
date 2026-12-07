@@ -142,4 +142,19 @@ class RuleValidatorTest {
         notAMap.put("effect", "deny");
         assertThat(codes(notAMap)).containsExactly("noCondition");
     }
+
+    @Test
+    @DisplayName("une page lue a son site et sa provenance, fournie ou trouvée ; une recherche n'a ni l'un ni l'autre (ADR-032)")
+    void theWebHasItsSiteAndItsSource() {
+        assertThat(codes(rule(Map.of("action", "web.fetch", "host", "{pastebin.com,*.pastebin.com}"), "deny", null))).isEmpty();
+        assertThat(codes(rule(Map.of("action", "web.fetch", "source", "found"), "deny", null))).isEmpty();
+        assertThat(codes(rule(Map.of("action", "web.fetch", "source", "provided"), "ask", null))).isEmpty();
+        assertThat(RuleValidator.check(rule(Map.of("action", "web.search", "host", "pastebin.com"), "deny", null), MEMBERS))
+            .containsExactly(new RuleValidator.Problem("neverApplies", "host"));
+        assertThat(RuleValidator.check(rule(Map.of("action", "web.fetch", "source", "maybe"), "deny", null), MEMBERS))
+            .containsExactly(new RuleValidator.Problem("badPattern", "source"));
+        assertThat(codes(rule(Map.of("action", "web.fetch", "host", " "), "deny", null))).contains("badPattern");
+        // Une règle qui autorise la lecture du web relâcherait : c'est déjà le défaut.
+        assertThat(codes(rule(Map.of("action", "web.fetch"), "allow", null))).containsExactly("loosens");
+    }
 }

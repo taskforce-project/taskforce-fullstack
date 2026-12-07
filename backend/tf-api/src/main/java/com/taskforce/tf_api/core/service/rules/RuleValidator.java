@@ -28,7 +28,8 @@ public final class RuleValidator {
     /**
      * Les actions que TaskForce produit, et les faits qu'il produit pour chacune : une condition sur un autre fait ne
      * tiendrait jamais. {@code actor} vaut pour toutes ; un seuil ne porte que sur l'argument chiffré d'un outil de
-     * l'entreprise.
+     * l'entreprise. Une page lue a son site ({@code host}) et sa provenance ({@code source}, fournie ou trouvée, ADR-032) ;
+     * une recherche n'a ni l'un ni l'autre.
      */
     static final Map<String, Set<String>> FACTS = Map.ofEntries(
         Map.entry("file.read", Set.of("tool", "path")),
@@ -48,13 +49,13 @@ public final class RuleValidator {
         Map.entry("knowledge.search", Set.of("tool")),
         Map.entry("knowledge.create", Set.of("tool")),
         Map.entry("web.search", Set.of("tool")),
-        Map.entry("web.fetch", Set.of("tool")),
+        Map.entry("web.fetch", Set.of("tool", "host", "source")),
         Map.entry("mcp.read", Set.of("tool", "server", "over")),
         Map.entry("mcp.write", Set.of("tool", "server", "over")));
 
     static final Set<String> CONDITIONS = Set.of("action", "tool", "command", "path", "branch", "repoVisibility",
-        "server", "sensitivity", "actor", "over");
-    static final Set<String> GLOBS = Set.of("tool", "command", "path", "branch", "server");
+        "server", "sensitivity", "actor", "over", "host", "source");
+    static final Set<String> GLOBS = Set.of("tool", "command", "path", "branch", "server", "host");
     /**
      * Qui accorde : une personne de l'espace, un rôle, le responsable du projet. Le numéro d'une personne a dix-huit
      * chiffres au plus, qui tiennent toujours dans son identifiant : plus long, c'est une personne inconnue.
@@ -116,6 +117,10 @@ public final class RuleValidator {
         Object actor = when.get("actor");
         if (actor != null && !"agent".equals(actor) && !"person".equals(actor)) {
             problems.add(new Problem("badPattern", "actor"));
+        }
+        Object source = when.get("source");
+        if (source != null && !"provided".equals(source) && !"found".equals(source)) {
+            problems.add(new Problem("badPattern", "source"));
         }
         checkThreshold(when.get("over"), problems);
         if (problems.isEmpty()) {
