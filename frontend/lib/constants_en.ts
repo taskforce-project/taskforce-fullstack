@@ -2941,11 +2941,13 @@ export const CONSTANTS_EN = {
       "file.write": {
         want: "change a file",
         will: "Write this file in the mission's copy of the project.",
+        willOutside: "Write this file outside the mission's copy of the project, at the path shown.",
         ifRefused: "It continues without changing it.",
       },
       "file.delete": {
         want: "delete a file",
         will: "Delete this file in the mission's copy of the project.",
+        willOutside: "Delete this file outside the mission's copy of the project, at the path shown.",
         ifRefused: "The file stays.",
       },
       "git.push": {

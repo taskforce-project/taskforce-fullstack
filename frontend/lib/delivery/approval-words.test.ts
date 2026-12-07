@@ -12,6 +12,16 @@ describe("approvalWords", () => {
     expect(words.will).toBe("Run this command on this computer. It starts in the mission's copy of the project, and can act beyond it.");
   });
 
+  it("a file outside the mission's copy is never said to be in it (R159 on #567, M5)", () => {
+    const write = (summary: string) => approvalWords({ tool: "Write", askedBy: "agent", action: "file.write", reason: null, summary }, t).will;
+    expect(write("src/app.ts")).toBe("Write this file in the mission's copy of the project.");
+    for (const outside of ["/home/pierre/.claude/settings.json", "C:\\Users\\pierre\\.claude\\settings.json", "\\\\server\\share\\x.txt"]) {
+      expect(write(outside)).toBe("Write this file outside the mission's copy of the project, at the path shown.");
+    }
+    expect(approvalWords({ tool: "Bash", askedBy: "agent", action: "file.delete", reason: null, summary: "D:/clients/x.txt" }, t).will)
+      .toBe("Delete this file outside the mission's copy of the project, at the path shown.");
+  });
+
   it("names an action the rules don't know in words, when it has them", () => {
     expect(approvalWords({ tool: "taskforce: delete_issue", askedBy: "agent", action: null, reason: null }, t, "delete an issue").title)
       .toBe("Claude Code wants to delete an issue");

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 
 import type { Approval } from "../src/api.js";
@@ -55,6 +57,24 @@ describe("le texte d'une demande d'accord : l'action en entier", () => {
     const args = { owner: "acme", body: "y".repeat(700) };
     assert.equal(approvalText("mcp__github__create_issue", args, WORK), JSON.stringify(args));
     assert.equal(approvalText("mcp__github__list_issues", {}, WORK), "");
+  });
+
+  it("un fichier hors de la copie se montre par son chemin réel entier, liens suivis (R159 de #567, M5)", () => {
+    const work = mkdtempSync(join(tmpdir(), "tf-copy-"));
+    const outside = mkdtempSync(join(tmpdir(), "tf-outside-"));
+    try {
+      mkdirSync(join(outside, "skills"));
+      // Une jonction dans la copie, vers un dossier hors d'elle : le chemin écrit a l'air dans la copie, pas le fichier.
+      symlinkSync(outside, join(work, "cfglink"), "junction");
+      const real = join(realpathSync.native(outside), "skills", "hooks.json");
+      assert.equal(approvalText("Write", { file_path: join(work, "cfglink", "skills", "hooks.json"), content: "x" }, work), real);
+      assert.equal(approvalText("Edit", { file_path: join(outside, "skills", "hooks.json") }, work), real);
+      // Dans la copie, le chemin relatif, même pour un fichier qui n'existe pas encore.
+      assert.equal(approvalText("Write", { file_path: join(work, "src", "new.ts"), content: "x" }, work), "src/new.ts");
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it("un fichier se montre par son chemin, comme dans la chronologie", () => {
