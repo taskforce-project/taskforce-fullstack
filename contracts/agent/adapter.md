@@ -56,9 +56,8 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   Claude Code 2.1.295 is the first version with it, according to its changelog, and the runner checks the version
   before each mission (2.1.312 or later since 25/11/2026).
 - Claude Code starts with `--setting-sources ""`: neither the settings of the cloned repository nor the person's own
-  settings, skills, agents and plugins are loaded, since they can run commands outside the gate. Only the runner's
-  settings (`--settings`) and the settings an organization manages apply. Checked against Claude Code 2.1.312, with a
-  subscription sign-in.
+  settings, skills, agents and plugins are loaded. Only the runner's settings (`--settings`) and the settings an
+  organization manages apply. Checked against Claude Code 2.1.312, with a subscription sign-in.
 - The session settings also keep the hooks on: `disableAllHooks: false`, the address and the variable of the runner's
   HTTP hooks in `allowedHttpHookUrls` and `httpHookAllowedEnvVars`, and neither safe mode nor bare mode. They do not
   change once the session runs (checked against Claude Code 2.1.312).
