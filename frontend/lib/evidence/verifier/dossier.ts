@@ -543,6 +543,21 @@ function cutToFit(value: unknown): boolean {
 /** Des faits dont l'un a été coupé pour tenir au dossier : les règles ont jugé le fait entier, qu'on n'a plus. */
 const cutFacts = (facts: readonly Facts[]): boolean => facts.some((part) => isObj(part) && Object.values(part).some(cutToFit));
 
+/** La marque que le runner pose sur un fait qui porte un secret (taskforce-runner, facts.ts). */
+const WITHHELD = "[TaskForce withheld this text: it carries a secret]";
+/** La règle du socle qui refuse un appel qui porte un secret. */
+const NO_SECRET = "floor-no-secret";
+
+/**
+ * Des faits sans marque, ou dont la marque est saine : celle d'un refus de {@link NO_SECRET}, chaque fait marqué portant
+ * `secret: "true"` (R159 de #565, M3).
+ */
+function withheldAsSecret(facts: readonly Facts[], effect: string, ruleId: string): boolean {
+  const marked = facts.filter((part) => isObj(part) && Object.values(part).includes(WITHHELD));
+  if (marked.length === 0) return true;
+  return effect === "deny" && ruleId === NO_SECRET && marked.every((part) => part.secret === "true");
+}
+
 const shortHash = (hash: unknown): string => (typeof hash === "string" ? `${hash.slice(0, 19)}...` : String(hash));
 
 const CUSTODY: Record<string, string> = {
@@ -603,9 +618,12 @@ export interface RulesCheck {
   readonly runner: number;
   /** Les accords pour la mission sans faits ({@link MISSION_ALLOWANCE}) : ils ne se rejugent pas, et sont comptés (e-c). */
   readonly allowedForMission: number;
-  /** Chaque décision rejugée qui ne donne pas la même chose ; `allowance` : un accord pour la mission qui ne tient pas (f1). */
+  /**
+   * Chaque décision rejugée qui ne donne pas la même chose ; `allowance` : un accord pour la mission qui ne tient pas (f1) ;
+   * `withheld` : un fait retenu pour un secret hors du refus du socle qui le dit (R159 de #565, M3).
+   */
   readonly differ: ReadonlyArray<{ readonly seq: number; readonly effect: string; readonly rule: string; readonly recorded: string;
-    readonly recordedRule: string; readonly allowance?: true }>;
+    readonly recordedRule: string; readonly allowance?: true; readonly withheld?: true }>;
 }
 
 /** Le sceau : ce qu'il prouve, et ce que son énoncé dit de lui. */
@@ -755,7 +773,8 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   let noFacts = 0;
   let runner = 0;
   let allowedForMission = 0;
-  const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string; allowance?: true }> = [];
+  const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string; allowance?: true;
+    withheld?: true }> = [];
   if (rules) {
     let digest: string | null = null;
     try {
@@ -790,6 +809,13 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
         }
         const decision = decideAll(rules, data.facts as Facts[]);
         judged++;
+        // La marque d'un fait retenu pour un secret n'est saine que dans le refus du socle, sur des faits qui le disent :
+        // ailleurs, elle cacherait ce que l'agent a lu ou écrit, sous l'air d'un secret retenu (R159 de #565, M3).
+        if (!withheldAsSecret(data.facts as Facts[], String(data.effect), ruleId)) {
+          differ.push({ seq: event.seq, effect: decision.effect, rule: decision.rule?.id ?? "no rule", recorded: String(data.effect),
+            recordedRule: ruleId, withheld: true });
+          continue;
+        }
         // Un accord pour la mission ne tient que sur une action que les règles demandent sans lier (e-c) ; sinon, sa ligne dit
         // pourquoi (f1).
         if (allowance ? decision.effect !== "ask" || bindingCall(rules, data.facts as Facts[], decision)
@@ -975,9 +1001,11 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   } else {
     for (const d of check.rules.differ) {
       // Un accord pour la mission qui ne tient pas : sa ligne dit pourquoi, les deux effets pouvant être les mêmes (f1).
-      lines.push({ level: "fail", text: d.allowance
-        ? `Event ${d.seq}: the record says it was ${d.recordedRule}, and the rules give ${d.effect} (${d.rule}): ${ALLOWANCE_COVERS}`
-        : `Event ${d.seq}: the rules give ${d.effect} (${d.rule}), the record says ${d.recorded} (${d.recordedRule}).` });
+      lines.push({ level: "fail", text: d.withheld
+        ? `Event ${d.seq}: a fact is withheld as carrying a secret, and the record says ${d.recorded} (${d.recordedRule}): only the floor's refusal of a secret (${NO_SECRET}), on facts that say so, withholds one.`
+        : d.allowance
+          ? `Event ${d.seq}: the record says it was ${d.recordedRule}, and the rules give ${d.effect} (${d.rule}): ${ALLOWANCE_COVERS}`
+          : `Event ${d.seq}: the rules give ${d.effect} (${d.rule}), the record says ${d.recorded} (${d.recordedRule}).` });
     }
     if (check.rules.differ.length === 0) {
       lines.push({ level: "ok", text: check.rules.judged > 0

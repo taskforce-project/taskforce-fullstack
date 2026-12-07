@@ -167,7 +167,8 @@ decision show it, an error, what the agent writes), read whole before it is cut.
 send a secret, says so in each of its facts (the floor's `secret` fact). The record keeps no digest of a call's input
 that carries a secret anywhere, not even of a search that stays on the machine, nor of what a write would have left.
 The floor refuses the call on those facts, so whoever judges the decision again with what the record keeps finds the
-same refusal. A text that leaves whole, the agent's final summary
+same refusal. The verifier admits the mark there only: in a refusal by `floor-no-secret` whose marked facts say
+`secret: "true"`. Anywhere else, the decision counts as different. A text that leaves whole, the agent's final summary
 (the result of the mission and the pull request) and the end of the tests' output, keeps what it says: only each
 secret is replaced by `[TaskForce withheld a secret here]`, a token to the end of its characters, a private key from its
 first line to its last, before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
