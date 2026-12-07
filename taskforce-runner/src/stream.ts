@@ -175,7 +175,9 @@ export function approvalPath(path: unknown, workDir: string): string {
  */
 export function approvalText(tool: string, input: unknown, workDir: string): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const whole = (value: unknown): string => String(value ?? "");
+  // Chaque texte montré passe par la retenue : une action qui porte un secret ne le montre pas, même demandée (second tour
+  // de R159 sur #565, N6).
+  const whole = (value: unknown): string => withhold(String(value ?? ""));
   switch (tool) {
     case "Bash":
     case "PowerShell":
@@ -192,10 +194,11 @@ export function approvalText(tool: string, input: unknown, workDir: string): str
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return approvalPath(args.file_path ?? args.notebook_path, workDir);
+      return withhold(approvalPath(args.file_path ?? args.notebook_path, workDir));
     default: {
+      // Les arguments se lisent texte par texte, comme pour les faits.
       const json = JSON.stringify(args);
-      return json === "{}" ? "" : json;
+      return json === "{}" ? "" : inputCarriesSecret(args) ? WITHHELD : json;
     }
   }
 }
