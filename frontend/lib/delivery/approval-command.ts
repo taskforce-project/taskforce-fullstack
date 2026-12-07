@@ -47,9 +47,48 @@ function lookalike(char: string): boolean {
   return code > 0x7f && (LOOKALIKES.has(code) || /^[A-Za-z0-9]+$/.test(char.normalize("NFKC")))
 }
 
-/** Un caractère que l'écran ne montre pas pour ce qu'il est : invisible, ou sosie d'une lettre latine. */
+/**
+ * Les écritures que l'UAX #31 recommande pour des identifiants (table 5), avec les signes communs et hérités. Une lettre
+ * d'une autre écriture, d'usage limité ou exclue (cherokee, lisu, syllabaires canadiens, tifinagh, osage, copte…), n'a
+ * guère sa place dans une commande, et bien des lettres de ces écritures passent pour latines : elle est marquée, sans
+ * qu'il faille nommer chaque sosie (R159 de #567, M2, second tour).
+ */
+const RECOMMENDED = new RegExp(`[${["Common", "Inherited", "Arabic", "Armenian", "Bengali", "Bopomofo", "Cyrillic",
+  "Devanagari", "Ethiopic", "Georgian", "Greek", "Gujarati", "Gurmukhi", "Han", "Hangul", "Hebrew", "Hiragana", "Kannada",
+  "Katakana", "Khmer", "Lao", "Latin", "Malayalam", "Myanmar", "Oriya", "Sinhala", "Tamil", "Telugu", "Thaana", "Thai",
+  "Tibetan"].map((script) => `\\p{Script_Extensions=${script}}`).join("")}]`, "u")
+const LETTER = /\p{L}/u
+const WORD = /[\p{L}\p{M}\p{N}]/u
+const LATIN = /\p{Script_Extensions=Latin}/u
+const ASCII_LETTER = /[A-Za-z]/
+
+/** Un caractère que l'écran ne montre pas pour ce qu'il est : invisible, sosie d'une lettre latine, ou d'une écriture à part. */
 function unseen(char: string): boolean {
-  return char !== "\n" && char !== "\t" && char !== " " && (UNSEEN.test(char) || lookalike(char))
+  return char !== "\n" && char !== "\t" && char !== " "
+    && (UNSEEN.test(char) || lookalike(char) || (LETTER.test(char) && !RECOMMENDED.test(char)))
+}
+
+/**
+ * Les caractères à marquer, par leur rang : ceux qui ne se voient pas pour ce qu'ils sont, et, dans un mot qui a des
+ * lettres latines, chaque lettre d'une autre écriture : « кubectl » mêle un к cyrillique à des lettres latines, et le
+ * mélange trompe même quand la lettre n'est sur aucune liste de sosies (UTS #39, détection des écritures mêlées).
+ */
+function markedAt(chars: readonly string[]): Set<number> {
+  const marked = new Set<number>()
+  let word: number[] = []
+  const close = (): void => {
+    if (word.some((i) => ASCII_LETTER.test(chars[i] ?? ""))) {
+      for (const i of word) if (LETTER.test(chars[i] ?? "") && !LATIN.test(chars[i] ?? "")) marked.add(i)
+    }
+    word = []
+  }
+  chars.forEach((char, i) => {
+    if (unseen(char)) marked.add(i)
+    if (WORD.test(char)) word.push(i)
+    else close()
+  })
+  close()
+  return marked
 }
 
 /** Le code d'un caractère : `U+202E`. */
@@ -59,12 +98,13 @@ export function codeOf(char: string): string {
 
 /** La commande en morceaux, caractère par caractère : jamais au milieu d'une paire de substitution. */
 export function commandParts(text: string): CommandPart[] {
+  const chars = Array.from(text)
+  const marked = markedAt(chars)
   const parts: CommandPart[] = []
   let start = 0
   let run = ""
-  let at = 0
-  for (const char of text) {
-    if (unseen(char)) {
+  chars.forEach((char, at) => {
+    if (marked.has(at)) {
       if (run) parts.push({ kind: "text", at: start, text: run })
       parts.push({ kind: "unseen", at, code: codeOf(char) })
       run = ""
@@ -72,17 +112,16 @@ export function commandParts(text: string): CommandPart[] {
     } else {
       run += char
     }
-    at++
-  }
+  })
   if (run) parts.push({ kind: "text", at: start, text: run })
   return parts
 }
 
-/** Les codes des caractères qui ne se voient pas, chacun une fois, dans l'ordre où ils viennent. */
+/** Les codes des caractères marqués, chacun une fois, dans l'ordre où ils viennent. */
 export function unseenCodes(text: string): string[] {
-  const codes = new Set<string>()
-  for (const char of text) if (unseen(char)) codes.add(codeOf(char))
-  return [...codes]
+  const chars = Array.from(text)
+  const marked = markedAt(chars)
+  return [...new Set(chars.filter((_, i) => marked.has(i)).map(codeOf))]
 }
 
 export interface FoldedCommand {
