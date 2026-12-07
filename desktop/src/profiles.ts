@@ -30,6 +30,8 @@ export interface Profile {
   name?: string;
   /** Le dernier compte relié ; absent tant que le profil n'en a jamais eu. */
   account?: LinkedAccount;
+  /** Dernière ouverture du profil sur ce poste (ISO 8601) : de quoi le reconnaître avant de le relier à un compte. */
+  lastOpened?: string;
 }
 
 /** Préfixe d'un profil ouvert sans compte. */
@@ -82,22 +84,116 @@ export function linkedAccount(account: Account): LinkedAccount {
 const sameAddress = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
- * Le profil qu'ouvre une connexion au compte `account`, parmi les profils du poste et celui qui est ouvert :
- * 1. celui qui est déjà relié à ce compte (même service, même identifiant) ;
- * 2. sinon celui relié à la même adresse, l'ouvert d'abord : le compte a changé de service (un nouvel annuaire en
- *    ligne lui donne un autre identifiant), la personne retrouve son travail ;
- * 3. sinon le profil ouvert, s'il n'a jamais eu de compte : le travail fait sans compte passe au compte ;
- * 4. sinon un profil rangé sous l'identifiant du compte, comme avant le compte facultatif : il retrouve le dossier qu'un
- *    lancement d'avant y a laissé.
+ * Le nom d'un profil, pour que la personne le reconnaisse : celui donné à l'accueil, sinon celui du dernier compte relié,
+ * sinon son adresse.
  */
-export function profileFor(account: LinkedAccount, profiles: readonly Profile[], current: Profile | undefined): Profile {
+export function profileName(profile: Profile): string {
+  const fromAccount = profile.account ? `${profile.account.givenName} ${profile.account.familyName}`.trim() : "";
+  return profile.name?.trim() || fromAccount || profile.account?.email || "";
+}
+
+/** Ce que l'interface montre d'un profil du poste (Settings > Account). */
+export interface ProfileSummary {
+  id: string;
+  /** Son nom (cf. `profileName`). */
+  name: string;
+  /** L'adresse du compte qui y est relié ou l'a été ; vide s'il n'en a jamais eu. */
+  email: string;
+  /** Sa dernière ouverture (ISO 8601) ; vide si l'app ne la connaît pas. */
+  lastOpened: string;
+}
+
+export function profileSummary(profile: Profile): ProfileSummary {
+  return { id: profile.id, name: profileName(profile), email: profile.account?.email ?? "", lastOpened: profile.lastOpened ?? "" };
+}
+
+/** Le profil, ouvert à l'instant : sa dernière ouverture est notée. */
+export function touched(profile: Profile, now: Date): Profile {
+  return { ...profile, lastOpened: now.toISOString() };
+}
+
+/**
+ * Ce qu'une connexion au compte `account` trouve sur le poste, avant d'ouvrir un profil. Le travail d'une personne ne
+ * passe jamais à un compte sans qu'elle le dise (R159, B1 et M1 de la PR 1) :
+ * 1. `linked` : le profil déjà relié à ce compte, même service et même identifiant ;
+ * 2. `folder` : le dossier que ce compte a sur le poste, d'un lancement d'avant le compte facultatif, rangé sous son
+ *    identifiant ; il passe avant le travail fait sans compte (M2) ;
+ * 3. `same-email` : un profil relié à la même adresse sur un service de comptes que l'app connaît (le sien, dont
+ *    l'annuaire a pu être refait) ; à confirmer : l'adresse a pu changer de mains ;
+ * 4. `unlinked` : le profil ouvert, qui n'a jamais eu de compte ; à confirmer en le nommant ;
+ * 5. `other-account` : le profil ouvert, relié à un autre compte ; ce compte ouvrira un espace à part, à confirmer ;
+ * 6. `new` : un profil neuf, rangé sous l'identifiant du compte, comme avant le compte facultatif.
+ */
+export interface SignInMatch {
+  kind: "linked" | "folder" | SignInQuestionKind | "new";
+  profile: Profile;
+}
+
+/** Ce qui demande l'accord de la personne avant d'ouvrir le profil. */
+export type SignInQuestionKind = "same-email" | "unlinked" | "other-account";
+
+/** Ce que l'app connaît du poste : ses services de comptes, et les dossiers déjà là. */
+export interface SignInContext {
+  /** Les services de comptes de l'app, l'actuel et ceux d'avant : la seule source d'un rapprochement par l'adresse. */
+  servers: readonly string[];
+  /** Un dossier de données existe pour ce profil (cf. paths.ts, `profileDataDir`). */
+  hasFolder: (profileId: string) => boolean;
+}
+
+export function signInMatch(account: LinkedAccount, profiles: readonly Profile[], current: Profile | undefined,
+                            context: SignInContext): SignInMatch {
   const linked = profiles.find((p) => p.account?.issuer === account.issuer && p.account.subject === account.subject);
-  if (linked) return linked;
+  if (linked) return { kind: "linked", profile: linked };
+  const own = profiles.find((p) => p.id === account.subject);
+  if (own || context.hasFolder(account.subject)) return { kind: "folder", profile: own ?? { id: account.subject } };
   const candidates = current ? [current, ...profiles] : profiles;
-  const sameEmail = candidates.find((p) => p.account !== undefined && sameAddress(p.account.email, account.email));
-  if (sameEmail) return sameEmail;
-  if (current && isLocalProfile(current)) return current;
-  return profiles.find((p) => p.id === account.subject) ?? { id: account.subject };
+  const sameEmail = candidates.find((p) => p.account !== undefined && context.servers.includes(p.account.issuer)
+    && sameAddress(p.account.email, account.email));
+  if (sameEmail) return { kind: "same-email", profile: sameEmail };
+  if (current && isLocalProfile(current)) return { kind: "unlinked", profile: current };
+  if (current) return { kind: "other-account", profile: current };
+  return { kind: "new", profile: { id: account.subject } };
+}
+
+/** La connexion attend la réponse de la personne. */
+export function needsAnswer(match: SignInMatch): match is SignInMatch & { kind: SignInQuestionKind } {
+  return match.kind === "same-email" || match.kind === "unlinked" || match.kind === "other-account";
+}
+
+/** La réponse de la personne : relier le travail trouvé au compte, ou ouvrir un espace à part pour ce compte. */
+export type SignInAnswer = "link" | "separate";
+
+/**
+ * Le profil qu'ouvre la connexion. Sans réponse, ou à `separate`, rien de ce qu'il faut confirmer n'est relié : le
+ * compte ouvre un espace à part. Le travail d'un autre compte ne se relie jamais.
+ */
+export function signInProfile(match: SignInMatch, account: LinkedAccount, answer?: SignInAnswer): Profile {
+  if (!needsAnswer(match)) return match.profile;
+  if (answer === "link" && match.kind !== "other-account") return match.profile;
+  return { id: account.subject };
+}
+
+/** La question posée à la personne, avec de quoi reconnaître le travail trouvé. */
+export interface SignInQuestion {
+  kind: SignInQuestionKind;
+  /** L'adresse du compte qui vient de se connecter. */
+  email: string;
+  /** Le nom du travail trouvé (cf. `profileName`). */
+  workName: string;
+  /** L'adresse du compte auquel ce travail est relié ; vide s'il n'en a jamais eu. */
+  workEmail: string;
+  /** Sa dernière ouverture (ISO 8601) ; vide si l'app ne la connaît pas. */
+  lastOpened: string;
+}
+
+export function signInQuestion(match: SignInMatch & { kind: SignInQuestionKind }, account: LinkedAccount): SignInQuestion {
+  return {
+    kind: match.kind,
+    email: account.email,
+    workName: profileName(match.profile),
+    workEmail: match.profile.account?.email ?? "",
+    lastOpened: match.profile.lastOpened ?? "",
+  };
 }
 
 /** Le profil relié au compte : son dossier ne change pas, il se souvient du compte. */
@@ -147,7 +243,7 @@ export interface ProfileSettings {
  * Réglages écrits avant le compte facultatif : le compte connecté devient le profil ouvert, rangé sous son identifiant.
  * Le dossier de données, les réglages et les secrets, déjà rangés sous cet identifiant, restent où ils sont. Un poste où
  * personne n'est connecté n'a pas de profil : l'accueil s'ouvre, et une connexion retrouve le dossier de son compte
- * (règle 4 de `profileFor`).
+ * (`folder`, cf. `signInMatch`).
  */
 export function migrate<T extends ProfileSettings>(stored: T): T {
   if (stored.current !== undefined || stored.account === undefined) return stored;

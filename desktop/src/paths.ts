@@ -1,5 +1,6 @@
 import { app } from "electron";
 import { createHash } from "node:crypto";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 /**
@@ -43,6 +44,18 @@ export const fromStore = (): boolean => process.windowsStore === true;
 export function profileDataDir(profileId: string): string {
   const id = createHash("sha256").update(profileId).digest("hex").slice(0, 24);
   return join(app.getPath("userData"), "accounts", id);
+}
+
+/**
+ * Des dossiers de données sont déjà sur le poste alors que l'accueil s'ouvre, sans profil : l'app y a servi avec un
+ * compte, avant le compte facultatif. L'accueil invite à se connecter pour retrouver ce travail (R159, M2 de la PR 1).
+ */
+export function earlierAccountWork(root: string = join(app.getPath("userData"), "accounts")): boolean {
+  try {
+    return readdirSync(root, { withFileTypes: true }).some((entry) => entry.isDirectory());
+  } catch {
+    return false;
+  }
 }
 
 /** Journaux de l'app elle-même (coque), hors de tout compte. */

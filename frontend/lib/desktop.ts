@@ -28,6 +28,52 @@ export interface DesktopAccountState {
 }
 
 /**
+ * Un profil du poste (cf. `desktop/src/profiles.ts`) : le travail d'une personne, avec ou sans compte. Plusieurs
+ * personnes, ou plusieurs comptes, peuvent avoir le leur sur le même ordinateur.
+ */
+export interface DesktopProfileSummary {
+  id: string;
+  /** Le nom donné à l'accueil, sinon celui du compte relié. */
+  name: string;
+  /** L'adresse du compte relié au profil, ou qui l'a été ; vide s'il n'en a jamais eu. */
+  email: string;
+  /** Sa dernière ouverture (ISO 8601) ; vide si la coque ne la connaît pas. */
+  lastOpened: string;
+}
+
+/** Les profils du poste : celui qui est ouvert, et les autres. */
+export interface DesktopProfiles {
+  current: DesktopProfileSummary | null;
+  others: DesktopProfileSummary[];
+}
+
+/**
+ * Ce qu'une connexion demande avant d'ouvrir le travail trouvé sur le poste (R159, B1, M1 et M3 de la PR 1) :
+ * - `unlinked` : le travail ouvert a été commencé sans compte, peut-être par une autre personne ;
+ * - `same-email` : un travail est relié à la même adresse, peut-être d'une autre personne ;
+ * - `other-account` : le travail ouvert est relié à un autre compte ; celui-ci ouvrira un espace à part.
+ */
+export interface DesktopSignInQuestion {
+  kind: "unlinked" | "same-email" | "other-account";
+  /** L'adresse du compte qui vient de se connecter. */
+  email: string;
+  /** Le nom du travail trouvé. */
+  workName: string;
+  /** L'adresse du compte auquel ce travail est relié ; vide s'il n'en a jamais eu. */
+  workEmail: string;
+  /** Sa dernière ouverture (ISO 8601) ; vide si la coque ne la connaît pas. */
+  lastOpened: string;
+}
+
+/** La réponse de la personne : relier le travail trouvé, ouvrir un espace à part, ou renoncer à la connexion. */
+export type DesktopSignInAnswer = "link" | "separate" | "cancel";
+
+/** Ce que rend une connexion : faite (l'app se relance), une question à poser, ou l'échec dit pour la personne. */
+export type DesktopSignInResult =
+  | { ok: true; question?: DesktopSignInQuestion }
+  | { ok: false; error: string };
+
+/**
  * App desktop : la connexion de GitHub et de Slack par OAuth n'y marche pas encore (PC-060) ; la pilule de l'accueil
  * ne les propose pas (R12). Masqués avec revue au 30/11/2026 ; d'ici là, GitHub passe par le GitHub CLI de la personne.
  * Le catalogue des intégrations, lui, les montre avec leur état (rejeu de la 1.8.0) : GitHub par le GitHub CLI, Slack
@@ -141,9 +187,15 @@ export interface DesktopBridge {
    * Sans compte jusque-là : la connexion (ou la création du compte, `signUp`) dans le navigateur relie un compte au
    * travail de cet ordinateur, puis l'app se relance. Absent d'une coque plus ancienne.
    */
-  signIn?(signUp: boolean): Promise<{ ok: true } | { ok: false; error: string }>;
+  signIn?(signUp: boolean): Promise<DesktopSignInResult>;
+  /** La réponse à la question d'une connexion ; à `link` ou `separate`, l'app se relance. Absent d'une coque plus ancienne. */
+  answerSignIn?(answer: DesktopSignInAnswer): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Le compte du moment : une session fermée en ligne l'a peut-être détaché depuis le lancement. */
   account?(): Promise<DesktopAccountState>;
+  /** Les profils du poste. Absent d'une coque plus ancienne. */
+  profiles?(): Promise<DesktopProfiles>;
+  /** Rouvre le travail d'un autre profil du poste : le compte connecté se détache, l'app se relance. */
+  openProfile?(profileId: string): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Ouvre le compte TaskForce en ligne (mot de passe, double authentification, suppression) dans le navigateur. */
   openAccountPage(): Promise<void>;
   checkForUpdates(): Promise<DesktopUpdateCheck>;

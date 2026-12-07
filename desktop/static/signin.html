@@ -22,6 +22,8 @@
       </div>
     </form>
     <p class="or" aria-hidden="true">or</p>
+    <!-- Des dossiers d'une version d'avant, sans profil (main.ts, `?earlier=1`) : le travail se retrouve en se connectant. -->
+    <p class="note" id="earlier" hidden>Already used TaskForce with an account? Sign in to find your work.</p>
     <div class="actions">
       <button id="signin" type="button">Sign in</button>
       <button id="signup" type="button">Create an account</button>
@@ -70,6 +72,7 @@
         say("Signed in. Opening TaskForce.", false);
       }
     }
+    document.getElementById("earlier").hidden = new URLSearchParams(location.search).get("earlier") !== "1";
     document.getElementById("signin").addEventListener("click", () => start(false));
     document.getElementById("signup").addEventListener("click", () => start(true));
     name.focus();

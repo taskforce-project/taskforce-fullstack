@@ -35,6 +35,14 @@ describe("one shell for every screen outside the main window", () => {
   });
 });
 
+describe("the welcome", () => {
+  it("invites a computer with work from an earlier version to sign in to find it (R159, M2)", () => {
+    const welcome = page("signin.html");
+    assert.match(welcome, /<p class="note" id="earlier" hidden>Already used TaskForce with an account\? Sign in to find your work\.<\/p>/);
+    assert.match(welcome, /getElementById\("earlier"\)\.hidden = new URLSearchParams\(location\.search\)\.get\("earlier"\) !== "1"/);
+  });
+});
+
 describe("what a screen says, passed to the page through its address", () => {
   const read = (state: ScreenState) => new URLSearchParams(screenHash(state));
 
@@ -75,6 +83,7 @@ describe("what a screen says, passed to the page through its address", () => {
       SCREENS.notUpdated("1.12.10"),
       SCREENS.signingOut,
       SCREENS.signingIn,
+      SCREENS.switching,
       SCREENS.startFailed(""),
     ].map((state) => state.step);
     for (const step of steps) assert.ok(step.length <= 32, `too long for one line: ${step}`);

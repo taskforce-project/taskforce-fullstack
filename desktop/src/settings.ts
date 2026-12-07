@@ -2,8 +2,22 @@ import { app, safeStorage } from "electron";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { KNOWN_ACCOUNT_SERVERS } from "./account";
 import { DEFAULT_AI_SETTINGS, keySlot, type AiSettings } from "./ai";
-import { linkAccount, linkedAccount, localProfile, migrate, profileFor, type Profile, type ProfileSettings } from "./profiles";
+import { profileDataDir } from "./paths";
+import {
+  linkAccount,
+  linkedAccount,
+  localProfile,
+  migrate,
+  signInMatch,
+  signInProfile,
+  touched,
+  type Profile,
+  type ProfileSettings,
+  type SignInAnswer,
+  type SignInMatch,
+} from "./profiles";
 
 /** Compte TaskForce connecté, tel que l'API du compte le rend à la connexion. */
 export interface Account {
@@ -113,16 +127,50 @@ export const settings = {
     return profile;
   },
 
+  /** Ce qu'une connexion à ce compte trouve sur le poste (profiles.ts, `signInMatch`). */
+  signInMatch(account: Account): SignInMatch {
+    const stored = read();
+    return signInMatch(linkedAccount(account), Object.values(stored.profiles ?? {}), openProfile(stored), {
+      servers: KNOWN_ACCOUNT_SERVERS,
+      hasFolder: (profileId) => existsSync(profileDataDir(profileId)),
+    });
+  },
+
   /**
-   * Connexion réussie : le compte se relie au profil que choisit `profileFor` (profiles.ts), qui devient celui du poste ;
-   * sa session est gardée chiffrée avec les secrets de ce profil.
+   * Connexion réussie : le compte se relie au profil que donne la réponse de la personne (profiles.ts, `signInProfile`),
+   * qui devient celui du poste ; sans réponse, rien de ce qu'il fallait confirmer n'est relié. La session est gardée
+   * chiffrée avec les secrets de ce profil.
    */
-  signedIn(account: Account, sessionToken: string): Profile {
+  signedIn(account: Account, sessionToken: string, answer?: SignInAnswer): Profile {
     const current = read();
-    const target = profileFor(linkedAccount(account), Object.values(current.profiles ?? {}), openProfile(current));
+    const target = signInProfile(this.signInMatch(account), linkedAccount(account), answer);
     const profile = linkAccount(target, linkedAccount(account));
     write({ ...withProfile(current, profile), account });
     this.setSecret(profile.id, "sessionToken", sessionToken);
+    return profile;
+  },
+
+  /** Les profils du poste, l'ouvert compris. */
+  profiles(): Profile[] {
+    return Object.values(read().profiles ?? {});
+  },
+
+  /** Note l'ouverture du profil : la personne le reconnaît ensuite à sa date. */
+  touch(profileId: string, now: Date = new Date()): void {
+    const current = read();
+    const profile = current.profiles?.[profileId];
+    if (profile) write({ ...current, profiles: { ...current.profiles, [profileId]: touched(profile, now) } });
+  },
+
+  /**
+   * Ouvre un autre profil du poste au prochain lancement. Le compte connecté, s'il y en a un, doit être détaché avant :
+   * il appartient au profil ouvert.
+   */
+  openProfile(profileId: string): Profile | undefined {
+    const current = read();
+    const profile = current.profiles?.[profileId];
+    if (!profile || current.account) return undefined;
+    write({ ...current, current: profileId });
     return profile;
   },
 

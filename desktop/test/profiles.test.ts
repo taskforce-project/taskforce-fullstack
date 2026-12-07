@@ -9,9 +9,17 @@ import {
   localAddress,
   localProfile,
   migrate,
-  profileFor,
+  needsAnswer,
+  profileName,
+  profileSummary,
   readName,
+  signInMatch,
+  signInProfile,
+  signInQuestion,
+  touched,
+  type LinkedAccount,
   type Profile,
+  type SignInAnswer,
 } from "../src/profiles";
 
 const SERVICE = "https://api.taskforce-project.fr";
@@ -50,32 +58,158 @@ describe("profiles", () => {
     assert.deepEqual(linkedAccount({ ...ADA, profile: { onboardingCompleted: true }, avatarUrl: null }), ADA);
   });
 
-  describe("the profile a sign-in opens", () => {
-    const local = { id: "local-1", name: "Ada" };
-    const signedOut: Profile = { id: "kc-old", account: { ...ADA, subject: "kc-old" } };
+  describe("what a sign-in finds on the computer", () => {
+    const local: Profile = { id: "local-1", name: "Ada" };
+    const signedOut: Profile = { id: "kc-old", account: { ...ADA, subject: "kc-old" }, lastOpened: "2026-12-01T09:00:00.000Z" };
+    const known = { servers: [SERVICE], hasFolder: () => false };
 
-    it("is the profile already linked to this account", () => {
+    it("is the profile already linked to this account, without asking", () => {
       const mine: Profile = { id: "kc-ada", account: ADA };
-      assert.equal(profileFor(ADA, [local, mine], local), mine);
+      const match = signInMatch(ADA, [local, mine], local, known);
+      assert.deepEqual(match, { kind: "linked", profile: mine });
+      assert.equal(needsAnswer(match), false);
     });
 
-    it("is the profile linked to the same address when the account changed service", () => {
-      assert.equal(profileFor({ ...ADA, email: "ADA@example.com" }, [local, signedOut], local), signedOut);
+    it("is the folder this account left on the computer before accounts were optional, before the work done without one", () => {
+      const onDisk = { servers: [SERVICE], hasFolder: (id: string) => id === "kc-ada" };
+      const match = signInMatch(ADA, [local], local, onDisk);
+      assert.deepEqual(match, { kind: "folder", profile: { id: "kc-ada" } });
+      assert.equal(needsAnswer(match), false);
+      const kept: Profile = { id: "kc-ada", lastOpened: "2026-11-30T08:00:00.000Z" };
+      assert.deepEqual(signInMatch(ADA, [local, kept], local, known), { kind: "folder", profile: kept });
     });
 
-    it("is the open profile when it never had an account: the work done without one goes to the account", () => {
-      assert.equal(profileFor(ADA, [local], local), local);
+    it("asks before linking the work of the same address: the address may have changed hands", () => {
+      const match = signInMatch({ ...ADA, email: "ADA@example.com" }, [local, signedOut], local, known);
+      assert.deepEqual(match, { kind: "same-email", profile: signedOut });
+      assert.equal(needsAnswer(match), true);
     });
 
-    it("is a new profile under the account's id otherwise, as before accounts were optional", () => {
-      const other: Profile = { id: "kc-bob", account: { ...ADA, subject: "kc-bob", email: "bob@example.com" } };
-      assert.deepEqual(profileFor(ADA, [other], other), { id: "kc-ada" });
-      assert.deepEqual(profileFor(ADA, [], undefined), { id: "kc-ada" });
+    it("matches an address only on an account service the app knows", () => {
+      const elsewhere: Profile = { id: "kc-dev", account: { ...ADA, issuer: "http://localhost:8080", subject: "kc-dev" } };
+      assert.equal(signInMatch(ADA, [elsewhere], elsewhere, known).kind, "other-account");
+      assert.equal(signInMatch(ADA, [elsewhere], undefined, known).kind, "new");
+    });
+
+    it("asks before linking the open profile's work done without an account, naming it", () => {
+      const match = signInMatch(ADA, [local], local, known);
+      assert.deepEqual(match, { kind: "unlinked", profile: local });
+      assert.equal(needsAnswer(match), true);
+    });
+
+    it("asks before opening a separate space when the open profile is linked to another account", () => {
+      const bob: Profile = { id: "kc-bob", account: { ...ADA, subject: "kc-bob", email: "bob@example.com" } };
+      const match = signInMatch(ADA, [bob], bob, known);
+      assert.deepEqual(match, { kind: "other-account", profile: bob });
+      assert.equal(needsAnswer(match), true);
+    });
+
+    it("is a new profile under the account's id on a computer without work", () => {
+      assert.deepEqual(signInMatch(ADA, [], undefined, known), { kind: "new", profile: { id: "kc-ada" } });
     });
 
     it("prefers the open profile when several share the address", () => {
       const twin: Profile = { id: "kc-twin", account: { ...ADA, subject: "kc-twin" } };
-      assert.equal(profileFor(ADA, [twin, signedOut], signedOut), signedOut);
+      assert.equal(signInMatch(ADA, [twin, signedOut], signedOut, known).profile, signedOut);
+    });
+  });
+
+  describe("the profile a sign-in opens", () => {
+    const local: Profile = { id: "local-1", name: "Ada" };
+    const bob: Profile = { id: "kc-bob", account: { ...ADA, subject: "kc-bob", email: "bob@example.com" } };
+
+    it("is the work found when the person links it", () => {
+      assert.equal(signInProfile({ kind: "unlinked", profile: local }, ADA, "link"), local);
+      assert.equal(signInProfile({ kind: "same-email", profile: bob }, ADA, "link"), bob);
+    });
+
+    it("is a separate space when the person keeps the work apart, or does not answer", () => {
+      assert.deepEqual(signInProfile({ kind: "unlinked", profile: local }, ADA, "separate"), { id: "kc-ada" });
+      assert.deepEqual(signInProfile({ kind: "unlinked", profile: local }, ADA), { id: "kc-ada" });
+    });
+
+    it("never links the work of another account", () => {
+      assert.deepEqual(signInProfile({ kind: "other-account", profile: bob }, ADA, "link"), { id: "kc-ada" });
+    });
+
+    it("is the one found when nothing needs an answer", () => {
+      const mine: Profile = { id: "kc-ada", account: ADA };
+      assert.equal(signInProfile({ kind: "linked", profile: mine }, ADA, "separate"), mine);
+    });
+
+    it("tells the person whose work was found", () => {
+      const found: Profile = { ...bob, lastOpened: "2026-12-01T09:00:00.000Z" };
+      assert.deepEqual(signInQuestion({ kind: "other-account", profile: found }, ADA), {
+        kind: "other-account",
+        email: "ada@example.com",
+        workName: "Ada Lovelace",
+        workEmail: "bob@example.com",
+        lastOpened: "2026-12-01T09:00:00.000Z",
+      });
+      assert.deepEqual(signInQuestion({ kind: "unlinked", profile: local }, ADA), {
+        kind: "unlinked",
+        email: "ada@example.com",
+        workName: "Ada",
+        workEmail: "",
+        lastOpened: "",
+      });
+    });
+  });
+
+  // La sonde de R159 (B1) : deux personnes sur un même compte Windows, l'une sans compte, l'autre avec.
+  it("keeps the work started without an account by one person apart from another person's account", () => {
+    const BOB: LinkedAccount = { issuer: SERVICE, subject: "kc-bob", email: "bob@example.com", givenName: "Bob", familyName: "" };
+    const ALICE: LinkedAccount = { issuer: SERVICE, subject: "kc-alice", email: "alice@example.com", givenName: "Alice", familyName: "" };
+    const known = { servers: [SERVICE], hasFolder: () => false };
+    let profiles: Record<string, Profile> = {};
+    let current = "";
+    const signIn = (account: LinkedAccount, answer: SignInAnswer) => {
+      const match = signInMatch(account, Object.values(profiles), profiles[current], known);
+      const profile = linkAccount(signInProfile(match, account, answer), account);
+      profiles = { ...profiles, [profile.id]: profile };
+      current = profile.id;
+      return match;
+    };
+
+    const alice = localProfile("Alice");
+    profiles = { [alice.id]: alice };
+    current = alice.id;
+
+    const asked = signIn(BOB, "separate");
+    assert.equal(asked.kind, "unlinked");
+    assert.equal(profileName(asked.profile), "Alice");
+    assert.equal(current, "kc-bob");
+    assert.deepEqual(profiles[alice.id], alice);
+
+    current = alice.id;
+    assert.equal(signIn(ALICE, "link").kind, "unlinked");
+    assert.equal(current, alice.id);
+    assert.deepEqual(profiles[alice.id]?.account, ALICE);
+    assert.equal(profiles["kc-bob"]?.account, BOB);
+  });
+
+  it("names a profile by the name given at the welcome, else by its account", () => {
+    assert.equal(profileName({ id: "local-1", name: " Grace " }), "Grace");
+    assert.equal(profileName({ id: "kc-ada", account: ADA }), "Ada Lovelace");
+    assert.equal(profileName({ id: "kc-ada", account: { ...ADA, givenName: "", familyName: "" } }), "ada@example.com");
+    assert.equal(profileName({ id: "kc-ada" }), "");
+  });
+
+  it("shows a profile of the computer by its name, its account's address and when it was last opened", () => {
+    assert.deepEqual(profileSummary({ id: "kc-ada", account: ADA, lastOpened: "2026-12-07T10:00:00.000Z" }), {
+      id: "kc-ada",
+      name: "Ada Lovelace",
+      email: "ada@example.com",
+      lastOpened: "2026-12-07T10:00:00.000Z",
+    });
+    assert.deepEqual(profileSummary({ id: "local-1", name: "Grace" }), { id: "local-1", name: "Grace", email: "", lastOpened: "" });
+  });
+
+  it("notes when a profile was last opened", () => {
+    assert.deepEqual(touched({ id: "local-1", name: "Ada" }, new Date("2026-12-07T10:00:00Z")), {
+      id: "local-1",
+      name: "Ada",
+      lastOpened: "2026-12-07T10:00:00.000Z",
     });
   });
 

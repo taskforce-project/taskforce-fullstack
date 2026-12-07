@@ -9,9 +9,17 @@ import { connectMcp, disconnectMcp, isPersonalToken, isWorkspaceSlug, mcpConnect
 import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoFullName, listRepos } from "./github";
 import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
-import { appLogDir, fromStore, storeDataDir } from "./paths";
+import { appLogDir, earlierAccountWork, fromStore, storeDataDir } from "./paths";
 import { applyPermissions } from "./permissions";
-import { readName, type Profile } from "./profiles";
+import {
+  linkedAccount,
+  needsAnswer,
+  profileSummary,
+  readName,
+  signInQuestion,
+  type Profile,
+  type SignInAnswer,
+} from "./profiles";
 import { settings, type Account } from "./settings";
 import { startStack, type Stack } from "./stack";
 import { toolsStatus } from "./tools";
@@ -61,6 +69,11 @@ let mainWindow: BrowserWindow | null = null;
 let screenWin: BrowserWindow | null = null;
 let quitting = false;
 const githubSignIn = new GitHubSignIn();
+/**
+ * Une connexion depuis les réglages qui attend la réponse de la personne (profiles.ts, `needsAnswer`) : le compte et sa
+ * session, gardés le temps de la question.
+ */
+let pendingSignIn: { account: Account; sessionToken: string } | null = null;
 
 const staticPage = (name: string): string => join(__dirname, "..", "static", name);
 
@@ -143,6 +156,7 @@ async function main(): Promise<void> {
   } else if (account) {
     refreshed = refreshAccount(profile, account);
   }
+  settings.touch(profile.id);
   if (!(await openApp(profile, account, welcome, first, place))) return;
   if ((await refreshed) === "ended") sessionEnded();
   startUpdater();
@@ -198,7 +212,8 @@ function welcomeWindow(place: Point | null): Promise<{ profile: Profile; account
   return new Promise((resolve) => {
     // Comme la page de connexion de la webapp : la peinture et l'app à gauche, l'accueil à droite.
     const window = shellWindow({ place, title: "Welcome to TaskForce", preload: "signin-preload.js", controls: true });
-    void window.loadFile(staticPage("signin.html"));
+    // Un dossier d'avant le compte facultatif, sans profil : la personne l'avait avec un compte (R159, M2 de la PR 1).
+    void window.loadFile(staticPage("signin.html"), earlierAccountWork() ? { query: { earlier: "1" } } : undefined);
 
     ipcMain.removeHandler("signin:local");
     ipcMain.handle("signin:local", (_event, input: unknown) => {
@@ -392,6 +407,9 @@ const restart: RestartScreen = { prepare: prepareUpdate, relaunch: () => relaunc
 /** Le même redémarrage après une connexion depuis l'app : le backend reçoit l'identité du compte à son démarrage. */
 const signingIn: RestartScreen = { prepare: prepareUpdate, relaunch: () => relaunchApp(SCREENS.signingIn) };
 
+/** Le même redémarrage pour rouvrir le travail d'un autre profil du poste. */
+const switching: RestartScreen = { prepare: prepareUpdate, relaunch: () => relaunchApp(SCREENS.switching) };
+
 /**
  * Démarre la pile du profil derrière l'écran de la coque, puis ouvre la fenêtre de l'app. La fenêtre précédente
  * (accueil) laisse sa place à l'écran, qui s'ouvre à l'identique par-dessus : seule la droite change. `false` si la
@@ -493,12 +511,19 @@ function registerIpc(): void {
     const account = settings.account();
     return { signedIn: account !== undefined, email: account?.email ?? "" };
   });
-  // Se connecter depuis l'app, sans compte jusque-là : le compte se relie au profil (profiles.ts, `profileFor`), puis
-  // l'app se relance pour que le backend reçoive son identité.
+  // Se connecter depuis l'app, sans compte jusque-là : le compte se relie au profil que trouve la connexion (profiles.ts,
+  // `signInMatch`), puis l'app se relance pour que le backend reçoive son identité. Le travail d'une autre personne, ou
+  // fait sans compte, ne se relie qu'avec l'accord de la personne : la question part à l'interface, qui répond.
   ipcMain.handle("desktop:sign-in", async (_event, signUp: unknown) => {
     if (settings.account()) return { ok: false, error: "You're already signed in." };
     try {
       const result = await signIn(openBrowser, signUp === true);
+      const match = settings.signInMatch(result.account);
+      if (needsAnswer(match)) {
+        pendingSignIn = result;
+        log.info(`Signed in from the app: asking before opening the work (${match.kind})`);
+        return { ok: true, question: signInQuestion(match, linkedAccount(result.account)) };
+      }
       settings.signedIn(result.account, result.sessionToken);
       log.info("Signed in from the app");
       setImmediate(() => void restartApp(signingIn));
@@ -507,6 +532,47 @@ function registerIpc(): void {
       log.warn(`Sign-in failed: ${(error as Error).message}`);
       return { ok: false, error: signInError((error as Error).message) };
     }
+  });
+  // La réponse à la question d'une connexion : relier le travail trouvé, ouvrir un espace à part, ou renoncer (la
+  // session ouverte se ferme alors, rien ne change).
+  ipcMain.handle("desktop:sign-in-answer", async (_event, answer: unknown) => {
+    const pending = pendingSignIn;
+    pendingSignIn = null;
+    if (!pending) return { ok: false, error: "The sign-in expired. Try again." };
+    if (answer !== "link" && answer !== "separate") {
+      await revoke(pending.sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
+      log.info("Sign-in cancelled before opening the work");
+      return { ok: true };
+    }
+    settings.signedIn(pending.account, pending.sessionToken, answer as SignInAnswer);
+    log.info(`Signed in from the app (${answer})`);
+    setImmediate(() => void restartApp(signingIn));
+    return { ok: true };
+  });
+  // Les profils du poste : le travail ouvert, et celui des autres personnes ou comptes, à rouvrir depuis les réglages.
+  ipcMain.handle("desktop:profiles", () => {
+    const currentId = stack?.profile.id ?? settings.profile()?.id;
+    const all = settings.profiles();
+    const current = all.find((profile) => profile.id === currentId);
+    return {
+      current: current ? profileSummary(current) : null,
+      others: all.filter((profile) => profile.id !== currentId).map(profileSummary)
+        .sort((a, b) => b.lastOpened.localeCompare(a.lastOpened)),
+    };
+  });
+  // Rouvrir le travail d'un autre profil du poste : le compte connecté se détache d'abord (il appartient au profil
+  // ouvert), puis l'app se relance sur l'autre profil.
+  ipcMain.handle("desktop:open-profile", async (_event, profileId: unknown) => {
+    const currentId = stack?.profile.id ?? settings.profile()?.id;
+    const target = settings.profiles().find((profile) => profile.id === profileId);
+    if (!target || target.id === currentId) return { ok: false, error: "This work is no longer on this computer." };
+    const sessionToken = currentId && settings.account() ? settings.secret(currentId, "sessionToken") : undefined;
+    if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
+    settings.unlinkAccount();
+    settings.openProfile(target.id);
+    log.info("Opening another profile of this computer");
+    setImmediate(() => void restartApp(switching));
+    return { ok: true };
   });
   // Événement reçu pendant que la fenêtre n'est pas au premier plan : notification du système (cf. notify.ts).
   ipcMain.on("desktop:notify", (event, input: unknown) => {

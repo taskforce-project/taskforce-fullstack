@@ -47,6 +47,7 @@ export const SCREENS = {
   // Le compte se détache du profil ou s'y relie : l'app se relance sur le même travail (profiles.ts).
   signingOut: { step: "Signing out", note: "TaskForce opens again in a moment.\nYour work stays on this computer." },
   signingIn: { step: "Signing in", note: "TaskForce opens again with your account in a moment." },
+  switching: { step: "Opening other work", note: "TaskForce opens again in a moment.\nEach work stays on this computer." },
   startFailed: (detail: string): ScreenState => ({
     step: "TaskForce could not start",
     note: "Something stopped it while it was getting ready. Try again; if it happens again, the logs say what went wrong.",

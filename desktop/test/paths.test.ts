@@ -1,8 +1,25 @@
 import { strict as assert } from "node:assert";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import { storeDataDir } from "../src/paths";
+import { earlierAccountWork, storeDataDir } from "../src/paths";
+
+describe("earlierAccountWork", () => {
+  it("finds the data folders left by an earlier version on a computer that opens on the welcome (R159, M2)", () => {
+    const root = mkdtempSync(join(tmpdir(), "tf-accounts-"));
+    try {
+      assert.equal(earlierAccountWork(join(root, "missing")), false);
+      writeFileSync(join(root, "stray.txt"), "");
+      assert.equal(earlierAccountWork(root), false);
+      mkdirSync(join(root, "16f6e45f00112233445566aa"));
+      assert.equal(earlierAccountWork(root), true);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
 
 const LOCAL = "C:\\Users\\alex\\AppData\\Local";
 
