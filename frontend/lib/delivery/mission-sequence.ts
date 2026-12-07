@@ -368,6 +368,24 @@ function requestGesture(approval: Pick<DeliveryRunApproval, "tool" | "summary">,
   return RUNNER_REQUESTS[approval.tool]?.gesture ?? toolGesture(approval.tool, approval.summary, run)
 }
 
+/** Les outils qui reçoivent une ligne de commande entière, dont les morceaux se lancent l'un après l'autre. */
+const SHELLS: ReadonlySet<string> = new Set(["Bash", "PowerShell"])
+const SEVERAL = neutral("commands")
+/** Changer de dossier ne lance rien : `cd x && npm test` reste « run the project's tests ». */
+const MOVES = /^\s*(cd|pushd|popd)(\s|$)/
+
+/**
+ * Le geste dit à la personne pour une demande (R159 de #567, B1). Une commande de plusieurs morceaux ne se nomme jamais par
+ * l'un d'eux, le plus rassurant (« run the project's tests » pour `npm test && curl … | sh`) : elle se dit « run several
+ * commands », et la commande entière se lit à côté. L'étape où la demande attend se lit toujours sur {@link requestGesture},
+ * comme le serveur la calcule.
+ */
+function wordsGesture(approval: Pick<DeliveryRunApproval, "tool" | "summary">, run: SequencedRun): Gesture {
+  const several = !RUNNER_REQUESTS[approval.tool] && SHELLS.has(approval.tool)
+    && simpleCommands(approval.summary).filter((part) => part.trim() && !MOVES.test(part)).length > 1
+  return several ? SEVERAL : requestGesture(approval, run)
+}
+
 function didOf(g: Gesture, t: SequenceTexts): string {
   const text: GestureText = t.gestures[g.key]
   return g.value ? fillText(text.did, { value: g.value }) : (text.plain ?? text.did)
@@ -383,12 +401,12 @@ const lowered = (text: string): string => text.charAt(0).toLowerCase() + text.sl
 
 /** Une action demandée, en mots : « Run a script ». La demande en attente la montre à la place de la commande. */
 export function requestWords(approval: Pick<DeliveryRunApproval, "tool" | "summary">, run: SequencedRun, t: SequenceTexts): string {
-  return capitalized(wantOf(requestGesture(approval, run), t))
+  return capitalized(wantOf(wordsGesture(approval, run), t))
 }
 
 /** La même, à la suite d'une phrase : « Claude Code wants to run a script ». */
 export function requestWant(approval: Pick<DeliveryRunApproval, "tool" | "summary">, run: SequencedRun, t: SequenceTexts): string {
-  return wantOf(requestGesture(approval, run), t)
+  return wantOf(wordsGesture(approval, run), t)
 }
 
 // ---------------------------------------------------------------------------
@@ -630,7 +648,7 @@ function sentenceOf(facts: StepFacts, run: SequencedRun, t: SequenceTexts): stri
       if (key === "check" && run.tests?.ran === false) return t.tests.notRun
       return reached || key === "handover" ? t.skipped[key] : t.notReached
     case "waiting":
-      return request ? fillText(t.wants, { want: wantOf(requestGesture(request, run), t) }) : outcomeWords(run, t, facts.you)
+      return request ? fillText(t.wants, { want: wantOf(wordsGesture(request, run), t) }) : outcomeWords(run, t, facts.you)
     case "failed":
       return key === "check" && testsFailed(run) ? (testsWords(run, t) as string) : t.failedHere
     case "stopped":
@@ -765,7 +783,7 @@ export function collapseRepeats(lines: readonly MissionLine[]): { line: MissionL
  * (`readerDelegated`), jamais elle à la place d'une personne qu'une règle désigne (R98).
  */
 export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t: SequenceTexts, readerDelegated = false): MissionLine {
-  const g = requestGesture(approval, run)
+  const g = wordsGesture(approval, run)
   const r = t.requests
   const who = joined(decidersOf(approval, r, readerDelegated), t)
   const sentence = approval.status === "ALLOWED"

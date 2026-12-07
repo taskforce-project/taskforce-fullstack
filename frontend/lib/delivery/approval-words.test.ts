@@ -6,6 +6,12 @@ import { approvalOutcome, approvalWords, deadlineText, decidersOf, isOrdinary, n
 const t = CONSTANTS_EN.missions;
 
 describe("approvalWords", () => {
+  it("a command says where it starts, never that it stays in the mission's copy (R159 on #567, B1)", () => {
+    const words = approvalWords({ tool: "Bash", askedBy: "agent", action: "shell", reason: null }, t);
+    expect(words.will).not.toBe("Run this command on this computer, in the mission's copy of the project.");
+    expect(words.will).toBe("Run this command on this computer. It starts in the mission's copy of the project, and can act beyond it.");
+  });
+
   it("names an action the rules don't know in words, when it has them", () => {
     expect(approvalWords({ tool: "taskforce: delete_issue", askedBy: "agent", action: null, reason: null }, t, "delete an issue").title)
       .toBe("Claude Code wants to delete an issue");

@@ -2163,6 +2163,8 @@ export const CONSTANTS_EN = {
       skill: { did: "Used one of its skills", want: "use one of its skills", many: "Used its skills {count} times" },
       script: { did: "Ran a script", want: "run a script", many: "Ran {count} scripts" },
       command: { did: "Ran a command", want: "run a command", many: "Ran {count} commands" },
+      // A request for a command of several pieces never names one of them: the whole command is shown beside it.
+      commands: { did: "Ran several commands", want: "run several commands", many: "Ran several commands {count} times" },
       tests: { did: "Ran the project's tests", want: "run the project's tests", many: "Ran the project's tests {count} times" },
       checkCode: { did: "Checked the code", want: "check the code", many: "Checked the code {count} times" },
       build: { did: "Built the project", want: "build the project", many: "Built the project {count} times" },
@@ -2931,7 +2933,7 @@ export const CONSTANTS_EN = {
       },
       shell: {
         want: "run a command",
-        will: "Run this command on this computer, in the mission's copy of the project.",
+        will: "Run this command on this computer. It starts in the mission's copy of the project, and can act beyond it.",
         ifRefused: "It continues without running it.",
       },
       "file.write": {
