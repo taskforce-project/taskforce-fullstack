@@ -8,7 +8,7 @@ import { after, describe, it } from "node:test";
 import { ApiError, type RunnerEvent } from "../src/api.js";
 import { SessionRecord } from "../src/agent.js";
 import { EventRelay } from "../src/events.js";
-import { headerOf, keyId, openSeal, pae, PAYLOAD_TYPE, PREDICATE_TYPE, STATEMENT_TYPE, trustedKeyId } from "../src/harness/verifier/dossier.js";
+import { headerOf, keyId, openSeal, pae, PAYLOAD_TYPE, predicateType, STATEMENT_TYPE, trustedKeyId } from "../src/harness/verifier/dossier.js";
 import { bundleDigest, canonicalJson, chain, type EventInput, type Json, type RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { verifyEvidence } from "../src/harness/verify.js";
 import { contentHash, inputHash, sensitivePath, sha256, written } from "../src/harness/written.js";
@@ -198,12 +198,14 @@ function dossier(options: {
   const chained = chain(events);
   const head = chained.at(-1);
   const mission = headerOf(chained).header;
-  const file: Record<string, unknown> = { format: "taskforce-evidence/1", mission, events: chained, root: head?.hash, rules,
+  // Le format suit le socle du paquet, comme le serveur l'écrit (ADR-032) : le paquet par défaut est du socle 2.
+  const format = typeof rules.floor === "number" && rules.floor >= 2 ? "taskforce-evidence/2" : "taskforce-evidence/1";
+  const file: Record<string, unknown> = { format, mission, events: chained, root: head?.hash, rules,
     texts: { [titleHash]: { salt, text: title } } };
   if (options.seal !== false) {
     const root = options.sealedRoot ?? head?.hash;
     const statement = { _type: STATEMENT_TYPE, subject: [{ name: "taskforce-mission-42", digest: { sha256: String(root).slice(7) } }],
-      predicateType: PREDICATE_TYPE, predicate: { format: "taskforce-evidence/1", mission, root, seq: chained.length,
+      predicateType: predicateType(format), predicate: { format, mission, root, seq: chained.length,
         sealedAt: "2026-11-22T08:10:00.100Z", key: { id: nodeKeyId(spki), algorithm: "ed25519", publicKey: spki.toString("base64"),
           custody: "same-machine", kept: true } } };
     const payload = Buffer.from(canonicalJson(statement as Json), "utf8");

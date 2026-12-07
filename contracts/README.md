@@ -7,7 +7,7 @@ cases.
 | Contract | Files | Read by | Proved by |
 | --- | --- | --- | --- |
 | Rules bundle, `taskforce-rules/1` | `rules/taskforce-rules-1.schema.json`, `rules/default.rules.json` | the server publishes it and judges its own tools with it, the runner applies it to the agent's actions | `rules/cases.json`: the same actions must get the same decision, and the same bundle the same digest, on both sides |
-| Evidence file, `taskforce-evidence/1` | `evidence/taskforce-evidence-1.schema.json` | the server writes the chain, anyone can check an export | `evidence/chain-cases.json`: the same events must give the same hashes on both sides |
+| Evidence file, `taskforce-evidence/1` and `/2` | `evidence/taskforce-evidence-1.schema.json`, `evidence/taskforce-evidence-2.schema.json`, an example of each (`evidence/example-mission.json`, `evidence/example-mission-2.json`) | the server writes the chain, anyone can check an export | `evidence/chain-cases.json`: the same events must give the same hashes on both sides |
 | Agent adapter | `agent/adapter.md` | the runner, one adapter per agent | the adapter tests in `taskforce-runner` |
 | Mission step, `taskforce-mission-steps/1` | `mission-steps/cases.json` | the server gives the step of each mission to the workflow view (`MissionSteps`), the screen draws the steps of one mission (`frontend/lib/delivery/mission-sequence.ts`) | the same cases: the same status, timeline and requests must give the same step on both sides |
 | Process, `taskforce-process/1` | `process/README.md` (the BPMN 2.0 subset, the `tf:` extension), `process/taskforce-process-1.xsd`, `process/integrate-a-module.bpmn` | the server exports and imports it; any BPMN modeler opens it | `ProcessContractTest` (the XSD, the round trip, the subset frozen on E20) and `frontend/lib/process/bpmn-moddle.test.ts` (bpmn-moddle reads and rewrites it) |
@@ -29,7 +29,10 @@ compiles the module again from the Java sources and refuses a difference with th
 ## Rules: how a decision is made
 
 1. An action is described by facts: `action` (from the list in the schema), and when they apply `tool`, `command`,
-   `path`, `branch`, `repoVisibility`, `server`, `sensitivity`.
+   `path`, `branch`, `repoVisibility`, `server`, `sensitivity`. A reading of the web carries what leaves: `query` for a
+   search (`web.search`); `url`, its `host` as the WHATWG URL standard reads it, and `source` (`provided` or `found`,
+   only when TaskForce gave the mission its sources) for a page (`web.fetch`). Rules may test `host` (a glob) and
+   `source` (by equality).
 2. A rule matches when every condition in its `when` matches. Text conditions are globs, matched against the whole
    value: `*` matches any run of characters but `/`, `**` any run of characters, `{a,b}` one of its comma-separated
    alternatives (no nesting), and every other character itself. A missing fact never matches a condition that needs
@@ -55,6 +58,14 @@ compiles the module again from the Java sources and refuses a difference with th
    the bundle, and gives that layer the digest of its rules named the same way, so that no digest of the bundle
    confirms an email. `who:unknown` names no one, a person TaskForce cannot find any more; `workspace-owner` is only
    the placeholder of `default.rules.json`. The owner never changes a decision.
+8. The bundle's `floor` names the floor it was issued for (absent: 1); the server issues floor 2 (ADR-032). On floor 2,
+   reading the web is a `read` when the floor sees what leaves (a search with its `query`, a page with its `url` and a
+   `host` on the public internet), and irreversible otherwise: a local or private host is not the web. After content
+   from outside (`untrusted`), with company data at hand (`sensitive`), a page whose `source` is not `provided` is an
+   exit, and the floor asks a person (`floor-three-at-once`); a search never is. An engine refuses a bundle issued for a
+   floor newer than its own, and the runner does not start the mission. An engine older than the `floor` field ignores
+   it and judges with floor 1, where every reading of the web asks a person: its decisions are stricter, and a newer
+   verifier, judging them again with floor 2 and the facts that runner wrote (no `url`, no `query`), finds the same.
 
 ## Evidence: how the chain is built
 
@@ -171,6 +182,31 @@ secret is replaced by `[TaskForce withheld a secret here]`, a token to the end o
 first line to its last, before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
 the cases `masks` of `rules/layer-cases.json` hold both sides together.
 
+### Format 2: what the agent read on the web
+
+A mission judged by floor 2 of the rules (ADR-032) has a record of the format `taskforce-evidence/2`: the fields of the
+first format, and two more things. `mission.started.sources` lists the sources TaskForce gave the mission: the web
+addresses written in the task (its title, its description, the comments of a follow-up), `from: "task"`, which count
+only as written, without what follows the address; then the workspace's sources, `from: "workspace"`, with who gave
+each (`by`, their opaque id) and when (`at`), an address that ends with `/` covering the pages under it, of the same
+origin. And each reading of the web is kept at its result, an `action.result` of kind `read`: what left (the address or
+the query, whole, unless it carried a secret, withheld, or was longer than 4,000 characters, cut with a mark), `source`
+for a page, what Claude Code says of the result (`status`, `statusText`, `contentType`, `pageChars`, `bytes`,
+`finalUrl` when another address was read, `durationMs`), the addresses a search found (`results`, 20 at most), the
+fingerprint of what the agent received (`received`: the SHA-256 of the tool result as its session keeps it, its
+characters and bytes, `readAt` by the runner's clock), and `input`, the digest of the call that its decision carries
+too. A reading the gate refused is kept as well, with the error the agent received. The runner sends readings only to a
+server that gives the mission its sources: an older server would refuse the whole batch.
+
+The verifier reads both formats, and checks what the second adds: the format goes with the bundle's floor (the second
+with floor 2, the first without); each page's `host` is the host of its `url`, and its `source` is the one the
+mission's sources give, recomputed with the same code (`verifier/sources.ts`); after the first reading that returned
+something, every action of the agent carries `untrusted`. A reading with no decision that judged it is said, a gap
+being able to explain it. A value withheld for a secret is compared to nothing. Faced with a newer format, it says one
+line, `This record is in a newer format (taskforce-evidence/3): use a newer verifier.`, and nothing else. A verifier
+that reads only the first format answers `Not a TaskForce evidence file (taskforce-evidence/1) with events.`: it never
+judges a record of floor 2 with floor 1, so it never passes one wrongly.
+
 ### Gaps and the cap
 
 The runner numbers its events (`n`: 1, 2, 3...) and sends a batch again until it gets through. The server keeps the
@@ -211,7 +247,8 @@ a decision with its facts.
 
 No format of TaskForce's own (E34): the seal is an in-toto Statement v1 whose subject is the head of the chain
 (`taskforce-mission-<id>`, `sha256` digest of the root), with predicate type
-`https://taskforce-project.fr/contracts/taskforce-evidence/1` and the predicate `{ format, mission, root, seq,
+`https://taskforce-project.fr/contracts/` followed by the record's format (`taskforce-evidence/1` or `/2`, the same as
+the predicate's `format` and the file's, or the seal does not hold) and the predicate `{ format, mission, root, seq,
 sealedAt, key: { id, algorithm, publicKey, custody, kept }, late }` (`late` only on a late seal, below). The payload is the canonical JSON of the statement. It is
 signed in Ed25519 over the DSSE pre-authentication encoding, `DSSEv1 <len> application/vnd.in-toto+json <len>
 <payload>` (lengths in bytes), and kept in a DSSE envelope: `{ payload (base64), payloadType, signatures: [{ keyid, sig
