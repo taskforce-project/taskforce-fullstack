@@ -750,9 +750,11 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       decisions.push({ ...base, kind: d.decision === "SIGNED" ? "signature" : "approval", decision: String(d.decision ?? "") })
     } else if (e.type === "action.decided" && typeof d.approval === "number" && d.effect === "deny" && e.actor.kind === "server") {
       decisions.push({ ...base, kind: "expired", decision: "EXPIRED", who: null, where: "taskforce" })
-    } else if (e.type === "action.decided" && d.kind === "decision" && e.actor.kind === "rule" && TOO_LONG.has(e.actor.id)) {
+    } else if (e.type === "action.decided" && d.kind === "decision" && e.actor.kind === "rule" && TOO_LONG.has(e.actor.id)
+      && d.effect === "deny") {
       // Une demande d'accord ne part jamais sur un fait coupé (troisième tour de #551, C1), ni sur une action qu'elle ne
-      // montrerait pas entière : le runner refuse l'action. `ruleId` dit lequel, pour la phrase.
+      // montrerait pas entière : le runner refuse l'action. `ruleId` dit lequel, pour la phrase. La page lit l'effet, pas le
+      // nom : sous un autre effet, ce n'est pas un refus du runner (R159 de #567, M4).
       const facts = Array.isArray(d.facts) && isObj(d.facts[0]) ? d.facts[0] : {}
       decisions.push({ ...base, kind: "tooLong", decision: "DENIED", who: null, where: "runner",
         action: str(d.text) ?? str(facts.command) ?? str(facts.path), rule: null, ruleId: e.actor.id })

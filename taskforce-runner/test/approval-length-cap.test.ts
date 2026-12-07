@@ -36,3 +36,30 @@ describe("cap:approval-length, le refus d'une action trop longue à montrer enti
       /1 recorded decision was not judged again: 1 made by the runner itself, which no rule judges\.$/);
   });
 });
+
+describe("une décision du runner ne se compte que sous l'effet attendu (R159 de #567, M4)", () => {
+  /** L'exemple dont une décision des règles prend ce nom et cet effet. */
+  function decided(rule: string, effect: string): File {
+    const file = JSON.parse(EXAMPLE) as File;
+    const index = file.events.findIndex((e) => e.type === "action.decided" && e.actor.kind === "rule" && Array.isArray((e.data as Obj).facts));
+    const events = file.events.filter((e) => !(e.type === "note" && (e.data as Obj | null)?.kind === "witness")).map((e, i) =>
+      (i === index ? { ...e, actor: { ...e.actor, id: rule }, data: { ...(e.data as Obj), effect } } : e));
+    const chained = chain(events.map((e, i) => ({ ...bare(e), seq: i + 1 } as EventInput)));
+    const { seal: _seal, ...rest } = file;
+    return { ...rest, events: chained, root: chained.at(-1)?.hash };
+  }
+
+  for (const rule of ["cap:approval-length", "cap:fact-length"]) {
+    it(`${rule} qui permet se rejuge : un runner modifié ne soustrait pas une action permise au rejugement`, async () => {
+      const verdict = await verifyEvidence(JSON.stringify(decided(rule, "allow")));
+      assert.doesNotMatch(verdict.message.split("\n")[0] ?? "", /made by the runner itself/);
+    });
+  }
+
+  it("cap:taskforce-changes ne se compte que sous « ask », son effet", async () => {
+    const asked = await verifyEvidence(JSON.stringify(decided("cap:taskforce-changes", "ask")));
+    assert.match(asked.message.split("\n")[0] ?? "", /1 made by the runner itself/);
+    const allowed = await verifyEvidence(JSON.stringify(decided("cap:taskforce-changes", "allow")));
+    assert.doesNotMatch(allowed.message.split("\n")[0] ?? "", /made by the runner itself/);
+  });
+});

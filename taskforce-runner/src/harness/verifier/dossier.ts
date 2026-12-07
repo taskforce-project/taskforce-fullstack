@@ -509,9 +509,13 @@ export async function openSeal(envelope: unknown): Promise<SealReading> {
  * Les décisions que le runner prend lui-même, hors du paquet (approvals.ts) : une action trop longue pour être accordée (un
  * de ses faits, ou l'action entière qu'une demande montre), le plafond des changements. Un paquet ne les rejuge pas, et la
  * première ligne les compte. Tout autre {@code cap:} se rejuge : un runner ne soustrait plus une décision au rejugement en
- * la nommant ainsi (R159 de #551, quatrième tour, d-f).
+ * la nommant ainsi (R159 de #551, quatrième tour, d-f). Chacune ne se compte que sous l'effet que le runner lui donne, un
+ * refus pour les deux bornes, une demande pour le plafond ; sous un autre, elle se rejuge : un runner modifié ne soustrait
+ * plus une action permise en lui donnant l'un de ces noms (R159 de #567, M4).
  */
-const RUNNER_CAPS = new Set(["cap:fact-length", "cap:approval-length", "cap:taskforce-changes"]);
+const RUNNER_CAPS: ReadonlyMap<string, string> = new Map([
+  ["cap:fact-length", "deny"], ["cap:approval-length", "deny"], ["cap:taskforce-changes", "ask"],
+]);
 /**
  * Un accord qu'une personne a donné pour toute la mission : il ne vient pas du paquet. Le runner ne l'applique qu'à ce que les
  * règles demandent à une personne, jamais à une décision qui lie (approvals.ts, askPerson ; {@link bindingCall}), et l'écrit
@@ -769,7 +773,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
         const data = dataOf(event);
         if (event.type !== "action.decided" || data?.kind !== "decision") continue;
         const ruleId = event.actor?.id ?? "none";
-        if (RUNNER_CAPS.has(ruleId)) {
+        if (RUNNER_CAPS.get(ruleId) === data.effect) {
           runner++;
           continue;
         }
