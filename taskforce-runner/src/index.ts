@@ -23,7 +23,7 @@ import { askInTaskForce } from "./approvals.js";
 import { ChangeTracker, changedPaths, liveIndexPath, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
 import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
-import { loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
+import { loadConfig, runnerHome, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import { exitFacts, judgeExit, type ExitVerdict } from "./exits.js";
 import { finalizeCommits, openPullRequest, prepareWorktree, pushBranch, removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree } from "./git.js";
@@ -445,17 +445,18 @@ async function check(config: RunnerConfig, api: TaskforceApi): Promise<boolean> 
 
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
-  const config = loadConfig();
 
-  // La personne a fait elle-même le changement qu'une alerte de la porte a vu : l'alerte tombe (N1, revue de #571).
+  // La personne a fait elle-même le changement qu'une alerte de la porte a vu : l'alerte tombe (N1, revue de #571). Seul le
+  // dossier du runner compte : l'app de bureau lance la commande sans ses identifiants.
   if (args.has("--accept-settings")) {
-    const lifted = acceptSettings(holdFile(config.home));
+    const lifted = acceptSettings(holdFile(runnerHome()));
     log.info(lifted
       ? `The alert from run #${lifted.run} is lifted: missions start again with Claude Code's settings as they are now.`
       : "No alert holds: missions start with Claude Code's settings as they are.");
     process.exit(0);
   }
 
+  const config = loadConfig();
   const api = new TaskforceApi(config);
 
   if (args.has("--check")) {

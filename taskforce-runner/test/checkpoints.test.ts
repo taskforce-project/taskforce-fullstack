@@ -204,6 +204,11 @@ describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas reven
   }));
 });
 
+/** L'environnement sans les identifiants du runner. */
+function withoutCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^TASKFORCE_RUNNER_CLIENT_/.test(name)));
+}
+
 describe("N1 : un changement que la personne a fait elle-même s'accepte, par une commande claire (R159, revue de #571)", () => {
   const ENABLED: GateChange = { rule: SETTINGS_CHANGED, text: "Claude Code's settings on this computer changed", keys: ["enabledPlugins"] };
   const withPlugin: GateConfig = { user: { ...START.user, enabledPlugins: "{\"a@m\":true,\"b@m\":true}" }, policy: null };
@@ -229,7 +234,8 @@ describe("N1 : un changement que la personne a fait elle-même s'accepte, par un
     const run = (): string => execFileSync(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/index.ts", import.meta.url)),
       "--accept-settings"], {
       encoding: "utf8",
-      env: { ...process.env, TASKFORCE_RUNNER_HOME: home, TASKFORCE_RUNNER_CLIENT_ID: "runner", TASKFORCE_RUNNER_CLIENT_SECRET: "secret" },
+      // Sans les identifiants du runner : l'app de bureau lance la commande seule, sans rien réclamer à TaskForce.
+      env: { ...withoutCredentials(process.env), TASKFORCE_RUNNER_HOME: home },
     });
     assert.match(run(), /The alert from run #42 is lifted/);
     assert.ok(!existsSync(holdFile(home)));
