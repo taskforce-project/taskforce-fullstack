@@ -401,7 +401,7 @@ function DesktopAccountPanel() {
         <SectionCard title={t.infoTitle} description={t.infoDescription}>
           <div className="flex flex-col gap-5">
             <FormField label={t.email} hint={t.emailHint}>
-              <StyledInput type="email" value={account.email || user?.email || ""} readOnly />
+              <StyledInput type="email" aria-label={t.email} value={account.email || user?.email || ""} readOnly />
             </FormField>
             <div className="flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={() => void desktopBridge()?.openAccountPage()}>
