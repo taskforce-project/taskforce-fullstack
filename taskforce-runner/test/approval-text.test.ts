@@ -42,9 +42,9 @@ async function hook(url: string, token: string, body: Record<string, unknown>): 
 }
 
 describe("le texte d'une demande d'accord : l'action en entier", () => {
-  it("une commande garde chacun de ses caractères et ses sauts de ligne, un CRLF devient un LF", () => {
+  it("une commande garde chacun de ses caractères et ses sauts de ligne, le CR d'un CRLF compris (R159 de #567, L1)", () => {
     const text = approvalText("Bash", { command: LONG, description: "Publish" }, WORK);
-    assert.equal(text, LONG.replace("\r\n", "\n"));
+    assert.equal(text, LONG);
     assert.ok(text.length > 400);
     assert.equal(approvalText("PowerShell", { command: "Get-ChildItem\nRemove-Item .\\build -Recurse" }, WORK),
       "Get-ChildItem\nRemove-Item .\\build -Recurse");
@@ -97,7 +97,7 @@ describe("la porte demande l'action en entier, ou ne la demande pas", () => {
     try {
       const json = await hook(url, server.token, { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: LONG } });
       assert.equal((json as PermissionOutput).hookSpecificOutput?.decision.behavior, "allow");
-      assert.deepEqual(api.asked, [{ tool: "Bash", summary: LONG.replace("\r\n", "\n") }]);
+      assert.deepEqual(api.asked, [{ tool: "Bash", summary: LONG }]);
     } finally {
       await server.stop();
     }
@@ -118,7 +118,9 @@ describe("la porte demande l'action en entier, ou ne la demande pas", () => {
 
       const denied = ((await ask(`${fits}b`)) as PermissionOutput).hookSpecificOutput?.decision;
       assert.equal(denied?.behavior, "deny");
-      assert.match(denied?.message ?? "", /too long for TaskForce to have it approved.*all of it longer than 4000 characters.*Split it/);
+      // En unités UTF-16, comme les deux bornes comptent ; « actions », car ce n'est pas toujours une commande (L3, L7).
+      assert.match(denied?.message ?? "",
+        /too long for TaskForce to have it approved.*all of it longer than 4000, counted in UTF-16 units.*Split it into shorter actions/);
       assert.equal(api.asked.length, 1);
     } finally {
       await server.stop();

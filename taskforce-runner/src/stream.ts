@@ -153,13 +153,13 @@ export function approvalPath(path: unknown, workDir: string): string {
 
 /**
  * Ce qu'une demande d'accord montre de l'action, en entier : la personne accorde ce qu'elle lit. La commande telle que
- * l'agent l'a écrite, sauts de ligne compris (un CRLF devient un LF) ; l'adresse, le motif, la requête entiers ; pour un
- * autre outil, ses arguments. Rien n'y est coupé ni aplati, à la différence de la chronologie
- * ({@link describeToolInput}) ; un fichier se montre par son chemin, comme dans la chronologie.
+ * l'agent l'a écrite, chacun de ses caractères, le CR d'un CRLF compris : l'écran le marque (R159 de #567, L1) ;
+ * l'adresse, le motif, la requête entiers ; pour un autre outil, ses arguments. Rien n'y est coupé ni aplati, à la
+ * différence de la chronologie ({@link describeToolInput}) ; un fichier se montre par son chemin réel.
  */
 export function approvalText(tool: string, input: unknown, workDir: string): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const whole = (value: unknown): string => String(value ?? "").replace(/\r\n/g, "\n");
+  const whole = (value: unknown): string => String(value ?? "");
   switch (tool) {
     case "Bash":
     case "PowerShell":

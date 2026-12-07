@@ -104,10 +104,13 @@ export const TOO_LONG_TO_ASK = "cap:fact-length";
  */
 export const TOO_LONG_TO_SHOW = "cap:approval-length";
 
-/** Un seul message à l'agent pour les deux refus : il découpe l'action dans les deux cas. */
-const TOO_LONG = `Denied: this action is too long for TaskForce to have it approved (one part of it longer than ${MAX_FACT} `
-  + `characters, or all of it longer than ${MAX_APPROVAL_TEXT} characters). Split it into shorter commands and run them one `
-  + "after the other.";
+/**
+ * Un seul message à l'agent pour les deux refus : il découpe l'action dans les deux cas. Les bornes comptent en unités
+ * UTF-16, et le message le dit ; « actions », car une adresse ou un outil MCP dépassent aussi (R159 de #567, L3 et L7).
+ */
+const TOO_LONG = `Denied: this action is too long for TaskForce to have it approved (one part of it longer than ${MAX_FACT}, `
+  + `or all of it longer than ${MAX_APPROVAL_TEXT}, counted in UTF-16 units). Split it into shorter actions and run them `
+  + "one after the other.";
 
 /** Le refus d'une action trop longue, sous le nom de ce qui dépasse : un de ses faits, ou l'action entière. */
 function tooLongRule(id: typeof TOO_LONG_TO_ASK | typeof TOO_LONG_TO_SHOW): Rule {
@@ -256,6 +259,7 @@ const OLD_SERVER_KEPT = 2_000;
 export function keptWhole(approval: Pick<Approval, "summaryLength">, summary: string): boolean {
   return typeof approval.summaryLength === "number" ? approval.summaryLength >= summary.length : summary.length <= OLD_SERVER_KEPT;
 }
+
 /**
  * Comme {@link askInTaskForce}, mais rend la demande telle qu'elle a fini, avec la portée d'un accord (R46) ; nulle
  * quand TaskForce n'a pas ouvert la demande. La demande porte ce que les règles ont jugé, pour se dire en mots (R78).
