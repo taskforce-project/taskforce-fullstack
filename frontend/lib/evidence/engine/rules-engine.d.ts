@@ -32,6 +32,10 @@ export interface Condition {
   sensitivity?: "public" | "internal" | "confidential";
   actor?: "agent" | "person";
   over?: Threshold;
+  /** L'hôte d'une page du web, un motif (ADR-032). */
+  host?: string;
+  /** Une adresse fournie par une personne (`provided`), ou trouvée par l'agent (`found`). */
+  source?: "provided" | "found";
 }
 
 /** Ce qu'une règle qui demande ajoute : qui accorde (un seul suffit), combien signent, la séparation des rôles (R98). */
@@ -75,13 +79,16 @@ export interface RulesBundle {
   issuedAt?: string;
   rules: Rule[];
   layers?: Layer[];
+  /** Le socle pour lequel le paquet est émis ; absent, le premier (ADR-032). */
+  floor?: number;
 }
 
 /**
  * Ce qu'on sait d'une action avant qu'elle parte. Un fait absent ne satisfait jamais une condition qui le demande. Le
- * socle lit aussi `secret`, `untrusted` et `sensitive` (`"true"` quand ils tiennent), et un seuil, le fait qu'il nomme.
+ * socle lit aussi `secret`, `untrusted` et `sensitive` (`"true"` quand ils tiennent), un seuil, le fait qu'il nomme, et
+ * pour une lecture du web ce qui part : `query` (une recherche), `url` et `host` (une page).
  */
-export type Facts = Partial<Record<Exclude<keyof Condition, "over"> | "secret" | "untrusted" | "sensitive", string>>
+export type Facts = Partial<Record<Exclude<keyof Condition, "over"> | "secret" | "untrusted" | "sensitive" | "url" | "query", string>>
   & Record<string, string | undefined>;
 
 /** Ce qu'un accord doit réunir : une personne de chaque liste, `signatures` personnes distinctes, et qui prépare exclu. */
@@ -143,6 +150,9 @@ export function maskSecrets(text: string): string;
 
 /** La classe d'une action selon le socle, d'après ses seuls faits ; null quand ils ne suffisent pas (une commande). */
 export function floorClass(facts: Facts): ActionClass | null;
+
+/** Le socle de ce moteur : un paquet émis pour un socle plus récent ne se juge pas ici (ADR-032). */
+export function floorVersion(): number;
 
 /** L'empreinte d'un paquet (contracts/README.md, règle 6) : sans son champ `digest` ni aucun membre nul. */
 export function bundleDigest(bundle: RulesBundle): string;

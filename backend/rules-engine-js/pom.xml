@@ -105,6 +105,7 @@
             <include>com/taskforce/tf_api/core/harness/rules/RulesEngine.java</include>
             <include>com/taskforce/tf_api/core/harness/rules/RulesFloor.java</include>
             <include>com/taskforce/tf_api/core/harness/rules/SecretScan.java</include>
+            <include>com/taskforce/tf_api/core/harness/rules/LocalHost.java</include>
             <include>com/taskforce/tf_api/core/harness/rules/RulesBundle.java</include>
             <include>com/taskforce/tf_api/core/harness/rules/Glob.java</include>
             <include>com/taskforce/tf_api/core/harness/rules/RulesDigest.java</include>

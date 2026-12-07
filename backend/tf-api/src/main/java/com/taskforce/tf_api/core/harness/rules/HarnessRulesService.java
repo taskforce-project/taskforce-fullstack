@@ -62,7 +62,7 @@ public class HarnessRulesService {
     private static final List<String> ENGINE_FIELDS = List.of("id", "when", "class", "effect", "inverse", "owner",
         "reason", "review", "text", "require");
     private static final Set<String> CONDITIONS = Set.of("action", "tool", "command", "path", "branch",
-        "repoVisibility", "server", "sensitivity", "actor", "over");
+        "repoVisibility", "server", "sensitivity", "actor", "over", "host", "source");
     private static final Set<String> REQUIRE = Set.of("approvers", "signatures", "separate");
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -191,10 +191,12 @@ public class HarnessRulesService {
         if (!applied.isEmpty()) {
             bundle.set("layers", applied);
         }
+        // Le socle pour lequel le paquet est émis : le runner et le vérificateur jugent avec celui-là (ADR-032).
+        bundle.put("floor", RulesFloor.VERSION);
         RulesBundle unsigned = JSON.convertValue(bundle, RulesBundle.class);
         String digest = RulesDigest.of(JSON.valueToTree(unsigned));
         return new RulesBundle(unsigned.format(), unsigned.workspace(), unsigned.project(), unsigned.version(), digest,
-            unsigned.issuedAt(), unsigned.rules(), unsigned.process(), unsigned.layers());
+            unsigned.issuedAt(), unsigned.rules(), unsigned.process(), unsigned.layers(), unsigned.floor());
     }
 
     /** L'empreinte des règles d'une version de couche : {@code sha256:} et le SHA-256 de leur JSON canonique. */

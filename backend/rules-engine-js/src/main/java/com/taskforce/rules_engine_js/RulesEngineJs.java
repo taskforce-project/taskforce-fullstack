@@ -95,6 +95,12 @@ public final class RulesEngineJs {
         }
     }
 
+    /** Le socle de ce moteur ({@link RulesFloor#VERSION}) : un paquet émis pour un socle plus récent ne se juge pas ici. */
+    @JSExport
+    public static int floorVersion() {
+        return RulesFloor.VERSION;
+    }
+
     /** L'empreinte d'un paquet (contracts/README.md, règle 6), sans son champ {@code digest} ni ses membres nuls. */
     @JSExport
     public static String bundleDigest(JSObject bundle) {
