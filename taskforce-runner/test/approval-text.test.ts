@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import type { Approval } from "../src/api.js";
-import { ApprovalServer, TOO_LONG_TO_ASK, TOO_LONG_TO_SHOW, tooLongAnswer, type ApprovalApi } from "../src/approvals.js";
+import { ApprovalServer, keptWhole, TOO_LONG_TO_ASK, TOO_LONG_TO_SHOW, tooLongAnswer, type ApprovalApi } from "../src/approvals.js";
 import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { approvalText, describeToolInput, MAX_APPROVAL_TEXT } from "../src/stream.js";
 
@@ -16,7 +16,7 @@ const LONG = `${"echo step; ".repeat(60)}\nnpm publish --tag next\r\nnpm dist-ta
 type PreToolUseOutput = { hookSpecificOutput?: { permissionDecision: string; permissionDecisionReason: string } };
 type PermissionOutput = { hookSpecificOutput?: { decision: { behavior: string; message?: string } } };
 
-/** Faux TaskForce : chaque demande est gardée telle qu'elle arrive, puis autorisée. */
+/** Faux TaskForce : chaque demande est gardée telle qu'elle arrive, entière comme le dit la réponse, puis autorisée. */
 function recordingApi(): ApprovalApi & { asked: Array<{ tool: string; summary: string }> } {
   const asked: Array<{ tool: string; summary: string }> = [];
   const allowed = (approvalId: number): Approval => ({ approvalId, status: "ALLOWED", expiresAt: "" });
@@ -24,7 +24,7 @@ function recordingApi(): ApprovalApi & { asked: Array<{ tool: string; summary: s
     asked,
     requestApproval: async (_runId, tool, summary) => {
       asked.push({ tool, summary });
-      return allowed(asked.length);
+      return { ...allowed(asked.length), summaryLength: summary.length };
     },
     approvalStatus: async (_runId, approvalId) => allowed(approvalId),
   };
@@ -128,6 +128,61 @@ describe("la porte demande l'action en entier, ou ne la demande pas", () => {
       assert.deepEqual(await preToolUse(`npm publish --tag next # ${"x".repeat(MAX_APPROVAL_TEXT)}`), tooLongAnswer());
       assert.deepEqual(decisions.slice(-1), [`deny ${TOO_LONG_TO_ASK}`]);
       assert.deepEqual(api.asked, []);
+    } finally {
+      await server.stop();
+    }
+  });
+});
+
+describe("le serveur dit ce qu'il a gardé de la demande (R159 de #567, M3)", () => {
+  /** Faux TaskForce qui garde ce qu'on lui dit, et autorise sinon. */
+  function keeping(kept: (summary: string) => number | undefined): ApprovalApi & { asked: number } {
+    const api = {
+      asked: 0,
+      requestApproval: async (_runId: number, _tool: string, summary: string): Promise<Approval> => {
+        api.asked++;
+        return { approvalId: api.asked, status: "PENDING", expiresAt: "", summaryLength: kept(summary) };
+      },
+      approvalStatus: async (_runId: number, approvalId: number): Promise<Approval> => ({ approvalId, status: "ALLOWED", expiresAt: "" }),
+    };
+    return api;
+  }
+
+  it("keptWhole : tout ce qui est parti, ou, pour un serveur qui ne le dit pas, pas plus de 2 000", () => {
+    assert.equal(keptWhole({ summaryLength: 10 }, "x".repeat(10)), true);
+    assert.equal(keptWhole({ summaryLength: 9 }, "x".repeat(10)), false);
+    assert.equal(keptWhole({}, "x".repeat(2_000)), true);
+    assert.equal(keptWhole({}, "x".repeat(2_001)), false);
+  });
+
+  it("une demande gardée en partie : l'action est refusée sans attendre, l'agent sait pourquoi, le dossier le dit", async () => {
+    const api = keeping((summary) => summary.length - 1);
+    const decisions: string[] = [];
+    const server = new ApprovalServer(api, 42, WORK, {
+      waitMs: 100, pollMs: 5, onDecision: (_tool, d) => decisions.push(`${d.effect}${d.rule ? ` ${d.rule.id}` : ""}`),
+    });
+    const url = await server.start();
+    try {
+      const json = await hook(url, server.token, { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "npm test" } });
+      const decision = (json as PermissionOutput).hookSpecificOutput?.decision;
+      assert.equal(decision?.behavior, "deny");
+      assert.match(decision?.message ?? "", /too long for TaskForce to have it approved/);
+      assert.deepEqual(decisions.slice(-1), [`deny ${TOO_LONG_TO_SHOW}`]);
+      assert.equal(api.asked, 1);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("un serveur plus ancien, qui ne dit rien : la demande vaut jusqu'à 2 000 caractères, pas au-delà", async () => {
+    const api = keeping(() => undefined);
+    const server = new ApprovalServer(api, 42, WORK, { waitMs: 100, pollMs: 5 });
+    const url = await server.start();
+    const ask = async (command: string) => ((await hook(url, server.token,
+      { hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command } })) as PermissionOutput).hookSpecificOutput?.decision.behavior;
+    try {
+      assert.equal(await ask(`echo ${"a".repeat(1_995)}`), "allow");
+      assert.equal(await ask(`echo ${"a".repeat(1_996)}`), "deny");
     } finally {
       await server.stop();
     }

@@ -246,6 +246,16 @@ export async function askInTaskForce(
   return (await requestDecision(api, runId, tool, summary, waitMs, pollMs, askedBy, ruling))?.status === "ALLOWED";
 }
 
+/** Ce qu'un serveur d'avant la 1.19 gardait d'une demande : 2 000 caractères, les trois derniers remplacés par « ... ». */
+const OLD_SERVER_KEPT = 2_000;
+
+/**
+ * TaskForce a gardé toute l'action : la personne lit ce qui tournera (R159 de #567, M3). Un serveur récent dit ce qu'il a
+ * gardé (`summaryLength`) ; un plus ancien ne dit rien, et coupait au-delà de {@link OLD_SERVER_KEPT}.
+ */
+export function keptWhole(approval: Pick<Approval, "summaryLength">, summary: string): boolean {
+  return typeof approval.summaryLength === "number" ? approval.summaryLength >= summary.length : summary.length <= OLD_SERVER_KEPT;
+}
 /**
  * Comme {@link askInTaskForce}, mais rend la demande telle qu'elle a fini, avec la portée d'un accord (R46) ; nulle
  * quand TaskForce n'a pas ouvert la demande. La demande porte ce que les règles ont jugé, pour se dire en mots (R78).
@@ -263,6 +273,11 @@ export async function requestDecision(
   let approval: Approval;
   try {
     approval = await api.requestApproval(runId, tool, summary, askedBy, ruling);
+    // La personne n'accorde que ce qu'elle lit (M3) : une demande dont TaskForce n'a gardé qu'une partie ne s'attend pas.
+    if (!keptWhole(approval, summary)) {
+      log.warn(`Approval not awaited, action denied: TaskForce kept only part of ${tool}, the person could not read it whole`);
+      return { ...approval, status: "DENIED", cut: true };
+    }
     // Le journal garde une ligne : la demande, elle, porte la commande entière, sauts de ligne compris.
     log.info(`Approval requested in TaskForce: ${tool} ${summary.slice(0, 80).replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ")}`);
   } catch (e) {
@@ -428,6 +443,11 @@ export class ApprovalServer {
     await this.options.beforeAsk?.().catch(() => undefined);
     const approval = await requestDecision(this.api, this.runId, toolLabel(tool), summary, this.options.waitMs, this.pollMs,
       "agent", ruling);
+    // TaskForce n'a gardé qu'une partie de l'action : refusée comme une action trop longue à montrer, sous ce nom au dossier.
+    if (approval?.cut) {
+      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(TOO_LONG_TO_SHOW) }, toolInput, facts);
+      return "too-long";
+    }
     const allow = approval?.status === "ALLOWED";
     if (allow && approval?.scope === "MISSION" && !binds) for (const s of scopes) this.allowedForMission.add(s);
     return allow ? "allowed" : "denied";
