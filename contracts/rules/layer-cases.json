@@ -287,6 +287,9 @@
     { "parts": ["Clé : égh", "p_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "secret": true },
     { "parts": ["日本gh", "p_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"], "secret": true },
     { "parts": ["aws AKIA", "ABCDEFGHIJKLMNOPé"], "secret": true },
+    { "parts": ["https://example.com/?t=gh", "p%5Fcccccccccccccccccccccccccccccccccccc"], "secret": true },
+    { "parts": ["https://example.com/?t=gh", "p%5fdddddddddddddddddddddddddddddddddddd"], "secret": true },
+    { "parts": ["https://example.com/?t=gh", "p%255Feeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"], "secret": true },
     { "text": "The token starts with ghp_ and is kept in the vault.", "secret": false },
     { "text": "sk-short is not a key", "secret": false },
     { "text": "npm test && git status", "secret": false },
@@ -300,6 +303,7 @@
     { "parts": ["Clé : égh", "p_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa fin"], "masked": "Clé : é[TaskForce withheld a secret here] fin" },
     { "parts": ["日本gh", "p_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb。"], "masked": "日本[TaskForce withheld a secret here]。" },
     { "parts": ["aws AKIA", "ABCDEFGHIJKLMNOPé ok"], "masked": "aws [TaskForce withheld a secret here]é ok" },
+    { "parts": ["Open https://example.com/?t=gh", "p%5Fcccccccccccccccccccccccccccccccccccc now."], "masked": "Open [TaskForce withheld a secret here] now." },
     { "text": "The token starts with ghp_ and is kept in the vault.", "masked": "The token starts with ghp_ and is kept in the vault." },
     { "text": "", "masked": "" }
   ]
