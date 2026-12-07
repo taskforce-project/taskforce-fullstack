@@ -1,0 +1,35 @@
+name: Cloud - Ping
+
+# Is the online service up (ops/cloud/README.md, step 8)? Its readiness probe, from outside, every 30 minutes: a
+# monitor on the same machine could not tell its own failure. GitHub e-mails a failed run. Silent until the service is
+# deployed: the repository variable CLOUD_PING_URL (for example https://api.taskforce-project.fr/readyz) turns it on.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: Readiness of the online service
+    if: ${{ vars.CLOUD_PING_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the probe, three times before failing
+        env:
+          URL: ${{ vars.CLOUD_PING_URL }}
+        run: |
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 20 "$URL" > /dev/null; then
+              echo "The online service answers at $URL"
+              exit 0
+            fi
+            echo "No answer from $URL (attempt $attempt)"
+            sleep 30
+          done
+          echo "::error::The online service does not answer at $URL"
+          exit 1
