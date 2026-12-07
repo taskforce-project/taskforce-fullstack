@@ -6,6 +6,7 @@ import {
   ACCOUNT_SERVER,
   accountPageUrl,
   KNOWN_ACCOUNT_SERVERS,
+  license,
   refresh,
   revoke,
   SessionEndedError,
@@ -16,9 +17,10 @@ import { aiEnvironment, keySlot, parseAiInput, type AiState } from "./ai";
 import { BACKUPS } from "./backup";
 import { connectMcp, disconnectMcp, isPersonalToken, isWorkspaceSlug, mcpConnection } from "./claude";
 import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoFullName, listRepos } from "./github";
+import { licenseFile, storeLicense } from "./license";
 import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
-import { appLogDir, earlierAccountWork, fromStore, storeDataDir } from "./paths";
+import { appLogDir, earlierAccountWork, fromStore, profileDataDir, storeDataDir } from "./paths";
 import { applyPermissions } from "./permissions";
 import {
   linkedAccount,
@@ -151,6 +153,7 @@ async function main(): Promise<void> {
   let account = settings.account();
   if (account && account.issuer !== ACCOUNT_SERVER) {
     log.info("The account comes from another account service: signed out of this computer, the work stays");
+    forgetLicense(profile?.id);
     settings.unlinkAccount();
     account = undefined;
   }
@@ -158,6 +161,8 @@ async function main(): Promise<void> {
   let refreshed: Promise<"valid" | "ended" | "offline"> = Promise.resolve("valid");
   if (!profile) {
     ({ profile, account, window: welcome } = await welcomeWindow(place));
+    // Connecté à l'accueil : la licence de son équipe se demande tout de suite, pendant que l'app démarre.
+    if (account) refreshed = refreshAccount(profile, account);
   } else if (account && (!account.profile || account.avatarUrl === undefined)) {
     // Compte connecté par une version qui ne gardait pas les réglages ou la photo du compte en ligne : on les relit
     // avant de démarrer, pour que l'app les reprenne dès ce lancement (hors ligne, elle démarre sans).
@@ -202,6 +207,7 @@ async function refreshAccount(profile: Profile, account: Account): Promise<"vali
   try {
     const fresh = await refresh(sessionToken);
     if (fresh.subject === account.subject) settings.setAccount(fresh);
+    await updateLicense(profile.id, sessionToken);
     return "valid";
   } catch (error) {
     if (error instanceof SessionEndedError) return "ended";
@@ -211,11 +217,29 @@ async function refreshAccount(profile: Profile, account: Account): Promise<"vali
 }
 
 /**
+ * La licence de l'équipe du compte, relue avec lui (cf. license.ts) : rangée dans le dossier du profil, ou effacée quand
+ * le compte n'est dans aucune équipe active. Hors ligne, la licence gardée reste : elle vaut 30 jours, puis la grâce.
+ */
+async function updateLicense(profileId: string, sessionToken: string): Promise<void> {
+  try {
+    storeLicense(licenseFile(profileDataDir(profileId)), await license(sessionToken));
+  } catch (error) {
+    log.warn(`License not renewed (offline): ${(error as Error).message}`);
+  }
+}
+
+/** Le compte se détache du profil : sa licence, liée à la session de ce poste, ne vaut plus et s'efface. */
+function forgetLicense(profileId: string | undefined): void {
+  if (profileId) storeLicense(licenseFile(profileDataDir(profileId)), null);
+}
+
+/**
  * Session fermée en ligne (déconnectée depuis la page du compte, expirée, compte désactivé) : le compte se détache du
  * profil et l'app continue sans compte, sur le même travail ; une connexion depuis les réglages le relie de nouveau.
  */
 function sessionEnded(): void {
   log.info("Session ended online: the account is signed out of this computer, the work stays");
+  forgetLicense(settings.profile()?.id);
   settings.unlinkAccount();
 }
 
@@ -599,6 +623,7 @@ function registerIpc(): void {
     }
     const sessionToken = currentId && settings.account() ? settings.secret(currentId, "sessionToken") : undefined;
     if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
+    forgetLicense(currentId);
     settings.unlinkAccount();
     if (!signedIn) settings.openProfile(target.id);
     else if (!settings.openWithAccount(target.id, signedIn.account, signedIn.sessionToken)) {
@@ -658,6 +683,7 @@ function registerIpc(): void {
     if (action === "quit") app.quit();
     else if (action === "logs") await shell.openPath(appLogDir());
     else if (action === "detach") {
+      forgetLicense(settings.profile()?.id);
       settings.continueWithoutAccount();
       log.info("Continuing without the account: its address belongs to another person of this work");
       await relaunchApp(null);
@@ -736,6 +762,7 @@ function registerIpc(): void {
     }
     // Le compte se détache avant le redémarrage : l'app rouverte, par la relance ou par l'installeur d'une mise à jour
     // prête (cf. `restartApp`), rouvre le même travail, sans compte.
+    forgetLicense(profile?.id);
     settings.unlinkAccount();
     log.info("Signed out");
     await restartApp(restart);

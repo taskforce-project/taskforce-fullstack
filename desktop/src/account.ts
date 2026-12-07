@@ -178,6 +178,15 @@ export async function refresh(sessionToken: string): Promise<Account> {
   return readAccount(session?.account);
 }
 
+/**
+ * La licence de l'équipe du compte, signée par le service pour la session du poste (cf. license.ts) ; `null` quand le
+ * compte n'est dans aucune équipe active. {@link SessionEndedError} si la session est fermée.
+ */
+export async function license(sessionToken: string): Promise<unknown> {
+  const response = await api<{ license?: unknown }>("/api/auth/desktop/license", { token: sessionToken });
+  return response?.license ?? null;
+}
+
 /** Ferme la session côté compte ; sans réseau, l'app oublie quand même la session locale. */
 export async function revoke(sessionToken: string): Promise<void> {
   await api("/api/auth/desktop/revoke", { token: sessionToken });

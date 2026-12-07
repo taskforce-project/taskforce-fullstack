@@ -204,6 +204,22 @@ describe("session", () => {
     await assert.rejects(account.refresh("tfa_session"), account.SessionEndedError);
   });
 
+  it("asks for the license of the account, signed for this computer's session", async () => {
+    const envelope = { payload: "e30=", payloadType: "application/vnd.taskforce.license+json", signatures: [] };
+    respond = () => ({ status: 200, body: { data: { license: envelope } } });
+
+    assert.deepEqual(await account.license("tfa_session"), envelope);
+    assert.deepEqual(calls[0], { path: "/api/auth/desktop/license", body: { token: "tfa_session" } });
+  });
+
+  it("reads no license for an account without an active team, and tells when the session ended", async () => {
+    respond = () => ({ status: 200, body: { data: { license: null } } });
+    assert.equal(await account.license("tfa_session"), null);
+
+    respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
+    await assert.rejects(account.license("tfa_session"), account.SessionEndedError);
+  });
+
   it("closes the session on sign-out", async () => {
     respond = () => ({ status: 200, body: { data: null } });
 
