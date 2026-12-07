@@ -242,6 +242,25 @@ export interface DesktopBridge {
     connectMcp(input: { slug: string; token: string }): Promise<DesktopResult<void>>;
     disconnectMcp(slug: string): Promise<DesktopResult<void>>;
   };
+  /**
+   * L'alerte de la porte du runner (cf. `desktop/src/runner-gate.ts`) : ce qu'elle a vu changer, et l'accepter comme le
+   * fait `npm run accept-settings`. Absent d'une coque plus ancienne.
+   */
+  readonly runner?: {
+    gateHold(): Promise<DesktopGateHold | null>;
+    /** Vrai quand l'alerte est levée. */
+    acceptSettings(): Promise<DesktopResult<boolean>>;
+  };
+}
+
+/**
+ * L'alerte de la porte du runner qui tient : la mission arrêtée, les clés des réglages de Claude Code qui ont changé
+ * (jamais leurs valeurs), et si c'est la politique du registre de Windows.
+ */
+export interface DesktopGateHold {
+  run: number;
+  keys: string[];
+  policy: boolean;
 }
 
 /** Le pont de la coque, ou `null` hors de l'app desktop (build web, rendu serveur, navigateur ordinaire). */

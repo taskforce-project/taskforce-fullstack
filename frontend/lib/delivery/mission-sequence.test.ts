@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest"
 
 import type { DeliveryRun, DeliveryRunApproval, DeliveryRunEvent } from "@/lib/api/delivery-service"
 import { CONSTANTS_EN } from "@/lib/constants_en"
+import { ACCEPT_SENTENCE } from "@/lib/delivery/settings-alert"
 import {
   approvalLine, approvalsSentence, collapseRepeats, missionModel, missionSequence, requestWant, requestWords,
   type MissionLine, type MissionStepKey, type MissionStepState,
@@ -567,6 +568,14 @@ describe("When it doesn't go to the end", () => {
   })
 
   const failed: DeliveryRun = { ...RUN, status: "FAILED", error: "The runner stopped. Delegate the task again." }
+
+  it("stopped on Claude Code's settings: the status says what happened, the way to accept them shows beside it (N1)", () => {
+    const why = "Claude Code's settings on this computer changed during the mission (hooks in ~/.claude/settings.json), "
+      + "so the runner stopped the mission. Check this file before delegating again."
+    const stopped: DeliveryRun = { ...RUN, status: "FAILED", error: `${why} ${ACCEPT_SENTENCE}` }
+    expect(sequence(stopped, []).status).toBe(`It stopped before the end: ${why}`)
+    expect(sequence({ ...stopped, refused: true }, []).status).not.toContain("npm run accept-settings")
+  })
 
   it("failed: says what happened, and where", () => {
     const seq = sequence(failed, S08.slice(0, 13))
