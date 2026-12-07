@@ -78,6 +78,23 @@ export function acceptSettings(file: string): GateHold | null {
   return hold;
 }
 
+/** Ce qu'un passage de l'agent rend aux points de contrôle. */
+export interface AgentRun {
+  ok: boolean;
+  alarm?: boolean;
+  text: string;
+}
+
+/** Ce que la porte encadre (M3) : l'agent, ce qui se fait quand la mission s'arrête après lui, et la suite. */
+export interface GuardedSteps<T extends AgentRun, R> {
+  /** Lance l'agent, la préparation faite. */
+  agent(): Promise<T>;
+  /** L'agent a échoué, ou la porte a bougé pendant sa session : ce qui se fait avant l'arrêt (garder ses traces). */
+  stopped(): Promise<void>;
+  /** La suite, quand l'agent a réussi et que la porte tient : les commits, les tests du projet. */
+  then(outcome: T): Promise<R>;
+}
+
 export class MissionGate {
   constructor(
     private readonly guard: Guard,
@@ -103,6 +120,25 @@ export class MissionGate {
     }
     const text = policy ? heldPolicyText() : heldSettingsText(keys, this.guard.env);
     await this.trace({ rule: policy ? POLICY_CHANGED : SETTINGS_CHANGED, text });
+  }
+
+  /**
+   * La mission, d'un relevé à l'autre (M3, revue de #571) : avant l'agent (la préparation du dépôt a tourné), après lui
+   * (avant tout commit) et après la suite (les tests du projet ont fait tourner le code du dépôt sur ce poste). Les relevés
+   * ne se sautent pas : ils encadrent l'agent lui-même. Rien ne sort du poste avant le dernier.
+   */
+  async around<T extends AgentRun, R>(steps: GuardedSteps<T, R>): Promise<R> {
+    await this.hold();
+    const outcome = await steps.agent();
+    const change = await this.afterAgent(outcome);
+    if (!outcome.ok || change) {
+      await steps.stopped();
+      if (change) await this.stop(change);
+      throw new Error(outcome.text);
+    }
+    const result = await steps.then(outcome);
+    await this.hold();
+    return result;
   }
 
   /** Avant l'agent, et après les tests du projet : la mission s'arrête si la porte a bougé depuis son départ. */

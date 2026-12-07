@@ -100,6 +100,66 @@ describe("M3 : les points de contrôle de la porte, autour de la mission", () =>
   }));
 });
 
+describe("M3 : la mission elle-même passe par les trois relevés, dans l'ordre (R159, revue de #571)", () => {
+  /** La mission jouée par around : ce qui a tourné, dans l'ordre, et l'issue. */
+  async function mission(found: Array<GateChange | null>, agent: { ok: boolean; alarm?: boolean; text: string } = { ok: true, text: "done" }):
+    Promise<{ steps: string[]; relay: ReturnType<typeof fakeRelay>; result: unknown; error: string | null }> {
+    const home = mkdtempSync(join(tmpdir(), "tf-gate-"));
+    const steps: string[] = [];
+    const relay = fakeRelay();
+    try {
+      const guard = fakeGuard(START, found);
+      const read = guard.changes;
+      guard.changes = async () => { steps.push("read"); return read(); };
+      const gate = new MissionGate(guard, relay, holdFile(home), 42);
+      const result = await gate.around({
+        agent: async () => { steps.push("agent"); return agent; },
+        stopped: async () => { steps.push("stopped"); },
+        then: async () => { steps.push("tests"); return "pushed"; },
+      });
+      return { steps, relay, result, error: null };
+    } catch (e) {
+      return { steps, relay, result: null, error: (e as Error).message };
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+
+  it("rien n'a bougé : relevé, agent, relevé, tests, relevé, puis la suite", async () => {
+    const run = await mission([]);
+    assert.deepEqual(run.steps, ["read", "agent", "read", "tests", "read"]);
+    assert.equal(run.result, "pushed");
+  });
+
+  it("un changement avant l'agent : l'agent ne part pas", async () => {
+    const run = await mission([PLANTED]);
+    assert.deepEqual(run.steps, ["read"]);
+    assert.equal(run.error, PLANTED.text);
+    assert.deepEqual(run.relay.pushed, alarmEvents(SETTINGS_CHANGED, PLANTED.text));
+  });
+
+  it("un changement pendant l'agent : ses traces sont gardées, rien n'est commité ni testé", async () => {
+    const run = await mission([null, PLANTED]);
+    assert.deepEqual(run.steps, ["read", "agent", "read", "stopped"]);
+    assert.equal(run.error, PLANTED.text);
+    assert.equal(run.relay.sent, 2);
+  });
+
+  it("un changement pendant les tests du projet : rien ne sort du poste", async () => {
+    const run = await mission([null, null, PLANTED]);
+    assert.deepEqual(run.steps, ["read", "agent", "read", "tests", "read"]);
+    assert.equal(run.error, PLANTED.text);
+    assert.equal(run.result, null);
+  });
+
+  it("un agent en échec : ses traces sont gardées, l'échec est le sien", async () => {
+    const run = await mission([], { ok: false, text: "Tests failed" });
+    assert.deepEqual(run.steps, ["read", "agent", "read", "stopped"]);
+    assert.equal(run.error, "Tests failed");
+    assert.deepEqual(run.relay.pushed, []);
+  });
+});
+
 describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas revenu", () => {
   it("la mission suivante ne part pas tant que le hook ajouté est là ; revenu, elle part et l'alerte tombe", withHome(async (home) => {
     // La mission 42 voit un hook ajouté, et s'arrête.

@@ -184,85 +184,85 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       const changes = new ChangeTracker(api, claim.runId, () => repoChanges(open.path, open.baseSha, liveIndex));
       // Un premier relevé tout de suite : ce que la branche porte déjà sur une reprise, et TaskForce sait qu'il peut suivre.
       await changes.publish();
-      // Les commandes de préparation du dépôt ont tourné : la porte tient-elle encore ?
-      await gate.hold();
-      const { agentConfig, token } = await startAgentSession(config, api);
-      log.info("Claude Code at work (follow it live in TaskForce)...");
-      const outcome = await runAgent(agentConfig, claim, worktree.path, token, {
-        mode: "repo", branch: worktree.branch, signal, rules, exposure, onWrite: () => changes.touch(), onConversation,
-        relay, sessionFile: join(kept, "session.jsonl"), guard,
-      }, api);
-      session = outcome.session;
-      logOutcome(outcome);
-      // Ce que la session a pu changer de la porte se voit avant tout commit ; un arrêt de l'agent pour elle est déjà dit.
-      const gateChange = await gate.afterAgent(outcome);
-      // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
-      if (!outcome.ok || gateChange) {
-        await changes.finish();
-        if (gateChange) await gate.stop(gateChange);
-        throw new Error(outcome.text);
-      }
-
-      const commits = await finalizeCommits(worktree, claim);
-      if (commits > 0) head = await headOf(worktree.path);
-      // L'état final, relu dans les commits : ce que les tests écriront ensuite ne compte pas.
-      await changes.finish(() => repoChanges(open.path, open.baseSha));
-      // S1 (R32) : les tests du projet, lancés par le runner sur le travail de l'agent, jamais par l'agent. Après les
-      // commits : ce que les tests écrivent (couverture, rapports) ne part pas avec la branche.
-      let report = outcome.text;
-      // Les tests tels que le runner les a lancés : une ligne des faits de la pull request, jamais une phrase de l'agent.
-      let testsFact = "No test command is set for this project: no test ran.";
-      let testOutput: string | undefined;
-      let testFacts: RunResult["tests"];
-      if (commits > 0 && claim.testCommand) {
-        const tests = await runProjectTests(claim.testCommand, claim.repoFullName, worktree.path, TEST_TIMEOUT_MS,
-          { ask, approved: ApprovedTests.in(config.home), outputFile: join(kept, "tests.log") }, signal);
-        log.info(tests.summary);
-        // La branche a changé ce qui dit comment les tests tournent : le résultat ne vaut que pour sa version (R159, M5).
-        // Le dossier dit aussi ce que le runner a regardé : une liste, pas la preuve que les tests sont les mêmes (L-b).
-        const dir = worktree.path;
-        const files = await trackedFiles(dir);
-        const scripts = files.filter((path) => /(^|\/)package\.json$/.test(path)).slice(0, 20).flatMap((path) => {
-          try {
-            return scriptFiles(path, readFileSync(join(dir, path), "utf8"));
-          } catch {
-            return [];
+      // La porte encadre l'agent et les tests du projet (checkpoints.ts) : relevée avant l'agent (la préparation du dépôt a
+      // tourné), après lui, avant tout commit, et après les tests, avant que rien ne sorte du poste.
+      const repoName = claim.repoFullName;
+      const { outcome, commits, report, testsFact, testOutput, testFacts } = await gate.around({
+        agent: async () => {
+          const { agentConfig, token } = await startAgentSession(config, api);
+          log.info("Claude Code at work (follow it live in TaskForce)...");
+          const run = await runAgent(agentConfig, claim, open.path, token, {
+            mode: "repo", branch: open.branch, signal, rules, exposure, onWrite: () => changes.touch(), onConversation,
+            relay, sessionFile: join(kept, "session.jsonl"), guard,
+          }, api);
+          session = run.session;
+          logOutcome(run);
+          return run;
+        },
+        // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
+        stopped: () => changes.finish(),
+        then: async (outcome) => {
+          const commits = await finalizeCommits(open, claim);
+          if (commits > 0) head = await headOf(open.path);
+          // L'état final, relu dans les commits : ce que les tests écriront ensuite ne compte pas.
+          await changes.finish(() => repoChanges(open.path, open.baseSha));
+          // S1 (R32) : les tests du projet, lancés par le runner sur le travail de l'agent, jamais par l'agent. Après les
+          // commits : ce que les tests écrivent (couverture, rapports) ne part pas avec la branche.
+          let report = outcome.text;
+          // Les tests tels que le runner les a lancés : une ligne des faits de la pull request, jamais une phrase de l'agent.
+          let testsFact = "No test command is set for this project: no test ran.";
+          let testOutput: string | undefined;
+          let testFacts: RunResult["tests"];
+          if (commits > 0 && claim.testCommand) {
+            const tests = await runProjectTests(claim.testCommand, repoName, open.path, TEST_TIMEOUT_MS,
+              { ask, approved: ApprovedTests.in(config.home), outputFile: join(kept, "tests.log") }, signal);
+            log.info(tests.summary);
+            // La branche a changé ce qui dit comment les tests tournent : le résultat ne vaut que pour sa version (R159, M5).
+            // Le dossier dit aussi ce que le runner a regardé : une liste, pas la preuve que les tests sont les mêmes (L-b).
+            const dir = open.path;
+            const files = await trackedFiles(dir);
+            const scripts = files.filter((path) => /(^|\/)package\.json$/.test(path)).slice(0, 20).flatMap((path) => {
+              try {
+                return scriptFiles(path, readFileSync(join(dir, path), "utf8"));
+              } catch {
+                return [];
+              }
+            });
+            const definitions = definitionFiles(files, claim.testCommand, scripts);
+            const definitionChanged = testDefinitions(await changedPaths(open.path, open.baseSha), claim.testCommand, scripts);
+            if (definitionChanged.length > 0) {
+              log.warn(`The branch changes how the tests run (${definitionChanged.join(", ")}): the evidence will say so.`);
+            }
+            // Les tests au dossier : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière, la preuve,
+            // que ce poste garde (R212, rubrique 4). Une coupe se dit, entre deux caractères (R159, L4).
+            relay.push([{
+              kind: "test", tool: cut(tests.command, 120), text: `${tests.summary}${tests.tail ? `\n${cutEnd(tests.tail, 1500)}` : ""}`,
+              test: {
+                command: cut(tests.command, 500), ran: tests.ran, passed: tests.passed,
+                ...(tests.counts ? { passedCount: tests.counts.passed, total: tests.counts.total } : {}),
+                ...(tests.output ? { output: tests.output.sha256, outputBytes: tests.output.bytes } : {}),
+                ...(definitions.length > 0 ? { definitions } : {}),
+                ...(definitionChanged.length > 0 ? { definitionChanged } : {}),
+              },
+            }]);
+            await relay.flush();
+            report = `${outcome.text}\n\n${tests.summary}`;
+            testsFact = tests.summary;
+            testOutput = tests.tail || undefined;
+            testFacts = {
+              command: tests.command, ran: tests.ran, passed: tests.passed,
+              ...(tests.counts ? { passedCount: tests.counts.passed, total: tests.counts.total } : {}),
+            };
+          } else if (commits > 0) {
+            // Rien n'est testé : le dossier le dit, pour que la page le dise (R212, rubrique 5 : « aucun test n'est configuré »).
+            relay.push([{ kind: "test", tool: "tests", text: testsFact, test: { command: "none", ran: false, passed: false, configured: false } }]);
+            await relay.flush();
           }
-        });
-        const definitions = definitionFiles(files, claim.testCommand, scripts);
-        const definitionChanged = testDefinitions(await changedPaths(worktree.path, open.baseSha), claim.testCommand, scripts);
-        if (definitionChanged.length > 0) {
-          log.warn(`The branch changes how the tests run (${definitionChanged.join(", ")}): the evidence will say so.`);
-        }
-        // Les tests au dossier : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière, la preuve,
-        // que ce poste garde (R212, rubrique 4). Une coupe se dit, entre deux caractères (R159, L4).
-        relay.push([{
-          kind: "test", tool: cut(tests.command, 120), text: `${tests.summary}${tests.tail ? `\n${cutEnd(tests.tail, 1500)}` : ""}`,
-          test: {
-            command: cut(tests.command, 500), ran: tests.ran, passed: tests.passed,
-            ...(tests.counts ? { passedCount: tests.counts.passed, total: tests.counts.total } : {}),
-            ...(tests.output ? { output: tests.output.sha256, outputBytes: tests.output.bytes } : {}),
-            ...(definitions.length > 0 ? { definitions } : {}),
-            ...(definitionChanged.length > 0 ? { definitionChanged } : {}),
-          },
-        }]);
-        await relay.flush();
-        report = `${outcome.text}\n\n${tests.summary}`;
-        testsFact = tests.summary;
-        testOutput = tests.tail || undefined;
-        testFacts = {
-          command: tests.command, ran: tests.ran, passed: tests.passed,
-          ...(tests.counts ? { passedCount: tests.counts.passed, total: tests.counts.total } : {}),
-        };
-      } else if (commits > 0) {
-        // Rien n'est testé : le dossier le dit, pour que la page le dise (R212, rubrique 5 : « aucun test n'est configuré »).
-        relay.push([{ kind: "test", tool: "tests", text: testsFact, test: { command: "none", ran: false, passed: false, configured: false } }]);
-        await relay.flush();
-      }
-      // Arrêtée pendant ses tests : rien ne sort du poste.
-      signal.throwIfAborted();
-      // Les tests font tourner le code du dépôt sur ce poste : rien ne sort si la porte a bougé pendant ce temps.
-      await gate.hold();
+          // Arrêtée pendant ses tests : rien ne sort du poste.
+          signal.throwIfAborted();
+          return { outcome, commits, report, testsFact, testOutput, testFacts };
+        },
+      });
       if (commits === 0) {
         result = { status: "DONE", summary: cut(`No code change was needed.\n\n${outcome.text}`, 7900) };
       } else if (!config.push) {
@@ -319,19 +319,25 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       const folder = scratch;
       const changes = new ChangeTracker(api, claim.runId, () => scratchChanges(folder));
       await changes.publish();
-      await gate.hold();
-      const { agentConfig, token } = await startAgentSession(config, api);
-      log.info("Claude Code at work on a repo-less task (follow it live in TaskForce)...");
-      const outcome = await runAgent(agentConfig, claim, scratch, token, {
-        mode: "repoless", signal, rules, exposure, onWrite: () => changes.touch(), onConversation,
-        relay, sessionFile: join(kept, "session.jsonl"), guard,
-      }, api);
-      session = outcome.session;
-      logOutcome(outcome);
-      const gateChange = await gate.afterAgent(outcome);
-      await changes.finish();
-      if (gateChange) await gate.stop(gateChange);
-      if (!outcome.ok) throw new Error(outcome.text);
+      // La porte encadre l'agent de même (checkpoints.ts).
+      const outcome = await gate.around({
+        agent: async () => {
+          const { agentConfig, token } = await startAgentSession(config, api);
+          log.info("Claude Code at work on a repo-less task (follow it live in TaskForce)...");
+          const run = await runAgent(agentConfig, claim, folder, token, {
+            mode: "repoless", signal, rules, exposure, onWrite: () => changes.touch(), onConversation,
+            relay, sessionFile: join(kept, "session.jsonl"), guard,
+          }, api);
+          session = run.session;
+          logOutcome(run);
+          return run;
+        },
+        stopped: () => changes.finish(),
+        then: async (run) => {
+          await changes.finish();
+          return run;
+        },
+      });
       result = { status: "DONE", summary: cut(outcome.text, 7900) };
     }
   } catch (e) {
