@@ -1,0 +1,46 @@
+# ===============================
+# PROFIL CLOUD, joué avec prod (SPRING_PROFILES_ACTIVE=prod,cloud)
+# Le service en ligne de l'app desktop (le CEO, 06/12/2026) : les comptes et la connexion de l'app ; le travail vit dans
+# l'app. Seules les routes de CloudRoutes répondent (CloudConfig). Une seule instance sur une petite machine ARM :
+# pas de Redis (cache et limitation de débit en mémoire), pas de MinIO, pas d'agent. Procédure : ops/cloud/README.md.
+# ===============================
+spring:
+  autoconfigure:
+    # Comme dans l'app desktop : sans ces exclusions, le client Lettuce démarrerait ses threads pour un serveur absent.
+    exclude:
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisReactiveAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.DataRedisRepositoriesAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.health.DataRedisHealthContributorAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.health.DataRedisReactiveHealthContributorAutoConfiguration
+      - org.springframework.boot.data.redis.autoconfigure.observation.LettuceObservationAutoConfiguration
+  cache:
+    type: simple
+  datasource:
+    hikari:
+      # Une machine de 4 Go pour tout : peu de connexions suffisent à des comptes.
+      maximum-pool-size: 8
+      minimum-idle: 2
+
+# Limitation de débit en mémoire : une seule instance (RateLimitFilter, mode local).
+ratelimit:
+  distributed:
+    enabled: false
+
+delivery:
+  local-runner:
+    enabled: false
+
+taskforce:
+  alerts:
+    # Aucune équipe ne travaille en ligne : l'alerte de surcharge n'a rien à lire.
+    overload-cron: "-"
+
+# Aucun fichier n'est gardé en ligne : pas de stockage objet. Des valeurs inutilisées pour les beans de MinIO, dont la
+# vérification du bucket au démarrage échoue sans rien bloquer (MinioService.ensureBucket).
+minio:
+  endpoint: http://127.0.0.1:9
+  public-endpoint: http://127.0.0.1:9
+  access-key: unused
+  secret-key: unused
+  bucket: unused
