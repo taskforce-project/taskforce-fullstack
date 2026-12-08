@@ -11,6 +11,9 @@
 .env.dev
 .env.prod
 .env.test
+# Le service en ligne (docker-compose.cloud.yml) : ses secrets restent sur sa machine, l'identité du tunnel comprise.
+.env.cloud
+.cloudflared/
 *.dev
 *.prod
 *.env

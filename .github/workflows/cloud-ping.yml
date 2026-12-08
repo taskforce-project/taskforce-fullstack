@@ -1,0 +1,64 @@
+name: Cloud - Ping
+
+# Is the online service up (ops/cloud/README.md, step 8)? Its readiness probe, from outside, every 30 minutes: a
+# monitor on the same machine could not tell its own failure. GitHub e-mails a failed run. Silent until the service is
+# deployed: the repository variable CLOUD_PING_URL (for example https://api.taskforce-project.fr/readyz) turns it on.
+# A second job checks that Keycloak's administration stays closed: the variable CLOUD_AUTH_URL turns it on.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    name: Readiness of the online service
+    if: ${{ vars.CLOUD_PING_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ask the probe, three times before failing
+        env:
+          URL: ${{ vars.CLOUD_PING_URL }}
+        run: |
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 20 "$URL" > /dev/null; then
+              echo "The online service answers at $URL"
+              exit 0
+            fi
+            echo "No answer from $URL (attempt $attempt)"
+            sleep 30
+          done
+          echo "::error::The online service does not answer at $URL"
+          exit 1
+
+  auth-closed:
+    name: Keycloak's administration stays closed
+    # The tunnel's rules (ops/cloud/cloudflared.yml) close Keycloak's administration on the internet. A tunnel moved to
+    # the dashboard's management would ignore them and open it again: this sees it. The repository variable
+    # CLOUD_AUTH_URL (https://auth.taskforce-project.fr) turns it on.
+    if: ${{ vars.CLOUD_AUTH_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: The administration console, the master realm and the account console answer 404
+        env:
+          AUTH: ${{ vars.CLOUD_AUTH_URL }}
+        run: |
+          failed=0
+          for path in /admin/master/console/ /realms/master/ /realms/taskforce-prod/account/; do
+            code=$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$AUTH$path" || true)
+            if [ "$code" != "404" ]; then
+              echo "::error::$AUTH$path answers $code instead of 404"
+              failed=1
+            fi
+          done
+          code=$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$AUTH/realms/taskforce-prod/.well-known/openid-configuration" || true)
+          if [ "$code" != "200" ]; then
+            echo "::error::The realm's sign-in answers $code instead of 200"
+            failed=1
+          fi
+          exit $failed

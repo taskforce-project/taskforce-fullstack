@@ -6,10 +6,12 @@ import { Loader2 } from "lucide-react"
 
 import { clearReturnPath, rememberReturnPath, returnPath } from "@/lib/auth/return-path"
 import { useAuth } from "@/lib/contexts/auth-context"
+import { AccountShell } from "@/components/layout/account-shell"
 import { AppShell } from "@/components/layout/app-shell"
 import { LoginIntro } from "@/components/layout/login-intro"
 import { TwoFactorNudge } from "@/components/security/two-factor-nudge"
 import { getSessionToken } from "@/lib/api/session-token"
+import { ACCOUNT_HOME, ACCOUNT_ONLY, isAccountPage } from "@/lib/account-only"
 import { IS_DESKTOP } from "@/lib/desktop"
 
 export default function ProtectedLayout({
@@ -58,6 +60,9 @@ export default function ProtectedLayout({
       // La page de vérification d'un dossier, ou le lien d'un témoin : la connexion y ramènera (R161 M4 de #552).
       rememberReturnPath(globalThis.location?.pathname ?? "")
       router.replace("/auth/login")
+    } else if (isAuthenticated && ACCOUNT_ONLY && !isAccountPage(pathname)) {
+      // Le build du service en ligne ne sert que la page du compte : le travail vit dans l'app desktop.
+      router.replace(ACCOUNT_HOME)
     } else if (isAuthenticated && returnPath() === pathname) {
       // Arrivée sur la page demandée avant la connexion : elle ne détourne plus les connexions suivantes.
       clearReturnPath()
@@ -66,7 +71,8 @@ export default function ProtectedLayout({
 
   const authLoading = !mounted || isLoading
   const hasLocalToken = typeof window !== "undefined" && !!getSessionToken()
-  const blocked = !authLoading && !isAuthenticated && !hasLocalToken
+  // Une page que le build du service en ligne ne sert pas ne se rend pas le temps d'aller au compte : rien ne s'y charge.
+  const blocked = (!authLoading && !isAuthenticated && !hasLocalToken) || (ACCOUNT_ONLY && !isAccountPage(pathname))
 
   return (
     <>
@@ -81,9 +87,13 @@ export default function ProtectedLayout({
       ) : blocked ? null : (
         <>
           {/* Conteneur pleine hauteur : c'est lui qui donne sa hauteur à l'app (l'AppShell est en h-full). */}
-          <div className="h-svh">
-            <AppShell>{children}</AppShell>
-          </div>
+          {ACCOUNT_ONLY ? (
+            <AccountShell>{children}</AccountShell>
+          ) : (
+            <div className="h-svh">
+              <AppShell>{children}</AppShell>
+            </div>
+          )}
           {/* Nudge sécurité 2FA (best-effort, une fois par session) - ne rend rien, déclenche un toast. Pas dans
               l'app desktop : la double authentification se règle sur le compte en ligne. */}
           {!IS_DESKTOP && <TwoFactorNudge />}

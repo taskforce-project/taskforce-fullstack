@@ -319,6 +319,13 @@ export const CONSTANTS_EN = {
     skipToContent: "Skip to main content",
   },
 
+  // The frame of the online service's pages (lib/account-only.ts): the account only, the work lives in the desktop app.
+  accountShell: {
+    name: "TaskForce account",
+    getTheApp: "Get the desktop app",
+    signOut: "Sign out",
+  },
+
   // The account in the desktop app, in its settings. The account is optional since 06/12/2026: the person works on this
   // computer without one, and signing in links an account to that work without moving it (desktop/src/profiles.ts).
   desktopAccount: {

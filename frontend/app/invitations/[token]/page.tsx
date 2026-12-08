@@ -1,13 +1,14 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { useParams, useRouter } from "next/navigation"
+import { notFound, useParams, useRouter } from "next/navigation"
 import { Loader2, MailX, Check, UserX } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { previewInvitation, acceptInvitation, type InvitationPreview } from "@/lib/api/invitation-service"
 import { getErrorMessage } from "@/lib/api/client"
+import { ACCOUNT_ONLY } from "@/lib/account-only"
 import { useAuth } from "@/lib/contexts/auth-context"
 
 /**
@@ -19,6 +20,12 @@ import { useAuth } from "@/lib/contexts/auth-context"
  * - Connecté avec un AUTRE email → message clair + bouton « changer de compte » (WS-03).
  */
 export default function InvitationLandingPage() {
+  // Le build du service en ligne n'a pas d'espaces où inviter : le travail vit dans l'app desktop (lib/account-only.ts).
+  if (ACCOUNT_ONLY) notFound()
+  return <InvitationLanding />
+}
+
+function InvitationLanding() {
   const params = useParams<{ token: string }>()
   const token = typeof params.token === "string" ? params.token : ""
   const router = useRouter()

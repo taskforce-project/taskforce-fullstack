@@ -5,6 +5,7 @@
  * webapp revient sur `/auth/desktop` au lieu de l'accueil, pour l'accord.
  */
 
+import { ACCOUNT_HOME, ACCOUNT_ONLY } from "../account-only";
 import { returnPath } from "./return-path";
 
 const STORAGE_KEY = "tf.desktopSignIn";
@@ -73,10 +74,12 @@ export function clearDesktopRequest(): void {
 }
 
 /**
- * Où aller après une connexion réussie : l'accord à l'app desktop si une demande attend ; sinon la page de vérification
- * demandée avant la connexion (R161 M4 de #552), à la place de l'accueil mais jamais de l'onboarding ; sinon `fallback`.
+ * Où aller après une connexion réussie : l'accord à l'app desktop si une demande attend ; dans le build du service en
+ * ligne, la page du compte, seule page qu'il sert ; sinon la page de vérification demandée avant la connexion (R161 M4
+ * de #552), à la place de l'accueil mais jamais de l'onboarding ; sinon `fallback`.
  */
 export function afterSignInPath(fallback: string): string {
   if (pendingDesktopRequest()) return DESKTOP_SIGN_IN_PATH;
+  if (ACCOUNT_ONLY) return ACCOUNT_HOME;
   return fallback === "/" ? (returnPath() ?? fallback) : fallback;
 }

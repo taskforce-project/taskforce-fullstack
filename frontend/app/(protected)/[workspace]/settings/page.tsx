@@ -593,7 +593,7 @@ function AccountPanel() {
       <SectionCard title="Account info" description="Manage your login and account preferences.">
         <div className="flex flex-col gap-5">
           <FormField label="Email" hint="Managed via your identity provider.">
-            <StyledInput type="email" value={user?.email ?? ""} readOnly />
+            <StyledInput type="email" aria-label="Email" value={user?.email ?? ""} readOnly />
           </FormField>
         </div>
       </SectionCard>
