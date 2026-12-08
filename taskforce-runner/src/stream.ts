@@ -1,4 +1,5 @@
-import { isAbsolute, relative } from "node:path";
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 /**
  * Lecture de la sortie `--output-format stream-json` de Claude Code : une ligne JSON par message.
@@ -117,6 +118,68 @@ export function describeToolInput(tool: string, input: unknown, workDir: string)
     default: {
       const json = JSON.stringify(args);
       return json === "{}" ? "" : clip(json, 300);
+    }
+  }
+}
+
+/**
+ * Le plus long texte qu'une demande d'accord porte, comme le serveur le garde (`RunnerApprovalRequest.summary`) : au-delà,
+ * aucune demande ne part (approvals.ts).
+ */
+export const MAX_APPROVAL_TEXT = 4_000;
+
+/** Le chemin réel d'un fichier, liens, jonctions et noms courts résolus : le fichier, ou son plus proche parent qui existe. */
+function realFile(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realFile(parent), basename(path));
+  }
+}
+
+/**
+ * Un fichier tel qu'une demande d'accord le montre (R159 de #567, M5) : son chemin dans la copie, relatif, quand il y tombe
+ * vraiment, liens suivis ; sinon son chemin réel entier, pour que la personne lise où l'écriture tombe, et jamais un nom
+ * qui a l'air dans la copie.
+ */
+export function approvalPath(path: unknown, workDir: string): string {
+  if (typeof path !== "string" || !path) return "";
+  const target = realFile(resolve(workDir, path));
+  const rel = relative(realFile(resolve(workDir)), target);
+  if (rel === "") return ".";
+  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? target : rel.split(sep).join("/");
+}
+
+/**
+ * Ce qu'une demande d'accord montre de l'action, en entier : la personne accorde ce qu'elle lit. La commande telle que
+ * l'agent l'a écrite, chacun de ses caractères, le CR d'un CRLF compris : l'écran le marque (R159 de #567, L1) ;
+ * l'adresse, le motif, la requête entiers ; pour un autre outil, ses arguments. Rien n'y est coupé ni aplati, à la
+ * différence de la chronologie ({@link describeToolInput}) ; un fichier se montre par son chemin réel.
+ */
+export function approvalText(tool: string, input: unknown, workDir: string): string {
+  const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
+  const whole = (value: unknown): string => String(value ?? "");
+  switch (tool) {
+    case "Bash":
+    case "PowerShell":
+      return whole(args.command);
+    case "Glob":
+    case "Grep":
+      return whole(args.pattern);
+    case "WebFetch":
+      return whole(args.url);
+    case "WebSearch":
+      return whole(args.query);
+    case "Read":
+    case "Write":
+    case "Edit":
+    case "MultiEdit":
+    case "NotebookEdit":
+      return approvalPath(args.file_path ?? args.notebook_path, workDir);
+    default: {
+      const json = JSON.stringify(args);
+      return json === "{}" ? "" : json;
     }
   }
 }

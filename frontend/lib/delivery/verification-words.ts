@@ -3,7 +3,12 @@ import { fillText } from "@/lib/delivery/result-card"
 import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 
-import { EMAIL, type DossierText, type NotChecked, type PageDecision, type PageRule, type VerificationPage, type Who } from "./verification"
+import {
+  EMAIL, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageRule, type VerificationPage, type Who,
+} from "./verification"
+
+/** Ce qu'une demande d'accord montre de l'action, en caractères (`MAX_APPROVAL_TEXT` du runner, `RunnerApprovalRequest.summary`). */
+const SHOWN_WHOLE = 4000
 
 /**
  * Les mots de la page de vérification (R212), tirés de son modèle ({@link VerificationPage}) : d'abord ce que la page a
@@ -760,10 +765,13 @@ function decisionWords(d: PageDecision, t: Texts): string {
   if (d.kind === "tooLong") {
     // Par son début, avec ce que le dossier en garde : la phrase qui compte, refusée sans que personne ne soit sollicité, ne
     // se perd pas dans la citation (R161 O5 du troisième tour de #552).
+    // Un de ses faits dépassait ce que le dossier garde, ou l'action entière ce qu'une demande montre (cap:approval-length).
+    const whole = d.ruleId === TOO_LONG_TO_SHOW
     const kept = Array.from(d.action ?? "")
-    const max = MAX_FACT.toLocaleString("en-US")
-    if (kept.length <= QUOTE) return fillText(t.decisions.tooLong, { action: actionWords(d, t), max })
-    return fillText(t.decisions.tooLongCut, { action: actionWords({ ...d, action: kept.slice(0, QUOTE).join("") }, t), kept: kept.length, max })
+    const max = (whole ? SHOWN_WHOLE : MAX_FACT).toLocaleString("en-US")
+    if (kept.length <= QUOTE) return fillText(whole ? t.decisions.tooLongWhole : t.decisions.tooLong, { action: actionWords(d, t), max })
+    return fillText(whole ? t.decisions.tooLongWholeCut : t.decisions.tooLongCut,
+      { action: actionWords({ ...d, action: kept.slice(0, QUOTE).join("") }, t), kept: kept.length, max })
   }
   if (d.kind === "erased") return fillText(t.decisions.erased, { what: kindWords(d.erased, t), who })
   if (d.kind === "gesture") {
