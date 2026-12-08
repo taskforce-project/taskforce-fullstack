@@ -79,6 +79,11 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
   tools: {
     status: (): Promise<unknown> => ipcRenderer.invoke("desktop:tools-status"),
   },
+  // L'alerte de la porte du runner : les clés des réglages qu'elle a vues changer, jamais leurs valeurs, et l'accepter.
+  runner: {
+    gateHold: (): Promise<unknown> => ipcRenderer.invoke("desktop:runner-gate-hold"),
+    acceptSettings: (): Promise<unknown> => ipcRenderer.invoke("desktop:runner-accept-settings"),
+  },
   // GitHub par le `gh` de la personne : son jeton ne passe jamais par la page.
   github: {
     repos: (): Promise<unknown> => ipcRenderer.invoke("desktop:github-repos"),

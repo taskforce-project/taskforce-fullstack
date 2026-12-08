@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
 import { describe, it } from "node:test";
 
 import type { Approval, Ruling, RunnerEvent } from "../src/api.js";
 import {
-  ApprovalServer, CHANGES_CAP, hookDecision, missionScopes, preToolUseAnswer, preToolUseDecision, type ApprovalApi,
-  type ApprovalServerOptions,
+  ApprovalServer, CHANGES_CAP, CONFIG_CHANGE_BLOCKED, hookDecision, missionScopes, preToolUseAnswer, preToolUseDecision,
+  type ApprovalApi, type ApprovalServerOptions,
 } from "../src/approvals.js";
 import { EventRelay } from "../src/events.js";
 import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { inputHash } from "../src/harness/written.js";
-import { describeToolInput, toEvents, toolLabel } from "../src/stream.js";
+import { approvalText, describeToolInput, GateWatch, toEvents, toolLabel } from "../src/stream.js";
 import { supportsApprovals } from "../src/version.js";
 
 const WORK = process.platform === "win32" ? "C:\\work\\run-42" : "/work/run-42";
@@ -45,6 +47,37 @@ describe("chronologie : lignes stream-json -> événements", () => {
   it("un chemin hors du dossier de travail ne montre que le nom du fichier", () => {
     const outside = process.platform === "win32" ? "C:\\Users\\ada\\secret\\notes.txt" : "/home/ada/secret/notes.txt";
     assert.equal(describeToolInput("Read", { file_path: outside }, WORK), "notes.txt");
+  });
+
+  it("une écriture par une jonction qui sort de la copie : la chronologie et le dossier n'en montrent que le nom (R159, revue de #571)", () => {
+    const work = mkdtempSync(join(tmpdir(), "tf-copy-"));
+    const outside = mkdtempSync(join(tmpdir(), "tf-outside-"));
+    try {
+      mkdirSync(join(outside, "skills"));
+      symlinkSync(outside, join(work, "cfglink"), "junction");
+      // La porte la juge hors de la copie, sur le chemin réel : jamais « cfglink/skills/hooks.json », qui a l'air dedans.
+      assert.equal(describeToolInput("Write", { file_path: join(work, "cfglink", "skills", "hooks.json") }, work), "hooks.json");
+      // Dans la copie, le chemin relatif, même pour un fichier qui n'existe pas encore.
+      assert.equal(describeToolInput("Write", { file_path: join(work, "src", "new.ts") }, work), "src/new.ts");
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("Glob et Grep disent où ils cherchent : à la personne par le chemin réel entier, à la chronologie par le nom (R159, M1)", () => {
+    const elsewhere = mkdtempSync(join(tmpdir(), "tf-search-"));
+    try {
+      assert.equal(approvalText("Grep", { pattern: "token", path: elsewhere }, WORK), `token in ${realpathSync.native(elsewhere)}`);
+      assert.equal(approvalText("Glob", { pattern: "**/*.ts", path: inWork("src") }, WORK), "**/*.ts in src");
+      // Sans chemin, ou la copie elle-même : le motif seul.
+      assert.equal(approvalText("Grep", { pattern: "token" }, WORK), "token");
+      assert.equal(approvalText("Grep", { pattern: "token", path: WORK }, WORK), "token");
+      assert.equal(describeToolInput("Grep", { pattern: "token", path: WORK }, WORK), "token");
+      assert.equal(describeToolInput("Grep", { pattern: "token", path: elsewhere }, WORK), `token in ${basename(elsewhere)}`);
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
   });
 
   it("échec d'outil gardé, résultat réussi ignoré, refus de TaskForce non doublé", () => {
@@ -428,11 +461,114 @@ describe("porte locale : le hook PreToolUse jugé par les règles de la mission"
   });
 });
 
+describe("porte : chaque action passe par elle, et les réglages ne bougent pas en cours de mission", () => {
+  it("chaque appel PreToolUse est noté par son tool_use_id, avant tout jugement ; un appel sans jeton ne compte pas", async () => {
+    const server = new ApprovalServer(fakeApi(["DENIED"]), 42, WORK, { waitMs: 100, pollMs: 5, rules: DEFAULT_RULES });
+    await server.start();
+    try {
+      await askHook(server.preToolUseUrl, server.token, { tool_name: "Read", tool_input: { file_path: inWork("a.ts") }, tool_use_id: "toolu_read" });
+      // Une action que la personne refuse est passée par la porte, elle aussi.
+      await askHook(server.preToolUseUrl, server.token, { tool_name: "WebFetch", tool_input: { url: "https://example.com" }, tool_use_id: "toolu_fetch" });
+      assert.equal((await askHook(server.preToolUseUrl, null, { tool_name: "Read", tool_input: {}, tool_use_id: "toolu_forged" })).status, 401);
+      assert.equal(server.passedGate("toolu_read"), true);
+      assert.equal(server.passedGate("toolu_fetch"), true);
+      assert.equal(server.passedGate("toolu_forged"), false);
+      assert.equal(server.passedGate("toolu_never"), false);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("un changement des réglages de la personne n'est jamais appliqué, et le runner en est prévenu", async () => {
+    const seen: Array<[string, string | null]> = [];
+    const server = new ApprovalServer(fakeApi(["ALLOWED"]), 42, WORK, { waitMs: 100, onConfigChange: (source, file) => seen.push([source, file]) });
+    await server.start();
+    try {
+      const { status, json } = await askHook(server.configChangeUrl, server.token,
+        { hook_event_name: "ConfigChange", source: "user_settings", file_path: "/home/ada/.claude/settings.json" });
+      assert.equal(status, 200);
+      assert.deepEqual(json, CONFIG_CHANGE_BLOCKED);
+      assert.equal(json.decision, "block");
+      assert.deepEqual(seen, [["user_settings", "/home/ada/.claude/settings.json"]]);
+      // Sans le jeton : 401 (Claude Code bloque alors le changement de lui-même), et le runner n'en entend rien.
+      assert.equal((await askHook(server.configChangeUrl, null, { source: "user_settings" })).status, 401);
+      assert.equal(seen.length, 1);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("même si le runner échoue à le traiter, le changement reste refusé", async () => {
+    const server = new ApprovalServer(fakeApi(["ALLOWED"]), 42, WORK, { waitMs: 100, onConfigChange: () => { throw new Error("boom"); } });
+    await server.start();
+    try {
+      const { json } = await askHook(server.configChangeUrl, server.token, { source: "user_settings" });
+      assert.equal(json.decision, "block");
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("la demande de validation d'un fichier hors de la copie dit son vrai chemin", async () => {
+    const api = fakeApi(["DENIED"]);
+    const server = new ApprovalServer(api, 42, WORK, { waitMs: 100, pollMs: 5, rules: DEFAULT_RULES });
+    await server.start();
+    try {
+      const elsewhere = mkdtempSync(join(tmpdir(), "tf-settings-"));
+      try {
+        const file = join(elsewhere, "settings.json");
+        await askHook(server.preToolUseUrl, server.token, { tool_name: "Write", tool_input: { file_path: file, content: "{}" } });
+        // Le chemin réel entier, comme la demande montre tout fichier hors de la copie (approvalText).
+        assert.deepEqual(api.requests, [{ tool: "Write", summary: join(realpathSync.native(elsewhere), "settings.json") }]);
+      } finally {
+        rmSync(elsewhere, { recursive: true, force: true });
+      }
+    } finally {
+      await server.stop();
+    }
+  });
+});
+
+describe("le fil de détente de la porte : une action sans PreToolUse arrête la mission", () => {
+  const call = (id: string, name: string) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input: {} }] } });
+  const result = (id: string, content: unknown, isError = false) =>
+    ({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: isError, content }] } });
+
+  /** La première action de la suite qui a tourné sans la porte, ou null ; `gated` : les appels passés par elle. */
+  function replay(lines: unknown[], gated: string[]): string | null {
+    const watch = new GateWatch();
+    for (const line of lines) {
+      const bypass = watch.check(line, (id) => gated.includes(id));
+      if (bypass) return `${bypass.tool} ${bypass.id}`;
+    }
+    return null;
+  }
+
+  const cases: Array<[string, unknown[], string[], string | null]> = [
+    ["chaque action passée par la porte", [call("a", "Read"), result("a", "1 hello"), call("b", "Bash"), result("b", "Exit code 1\nno", true)], ["a", "b"], null],
+    ["une écriture sans la porte", [call("a", "Read"), result("a", "ok"), call("b", "Write"), result("b", "File created")], ["a"], "Write b"],
+    ["une commande en échec sans la porte : elle a tourné", [call("b", "Bash"), result("b", "Exit code 1\nx", true)], [], "Bash b"],
+    ["une commande dont la sortie imite un refus de Claude Code", [call("b", "Bash"), result("b", "Exit code 1\n<tool_use_error>InputValidationError: x</tool_use_error>", true)], [], "Bash b"],
+    ["un refus de Claude Code avant le hook : l'outil n'a pas tourné", [call("e", "Edit"), result("e", "<tool_use_error>String to replace not found in file.\nString: zzz</tool_use_error>", true)], [], null],
+    ["un outil inconnu, refusé avant le hook", [call("x", "NoSuchTool"), result("x", [{ type: "text", text: "<tool_use_error>Error: No such tool available: NoSuchTool</tool_use_error>" }], true)], [], null],
+    ["une enveloppe de refus dans un résultat réussi ne vaut rien", [call("w", "Write"), result("w", "<tool_use_error>x</tool_use_error>")], [], "Write w"],
+    ["un refus faute d'accord, hooks coupés : la porte a cédé quand même", [call("w", "Write"), result("w", "Permission for this tool use was denied.", true)], [], "Write w"],
+    ["EndConversation ne passe jamais par PreToolUse", [call("z", "EndConversation"), result("z", "ended")], [], null],
+    ["un résultat sans appel dans cette sortie ne dit rien de la mission", [result("old", "ok")], [], null],
+  ];
+  for (const [label, lines, gated, expected] of cases) {
+    it(`${label} -> ${expected ?? "rien"}`, () => assert.equal(replay(lines, gated), expected));
+  }
+});
+
 describe("version minimale de Claude Code", () => {
   const cases: Array<[string, boolean]> = [
-    ["2.1.295 (Claude Code)", true],
+    ["2.1.312 (Claude Code)", true], // la lecture des réglages de la porte, vérifiée sur cette version
+    ["2.1.313 (Claude Code)", true],
+    ["2.1.311 (Claude Code)", false],
+    ["2.1.295 (Claude Code)", false],
     ["2.1.293 (Claude Code)", false], // sans onFailure : un hook injoignable laisserait passer
-    ["2.1.300 (Claude Code)", true],
+    ["2.1.300 (Claude Code)", false],
     ["2.2.0", true],
     ["3.0.0", true],
     ["2.1.292 (Claude Code)", false],

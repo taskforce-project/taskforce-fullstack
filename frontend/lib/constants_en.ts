@@ -2884,6 +2884,19 @@ export const CONSTANTS_EN = {
     commandShowLess: "Show less",
     // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
     commandShowAllFirst: "Show all of the command to allow it.",
+    // The runner stopped or refused a mission because Claude Code's settings changed on this computer (N1, review of #571).
+    settingsAlert: {
+      label: "Claude Code's settings",
+      changed: "Claude Code's settings changed on this computer during {mission}: {keys}.",
+      policyChanged: "Claude Code's policy in the Windows registry changed on this computer during {mission}.",
+      thisMission: "this mission",
+      earlierMission: "an earlier mission on {issue}",
+      anEarlierMission: "an earlier mission",
+      explain: "If you made this change yourself, accept your current settings: missions start again with them.",
+      accept: "Accept my current settings",
+      accepted: "Your current settings are accepted: missions start again with them.",
+      command: "If you made this change yourself, accept it: run {command} in the runner's folder. Missions then start again with your current settings.",
+    },
     commandUnseen: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
     waitingFor: "Waiting for the person who delegated this task to answer.",
     allowed: "Allowed: the agent goes on",

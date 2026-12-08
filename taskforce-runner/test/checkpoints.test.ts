@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import type { RunnerEvent } from "../src/api.js";
+import { acceptSettings, fingerprint, holdFile, MissionGate, readHold, type AgentRun, type Guard } from "../src/checkpoints.js";
+import { EventRelay } from "../src/events.js";
+import {
+  alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, policyChangedText, SETTINGS_CHANGED, settingsChangedText,
+  type GateChange, type GateConfig,
+} from "../src/guard.js";
+
+/**
+ * R159, revue de la porte. M3 : les points de contrôle de la mission (au départ, avant l'agent, après lui, après les
+ * tests) n'étaient couverts par aucun essai. M4 : une alerte ne valait qu'une fois, la mission suivante repartait des
+ * réglages changés. M2 a : l'arrêt partait hors de la chronologie numérotée de la mission.
+ */
+
+const ENV = { CLAUDE_CONFIG_DIR: join(tmpdir(), "tf-claude-config") };
+const START: GateConfig = { user: { hooks: "{}", enabledPlugins: "{\"a@m\":true}" }, policy: null };
+const PLANTED: GateChange = { rule: SETTINGS_CHANGED, text: "Claude Code's settings on this computer changed", keys: ["hooks"] };
+
+/** Un faux garde : la porte au départ de la mission, puis ce que trouve chaque relevé, dans l'ordre. */
+function fakeGuard(start: GateConfig, found: Array<GateChange | null> = []): Guard & { reads: number } {
+  const guard = {
+    reads: 0,
+    changes: async (): Promise<GateChange | null> => found[guard.reads++] ?? null,
+    snapshot: (): GateConfig => ({ user: { ...start.user }, policy: start.policy }),
+    env: ENV,
+  };
+  return guard;
+}
+
+/** Une fausse chronologie : ce qui est poussé, et combien était parti au dernier envoi. */
+function fakeRelay(): { pushed: RunnerEvent[]; sent: number; push(events: RunnerEvent[]): void; flush(): Promise<void> } {
+  const relay = {
+    pushed: [] as RunnerEvent[],
+    sent: 0,
+    push: (events: RunnerEvent[]) => void relay.pushed.push(...events),
+    flush: async () => { relay.sent = relay.pushed.length; },
+  };
+  return relay;
+}
+
+function withHome(test: (home: string) => Promise<void>): () => Promise<void> {
+  return async () => {
+    const home = mkdtempSync(join(tmpdir(), "tf-gate-"));
+    try {
+      await test(home);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  };
+}
+
+/** Une mission jouée par around : ce qui a tourné, dans l'ordre, et l'issue. */
+interface Played {
+  steps: string[];
+  relay: ReturnType<typeof fakeRelay>;
+  result: unknown;
+  error: string | null;
+}
+
+/**
+ * Joue une mission par around, dans le dossier du runner `home` : les réglages de Claude Code à son départ (`start`), puis
+ * ce que trouve chaque relevé (`found`), et l'issue de l'agent.
+ */
+async function mission(home: string, found: Array<GateChange | null>, opts: { agent?: AgentRun; start?: GateConfig; run?: number } = {}):
+  Promise<Played> {
+  const steps: string[] = [];
+  const relay = fakeRelay();
+  const guard = fakeGuard(opts.start ?? START, found);
+  const read = guard.changes;
+  guard.changes = async () => { steps.push("read"); return read(); };
+  const gate = new MissionGate(guard, relay, holdFile(home), opts.run ?? 42);
+  try {
+    const result = await gate.around({
+      prepare: async () => { steps.push("prepare"); return "run-42"; },
+      agent: async (folder) => { steps.push(`agent in ${folder}`); return opts.agent ?? { ok: true, text: "done" }; },
+      stopped: async (folder) => { steps.push(`stopped in ${folder}`); },
+      then: async (_outcome, folder) => { steps.push(`tests in ${folder}`); return "pushed"; },
+    });
+    return { steps, relay, result, error: null };
+  } catch (e) {
+    return { steps, relay, result: null, error: (e as Error).message };
+  }
+}
+
+describe("M3 : les points de contrôle de la porte, autour de la mission", () => {
+  it("un changement avant l'agent : la décision du runner et la ligne d'échec partent, puis la mission s'arrête", withHome(async (home) => {
+    const relay = fakeRelay();
+    const gate = new MissionGate(fakeGuard(START, [PLANTED]), relay, holdFile(home), 42);
+    await assert.rejects(gate.hold(), { message: PLANTED.text });
+    assert.deepEqual(relay.pushed, alarmEvents(SETTINGS_CHANGED, PLANTED.text));
+    assert.equal(relay.sent, 2, "both events are sent before the run fails");
+  }));
+
+  it("après l'agent : ce que sa session a changé, à arrêter avant tout commit ; rien, sinon", withHome(async (home) => {
+    const gate = new MissionGate(fakeGuard(START, [PLANTED, null]), fakeRelay(), holdFile(home), 42);
+    assert.deepEqual(await gate.afterAgent({}), PLANTED);
+    assert.equal(await gate.afterAgent({}), null);
+  }));
+
+  it("un agent déjà arrêté pour la porte : rien de plus au dossier, mais l'alerte tient pour la suite", withHome(async (home) => {
+    const relay = fakeRelay();
+    const gate = new MissionGate(fakeGuard(START, [PLANTED]), relay, holdFile(home), 42);
+    assert.equal(await gate.afterAgent({ alarm: true }), null);
+    assert.deepEqual(relay.pushed, []);
+    assert.deepEqual(readHold(holdFile(home))?.user, { hooks: fingerprint("{}") });
+  }));
+
+  it("après les tests du projet : de même, au troisième relevé", withHome(async (home) => {
+    const relay = fakeRelay();
+    const gate = new MissionGate(fakeGuard(START, [null, null, PLANTED]), relay, holdFile(home), 42);
+    await gate.hold();
+    assert.equal(await gate.afterAgent({}), null);
+    await assert.rejects(gate.hold(), { message: PLANTED.text });
+    assert.equal(relay.sent, 2);
+  }));
+
+  it("M2 a : l'arrêt est numéroté à la suite de la chronologie de la mission, après ce qui attendait encore", withHome(async (home) => {
+    const sent: Array<RunnerEvent & { n?: number }> = [];
+    const relay = new EventRelay({ events: async (_run, batch) => void sent.push(...batch) }, 42, { flushMs: 60_000 });
+    relay.push([{ kind: "tool", tool: "Bash", text: "npm test" }]);
+    const gate = new MissionGate(fakeGuard(START, [PLANTED]), relay, holdFile(home), 42);
+    await assert.rejects(gate.hold());
+    assert.deepEqual(sent.map((event) => [event.n, event.kind]), [[1, "tool"], [2, "decision"], [3, "error"]]);
+    await relay.close();
+  }));
+});
+
+describe("M3 : la mission elle-même passe par les trois relevés, dans l'ordre (R159, revue de #571)", () => {
+  it("rien n'a bougé : préparation, relevé, agent, relevé, tests, relevé, puis la suite", withHome(async (home) => {
+    const run = await mission(home, []);
+    assert.deepEqual(run.steps, ["prepare", "read", "agent in run-42", "read", "tests in run-42", "read"]);
+    assert.equal(run.result, "pushed");
+  }));
+
+  it("un changement avant l'agent : l'agent ne part pas", withHome(async (home) => {
+    const run = await mission(home, [PLANTED]);
+    assert.deepEqual(run.steps, ["prepare", "read"]);
+    assert.equal(run.error, PLANTED.text);
+    assert.deepEqual(run.relay.pushed, alarmEvents(SETTINGS_CHANGED, PLANTED.text));
+  }));
+
+  it("un changement pendant l'agent : ses traces sont gardées, rien n'est commité ni testé", withHome(async (home) => {
+    const run = await mission(home, [null, PLANTED]);
+    assert.deepEqual(run.steps, ["prepare", "read", "agent in run-42", "read", "stopped in run-42"]);
+    assert.equal(run.error, PLANTED.text);
+    assert.equal(run.relay.sent, 2);
+  }));
+
+  it("un changement pendant les tests du projet : rien ne sort du poste", withHome(async (home) => {
+    const run = await mission(home, [null, null, PLANTED]);
+    assert.deepEqual(run.steps, ["prepare", "read", "agent in run-42", "read", "tests in run-42", "read"]);
+    assert.equal(run.error, PLANTED.text);
+    assert.equal(run.result, null);
+  }));
+
+  it("un agent en échec : ses traces sont gardées, l'échec est le sien", withHome(async (home) => {
+    const run = await mission(home, [], { agent: { ok: false, text: "Tests failed" } });
+    assert.deepEqual(run.steps, ["prepare", "read", "agent in run-42", "read", "stopped in run-42"]);
+    assert.equal(run.error, "Tests failed");
+    assert.deepEqual(run.relay.pushed, []);
+  }));
+});
+
+describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas revenu", () => {
+  it("la mission suivante ne part pas tant que le hook ajouté est là ; revenu, elle part et l'alerte tombe", withHome(async (home) => {
+    // La mission 42 voit un hook ajouté, et s'arrête.
+    await assert.rejects(new MissionGate(fakeGuard(START, [PLANTED]), fakeRelay(), holdFile(home), 42).hold());
+
+    // La 43 part avec ce hook : refusée, et le dit, au dossier comme à la personne.
+    const relay = fakeRelay();
+    const planted: GateConfig = { user: { ...START.user, hooks: "{\"SessionStart\":[]}" }, policy: null };
+    await assert.rejects(new MissionGate(fakeGuard(planted), relay, holdFile(home), 43).start(),
+      /still differ from before the mission that stopped \(hooks in .*settings\.json\), so the runner does not start this mission/);
+    assert.equal(relay.pushed[0]?.rule, SETTINGS_CHANGED);
+    assert.ok(existsSync(holdFile(home)), "the alert still holds");
+
+    // La personne a retiré le hook, et activé un plugin entre-temps : ce changement-là est le sien, la 44 part.
+    const back: GateConfig = { user: { ...START.user, enabledPlugins: "{\"a@m\":true,\"b@m\":true}" }, policy: null };
+    await new MissionGate(fakeGuard(back), fakeRelay(), holdFile(home), 44).start();
+    assert.ok(!existsSync(holdFile(home)), "the alert is gone");
+  }));
+
+  it("de bout en bout par around : la mission qui suit ne prépare rien tant que l'alerte tient (R159, second tour de #571)", withHome(async (home) => {
+    // La 42 voit un hook ajouté pendant l'agent : elle s'arrête, et l'alerte tient.
+    assert.equal((await mission(home, [null, PLANTED], { run: 42 })).error, PLANTED.text);
+
+    // La 43 part avec ce hook : ni le dépôt ni l'agent ne tournent, et le dossier le dit.
+    const planted: GateConfig = { user: { ...START.user, hooks: "{\"SessionStart\":[]}" }, policy: null };
+    const held = await mission(home, [], { start: planted, run: 43 });
+    assert.deepEqual(held.steps, []);
+    assert.match(held.error ?? "", /so the runner does not start this mission/);
+    assert.deepEqual(held.relay.pushed, alarmEvents(SETTINGS_CHANGED, held.error ?? ""));
+
+    // Le hook retiré : la 44 part, et l'alerte tombe.
+    const back = await mission(home, [], { run: 44 });
+    assert.equal(back.result, "pushed");
+    assert.ok(!existsSync(holdFile(home)), "the alert is gone");
+  }));
+
+  it("une clé qui n'existait pas au départ doit avoir disparu", withHome(async (home) => {
+    const added: GateChange = { ...PLANTED, keys: ["statusLine"] };
+    await assert.rejects(new MissionGate(fakeGuard(START, [added]), fakeRelay(), holdFile(home), 42).hold());
+    assert.deepEqual(readHold(holdFile(home))?.user, { statusLine: null });
+    const still: GateConfig = { user: { ...START.user, statusLine: "{\"command\":\"x\"}" }, policy: null };
+    await assert.rejects(new MissionGate(fakeGuard(still), fakeRelay(), holdFile(home), 43).start(), /statusLine/);
+    await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 44).start();
+  }));
+
+  it("la politique du registre : de même", withHome(async (home) => {
+    const policy: GateChange = { rule: POLICY_CHANGED, text: "Claude Code's policy in the Windows registry changed" };
+    await assert.rejects(new MissionGate(fakeGuard(START, [policy]), fakeRelay(), holdFile(home), 42).hold());
+    const set: GateConfig = { user: START.user, policy: "{\"disableAllHooks\":true}" };
+    await assert.rejects(new MissionGate(fakeGuard(set), fakeRelay(), holdFile(home), 43).start(), /policy in the Windows registry/);
+    await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 44).start();
+    assert.ok(!existsSync(holdFile(home)));
+  }));
+
+  it("le fichier de l'alerte garde l'empreinte de ce qui a changé, jamais la valeur (R159, second tour de #571)", withHome(async (home) => {
+    const tokens: GateConfig = {
+      user: { ...START.user, env: "{\"API_TOKEN\":\"tf-user-token\"}" },
+      policy: "{\"env\":{\"PROXY_TOKEN\":\"tf-policy-token\"}}",
+    };
+    // La 42 voit l'env changer : le fichier garde son empreinte, pas le jeton.
+    await assert.rejects(new MissionGate(fakeGuard(tokens, [{ ...PLANTED, keys: ["env"] }]), fakeRelay(), holdFile(home), 42).hold());
+    assert.doesNotMatch(readFileSync(holdFile(home), "utf8"), /tf-user-token/);
+    assert.deepEqual(readHold(holdFile(home))?.user, { env: fingerprint(tokens.user.env) });
+    // L'empreinte suffit à comparer : une env encore autre tient l'alerte ; revenue, la mission part.
+    const other: GateConfig = { ...tokens, user: { ...tokens.user, env: "{\"API_TOKEN\":\"tf-other-token\"}" } };
+    await assert.rejects(new MissionGate(fakeGuard(other), fakeRelay(), holdFile(home), 43).start(), /\(env in .*settings\.json\)/);
+    await new MissionGate(fakeGuard(tokens), fakeRelay(), holdFile(home), 44).start();
+    assert.ok(!existsSync(holdFile(home)), "the alert is gone");
+
+    // De même pour la politique du registre.
+    const policy: GateChange = { rule: POLICY_CHANGED, text: "Claude Code's policy in the Windows registry changed" };
+    await assert.rejects(new MissionGate(fakeGuard(tokens, [policy]), fakeRelay(), holdFile(home), 45).hold());
+    assert.doesNotMatch(readFileSync(holdFile(home), "utf8"), /tf-policy-token/);
+    assert.equal(readHold(holdFile(home))?.policy, fingerprint(tokens.policy));
+    await new MissionGate(fakeGuard(tokens), fakeRelay(), holdFile(home), 46).start();
+    assert.ok(!existsSync(holdFile(home)), "the alert is gone");
+  }));
+
+  it("l'alerte garde la clé de l'issue de sa mission : l'app nomme ainsi la mission dont l'alerte tient", withHome(async (home) => {
+    await assert.rejects(new MissionGate(fakeGuard(START, [PLANTED]), fakeRelay(), holdFile(home), 42, "WEB-12").hold());
+    assert.equal(readHold(holdFile(home))?.issue, "WEB-12");
+  }));
+
+  it("sans alerte, ou avec un fichier illisible, rien ne bloque", withHome(async (home) => {
+    await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 42).start();
+    writeFileSync(holdFile(home), "{not json");
+    await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 43).start();
+  }));
+});
+
+/** L'environnement sans les identifiants du runner. */
+function withoutCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^TASKFORCE_RUNNER_CLIENT_/.test(name)));
+}
+
+describe("N1 : un changement que la personne a fait elle-même s'accepte, par une commande claire (R159, revue de #571)", () => {
+  const ENABLED: GateChange = { rule: SETTINGS_CHANGED, text: "Claude Code's settings on this computer changed", keys: ["enabledPlugins"] };
+  const withPlugin: GateConfig = { user: { ...START.user, enabledPlugins: "{\"a@m\":true,\"b@m\":true}" }, policy: null };
+
+  it("acceptSettings lève l'alerte : la mission suivante part avec les réglages tels qu'ils sont", withHome(async (home) => {
+    // La personne active un plugin pendant une mission : la mission s'arrête, l'alerte tient.
+    await assert.rejects(new MissionGate(fakeGuard(START, [ENABLED]), fakeRelay(), holdFile(home), 42).hold());
+    await assert.rejects(new MissionGate(fakeGuard(withPlugin), fakeRelay(), holdFile(home), 43).start());
+    // Elle l'accepte : l'alerte tombe, et la mission part avec son plugin.
+    assert.equal(acceptSettings(holdFile(home))?.run, 42);
+    await new MissionGate(fakeGuard(withPlugin), fakeRelay(), holdFile(home), 44).start();
+    assert.equal(acceptSettings(holdFile(home)), null, "nothing left to accept");
+  }));
+
+  it("les messages nomment la commande", () => {
+    for (const text of [settingsChangedText(["hooks"], ENV), heldSettingsText(["hooks"], ENV), policyChangedText(), heldPolicyText()]) {
+      assert.match(text, /If you made this change yourself, run `npm run accept-settings` in the runner's folder\.$/);
+    }
+  });
+
+  it("taskforce-runner --accept-settings lève l'alerte du dossier du runner, et le dit", withHome(async (home) => {
+    await assert.rejects(new MissionGate(fakeGuard(START, [ENABLED]), fakeRelay(), holdFile(home), 42).hold());
+    const run = (): string => execFileSync(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+      "--accept-settings"], {
+      encoding: "utf8",
+      // Sans les identifiants du runner : l'app de bureau lance la commande seule, sans rien réclamer à TaskForce.
+      env: { ...withoutCredentials(process.env), TASKFORCE_RUNNER_HOME: home },
+    });
+    assert.match(run(), /The alert from run #42 is lifted/);
+    assert.ok(!existsSync(holdFile(home)));
+    assert.match(run(), /No alert holds/);
+  }));
+});
