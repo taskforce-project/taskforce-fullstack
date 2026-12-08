@@ -2,6 +2,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { RunnerEvent } from "./api.js";
+import type { RunnerConfig } from "./config.js";
 import {
   alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, SETTINGS_CHANGED, type ConfigGuard, type GateChange,
 } from "./guard.js";
@@ -16,7 +17,8 @@ import { log } from "./log.js";
  *
  * Une alerte tient d'une mission à la suivante : tant que ce qu'elle a vu changer n'est pas revenu, la mission suivante ne
  * part pas. Un changement fait entre deux missions ne bloque rien : c'est celui de la personne, et les missions partent
- * sans ses réglages (`--setting-sources ""`, agent.ts).
+ * sans ses réglages (`--setting-sources ""`, agent.ts). L'alerte vaut pour le compte de l'ordinateur, dont la porte
+ * surveille les réglages : chaque runner du compte la lit (config.ts, `gateHome`).
  */
 
 /** Ce que les points de contrôle demandent à la chronologie de la mission (EventRelay). */
@@ -32,20 +34,22 @@ export type Guard = Pick<ConfigGuard, "changes" | "snapshot" | "env">;
  * Une alerte qui tient : la mission arrêtée (son numéro, et la clé de son issue, qui la nomme dans l'app), sa règle, et
  * l'empreinte de ce que valaient au départ de cette mission les clés qu'elle a vues changer (`null` : absente). Jamais la
  * valeur : une `env` peut porter des jetons, et l'empreinte suffit à voir si elle est revenue (R159, second tour de #571).
- * `policy` n'est là que si c'est la politique du registre qui a changé.
+ * `policy` n'est là que si c'est la politique du registre qui a changé. `home` : le dossier du runner qui l'a posée, où
+ * l'app de bureau reconnaît une alerte de son propre travail (F1, troisième tour de #571).
  */
 export interface GateHold {
   run: number;
   issue?: string;
   rule: string;
   at: string;
+  home?: string;
   user: Record<string, string | null>;
   policy?: string | null;
 }
 
-/** Le fichier de l'alerte qui tient, dans le dossier du runner. */
-export function holdFile(home: string): string {
-  return join(home, "gate-hold.json");
+/** Le fichier de l'alerte qui tient, dans le dossier de l'alerte, un pour le compte de l'ordinateur (config.ts). */
+export function holdFile(gateHome: string): string {
+  return join(gateHome, "gate-hold.json");
 }
 
 /** L'empreinte d'une valeur de la porte (`sha256:`), ou null pour une clé absente. */
@@ -117,7 +121,19 @@ export class MissionGate {
     private readonly runId: number,
     /** La clé de l'issue de la mission (`WEB-12`) : l'app nomme ainsi la mission dont l'alerte tient. */
     private readonly issue?: string,
+    /** Le dossier du runner, que l'alerte garde : l'app de bureau y reconnaît une alerte de son propre travail. */
+    private readonly home?: string,
   ) {}
+
+  /**
+   * La porte d'une mission de ce runner. Son alerte est celle du compte de l'ordinateur, dans le dossier de l'alerte, et
+   * non dans le dossier du runner, qui change d'un profil à l'autre (F1, troisième tour de #571) : une alerte posée depuis
+   * un profil refuse la mission d'un autre.
+   */
+  static forRunner(config: Pick<RunnerConfig, "home" | "gateHome">, guard: Guard, relay: GateRelay, runId: number,
+                   issue?: string): MissionGate {
+    return new MissionGate(guard, relay, holdFile(config.gateHome), runId, issue, config.home);
+  }
 
   /**
    * Au départ de la mission : une alerte d'une mission d'avant tient tant que ce qu'elle a vu changer n'est pas revenu
@@ -198,6 +214,7 @@ export class MissionGate {
     const start = this.guard.snapshot();
     const hold: GateHold = {
       run: this.runId, ...(this.issue ? { issue: this.issue } : {}), rule: change.rule, at: new Date().toISOString(),
+      ...(this.home ? { home: this.home } : {}),
       user: Object.fromEntries((change.keys ?? []).map((key) => [key, fingerprint(start.user[key])])),
       ...(change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {}),
     };
