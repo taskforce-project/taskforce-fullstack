@@ -156,39 +156,44 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     log.info(`Rules v${rules.version} (${rules.rules.length} rules, ${rules.digest?.slice(0, 15)}...)`);
     await ensureAgentReady(config);
     // Ce qui tient la porte du côté de Claude Code, relevé avant que le dépôt ne fasse quoi que ce soit (guard.ts), et ses
-    // points de contrôle (checkpoints.ts) : une alerte d'une mission d'avant qui tient encore l'arrête ici.
+    // points de contrôle (checkpoints.ts), qui encadrent la mission de bout en bout.
     const guard = await ConfigGuard.begin();
     const gate = new MissionGate(guard, relay, holdFile(config.home), claim.runId);
-    await gate.start();
     const ask = (tool: string, summary: string): Promise<boolean> =>
       askInTaskForce(api, claim.runId, tool, summary, config.agent.approvalTimeoutMinutes * 60_000, undefined, "runner");
-    // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1).
     const visibility = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
     // Ce que la mission a en main pour le socle (R158) : les données de l'entreprise, puis ce qu'elle prend du web.
     const exposure = Exposure.forMission(claim.repoFullName, visibility);
-    const start = await judgeExit(rules, { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() },
-      "Start the mission", `Start ${claim.issueKey} on ${claim.repoFullName ?? "a scratch folder"} (${visibility ?? "no repository"})`, ask);
-    await traceExit(relay, "mission.start", start, "decision");
-    if (!start.go) throw new MissionNotStarted(start.reason ? `${start.reason}.` : `This mission does not start: ${start.why}.`);
+    // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1) : la première étape de
+    // la préparation, une fois levée l'alerte d'une mission d'avant.
+    const judgeStart = async (): Promise<void> => {
+      const start = await judgeExit(rules, { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() },
+        "Start the mission", `Start ${claim.issueKey} on ${claim.repoFullName ?? "a scratch folder"} (${visibility ?? "no repository"})`, ask);
+      await traceExit(relay, "mission.start", start, "decision");
+      if (!start.go) throw new MissionNotStarted(start.reason ? `${start.reason}.` : `This mission does not start: ${start.why}.`);
+    };
     if (claim.repoFullName) {
-      repo = await resolveRepo(config.repos, config.autoClone, config.home, claim.repoFullName);
-      const followUp = claim.followUp ?? null;
-      worktree = followUp
-        ? await reopenWorktree(repo, followUp.worktreeRun, followUp.branch, followUp.base, config.home)
-        : await prepareWorktree(repo, claim, config.home);
-      log.info(`Worktree ready: ${worktree.path} (branch ${worktree.branch}, base ${worktree.base})`);
-      await runSetup(worktree, repo.setup);
-
-      // Les changements sous les yeux (R139) : ce que porte le dossier de travail contre le commit d'où part la mission.
-      const open = worktree;
-      const changes = new ChangeTracker(api, claim.runId, () => repoChanges(open.path, open.baseSha, liveIndex));
-      // Un premier relevé tout de suite : ce que la branche porte déjà sur une reprise, et TaskForce sait qu'il peut suivre.
-      await changes.publish();
-      // La porte encadre l'agent et les tests du projet (checkpoints.ts) : relevée avant l'agent (la préparation du dépôt a
-      // tourné), après lui, avant tout commit, et après les tests, avant que rien ne sorte du poste.
       const repoName = claim.repoFullName;
-      const { outcome, commits, report, testsFact, testOutput, testFacts } = await gate.around({
-        agent: async () => {
+      const followUp = claim.followUp ?? null;
+      // La porte encadre la mission (checkpoints.ts) : une alerte d'une mission d'avant qui tient encore l'arrête avant la
+      // préparation ; la porte est relevée avant l'agent (la préparation du dépôt a tourné), après lui, avant tout commit,
+      // et après les tests, avant que rien ne sorte du poste.
+      const mission = await gate.around({
+        prepare: async () => {
+          await judgeStart();
+          const repo = await resolveRepo(config.repos, config.autoClone, config.home, repoName);
+          const open = followUp
+            ? await reopenWorktree(repo, followUp.worktreeRun, followUp.branch, followUp.base, config.home)
+            : await prepareWorktree(repo, claim, config.home);
+          log.info(`Worktree ready: ${open.path} (branch ${open.branch}, base ${open.base})`);
+          await runSetup(open, repo.setup);
+          // Les changements sous les yeux (R139) : ce que porte le dossier de travail contre le commit d'où part la mission.
+          const changes = new ChangeTracker(api, claim.runId, () => repoChanges(open.path, open.baseSha, liveIndex));
+          // Un premier relevé tout de suite : ce que la branche porte déjà sur une reprise, et TaskForce sait qu'il peut suivre.
+          await changes.publish();
+          return { repo, open, changes };
+        },
+        agent: async ({ open, changes }) => {
           const { agentConfig, token } = await startAgentSession(config, api);
           log.info("Claude Code at work (follow it live in TaskForce)...");
           const run = await runAgent(agentConfig, claim, open.path, token, {
@@ -200,8 +205,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           return run;
         },
         // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
-        stopped: () => changes.finish(),
-        then: async (outcome) => {
+        stopped: ({ changes }) => changes.finish(),
+        then: async (outcome, { repo, open, changes }) => {
           const commits = await finalizeCommits(open, claim);
           if (commits > 0) head = await headOf(open.path);
           // L'état final, relu dans les commits : ce que les tests écriront ensuite ne compte pas.
@@ -260,9 +265,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           }
           // Arrêtée pendant ses tests : rien ne sort du poste.
           signal.throwIfAborted();
-          return { outcome, commits, report, testsFact, testOutput, testFacts };
+          return { repo, open, outcome, commits, report, testsFact, testOutput, testFacts };
         },
       });
+      repo = mission.repo;
+      worktree = mission.open;
+      const { outcome, commits, report, testsFact, testOutput, testFacts } = mission;
       if (commits === 0) {
         result = { status: "DONE", summary: cut(`No code change was needed.\n\n${outcome.text}`, 7900) };
       } else if (!config.push) {
@@ -308,20 +316,22 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       if (outcome.sessionId) result = { ...result, agentSession: outcome.sessionId };
     } else {
       // Projet sans dépôt (tâche non-code) : l'agent travaille dans un dossier jetable et rend son travail
-      // dans TaskForce (commentaire), jamais de pull request, jamais un fichier hors de ce dossier.
-      if (!config.acceptRepoless) {
-        throw new Error("This project has no linked repository, and this runner only takes code tasks (acceptRepoless is off). Link a repository to the project, or enable repo-less tasks on the runner.");
-      }
-      scratch = prepareScratch(config.home, claim.runId);
-      log.info(`Repo-less workspace: ${scratch}`);
-
-      // Un dossier jetable n'a pas d'avant : les fichiers s'y montrent écrits, avec leur contenu (R139).
-      const folder = scratch;
-      const changes = new ChangeTracker(api, claim.runId, () => scratchChanges(folder));
-      await changes.publish();
-      // La porte encadre l'agent de même (checkpoints.ts).
-      const outcome = await gate.around({
-        agent: async () => {
+      // dans TaskForce (commentaire), jamais de pull request, jamais un fichier hors de ce dossier. La porte encadre la
+      // mission de même (checkpoints.ts).
+      const mission = await gate.around({
+        prepare: async () => {
+          await judgeStart();
+          if (!config.acceptRepoless) {
+            throw new Error("This project has no linked repository, and this runner only takes code tasks (acceptRepoless is off). Link a repository to the project, or enable repo-less tasks on the runner.");
+          }
+          const folder = prepareScratch(config.home, claim.runId);
+          log.info(`Repo-less workspace: ${folder}`);
+          // Un dossier jetable n'a pas d'avant : les fichiers s'y montrent écrits, avec leur contenu (R139).
+          const changes = new ChangeTracker(api, claim.runId, () => scratchChanges(folder));
+          await changes.publish();
+          return { folder, changes };
+        },
+        agent: async ({ folder, changes }) => {
           const { agentConfig, token } = await startAgentSession(config, api);
           log.info("Claude Code at work on a repo-less task (follow it live in TaskForce)...");
           const run = await runAgent(agentConfig, claim, folder, token, {
@@ -332,13 +342,14 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           logOutcome(run);
           return run;
         },
-        stopped: () => changes.finish(),
-        then: async (run) => {
+        stopped: ({ changes }) => changes.finish(),
+        then: async (run, { folder, changes }) => {
           await changes.finish();
-          return run;
+          return { folder, outcome: run };
         },
       });
-      result = { status: "DONE", summary: cut(outcome.text, 7900) };
+      scratch = mission.folder;
+      result = { status: "DONE", summary: cut(mission.outcome.text, 7900) };
     }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

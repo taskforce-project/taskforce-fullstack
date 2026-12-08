@@ -85,14 +85,19 @@ export interface AgentRun {
   text: string;
 }
 
-/** Ce que la porte encadre (M3) : l'agent, ce qui se fait quand la mission s'arrête après lui, et la suite. */
-export interface GuardedSteps<T extends AgentRun, R> {
+/**
+ * Ce que la porte encadre (M3) : la préparation, l'agent, ce qui se fait quand la mission s'arrête après lui, et la suite.
+ * Ce que rend la préparation (le dossier de travail, ce qui suit ses changements) passe aux étapes suivantes.
+ */
+export interface GuardedSteps<P, T extends AgentRun, R> {
+  /** Prépare la mission (son démarrage par les règles, le dossier de travail, la préparation du dépôt). */
+  prepare(): Promise<P>;
   /** Lance l'agent, la préparation faite. */
-  agent(): Promise<T>;
+  agent(prepared: P): Promise<T>;
   /** L'agent a échoué, ou la porte a bougé pendant sa session : ce qui se fait avant l'arrêt (garder ses traces). */
-  stopped(): Promise<void>;
+  stopped(prepared: P): Promise<void>;
   /** La suite, quand l'agent a réussi et que la porte tient : les commits, les tests du projet. */
-  then(outcome: T): Promise<R>;
+  then(outcome: T, prepared: P): Promise<R>;
 }
 
 export class MissionGate {
@@ -123,20 +128,23 @@ export class MissionGate {
   }
 
   /**
-   * La mission, d'un relevé à l'autre (M3, revue de #571) : avant l'agent (la préparation du dépôt a tourné), après lui
-   * (avant tout commit) et après la suite (les tests du projet ont fait tourner le code du dépôt sur ce poste). Les relevés
-   * ne se sautent pas : ils encadrent l'agent lui-même. Rien ne sort du poste avant le dernier.
+   * La mission de bout en bout (M3 et M4, revue de #571). D'abord l'alerte d'une mission d'avant, qui l'arrête avant
+   * qu'elle ne prépare quoi que ce soit ; puis un relevé avant l'agent (la préparation du dépôt a tourné), après lui (avant
+   * tout commit) et après la suite (les tests du projet ont fait tourner le code du dépôt sur ce poste). Les relevés ne se
+   * sautent pas : ils encadrent l'agent lui-même. Rien ne sort du poste avant le dernier.
    */
-  async around<T extends AgentRun, R>(steps: GuardedSteps<T, R>): Promise<R> {
+  async around<P, T extends AgentRun, R>(steps: GuardedSteps<P, T, R>): Promise<R> {
+    await this.start();
+    const prepared = await steps.prepare();
     await this.hold();
-    const outcome = await steps.agent();
+    const outcome = await steps.agent(prepared);
     const change = await this.afterAgent(outcome);
     if (!outcome.ok || change) {
-      await steps.stopped();
+      await steps.stopped(prepared);
       if (change) await this.stop(change);
       throw new Error(outcome.text);
     }
-    const result = await steps.then(outcome);
+    const result = await steps.then(outcome, prepared);
     await this.hold();
     return result;
   }

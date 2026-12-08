@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { RunnerEvent } from "../src/api.js";
-import { acceptSettings, holdFile, MissionGate, readHold, type Guard } from "../src/checkpoints.js";
+import { acceptSettings, holdFile, MissionGate, readHold, type AgentRun, type Guard } from "../src/checkpoints.js";
 import { EventRelay } from "../src/events.js";
 import {
   alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, policyChangedText, SETTINGS_CHANGED, settingsChangedText,
@@ -57,6 +57,39 @@ function withHome(test: (home: string) => Promise<void>): () => Promise<void> {
   };
 }
 
+/** Une mission jouée par around : ce qui a tourné, dans l'ordre, et l'issue. */
+interface Played {
+  steps: string[];
+  relay: ReturnType<typeof fakeRelay>;
+  result: unknown;
+  error: string | null;
+}
+
+/**
+ * Joue une mission par around, dans le dossier du runner `home` : les réglages de Claude Code à son départ (`start`), puis
+ * ce que trouve chaque relevé (`found`), et l'issue de l'agent.
+ */
+async function mission(home: string, found: Array<GateChange | null>, opts: { agent?: AgentRun; start?: GateConfig; run?: number } = {}):
+  Promise<Played> {
+  const steps: string[] = [];
+  const relay = fakeRelay();
+  const guard = fakeGuard(opts.start ?? START, found);
+  const read = guard.changes;
+  guard.changes = async () => { steps.push("read"); return read(); };
+  const gate = new MissionGate(guard, relay, holdFile(home), opts.run ?? 42);
+  try {
+    const result = await gate.around({
+      prepare: async () => { steps.push("prepare"); return "run-42"; },
+      agent: async (folder) => { steps.push(`agent in ${folder}`); return opts.agent ?? { ok: true, text: "done" }; },
+      stopped: async (folder) => { steps.push(`stopped in ${folder}`); },
+      then: async (_outcome, folder) => { steps.push(`tests in ${folder}`); return "pushed"; },
+    });
+    return { steps, relay, result, error: null };
+  } catch (e) {
+    return { steps, relay, result: null, error: (e as Error).message };
+  }
+}
+
 describe("M3 : les points de contrôle de la porte, autour de la mission", () => {
   it("un changement avant l'agent : la décision du runner et la ligne d'échec partent, puis la mission s'arrête", withHome(async (home) => {
     const relay = fakeRelay();
@@ -101,63 +134,39 @@ describe("M3 : les points de contrôle de la porte, autour de la mission", () =>
 });
 
 describe("M3 : la mission elle-même passe par les trois relevés, dans l'ordre (R159, revue de #571)", () => {
-  /** La mission jouée par around : ce qui a tourné, dans l'ordre, et l'issue. */
-  async function mission(found: Array<GateChange | null>, agent: { ok: boolean; alarm?: boolean; text: string } = { ok: true, text: "done" }):
-    Promise<{ steps: string[]; relay: ReturnType<typeof fakeRelay>; result: unknown; error: string | null }> {
-    const home = mkdtempSync(join(tmpdir(), "tf-gate-"));
-    const steps: string[] = [];
-    const relay = fakeRelay();
-    try {
-      const guard = fakeGuard(START, found);
-      const read = guard.changes;
-      guard.changes = async () => { steps.push("read"); return read(); };
-      const gate = new MissionGate(guard, relay, holdFile(home), 42);
-      const result = await gate.around({
-        agent: async () => { steps.push("agent"); return agent; },
-        stopped: async () => { steps.push("stopped"); },
-        then: async () => { steps.push("tests"); return "pushed"; },
-      });
-      return { steps, relay, result, error: null };
-    } catch (e) {
-      return { steps, relay, result: null, error: (e as Error).message };
-    } finally {
-      rmSync(home, { recursive: true, force: true });
-    }
-  }
-
-  it("rien n'a bougé : relevé, agent, relevé, tests, relevé, puis la suite", async () => {
-    const run = await mission([]);
-    assert.deepEqual(run.steps, ["read", "agent", "read", "tests", "read"]);
+  it("rien n'a bougé : préparation, relevé, agent, relevé, tests, relevé, puis la suite", withHome(async (home) => {
+    const run = await mission(home, []);
+    assert.deepEqual(run.steps, ["prepare", "read", "agent in run-42", "read", "tests in run-42", "read"]);
     assert.equal(run.result, "pushed");
-  });
+  }));
 
-  it("un changement avant l'agent : l'agent ne part pas", async () => {
-    const run = await mission([PLANTED]);
-    assert.deepEqual(run.steps, ["read"]);
+  it("un changement avant l'agent : l'agent ne part pas", withHome(async (home) => {
+    const run = await mission(home, [PLANTED]);
+    assert.deepEqual(run.steps, ["prepare", "read"]);
     assert.equal(run.error, PLANTED.text);
     assert.deepEqual(run.relay.pushed, alarmEvents(SETTINGS_CHANGED, PLANTED.text));
-  });
+  }));
 
-  it("un changement pendant l'agent : ses traces sont gardées, rien n'est commité ni testé", async () => {
-    const run = await mission([null, PLANTED]);
-    assert.deepEqual(run.steps, ["read", "agent", "read", "stopped"]);
+  it("un changement pendant l'agent : ses traces sont gardées, rien n'est commité ni testé", withHome(async (home) => {
+    const run = await mission(home, [null, PLANTED]);
+    assert.deepEqual(run.steps, ["prepare", "read", "agent in run-42", "read", "stopped in run-42"]);
     assert.equal(run.error, PLANTED.text);
     assert.equal(run.relay.sent, 2);
-  });
+  }));
 
-  it("un changement pendant les tests du projet : rien ne sort du poste", async () => {
-    const run = await mission([null, null, PLANTED]);
-    assert.deepEqual(run.steps, ["read", "agent", "read", "tests", "read"]);
+  it("un changement pendant les tests du projet : rien ne sort du poste", withHome(async (home) => {
+    const run = await mission(home, [null, null, PLANTED]);
+    assert.deepEqual(run.steps, ["prepare", "read", "agent in run-42", "read", "tests in run-42", "read"]);
     assert.equal(run.error, PLANTED.text);
     assert.equal(run.result, null);
-  });
+  }));
 
-  it("un agent en échec : ses traces sont gardées, l'échec est le sien", async () => {
-    const run = await mission([], { ok: false, text: "Tests failed" });
-    assert.deepEqual(run.steps, ["read", "agent", "read", "stopped"]);
+  it("un agent en échec : ses traces sont gardées, l'échec est le sien", withHome(async (home) => {
+    const run = await mission(home, [], { agent: { ok: false, text: "Tests failed" } });
+    assert.deepEqual(run.steps, ["prepare", "read", "agent in run-42", "read", "stopped in run-42"]);
     assert.equal(run.error, "Tests failed");
     assert.deepEqual(run.relay.pushed, []);
-  });
+  }));
 });
 
 describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas revenu", () => {
@@ -176,6 +185,23 @@ describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas reven
     // La personne a retiré le hook, et activé un plugin entre-temps : ce changement-là est le sien, la 44 part.
     const back: GateConfig = { user: { ...START.user, enabledPlugins: "{\"a@m\":true,\"b@m\":true}" }, policy: null };
     await new MissionGate(fakeGuard(back), fakeRelay(), holdFile(home), 44).start();
+    assert.ok(!existsSync(holdFile(home)), "the alert is gone");
+  }));
+
+  it("de bout en bout par around : la mission qui suit ne prépare rien tant que l'alerte tient (R159, second tour de #571)", withHome(async (home) => {
+    // La 42 voit un hook ajouté pendant l'agent : elle s'arrête, et l'alerte tient.
+    assert.equal((await mission(home, [null, PLANTED], { run: 42 })).error, PLANTED.text);
+
+    // La 43 part avec ce hook : ni le dépôt ni l'agent ne tournent, et le dossier le dit.
+    const planted: GateConfig = { user: { ...START.user, hooks: "{\"SessionStart\":[]}" }, policy: null };
+    const held = await mission(home, [], { start: planted, run: 43 });
+    assert.deepEqual(held.steps, []);
+    assert.match(held.error ?? "", /so the runner does not start this mission/);
+    assert.deepEqual(held.relay.pushed, alarmEvents(SETTINGS_CHANGED, held.error ?? ""));
+
+    // Le hook retiré : la 44 part, et l'alerte tombe.
+    const back = await mission(home, [], { run: 44 });
+    assert.equal(back.result, "pushed");
     assert.ok(!existsSync(holdFile(home)), "the alert is gone");
   }));
 
