@@ -203,8 +203,9 @@ A mission judged by floor 2 of the rules (ADR-032) has a record of the format `t
 first format, and two more things. `mission.started.sources` lists the sources TaskForce gave the mission: the web
 addresses written in the task (its title, its description, the comments of a follow-up), `from: "task"`, which count
 only as written, without what follows the address; then the workspace's sources, `from: "workspace"`, with who gave
-each (`by`, their opaque id) and when (`at`), an address that ends with `/` covering the pages under it, of the same
-origin. And each reading of the web is kept at its result, an `action.result` of kind `read`: what left (the address or
+each (`by`, their opaque id) and when (`at`), an address that ends with `/` as it was given, before its query, covering
+the pages under it, of the same origin: `https://github.com` is that page only, though the URL standard gives it the
+path `/`. And each reading of the web is kept at its result, an `action.result` of kind `read`: what left (the address or
 the query, whole, unless it carried a secret, withheld, or was longer than 4,000 characters, cut with a mark), `source`
 for a page, what Claude Code says of the result (`status`, `statusText`, `contentType`, `pageChars`, `bytes`,
 `finalUrl` when another address was read, `durationMs`), the addresses a search found (`results`, 20 at most), the

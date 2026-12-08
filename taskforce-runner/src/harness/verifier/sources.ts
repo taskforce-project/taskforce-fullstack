@@ -6,8 +6,9 @@
  *
  * <p>Une adresse de la tâche ne vaut que lue à l'identique : la tâche a pu être écrite au-dehors (une issue importée), et
  * une adresse qui couvrirait ce qui est sous elle laisserait de la place pour des données. Une source de l'espace, donnée
- * par qui peut changer les règles, couvre aussi ce qui est sous elle quand son chemin finit par `/`. L'URL standard (WHATWG)
- * lit les deux : un autre schéma, un autre hôte, un autre port, un `@` qui change d'hôte, et l'adresse est trouvée.</p>
+ * par qui peut changer les règles, couvre aussi ce qui est sous elle quand son adresse, telle qu'elle a été donnée, finit
+ * par `/` ({@link coversBelow}). L'URL standard (WHATWG) lit les deux : un autre schéma, un autre hôte, un autre port, un
+ * `@` qui change d'hôte, et l'adresse est trouvée.</p>
  */
 
 /** D'où vient une source : écrite dans la tâche, ou donnée dans les sources de l'espace. */
@@ -42,6 +43,17 @@ export function hostOf(address: string): string | null {
   return url && url.hostname ? url.hostname : null;
 }
 
+/**
+ * Une source couvre ce qui est sous elle quand son adresse, telle qu'elle a été donnée et sans sa requête ni son ancre,
+ * finit par `/`. Jugé sur le texte, pas sur l'adresse lue : l'URL standard donne le chemin `/` à `https://github.com`,
+ * et la source aurait couvert le site entier (R159 de #570, M1).
+ */
+export function coversBelow(text: string): boolean {
+  const given = text.trim();
+  const end = given.search(/[?#]/);
+  return (end < 0 ? given : given.slice(0, end)).endsWith("/");
+}
+
 /** Une adresse sous une source : même origine, et son chemin sous celui de la source, qui finit par `/`. */
 function under(url: URL, source: URL): boolean {
   return url.origin === source.origin && source.pathname.endsWith("/") && url.pathname.startsWith(source.pathname);
@@ -49,7 +61,7 @@ function under(url: URL, source: URL): boolean {
 
 /**
  * La source fournie dont une adresse relève, ou null : une adresse de la tâche à l'identique (sans l'ancre), une source de
- * l'espace à l'identique ou, quand son chemin finit par `/`, ce qui est sous elle.
+ * l'espace à l'identique ou, quand son adresse donnée finit par `/`, ce qui est sous elle.
  */
 export function providedBy(address: string, sources: readonly ProvidedSource[]): ProvidedSource | null {
   const url = parsedUrl(address);
@@ -58,7 +70,7 @@ export function providedBy(address: string, sources: readonly ProvidedSource[]):
     const given = parsedUrl(source.url);
     if (!given) continue;
     if (url.href === given.href) return source;
-    if (source.from === "workspace" && under(url, given)) return source;
+    if (source.from === "workspace" && coversBelow(source.url) && under(url, given)) return source;
   }
   return null;
 }
