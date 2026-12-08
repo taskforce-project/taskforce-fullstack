@@ -247,9 +247,9 @@ export function approvalText(tool: string, input: unknown, workDir: string): str
     case "Glob":
     case "Grep": {
       // Où la recherche regarde, quand ce n'est pas la copie elle-même : son chemin réel entier hors de la copie
-      // (R159, revue de la porte, M1).
+      // (R159, revue de la porte, M1), retenu comme le motif et comme le chemin d'un fichier (troisième tour de #571, B1).
       const where = approvalPath(args.path, workDir);
-      return where && where !== "." ? `${whole(args.pattern)} in ${where}` : whole(args.pattern);
+      return where && where !== "." ? `${whole(args.pattern)} in ${withhold(where)}` : whole(args.pattern);
     }
     case "WebFetch":
       return whole(args.url);
