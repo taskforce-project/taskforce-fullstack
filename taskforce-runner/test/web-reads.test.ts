@@ -48,6 +48,14 @@ describe("les sources fournies : une adresse de la tâche à l'identique, un sit
     it(`${label} : ${expected}`, () => assert.equal(sourceOf(url, SOURCES), expected));
   }
 
+  it("une adresse de la tâche finie par / : à l'identique seulement, ce qui est sous elle est trouvé (R159 de #570, F3)", () => {
+    const task: ProvidedSource[] = [{ url: "https://docs.spring.io/spring-boot/", from: "task" }];
+    assert.equal(sourceOf("https://docs.spring.io/spring-boot/", task), "provided");
+    assert.equal(sourceOf("https://docs.spring.io/spring-boot/#install", task), "provided");
+    assert.equal(sourceOf("https://docs.spring.io/spring-boot/reference/", task), "found");
+    assert.equal(sourceOf("https://docs.spring.io/spring-boot/x?d=c2VjcmV0", task), "found");
+  });
+
   it("la source qui couvre une page, avec d'où elle vient et qui l'a donnée", () => {
     assert.equal(providedBy("https://docs.spring.io/spring-boot/x", SOURCES)?.by, "who:7c2e4a6b8d0f1e3a5c7b9d2f4a6c8e0b");
     assert.equal(providedBy("https://evil.example/", SOURCES), null);
