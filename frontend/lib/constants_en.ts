@@ -333,7 +333,8 @@ export const CONSTANTS_EN = {
     otherWorkDescription: "Each person, or each account, keeps their own work here. Work linked to an account opens when you sign in with that account; other work opens under its own name. Your account on this computer signs out first.",
     openAs: "Open as {name}",
     signInToOpen: "Sign in to open",
-    signInToOpenLabel: "Sign in as {email} to open {name}",
+    // The accessible name starts with the text on the button (WCAG 2.5.3), then names the work and its account.
+    signInToOpenLabel: "Sign in to open {name} ({email})",
     lastOpened: "Last opened {date}",
     unnamed: "Unnamed work",
     opening: "Opening that work. TaskForce opens again in a moment.",
