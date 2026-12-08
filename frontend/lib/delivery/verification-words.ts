@@ -666,9 +666,12 @@ function readLines(r: PageRead, t: Texts): Line[] {
     return lines
   }
   if (!r.ok) {
-    const status = r.status !== null ? `${r.status}${r.statusText ? ` ${r.statusText}` : ""}` : null
-    lines.push({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, status: status ?? "" }),
+    // Le code se dit dans la phrase ; les mots qui l'accompagnent sont ceux du site, cités sur leur ligne, jamais dans la voix
+    // de TaskForce (R159 de #570, F5).
+    const status = !search && r.status !== null ? String(r.status) : null
+    lines.push({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, code: status ?? "" }),
       tone: "warn", ...(whole ? { body: whole, bodyLabel: w.showWhole } : {}) })
+    if (status && r.statusText) lines.push({ text: fillText(w.siteWords, { text: r.statusText }), tone: "muted" })
     return lines
   }
   const results = r.results === null ? "" : r.results === 1 ? w.resultOne : fillText(w.results, { count: r.results })

@@ -2535,7 +2535,9 @@ export const CONSTANTS_EN = {
       notReadRule: "The rules refused it: {reason}.",
       notSearchedRule: "The rules refused it: {reason}.",
       ruleId: "the rule {id}",
-      pageFailedStatus: "Tried to read {what}, at {date}: {status}.",
+      pageFailedStatus: "Tried to read {what}, at {date}: the site answered {code}.",
+      // The words that came with the code are the site's, quoted on their own line (R159 of #570, F5).
+      siteWords: "In the site's own words: “{text}”.",
       pageFailed: "Tried to read {what}, at {date}: it failed.",
       searchFailed: "Tried to search for {what}, at {date}: it failed.",
       withheldAddress: "an address that carried a secret",

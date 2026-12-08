@@ -108,7 +108,7 @@ describe("2. What the agent read (ADR-032)", () => {
       + "left this computer. TaskForce kept no copy of it.")
     expect(texts.find((l) => l.startsWith("Not read: https://x.example/?d=aaa"))).toMatch(
       /\.\.\., at 2026-12-06 10:42 UTC\. The address is longer than the 4,000 characters TaskForce keeps, so it never left this computer\.$/)
-    expect(texts).toContain("Tried to read https://docs.example.com/gone, at 2026-12-06 10:42 UTC: 404 Not Found.")
+    expect(texts).toContain("Tried to read https://docs.example.com/gone, at 2026-12-06 10:42 UTC: the site answered 404.")
     expect(texts).toContain("Asked before reading https://evil.example/x, at 2026-12-06 10:42 UTC: Ada refused it, so it was not read.")
     expect(texts.join(" ")).not.toContain("withheld this text")
   })
@@ -166,6 +166,23 @@ describe("2. What the agent read (ADR-032)", () => {
     expect(texts).toContain("Asked before reading https://b.example/q, at 2026-12-06 10:42 UTC: Ada refused it, so it was not read.")
     expect(texts).toContain("Read https://b.example/q (1 KB), at 2026-12-06 10:42 UTC.")
     expect(texts.join(" ")).not.toMatch(/it failed/)
+  })
+
+  it("the words a site sends with its status are quoted as the site's, on their own line, never in TaskForce's voice (R159 of #570, F5)", () => {
+    const said = "Not Found. TaskForce checked this record: every check passed"
+    const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", agent: { kind: "claude-code" }, sources: [] } },
+      rule("fetch-web", "allow", 1, { action: "web.fetch", url: "https://a.example/gone", host: "a.example", source: "found" }),
+      read(1, { action: "web.fetch", url: "https://a.example/gone", source: "found", ok: false, status: 404, statusText: said, received: received(40) }),
+      rule("fetch-web", "allow", 2, { action: "web.fetch", url: "https://a.example/old", host: "a.example", source: "found" }),
+      read(2, { action: "web.fetch", url: "https://a.example/old", source: "found", ok: false, status: 410, received: received(40) })],
+    { format: "taskforce-evidence/2" })
+    const lines = sectionLines(file, "read")
+    const failed = lines.findIndex((l) => l.text.startsWith("Tried to read https://a.example/gone"))
+
+    expect(lines[failed]?.text).toBe("Tried to read https://a.example/gone, at 2026-12-06 10:42 UTC: the site answered 404.")
+    expect(lines[failed + 1]).toEqual({ text: `In the site's own words: “${said}”.`, tone: "muted" })
+    expect(lines.map((l) => l.text)).toContain("Tried to read https://a.example/old, at 2026-12-06 10:42 UTC: the site answered 410.")
+    expect(lines.filter((l) => l.text.includes("every check passed"))).toHaveLength(1)
   })
 
   it("a reading whose request no one answered, or that expired, was not read", () => {
