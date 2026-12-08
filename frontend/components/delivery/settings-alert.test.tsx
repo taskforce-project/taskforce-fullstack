@@ -9,11 +9,19 @@ vi.mock("sonner", () => ({ toast: toasts }))
 
 /** Un arrêt de mission sur les réglages de Claude Code, tel que le runner l'écrit. */
 const STOPPED = {
+  id: 42,
   status: "FAILED" as const,
   error: `Claude Code's settings on this computer changed during the mission (enabledPlugins, permissions in `
     + `~/.claude/settings.json), so the runner stopped the mission. Check this file before delegating again. ${ACCEPT_SENTENCE}`,
 }
-const HOLD: DesktopGateHold = { run: 42, keys: ["enabledPlugins", "permissions"], policy: false }
+const HOLD: DesktopGateHold = { run: 42, issue: "WEB-12", keys: ["enabledPlugins", "permissions"], policy: false }
+/** La mission suivante, refusée tant que l'alerte de la 42 tient. */
+const REFUSED = {
+  id: 43,
+  status: "FAILED" as const,
+  error: `Claude Code's settings on this computer still differ from before the mission that stopped (enabledPlugins, permissions `
+    + `in ~/.claude/settings.json), so the runner does not start this mission. Check this file before delegating again. ${ACCEPT_SENTENCE}`,
+}
 
 /** Le composant, chargé avec l'environnement du build (`IS_DESKTOP` est figé au chargement) et, s'il y en a un, le pont. */
 async function load(desktop: boolean, runner?: { gateHold: ReturnType<typeof vi.fn>; acceptSettings: ReturnType<typeof vi.fn> }) {
@@ -33,9 +41,9 @@ describe("SettingsAlert : accepter ses propres réglages, là où la mission s'a
 
   it("rien pour un autre échec, ni pour une mission qui a abouti", async () => {
     const SettingsAlert = await load(false)
-    const { container, rerender } = render(<SettingsAlert run={{ status: "FAILED", error: "Tests failed." }} />)
+    const { container, rerender } = render(<SettingsAlert run={{ id: 42, status: "FAILED", error: "Tests failed." }} />)
     expect(container).toBeEmptyDOMElement()
-    rerender(<SettingsAlert run={{ status: "DONE", error: STOPPED.error }} />)
+    rerender(<SettingsAlert run={{ id: 42, status: "DONE", error: STOPPED.error }} />)
     expect(container).toBeEmptyDOMElement()
   })
 
@@ -56,7 +64,7 @@ describe("SettingsAlert : accepter ses propres réglages, là où la mission s'a
     }
     const SettingsAlert = await load(true, runner)
     const { container } = render(<SettingsAlert run={STOPPED} />)
-    expect(await screen.findByText("Claude Code's settings changed on this computer: enabledPlugins, permissions.")).toBeInTheDocument()
+    expect(await screen.findByText("Claude Code's settings changed on this computer during this mission: enabledPlugins, permissions.")).toBeInTheDocument()
     expect(screen.getByText("If you made this change yourself, accept your current settings: missions start again with them.")).toBeInTheDocument()
     expect(screen.queryByText("npm run accept-settings")).toBeNull()
 
@@ -69,7 +77,7 @@ describe("SettingsAlert : accepter ses propres réglages, là où la mission s'a
   it("la politique du registre se dit comme telle", async () => {
     const SettingsAlert = await load(true, { gateHold: vi.fn().mockResolvedValue({ run: 42, keys: [], policy: true }), acceptSettings: vi.fn() })
     render(<SettingsAlert run={STOPPED} compact />)
-    expect(await screen.findByText("Claude Code's policy in the Windows registry changed on this computer.")).toBeInTheDocument()
+    expect(await screen.findByText("Claude Code's policy in the Windows registry changed on this computer during this mission.")).toBeInTheDocument()
   })
 
   it("une acceptation qui échoue le dit, et le bouton reste", async () => {
@@ -88,5 +96,39 @@ describe("SettingsAlert : accepter ses propres réglages, là où la mission s'a
     const SettingsAlert = await load(true, { gateHold: vi.fn().mockResolvedValue(null), acceptSettings: vi.fn() })
     const { container } = render(<SettingsAlert run={STOPPED} />)
     await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+})
+
+describe("SettingsAlert : l'alerte d'une autre mission (R159, second tour de #571)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    delete (window as Window & { taskforceDesktop?: unknown }).taskforceDesktop
+  })
+
+  it("une carte plus ancienne que l'alerte ne propose rien : l'alerte d'une mission plus récente s'accepte de la sienne", async () => {
+    const gateHold = vi.fn().mockResolvedValue(HOLD)
+    const SettingsAlert = await load(true, { gateHold, acceptSettings: vi.fn() })
+    const { container } = render(<SettingsAlert run={{ ...STOPPED, id: 41 }} />)
+    await waitFor(() => expect(gateHold).toHaveBeenCalled())
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    expect(screen.queryByRole("button")).toBeNull()
+  })
+
+  it("une mission refusée parce que l'alerte d'une mission d'avant tient nomme celle-ci, et l'accepte", async () => {
+    const runner = { gateHold: vi.fn().mockResolvedValue(HOLD), acceptSettings: vi.fn().mockResolvedValue({ ok: true, value: true }) }
+    const SettingsAlert = await load(true, runner)
+    const { container } = render(<SettingsAlert run={REFUSED} />)
+    expect(await screen.findByText(
+      "Claude Code's settings changed on this computer during an earlier mission on WEB-12: enabledPlugins, permissions.")).toBeInTheDocument()
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Accept my current settings" })))
+    expect(runner.acceptSettings).toHaveBeenCalledOnce()
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+
+  it("une coque qui ne donne pas l'issue : « an earlier mission »", async () => {
+    const SettingsAlert = await load(true, { gateHold: vi.fn().mockResolvedValue({ run: 42, keys: [], policy: true }), acceptSettings: vi.fn() })
+    render(<SettingsAlert run={REFUSED} />)
+    expect(await screen.findByText("Claude Code's policy in the Windows registry changed on this computer during an earlier mission."))
+      .toBeInTheDocument()
   })
 })

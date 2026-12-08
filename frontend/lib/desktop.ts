@@ -254,11 +254,13 @@ export interface DesktopBridge {
 }
 
 /**
- * L'alerte de la porte du runner qui tient : la mission arrêtée, les clés des réglages de Claude Code qui ont changé
- * (jamais leurs valeurs), et si c'est la politique du registre de Windows.
+ * L'alerte de la porte du runner qui tient : la mission arrêtée (son numéro, et la clé de son issue ; absente d'une coque
+ * plus ancienne), les clés des réglages de Claude Code qui ont changé (jamais leurs valeurs), et si c'est la politique du
+ * registre de Windows.
  */
 export interface DesktopGateHold {
   run: number;
+  issue?: string | null;
   keys: string[];
   policy: boolean;
 }
