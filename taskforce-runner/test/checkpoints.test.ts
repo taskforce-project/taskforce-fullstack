@@ -288,18 +288,20 @@ describe("N1 : un changement que la personne a fait elle-même s'accepte, par un
 
   it("taskforce-runner --accept-settings lève l'alerte du compte, et le dit", withHome(async (home) => {
     await assert.rejects(new MissionGate(fakeGuard(START, [ENABLED]), fakeRelay(), holdFile(home), 42).hold());
-    assert.match(acceptFromCli({ TASKFORCE_GATE_HOME: home }), /The alert from run #42 is lifted/);
+    const folders = { TASKFORCE_GATE_HOME: home, TASKFORCE_RUNNER_HOME: join(home, "runner") };
+    assert.match(acceptFromCli(folders), /The alert from run #42 is lifted/);
     assert.ok(!existsSync(holdFile(home)));
-    assert.match(acceptFromCli({ TASKFORCE_GATE_HOME: home }), /No alert holds/);
+    assert.match(acceptFromCli(folders), /No alert holds/);
   }));
 });
 
 /**
  * `taskforce-runner --accept-settings`, comme l'app de bureau la lance : sans les identifiants du runner, l'app lance la
- * commande seule, sans rien réclamer à TaskForce. Toujours avec un dossier de l'alerte jetable, jamais celui du poste.
+ * commande seule, sans rien réclamer à TaskForce. Les deux dossiers sont jetables, jamais ceux du poste, même pour un
+ * runner qui lirait l'alerte dans son propre dossier.
  */
-function acceptFromCli(vars: { TASKFORCE_GATE_HOME: string; TASKFORCE_RUNNER_HOME?: string }): string {
-  if (!vars.TASKFORCE_GATE_HOME.startsWith(tmpdir())) throw new Error("a throwaway folder only");
+function acceptFromCli(vars: { TASKFORCE_GATE_HOME: string; TASKFORCE_RUNNER_HOME: string }): string {
+  if (!Object.values(vars).every((folder) => folder.startsWith(tmpdir()))) throw new Error("throwaway folders only");
   const script = fileURLToPath(new URL("../src/index.ts", import.meta.url));
   return execFileSync(process.execPath, ["--import", "tsx", script, "--accept-settings"], {
     encoding: "utf8",
