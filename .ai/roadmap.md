@@ -39,7 +39,13 @@
 >   - **M5** : les dossiers déjà écrits ne sont pas réécrits ; les notes de version diront quoi faire.
 >   - **Reste non vu**, dit dans le code, dans `contracts/README.md` et dans la PR : un secret encodé autrement (base64), coupé en morceaux, ou collé à une lettre, un chiffre ou un trait bas ASCII.
 > - **Vérifié (R159)** : avant et après : M2 et M3, 7 essais sur 9 échouent avant (les 2 autres sont les témoins) ; L2 et L3, 2 sur 2 ; M1 et M4, les 10 cas partagés échouent sur l'ancien moteur. Runner : `npm test`, 870 essais, aucun échec ; `tsc --noEmit` propre. Backend : `mvn verify` complet (`it.ps1 -Verify`), 5 980 essais, aucun échec, la couverture tenue. Frontend : `tsc --noEmit`, `npm run lint` (aucune erreur, les 69 avertissements de `dev`), `vitest run --coverage` : 291 fichiers, 4 118 essais, les seuils tenus.
-> - **Suite** : la CI de #565 ; puis l'étape 1 (#570) remise à jour par-dessus.
+> - **Le second tour de R159** : M1 à M4, L2 et L3 tiennent. Corrigé, un commit par point, chaque essai échoue avant et passe après :
+>   - **N1 et N5** : `SecretScan` lit aussi un texte ses échappements JSON, des deux côtés ; le texte d'un appel lit ses arguments un par un. Les appels du relecteur en essais (`review-565-n1.test.ts`), des cas partagés de plus.
+>   - **N2 et N3** : la marque tient dans tout refus dont les faits marqués portent `secret: "true"`, contrôlée avant ce qui ne se rejuge pas ; un texte égal à la marque est retenu ; un fait qui n'est pas un texte ne tient pas (`review-565-n2.test.ts`).
+>   - **N6** : à la mise à jour avec `dev` (#567), chaque texte d'une demande d'accord passe par `withhold`, les arguments lus un par un (`review-565-n6.test.ts`).
+>   - **N4 et le texte public** : la PR dit ce que fait le correctif et ses limites, en termes neutres ; les messages des commits de la branche réécrits de même.
+> - **Vérifié (second tour)** : runner `npm test`, 909 essais, aucun échec, `tsc --noEmit` propre ; backend `mvn verify` complet (`it.ps1 -Verify`), 5 990 essais, aucun échec, la couverture tenue ; le moteur compilé refait depuis Java ; frontend `tsc --noEmit`, `npm run lint` (aucune erreur, les 69 avertissements de `dev`), `vitest run --coverage` : 293 fichiers, 4 176 essais, les seuils tenus.
+> - **Suite** : la relecture courte de R159 ; puis l'étape 1 (#570).
 
 > **▶ MAJ 06/12/2026 - Un accord nomme qui l'a donné : jamais « you » ni la personne qui a délégué à la place de celle qu'une règle désigne.** `[frontend]` PR [#566](https://github.com/taskforce-project/taskforce-fullstack/pull/566)
 > - **Pourquoi** : vu pendant la revue d'écran de #554. La ligne des accords de la vue du travail disait « allowed by you » à la personne qui a délégué, même quand une règle (R98) désignait Sarah Chen et que c'est elle qui avait accordé ; un nom manquant devenait « the person who delegated ». Pour un outil d'audit, c'est donner une décision à la mauvaise personne.
