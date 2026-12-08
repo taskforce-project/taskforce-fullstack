@@ -36,6 +36,20 @@ describe("SourcesSection", () => {
     await waitFor(() => expect(fetchSources).toHaveBeenCalledWith("acme"))
   })
 
+  it("says what each source covers, as the verifier judges it: an address without a final / is that page only", () => {
+    useSourcesStore.setState({ sources: { sources: [
+      { ...SOURCE, id: 1, url: "https://github.com", note: null },
+      { ...SOURCE, id: 2, url: "https://docs.spring.io/spring-boot/?tab=1", note: null },
+      { ...SOURCE, id: 3, url: "https://docs.example.com/guide", note: null },
+    ], canEdit: false, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const items = screen.getAllByRole("listitem")
+    expect(items[0]).toHaveTextContent("https://github.comThis page only")
+    expect(items[1]).toHaveTextContent("https://docs.spring.io/spring-boot/?tab=1This page and every page under it")
+    expect(items[2]).toHaveTextContent("https://docs.example.com/guideThis page only")
+  })
+
   it("an admin adds a source with its note", async () => {
     addSource.mockResolvedValue(true)
     render(<SourcesSection slug="acme" t={t} />)

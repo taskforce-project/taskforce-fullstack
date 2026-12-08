@@ -6,14 +6,16 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
 import { useSourcesStore } from "@/lib/store/sources-store"
 
 /**
  * Les sources de l'espace (ADR-032), dans l'écran des règles et des sources : les adresses du web que les agents lisent sans
- * demander. Chacune se montre en texte, jamais en lien ; qui l'a donnée et quand. Un propriétaire ou un administrateur en
- * ajoute et en retire ; tout membre les lit. La limite se dit sous la liste : un site qui montre ce qu'il reçoit en ferait une
- * sortie.
+ * demander. Chacune se montre en texte, jamais en lien, telle que le serveur la garde ; ce qu'elle couvre, jugé par le code
+ * du vérificateur, le même que celui du runner (R159 de #570, M1) ; qui l'a donnée et quand. Un propriétaire ou un
+ * administrateur en ajoute et en retire ; tout membre les lit. La limite se dit sous la liste : un site qui montre ce qu'il
+ * reçoit en ferait une sortie.
  */
 export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTexts }>) {
   const w = t.sources
@@ -74,6 +76,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                 <li key={source.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="flex min-w-0 flex-col gap-0.5">
                     <span className="break-all font-mono text-[13px] text-foreground">{source.url}</span>
+                    <span className="text-xs text-muted-foreground">{coversBelow(source.url) ? w.coversUnder : w.coversPage}</span>
                     {source.note && <span className="text-sm text-foreground">{source.note}</span>}
                     <span className="text-xs text-muted-foreground">
                       {source.addedBy ? fill(w.addedBy, { who: source.addedBy, date: dayOf(source.addedAt) }) : fill(w.addedOn, { date: dayOf(source.addedAt) })}

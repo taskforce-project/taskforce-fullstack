@@ -734,7 +734,10 @@ export const CONSTANTS_EN = {
     // The workspace's sources (ADR-032): web pages the agents read without asking.
     sources: {
       title: "Sources",
-      intro: "The agents read these pages without asking, even after reading something else on the web. An address that ends with / also covers the pages under it. Any other page an agent finds waits for a person's approval when the mission works on your company's data.",
+      intro: "The agents read these pages without asking, even after reading something else on the web. An address that ends with / also covers the pages under it; any other address is that page only. Any other page an agent finds waits for a person's approval when the mission works on your company's data.",
+      // What a source covers, judged on its address as kept, as the runner and the verifier judge it (R159 of #570, M1).
+      coversUnder: "This page and every page under it",
+      coversPage: "This page only",
       limit: "Give only sites you trust: a site that shows what it receives, like a paste site or a page anyone can edit, would let an agent send your data out.",
       inTask: "The web addresses written in a task are also sources, for that task only, exactly as written.",
       none: "No source yet.",
