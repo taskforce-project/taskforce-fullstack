@@ -3,14 +3,14 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import type { Approval, Ruling } from "../src/api.js";
-import { ApprovalServer, askSummary, type ApprovalApi } from "../src/approvals.js";
+import { ApprovalServer, type ApprovalApi } from "../src/approvals.js";
 import { bundleDigest, floorVersion, type Decision, type Facts, type RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { Exposure } from "../src/harness/exposure.js";
 import { toolFacts } from "../src/harness/facts.js";
 import { verifiedBundle } from "../src/harness/verify.js";
 import { hostOf, providedBy, sourceOf, type ProvidedSource } from "../src/harness/verifier/sources.js";
 import { buildPrompt, buildReplyPrompt, WEB_RULE } from "../src/prompt.js";
-import { readEvent, ReadWatcher } from "../src/stream.js";
+import { approvalText, readEvent, ReadWatcher } from "../src/stream.js";
 import { inputHash, sha256 } from "../src/harness/written.js";
 
 /**
@@ -157,13 +157,14 @@ describe("la porte et la lecture du web, sur une mission qui touche des données
     assert.deepEqual(decisions, ["ask floor-irreversible"]);
   });
 
-  it("ce qu'une personne lit d'une demande : l'adresse ou la requête entière, retenue si elle porte un secret", () => {
+  it("ce qu'une personne lit d'une demande : l'adresse ou la requête entière (approvalText, #567) ; un secret ne se demande pas", async () => {
     const long = `https://example.com/${"p".repeat(1000)}`;
-    assert.equal(askSummary("WebFetch", { url: long }, WORK), long);
-    assert.equal(askSummary("WebSearch", { query: "  spring  " }, WORK), "spring");
-    assert.equal(askSummary("WebFetch", { url: `https://e.example/?t=${"gh"}p_${"x".repeat(36)}` }, WORK),
-      "[TaskForce withheld this text: it carries a secret]");
-    assert.equal(askSummary("Bash", { command: "npm install x" }, WORK), "npm install x");
+    assert.equal(approvalText("WebFetch", { url: long }, WORK), long);
+    assert.equal(approvalText("WebSearch", { query: "  spring  " }, WORK), "  spring  ");
+    const { decisions, asked } = await gate("ALLOWED", "ONCE",
+      [["WebFetch", { url: `https://e.example/?t=${"gh"}p_${"x".repeat(36)}`, prompt: "x" }]]);
+    assert.deepEqual(decisions, ["deny floor-no-secret"]);
+    assert.equal(asked.length, 0);
   });
 });
 

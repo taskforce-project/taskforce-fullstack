@@ -24,6 +24,7 @@ import { LiveMissions, pollCommands } from "./commands.js";
 import { loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import { exitFacts, judgeExit, type ExitVerdict } from "./exits.js";
+import { failureMessage } from "./failure.js";
 import { finalizeCommits, openPullRequest, prepareWorktree, pushBranch, removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree } from "./git.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
@@ -320,10 +321,10 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     const message = e instanceof Error ? e.message : String(e);
     if (e instanceof MissionNotStarted) {
       log.warn(`Run #${claim.runId} not started: ${message}`);
-      result = { status: "FAILED", error: cut(message, 3900), refused: true };
+      result = { status: "FAILED", error: failureMessage(message), refused: true };
     } else {
       log.error(`Run #${claim.runId} failed: ${message}`);
-      result = { status: "FAILED", error: cut(message, 3900) };
+      result = { status: "FAILED", error: failureMessage(message) };
     }
   } finally {
     heartbeat.stop();

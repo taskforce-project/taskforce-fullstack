@@ -6,12 +6,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { MAX_FACT, type Approval, type AskedBy, type Ruling } from "./api.js";
 import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
-import { carriesSecret, changesTaskForce, toolFacts, withhold } from "./harness/facts.js";
+import { carriesSecret, changesTaskForce, inputCarriesSecret, toolFacts, withhold } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
 import type { ProvidedSource } from "./harness/verifier/sources.js";
 import { inputHash, sensitivePath, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
-import { describeToolInput, toolLabel } from "./stream.js";
+import { approvalText, MAX_APPROVAL_TEXT, toolLabel } from "./stream.js";
 
 /**
  * La porte locale de Claude Code (spécification de la v2, §7.1), deux hooks HTTP servis par ce serveur local :
@@ -103,14 +103,30 @@ export const CHANGES_CAP = "cap:taskforce-changes";
  */
 export const TOO_LONG_TO_ASK = "cap:fact-length";
 
-const TOO_LONG = `Denied: this action is too long for TaskForce to have it approved (one part of it is longer than ${MAX_FACT} `
-  + "characters). Split it into shorter commands and run them one after the other.";
+/**
+ * Une demande d'accord montre l'action en entier (approvalText), et TaskForce en garde {@link MAX_APPROVAL_TEXT}
+ * caractères : la personne accorde ce qu'elle lit. Une action plus longue se refuse de même, sans rien demander ; la
+ * décision va au dossier sous ce nom.
+ */
+export const TOO_LONG_TO_SHOW = "cap:approval-length";
 
-function tooLongRule(): Rule {
+/**
+ * Un seul message à l'agent pour les deux refus : il découpe l'action dans les deux cas. Les bornes comptent en unités
+ * UTF-16, et le message le dit ; « actions », car une adresse ou un outil MCP dépassent aussi (R159 de #567, L3 et L7).
+ */
+const TOO_LONG = `Denied: this action is too long for TaskForce to have it approved (one part of it longer than ${MAX_FACT}, `
+  + `or all of it longer than ${MAX_APPROVAL_TEXT}, counted in UTF-16 units). Split it into shorter actions and run them `
+  + "one after the other.";
+
+/** Le refus d'une action trop longue, sous le nom de ce qui dépasse : un de ses faits, ou l'action entière. */
+function tooLongRule(id: typeof TOO_LONG_TO_ASK | typeof TOO_LONG_TO_SHOW): Rule {
   return {
-    id: TOO_LONG_TO_ASK, when: {}, class: "irreversible", effect: "deny", inverse: null, owner: "runner", review: "",
-    reason: `One part of this action is longer than the ${MAX_FACT} characters TaskForce keeps: the person asked could not `
-      + "see all of it, and TaskForce could not judge it again.",
+    id, when: {}, class: "irreversible", effect: "deny", inverse: null, owner: "runner", review: "",
+    reason: id === TOO_LONG_TO_ASK
+      ? `One part of this action is longer than the ${MAX_FACT} characters TaskForce keeps: the person asked could not `
+        + "see all of it, and TaskForce could not judge it again."
+      : `This action is longer than the ${MAX_APPROVAL_TEXT} characters TaskForce shows whole: the person asked could not `
+        + "see all of it.",
   };
 }
 
@@ -134,17 +150,6 @@ export function tooLongToAsk(facts: readonly Facts[]): boolean {
 /** Une lecture du web : une recherche ou une page (ADR-032). */
 function readsTheWeb(facts: readonly Facts[]): boolean {
   return facts.some((part) => part.action === "web.fetch" || part.action === "web.search");
-}
-
-/**
- * Ce qu'une personne lit d'une demande : pour une lecture du web, l'adresse ou la requête entière, ce qu'elle laisserait
- * partir (ADR-032) ; pour toute autre action, son résumé. Un texte qui porte un secret est retenu.
- */
-export function askSummary(tool: string, toolInput: unknown, workDir: string): string {
-  const input = (toolInput && typeof toolInput === "object" ? toolInput : {}) as Record<string, unknown>;
-  const whole = tool === "WebFetch" ? input.url : tool === "WebSearch" ? input.query : undefined;
-  if (typeof whole === "string" && whole.trim()) return withhold(whole.trim()).slice(0, MAX_FACT);
-  return describeToolInput(tool, toolInput, workDir) || "(no details)";
 }
 
 /** La réponse au hook `PreToolUse` pour une action trop longue pour être accordée. */
@@ -240,9 +245,12 @@ export function missionScopes(rules: RulesBundle | undefined, factsList: Facts[]
  */
 export function exactAction(tool: string, toolInput: unknown, workDir: string): { input?: string; written?: Written } {
   const file = written(tool, toolInput, workDir);
-  // Un appel qui porte un secret : le socle le refuse, rien ne s'accorde, et le dossier ne garde ni l'empreinte de son
-  // entrée ni celle de ce qu'il aurait écrit (R157 : aucun secret ne sort). Le chemin reste.
-  if (carriesSecret(tool, toolInput)) return file ? { written: { path: file.path } } : {};
+  // Une entrée qui porte un secret, lue en entière (ce qu'elle envoie, un chemin, un motif) : le dossier ne garde ni
+  // l'empreinte de l'entrée ni celle de ce qu'elle aurait écrit (R157 : aucun secret ne sort ; R159 de #565, M2). Le chemin
+  // reste, retenu s'il porte lui-même le secret.
+  if (carriesSecret(tool, toolInput) || inputCarriesSecret(toolInput)) {
+    return file ? { written: { path: withhold(file.path) } } : {};
+  }
   // L'entrée d'une écriture porte le contenu : vers un fichier qui peut tenir un secret, ni l'un ni l'autre n'a
   // d'empreinte, qui confirmerait un secret court (R159, L3). Le chemin reste.
   const input = file && sensitivePath(file.path) ? null : inputHash(toolInput);
@@ -270,6 +278,17 @@ export async function askInTaskForce(
   return (await requestDecision(api, runId, tool, summary, waitMs, pollMs, askedBy, ruling))?.status === "ALLOWED";
 }
 
+/** Ce qu'un serveur d'avant la 1.19 gardait d'une demande : 2 000 caractères, les trois derniers remplacés par « ... ». */
+const OLD_SERVER_KEPT = 2_000;
+
+/**
+ * TaskForce a gardé toute l'action : la personne lit ce qui tournera (R159 de #567, M3). Un serveur récent dit ce qu'il a
+ * gardé (`summaryLength`) ; un plus ancien ne dit rien, et coupait au-delà de {@link OLD_SERVER_KEPT}.
+ */
+export function keptWhole(approval: Pick<Approval, "summaryLength">, summary: string): boolean {
+  return typeof approval.summaryLength === "number" ? approval.summaryLength >= summary.length : summary.length <= OLD_SERVER_KEPT;
+}
+
 /**
  * Comme {@link askInTaskForce}, mais rend la demande telle qu'elle a fini, avec la portée d'un accord (R46) ; nulle
  * quand TaskForce n'a pas ouvert la demande. La demande porte ce que les règles ont jugé, pour se dire en mots (R78).
@@ -287,7 +306,13 @@ export async function requestDecision(
   let approval: Approval;
   try {
     approval = await api.requestApproval(runId, tool, summary, askedBy, ruling);
-    log.info(`Approval requested in TaskForce: ${tool} ${summary.slice(0, 80)}`);
+    // La personne n'accorde que ce qu'elle lit (M3) : une demande dont TaskForce n'a gardé qu'une partie ne s'attend pas.
+    if (!keptWhole(approval, summary)) {
+      log.warn(`Approval not awaited, action denied: TaskForce kept only part of ${tool}, the person could not read it whole`);
+      return { ...approval, status: "DENIED", cut: true };
+    }
+    // Le journal garde une ligne : la demande, elle, porte la commande entière, sauts de ligne compris.
+    log.info(`Approval requested in TaskForce: ${tool} ${summary.slice(0, 80).replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, " ")}`);
   } catch (e) {
     log.warn(`Approval request refused by TaskForce, action denied: ${(e as Error).message}`);
     return null;
@@ -426,11 +451,15 @@ export class ApprovalServer {
 
   /**
    * Demande à la personne qui a délégué, sauf si elle a déjà autorisé pour toute la mission chacun des morceaux qui
-   * demandent (R46) ; vrai seulement si elle autorise. `decision` : ce que la porte a jugé, quand la demande vient du
-   * hook `PreToolUse` (le plafond y demande à la place d'une règle).
+   * demandent (R46) ; `allowed` seulement si elle autorise. `decision` : ce que la porte a jugé, quand la demande vient
+   * du hook `PreToolUse` (le plafond y demande à la place d'une règle). `too-long` : l'action ne tient pas entière dans
+   * une demande, refusée sans rien demander.
    */
   private async askPerson(tool: string, toolInput: unknown, decision?: Decision): Promise<"allowed" | "denied" | "too-long"> {
-    const summary = askSummary(tool, toolInput, this.workDir);
+    // La demande porte l'action entière, telle que la personne l'accorde (approvalText) : pour une lecture du web, l'adresse
+    // ou la requête entière, ce qu'elle laisserait partir (ADR-032).
+    const text = approvalText(tool, toolInput, this.workDir);
+    const summary = text.trim() ? text : "(no details)";
     const { scopes, binds, ...ruling } = this.ruling(tool, toolInput, decision);
     // Un accord pour la mission ne couvre jamais une décision qui lie : elle se demande à chaque fois.
     if (!binds && scopes.every((s) => this.allowedForMission.has(s))) {
@@ -439,16 +468,23 @@ export class ApprovalServer {
       this.options.onMissionAllowed?.(tool, scope, toolInput);
       return "allowed";
     }
-    // Aucune demande sur un fait coupé (C1) : refusée sur place, et le dossier garde ce refus avec le fait coupé.
+    // Aucune demande sur un fait coupé (C1), ni sur une action qu'elle ne montrerait pas en entier : la personne accorde ce
+    // qu'elle lit. Refusée sur place ; le dossier garde ce refus, avec ses faits, sous le nom de ce qui dépasse.
     const facts = this.factsOf(tool, toolInput);
-    if (tooLongToAsk(facts)) {
+    const tooLong = tooLongToAsk(facts) ? TOO_LONG_TO_ASK : summary.length > MAX_APPROVAL_TEXT ? TOO_LONG_TO_SHOW : null;
+    if (tooLong) {
       log.warn(`Denied without asking: ${tool} is longer than TaskForce can have approved`);
-      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule() }, toolInput, facts);
+      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(tooLong) }, toolInput, facts);
       return "too-long";
     }
     await this.options.beforeAsk?.().catch(() => undefined);
     const approval = await requestDecision(this.api, this.runId, toolLabel(tool), summary, this.options.waitMs, this.pollMs,
       "agent", ruling);
+    // TaskForce n'a gardé qu'une partie de l'action : refusée comme une action trop longue à montrer, sous ce nom au dossier.
+    if (approval?.cut) {
+      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(TOO_LONG_TO_SHOW) }, toolInput, facts);
+      return "too-long";
+    }
     const allow = approval?.status === "ALLOWED";
     if (allow && approval?.scope === "MISSION" && !binds) for (const s of scopes) this.allowedForMission.add(s);
     return allow ? "allowed" : "denied";

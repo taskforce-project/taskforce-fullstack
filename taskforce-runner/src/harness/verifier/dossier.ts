@@ -523,11 +523,16 @@ export async function openSeal(envelope: unknown): Promise<SealReading> {
 }
 
 /**
- * Les décisions que le runner prend lui-même, hors du paquet (approvals.ts) : une action trop longue pour être accordée, le
- * plafond des changements. Un paquet ne les rejuge pas, et la première ligne les compte. Tout autre {@code cap:} se rejuge :
- * un runner ne soustrait plus une décision au rejugement en la nommant ainsi (R159 de #551, quatrième tour, d-f).
+ * Les décisions que le runner prend lui-même, hors du paquet (approvals.ts) : une action trop longue pour être accordée (un
+ * de ses faits, ou l'action entière qu'une demande montre), le plafond des changements. Un paquet ne les rejuge pas, et la
+ * première ligne les compte. Tout autre {@code cap:} se rejuge : un runner ne soustrait plus une décision au rejugement en
+ * la nommant ainsi (R159 de #551, quatrième tour, d-f). Chacune ne se compte que sous l'effet que le runner lui donne, un
+ * refus pour les deux bornes, une demande pour le plafond ; sous un autre, elle se rejuge : un runner modifié ne soustrait
+ * plus une action permise en lui donnant l'un de ces noms (R159 de #567, M4).
  */
-const RUNNER_CAPS = new Set(["cap:fact-length", "cap:taskforce-changes"]);
+const RUNNER_CAPS: ReadonlyMap<string, string> = new Map([
+  ["cap:fact-length", "deny"], ["cap:approval-length", "deny"], ["cap:taskforce-changes", "ask"],
+]);
 /**
  * Un accord qu'une personne a donné pour toute la mission : il ne vient pas du paquet. Le runner ne l'applique qu'à ce que les
  * règles demandent à une personne, jamais à une décision qui lie (approvals.ts, askPerson ; {@link bindingCall}), et l'écrit
@@ -558,6 +563,28 @@ function cutToFit(value: unknown): boolean {
 
 /** Des faits dont l'un a été coupé pour tenir au dossier : les règles ont jugé le fait entier, qu'on n'a plus. */
 const cutFacts = (facts: readonly Facts[]): boolean => facts.some((part) => isObj(part) && Object.values(part).some(cutToFit));
+
+/**
+ * La marque que le runner pose sur un fait qui porte un secret (taskforce-runner, facts.ts) : une valeur ainsi retenue ne
+ * se compare à rien.
+ */
+const WITHHELD = "[TaskForce withheld this text: it carries a secret]";
+
+/**
+ * Des faits sans marque, ou dont la marque est saine : celle d'un refus, chaque fait marqué portant `secret: "true"` (R159
+ * de #565, M3). Le refus peut être d'une autre règle que celle du socle : une règle qui refuse déjà garde son nom, et entre
+ * deux refus, le premier morceau l'emporte (second tour, N2) ; le rejugement qui suit exige la même règle, et un refus ne
+ * cache rien qui ait tourné.
+ */
+function withheldAsSecret(facts: readonly Facts[], effect: string): boolean {
+  const marked = facts.filter((part) => isObj(part) && Object.values(part).includes(WITHHELD));
+  if (marked.length === 0) return true;
+  return effect === "deny" && marked.every((part) => part.secret === "true");
+}
+
+/** Des faits qui sont tous des textes, comme le runner les écrit : les règles ne jugent que des textes (second tour, N3). */
+const textFacts = (facts: readonly unknown[]): boolean =>
+  facts.every((part) => isObj(part) && Object.values(part).every((value) => typeof value === "string"));
 
 const shortHash = (hash: unknown): string => (typeof hash === "string" ? `${hash.slice(0, 19)}...` : String(hash));
 
@@ -619,9 +646,13 @@ export interface RulesCheck {
   readonly runner: number;
   /** Les accords pour la mission sans faits ({@link MISSION_ALLOWANCE}) : ils ne se rejugent pas, et sont comptés (e-c). */
   readonly allowedForMission: number;
-  /** Chaque décision rejugée qui ne donne pas la même chose ; `allowance` : un accord pour la mission qui ne tient pas (f1). */
+  /**
+   * Chaque décision rejugée qui ne donne pas la même chose ; `allowance` : un accord pour la mission qui ne tient pas (f1) ;
+   * `withheld` : un fait retenu pour un secret hors d'un refus qui le dit (R159 de #565, M3) ; `notText` : un fait qui n'est
+   * pas un texte (second tour, N3). Ces deux-là ne se rejugent pas : `effect` et `rule` y valent `none`.
+   */
   readonly differ: ReadonlyArray<{ readonly seq: number; readonly effect: string; readonly rule: string; readonly recorded: string;
-    readonly recordedRule: string; readonly allowance?: true }>;
+    readonly recordedRule: string; readonly allowance?: true; readonly withheld?: true; readonly notText?: true }>;
 }
 
 /** Le sceau : ce qu'il prouve, et ce que son énoncé dit de lui. */
@@ -717,9 +748,6 @@ export interface DossierCheck {
   /** La lecture du web (ADR-032). */
   readonly web: WebCheck;
 }
-
-/** Une valeur que le runner a retenue parce qu'elle portait un secret : elle ne se compare à rien. */
-const WITHHELD = "[TaskForce withheld this text: it carries a secret]";
 
 /**
  * La lecture du web dans la part scellée (ADR-032). Le format et le socle vont ensemble. Une page dit son site et sa
@@ -849,7 +877,8 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
   let noFacts = 0;
   let runner = 0;
   let allowedForMission = 0;
-  const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string; allowance?: true }> = [];
+  const differ: Array<{ seq: number; effect: string; rule: string; recorded: string; recordedRule: string; allowance?: true;
+    withheld?: true; notText?: true }> = [];
   if (rules) {
     let digest: string | null = null;
     try {
@@ -864,7 +893,18 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
         const data = dataOf(event);
         if (event.type !== "action.decided" || data?.kind !== "decision") continue;
         const ruleId = event.actor?.id ?? "none";
-        if (RUNNER_CAPS.has(ruleId)) {
+        // La marque d'un fait retenu pour un secret n'est saine que dans un refus, sur des faits qui le disent : ailleurs,
+        // elle cacherait ce que l'agent a lu ou écrit, sous l'air d'un secret retenu (R159 de #565, M3). Un fait qui n'est pas
+        // un texte ne vient pas d'un runner. Les deux se voient avant tout ce qui ne se rejuge pas (second tour, N3).
+        if (Array.isArray(data.facts) && data.facts.length > 0) {
+          const notText = !textFacts(data.facts);
+          if (notText || !withheldAsSecret(data.facts as Facts[], String(data.effect))) {
+            differ.push({ seq: event.seq, effect: "none", rule: "none", recorded: String(data.effect), recordedRule: ruleId,
+              ...(notText ? { notText: true as const } : { withheld: true as const }) });
+            continue;
+          }
+        }
+        if (RUNNER_CAPS.get(ruleId) === data.effect) {
           runner++;
           continue;
         }
@@ -1073,9 +1113,13 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   } else {
     for (const d of check.rules.differ) {
       // Un accord pour la mission qui ne tient pas : sa ligne dit pourquoi, les deux effets pouvant être les mêmes (f1).
-      lines.push({ level: "fail", text: d.allowance
-        ? `Event ${d.seq}: the record says it was ${d.recordedRule}, and the rules give ${d.effect} (${d.rule}): ${ALLOWANCE_COVERS}`
-        : `Event ${d.seq}: the rules give ${d.effect} (${d.rule}), the record says ${d.recorded} (${d.recordedRule}).` });
+      lines.push({ level: "fail", text: d.notText
+        ? `Event ${d.seq}: a fact of this decision is not a text, as a runner writes them: the record was changed after it was written.`
+        : d.withheld
+        ? `Event ${d.seq}: a fact is withheld as carrying a secret, and the record says ${d.recorded} (${d.recordedRule}): only a refusal, on facts that say they carry a secret, withholds one.`
+        : d.allowance
+          ? `Event ${d.seq}: the record says it was ${d.recordedRule}, and the rules give ${d.effect} (${d.rule}): ${ALLOWANCE_COVERS}`
+          : `Event ${d.seq}: the rules give ${d.effect} (${d.rule}), the record says ${d.recorded} (${d.recordedRule}).` });
     }
     if (check.rules.differ.length === 0) {
       lines.push({ level: "ok", text: check.rules.judged > 0

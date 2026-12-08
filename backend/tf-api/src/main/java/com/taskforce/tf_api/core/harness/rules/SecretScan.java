@@ -12,31 +12,35 @@ import java.util.regex.Pattern;
  *
  * <p>Ce qui n'a pas de forme reconnaissable (un mot de passe, une clé maison) n'est pas vu ici : ce fait-là reste à
  * produire par qui connaît les secrets de l'espace.</p>
- *
- * <p>Un texte se lit tel quel, puis ses échappements d'adresse ({@code %XX}) dépliés, deux fois pour un double
- * encodage : un jeton dans une adresse du web ne passe pas pour autre chose (ADR-032). Un secret encodé autrement
- * (base64, coupé en morceaux) n'est pas vu.</p>
  */
 public final class SecretScan {
 
+    /**
+     * Devant un secret : ni une lettre, ni un chiffre, ni un trait bas, en ASCII. Des bornes écrites, pour que Java et le
+     * moteur compilé lisent les mêmes, quel que soit le caractère voisin (R159 de #565, M1).
+     */
+    private static final String BEFORE = "(?<![A-Za-z0-9_])";
+    /** Derrière la clé AWS, la seule dont le format a une longueur fixe : de même. */
+    private static final String AFTER = "(?![A-Za-z0-9_])";
+
     private static final Pattern SECRET = Pattern.compile(String.join("|",
-        "\\btf[adpr]_[A-Za-z0-9_-]{40,}",                        // jetons de TaskForce (personnel, desktop, runner)
-        "\\bwhsec_[A-Za-z0-9_-]{30,}",                           // secret de signature d'un webhook
-        "\\bgh[pousr]_[A-Za-z0-9]{36,}",                         // GitHub
-        "\\bgithub_pat_[A-Za-z0-9_]{50,}",                       // GitHub, jeton à grain fin
-        "\\bglpat-[A-Za-z0-9_-]{20,}",                           // GitLab
-        "\\bxox[abposr]-[A-Za-z0-9-]{10,}",                      // Slack
-        "\\bsk-[A-Za-z0-9_-]{32,}",                              // OpenAI, Anthropic (sk-ant-...) et compatibles
-        "\\bgsk_[A-Za-z0-9]{40,}",                               // Groq
-        "\\b(?:sk|rk)_live_[A-Za-z0-9]{20,}",                    // Stripe, clés de production
-        "\\bAKIA[0-9A-Z]{16}\\b",                                // AWS, identifiant de clé d'accès
-        "\\bAIza[0-9A-Za-z_-]{35}",                              // Google, clé d'API
-        "\\bnpm_[A-Za-z0-9]{36}",                                // npm
-        "\\bhf_[A-Za-z0-9]{34,}",                                // Hugging Face
-        "\\blin_api_[A-Za-z0-9]{40}",                            // Linear
-        "\\b(?:secret|ntn)_[A-Za-z0-9]{40,}",                    // Notion
+        BEFORE + "tf[adpr]_[A-Za-z0-9_-]{40,}",                  // jetons de TaskForce (personnel, desktop, runner)
+        BEFORE + "whsec_[A-Za-z0-9_-]{30,}",                     // secret de signature d'un webhook
+        BEFORE + "gh[pousr]_[A-Za-z0-9]{36,}",                   // GitHub
+        BEFORE + "github_pat_[A-Za-z0-9_]{50,}",                 // GitHub, jeton à grain fin
+        BEFORE + "glpat-[A-Za-z0-9_-]{20,}",                     // GitLab
+        BEFORE + "xox[abposr]-[A-Za-z0-9-]{10,}",                // Slack
+        BEFORE + "sk-[A-Za-z0-9_-]{32,}",                        // OpenAI, Anthropic (sk-ant-...) et compatibles
+        BEFORE + "gsk_[A-Za-z0-9]{40,}",                         // Groq
+        BEFORE + "(?:sk|rk)_live_[A-Za-z0-9]{20,}",              // Stripe, clés de production
+        BEFORE + "AKIA[0-9A-Z]{16}" + AFTER,                     // AWS, identifiant de clé d'accès
+        BEFORE + "AIza[0-9A-Za-z_-]{35}",                        // Google, clé d'API
+        BEFORE + "npm_[A-Za-z0-9]{36}",                          // npm
+        BEFORE + "hf_[A-Za-z0-9]{34,}",                          // Hugging Face
+        BEFORE + "lin_api_[A-Za-z0-9]{40}",                      // Linear
+        BEFORE + "(?:secret|ntn)_[A-Za-z0-9]{40,}",              // Notion
         "-----BEGIN [A-Z ]*PRIVATE KEY-----",                    // clé privée
-        "\\beyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")); // jeton de session (JWT)
+        BEFORE + "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")); // jeton de session (JWT)
 
     /** Ce qui remplace un secret dans un texte qui part : ni lui, ni sa longueur. */
     public static final String WITHHELD = "[TaskForce withheld a secret here]";
@@ -44,11 +48,26 @@ public final class SecretScan {
     private SecretScan() {
     }
 
-    /** Vrai quand le texte porte au moins un secret d'un format reconnu, tel quel ou une fois ses {@code %XX} dépliés. */
+    /**
+     * Vrai quand le texte porte au moins un secret d'un format reconnu : tel quel, puis ses échappements d'adresse
+     * ({@code %XX}) dépliés, deux fois pour un double encodage (R159 de #565, M4), puis ses échappements JSON lus
+     * ({@link #jsonUnescaped}) : le texte d'arguments écrits en JSON se lit comme ils ont été donnés (second tour, N1 et
+     * N5). Un secret encodé autrement (base64), coupé en morceaux, ou collé à une lettre, un chiffre ou un trait bas n'est
+     * pas vu.
+     */
     public static boolean in(String text) {
         if (text == null || text.isEmpty()) {
             return false;
         }
+        if (readable(text)) {
+            return true;
+        }
+        String unescaped = jsonUnescaped(text);
+        return !unescaped.equals(text) && readable(unescaped);
+    }
+
+    /** Le texte tel quel, puis ses {@code %XX} dépliés, une fois et deux fois. */
+    private static boolean readable(String text) {
         if (SECRET.matcher(text).find()) {
             return true;
         }
@@ -89,19 +108,67 @@ public final class SecretScan {
     }
 
     /**
+     * Les échappements d'une chaîne JSON lus : une barre oblique inverse suivie de n, t, r, b, f, d'un guillemet, d'une
+     * barre oblique ou d'une autre barre oblique inverse, ou de la lettre u et de quatre chiffres hexadécimaux. Toute autre
+     * barre oblique inverse reste telle quelle.
+     */
+    static String jsonUnescaped(String text) {
+        if (text.indexOf('\\') < 0) {
+            return text;
+        }
+        StringBuilder out = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\\' && i + 1 < text.length()) {
+                char next = text.charAt(i + 1);
+                char read = switch (next) {
+                    case 'n' -> '\n';
+                    case 't' -> '\t';
+                    case 'r' -> '\r';
+                    case 'b' -> '\b';
+                    case 'f' -> '\f';
+                    case '"', '\\', '/' -> next;
+                    default -> (char) 0;
+                };
+                if (read != 0) {
+                    out.append(read);
+                    i++;
+                    continue;
+                }
+                if (next == 'u' && i + 5 < text.length()) {
+                    int code = 0;
+                    boolean hex = true;
+                    for (int k = i + 2; k <= i + 5 && hex; k++) {
+                        int digit = Character.digit(text.charAt(k), 16);
+                        hex = digit >= 0;
+                        code = code * 16 + digit;
+                    }
+                    if (hex) {
+                        out.append((char) code);
+                        i += 5;
+                        continue;
+                    }
+                }
+            }
+            out.append(c);
+        }
+        return out.toString();
+    }
+
+    /**
      * Le texte, chaque secret d'un format reconnu remplacé par {@link #WITHHELD}, le reste tel quel : un texte qui part en
      * entier (le résumé de l'agent, la sortie de ses tests) garde ce qu'il dit sans ce qu'il ne doit pas porter. Le jeton est
      * retenu jusqu'au bout de ses caractères, même au-delà de ce que son format exige ; une clé privée, de sa première ligne
      * à sa dernière, ou jusqu'à la fin du texte quand elle n'y finit pas. Un mot (une suite sans blanc) qui ne porte un
-     * secret qu'une fois ses {@code %XX} dépliés, une adresse le plus souvent, est retenu entier : la même reconnaissance
-     * que {@link #in}.
+     * secret qu'une fois ses {@code %XX} dépliés, une adresse le plus souvent, ou ses échappements JSON lus, est retenu
+     * entier : la même reconnaissance que {@link #in}.
      */
     public static String mask(String text) {
         if (text == null || text.isEmpty()) {
             return text;
         }
         String raw = maskRaw(text);
-        return raw.indexOf('%') < 0 ? raw : maskEscaped(raw);
+        return raw.indexOf('%') < 0 && raw.indexOf('\\') < 0 ? raw : maskEscaped(raw);
     }
 
     /** Les secrets écrits tels quels. */
@@ -136,7 +203,10 @@ public final class SecretScan {
         return out.append(text, last, text.length()).toString();
     }
 
-    /** Un mot qui ne porte un secret qu'une fois ses {@code %XX} dépliés : retenu entier, les blancs gardés tels quels. */
+    /**
+     * Un mot qui ne porte un secret qu'une fois ses {@code %XX} dépliés ou ses échappements JSON lus : retenu entier, les
+     * blancs gardés tels quels.
+     */
     private static String maskEscaped(String text) {
         StringBuilder out = new StringBuilder(text.length());
         int i = 0;
@@ -151,7 +221,7 @@ public final class SecretScan {
                 i++;
             }
             String word = text.substring(start, i);
-            out.append(word.indexOf('%') >= 0 && in(word) ? WITHHELD : word);
+            out.append((word.indexOf('%') >= 0 || word.indexOf('\\') >= 0) && in(word) ? WITHHELD : word);
         }
         return out.toString();
     }
