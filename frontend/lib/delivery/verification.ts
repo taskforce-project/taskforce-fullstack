@@ -714,12 +714,15 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   }
 
   // 2. Ce que l'agent a lu sur le web (ADR-032) : chaque lecture à son résultat ; d'où vient une page, recalculé depuis les
-  // sources que la mission a reçues, jamais pris de la lecture ; et la décision qui l'a jugée, par l'empreinte de son entrée.
+  // sources que la mission a reçues, jamais pris de la lecture ; et la décision qui l'a jugée, par l'empreinte de son entrée :
+  // la plus récente avant elle, comme le vérificateur la cherche. La même page lue deux fois, permise puis demandée et
+  // refusée, a été lue la première fois (R159 de #570, F2).
   const listed = Array.isArray(s.sources) ? s.sources.filter(isObj) : null
   const sources: ProvidedSource[] | null = listed ? listed.map((g) => ({ url: String(g.url ?? ""), from: g.from === "task" ? "task" as const
     : "workspace" as const, by: typeof g.by === "string" ? g.by : null })) : null
   const ruled = new Map<string, { effect: unknown; ruleId: string }>()
   const askedFor = new Map<string, number>()
+  const judgedBefore = new Map<number, { decided: { effect: unknown; ruleId: string } | undefined; approval: number | undefined }>()
   const answers = new Map<number, { answer: "ALLOWED" | "DENIED" | "EXPIRED"; who: Who | null }>()
   let webDecisions = 0
   for (const e of events) {
@@ -738,10 +741,12 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     if (e.type === "human.decision" && typeof d.approval === "number" && (d.decision === "ALLOWED" || d.decision === "DENIED")) {
       answers.set(d.approval, { answer: d.decision, who: actor(e) })
     }
+    if (e.type === "action.result" && d.kind === "read" && typeof d.input === "string") {
+      judgedBefore.set(e.seq, { decided: ruled.get(d.input), approval: askedFor.get(d.input) })
+    }
   }
-  const readDecision = (d: Obj, withheld: boolean): PageReadDecision | null => {
-    const input = str(d.input)
-    const decided = input ? ruled.get(input) : undefined
+  const readDecision = (seq: number, d: Obj, withheld: boolean): PageReadDecision | null => {
+    const { decided, approval } = judgedBefore.get(seq) ?? { decided: undefined, approval: undefined }
     // Un appel qui portait un secret n'a pas d'empreinte d'entrée, et le socle l'a refusé (R157).
     if (!decided) return withheld && d.ok === false ? { kind: "refused", why: "secret", rule: null, ruleId: null } : null
     if (decided.effect === "deny") {
@@ -749,7 +754,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       return { kind: "refused", why, rule: ruleOf(decided.ruleId), ruleId: decided.ruleId }
     }
     if (decided.effect === "ask") {
-      const approval = input ? askedFor.get(input) : undefined
+      // La réponse se cherche par son numéro, où qu'elle soit : chaque demande a le sien.
       const answered = approval !== undefined ? answers.get(approval) : undefined
       return { kind: "asked", answer: answered?.answer ?? null, who: answered?.who ?? null }
     }
@@ -768,7 +773,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       seq: e.seq, at: str(d.readAt) ?? e.at, action, what, withheld, ok: d.ok !== false, status: num(d.status),
       statusText: str(d.statusText), bytes: num(d.bytes), results: Array.isArray(d.results) ? d.results.length : null, source,
       received: got && typeof got.sha256 === "string" ? { sha256: got.sha256, chars: num(got.chars) } : null,
-      decision: readDecision(d, withheld),
+      decision: readDecision(e.seq, d, withheld),
     }
   })
   const reading: PageReading = { kept: file.format === FORMAT_2, decidedOnly: reads.length === 0 ? webDecisions : 0, reads }

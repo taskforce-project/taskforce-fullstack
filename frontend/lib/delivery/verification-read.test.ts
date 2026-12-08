@@ -138,6 +138,36 @@ describe("2. What the agent read (ADR-032)", () => {
       ["This record keeps 1 decision on reading the web, but not what was read: the runner that wrote it did not keep it."])
   })
 
+  it("the same address read twice: each reading takes the latest decision before it, not the last of the record (R159 of #570, F2)", () => {
+    const name = salted("Ada")
+    const a = { action: "web.fetch", url: "https://a.example/p", host: "a.example", source: "found" }
+    const b = { action: "web.fetch", url: "https://b.example/q", host: "b.example", source: "found" }
+    const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", agent: { kind: "claude-code" }, sources: [] } },
+      { type: "note", at: AT, data: { kind: "person", person: ADA, name: name.ref } },
+      // Permise, lue ; puis la même, demandée et refusée.
+      rule("fetch-web", "allow", 1, a),
+      read(1, { ...a, ok: true, status: 200, bytes: 2048, received: received(2000) }),
+      rule("floor-three-at-once", "ask", 1, a),
+      asked(4, 1),
+      answer(4, "DENIED"),
+      read(1, { ...a, ok: false, received: received(10) }),
+      // Demandée et refusée ; puis la même, permise, lue.
+      rule("floor-three-at-once", "ask", 2, b),
+      asked(5, 2),
+      answer(5, "DENIED"),
+      read(2, { ...b, ok: false, received: received(10) }),
+      rule("fetch-web", "allow", 2, b),
+      read(2, { ...b, ok: true, status: 200, bytes: 1024, received: received(900) })],
+    { format: "taskforce-evidence/2", texts: Object.fromEntries([name.entry]) })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+
+    expect(texts).toContain("Read https://a.example/p (2 KB), at 2026-12-06 10:42 UTC.")
+    expect(texts).toContain("Asked before reading https://a.example/p, at 2026-12-06 10:42 UTC: Ada refused it, so it was not read.")
+    expect(texts).toContain("Asked before reading https://b.example/q, at 2026-12-06 10:42 UTC: Ada refused it, so it was not read.")
+    expect(texts).toContain("Read https://b.example/q (1 KB), at 2026-12-06 10:42 UTC.")
+    expect(texts.join(" ")).not.toMatch(/it failed/)
+  })
+
   it("a reading whose request no one answered, or that expired, was not read", () => {
     const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", agent: { kind: "internal" }, sources: [] } },
       rule("floor-three-at-once", "ask", 1, { action: "web.fetch", url: "https://a.example/", host: "a.example", source: "found" }),
