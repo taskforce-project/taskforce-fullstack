@@ -1,0 +1,46 @@
+# ===============================
+# LE TUNNEL CLOUDFLARE DU SERVICE EN LIGNE : ce qu'Internet joint, adresse par adresse
+# ===============================
+# Lu par le conteneur `cloudflared` de docker-compose.cloud.yml. Un tunnel créé en ligne de commande (ops/cloud/README.md,
+# étape 4) suit ce fichier ; un tunnel géré dans le tableau de bord de Cloudflare l'ignorerait.
+#
+# Sur auth., seulement ce qu'un navigateur voit pendant une connexion par GitHub ou Google : le royaume taskforce-prod,
+# sans sa console de compte, et les fichiers de Keycloak. La console d'administration, le royaume master et tout le
+# reste répondent 404 (R159 sur #569, B2) : Keycloak s'administre par kcadm.sh, dans son conteneur.
+#
+# Un chemin n'est servi sur auth. que s'il est écrit en clair : des segments de caractères non réservés (RFC 3986), sans
+# `%`, `;`, barre oblique inverse, double barre ni segment `.` ou `..`. Une autre écriture ne mène donc jamais ailleurs
+# que ce que la règle dit, que cloudflared compare le chemin décodé ou brut.
+#
+# Essayé par cloudflared lui-même, à la version du service : ops/cloud/check-tunnel-rules.sh (CI : Cloud - Tunnel
+# rules). Le domaine est écrit en dur, comme dans le workflow des images : cloudflared ne lit pas l'environnement ici.
+
+# Le fichier d'identité du tunnel, posé sur la machine (README, étape 4) : jamais dans le dépôt.
+credentials-file: /etc/cloudflared/credentials.json
+
+ingress:
+  # Les pages du compte.
+  - hostname: app.taskforce-project.fr
+    service: http://frontend:3000
+
+  # L'API : le backend ne sert que les routes du compte (CloudRoutes), toute autre répond 404.
+  - hostname: api.taskforce-project.fr
+    service: http://backend:8080
+
+  # La console de compte de Keycloak : la double authentification est celle de l'app, pas la sienne.
+  - hostname: auth.taskforce-project.fr
+    path: '^/realms/taskforce-prod/account(?:/.*)?$'
+    service: http_status:404
+
+  # Le royaume taskforce-prod : la connexion par GitHub ou Google, ses retours, ses pages et ses clés publiques.
+  - hostname: auth.taskforce-project.fr
+    path: '^/realms/taskforce-prod(?:/[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$'
+    service: http://keycloak:8080
+
+  # Les feuilles de style, les scripts et les images de ces pages.
+  - hostname: auth.taskforce-project.fr
+    path: '^/resources(?:/[A-Za-z0-9._~-]*[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+$'
+    service: http://keycloak:8080
+
+  # Tout le reste : la console d'administration, le royaume master, les autres noms.
+  - service: http_status:404

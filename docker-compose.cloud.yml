@@ -169,13 +169,18 @@ services:
     mem_limit: 256m
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.12.0
     container_name: taskforce-cloudflared-cloud
-    # Le tunnel sort de la machine vers Cloudflare : aucun port n'y entre. Ses adresses publiques se règlent dans le tableau
-    # de bord de Cloudflare (app. vers frontend:3000, api. vers backend:8080, auth. vers keycloak:8080).
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?CLOUDFLARE_TUNNEL_TOKEN is required}
+    # Le tunnel sort de la machine vers Cloudflare : aucun port n'y entre. Ses règles sont dans ops/cloud/cloudflared.yml,
+    # essayées par la CI (Cloud - Tunnel rules) : app. vers frontend:3000, api. vers backend:8080 et, sur auth., seulement
+    # le royaume taskforce-prod (sans sa console de compte) et les fichiers de Keycloak. La console d'administration et le
+    # royaume master répondent 404 : Keycloak s'administre par kcadm.sh, dans son conteneur (README, étape 6). Le tunnel
+    # se crée en ligne de commande (README, étape 4) : un tunnel géré dans le tableau de bord ignorerait ces règles.
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run ${CLOUDFLARE_TUNNEL_ID:?CLOUDFLARE_TUNNEL_ID is required}
+    volumes:
+      - ./ops/cloud/cloudflared.yml:/etc/cloudflared/config.yml:ro
+      # L'identité du tunnel (README, étape 4), lisible par l'utilisateur de l'image seul (65532).
+      - ./.cloudflared/credentials.json:/etc/cloudflared/credentials.json:ro
     depends_on:
       - frontend
       - backend

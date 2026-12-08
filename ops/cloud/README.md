@@ -82,16 +82,69 @@ cd ~/taskforce
 
 ## 4. The Cloudflare tunnel
 
-The domain's DNS is at Cloudflare. In the Cloudflare dashboard: Zero Trust, Networks, Tunnels, Create a tunnel,
-`cloudflared`, name `taskforce-cloud`. Copy the token it shows (it is a secret), then add three public hostnames:
+The domain's DNS is at Cloudflare. **Create the tunnel from the command line, not in the dashboard.** Its rules are then
+the ones of `ops/cloud/cloudflared.yml`, which the `Cloud - Tunnel rules` workflow checks:
 
-| Public hostname | Service |
+| Name | What the internet reaches |
 | --- | --- |
-| `app.taskforce-project.fr` | `http://frontend:3000` |
-| `api.taskforce-project.fr` | `http://backend:8080` |
-| `auth.taskforce-project.fr` | `http://keycloak:8080` |
+| `app.taskforce-project.fr` | the account pages (`frontend`) |
+| `api.taskforce-project.fr` | the API (`backend`), which serves only the account's routes |
+| `auth.taskforce-project.fr` | only the `taskforce-prod` realm, without its account console, and Keycloak's files: what a browser sees when it signs in with GitHub or Google |
 
-If the old tunnel of the school machines still holds these names, remove them from it first.
+Everything else answers 404, Keycloak's administration console and its `master` realm included. A tunnel created in the
+dashboard (Zero Trust, Networks, Tunnels) would ignore that file and send all of `auth.` to Keycloak.
+
+On your computer, install `cloudflared`
+([Cloudflare's downloads](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/)),
+then:
+
+```bash
+# Opens a page in your browser, where you pick the domain. It leaves ~/.cloudflared/cert.pem on your computer.
+cloudflared tunnel login
+# Prints the tunnel's ID and writes its credentials file, ~/.cloudflared/<ID>.json: a secret.
+cloudflared tunnel create taskforce-cloud
+# Points the three names to the tunnel.
+cloudflared tunnel route dns taskforce-cloud app.taskforce-project.fr
+cloudflared tunnel route dns taskforce-cloud api.taskforce-project.fr
+cloudflared tunnel route dns taskforce-cloud auth.taskforce-project.fr
+# Copies the credentials file to the server.
+ssh -i ~/.ssh/taskforce-cloud ubuntu@<public address of the machine> 'mkdir -p ~/taskforce/.cloudflared'
+scp -i ~/.ssh/taskforce-cloud ~/.cloudflared/<ID>.json \
+  ubuntu@<public address of the machine>:taskforce/.cloudflared/credentials.json
+```
+
+If a name already points to another tunnel, such as the old one of the school machines, `route dns` refuses it: add
+`--overwrite-dns` after `dns` when you are ready to move the name to this tunnel.
+
+Then, on the server, make the credentials file readable by the `cloudflared` image's user only, and keep the ID for
+step 5 (`CLOUDFLARE_TUNNEL_ID`):
+
+```bash
+cd ~/taskforce
+sudo chown 65532:65532 .cloudflared/credentials.json && sudo chmod 400 .cloudflared/credentials.json
+```
+
+On your computer, delete `~/.cloudflared/<ID>.json` and `~/.cloudflared/cert.pem` once the tunnel runs (step 6): the
+first runs the tunnel, the second creates and deletes tunnels and DNS records of the domain. `cloudflared tunnel login`
+gives a new certificate when you need one.
+
+### The rate limit on `auth.`
+
+Keycloak's sign-in pages and its token endpoint are where passwords get tried. After 5 failures, Keycloak makes the
+account wait, from 1 to 15 minutes; Cloudflare also limits each address. In the Cloudflare dashboard, on the domain:
+Security, WAF, Rate limiting rules, Create rule.
+
+| Setting | Value |
+| --- | --- |
+| Rule name | `auth sign-in` |
+| If incoming requests match | Field `URI Path`, operator `starts with`, value `/realms/`. As an expression: `starts_with(http.request.uri.path, "/realms/")` |
+| With the same characteristics | `IP` |
+| When rate exceeds | `20` requests per `10 seconds` |
+| Then take action | `Block`, for `10 seconds` |
+
+The free plan allows one rule, counted by IP over 10 seconds, on the path only: the rule above uses it on `auth.`,
+where the old servers' nginx limited the rate. A sign-in with GitHub or Google makes about 5 such requests; Keycloak's
+files (`/resources/`) are not counted. The API limits its own sign-in routes itself.
 
 ## 5. The settings and the secrets
 
@@ -106,7 +159,7 @@ The file says what each line is. The secrets are drawn on the machine, for examp
 
 - the database password, Keycloak's admin password, the secret of Keycloak's `taskforce-api` client;
 - the encryption key of the data at rest (`openssl rand -base64 32`) and the secret of the sign-up challenge;
-- the Cloudflare tunnel token of step 4;
+- the ID of the Cloudflare tunnel of step 4 (its secret is the credentials file, already on the server);
 - the SMTP login of the e-mail sender (Brevo), for sign-up codes and password resets;
 - optionally Cloudflare Turnstile's keys, and the GitHub and Google applications for "Sign in with GitHub or Google".
 
@@ -127,8 +180,41 @@ the build needs the memory.
 Check, from your computer: `https://api.taskforce-project.fr/readyz` answers `ok`, and
 `https://app.taskforce-project.fr/auth/login` shows the sign-in. Then open the desktop app, Settings, Account, Sign in.
 
+Check also that Keycloak's administration is closed and its realm open:
+
+```bash
+# 404 for each of the three.
+for path in /admin/master/console/ /realms/master/ /realms/taskforce-prod/account/; do
+  curl -s -o /dev/null -w "%{http_code} $path\n" "https://auth.taskforce-project.fr$path"
+done
+# 200.
+curl -s -o /dev/null -w "%{http_code}\n" https://auth.taskforce-project.fr/realms/taskforce-prod/.well-known/openid-configuration
+```
+
+Anything but 404 on the first three means the tunnel does not follow `ops/cloud/cloudflared.yml`: it was created in
+the dashboard. Stop the service (`docker compose -f docker-compose.cloud.yml --env-file .env.cloud down`), delete that
+tunnel and create it again as in step 4.
+
 Keycloak imports the `taskforce-prod` realm at its first start. Sign-in with a passkey needs one more step, once:
 `keycloak/scripts/passkey-sessions.sh` (it says how to run it).
+
+### Keycloak's administration
+
+Its console is not on the internet. Administer Keycloak with its command line, `kcadm.sh`, inside its container: the
+administrator's name and password are already in the container's environment, nothing to type.
+
+```bash
+# Opens a session of the command line (it lasts until the container restarts).
+docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec keycloak bash -c \
+  '/opt/keycloak/bin/kcadm.sh config credentials --config /tmp/kcadm.config --server http://localhost:8080 \
+     --realm master --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD"'
+# Then any command, for example the realm's event settings.
+docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec keycloak \
+  /opt/keycloak/bin/kcadm.sh get realms/taskforce-prod --config /tmp/kcadm.config \
+  --fields eventsEnabled,eventsExpiration,adminEventsEnabled,adminEventsDetailsEnabled
+```
+
+The commands are in Keycloak's documentation: [Admin CLI](https://www.keycloak.org/docs/latest/server_admin/#admin-cli).
 
 ## 7. Backups, outside the machine
 
@@ -164,6 +250,9 @@ PG_CONTAINER=taskforce-postgres-cloud PG_CLIENTS="taskforce-backend-cloud taskfo
 - **Is it up**: the `Cloud - Ping` workflow asks the service's readiness every 30 minutes, from outside, and GitHub
   e-mails a failed run. It stays silent until you turn it on, once the service runs: in the repository's Settings,
   Secrets and variables, Actions, Variables, add `CLOUD_PING_URL` = `https://api.taskforce-project.fr/readyz`.
+- **Is Keycloak's administration still closed**: the same workflow checks it when the variable `CLOUD_AUTH_URL` =
+  `https://auth.taskforce-project.fr` is there: the administration console, the `master` realm and the account console
+  must answer 404, the realm's sign-in must answer.
 
 ## 9. Update
 
