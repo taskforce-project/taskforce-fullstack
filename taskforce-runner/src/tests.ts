@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { maskSecrets } from "./harness/engine/rules-engine.js";
 import { runShell, type ProcOptions, type ProcResult } from "./proc.js";
 import { cutEnd } from "./text.js";
 
@@ -83,8 +84,12 @@ export function testCounts(output: string): TestCounts | null {
 }
 
 /** Le dernier morceau de la sortie, borné : la fin dit le plus souvent ce qui a échoué. La coupe se dit (R159, L4). */
+/**
+ * La fin de la sortie des tests, telle qu'elle part (au dossier, à la pull request) : chaque secret d'un format reconnu y
+ * est retenu sur la sortie entière, avant la coupe, pour qu'aucun début de secret ne reste au bord (R157).
+ */
 export function outputTail(result: Pick<ProcResult, "stdout" | "stderr">, max = 3000): string {
-  return cutEnd(`${result.stdout}${result.stderr ? `\n${result.stderr}` : ""}`.trim(), max);
+  return cutEnd(maskSecrets(`${result.stdout}${result.stderr ? `\n${result.stderr}` : ""}`.trim()), max);
 }
 
 export function seconds(ms: number): string {

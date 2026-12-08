@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { MAX_FACT, type Approval, type AskedBy, type Ruling } from "./api.js";
 import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
-import { changesTaskForce, toolFacts } from "./harness/facts.js";
+import { carriesSecret, changesTaskForce, inputCarriesSecret, toolFacts, withhold } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
 import { inputHash, sensitivePath, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
@@ -232,6 +232,12 @@ export function missionScopes(rules: RulesBundle | undefined, factsList: Facts[]
  */
 export function exactAction(tool: string, toolInput: unknown, workDir: string): { input?: string; written?: Written } {
   const file = written(tool, toolInput, workDir);
+  // Une entrée qui porte un secret, lue en entière (ce qu'elle envoie, un chemin, un motif) : le dossier ne garde ni
+  // l'empreinte de l'entrée ni celle de ce qu'elle aurait écrit (R157 : aucun secret ne sort ; R159 de #565, M2). Le chemin
+  // reste, retenu s'il porte lui-même le secret.
+  if (carriesSecret(tool, toolInput) || inputCarriesSecret(toolInput)) {
+    return file ? { written: { path: withhold(file.path) } } : {};
+  }
   // L'entrée d'une écriture porte le contenu : vers un fichier qui peut tenir un secret, ni l'un ni l'autre n'a
   // d'empreinte, qui confirmerait un secret court (R159, L3). Le chemin reste.
   const input = file && sensitivePath(file.path) ? null : inputHash(toolInput);

@@ -81,7 +81,12 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web: `web.search` and `web.fetch`;
   - internal tools of the agent (`TodoWrite`, `Task`, `ToolSearch`...): no facts, allowed. The actions of a subagent
-    go through the hook themselves.
+    go through the hook themselves;
+  - a call that carries a secret of a recognized form, in what it would send or in a text of its facts (a path or a
+    search pattern included): each text of its facts that carries the secret withheld before the gate judges
+    (`[TaskForce withheld this text: it carries a secret]`), and `secret` in each of its facts; the floor refuses it,
+    and no text, fact or digest the runner reports of it carries the secret. No digest is kept of an input that
+    carries a secret anywhere, even for a call the floor lets through (a search that stays on the machine).
 - What cannot be bounded can be denied or asked by a rule, never allowed. That covers a path outside the copy or
   inside `.git` (a hook written there would run at the next commit), a search pattern that leaves the copy, and a
   command with a substitution, a variable or another expansion of the shell, a redirection to a file, `--output`, or an

@@ -255,6 +255,17 @@ function escapes(pattern: string): boolean {
 const LOCAL_READS: ReadonlySet<string> = new Set(["Read", "Glob", "Grep"]);
 
 /**
+ * Ce qui part à TaskForce à la place d'un texte qui porte un secret : un fait, le texte de la chronologie ou d'une décision.
+ * Un secret ne sort pas, pas même par le dossier (R157).
+ */
+export const WITHHELD = "[TaskForce withheld this text: it carries a secret]";
+
+/** Un texte tel qu'il part à TaskForce : retenu entier s'il porte un secret d'un format reconnu, lui-même sinon. */
+export function withhold(text: string): string {
+  return secretIn(text) ? WITHHELD : text;
+}
+
+/**
  * Le fait `secret` du socle (R157 : aucun secret ne sort) : ce que l'appel enverrait ou écrirait (une commande, une
  * adresse, une requête, le contenu d'un fichier, les arguments d'un outil) porte un secret d'un format reconnu. Le moteur
  * compilé le reconnaît, comme le serveur.
@@ -265,9 +276,26 @@ export function carriesSecret(toolName: string, toolInput: unknown): boolean {
   return text.length > 0 && secretIn(text);
 }
 
+/** Chaque texte d'une entrée d'outil, à toute profondeur : ses chemins, ses motifs, ses arguments. */
+function textsOf(value: unknown, out: string[] = []): string[] {
+  if (typeof value === "string") out.push(value);
+  else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out));
+  else if (value !== null && typeof value === "object") Object.values(value).forEach((item) => textsOf(item, out));
+  return out;
+}
+
+/**
+ * L'entrée d'un appel, lue en entière, porte un secret : un chemin, un motif de recherche, un argument, ce qu'il écrit.
+ * Son empreinte n'est alors pas gardée, pas même pour une lecture locale (R159 de #565, M2) : l'empreinte d'un texte court
+ * confirmerait un secret qu'on devine.
+ */
+export function inputCarriesSecret(toolInput: unknown): boolean {
+  return textsOf(toolInput).some((text) => secretIn(text));
+}
+
 /**
  * Ce qu'un appel écrit ou envoie : le texte nouveau d'une modification (pas celui qu'elle remplace, déjà dans le dépôt),
- * le contenu d'un fichier écrit ; pour tout autre outil, son entrée entière.
+ * le contenu d'un fichier écrit ; pour tout autre outil, chacun des textes de son entrée, lus un par un.
  */
 function outgoing(toolName: string, toolInput: unknown): string {
   if (typeof toolInput !== "object") return String(toolInput);
@@ -284,20 +312,34 @@ function outgoing(toolName: string, toolInput: unknown): string {
     case "NotebookEdit":
       return text(input.new_source);
     default:
-      return JSON.stringify(toolInput);
+      return textsOf(toolInput).join("\n");
   }
 }
 
 /**
  * Les faits d'un appel d'outil : plusieurs pour une commande composée (un par morceau) ou une action qu'on ne sait pas
- * borner, aucun pour un outil interne. Le plus strict l'emporte (`decideAll`). Un appel qui porte un secret le dit dans
- * chacun de ses faits : le socle le refuse.
+ * borner, aucun pour un outil interne. Le plus strict l'emporte (`decideAll`). Ces faits partent au dossier, pour qu'un
+ * tiers rejuge la décision : chaque valeur texte qui porte un secret y est retenue, avant même que la porte ne juge, chemins
+ * et motifs compris (R159 de #565, M2). Un appel dont un fait est ainsi retenu, ou qui enverrait un secret, le dit dans
+ * chacun de ses faits : le socle le refuse sur ces faits-là, que le dossier garde tels quels. La marque n'est saine que dans
+ * ce refus, et le vérificateur n'en admet pas d'autre (M3).
  * `tool_input` vient de Claude Code : on n'en lit que ce qui sert à juger.
  */
 export function toolFacts(toolName: string, toolInput: unknown, workDir: string): Facts[] {
   if (INTERNAL_TOOLS.has(toolName)) return [];
-  const facts = describedFacts(toolName, toolInput, workDir);
-  return carriesSecret(toolName, toolInput) ? facts.map((f) => ({ ...f, secret: "true" })) : facts;
+  let withheld = false;
+  const facts = describedFacts(toolName, toolInput, workDir).map((f) => {
+    const kept: Facts = {};
+    for (const [key, value] of Object.entries(f)) {
+      const shown = typeof value === "string" ? withhold(value) : value;
+      // Un texte égal à la marque est un texte retenu : le socle le refuse, et le vérificateur l'admet (second tour, N2).
+      if (shown !== value || value === WITHHELD) withheld = true;
+      kept[key] = shown;
+    }
+    return kept;
+  });
+  if (!withheld && !carriesSecret(toolName, toolInput)) return facts;
+  return facts.map((f) => ({ ...f, secret: "true" }));
 }
 
 function describedFacts(toolName: string, toolInput: unknown, workDir: string): Facts[] {
