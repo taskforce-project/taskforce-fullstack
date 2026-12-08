@@ -1,12 +1,82 @@
 /**
  * App desktop : l'interface tourne dans la fenêtre de la coque Electron (`desktop/`), qui lui expose
  * `window.taskforceDesktop` (cf. `desktop/src/preload.ts`). L'interface et l'API y partagent l'origine de la fenêtre
- * (proxy local de la coque) ; la session est le jeton de lancement que donne la coque ; la connexion, le mot de passe,
- * la double authentification et la suppression du compte se gèrent sur le compte TaskForce en ligne.
+ * (proxy local de la coque) ; la session est le jeton de lancement que donne la coque. Le compte TaskForce est
+ * facultatif (le CEO, 06/12/2026) : sa connexion, son mot de passe, sa double authentification et sa suppression se
+ * gèrent en ligne.
  */
 
 /** Vrai dans le build desktop de l'interface (`NEXT_PUBLIC_DESKTOP=true`), figé au build comme toute `NEXT_PUBLIC_*`. */
 export const IS_DESKTOP = process.env.NEXT_PUBLIC_DESKTOP === "true";
+
+/**
+ * Domaine de l'adresse d'un profil sans compte (cf. `desktop/src/profiles.ts`) : le backend local reconnaît la personne
+ * à son adresse, celle-ci n'en est pas une vraie (`.invalid`, RFC 2606). L'interface ne la montre pas.
+ */
+const LOCAL_DOMAIN = "@local.invalid";
+
+/** L'adresse d'un profil de l'app desktop qui n'a jamais eu de compte. */
+export function isLocalAddress(email: string | null | undefined): boolean {
+  return typeof email === "string" && email.toLowerCase().endsWith(LOCAL_DOMAIN);
+}
+
+/** Le compte de l'app desktop, lu à l'instant dans la coque. */
+export interface DesktopAccountState {
+  signedIn: boolean;
+  /** Adresse du compte connecté ; vide sans compte. */
+  email: string;
+}
+
+/**
+ * Un profil du poste (cf. `desktop/src/profiles.ts`) : le travail d'une personne, avec ou sans compte. Plusieurs
+ * personnes, ou plusieurs comptes, peuvent avoir le leur sur le même ordinateur.
+ */
+export interface DesktopProfileSummary {
+  id: string;
+  /** Le nom donné à l'accueil, sinon celui du compte relié. */
+  name: string;
+  /** L'adresse du compte relié au profil, ou qui l'a été ; vide s'il n'en a jamais eu. */
+  email: string;
+  /** Sa dernière ouverture (ISO 8601) ; vide si la coque ne la connaît pas. */
+  lastOpened: string;
+  /**
+   * Relié à un compte : il ne se rouvre qu'en se connectant à ce compte, jamais sous son identité sans elle ; sinon il
+   * s'ouvre sous son nom, sans compte (R159, second tour de #568). Absent d'une coque plus ancienne.
+   */
+  needsSignIn?: boolean;
+}
+
+/** Les profils du poste : celui qui est ouvert, et les autres. */
+export interface DesktopProfiles {
+  current: DesktopProfileSummary | null;
+  others: DesktopProfileSummary[];
+}
+
+/**
+ * Ce qu'une connexion demande avant d'ouvrir le travail trouvé sur le poste (R159, B1, M1 et M3 de la PR 1) :
+ * - `unlinked` : le travail ouvert a été commencé sans compte, peut-être par une autre personne ;
+ * - `same-email` : un travail est relié à la même adresse, peut-être d'une autre personne ;
+ * - `other-account` : le travail ouvert est relié à un autre compte ; celui-ci ouvrira un espace à part.
+ */
+export interface DesktopSignInQuestion {
+  kind: "unlinked" | "same-email" | "other-account";
+  /** L'adresse du compte qui vient de se connecter. */
+  email: string;
+  /** Le nom du travail trouvé. */
+  workName: string;
+  /** L'adresse du compte auquel ce travail est relié ; vide s'il n'en a jamais eu. */
+  workEmail: string;
+  /** Sa dernière ouverture (ISO 8601) ; vide si la coque ne la connaît pas. */
+  lastOpened: string;
+}
+
+/** La réponse de la personne : relier le travail trouvé, ouvrir un espace à part, ou renoncer à la connexion. */
+export type DesktopSignInAnswer = "link" | "separate" | "cancel";
+
+/** Ce que rend une connexion : faite (l'app se relance), une question à poser, ou l'échec dit pour la personne. */
+export type DesktopSignInResult =
+  | { ok: true; question?: DesktopSignInQuestion }
+  | { ok: false; error: string };
 
 /**
  * App desktop : la connexion de GitHub et de Slack par OAuth n'y marche pas encore (PC-060) ; la pilule de l'accueil
@@ -65,43 +135,6 @@ export interface DesktopMcpConnection {
   current: boolean;
 }
 
-/** Projet de la webapp, que l'app peut apporter sur l'ordinateur. */
-export interface DesktopWebProject {
-  id: number;
-  name: string;
-  identifier: string;
-  issueCount: number;
-}
-
-/** Espace de la personne dans la webapp, avec les projets qu'elle y voit. */
-export interface DesktopWebWorkspace {
-  slug: string;
-  name: string;
-  projects: DesktopWebProject[];
-}
-
-/** Projet créé de l'autre côté ; `url` : son adresse dans la webapp, pour un projet envoyé en ligne. */
-export interface DesktopMovedProject {
-  id: number;
-  name: string;
-  workspace: string;
-  url?: string;
-}
-
-/** Espace créé de l'autre côté, avec son Brain OS et ses projets ; `url` : son adresse dans la webapp. */
-export interface DesktopMovedWorkspace {
-  slug: string;
-  name: string;
-  url?: string;
-}
-
-/** Déplacement d'un projet : l'espace et le projet d'origine, l'espace qui le reçoit de l'autre côté. */
-export interface DesktopProjectMove {
-  workspace: string;
-  projectId: number;
-  target: string;
-}
-
 /** Dépôt GitHub tel que le `gh` de la personne le voit. */
 export interface DesktopGitHubRepo {
   fullName: string;
@@ -147,12 +180,27 @@ export interface DesktopBridge {
   readonly version: string;
   readonly platform: string;
   readonly email: string;
+  /** Un compte était connecté au lancement ; `account()` dit l'état du moment. Absent d'une coque plus ancienne. */
+  readonly signedIn?: boolean;
   /** Compte déjà configuré sur la webapp (onboarding fait en ligne) : l'app en a repris les réglages. */
   readonly onboardedOnline?: boolean;
   /** Qui installe les mises à jour : l'app elle-même, ou le Microsoft Store pour sa version Store. Absent : l'app. */
   readonly updates?: "app" | "store";
-  /** Déconnecte le compte de cet ordinateur : la coque oublie la session et rouvre l'écran de connexion. */
+  /** Déconnecte le compte de cet ordinateur : la coque oublie la session, l'app se relance sur le même travail. */
   signOut(): Promise<void>;
+  /**
+   * Sans compte jusque-là : la connexion (ou la création du compte, `signUp`) dans le navigateur relie un compte au
+   * travail de cet ordinateur, puis l'app se relance. Absent d'une coque plus ancienne.
+   */
+  signIn?(signUp: boolean): Promise<DesktopSignInResult>;
+  /** La réponse à la question d'une connexion ; à `link` ou `separate`, l'app se relance. Absent d'une coque plus ancienne. */
+  answerSignIn?(answer: DesktopSignInAnswer): Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Le compte du moment : une session fermée en ligne l'a peut-être détaché depuis le lancement. */
+  account?(): Promise<DesktopAccountState>;
+  /** Les profils du poste. Absent d'une coque plus ancienne. */
+  profiles?(): Promise<DesktopProfiles>;
+  /** Rouvre le travail d'un autre profil du poste : le compte connecté se détache, l'app se relance. */
+  openProfile?(profileId: string): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Ouvre le compte TaskForce en ligne (mot de passe, double authentification, suppression) dans le navigateur. */
   openAccountPage(): Promise<void>;
   checkForUpdates(): Promise<DesktopUpdateCheck>;
@@ -207,23 +255,6 @@ export interface DesktopBridge {
     waitForSignIn(): Promise<{ ok: true } | { ok: false; error: string }>;
     cancelSignIn(): Promise<void>;
   };
-  /**
-   * Projets entre la webapp et cet ordinateur : la coque joint la webapp avec la session de l'app, qui ne passe jamais
-   * par la page. Le projet est copié ; l'original reste où il était.
-   */
-  projects: {
-    web(): Promise<DesktopResult<DesktopWebWorkspace[]>>;
-    /** Copie un projet de la webapp (`workspace`, `projectId`) dans un espace de cet ordinateur (`target`). */
-    bring(move: DesktopProjectMove): Promise<DesktopResult<DesktopMovedProject>>;
-    /** Copie un projet de cet ordinateur dans un espace de la webapp (`target`). */
-    send(move: DesktopProjectMove): Promise<DesktopResult<DesktopMovedProject>>;
-    /** Copie un espace entier de la webapp (Brain OS et projets) sur cet ordinateur, comme un nouvel espace. */
-    bringWorkspace(input: { workspace: string }): Promise<DesktopResult<DesktopMovedWorkspace>>;
-    /** Copie un espace entier de cet ordinateur dans la webapp, comme un nouvel espace. */
-    sendWorkspace(input: { workspace: string }): Promise<DesktopResult<DesktopMovedWorkspace>>;
-    /** Ouvre une adresse de la webapp dans le navigateur. */
-    openWeb(url: string): Promise<void>;
-  };
   /** La voix transcrite sur l'ordinateur (R80, R132). Absente là où le moteur n'est pas embarqué (version du Store). */
   readonly voice?: {
     status(): Promise<DesktopVoiceStatus>;
@@ -242,6 +273,27 @@ export interface DesktopBridge {
     connectMcp(input: { slug: string; token: string }): Promise<DesktopResult<void>>;
     disconnectMcp(slug: string): Promise<DesktopResult<void>>;
   };
+  /**
+   * L'alerte de la porte du runner (cf. `desktop/src/runner-gate.ts`) : ce qu'elle a vu changer, et l'accepter comme le
+   * fait `npm run accept-settings`. Absent d'une coque plus ancienne.
+   */
+  readonly runner?: {
+    gateHold(): Promise<DesktopGateHold | null>;
+    /** Vrai quand l'alerte est levée. */
+    acceptSettings(): Promise<DesktopResult<boolean>>;
+  };
+}
+
+/**
+ * L'alerte de la porte du runner qui tient : la mission arrêtée (son numéro, et la clé de son issue ; absente d'une coque
+ * plus ancienne), les clés des réglages de Claude Code qui ont changé (jamais leurs valeurs), et si c'est la politique du
+ * registre de Windows.
+ */
+export interface DesktopGateHold {
+  run: number;
+  issue?: string | null;
+  keys: string[];
+  policy: boolean;
 }
 
 /** Le pont de la coque, ou `null` hors de l'app desktop (build web, rendu serveur, navigateur ordinaire). */

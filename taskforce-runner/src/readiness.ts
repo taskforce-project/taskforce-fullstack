@@ -5,16 +5,22 @@
  * dit à TaskForce, qui ne propose plus l'agent.
  */
 import type { RunnerConfig } from "./config.js";
+import { POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
 import { run } from "./proc.js";
 import { MIN_CLAUDE_CODE, supportsApprovals } from "./version.js";
 
-/** Un problème connu, transmis à TaskForce par son code ; le texte reste ici, pour le journal du runner. */
-export type AgentProblem = "claude-missing" | "claude-outdated" | "claude-signed-out";
+/**
+ * Un problème connu, transmis à TaskForce par son code ; le texte reste ici, pour le journal du runner. Un serveur qui ne
+ * connaît pas le code affiche son message général.
+ */
+export type AgentProblem = "claude-missing" | "claude-outdated" | "claude-signed-out" | "claude-policy";
 
 export const PROBLEM_TEXT: Record<AgentProblem, string> = {
   "claude-missing": "Claude Code isn't installed on this computer: npm install -g @anthropic-ai/claude-code",
   "claude-outdated": `Claude Code ${MIN_CLAUDE_CODE} or later is needed for the rules to hold: npm install -g @anthropic-ai/claude-code`,
   "claude-signed-out": "Claude Code isn't signed in on this computer: run claude auth login",
+  "claude-policy": `A Claude Code policy in the Windows registry (${POLICY_KEY}) sets hooks, permissions, commands or the `
+    + "environment above the runner's settings, so the rules can't hold: remove it, or ask whoever set it",
 };
 
 /** Sortie JSON de `claude auth status` : connecté, déconnecté, ou inconnu (sortie illisible, version sans la commande). */
@@ -37,12 +43,16 @@ export async function signedIn(config: RunnerConfig, exec: Exec = run): Promise<
   return status ? parseSignedIn(status.stdout) : null;
 }
 
-/** Le premier problème qui empêcherait la mission de partir, ou `null`. */
-export async function agentProblem(config: RunnerConfig, exec: Exec = run): Promise<AgentProblem | null> {
+/**
+ * Le premier problème qui empêcherait la mission de partir, ou `null`. Sous Windows, une politique de Claude Code dans
+ * le registre de l'utilisateur passe au-dessus des réglages du runner : si elle touche la porte, rien ne part (guard.ts).
+ */
+export async function agentProblem(config: RunnerConfig, exec: Exec = run, platform: NodeJS.Platform = process.platform): Promise<AgentProblem | null> {
   const probe = await exec(config.agent.command, ["--version"], { timeoutMs: 20_000 }).catch(() => null);
   if (!probe || probe.code !== 0) return "claude-missing";
   if (!supportsApprovals(probe.stdout.trim().split(/\r?\n/)[0] ?? "")) return "claude-outdated";
-  return (await signedIn(config, exec)) === false ? "claude-signed-out" : null;
+  if ((await signedIn(config, exec)) === false) return "claude-signed-out";
+  return policyGateKeys(await readPolicy(exec, platform)).length > 0 ? "claude-policy" : null;
 }
 
 /** L'état lu une fois par minute au plus : `claude` démarre en une seconde, la boucle tourne toutes les 5 s. */

@@ -7,10 +7,10 @@
  * leurs échecs ont donc la fenêtre de la connexion, à la même place d'un écran à l'autre ; l'installeur dessine le même.
  */
 
-/** Une action d'un écran d'échec. */
-export type ScreenAction = "quit" | "logs" | "retry" | "signin";
+/** Une action d'un écran d'échec ; `detach` : continuer sans le compte (cf. `addressTaken`). */
+export type ScreenAction = "quit" | "logs" | "retry" | "detach";
 
-const ACTIONS: readonly ScreenAction[] = ["quit", "logs", "retry", "signin"];
+const ACTIONS: readonly ScreenAction[] = ["quit", "logs", "retry", "detach"];
 
 export function isScreenAction(value: unknown): value is ScreenAction {
   return typeof value === "string" && (ACTIONS as readonly string[]).includes(value);
@@ -44,19 +44,38 @@ export const SCREENS = {
   /** Premier lancement après une mise à jour : les mots de l'installeur qui lui passe la main. */
   updated: { step: "Opening TaskForce", note: UPDATED_NOTE },
   notUpdated: (version: string): ScreenState => ({ step: `TaskForce ${version} didn't install`, note: NOT_UPDATED_NOTE }),
-  signingOut: { step: "Signing out", note: "TaskForce opens the sign-in in a moment." },
-  signedOut: {
-    step: "You're signed out",
-    note: "Your session ended, or this computer was signed out from your account settings. Sign in again to keep using TaskForce here. Your projects stay on this computer.",
-    actions: ["signin"],
-  },
+  // Le compte se détache du profil ou s'y relie : l'app se relance sur le même travail (profiles.ts).
+  signingOut: { step: "Signing out", note: "TaskForce opens again in a moment.\nYour work stays on this computer." },
+  signingIn: { step: "Signing in", note: "TaskForce opens again with your account in a moment." },
+  switching: { step: "Opening other work", note: "TaskForce opens again in a moment.\nEach work stays on this computer." },
   startFailed: (detail: string): ScreenState => ({
     step: "TaskForce could not start",
     note: "Something stopped it while it was getting ready. Try again; if it happens again, the logs say what went wrong.",
     actions: ["quit", "logs", "retry"],
     detail,
   }),
+  /**
+   * L'adresse du compte relié est déjà celle d'une autre personne de ce travail (R159, M4 de la PR 1) : le backend local
+   * reconnaît la personne à son adresse, il ne démarre pas en son nom. La personne continue sans le compte. Deux actions
+   * seulement : la cause est connue, et le libellé de la principale tient ainsi sur une ligne.
+   */
+  addressTaken: (email: string): ScreenState => ({
+    step: "Your address is already used",
+    note: `Another person in this work uses ${email}.\nContinue without the account: your work stays here.`,
+    actions: ["quit", "detach"],
+  }),
 } satisfies Record<string, ScreenState | ((value: string) => ScreenState)>;
+
+/**
+ * L'écran d'un démarrage qui a échoué. L'adresse du compte déjà prise par une autre personne de ce travail propose de
+ * continuer sans le compte, qu'il soit connecté ou seulement retenu par le profil après une déconnexion ou une session
+ * fermée (R159, second tour de #568) : l'identité du backend reste alors celle du dernier compte.
+ */
+export function failedStartScreen(error: Error, addressTaken: boolean, account: { email: string } | undefined,
+                                  remembered: { email: string } | undefined): ScreenState {
+  const email = account?.email ?? remembered?.email;
+  return addressTaken && email ? SCREENS.addressTaken(email) : SCREENS.startFailed(error.message);
+}
 
 /**
  * Le premier écran d'un lancement. Juste après une mise à jour, les mots de l'installeur qui passe la main, ceux de sa

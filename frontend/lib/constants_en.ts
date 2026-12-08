@@ -326,6 +326,48 @@ export const CONSTANTS_EN = {
     signOut: "Sign out",
   },
 
+  // The account in the desktop app, in its settings. The account is optional since 06/12/2026: the person works on this
+  // computer without one, and signing in links an account to that work without moving it (desktop/src/profiles.ts).
+  desktopAccount: {
+    title: "TaskForce account",
+    withoutAccount: "You're using TaskForce on this computer without an account.",
+    linkExplained: "Signing in links your TaskForce account to this work, once you confirm. Nothing moves, and TaskForce keeps working offline.",
+    // The open work remembers another account (R159, M3): said before signing in.
+    linkedTo: "This work is linked to {email}. Sign in with that account to reconnect it; another account opens a separate space.",
+    workName: "This work",
+    workNameHint: "Each person on this computer can keep their own work.",
+    otherWorkTitle: "Other work on this computer",
+    otherWorkDescription: "Each person, or each account, keeps their own work here. Work linked to an account opens when you sign in with that account; other work opens under its own name. Your account on this computer signs out first.",
+    openAs: "Open as {name}",
+    signInToOpen: "Sign in to open",
+    // The accessible name starts with the text on the button (WCAG 2.5.3), then names the work and its account.
+    signInToOpenLabel: "Sign in to open {name} ({email})",
+    lastOpened: "Last opened {date}",
+    unnamed: "Unnamed work",
+    opening: "Opening that work. TaskForce opens again in a moment.",
+    // What a sign-in asks before opening the work found on this computer (R159, B1 and M1).
+    unlinkedTitle: "Link this work to {email}?",
+    unlinked: "The work on this computer was started by {name}. Link it to {email}, or keep it apart and open a separate space for this account.",
+    sameEmailTitle: "Is this your work?",
+    sameEmail: "{name}'s work on this computer is linked to {workEmail}. Link it to {email}, or keep it apart and open a separate space for this account.",
+    sameEmailOpened: "{name}'s work on this computer is linked to {workEmail} and was last opened {date}. Link it to {email}, or keep it apart and open a separate space for this account.",
+    otherAccountTitle: "Open a separate space for {email}?",
+    otherAccount: "The work on this computer is linked to {workEmail}. It stays here, and {email} gets a separate space.",
+    linkIt: "Link it",
+    keepApart: "Keep it apart",
+    separateSpace: "Open a separate space",
+    cancel: "Cancel",
+    signIn: "Sign in",
+    createAccount: "Create an account",
+    continueInBrowser: "Continue in your browser. TaskForce opens again when you're done.",
+    infoTitle: "Account info",
+    infoDescription: "Your TaskForce account is online. Your work stays on this computer.",
+    email: "Email",
+    emailHint: "Change it, your password or two-step verification from your online account.",
+    manageOnline: "Manage account online",
+    signOut: "Sign out of this computer",
+  },
+
   // Desktop app update, in one toast that stays (desktop-update-toast.tsx). Since 05/11/2026 the installer runs without
   // a window: this toast is where an update that didn't install is told.
   desktopUpdate: {
@@ -2849,6 +2891,19 @@ export const CONSTANTS_EN = {
     commandShowLess: "Show less",
     // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
     commandShowAllFirst: "Show all of the command to allow it.",
+    // The runner stopped or refused a mission because Claude Code's settings changed on this computer (N1, review of #571).
+    settingsAlert: {
+      label: "Claude Code's settings",
+      changed: "Claude Code's settings changed on this computer during {mission}: {keys}.",
+      policyChanged: "Claude Code's policy in the Windows registry changed on this computer during {mission}.",
+      thisMission: "this mission",
+      earlierMission: "an earlier mission on {issue}",
+      anEarlierMission: "an earlier mission",
+      explain: "If you made this change yourself, accept your current settings: missions start again with them.",
+      accept: "Accept my current settings",
+      accepted: "Your current settings are accepted: missions start again with them.",
+      command: "If you made this change yourself, accept it: run {command} in the runner's folder. Missions then start again with your current settings.",
+    },
     commandUnseen: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
     waitingFor: "Waiting for the person who delegated this task to answer.",
     allowed: "Allowed: the agent goes on",

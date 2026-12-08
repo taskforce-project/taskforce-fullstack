@@ -1,6 +1,9 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import { maskSecrets } from "./harness/engine/rules-engine.js";
+import { inputCarriesSecret, withhold, WITHHELD } from "./harness/facts.js";
+
 /**
  * Lecture de la sortie `--output-format stream-json` de Claude Code : une ligne JSON par message.
  *
@@ -27,6 +30,8 @@ export interface AgentOutcome {
   sessionLost?: boolean;
   /** La session brute telle que le runner l'a lue, gardée sur ce poste : son identifiant, son empreinte, sa taille. */
   session?: { id?: string; sha256: string; bytes: number };
+  /** Le runner a arrêté l'agent parce que la porte a cédé ; le dossier de preuve le dit déjà (guard.ts). */
+  alarm?: boolean;
 }
 
 /**
@@ -75,6 +80,53 @@ export class WriteWatcher {
   }
 }
 
+/**
+ * Ce que Claude Code refuse lui-même avant le hook : une entrée qu'il rejette, un outil inconnu, la vérification propre à
+ * un outil (texte à remplacer introuvable, fichier absent). L'outil n'a pas tourné, et le résultat le dit dans cette
+ * enveloppe entière ; un outil qui a tourné ne la produit pas (le résultat d'une commande commence par son code de
+ * sortie). Vérifié sur la CLI 2.1.312.
+ */
+const REFUSED_BEFORE_HOOK = /^<tool_use_error>[\s\S]*<\/tool_use_error>$/;
+
+/** Les outils pour lesquels `PreToolUse` ne s'appelle pas (documentation des hooks). */
+const WITHOUT_HOOK: ReadonlySet<string> = new Set(["EndConversation"]);
+
+/** Une action qui a tourné sans passer par la porte. */
+export interface GateBypass {
+  id: string;
+  tool: string;
+}
+
+/**
+ * Le fil de détente de la porte : chaque appel d'outil lu dans la sortie doit avoir eu son hook `PreToolUse` (même
+ * `tool_use_id`) avant que son résultat n'arrive. Claude Code attend la réponse du hook avant de lancer l'outil, et
+ * n'écrit le résultat qu'après : à la lecture du résultat, le passage par la porte est déjà connu. Sans lui, les hooks
+ * ont été coupés, et la mission doit s'arrêter.
+ */
+export class GateWatch {
+  private readonly calls = new Map<string, string>();
+
+  /** L'action de cette ligne qui a tourné sans passer par la porte, ou null. */
+  check(message: unknown, passed: (id: string) => boolean): GateBypass | null {
+    if (!message || typeof message !== "object") return null;
+    const line = message as Record<string, unknown>;
+    const content = ((line.message ?? {}) as Record<string, unknown>).content;
+    if (!Array.isArray(content)) return null;
+    for (const part of content as Array<Record<string, unknown>>) {
+      if (line.type === "assistant" && part.type === "tool_use" && typeof part.id === "string" && typeof part.name === "string") {
+        this.calls.set(part.id, part.name);
+      } else if (line.type === "user" && part.type === "tool_result" && typeof part.tool_use_id === "string") {
+        // Un résultat dont l'appel n'est pas passé dans cette sortie ne dit rien de cette mission.
+        const tool = this.calls.get(part.tool_use_id);
+        if (tool === undefined || WITHOUT_HOOK.has(tool) || passed(part.tool_use_id)) continue;
+        if (part.is_error === true && REFUSED_BEFORE_HOOK.test(contentText(part.content).trim())) continue;
+        return { id: part.tool_use_id, tool };
+      }
+    }
+    return null;
+  }
+}
+
 const MAX_TEXT = 600;
 
 function clip(text: string, max = MAX_TEXT): string {
@@ -82,12 +134,29 @@ function clip(text: string, max = MAX_TEXT): string {
   return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat;
 }
 
-/** Chemin montré relatif au dossier de travail : la chronologie ne doit pas exposer l'arborescence du poste. */
+/**
+ * Un texte de l'agent tel qu'il part à TaskForce : retenu entier s'il porte un secret, sinon borné. Le texte entier se lit
+ * avant la coupe : un secret à cheval sur elle n'en laisse pas partir le début (R157 : aucun secret ne sort).
+ */
+function shown(text: string, max = MAX_TEXT): string {
+  const kept = withhold(text);
+  return kept === text ? clip(text, max) : kept;
+}
+
+/**
+ * Chemin montré dans la chronologie et au dossier : relatif au dossier de travail quand le fichier y tombe vraiment ;
+ * sinon son seul nom, la chronologie ne devant pas exposer l'arborescence du poste. Le dedans et le dehors se jugent sur
+ * le chemin réel, comme la porte les juge (facts.ts) : une écriture par un lien de la copie qui mène dehors ne se montre
+ * pas sous un chemin qui a l'air dans la copie (R159, revue de #571). La demande, elle, montre le chemin réel entier
+ * ({@link approvalPath}).
+ */
 function shownPath(path: unknown, workDir: string): string {
   if (typeof path !== "string" || !path) return "";
-  if (!isAbsolute(path)) return path;
-  const rel = relative(workDir, path);
-  return rel && !rel.startsWith("..") && !isAbsolute(rel) ? rel.replaceAll("\\", "/") : path.split(/[\\/]/).pop() ?? path;
+  const target = realFile(resolve(workDir, path));
+  const rel = relative(realFile(resolve(workDir)), target);
+  if (rel === "") return ".";
+  const inside = rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  return inside ? rel.split(sep).join("/") : basename(target);
 }
 
 /** Nom court d'un outil : `mcp__taskforce__get_issue` -> `taskforce: get_issue`. */
@@ -96,28 +165,37 @@ export function toolLabel(name: string): string {
   return mcp ? `${mcp[1]}: ${mcp[2]}` : name;
 }
 
-/** Résumé lisible de l'appel d'un outil, pour la chronologie et pour une demande de validation. */
+/**
+ * Résumé lisible de l'appel d'un outil, pour la chronologie et pour la décision au dossier ; une demande montre
+ * {@link approvalText}. Un résumé qui porterait un secret part retenu.
+ */
 export function describeToolInput(tool: string, input: unknown, workDir: string): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   switch (tool) {
     case "Bash":
-      return clip(String(args.command ?? ""), 400);
+      return shown(String(args.command ?? ""), 400);
     case "Read":
     case "Write":
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return shownPath(args.file_path ?? args.notebook_path, workDir);
+      return withhold(shownPath(args.file_path ?? args.notebook_path, workDir));
     case "Glob":
-    case "Grep":
-      return clip(String(args.pattern ?? ""), 200);
+    case "Grep": {
+      // Où l'outil cherche, quand ce n'est pas la copie elle-même : le motif seul ne le dit pas (M1). Le texte entier passe
+      // par la retenue, comme les autres textes de la chronologie.
+      const where = shownPath(args.path, workDir);
+      const pattern = String(args.pattern ?? "");
+      return shown(where && where !== "." ? `${pattern} in ${where}` : pattern, 200);
+    }
     case "WebFetch":
-      return clip(String(args.url ?? ""), 300);
+      return shown(String(args.url ?? ""), 300);
     case "WebSearch":
-      return clip(String(args.query ?? ""), 200);
+      return shown(String(args.query ?? ""), 200);
     default: {
+      // Les arguments se lisent texte par texte, comme pour les faits (second tour de R159, N1).
       const json = JSON.stringify(args);
-      return json === "{}" ? "" : clip(json, 300);
+      return json === "{}" ? "" : inputCarriesSecret(args) ? WITHHELD : shown(json, 300);
     }
   }
 }
@@ -159,14 +237,20 @@ export function approvalPath(path: unknown, workDir: string): string {
  */
 export function approvalText(tool: string, input: unknown, workDir: string): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const whole = (value: unknown): string => String(value ?? "");
+  // Chaque texte montré passe par la retenue : une action qui porte un secret ne le montre pas, même demandée (second tour
+  // de R159 sur #565, N6).
+  const whole = (value: unknown): string => withhold(String(value ?? ""));
   switch (tool) {
     case "Bash":
     case "PowerShell":
       return whole(args.command);
     case "Glob":
-    case "Grep":
-      return whole(args.pattern);
+    case "Grep": {
+      // Où la recherche regarde, quand ce n'est pas la copie elle-même : son chemin réel entier hors de la copie
+      // (R159, revue de la porte, M1), retenu comme le motif et comme le chemin d'un fichier (troisième tour de #571, B1).
+      const where = approvalPath(args.path, workDir);
+      return where && where !== "." ? `${whole(args.pattern)} in ${withhold(where)}` : whole(args.pattern);
+    }
     case "WebFetch":
       return whole(args.url);
     case "WebSearch":
@@ -176,10 +260,11 @@ export function approvalText(tool: string, input: unknown, workDir: string): str
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return approvalPath(args.file_path ?? args.notebook_path, workDir);
+      return withhold(approvalPath(args.file_path ?? args.notebook_path, workDir));
     default: {
+      // Les arguments se lisent texte par texte, comme pour les faits.
       const json = JSON.stringify(args);
-      return json === "{}" ? "" : json;
+      return json === "{}" ? "" : inputCarriesSecret(args) ? WITHHELD : json;
     }
   }
 }
@@ -204,7 +289,7 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
   }
   if (line.type === "system" && line.subtype === "permission_denied") {
     const tool = typeof line.tool_name === "string" ? line.tool_name : "";
-    return [{ kind: "denied", tool: toolLabel(tool), text: clip(String(line.message ?? "Denied")) }];
+    return [{ kind: "denied", tool: toolLabel(tool), text: shown(String(line.message ?? "Denied")) }];
   }
 
   const inner = (line.message ?? {}) as Record<string, unknown>;
@@ -213,7 +298,7 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
   if (line.type === "assistant") {
     for (const part of content) {
       if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
-        events.push({ kind: "text", text: clip(part.text) });
+        events.push({ kind: "text", text: shown(part.text) });
       } else if (part.type === "tool_use" && typeof part.name === "string" && part.name !== "ToolSearch") {
         events.push({ kind: "tool", tool: toolLabel(part.name), text: describeToolInput(part.name, part.input, workDir) });
       }
@@ -223,7 +308,7 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
       // Seuls les échecs d'outils comptent pour la chronologie : un résultat réussi suit son appel.
       if (part.type === "tool_result" && part.is_error === true) {
         const text = contentText(part.content);
-        if (!/^Denied in TaskForce/.test(text)) events.push({ kind: "error", text: clip(text || "Tool error", 300) });
+        if (!/^Denied in TaskForce/.test(text)) events.push({ kind: "error", text: shown(text || "Tool error", 300) });
       }
     }
   }
@@ -232,9 +317,15 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
 
 /**
  * Résultat du run d'après la ligne `type: "result"` de la sortie (la dernière si plusieurs), ou d'après le code de
- * sortie et stderr quand elle manque.
+ * sortie et stderr quand elle manque. Ce texte part en entier (au résultat, à la pull request) : chaque secret d'un format
+ * reconnu y est retenu, avant toute coupe (R157 : aucun secret ne sort).
  */
 export function parseAgentOutput(code: number | null, stdout: string, stderr: string): AgentOutcome {
+  const outcome = agentOutcome(code, stdout, stderr);
+  return { ...outcome, text: maskSecrets(outcome.text) };
+}
+
+function agentOutcome(code: number | null, stdout: string, stderr: string): AgentOutcome {
   let result: Record<string, unknown> | null = null;
   for (const raw of stdout.split(/\r?\n/)) {
     const line = raw.trim();
@@ -261,7 +352,7 @@ export function parseAgentOutput(code: number | null, stdout: string, stderr: st
       || (typeof result?.subtype === "string" ? `Claude Code stopped: ${result.subtype}` : "")
       || stderr.trim().split(/\r?\n/).slice(-3).join(" | ")
       || `Claude Code exited with code ${code}`;
-    return { ok: false, text: reason.slice(0, 3900), costUsd, turns, sessionId, sessionLost: lost };
+    return { ok: false, text: maskSecrets(reason).slice(0, 3900), costUsd, turns, sessionId, sessionLost: lost };
   }
   if (!resultText) {
     return { ok: false, text: "Claude Code finished without a summary.", costUsd, turns, sessionId };

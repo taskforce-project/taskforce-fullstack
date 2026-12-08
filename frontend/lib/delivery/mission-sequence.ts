@@ -2,6 +2,7 @@ import type { DeliveryRun, DeliveryRunActivity, DeliveryRunApproval, DeliveryRun
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { decidersOf, isOrdinary } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
+import { withoutAcceptSentence } from "@/lib/delivery/settings-alert"
 import { allOf, type RulesTexts } from "@/lib/rules/rule-words"
 
 // ---------------------------------------------------------------------------
@@ -704,7 +705,9 @@ function sentenceOf(facts: StepFacts, run: SequencedRun, t: SequenceTexts): stri
 export const EVIDENCE_CAP = "Evidence cap reached"
 
 /** Un échec dit ce qui s'est passé et quoi faire : la raison telle qu'elle arrive, et la suite quand elle ne la dit pas (R133). */
-function failureWords(error: string | null, t: SequenceTexts): string {
+function failureWords(raw: string | null, t: SequenceTexts): string {
+  // La phrase de la commande d'un arrêt sur les réglages se dit à côté, par un bouton ou la commande (settings-alert.ts).
+  const error = raw ? withoutAcceptSentence(raw) : raw
   if (!error) return t.status.failedNoReason
   if (error.startsWith(EVIDENCE_CAP)) return t.status.evidenceCap
   const reason = /[.!?]$/.test(error.trim()) ? error.trim() : `${error.trim()}.`
@@ -749,7 +752,7 @@ function statusOf(
     case "DONE":
       return outcomeWords(run, t, you)
     default:
-      if (run.refused) return run.error ? fillText(s.notStarted, { reason: run.error }) : t.states["not-started"]
+      if (run.refused) return run.error ? fillText(s.notStarted, { reason: withoutAcceptSentence(run.error) }) : t.states["not-started"]
       if (stoppedByPerson(run)) return you ? s.stoppedByYou : fillText(s.stoppedBy, { who: delegatorOf(run, t) })
       return failureWords(run.error, t)
   }

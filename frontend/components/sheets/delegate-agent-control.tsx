@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { Activity } from "lucide-react"
 
 import { MissionStepIcon } from "@/components/delivery/mission-steps"
+import { SettingsAlert } from "@/components/delivery/settings-alert"
 import { PaneLink } from "@/components/layout/pane-link"
 import { WorkDot } from "@/components/layout/work-dot"
 import { PendingApproval } from "@/components/sheets/pending-approval"
@@ -95,6 +96,7 @@ export function DelegateAgentControl({
       {pending.map((approval) => (
         <PendingApproval key={approval.id} slug={workspaceSlug} runId={run.id} approval={approval} goal={goal} run={run} compact />
       ))}
+      <SettingsAlert run={run} compact />
     </div>
   )
 }

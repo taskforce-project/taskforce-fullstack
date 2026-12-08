@@ -40,6 +40,8 @@ import { EvalBankPanel } from "@/components/settings/eval-bank-panel"
 import { InstanceAiPanel } from "@/components/settings/instance-ai-panel"
 import { DesktopSessionsCard } from "@/components/settings/desktop-sessions-card"
 import { showUpdateState } from "@/components/desktop/desktop-update-toast"
+import { DesktopOtherWork } from "@/components/desktop/desktop-other-work"
+import { DesktopSignInPrompt } from "@/components/desktop/desktop-sign-in-prompt"
 import { PasskeysCard } from "@/components/settings/passkeys-card"
 import { BrandLogo } from "@/components/ui/brand-logo"
 import { ProfileOverview } from "@/components/profile/profile-overview"
@@ -61,8 +63,8 @@ import { USER_ROUTES } from "@/lib/config/api-routes"
 import { cn } from "@/lib/utils"
 import { notifyProgress } from "@/lib/notify"
 import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
-import { useDesktopTransferStore } from "@/lib/store/desktop-transfer-store"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
+import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 export type SettingsSection =
@@ -375,28 +377,63 @@ function ProfilePanel() {
 }
 
 /**
- * Compte dans l'app desktop : le compte TaskForce vit en ligne (adresse, mot de passe, double authentification,
- * suppression), l'app ne garde que la session de cet ordinateur et les projets.
+ * Compte dans l'app desktop. Il est facultatif (le CEO, 06/12/2026) : sans lui, l'app propose de se connecter, ce qui
+ * relie un compte au travail de cet ordinateur ; avec lui, le compte vit en ligne (adresse, mot de passe, double
+ * authentification, suppression) et l'app ne garde que la session de cet ordinateur. Le travail ouvert porte un nom, et
+ * celui des autres personnes du poste se rouvre d'ici (R159, B1 de la PR 1).
  */
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
+  const t = usePreferencesStore((s) => s.t.desktopAccount)
+  const account = useDesktopAccountStore((s) => s.account)
+  const profiles = useDesktopAccountStore((s) => s.profiles)
+  const load = useDesktopAccountStore((s) => s.load)
+  const loadProfiles = useDesktopAccountStore((s) => s.loadProfiles)
+
+  useEffect(() => {
+    void load()
+    void loadProfiles()
+  }, [load, loadProfiles])
+
+  const workName = profiles?.current ? (
+    <FormField label={t.workName} hint={t.workNameHint}>
+      <StyledInput aria-label={t.workName} value={profiles.current.name || t.unnamed} readOnly />
+    </FormField>
+  ) : null
+
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Account info" description="Your TaskForce account is online. Your projects stay on this computer.">
-        <div className="flex flex-col gap-5">
-          <FormField label="Email" hint="Change it, your password or two-step verification from your online account.">
-            <StyledInput type="email" value={user?.email ?? ""} readOnly />
-          </FormField>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => void desktopBridge()?.openAccountPage()}>
-              Manage account online
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void logout()}>
-              Sign out of this computer
-            </Button>
+      {account?.signedIn === false && (
+        <SectionCard title={t.title} description={t.withoutAccount}>
+          <div className="flex flex-col gap-5">
+            {workName}
+            <DesktopSignInPrompt />
           </div>
-        </div>
-      </SectionCard>
+        </SectionCard>
+      )}
+      {account?.signedIn === true && (
+        <SectionCard title={t.infoTitle} description={t.infoDescription}>
+          <div className="flex flex-col gap-5">
+            <FormField label={t.email} hint={t.emailHint}>
+              <StyledInput type="email" aria-label={t.email} value={account.email || user?.email || ""} readOnly />
+            </FormField>
+            {workName}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void desktopBridge()?.openAccountPage()}>
+                {t.manageOnline}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void logout()}>
+                {t.signOut}
+              </Button>
+            </div>
+          </div>
+        </SectionCard>
+      )}
+      {profiles && profiles.others.length > 0 && (
+        <SectionCard title={t.otherWorkTitle} description={t.otherWorkDescription}>
+          <DesktopOtherWork others={profiles.others} />
+        </SectionCard>
+      )}
       <DesktopAppSection />
     </div>
   )
@@ -1061,15 +1098,12 @@ function SecurityPanel() {
 }
 
 /**
- * Déplacer ou garder l'espace entier : son fichier (Brain OS et projets), l'import d'un tel fichier comme nouvel
- * espace, et dans l'app desktop la copie directe vers la webapp.
+ * Déplacer ou garder l'espace entier : son fichier (Brain OS et projets), et l'import d'un tel fichier comme nouvel
+ * espace, sur cet ordinateur ou sur un autre.
  */
 function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
   const router = useRouter()
   const importWorkspace = useWorkspaceStore((s) => s.importWorkspace)
-  const sendWorkspace = useDesktopTransferStore((s) => s.sendWorkspace)
-  const openWeb = useDesktopTransferStore((s) => s.openWeb)
-  const moving = useDesktopTransferStore((s) => s.moving)
   const [importing, setImporting] = useState(false)
 
   async function handleDownload() {
@@ -1095,18 +1129,6 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
     router.push(`/${workspace.slug}`)
   }
 
-  async function handleSend() {
-    const workspace = await sendWorkspace(slug)
-    if (!workspace) {
-      toast.error(useDesktopTransferStore.getState().error ?? "The workspace wasn't copied. Please try again.")
-      return
-    }
-    const url = workspace.url
-    toast.success(`"${workspace.name}" is in the web app`, url
-      ? { action: { label: "Open", onClick: () => openWeb(url) } }
-      : undefined)
-  }
-
   return (
     <SectionCard
       title="Move or back up this workspace"
@@ -1117,7 +1139,7 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
           <div>
             <p className="text-sm font-medium text-foreground">Workspace file</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Download it to keep a copy, or to open it in the {IS_DESKTOP ? "web app" : "desktop app"}.
+              Download it to keep a copy, or to open it {IS_DESKTOP ? "on another computer" : "in the desktop app"}.
             </p>
           </div>
           <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" onClick={() => void handleDownload()}>
@@ -1140,19 +1162,6 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
             />
           </label>
         </div>
-        {IS_DESKTOP && (
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-foreground">Copy to the web app</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Creates a new workspace in the web app with all of this one. It stays on this computer too.
-              </p>
-            </div>
-            <Button size="sm" className="h-8 shrink-0 text-xs" disabled={moving !== null} onClick={() => void handleSend()}>
-              {moving !== null ? "Copying…" : "Copy"}
-            </Button>
-          </div>
-        )}
       </div>
     </SectionCard>
   )

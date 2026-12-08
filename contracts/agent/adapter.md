@@ -54,7 +54,25 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   for the mission lifts the cap until the mission ends.
 - Both hooks use `onFailure: "block"`: if the runner does not answer, the action is blocked instead of let through.
   Claude Code 2.1.295 is the first version with it, according to its changelog, and the runner checks the version
-  before each mission.
+  before each mission (2.1.312 or later since 25/11/2026).
+- Claude Code starts with `--setting-sources ""`: neither the settings of the cloned repository nor the person's own
+  settings, skills, agents and plugins are loaded. Only the runner's settings (`--settings`) and the settings an
+  organization manages apply. Checked against Claude Code 2.1.312, with a subscription sign-in.
+- The session settings also keep the hooks on: `disableAllHooks: false`, the address and the variable of the runner's
+  HTTP hooks in `allowedHttpHookUrls` and `httpHookAllowedEnvVars`, and neither safe mode nor bare mode. They do not
+  change once the session runs (checked against Claude Code 2.1.312).
+- A third hook, `ConfigChange` on `user_settings`, holds back any change to the person's settings during the mission.
+  The runner stops the mission when the change touches hooks, permissions, the environment or the commands Claude Code
+  runs (`taskforce-runner/src/guard.ts`); it checks the same keys, and on Windows Claude Code's registry policy, before
+  the agent, after it, and after the project's tests (`taskforce-runner/src/checkpoints.ts`). Such an alert holds: the
+  next mission does not start while what it saw change is still there, unless the person accepts the change
+  (`npm run accept-settings`). The runner keeps the names of the changed keys and a fingerprint of what they were
+  worth, never the values. A change made between two missions blocks nothing, since missions start without the
+  person's settings.
+- Every tool call read in the `stream-json` output must have reached `PreToolUse` (same `tool_use_id`) before its
+  result: otherwise the runner stops Claude Code and the run fails, with the runner's decision in the evidence record.
+  Claude Code's own refusals before the hook (an input it rejects, an unknown tool, a tool's own check) do not count,
+  since the tool did not run.
 - The facts come from the tool call (`taskforce-runner/src/harness/facts.ts`):
   - files: `file.read`, `file.search`, `file.write`, with the path relative to the copy, links followed;
   - commands: split on `&&`, `||`, `;`, `|`, `&` and new lines outside quotes, each part judged alone, the strictest
@@ -63,7 +81,12 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web: `web.search` and `web.fetch`;
   - internal tools of the agent (`TodoWrite`, `Task`, `ToolSearch`...): no facts, allowed. The actions of a subagent
-    go through the hook themselves.
+    go through the hook themselves;
+  - a call that carries a secret of a recognized form, in what it would send or in a text of its facts (a path or a
+    search pattern included): each text of its facts that carries the secret withheld before the gate judges
+    (`[TaskForce withheld this text: it carries a secret]`), and `secret` in each of its facts; the floor refuses it,
+    and no text, fact or digest the runner reports of it carries the secret. No digest is kept of an input that
+    carries a secret anywhere, even for a call the floor lets through (a search that stays on the machine).
 - What cannot be bounded can be denied or asked by a rule, never allowed. That covers a path outside the copy or
   inside `.git` (a hook written there would run at the next commit), a search pattern that leaves the copy, and a
   command with a substitution, a variable or another expansion of the shell, a redirection to a file, `--output`, or an

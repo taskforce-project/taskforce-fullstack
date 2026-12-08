@@ -21,6 +21,13 @@ export const API_URL = trim(process.env.TF_DESKTOP_API_URL ?? "https://api.taskf
 /** Service de comptes d'où vient une session : un compte connecté ailleurs (développement, ancienne adresse) se reconnecte. */
 export const ACCOUNT_SERVER = API_URL;
 
+/**
+ * Les services de comptes que l'app connaît : l'actuel, dont l'annuaire a pu être refait (un compte y reçoit alors un
+ * autre identifiant), et ceux d'avant, aucun pour l'instant. Eux seuls rapprochent un compte d'un profil par l'adresse,
+ * et la personne le confirme (profiles.ts, `same-email`).
+ */
+export const KNOWN_ACCOUNT_SERVERS: readonly string[] = [ACCOUNT_SERVER];
+
 /** Ports de retour admis par l'API (`DesktopSessionService.CALLBACK_PORTS`), essayés dans l'ordre. */
 export const CALLBACK_PORTS = [47812, 47813, 47814, 47815];
 

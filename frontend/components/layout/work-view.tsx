@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { MissionChanges } from "@/components/delivery/mission-changes"
 import { MissionFiles } from "@/components/delivery/mission-files"
 import { MissionDetailLine, MissionSteps } from "@/components/delivery/mission-steps"
+import { SettingsAlert } from "@/components/delivery/settings-alert"
 import { PaneLink } from "@/components/layout/pane-link"
 import { WorkDot } from "@/components/layout/work-dot"
 import { MissionResultCard } from "@/components/sheets/mission-result-card"
@@ -291,6 +292,8 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
           <WorkDot state={runState(run)} />
           <span className="min-w-0 break-words">{sequence.status}</span>
         </p>
+        {/* Arrêtée, ou pas partie, sur les réglages de Claude Code : comment accepter un changement qu'on a fait soi-même. */}
+        <SettingsAlert run={run} />
         {/* La carte de résultat a son propre lien : un seul à l'écran. */}
         {pull && !judged && (
           <a href={pull.url} target="_blank" rel="noopener noreferrer"

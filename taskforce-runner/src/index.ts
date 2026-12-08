@@ -10,7 +10,8 @@
  * Modèle « pull » : le backend ne peut pas joindre un poste local, c'est le runner qui vient chercher le
  * travail. Il ne fusionne jamais rien : la décision reste humaine.
  *
- * Options : `--check` (vérifie l'installation, ne réclame rien), `--once` (traite au plus un run puis sort).
+ * Options : `--check` (vérifie l'installation, ne réclame rien), `--once` (traite au plus un run puis sort),
+ * `--accept-settings` (accepte un changement des réglages de Claude Code qu'une alerte de la porte a vu).
  */
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -21,10 +22,13 @@ import { ApiError, TaskforceApi, type Claim, type RunResult } from "./api.js";
 import { askInTaskForce } from "./approvals.js";
 import { ChangeTracker, changedPaths, liveIndexPath, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
-import { loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
+import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
+import { loadConfig, runnerHome, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import { exitFacts, judgeExit, type ExitVerdict } from "./exits.js";
+import { failureMessage } from "./failure.js";
 import { finalizeCommits, openPullRequest, prepareWorktree, pushBranch, removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree } from "./git.js";
+import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
 import { startHeartbeat } from "./heartbeat.js";
@@ -152,102 +156,122 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     const rules = verifiedBundle(claim.rules);
     log.info(`Rules v${rules.version} (${rules.rules.length} rules, ${rules.digest?.slice(0, 15)}...)`);
     await ensureAgentReady(config);
+    // Ce qui tient la porte du côté de Claude Code, relevé avant que le dépôt ne fasse quoi que ce soit (guard.ts), et ses
+    // points de contrôle (checkpoints.ts), qui encadrent la mission de bout en bout.
+    const guard = await ConfigGuard.begin();
+    const gate = new MissionGate(guard, relay, holdFile(config.home), claim.runId, claim.issueKey);
     const ask = (tool: string, summary: string): Promise<boolean> =>
       askInTaskForce(api, claim.runId, tool, summary, config.agent.approvalTimeoutMinutes * 60_000, undefined, "runner");
-    // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1).
     const visibility = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
     // Ce que la mission a en main pour le socle (R158) : les données de l'entreprise, puis ce qu'elle prend du web.
     const exposure = Exposure.forMission(claim.repoFullName, visibility);
-    const start = await judgeExit(rules, { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() },
-      "Start the mission", `Start ${claim.issueKey} on ${claim.repoFullName ?? "a scratch folder"} (${visibility ?? "no repository"})`, ask);
-    await traceExit(relay, "mission.start", start, "decision");
-    if (!start.go) throw new MissionNotStarted(start.reason ? `${start.reason}.` : `This mission does not start: ${start.why}.`);
+    // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1) : la première étape de
+    // la préparation, une fois levée l'alerte d'une mission d'avant.
+    const judgeStart = async (): Promise<void> => {
+      const start = await judgeExit(rules, { action: "mission.start", ...(visibility ? { repoVisibility: visibility } : {}), ...exposure.facts() },
+        "Start the mission", `Start ${claim.issueKey} on ${claim.repoFullName ?? "a scratch folder"} (${visibility ?? "no repository"})`, ask);
+      await traceExit(relay, "mission.start", start, "decision");
+      if (!start.go) throw new MissionNotStarted(start.reason ? `${start.reason}.` : `This mission does not start: ${start.why}.`);
+    };
     if (claim.repoFullName) {
-      repo = await resolveRepo(config.repos, config.autoClone, config.home, claim.repoFullName);
+      const repoName = claim.repoFullName;
       const followUp = claim.followUp ?? null;
-      worktree = followUp
-        ? await reopenWorktree(repo, followUp.worktreeRun, followUp.branch, followUp.base, config.home)
-        : await prepareWorktree(repo, claim, config.home);
-      log.info(`Worktree ready: ${worktree.path} (branch ${worktree.branch}, base ${worktree.base})`);
-      await runSetup(worktree, repo.setup);
-
-      // Les changements sous les yeux (R139) : ce que porte le dossier de travail contre le commit d'où part la mission.
-      const open = worktree;
-      const changes = new ChangeTracker(api, claim.runId, () => repoChanges(open.path, open.baseSha, liveIndex));
-      // Un premier relevé tout de suite : ce que la branche porte déjà sur une reprise, et TaskForce sait qu'il peut suivre.
-      await changes.publish();
-      const { agentConfig, token } = await startAgentSession(config, api);
-      log.info("Claude Code at work (follow it live in TaskForce)...");
-      const outcome = await runAgent(agentConfig, claim, worktree.path, token, {
-        mode: "repo", branch: worktree.branch, signal, rules, exposure, onWrite: () => changes.touch(), onConversation,
-        relay, sessionFile: join(kept, "session.jsonl"),
-      }, api);
-      session = outcome.session;
-      logOutcome(outcome);
-      // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
-      if (!outcome.ok) {
-        await changes.finish();
-        throw new Error(outcome.text);
-      }
-
-      const commits = await finalizeCommits(worktree, claim);
-      if (commits > 0) head = await headOf(worktree.path);
-      // L'état final, relu dans les commits : ce que les tests écriront ensuite ne compte pas.
-      await changes.finish(() => repoChanges(open.path, open.baseSha));
-      // S1 (R32) : les tests du projet, lancés par le runner sur le travail de l'agent, jamais par l'agent. Après les
-      // commits : ce que les tests écrivent (couverture, rapports) ne part pas avec la branche.
-      let report = outcome.text;
-      // Les tests tels que le runner les a lancés : une ligne des faits de la pull request, jamais une phrase de l'agent.
-      let testsFact = "No test command is set for this project: no test ran.";
-      let testOutput: string | undefined;
-      let testFacts: RunResult["tests"];
-      if (commits > 0 && claim.testCommand) {
-        const tests = await runProjectTests(claim.testCommand, claim.repoFullName, worktree.path, TEST_TIMEOUT_MS,
-          { ask, approved: ApprovedTests.in(config.home), outputFile: join(kept, "tests.log") }, signal);
-        log.info(tests.summary);
-        // La branche a changé ce qui dit comment les tests tournent : le résultat ne vaut que pour sa version (R159, M5).
-        // Le dossier dit aussi ce que le runner a regardé : une liste, pas la preuve que les tests sont les mêmes (L-b).
-        const dir = worktree.path;
-        const files = await trackedFiles(dir);
-        const scripts = files.filter((path) => /(^|\/)package\.json$/.test(path)).slice(0, 20).flatMap((path) => {
-          try {
-            return scriptFiles(path, readFileSync(join(dir, path), "utf8"));
-          } catch {
-            return [];
+      // La porte encadre la mission (checkpoints.ts) : une alerte d'une mission d'avant qui tient encore l'arrête avant la
+      // préparation ; la porte est relevée avant l'agent (la préparation du dépôt a tourné), après lui, avant tout commit,
+      // et après les tests, avant que rien ne sorte du poste.
+      const mission = await gate.around({
+        prepare: async () => {
+          await judgeStart();
+          const repo = await resolveRepo(config.repos, config.autoClone, config.home, repoName);
+          const open = followUp
+            ? await reopenWorktree(repo, followUp.worktreeRun, followUp.branch, followUp.base, config.home)
+            : await prepareWorktree(repo, claim, config.home);
+          log.info(`Worktree ready: ${open.path} (branch ${open.branch}, base ${open.base})`);
+          await runSetup(open, repo.setup);
+          // Les changements sous les yeux (R139) : ce que porte le dossier de travail contre le commit d'où part la mission.
+          const changes = new ChangeTracker(api, claim.runId, () => repoChanges(open.path, open.baseSha, liveIndex));
+          // Un premier relevé tout de suite : ce que la branche porte déjà sur une reprise, et TaskForce sait qu'il peut suivre.
+          await changes.publish();
+          return { repo, open, changes };
+        },
+        agent: async ({ open, changes }) => {
+          const { agentConfig, token } = await startAgentSession(config, api);
+          log.info("Claude Code at work (follow it live in TaskForce)...");
+          const run = await runAgent(agentConfig, claim, open.path, token, {
+            mode: "repo", branch: open.branch, signal, rules, exposure, onWrite: () => changes.touch(), onConversation,
+            relay, sessionFile: join(kept, "session.jsonl"), guard,
+          }, api);
+          session = run.session;
+          logOutcome(run);
+          return run;
+        },
+        // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
+        stopped: ({ changes }) => changes.finish(),
+        then: async (outcome, { repo, open, changes }) => {
+          const commits = await finalizeCommits(open, claim);
+          if (commits > 0) head = await headOf(open.path);
+          // L'état final, relu dans les commits : ce que les tests écriront ensuite ne compte pas.
+          await changes.finish(() => repoChanges(open.path, open.baseSha));
+          // S1 (R32) : les tests du projet, lancés par le runner sur le travail de l'agent, jamais par l'agent. Après les
+          // commits : ce que les tests écrivent (couverture, rapports) ne part pas avec la branche.
+          let report = outcome.text;
+          // Les tests tels que le runner les a lancés : une ligne des faits de la pull request, jamais une phrase de l'agent.
+          let testsFact = "No test command is set for this project: no test ran.";
+          let testOutput: string | undefined;
+          let testFacts: RunResult["tests"];
+          if (commits > 0 && claim.testCommand) {
+            const tests = await runProjectTests(claim.testCommand, repoName, open.path, TEST_TIMEOUT_MS,
+              { ask, approved: ApprovedTests.in(config.home), outputFile: join(kept, "tests.log") }, signal);
+            log.info(tests.summary);
+            // La branche a changé ce qui dit comment les tests tournent : le résultat ne vaut que pour sa version (R159, M5).
+            // Le dossier dit aussi ce que le runner a regardé : une liste, pas la preuve que les tests sont les mêmes (L-b).
+            const dir = open.path;
+            const files = await trackedFiles(dir);
+            const scripts = files.filter((path) => /(^|\/)package\.json$/.test(path)).slice(0, 20).flatMap((path) => {
+              try {
+                return scriptFiles(path, readFileSync(join(dir, path), "utf8"));
+              } catch {
+                return [];
+              }
+            });
+            const definitions = definitionFiles(files, claim.testCommand, scripts);
+            const definitionChanged = testDefinitions(await changedPaths(open.path, open.baseSha), claim.testCommand, scripts);
+            if (definitionChanged.length > 0) {
+              log.warn(`The branch changes how the tests run (${definitionChanged.join(", ")}): the evidence will say so.`);
+            }
+            // Les tests au dossier : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière, la preuve,
+            // que ce poste garde (R212, rubrique 4). Une coupe se dit, entre deux caractères (R159, L4).
+            relay.push([{
+              kind: "test", tool: cut(tests.command, 120), text: `${tests.summary}${tests.tail ? `\n${cutEnd(tests.tail, 1500)}` : ""}`,
+              test: {
+                command: cut(tests.command, 500), ran: tests.ran, passed: tests.passed,
+                ...(tests.counts ? { passedCount: tests.counts.passed, total: tests.counts.total } : {}),
+                ...(tests.output ? { output: tests.output.sha256, outputBytes: tests.output.bytes } : {}),
+                ...(definitions.length > 0 ? { definitions } : {}),
+                ...(definitionChanged.length > 0 ? { definitionChanged } : {}),
+              },
+            }]);
+            await relay.flush();
+            report = `${outcome.text}\n\n${tests.summary}`;
+            testsFact = tests.summary;
+            testOutput = tests.tail || undefined;
+            testFacts = {
+              command: tests.command, ran: tests.ran, passed: tests.passed,
+              ...(tests.counts ? { passedCount: tests.counts.passed, total: tests.counts.total } : {}),
+            };
+          } else if (commits > 0) {
+            // Rien n'est testé : le dossier le dit, pour que la page le dise (R212, rubrique 5 : « aucun test n'est configuré »).
+            relay.push([{ kind: "test", tool: "tests", text: testsFact, test: { command: "none", ran: false, passed: false, configured: false } }]);
+            await relay.flush();
           }
-        });
-        const definitions = definitionFiles(files, claim.testCommand, scripts);
-        const definitionChanged = testDefinitions(await changedPaths(worktree.path, open.baseSha), claim.testCommand, scripts);
-        if (definitionChanged.length > 0) {
-          log.warn(`The branch changes how the tests run (${definitionChanged.join(", ")}): the evidence will say so.`);
-        }
-        // Les tests au dossier : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière, la preuve,
-        // que ce poste garde (R212, rubrique 4). Une coupe se dit, entre deux caractères (R159, L4).
-        relay.push([{
-          kind: "test", tool: cut(tests.command, 120), text: `${tests.summary}${tests.tail ? `\n${cutEnd(tests.tail, 1500)}` : ""}`,
-          test: {
-            command: cut(tests.command, 500), ran: tests.ran, passed: tests.passed,
-            ...(tests.counts ? { passedCount: tests.counts.passed, total: tests.counts.total } : {}),
-            ...(tests.output ? { output: tests.output.sha256, outputBytes: tests.output.bytes } : {}),
-            ...(definitions.length > 0 ? { definitions } : {}),
-            ...(definitionChanged.length > 0 ? { definitionChanged } : {}),
-          },
-        }]);
-        await relay.flush();
-        report = `${outcome.text}\n\n${tests.summary}`;
-        testsFact = tests.summary;
-        testOutput = tests.tail || undefined;
-        testFacts = {
-          command: tests.command, ran: tests.ran, passed: tests.passed,
-          ...(tests.counts ? { passedCount: tests.counts.passed, total: tests.counts.total } : {}),
-        };
-      } else if (commits > 0) {
-        // Rien n'est testé : le dossier le dit, pour que la page le dise (R212, rubrique 5 : « aucun test n'est configuré »).
-        relay.push([{ kind: "test", tool: "tests", text: testsFact, test: { command: "none", ran: false, passed: false, configured: false } }]);
-        await relay.flush();
-      }
-      // Arrêtée pendant ses tests : rien ne sort du poste.
-      signal.throwIfAborted();
+          // Arrêtée pendant ses tests : rien ne sort du poste.
+          signal.throwIfAborted();
+          return { repo, open, outcome, commits, report, testsFact, testOutput, testFacts };
+        },
+      });
+      repo = mission.repo;
+      worktree = mission.open;
+      const { outcome, commits, report, testsFact, testOutput, testFacts } = mission;
       if (commits === 0) {
         result = { status: "DONE", summary: cut(`No code change was needed.\n\n${outcome.text}`, 7900) };
       } else if (!config.push) {
@@ -293,37 +317,49 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       if (outcome.sessionId) result = { ...result, agentSession: outcome.sessionId };
     } else {
       // Projet sans dépôt (tâche non-code) : l'agent travaille dans un dossier jetable et rend son travail
-      // dans TaskForce (commentaire), jamais de pull request, jamais un fichier hors de ce dossier.
-      if (!config.acceptRepoless) {
-        throw new Error("This project has no linked repository, and this runner only takes code tasks (acceptRepoless is off). Link a repository to the project, or enable repo-less tasks on the runner.");
-      }
-      scratch = prepareScratch(config.home, claim.runId);
-      log.info(`Repo-less workspace: ${scratch}`);
-
-      // Un dossier jetable n'a pas d'avant : les fichiers s'y montrent écrits, avec leur contenu (R139).
-      const folder = scratch;
-      const changes = new ChangeTracker(api, claim.runId, () => scratchChanges(folder));
-      await changes.publish();
-      const { agentConfig, token } = await startAgentSession(config, api);
-      log.info("Claude Code at work on a repo-less task (follow it live in TaskForce)...");
-      const outcome = await runAgent(agentConfig, claim, scratch, token, {
-        mode: "repoless", signal, rules, exposure, onWrite: () => changes.touch(), onConversation,
-        relay, sessionFile: join(kept, "session.jsonl"),
-      }, api);
-      session = outcome.session;
-      logOutcome(outcome);
-      await changes.finish();
-      if (!outcome.ok) throw new Error(outcome.text);
-      result = { status: "DONE", summary: cut(outcome.text, 7900) };
+      // dans TaskForce (commentaire), jamais de pull request, jamais un fichier hors de ce dossier. La porte encadre la
+      // mission de même (checkpoints.ts).
+      const mission = await gate.around({
+        prepare: async () => {
+          await judgeStart();
+          if (!config.acceptRepoless) {
+            throw new Error("This project has no linked repository, and this runner only takes code tasks (acceptRepoless is off). Link a repository to the project, or enable repo-less tasks on the runner.");
+          }
+          const folder = prepareScratch(config.home, claim.runId);
+          log.info(`Repo-less workspace: ${folder}`);
+          // Un dossier jetable n'a pas d'avant : les fichiers s'y montrent écrits, avec leur contenu (R139).
+          const changes = new ChangeTracker(api, claim.runId, () => scratchChanges(folder));
+          await changes.publish();
+          return { folder, changes };
+        },
+        agent: async ({ folder, changes }) => {
+          const { agentConfig, token } = await startAgentSession(config, api);
+          log.info("Claude Code at work on a repo-less task (follow it live in TaskForce)...");
+          const run = await runAgent(agentConfig, claim, folder, token, {
+            mode: "repoless", signal, rules, exposure, onWrite: () => changes.touch(), onConversation,
+            relay, sessionFile: join(kept, "session.jsonl"), guard,
+          }, api);
+          session = run.session;
+          logOutcome(run);
+          return run;
+        },
+        stopped: ({ changes }) => changes.finish(),
+        then: async (run, { folder, changes }) => {
+          await changes.finish();
+          return { folder, outcome: run };
+        },
+      });
+      scratch = mission.folder;
+      result = { status: "DONE", summary: cut(mission.outcome.text, 7900) };
     }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     if (e instanceof MissionNotStarted) {
       log.warn(`Run #${claim.runId} not started: ${message}`);
-      result = { status: "FAILED", error: cut(message, 3900), refused: true };
+      result = { status: "FAILED", error: failureMessage(message), refused: true };
     } else {
       log.error(`Run #${claim.runId} failed: ${message}`);
-      result = { status: "FAILED", error: cut(message, 3900) };
+      result = { status: "FAILED", error: failureMessage(message) };
     }
   } finally {
     heartbeat.stop();
@@ -399,6 +435,11 @@ async function check(config: RunnerConfig, api: TaskforceApi): Promise<boolean> 
     const probe = await run("git", ["-C", repo.path, "rev-parse", "--is-inside-work-tree"]).catch(() => null);
     line(probe !== null && probe.code === 0, `Repository ${name}`, `${repo.path} (base ${repo.baseBranch})`);
   }
+  if (process.platform === "win32") {
+    const keys = policyGateKeys(await readPolicy());
+    if (keys.length > 0) line(false, "Claude Code policy (registry)", `${POLICY_KEY} sets ${keys.join(", ")} above the runner's settings: remove it so the rules can hold`);
+    else line(true, "Claude Code policy (registry)", "nothing above the runner's settings");
+  }
   if (config.agent.auth === "subscription") {
     const state = await signedIn(config);
     if (state === false) line(false, "Claude Code sign-in", "not signed in. Run: claude auth login");
@@ -416,6 +457,17 @@ async function check(config: RunnerConfig, api: TaskforceApi): Promise<boolean> 
 
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
+
+  // La personne a fait elle-même le changement qu'une alerte de la porte a vu : l'alerte tombe (N1, revue de #571). Seul le
+  // dossier du runner compte : l'app de bureau lance la commande sans ses identifiants.
+  if (args.has("--accept-settings")) {
+    const lifted = acceptSettings(holdFile(runnerHome()));
+    log.info(lifted
+      ? `The alert from run #${lifted.run} is lifted: missions start again with Claude Code's settings as they are now.`
+      : "No alert holds: missions start with Claude Code's settings as they are.");
+    process.exit(0);
+  }
+
   const config = loadConfig();
   const api = new TaskforceApi(config);
 

@@ -160,6 +160,29 @@ describes). The repository's settings are not read: the runner launches Claude C
 cannot read is listed rather than guessed (`providerUnread`): the Windows registry policy or macOS managed preferences,
 and the settings Anthropic's server pushes; any of them may name another provider.
 
+No secret leaves, not even into the record. Each text of a tool call's facts that carries a secret of a recognized
+form, a path or a search pattern included, is replaced by `[TaskForce withheld this text: it carries a secret]` before
+the gate judges the call, and so is any text the runner relays about the agent's work (the call as the timeline and the
+decision show it, an error, what the agent writes), read whole before it is cut. Such a call, like a call that would
+send a secret, says so in each of its facts (the floor's `secret` fact). The record keeps no digest of a call's input
+that carries a secret anywhere, not even of a search that stays on the machine, nor of what a write would have left.
+The floor refuses the call on those facts, so whoever judges the decision again with what the record keeps finds the
+same refusal. The verifier admits the mark there only: in a refusal whose marked facts say `secret: "true"`, by
+`floor-no-secret` or by a rule that refused first (a refusal keeps its rule, and the first part of a compound command
+wins between two). Anywhere else, or on a fact that is not a text, the decision counts as different, even when the
+record says the runner decided it alone. A text equal to the mark is held as withheld. A text that leaves whole, the agent's final summary
+(the result of the mission and the pull request), the end of the tests' output, the failure message of a run (the
+result, the issue, the notification) and the brief the record keeps next to its chain (the agent receives it as
+written), keeps what it says: only each secret is replaced by `[TaskForce withheld a secret here]`, a token to the end of its characters, a private key from its
+first line to its last, before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
+the cases `masks` of `rules/layer-cases.json` hold both sides together. A secret is recognized by its form, the same in
+the server and in the runner, as written, once the `%XX` escapes of the text are decoded, once or twice, or once its
+JSON escapes are read (`\n`, `\t`, `\u000a`...): a token is one when no ASCII letter, digit or underscore comes right
+before it (nor right after, for an AWS key), whatever else does, an accented letter or an ideogram included. A word (a
+run without blanks) that carries a secret only once decoded or read, an address or a text written in JSON most often,
+is masked whole. A secret encoded otherwise (base64), cut into pieces, or glued to an ASCII
+letter, a digit or an underscore is not seen.
+
 ### Gaps and the cap
 
 The runner numbers its events (`n`: 1, 2, 3...) and sends a batch again until it gets through. The server keeps the
