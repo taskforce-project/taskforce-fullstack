@@ -14,7 +14,8 @@ import jakarta.servlet.http.HttpServletResponse;
 /**
  * Le service en ligne ne sert que les routes de {@link CloudRoutes} : les autres répondent 404 avant d'atteindre la
  * sécurité, CORS compris, comme une route qui n'existe pas. Une route ajoutée au backend reste donc fermée en ligne tant
- * qu'on ne l'ouvre pas là.
+ * qu'on ne l'ouvre pas là. La décision porte sur le chemin que Spring MVC apparie, et un chemin qui n'est pas écrit en
+ * clair (un caractère encodé, un point, une double barre) répond 404 sans être lu plus loin.
  */
 public class CloudRouteFilter extends OncePerRequestFilter {
 

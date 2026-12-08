@@ -1,6 +1,10 @@
 package com.taskforce.tf_api.core.cloud;
 
 import java.util.List;
+import java.util.regex.Pattern;
+
+import org.springframework.http.server.PathContainer;
+import org.springframework.http.server.RequestPath;
 
 /**
  * Les routes du service en ligne (profil {@code cloud}) : ce qui doit rester en ligne quand le travail se fait dans l'app
@@ -42,17 +46,40 @@ public final class CloudRoutes {
         "/api/users/me/tokens"
     );
 
+    /**
+     * Un chemin écrit en clair : des segments de caractères non réservés (RFC 3986, §2.3), séparés par une seule barre.
+     * Ni {@code %}, ni {@code ;}, ni barre oblique inverse, ni segment vide : aucune route du compte n'en a besoin, et
+     * chacun laisse un serveur lire le chemin autrement que ce filtre (R159 sur #569, B1 : {@code %74okens} passait).
+     */
+    private static final Pattern PLAIN_PATH = Pattern.compile("(?:/[A-Za-z0-9._~-]+)+");
+
     private CloudRoutes() {
     }
 
-    /** La route est servie par le service en ligne. */
-    public static boolean isOpen(String path) {
-        if (path == null || path.isEmpty() || path.contains("..")) {
+    /** La route est servie par le service en ligne. {@code requestUri} : l'URI telle qu'elle arrive, sans la requête. */
+    public static boolean isOpen(String requestUri) {
+        if (requestUri == null || !PLAIN_PATH.matcher(requestUri).matches()) {
             return false;
         }
+        List<String> segments = segmentsAsSpringMatches(requestUri);
+        if (segments.contains(".") || segments.contains("..")) {
+            return false;
+        }
+        String path = "/" + String.join("/", segments);
         if (CLOSED_PREFIXES.stream().anyMatch(path::startsWith)) {
             return false;
         }
         return OPEN_PATHS.contains(path) || OPEN_PREFIXES.stream().anyMatch(path::startsWith);
+    }
+
+    /**
+     * Les segments du chemin tels que Spring MVC les apparie (décodés, sans paramètres de segment) : la décision porte sur
+     * ce que le contrôleur verra, jamais sur l'écriture de l'URI.
+     */
+    static List<String> segmentsAsSpringMatches(String requestUri) {
+        return RequestPath.parse(requestUri, null).pathWithinApplication().elements().stream()
+            .filter(PathContainer.PathSegment.class::isInstance)
+            .map(element -> ((PathContainer.PathSegment) element).valueToMatch())
+            .toList();
     }
 }
