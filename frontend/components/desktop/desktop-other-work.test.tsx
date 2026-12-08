@@ -60,8 +60,11 @@ describe("the other work kept on this computer (R159, B1)", () => {
     const user = userEvent.setup()
 
     render(<DesktopOtherWork others={OTHERS} />)
-    const button = screen.getByRole("button", { name: "Sign in as ada@example.com to open Unnamed work" })
+    const button = screen.getByRole("button", { name: "Sign in to open Unnamed work (ada@example.com)" })
     expect(button).toHaveTextContent("Sign in to open")
+    // WCAG 2.5.3 (R159, third look at #568): the accessible name starts with the text on the button, so saying
+    // "Sign in to open" finds it; the work and its address follow.
+    expect(button.getAttribute("aria-label")?.startsWith(button.textContent ?? "-")).toBe(true)
     await user.click(button)
 
     expect(bridge.openProfile).toHaveBeenCalledWith("kc-ada")
@@ -89,7 +92,7 @@ describe("the other work kept on this computer (R159, B1)", () => {
     const user = userEvent.setup()
 
     render(<DesktopOtherWork others={OTHERS} />)
-    await user.click(screen.getByRole("button", { name: "Sign in as ada@example.com to open Unnamed work" }))
+    await user.click(screen.getByRole("button", { name: "Sign in to open Unnamed work (ada@example.com)" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This work is linked to ada@example.com.")
   })
