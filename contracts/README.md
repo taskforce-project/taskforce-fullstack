@@ -161,13 +161,14 @@ cannot read is listed rather than guessed (`providerUnread`): the Windows regist
 and the settings Anthropic's server pushes; any of them may name another provider.
 
 No secret leaves, not even into the record. Each text of a tool call's facts that carries a secret of a recognized
-form, a path or a search pattern included, is replaced by `[TaskForce withheld this text: it carries a secret]` before
-the gate judges the call, and so is any text the runner relays about the agent's work (the call as the timeline and the
-decision show it, an error, what the agent writes), read whole before it is cut. Such a call, like a call that would
-send a secret, says so in each of its facts (the floor's `secret` fact). The record keeps no digest of a call's input
-that carries a secret anywhere, not even of a search that stays on the machine, nor of what a write would have left.
-The floor refuses the call on those facts, so whoever judges the decision again with what the record keeps finds the
-same refusal. The verifier admits the mark there only: in a refusal whose marked facts say `secret: "true"`, by
+form, a path included, is replaced by `[TaskForce withheld this text: it carries a secret]` before the gate judges the
+call, and so is any text the runner relays about the agent's work (the call as the timeline and the decision show it,
+an error, what the agent writes), read whole before it is cut. Such a call, like a call that would send a secret, says
+so in each of its facts (the floor's `secret` fact), and the floor refuses it on those facts, so whoever judges the
+decision again with what the record keeps finds the same refusal: a call whose path carries a secret is refused. A
+search whose pattern carries one still runs, since it stays on the machine, without a digest of its input: the record
+keeps no digest of a call's input that carries a secret anywhere, nor of what a write would have left. The verifier
+admits the mark only in a refusal whose marked facts say `secret: "true"`, by
 `floor-no-secret` or by a rule that refused first (a refusal keeps its rule, and the first part of a compound command
 wins between two). Anywhere else, or on a fact that is not a text, the decision counts as different, even when the
 record says the runner decided it alone. A text equal to the mark is held as withheld. A text that leaves whole, the agent's final summary
