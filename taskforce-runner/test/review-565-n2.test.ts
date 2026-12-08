@@ -98,6 +98,14 @@ describe("N3 : la marque se contrôle avant ce qui ne se rejuge pas, et un fait 
     assert.match(verdict.message, /a fact is withheld as carrying a secret, and the record says allow \(cap:fact-length\)/);
   });
 
+  it("une décision du runner sous son propre effet, avec la marque : elle ne tient pas (troisième tour, F2)", async () => {
+    // Une demande au plafond des changements se compte sans se rejuger : seule la marque, contrôlée avant, la fait tomber.
+    const verdict = await verifyEvidence(record({ tool: "Bash", rule: "cap:taskforce-changes", effect: "ask",
+      facts: [{ action: "shell", tool: "Bash", command: WITHHELD, actor: "agent" }] }));
+    assert.equal(verdict.ok, false);
+    assert.match(verdict.message, /a fact is withheld as carrying a secret, and the record says ask \(cap:taskforce-changes\)/);
+  });
+
   it("un fait coupé avec la marque : il ne tient pas", async () => {
     // Un fait coupé comme le runner le coupe : 4 000 caractères, la coupe dite à la fin.
     const mark = "\n[TaskForce cut this text here: 5000 characters in all]";

@@ -226,6 +226,21 @@ class CortexGateTest {
     }
 
     @Test
+    @DisplayName("les arguments se lisent aussi texte par texte, comme le runner les lit (R159 de #565, F3)")
+    void each_text_of_the_arguments_is_read() throws Exception {
+        String description = json.writeValueAsString(Map.of("text", "Done.\nghp_" + "x".repeat(36)));
+        CortexGate.Verdict verdict = gate.judge(defaults, internal("create_issue"),
+            json.writeValueAsString(Map.of("title", "Deploy", "description", description)), CortexGate.Exposure.none());
+
+        assertThat(verdict.denied()).isTrue();
+        assertThat(verdict.ruleId()).isEqualTo("floor-no-secret");
+        assertThat(verdict.facts()).containsEntry("secret", "true");
+        // Des arguments qui ne se lisent pas en JSON se lisent encore tels quels.
+        assertThat(gate.judge(defaults, internal("create_issue"), "not json", CortexGate.Exposure.none()).facts())
+            .doesNotContainKey("secret");
+    }
+
+    @Test
     @DisplayName("après un outil de l'entreprise lu, avec les notes de l'espace : créer une issue attend la personne")
     void three_at_once_after_a_company_tool() throws Exception {
         CortexGate.Exposure exposure = CortexGate.Exposure.of(Map.of("notes", List.of(Map.of("id", 1))));
