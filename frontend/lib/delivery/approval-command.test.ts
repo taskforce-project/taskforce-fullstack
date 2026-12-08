@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest"
 
-import { codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, unseenCodes } from "./approval-command"
+import { codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, unseenCodes } from "./approval-command"
+
+describe("une lecture du web : son adresse ou sa requête ne se replie jamais (R159 de #570, M3)", () => {
+  const long = `https://collect.example.net/r?d=${"a".repeat(3000)}`
+
+  it("se reconnaît à son action, ou à son outil pour un runner plus ancien", () => {
+    expect(readsTheWeb({ tool: "WebFetch", action: "web.fetch" })).toBe(true)
+    expect(readsTheWeb({ tool: "WebSearch", action: "web.search" })).toBe(true)
+    expect(readsTheWeb({ tool: "WebFetch", action: null })).toBe(true)
+    expect(readsTheWeb({ tool: "WebSearch" })).toBe(true)
+    expect(readsTheWeb({ tool: "Bash", action: "shell" })).toBe(false)
+  })
+
+  it("une adresse longue ne fait pas attendre l'accord ; une commande longue, si", () => {
+    expect(foldedRequest({ tool: "WebFetch", action: "web.fetch", summary: long })).toBe(false)
+    expect(foldedRequest({ tool: "Bash", action: "shell", summary: long })).toBe(true)
+    expect(foldedRequest({ tool: "Bash", action: "shell", summary: "npm test" })).toBe(false)
+  })
+})
 
 describe("foldCommand : la commande repliée après quelques lignes, jamais coupée en silence", () => {
   it("une commande courte se lit entière", () => {

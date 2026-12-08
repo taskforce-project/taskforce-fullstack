@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { DeliveryRun, DeliveryRunApproval } from "@/lib/api/delivery-service"
-import { foldCommand } from "@/lib/delivery/approval-command"
+import { foldedRequest, readsTheWeb } from "@/lib/delivery/approval-command"
 import { requestWant } from "@/lib/delivery/mission-sequence"
 import { fillText } from "@/lib/delivery/result-card"
 import { allOf, obligationWords } from "@/lib/rules/rule-words"
@@ -62,7 +62,8 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
   const asker = approval.askedBy === "runner" ? missions.taskforce : (agent?.trim() || missions.agent)
   const title = fillText(t.title, { agent: asker, what })
   const expired = approval.expiresAt !== null && parseServerDate(approval.expiresAt).getTime() <= now.getTime()
-  const unread = foldCommand(approval.summary).folded && unfoldedId !== approval.id
+  // L'adresse ou la requête d'une lecture du web se montre toujours, entière (R159 de #570, M3).
+  const unread = foldedRequest(approval) && unfoldedId !== approval.id
 
   if (expired && approval.expiresAt) {
     return <p className="text-sm text-muted-foreground">{fillText(t.expired, { time: momentWords(approval.expiresAt, now) })}</p>
@@ -107,7 +108,8 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
         )}
         <p className="text-muted-foreground">{fillText(t.signingAs, { name: person, meaning: t.meaning.approval })}</p>
       </div>
-      <ApprovalCommand key={approval.id} tool={approval.tool} text={approval.summary} onUnfold={() => setUnfoldedId(approval.id)} />
+      <ApprovalCommand key={approval.id} tool={approval.tool} text={approval.summary} whole={readsTheWeb(approval)}
+        onUnfold={() => setUnfoldedId(approval.id)} />
       <div className="flex flex-col gap-1.5">
         <Label htmlFor={fieldId} className="text-xs">{t.why}</Label>
         <Input id={fieldId} value={why} maxLength={REASON_MAX} onChange={(event) => setWhy(event.target.value)} className="h-8 text-sm" />

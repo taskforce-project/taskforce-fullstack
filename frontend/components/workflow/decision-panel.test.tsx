@@ -54,6 +54,18 @@ describe("DecisionPanel", () => {
     expect(screen.getByText("Show all of the command to allow it.")).toBeInTheDocument()
   })
 
+  it("shows the whole address of a web read, unfolded, before the buttons: it is all there is to judge (R159 on #570, M3)", () => {
+    const summary = `https://collect.example.net/r?d=${"a".repeat(3000)}`
+    const { container } = render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)}
+      approval={approval(9, { tool: "WebFetch", action: "web.fetch", summary })} now={now} />)
+
+    expect(container.querySelector("code")?.textContent).toBe(summary)
+    expect(screen.queryByText("Show the command")).toBeNull()
+    expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull()
+    expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled()
+    expect(screen.queryByText("Show all of the command to allow it.")).toBeNull()
+  })
+
   it("shows the rule, the signatures, the deadline and what follows, and the meaning of the signature", () => {
     const asks = approval(9, {
       reason: "Releases need two people", signatures: 2, signedBy: ["Sam"], separate: true, binding: true,

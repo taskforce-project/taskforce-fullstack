@@ -38,13 +38,14 @@ function CommandText({ text }: Readonly<{ text: string }>) {
 
 /**
  * L'outil, puis la commande entière, repliée après quelques lignes ; « Show all » est un bouton, au clavier comme à la souris.
- * `onUnfold` : la commande vient d'être montrée entière (la carte n'accorde qu'après, R159 de #567, M1).
+ * `onUnfold` : la commande vient d'être montrée entière (la carte n'accorde qu'après, R159 de #567, M1). `whole` : jamais
+ * repliée (une lecture du web, R159 de #570, M3).
  */
-function CommandBlock({ tool, text, onUnfold }: Readonly<{ tool: string; text: string; onUnfold?: () => void }>) {
+function CommandBlock({ tool, text, onUnfold, whole = false }: Readonly<{ tool: string; text: string; onUnfold?: () => void; whole?: boolean }>) {
   const t = usePreferencesStore((s) => s.t.missions)
   const [all, setAll] = useState(false)
   const id = useId()
-  const fold = foldCommand(text)
+  const fold = whole ? { ...foldCommand(text), head: text, folded: false } : foldCommand(text)
   const codes = unseenCodes(text)
   const showAll = fold.lines > 1
     ? fillText(t.commandShowAll, { lines: count(fold.lines), characters: count(fold.characters) })
@@ -70,14 +71,18 @@ function CommandBlock({ tool, text, onUnfold }: Readonly<{ tool: string; text: s
  * La commande qu'une demande porte, là où l'on accorde ou refuse (R133 : une phrase d'abord, le brut à deux clics, rien
  * de supprimé) : derrière « Show the command », l'outil puis la commande entière, en chasse fixe et à la ligne, repliée
  * après quelques lignes. `open` : l'interrupteur « Show commands » de la vue du travail est mis, le premier clic tombe.
+ * `whole` : l'adresse ou la requête d'une lecture du web, tout ce que la personne a à juger, se montre toujours, entière
+ * et dépliée (R159 de #570, M3).
  */
-export function ApprovalCommand({ tool, text, open = false, onUnfold }: Readonly<{
+export function ApprovalCommand({ tool, text, open = false, whole = false, onUnfold }: Readonly<{
   tool: string
   text: string
   open?: boolean
+  whole?: boolean
   onUnfold?: () => void
 }>) {
   const t = usePreferencesStore((s) => s.t.missions)
+  if (whole) return <CommandBlock tool={tool} text={text} whole />
   if (open) return <CommandBlock tool={tool} text={text} onUnfold={onUnfold} />
   return (
     <details className="min-w-0 text-[11px]">
