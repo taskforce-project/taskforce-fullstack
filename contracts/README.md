@@ -180,7 +180,8 @@ the server and in the runner, as written, once the `%XX` escapes of the text are
 JSON escapes are read (`\n`, `\t`, `\u000a`...): a token is one when no ASCII letter, digit or underscore comes right
 before it (nor right after, for an AWS key), whatever else does, an accented letter or an ideogram included. A word (a
 run without blanks) that carries a secret only once decoded or read, an address or a text written in JSON most often,
-is masked whole. A secret encoded otherwise (base64), cut into pieces, or glued to an ASCII
+is masked whole. The server, like the runner, reads the arguments of a tool call one text at a time, and the server
+also reads them whole. A secret encoded otherwise (base64), cut into pieces, or glued to an ASCII
 letter, a digit or an underscore is not seen.
 
 ### Gaps and the cap

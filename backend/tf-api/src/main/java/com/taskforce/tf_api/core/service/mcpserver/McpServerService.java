@@ -14,10 +14,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
-import com.taskforce.tf_api.core.harness.rules.SecretScan;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.UserRepository;
@@ -208,7 +208,8 @@ public class McpServerService {
         if (tool.action() != null) facts.put("action", tool.action());
         facts.put("tool", "mcp__taskforce__" + tool.name());
         facts.put("actor", "agent");
-        if (SecretScan.in(args.toString())) facts.put("secret", "true");
+        // Les arguments en entier, puis chacun de leurs textes, comme le runner (R159 de #565, F3).
+        if (ArgumentSecrets.in(args)) facts.put("secret", "true");
         RulesBundle bundle = rulesService.bundleFor(workspace, new HarnessRulesService.Work(projectId, null, userId));
         RulesEngine.Decision decision = RulesEngine.decide(bundle, facts);
         String reason = decision.rule() == null ? "No rule of this workspace covers this action."
