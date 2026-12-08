@@ -1,15 +1,32 @@
 import { join } from "node:path";
 
 import { API_URL } from "./account";
-import type { Account } from "./settings";
 import { log } from "./log";
 import { freePort, waitForOk } from "./net";
 import { backendJar, javaPath } from "./paths";
 import { serviceEnv, startService, type Service } from "./proc";
 import { DATABASE_USER, type EmbeddedPostgres } from "./postgres";
+import type { BackendIdentity } from "./profiles";
+
+/**
+ * Code de sortie du backend quand l'adresse du compte relié est déjà celle d'une autre personne active de ce travail
+ * (`DesktopAddressTakenException`, côté Java) : il ne démarre pas en son nom.
+ */
+export const ADDRESS_TAKEN_EXIT = 78;
+
+/** Le backend s'est arrêté au démarrage : l'adresse du compte est celle d'une autre personne de ce travail. */
+export class AddressTakenError extends Error {}
+
+/** L'échec d'un démarrage, dit d'après le code de sortie du backend. */
+export function startFailure(exitCode: number | null, error: Error): Error {
+  return exitCode === ADDRESS_TAKEN_EXIT
+    ? new AddressTakenError("The account's address belongs to another person of this work")
+    : error;
+}
 
 export interface BackendOptions {
-  account: Account;
+  /** La personne du profil ouvert, avec ou sans compte (cf. profiles.ts, `backendIdentity`). */
+  identity: BackendIdentity;
   dataDir: string;
   database: EmbeddedPostgres;
   databasePassword: string;
@@ -73,11 +90,11 @@ export class Backend {
       TF_DESKTOP_LAUNCH_TOKEN: options.launchToken,
       TF_DESKTOP_DATA_DIR: options.dataDir,
       TF_DESKTOP_UI_URL: options.uiOrigin,
-      TF_DESKTOP_ACCOUNT_SUBJECT: options.account.subject,
-      TF_DESKTOP_ACCOUNT_EMAIL: options.account.email,
-      TF_DESKTOP_ACCOUNT_GIVEN_NAME: options.account.givenName,
-      TF_DESKTOP_ACCOUNT_FAMILY_NAME: options.account.familyName,
-      TF_DESKTOP_ACCOUNT_PROFILE: options.account.profile ? JSON.stringify(options.account.profile) : "",
+      TF_DESKTOP_ACCOUNT_SUBJECT: options.identity.subject,
+      TF_DESKTOP_ACCOUNT_EMAIL: options.identity.email,
+      TF_DESKTOP_ACCOUNT_GIVEN_NAME: options.identity.givenName,
+      TF_DESKTOP_ACCOUNT_FAMILY_NAME: options.identity.familyName,
+      TF_DESKTOP_ACCOUNT_PROFILE: options.identity.profile ? JSON.stringify(options.identity.profile) : "",
       TF_ENCRYPTION_KEY: options.encryptionKey,
       CORS_ALLOWED_ORIGINS: options.uiOrigin,
       // La passerelle de modèles du backend lit les mêmes variables que sur un serveur.
@@ -108,7 +125,11 @@ export class Backend {
     const started = Date.now();
     this.service = startService(javaPath(), args, { env, logFile: join(options.dataDir, "logs", "backend.log") });
     const service = this.service;
-    await waitForOk(this.port, "/readyz", 180_000, () => service.running());
+    try {
+      await waitForOk(this.port, "/readyz", 180_000, () => service.running());
+    } catch (error) {
+      throw startFailure(service.process.exitCode, error as Error);
+    }
     log.info(`Backend ready on 127.0.0.1:${this.port} in ${Math.round((Date.now() - started) / 100) / 10} s`);
   }
 

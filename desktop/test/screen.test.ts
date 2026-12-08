@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 
 import {
   centeredIn,
+  failedStartScreen,
   firstScreen,
   isScreenAction,
   parseScreenRect,
@@ -35,6 +36,14 @@ describe("one shell for every screen outside the main window", () => {
   });
 });
 
+describe("the welcome", () => {
+  it("invites a computer with work from an earlier version to sign in to find it (R159, M2)", () => {
+    const welcome = page("signin.html");
+    assert.match(welcome, /<p class="note" id="earlier" hidden>Already used TaskForce with an account\? Sign in to find your work\.<\/p>/);
+    assert.match(welcome, /getElementById\("earlier"\)\.hidden = new URLSearchParams\(location\.search\)\.get\("earlier"\) !== "1"/);
+  });
+});
+
 describe("what a screen says, passed to the page through its address", () => {
   const read = (state: ScreenState) => new URLSearchParams(screenHash(state));
 
@@ -51,17 +60,34 @@ describe("what a screen says, passed to the page through its address", () => {
     assert.equal(params.get("detail"), "Database did not start: exit code 1 & more");
   });
 
+  it("lets a person whose account's address is taken continue without the account (R159, M4)", () => {
+    const params = read(SCREENS.addressTaken("ada@example.com"));
+    assert.equal(params.get("step"), "Your address is already used");
+    assert.match(params.get("note") ?? "", /ada@example\.com/);
+    assert.equal(params.get("actions"), "quit,detach");
+  });
+
+  it("lets the work continue without the account even when it is only remembered, after a sign-out (R159, second round)", () => {
+    const taken = new Error("taken");
+    assert.deepEqual(failedStartScreen(taken, true, { email: "ada@example.com" }, undefined), SCREENS.addressTaken("ada@example.com"));
+    assert.deepEqual(failedStartScreen(taken, true, undefined, { email: "ada@example.com" }), SCREENS.addressTaken("ada@example.com"));
+    assert.deepEqual(failedStartScreen(taken, true, undefined, undefined), SCREENS.startFailed("taken"));
+    assert.deepEqual(failedStartScreen(new Error("disk full"), false, { email: "ada@example.com" }, undefined), SCREENS.startFailed("disk full"));
+  });
+
   it("keeps the step while the start goes through its stages", () => {
     assert.deepEqual(withNote(SCREENS.updated, "Starting the database"), { step: "Opening TaskForce", note: "Starting the database" });
   });
 
   it("knows only the actions the page can show", () => {
     const labels = /const LABELS = \{([^}]+)\}/.exec(page("splash.html"))?.[1] ?? "";
-    for (const action of ["quit", "logs", "retry", "signin"]) {
+    for (const action of ["quit", "logs", "retry", "detach"]) {
       assert.equal(isScreenAction(action), true);
       assert.match(labels, new RegExp(`\\b${action}:`));
     }
     assert.equal(isScreenAction("delete"), false);
+    // Plus d'écran « déconnecté » : une session fermée en ligne détache le compte, le travail continue (profiles.ts).
+    assert.equal(isScreenAction("signin"), false);
     assert.equal(isScreenAction(1), false);
   });
 
@@ -72,8 +98,10 @@ describe("what a screen says, passed to the page through its address", () => {
       SCREENS.updated,
       SCREENS.notUpdated("1.12.10"),
       SCREENS.signingOut,
-      SCREENS.signedOut,
+      SCREENS.signingIn,
+      SCREENS.switching,
       SCREENS.startFailed(""),
+      SCREENS.addressTaken("ada@example.com"),
     ].map((state) => state.step);
     for (const step of steps) assert.ok(step.length <= 32, `too long for one line: ${step}`);
   });

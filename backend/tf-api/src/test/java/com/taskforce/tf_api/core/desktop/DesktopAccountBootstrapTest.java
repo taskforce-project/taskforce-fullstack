@@ -2,9 +2,11 @@ package com.taskforce.tf_api.core.desktop;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -25,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -128,6 +131,42 @@ class DesktopAccountBootstrapTest {
         assertThat(user.getEmail()).isEqualTo("ada@example.com");
         verify(userRepository).save(user);
         verify(workspaceService, never()).createWorkspace(any(), any());
+    }
+
+    @Test
+    @DisplayName("un compte relié plus tard reprend son adresse à la personne qu'un import gardait sous elle")
+    void linked_account_takes_its_address_back_from_an_imported_person() {
+        // L'app a travaillé sans compte (adresse locale), puis a importé un fichier d'espace où la personne figurait sous
+        // sa vraie adresse : l'import l'a gardée dans un utilisateur inactif. Le compte relié ensuite porte cette adresse.
+        User local = User.builder().id(1L).keycloakId("kc-sub-1").email("kc-sub-1@local.invalid").displayName("Ada").isActive(true).build();
+        User imported = User.builder().id(9L).keycloakId("imported:3f2a").email("ada@example.com").displayName("Ada").isActive(false).build();
+        when(userRepository.findByKeycloakId("kc-sub-1")).thenReturn(Optional.of(local));
+        when(userRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(imported));
+
+        bootstrap().run(null);
+
+        assertThat(imported.getEmail()).isEqualTo("imported-9@imported.invalid");
+        assertThat(local.getEmail()).isEqualTo("ada@example.com");
+        // L'adresse se libère avant d'être reprise : l'index unique de users.email ne voit jamais deux fois la même.
+        InOrder order = inOrder(userRepository);
+        order.verify(userRepository).saveAndFlush(imported);
+        order.verify(userRepository).save(local);
+    }
+
+    @Test
+    @DisplayName("une adresse tenue par une autre personne active arrête le démarrage avec le code que la coque lit "
+        + "pour proposer de continuer sans le compte (R159, M4)")
+    void an_address_held_by_an_active_person_stops_the_start() {
+        User local = User.builder().id(1L).keycloakId("kc-sub-1").email("kc-sub-1@local.invalid").displayName("Ada").isActive(true).build();
+        User other = User.builder().id(2L).keycloakId("kc-other").email("ada@example.com").displayName("Ada").isActive(true).build();
+        when(userRepository.findByKeycloakId("kc-sub-1")).thenReturn(Optional.of(local));
+        when(userRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(other));
+
+        assertThatThrownBy(() -> bootstrap().run(null))
+            .isInstanceOfSatisfying(DesktopAddressTakenException.class,
+                taken -> assertThat(taken.getExitCode()).isEqualTo(78));
+        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).saveAndFlush(any());
     }
 
     @Test

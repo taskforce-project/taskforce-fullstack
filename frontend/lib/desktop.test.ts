@@ -57,4 +57,14 @@ describe("desktop bridge", () => {
 
     expect(desktop.desktopBridge()).toBeNull();
   });
+
+  it("knows the address of a profile without an account, which no mail ever reaches", async () => {
+    const desktop = await loadDesktop("true");
+
+    expect(desktop.isLocalAddress("local-1f0c@local.invalid")).toBe(true);
+    expect(desktop.isLocalAddress("LOCAL-1F0C@Local.Invalid")).toBe(true);
+    expect(desktop.isLocalAddress("ada@example.com")).toBe(false);
+    expect(desktop.isLocalAddress("ada@local.invalid.example.com")).toBe(false);
+    expect(desktop.isLocalAddress(undefined)).toBe(false);
+  });
 });
