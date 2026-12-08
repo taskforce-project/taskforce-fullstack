@@ -16,19 +16,20 @@ Déléguer : confiez une tâche à Claude Code, il s'en charge sur votre ordinat
 Retenir : vos notes se relient entre elles et à vos projets, dans le Brain OS.
 
 Tout reste chez vous. Vos projets sont sur votre ordinateur, l'app ne collecte rien sur votre utilisation et marche
-sans internet après la première connexion.
+sans internet. Pas besoin de compte : un nom suffit pour commencer.
 
 Votre IA, à votre façon : Ollama sur votre ordinateur, ou une clé d'API OpenAI, Groq, Mistral, OpenRouter, LM Studio ou
 de tout service compatible OpenAI. Sans modèle, tout marche sauf les fonctions d'IA.
 
-Votre travail vous suit : si vous utilisiez la version web de TaskForce, connectez-vous avec le même compte et copiez
-vos espaces de travail, avec leurs projets et leurs notes, en quelques clics.
+Votre travail vous suit : un espace de travail, avec ses projets et ses notes, tient dans un fichier qui s'ouvre sur un
+autre ordinateur.
 
 Gratuit et open source, sous licence GNU AGPL-3.0 : https://github.com/taskforce-project/taskforce-fullstack
 
 Bon à savoir
 - L'app est en anglais.
-- Un compte TaskForce gratuit est nécessaire pour la première connexion, dans votre navigateur.
+- Aucun compte n'est nécessaire. Un compte TaskForce gratuit reste possible : connectez-vous depuis les réglages, dans
+  votre navigateur.
 - Pour confier des tâches à Claude Code, il doit être installé et connecté à votre compte Claude.
 - L'app garde ses données dans son dossier sur cet ordinateur : la désinstaller les efface.
 - 8 Go de mémoire suffisent pour TaskForce ; un modèle d'IA en local en demande plus.
@@ -43,9 +44,9 @@ TaskForce s'ouvre à nouveau : la version 1.2.2 s'arrêtait dès son premier lan
 - Des tâches confiées à Claude Code, qui travaille sur votre ordinateur
 - Brain OS : des notes reliées entre elles et à vos projets
 - Vos données sur votre ordinateur, aucune donnée d'usage envoyée
-- Marche sans internet après la première connexion
+- Marche sans internet, sans compte
 - L'IA avec Ollama sur votre ordinateur, ou votre propre clé d'API
-- Vos espaces de travail copiés depuis la version web de TaskForce
+- Un espace de travail dans un fichier, à ouvrir sur un autre ordinateur
 - Gratuit et open source (AGPL-3.0)
 
 ## Screenshots

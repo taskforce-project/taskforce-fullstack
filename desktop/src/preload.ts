@@ -9,6 +9,7 @@ interface Bootstrap {
   version: string;
   platform: string;
   email: string;
+  signedIn: boolean;
   onboardedOnline: boolean;
   updates: "app" | "store";
   voice: boolean;
@@ -21,9 +22,21 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
   version: bootstrap.version,
   platform: bootstrap.platform,
   email: bootstrap.email,
+  // Un compte connecté au lancement ; `account()` dit l'état du moment.
+  signedIn: bootstrap.signedIn === true,
   onboardedOnline: bootstrap.onboardedOnline === true,
   updates: bootstrap.updates === "store" ? "store" : "app",
   signOut: (): Promise<void> => ipcRenderer.invoke("desktop:sign-out"),
+  // Sans compte jusque-là : la connexion dans le navigateur relie un compte au travail de ce poste, puis l'app se relance.
+  // Le travail fait sans compte, ou d'un autre compte, ne se relie qu'avec l'accord de la personne : la connexion rend
+  // alors une question, et la réponse part par `answerSignIn`.
+  signIn: (signUp: boolean): Promise<unknown> => ipcRenderer.invoke("desktop:sign-in", signUp === true),
+  answerSignIn: (answer: "link" | "separate" | "cancel"): Promise<unknown> =>
+    ipcRenderer.invoke("desktop:sign-in-answer", answer),
+  account: (): Promise<unknown> => ipcRenderer.invoke("desktop:account"),
+  // Les profils du poste : le travail ouvert, et celui des autres personnes ou comptes, à rouvrir.
+  profiles: (): Promise<unknown> => ipcRenderer.invoke("desktop:profiles"),
+  openProfile: (profileId: string): Promise<unknown> => ipcRenderer.invoke("desktop:open-profile", profileId),
   openAccountPage: (): Promise<void> => ipcRenderer.invoke("desktop:account-page"),
   checkForUpdates: (): Promise<unknown> => ipcRenderer.invoke("desktop:check-updates"),
   // Mise à jour : son état (téléchargement, prête), reçu à chaque changement, et le redémarrage sur la nouvelle version.
@@ -81,17 +94,6 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
     openSignInPage: (): Promise<void> => ipcRenderer.invoke("desktop:github-sign-in-page"),
     waitForSignIn: (): Promise<unknown> => ipcRenderer.invoke("desktop:github-sign-in-wait"),
     cancelSignIn: (): Promise<void> => ipcRenderer.invoke("desktop:github-sign-in-cancel"),
-  },
-  // Projets entre la webapp et cet ordinateur : la session de l'app reste dans la coque.
-  projects: {
-    web: (): Promise<unknown> => ipcRenderer.invoke("desktop:web-projects"),
-    bring: (input: { workspace: string; projectId: number; target: string }): Promise<unknown> =>
-      ipcRenderer.invoke("desktop:bring-project", input),
-    send: (input: { workspace: string; projectId: number; target: string }): Promise<unknown> =>
-      ipcRenderer.invoke("desktop:send-project", input),
-    bringWorkspace: (input: { workspace: string }): Promise<unknown> => ipcRenderer.invoke("desktop:bring-workspace", input),
-    sendWorkspace: (input: { workspace: string }): Promise<unknown> => ipcRenderer.invoke("desktop:send-workspace", input),
-    openWeb: (url: string): Promise<void> => ipcRenderer.invoke("desktop:open-web", url),
   },
   // La voix transcrite sur la machine (voice.ts) : absente là où le moteur n'est pas embarqué. Rien n'en sort.
   voice: bootstrap.voice

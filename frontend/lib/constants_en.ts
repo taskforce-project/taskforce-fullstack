@@ -319,6 +319,47 @@ export const CONSTANTS_EN = {
     skipToContent: "Skip to main content",
   },
 
+  // The account in the desktop app, in its settings. The account is optional since 06/12/2026: the person works on this
+  // computer without one, and signing in links an account to that work without moving it (desktop/src/profiles.ts).
+  desktopAccount: {
+    title: "TaskForce account",
+    withoutAccount: "You're using TaskForce on this computer without an account.",
+    linkExplained: "Signing in links your TaskForce account to this work, once you confirm. Nothing moves, and TaskForce keeps working offline.",
+    // The open work remembers another account (R159, M3): said before signing in.
+    linkedTo: "This work is linked to {email}. Sign in with that account to reconnect it; another account opens a separate space.",
+    workName: "This work",
+    workNameHint: "Each person on this computer can keep their own work.",
+    otherWorkTitle: "Other work on this computer",
+    otherWorkDescription: "Each person, or each account, keeps their own work here. Work linked to an account opens when you sign in with that account; other work opens under its own name. Your account on this computer signs out first.",
+    openAs: "Open as {name}",
+    signInToOpen: "Sign in to open",
+    signInToOpenLabel: "Sign in as {email} to open {name}",
+    lastOpened: "Last opened {date}",
+    unnamed: "Unnamed work",
+    opening: "Opening that work. TaskForce opens again in a moment.",
+    // What a sign-in asks before opening the work found on this computer (R159, B1 and M1).
+    unlinkedTitle: "Link this work to {email}?",
+    unlinked: "The work on this computer was started by {name}. Link it to {email}, or keep it apart and open a separate space for this account.",
+    sameEmailTitle: "Is this your work?",
+    sameEmail: "{name}'s work on this computer is linked to {workEmail}. Link it to {email}, or keep it apart and open a separate space for this account.",
+    sameEmailOpened: "{name}'s work on this computer is linked to {workEmail} and was last opened {date}. Link it to {email}, or keep it apart and open a separate space for this account.",
+    otherAccountTitle: "Open a separate space for {email}?",
+    otherAccount: "The work on this computer is linked to {workEmail}. It stays here, and {email} gets a separate space.",
+    linkIt: "Link it",
+    keepApart: "Keep it apart",
+    separateSpace: "Open a separate space",
+    cancel: "Cancel",
+    signIn: "Sign in",
+    createAccount: "Create an account",
+    continueInBrowser: "Continue in your browser. TaskForce opens again when you're done.",
+    infoTitle: "Account info",
+    infoDescription: "Your TaskForce account is online. Your work stays on this computer.",
+    email: "Email",
+    emailHint: "Change it, your password or two-step verification from your online account.",
+    manageOnline: "Manage account online",
+    signOut: "Sign out of this computer",
+  },
+
   // Desktop app update, in one toast that stays (desktop-update-toast.tsx). Since 05/11/2026 the installer runs without
   // a window: this toast is where an update that didn't install is told.
   desktopUpdate: {

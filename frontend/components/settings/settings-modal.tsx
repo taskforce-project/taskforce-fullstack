@@ -41,8 +41,9 @@ export function SettingsModal() {
           </aside>
 
           {/* Nav mobile (< sm) : la barre laterale est masquee sur telephone, un selecteur de section
-              prend le relais - sinon impossible de changer de section (retour CEO « pas responsive »). */}
-          <div className="shrink-0 border-b p-3 sm:hidden">
+              prend le relais - sinon impossible de changer de section (retour CEO « pas responsive »). À droite,
+              la place de la croix de fermeture, qui chevauchait le chevron du sélecteur (R159, L3 de la PR 1). */}
+          <div data-testid="settings-section-bar" className="shrink-0 border-b p-3 pr-12 sm:hidden">
             <select
               value={active}
               onChange={(e) => setSection(e.target.value as SettingsSection)}
