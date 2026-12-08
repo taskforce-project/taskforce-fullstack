@@ -3,6 +3,8 @@ package com.taskforce.tf_api.core.cloud;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -25,7 +27,7 @@ public class CloudRouteFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (CloudRoutes.isOpen(request.getRequestURI())) {
+        if (isServed(request)) {
             chain.doFilter(request, response);
             return;
         }
@@ -33,5 +35,14 @@ public class CloudRouteFilter extends OncePerRequestFilter {
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write(NOT_FOUND_BODY);
+    }
+
+    /** Une route de {@link CloudRoutes}, ou la demande préalable d'un navigateur pour l'une d'elles. */
+    static boolean isServed(HttpServletRequest request) {
+        if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+            return CloudRoutes.isOpenPreflight(request.getHeader(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD),
+                request.getRequestURI());
+        }
+        return CloudRoutes.isOpen(request.getMethod(), request.getRequestURI());
     }
 }

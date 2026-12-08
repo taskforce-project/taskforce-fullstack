@@ -3,47 +3,80 @@ package com.taskforce.tf_api.core.cloud;
 import java.util.List;
 import java.util.regex.Pattern;
 
+import org.springframework.http.HttpMethod;
 import org.springframework.http.server.PathContainer;
 import org.springframework.http.server.RequestPath;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
  * Les routes du service en ligne (profil {@code cloud}) : ce qui doit rester en ligne quand le travail se fait dans l'app
  * desktop (le CEO, 06/12/2026). Les comptes et la connexion de l'app y vivent ; le reste du backend (espaces, projets,
- * IA, agents, Brain OS) n'y répond pas. Une liste blanche plutôt que des profils sur chaque contrôleur : une route
- * oubliée y est fermée, jamais ouverte.
+ * IA, agents, Brain OS) n'y répond pas.
+ *
+ * <p>Une liste de routes exactes, méthode et motif, tels que les contrôleurs les déclarent : une route ajoutée au
+ * backend, même à côté d'une route du compte, reste fermée en ligne tant qu'on ne l'ajoute pas ici (R159 sur #569, M1).
+ * {@code CloudRoutesMappingTest} parcourt chaque route des contrôleurs et vérifie que seules celles-ci passent.</p>
  */
 public final class CloudRoutes {
 
-    /** Préfixes ouverts : chaque entrée finit par une barre, pour qu'un préfixe ne déborde pas sur un voisin. */
-    static final List<String> OPEN_PREFIXES = List.of(
-        // Connexion, inscription, codes, mot de passe, renouvellement, déconnexion, GitHub et Google, passkeys, et la
-        // session de l'app desktop (jeton, relecture, révocation).
-        "/api/auth/",
-        // Le compte : profil, double authentification, passkeys, ordinateurs connectés à l'app desktop.
-        "/api/users/me/",
-        // Export, suppression et restauration du compte (RGPD).
-        "/api/gdpr/"
-    );
+    /** Une route servie en ligne : sa méthode et son motif, celui du contrôleur. */
+    record Route(HttpMethod method, String pattern, PathPattern parsed) {
 
-    /** Routes ouvertes une à une. */
-    static final List<String> OPEN_PATHS = List.of(
-        "/api/users/me",
-        // Erreurs du navigateur, journalisées par le backend.
-        "/api/logs",
+        boolean matches(HttpMethod asked, PathContainer path) {
+            return method.equals(asked) && parsed.matches(path);
+        }
+    }
+
+    static final List<Route> OPEN = List.of(
+        // La connexion : le défi de l'inscription, l'inscription et son code, le mot de passe et sa réinitialisation, le
+        // renouvellement de la session et la déconnexion.
+        route(HttpMethod.GET, "/api/auth/challenge"),
+        route(HttpMethod.POST, "/api/auth/register"),
+        route(HttpMethod.POST, "/api/auth/verify-otp"),
+        route(HttpMethod.POST, "/api/auth/resend-otp"),
+        route(HttpMethod.POST, "/api/auth/login"),
+        route(HttpMethod.POST, "/api/auth/refresh-token"),
+        route(HttpMethod.POST, "/api/auth/logout"),
+        route(HttpMethod.POST, "/api/auth/forgot-password"),
+        route(HttpMethod.POST, "/api/auth/reset-password"),
+        // GitHub et Google, et la double authentification qui les suit.
+        route(HttpMethod.GET, "/api/auth/oauth/{provider}/authorize"),
+        route(HttpMethod.POST, "/api/auth/oauth/callback"),
+        route(HttpMethod.POST, "/api/auth/oauth/2fa"),
+        // La connexion par passkey.
+        route(HttpMethod.POST, "/api/auth/passkey/options"),
+        route(HttpMethod.POST, "/api/auth/passkey/login"),
+        // La session de l'app desktop : le jeton, sa relecture, sa révocation.
+        route(HttpMethod.POST, "/api/auth/desktop/token"),
+        route(HttpMethod.POST, "/api/auth/desktop/session"),
+        route(HttpMethod.POST, "/api/auth/desktop/revoke"),
+        // Le compte : la personne, la double authentification, les passkeys, les ordinateurs connectés à l'app desktop.
+        // Ni le profil (nom, avatar), ni l'onboarding : la page du compte ne les montre pas.
+        route(HttpMethod.GET, "/api/users/me"),
+        route(HttpMethod.GET, "/api/users/me/2fa"),
+        route(HttpMethod.POST, "/api/users/me/2fa/setup"),
+        route(HttpMethod.POST, "/api/users/me/2fa/confirm"),
+        route(HttpMethod.DELETE, "/api/users/me/2fa"),
+        route(HttpMethod.GET, "/api/users/me/passkeys"),
+        route(HttpMethod.POST, "/api/users/me/passkeys/options"),
+        route(HttpMethod.POST, "/api/users/me/passkeys"),
+        route(HttpMethod.DELETE, "/api/users/me/passkeys/{passkeyId}"),
+        route(HttpMethod.GET, "/api/users/me/desktop-sessions"),
+        route(HttpMethod.POST, "/api/users/me/desktop-sessions/authorize"),
+        route(HttpMethod.DELETE, "/api/users/me/desktop-sessions/{sessionId}"),
+        // Le RGPD : l'export, la suppression du compte et sa restauration.
+        route(HttpMethod.GET, "/api/gdpr/export"),
+        route(HttpMethod.DELETE, "/api/gdpr/account"),
+        route(HttpMethod.POST, "/api/gdpr/account/restore"),
+        // Les erreurs du navigateur, journalisées par le backend.
+        route(HttpMethod.POST, "/api/logs/client"),
         // Le document de métadonnées client des connexions MCP de l'app desktop, que les éditeurs lisent à cette adresse
         // (application-desktop.yml, integrations.mcp.oauth.cimd-url).
-        "/api/mcp/oauth/desktop-client.json",
-        // Sondes des conteneurs.
-        "/livez",
-        "/readyz"
-    );
-
-    /** Fermées même sous un préfixe ouvert : elles n'ont rien à faire en ligne sans webapp. */
-    static final List<String> CLOSED_PREFIXES = List.of(
-        // La copie entre la webapp et l'app desktop : plus aucun espace n'est gardé en ligne.
-        "/api/auth/desktop/transfer/",
-        // Les jetons personnels, qui ouvrent l'API des espaces aux agents.
-        "/api/users/me/tokens"
+        route(HttpMethod.GET, "/api/mcp/oauth/desktop-client.json"),
+        // Les sondes des conteneurs (Actuator, hors des contrôleurs).
+        route(HttpMethod.GET, "/livez"),
+        route(HttpMethod.GET, "/readyz")
     );
 
     /**
@@ -56,30 +89,35 @@ public final class CloudRoutes {
     private CloudRoutes() {
     }
 
-    /** La route est servie par le service en ligne. {@code requestUri} : l'URI telle qu'elle arrive, sans la requête. */
-    public static boolean isOpen(String requestUri) {
-        if (requestUri == null || !PLAIN_PATH.matcher(requestUri).matches()) {
-            return false;
-        }
-        List<String> segments = segmentsAsSpringMatches(requestUri);
-        if (segments.contains(".") || segments.contains("..")) {
-            return false;
-        }
-        String path = "/" + String.join("/", segments);
-        if (CLOSED_PREFIXES.stream().anyMatch(path::startsWith)) {
-            return false;
-        }
-        return OPEN_PATHS.contains(path) || OPEN_PREFIXES.stream().anyMatch(path::startsWith);
+    private static Route route(HttpMethod method, String pattern) {
+        return new Route(method, pattern, PathPatternParser.defaultInstance.parse(pattern));
     }
 
     /**
-     * Les segments du chemin tels que Spring MVC les apparie (décodés, sans paramètres de segment) : la décision porte sur
-     * ce que le contrôleur verra, jamais sur l'écriture de l'URI.
+     * La route est servie par le service en ligne. {@code requestUri} : l'URI telle qu'elle arrive, sans la requête ; la
+     * décision porte sur le chemin que Spring MVC apparie.
      */
-    static List<String> segmentsAsSpringMatches(String requestUri) {
-        return RequestPath.parse(requestUri, null).pathWithinApplication().elements().stream()
+    public static boolean isOpen(String method, String requestUri) {
+        if (method == null || requestUri == null || !PLAIN_PATH.matcher(requestUri).matches()) {
+            return false;
+        }
+        PathContainer path = RequestPath.parse(requestUri, null).pathWithinApplication();
+        boolean dotSegment = path.elements().stream()
             .filter(PathContainer.PathSegment.class::isInstance)
             .map(element -> ((PathContainer.PathSegment) element).valueToMatch())
-            .toList();
+            .anyMatch(segment -> ".".equals(segment) || "..".equals(segment));
+        if (dotSegment) {
+            return false;
+        }
+        HttpMethod asked = HttpMethod.valueOf(method);
+        return OPEN.stream().anyMatch(route -> route.matches(asked, path));
+    }
+
+    /**
+     * La demande préalable d'un navigateur (CORS) passe quand la méthode qu'elle annonce est servie sur ce chemin ; sans
+     * méthode annoncée, elle ne demande rien que le service serve.
+     */
+    public static boolean isOpenPreflight(String announcedMethod, String requestUri) {
+        return announcedMethod != null && !announcedMethod.isBlank() && isOpen(announcedMethod.trim(), requestUri);
     }
 }

@@ -95,6 +95,33 @@ class CloudRouteFilterTest {
     }
 
     @Test
+    @DisplayName("la demande préalable du navigateur pour une route du compte passe, avec la méthode qu'elle sert")
+    void a_preflight_for_an_open_route_goes_on() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/auth/login");
+        request.addHeader("Access-Control-Request-Method", "POST");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isSameAs(request);
+    }
+
+    @Test
+    @DisplayName("la demande préalable pour une méthode que la route ne sert pas répond 404")
+    void a_preflight_for_another_method_is_not_found() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/auth/login");
+        request.addHeader("Access-Control-Request-Method", "DELETE");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(chain.getRequest()).isNull();
+        assertThat(response.getStatus()).isEqualTo(404);
+    }
+
+    @Test
     @DisplayName("une demande préalable du navigateur sur une route fermée répond 404 aussi")
     void a_preflight_on_a_closed_route_is_not_found() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/workspaces");
