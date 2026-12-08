@@ -72,6 +72,19 @@ public final class RulesEngineJs {
         }
     }
 
+    /**
+     * Le texte, chaque secret d'un format reconnu retenu ({@link SecretScan#mask}) : ce qui part en entier de la machine
+     * (le résumé de l'agent, la sortie de ses tests) ne le porte pas.
+     */
+    @JSExport
+    public static String maskSecrets(String text) {
+        try {
+            return SecretScan.mask(text);
+        } catch (RuntimeException e) {
+            throw error(e);
+        }
+    }
+
     /** La classe d'une action selon le socle, d'après ses faits ({@link RulesFloor#classOf}) ; null s'ils ne suffisent pas. */
     @JSExport
     public static String floorClass(JSObject facts) {

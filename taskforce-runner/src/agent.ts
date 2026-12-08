@@ -7,7 +7,7 @@ import type { Claim, RunnerEvent } from "./api.js";
 import { ApprovalServer, exactAction, type ApprovalApi } from "./approvals.js";
 import type { RunnerConfig } from "./config.js";
 import { EventRelay, type EventSink } from "./events.js";
-import type { RulesBundle } from "./harness/engine/rules-engine.js";
+import { maskSecrets, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
 import { log } from "./log.js";
 import { run, type StdinChannel } from "./proc.js";
@@ -251,6 +251,14 @@ export interface AgentRunOptions {
 /** Le plus long brief que le dossier garde à côté de sa chaîne. */
 const MAX_BRIEF = 200_000;
 
+/**
+ * Le brief tel qu'il entre au dossier, son texte à côté de la chaîne : chaque secret masqué, puis coupé (R159 de #565, L3).
+ * Une personne a pu coller un jeton dans l'issue : l'agent reçoit le brief tel quel, le dossier le garde sans lui.
+ */
+export function briefEvent(prompt: string): RunnerEvent {
+  return { kind: "brief", text: "The brief given to Claude Code", body: cut(maskSecrets(prompt), MAX_BRIEF) };
+}
+
 const truthy = (value: string | undefined): boolean => value !== undefined && /^(1|true|yes|on)$/i.test(value.trim());
 
 /**
@@ -453,7 +461,7 @@ export async function runAgent(
     : buildPrompt(claim, opts.branch ?? "");
   // Le brief tel qu'il part à l'agent entre au dossier par son empreinte, son texte à côté de la chaîne (R198) ; trop
   // long, il est coupé entre deux caractères, et la coupe se dit (R159, L4).
-  relay.push([{ kind: "brief", text: "The brief given to Claude Code", body: cut(prompt, MAX_BRIEF) }]);
+  relay.push([briefEvent(prompt)]);
   const session = new SessionRecord(opts.sessionFile);
   // agentEnv ne touche pas à ce qui choisit le fournisseur (Bedrock, Vertex, l'adresse de l'API) : il se lit ici, avec
   // les réglages que Claude Code charge au lancement (R159, second tour, L-c).

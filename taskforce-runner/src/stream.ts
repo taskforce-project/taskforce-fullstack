@@ -1,6 +1,9 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
+import { maskSecrets } from "./harness/engine/rules-engine.js";
+import { inputCarriesSecret, withhold, WITHHELD } from "./harness/facts.js";
+
 /**
  * Lecture de la sortie `--output-format stream-json` de Claude Code : une ligne JSON par message.
  *
@@ -82,6 +85,15 @@ function clip(text: string, max = MAX_TEXT): string {
   return flat.length > max ? `${flat.slice(0, max - 3)}...` : flat;
 }
 
+/**
+ * Un texte de l'agent tel qu'il part à TaskForce : retenu entier s'il porte un secret, sinon borné. Le texte entier se lit
+ * avant la coupe : un secret à cheval sur elle n'en laisse pas partir le début (R157 : aucun secret ne sort).
+ */
+function shown(text: string, max = MAX_TEXT): string {
+  const kept = withhold(text);
+  return kept === text ? clip(text, max) : kept;
+}
+
 /** Chemin montré relatif au dossier de travail : la chronologie ne doit pas exposer l'arborescence du poste. */
 function shownPath(path: unknown, workDir: string): string {
   if (typeof path !== "string" || !path) return "";
@@ -96,28 +108,32 @@ export function toolLabel(name: string): string {
   return mcp ? `${mcp[1]}: ${mcp[2]}` : name;
 }
 
-/** Résumé lisible de l'appel d'un outil, pour la chronologie et pour une demande de validation. */
+/**
+ * Résumé lisible de l'appel d'un outil, pour la chronologie, pour la décision au dossier et pour une demande de validation.
+ * Un résumé qui porterait un secret part retenu.
+ */
 export function describeToolInput(tool: string, input: unknown, workDir: string): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   switch (tool) {
     case "Bash":
-      return clip(String(args.command ?? ""), 400);
+      return shown(String(args.command ?? ""), 400);
     case "Read":
     case "Write":
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return shownPath(args.file_path ?? args.notebook_path, workDir);
+      return withhold(shownPath(args.file_path ?? args.notebook_path, workDir));
     case "Glob":
     case "Grep":
-      return clip(String(args.pattern ?? ""), 200);
+      return shown(String(args.pattern ?? ""), 200);
     case "WebFetch":
-      return clip(String(args.url ?? ""), 300);
+      return shown(String(args.url ?? ""), 300);
     case "WebSearch":
-      return clip(String(args.query ?? ""), 200);
+      return shown(String(args.query ?? ""), 200);
     default: {
+      // Les arguments se lisent texte par texte, comme pour les faits (second tour de R159, N1).
       const json = JSON.stringify(args);
-      return json === "{}" ? "" : clip(json, 300);
+      return json === "{}" ? "" : inputCarriesSecret(args) ? WITHHELD : shown(json, 300);
     }
   }
 }
@@ -159,7 +175,9 @@ export function approvalPath(path: unknown, workDir: string): string {
  */
 export function approvalText(tool: string, input: unknown, workDir: string): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  const whole = (value: unknown): string => String(value ?? "");
+  // Chaque texte montré passe par la retenue : une action qui porte un secret ne le montre pas, même demandée (second tour
+  // de R159 sur #565, N6).
+  const whole = (value: unknown): string => withhold(String(value ?? ""));
   switch (tool) {
     case "Bash":
     case "PowerShell":
@@ -176,10 +194,11 @@ export function approvalText(tool: string, input: unknown, workDir: string): str
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return approvalPath(args.file_path ?? args.notebook_path, workDir);
+      return withhold(approvalPath(args.file_path ?? args.notebook_path, workDir));
     default: {
+      // Les arguments se lisent texte par texte, comme pour les faits.
       const json = JSON.stringify(args);
-      return json === "{}" ? "" : json;
+      return json === "{}" ? "" : inputCarriesSecret(args) ? WITHHELD : json;
     }
   }
 }
@@ -204,7 +223,7 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
   }
   if (line.type === "system" && line.subtype === "permission_denied") {
     const tool = typeof line.tool_name === "string" ? line.tool_name : "";
-    return [{ kind: "denied", tool: toolLabel(tool), text: clip(String(line.message ?? "Denied")) }];
+    return [{ kind: "denied", tool: toolLabel(tool), text: shown(String(line.message ?? "Denied")) }];
   }
 
   const inner = (line.message ?? {}) as Record<string, unknown>;
@@ -213,7 +232,7 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
   if (line.type === "assistant") {
     for (const part of content) {
       if (part.type === "text" && typeof part.text === "string" && part.text.trim()) {
-        events.push({ kind: "text", text: clip(part.text) });
+        events.push({ kind: "text", text: shown(part.text) });
       } else if (part.type === "tool_use" && typeof part.name === "string" && part.name !== "ToolSearch") {
         events.push({ kind: "tool", tool: toolLabel(part.name), text: describeToolInput(part.name, part.input, workDir) });
       }
@@ -223,7 +242,7 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
       // Seuls les échecs d'outils comptent pour la chronologie : un résultat réussi suit son appel.
       if (part.type === "tool_result" && part.is_error === true) {
         const text = contentText(part.content);
-        if (!/^Denied in TaskForce/.test(text)) events.push({ kind: "error", text: clip(text || "Tool error", 300) });
+        if (!/^Denied in TaskForce/.test(text)) events.push({ kind: "error", text: shown(text || "Tool error", 300) });
       }
     }
   }
@@ -232,9 +251,15 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
 
 /**
  * Résultat du run d'après la ligne `type: "result"` de la sortie (la dernière si plusieurs), ou d'après le code de
- * sortie et stderr quand elle manque.
+ * sortie et stderr quand elle manque. Ce texte part en entier (au résultat, à la pull request) : chaque secret d'un format
+ * reconnu y est retenu, avant toute coupe (R157 : aucun secret ne sort).
  */
 export function parseAgentOutput(code: number | null, stdout: string, stderr: string): AgentOutcome {
+  const outcome = agentOutcome(code, stdout, stderr);
+  return { ...outcome, text: maskSecrets(outcome.text) };
+}
+
+function agentOutcome(code: number | null, stdout: string, stderr: string): AgentOutcome {
   let result: Record<string, unknown> | null = null;
   for (const raw of stdout.split(/\r?\n/)) {
     const line = raw.trim();
@@ -261,7 +286,7 @@ export function parseAgentOutput(code: number | null, stdout: string, stderr: st
       || (typeof result?.subtype === "string" ? `Claude Code stopped: ${result.subtype}` : "")
       || stderr.trim().split(/\r?\n/).slice(-3).join(" | ")
       || `Claude Code exited with code ${code}`;
-    return { ok: false, text: reason.slice(0, 3900), costUsd, turns, sessionId, sessionLost: lost };
+    return { ok: false, text: maskSecrets(reason).slice(0, 3900), costUsd, turns, sessionId, sessionLost: lost };
   }
   if (!resultText) {
     return { ok: false, text: "Claude Code finished without a summary.", costUsd, turns, sessionId };
