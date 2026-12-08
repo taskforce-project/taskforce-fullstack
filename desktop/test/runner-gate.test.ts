@@ -20,7 +20,7 @@ function withHome(test: (home: string) => Promise<void> | void): () => Promise<v
 
 /** L'alerte telle que le runner l'écrit : les clés qui ont changé, avec l'empreinte de ce qu'elles valaient, jamais la valeur. */
 const HOLD = {
-  run: 42, rule: "runner:settings-changed", at: "2026-12-07T17:00:00Z",
+  run: 42, issue: "WEB-12", rule: "runner:settings-changed", at: "2026-12-07T17:00:00Z",
   user: {
     hooks: "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
     env: "sha256:5a943f7659fd5d10cfc53f87d4459aede22e762b9dafce3cfcef402042676ba4",
@@ -41,13 +41,22 @@ describe("l'alerte de la porte du runner, vue de l'app (N1, revue de #571)", () 
     assert.equal(runnerHome(join("D:", "TaskForce")), join("D:", "TaskForce", "runner"));
   });
 
-  it("l'alerte qui tient : la mission, les noms des clés, ni valeurs ni empreintes", withHome((home) => {
+  it("l'alerte qui tient : la mission et son issue, les noms des clés, ni valeurs ni empreintes", withHome((home) => {
     writeFileSync(join(home, "gate-hold.json"), JSON.stringify(HOLD));
     const view = readGateHold(home);
-    assert.deepEqual(view, { run: 42, keys: ["env", "hooks"], policy: false });
+    assert.deepEqual(view, { run: 42, issue: "WEB-12", keys: ["env", "hooks"], policy: false });
     assert.doesNotMatch(JSON.stringify(view), /sha256/);
     writeFileSync(join(home, "gate-hold.json"), JSON.stringify({ ...HOLD, user: {}, policy: null }));
-    assert.deepEqual(readGateHold(home), { run: 42, keys: [], policy: true });
+    assert.deepEqual(readGateHold(home), { run: 42, issue: "WEB-12", keys: [], policy: true });
+  }));
+
+  it("l'issue : une clé d'issue ou rien, jamais un autre texte", withHome((home) => {
+    for (const issue of [undefined, 12, "", "WEB-12 <b>now</b>", "x".repeat(41)]) {
+      writeFileSync(join(home, "gate-hold.json"), JSON.stringify({ ...HOLD, issue }));
+      assert.equal(readGateHold(home)?.issue, null, String(issue));
+    }
+    writeFileSync(join(home, "gate-hold.json"), JSON.stringify({ ...HOLD, issue: "TF2-1042" }));
+    assert.equal(readGateHold(home)?.issue, "TF2-1042");
   }));
 
   it("pas d'alerte, ou un fichier qui ne se lit pas : rien", withHome((home) => {
@@ -86,7 +95,7 @@ describe("l'alerte de la porte du runner, vue de l'app (N1, revue de #571)", () 
       rmSync(join(dir, "gate-hold.json"), { force: true });
       return true;
     });
-    assert.deepEqual(await ipc.invoke("desktop:runner-gate-hold"), { run: 42, keys: ["env", "hooks"], policy: false });
+    assert.deepEqual(await ipc.invoke("desktop:runner-gate-hold"), { run: 42, issue: "WEB-12", keys: ["env", "hooks"], policy: false });
     assert.deepEqual(await ipc.invoke("desktop:runner-accept-settings"), { ok: true, value: true });
     assert.deepEqual(accepted, [home]);
     assert.equal(await ipc.invoke("desktop:runner-gate-hold"), null);

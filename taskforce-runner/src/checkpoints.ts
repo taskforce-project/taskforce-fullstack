@@ -29,13 +29,14 @@ export interface GateRelay {
 export type Guard = Pick<ConfigGuard, "changes" | "snapshot" | "env">;
 
 /**
- * Une alerte qui tient : la mission arrêtée, sa règle, et l'empreinte de ce que valaient au départ de cette mission les
- * clés qu'elle a vues changer (`null` : absente). Jamais la valeur : une `env` peut porter des jetons, et l'empreinte
- * suffit à voir si elle est revenue (R159, second tour de #571). `policy` n'est là que si c'est la politique du registre
- * qui a changé.
+ * Une alerte qui tient : la mission arrêtée (son numéro, et la clé de son issue, qui la nomme dans l'app), sa règle, et
+ * l'empreinte de ce que valaient au départ de cette mission les clés qu'elle a vues changer (`null` : absente). Jamais la
+ * valeur : une `env` peut porter des jetons, et l'empreinte suffit à voir si elle est revenue (R159, second tour de #571).
+ * `policy` n'est là que si c'est la politique du registre qui a changé.
  */
 export interface GateHold {
   run: number;
+  issue?: string;
   rule: string;
   at: string;
   user: Record<string, string | null>;
@@ -114,6 +115,8 @@ export class MissionGate {
     private readonly relay: GateRelay,
     private readonly file: string,
     private readonly runId: number,
+    /** La clé de l'issue de la mission (`WEB-12`) : l'app nomme ainsi la mission dont l'alerte tient. */
+    private readonly issue?: string,
   ) {}
 
   /**
@@ -194,7 +197,7 @@ export class MissionGate {
   private keep(change: GateChange): void {
     const start = this.guard.snapshot();
     const hold: GateHold = {
-      run: this.runId, rule: change.rule, at: new Date().toISOString(),
+      run: this.runId, ...(this.issue ? { issue: this.issue } : {}), rule: change.rule, at: new Date().toISOString(),
       user: Object.fromEntries((change.keys ?? []).map((key) => [key, fingerprint(start.user[key])])),
       ...(change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {}),
     };

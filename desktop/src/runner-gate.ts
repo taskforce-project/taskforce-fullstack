@@ -10,9 +10,13 @@ import { runCommand, type RunResult } from "./proc";
  * l'accepte par la même commande que `npm run accept-settings` (N1, revue de #571).
  */
 
-/** L'alerte qui tient : la mission arrêtée, les clés des réglages qui ont changé, et si c'est la politique du registre. */
+/**
+ * L'alerte qui tient : la mission arrêtée (son numéro, et la clé de son issue, null si le runner ne l'a pas gardée), les
+ * clés des réglages qui ont changé, et si c'est la politique du registre.
+ */
 export interface GateHoldView {
   run: number;
+  issue: string | null;
   keys: string[];
   policy: boolean;
 }
@@ -40,9 +44,11 @@ export function readGateHold(home: string): GateHoldView | null {
     return null;
   }
   if (!raw || typeof raw !== "object") return null;
-  const hold = raw as { run?: unknown; user?: unknown };
+  const hold = raw as { run?: unknown; issue?: unknown; user?: unknown };
   if (typeof hold.run !== "number" || !hold.user || typeof hold.user !== "object") return null;
-  return { run: hold.run, keys: Object.keys(hold.user).sort(), policy: "policy" in hold };
+  // La clé d'une issue (`WEB-12`) : rien d'autre ne passe pour elle.
+  const issue = typeof hold.issue === "string" && /^[\p{L}\p{N}_-]{1,40}$/u.test(hold.issue) ? hold.issue : null;
+  return { run: hold.run, issue, keys: Object.keys(hold.user).sort(), policy: "policy" in hold };
 }
 
 /** L'environnement de la commande : celui de la personne, sans les variables d'Electron ni de TaskForce, et le dossier. */

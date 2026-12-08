@@ -158,7 +158,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     // Ce qui tient la porte du côté de Claude Code, relevé avant que le dépôt ne fasse quoi que ce soit (guard.ts), et ses
     // points de contrôle (checkpoints.ts), qui encadrent la mission de bout en bout.
     const guard = await ConfigGuard.begin();
-    const gate = new MissionGate(guard, relay, holdFile(config.home), claim.runId);
+    const gate = new MissionGate(guard, relay, holdFile(config.home), claim.runId, claim.issueKey);
     const ask = (tool: string, summary: string): Promise<boolean> =>
       askInTaskForce(api, claim.runId, tool, summary, config.agent.approvalTimeoutMinutes * 60_000, undefined, "runner");
     const visibility = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;

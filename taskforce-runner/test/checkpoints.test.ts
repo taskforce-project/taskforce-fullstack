@@ -247,6 +247,11 @@ describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas reven
     assert.ok(!existsSync(holdFile(home)), "the alert is gone");
   }));
 
+  it("l'alerte garde la clé de l'issue de sa mission : l'app nomme ainsi la mission dont l'alerte tient", withHome(async (home) => {
+    await assert.rejects(new MissionGate(fakeGuard(START, [PLANTED]), fakeRelay(), holdFile(home), 42, "WEB-12").hold());
+    assert.equal(readHold(holdFile(home))?.issue, "WEB-12");
+  }));
+
   it("sans alerte, ou avec un fichier illisible, rien ne bloque", withHome(async (home) => {
     await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 42).start();
     writeFileSync(holdFile(home), "{not json");
