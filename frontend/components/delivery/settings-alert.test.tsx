@@ -132,3 +132,36 @@ describe("SettingsAlert : l'alerte d'une autre mission (R159, second tour de #57
       .toBeInTheDocument()
   })
 })
+
+describe("SettingsAlert : l'alerte du compte, posée dans un autre travail (F1, troisième tour de #571)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    delete (window as Window & { taskforceDesktop?: unknown }).taskforceDesktop
+  })
+
+  /** L'alerte telle que la coque la donne, posée par le runner d'un autre profil : ni le numéro de sa mission, ni son issue. */
+  const ELSEWHERE: DesktopGateHold = { run: null, issue: null, at: "2026-12-08T17:00:00.000Z", keys: ["enabledPlugins"], policy: false }
+
+  it("la mission de ce travail qu'elle refuse la dit d'un autre travail, et l'accepte d'ici", async () => {
+    const runner = { gateHold: vi.fn().mockResolvedValue(ELSEWHERE), acceptSettings: vi.fn().mockResolvedValue({ ok: true, value: true }) }
+    const SettingsAlert = await load(true, runner)
+    // Le numéro vient de la base de ce travail : il ne se compare pas à celui d'un autre, et ne cache rien.
+    const { container } = render(<SettingsAlert run={{ ...REFUSED, id: 7, endedAt: "2026-12-08T17:05:00" }} />)
+    expect(await screen.findByText("Claude Code's settings changed on this computer during a mission of other work: enabledPlugins."))
+      .toBeInTheDocument()
+    expect(screen.queryByText(/WEB-12|earlier mission/)).toBeNull()
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Accept my current settings" })))
+    expect(runner.acceptSettings).toHaveBeenCalledOnce()
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+
+  it("la carte d'une mission de ce travail finie avant qu'elle ne soit posée ne la propose pas", async () => {
+    const gateHold = vi.fn().mockResolvedValue(ELSEWHERE)
+    const SettingsAlert = await load(true, { gateHold, acceptSettings: vi.fn() })
+    // Un numéro plus grand que celui de n'importe quelle mission d'ailleurs : c'est le moment qui compte, en UTC.
+    const { container } = render(<SettingsAlert run={{ ...STOPPED, id: 99, endedAt: "2026-12-08T16:30:00" }} />)
+    await waitFor(() => expect(gateHold).toHaveBeenCalled())
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+    expect(screen.queryByRole("button")).toBeNull()
+  })
+})
