@@ -2204,6 +2204,8 @@ export const CONSTANTS_EN = {
       skill: { did: "Used one of its skills", want: "use one of its skills", many: "Used its skills {count} times" },
       script: { did: "Ran a script", want: "run a script", many: "Ran {count} scripts" },
       command: { did: "Ran a command", want: "run a command", many: "Ran {count} commands" },
+      // A request for a command of several pieces never names one of them: the whole command is shown beside it.
+      commands: { did: "Ran several commands", want: "run several commands", many: "Ran several commands {count} times" },
       tests: { did: "Ran the project's tests", want: "run the project's tests", many: "Ran the project's tests {count} times" },
       checkCode: { did: "Checked the code", want: "check the code", many: "Checked the code {count} times" },
       build: { did: "Built the project", want: "build the project", many: "Built the project {count} times" },
@@ -2606,6 +2608,8 @@ export const CONSTANTS_EN = {
       expired: "No one answered in time about {action}: refused",
       tooLong: "The runner refused {action}: one part of it was longer than {max} characters, too long for TaskForce to have it approved, so no one was asked",
       tooLongCut: "The runner refused {action} (the record keeps {kept} characters of it): one part of it was longer than {max} characters, too long for TaskForce to have it approved, so no one was asked",
+      tooLongWhole: "The runner refused {action}: all of it was longer than {max} characters, too long for TaskForce to show it whole to the person asked, so no one was asked",
+      tooLongWholeCut: "The runner refused {action} (the record keeps {kept} characters of it): all of it was longer than {max} characters, too long for TaskForce to show it whole to the person asked, so no one was asked",
       gestures: {
         APPLY: "Applied by {who}",
         DISCARD: "Discarded by {who}",
@@ -2873,6 +2877,13 @@ export const CONSTANTS_EN = {
     noAnswerMeansNo: "No answer in {minutes} min means no. You will see that it was refused.",
     noAnswerSoon: "No answer in less than a minute means no. You will see that it was refused.",
     showCommand: "Show the command",
+    // The command a request carries, whole (R133: the raw at two clicks, nothing removed), folded after a few lines.
+    commandShowAll: "Show all: {lines} lines, {characters} characters",
+    commandShowAllOneLine: "Show all: {characters} characters",
+    commandShowLess: "Show less",
+    // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
+    commandShowAllFirst: "Show all of the command to allow it.",
+    commandUnseen: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
     waitingFor: "Waiting for the person who delegated this task to answer.",
     allowed: "Allowed: the agent goes on",
     allowedForMission: "Allowed for this mission",
@@ -2965,17 +2976,19 @@ export const CONSTANTS_EN = {
       },
       shell: {
         want: "run a command",
-        will: "Run this command on this computer, in the mission's copy of the project.",
+        will: "Run this command on this computer. It starts in the mission's copy of the project, and can act beyond it.",
         ifRefused: "It continues without running it.",
       },
       "file.write": {
         want: "change a file",
         will: "Write this file in the mission's copy of the project.",
+        willOutside: "Write this file outside the mission's copy of the project, at the path shown.",
         ifRefused: "It continues without changing it.",
       },
       "file.delete": {
         want: "delete a file",
         will: "Delete this file in the mission's copy of the project.",
+        willOutside: "Delete this file outside the mission's copy of the project, at the path shown.",
         ifRefused: "The file stays.",
       },
       "git.push": {
