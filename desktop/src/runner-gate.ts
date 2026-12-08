@@ -29,8 +29,8 @@ export function runnerHome(dataDir: string): string {
 }
 
 /**
- * L'alerte qui tient dans le dossier du runner, ou null. Seuls les noms des clés en sortent : le fichier garde aussi ce
- * qu'elles valaient, que la page n'a pas à lire.
+ * L'alerte qui tient dans le dossier du runner, ou null. Seuls les noms des clés en sortent : le fichier garde aussi
+ * l'empreinte de ce qu'elles valaient, que la page n'a pas à lire.
  */
 export function readGateHold(home: string): GateHoldView | null {
   let raw: unknown;

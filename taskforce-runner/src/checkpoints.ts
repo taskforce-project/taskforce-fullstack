@@ -5,6 +5,7 @@ import type { RunnerEvent } from "./api.js";
 import {
   alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, SETTINGS_CHANGED, type ConfigGuard, type GateChange,
 } from "./guard.js";
+import { sha256 } from "./harness/written.js";
 import { log } from "./log.js";
 
 /**
@@ -28,8 +29,10 @@ export interface GateRelay {
 export type Guard = Pick<ConfigGuard, "changes" | "snapshot" | "env">;
 
 /**
- * Une alerte qui tient : la mission arrêtée, sa règle, et ce que valaient au départ de cette mission les clés qu'elle a vues
- * changer (`null` : absente). `policy` n'est là que si c'est la politique du registre qui a changé.
+ * Une alerte qui tient : la mission arrêtée, sa règle, et l'empreinte de ce que valaient au départ de cette mission les
+ * clés qu'elle a vues changer (`null` : absente). Jamais la valeur : une `env` peut porter des jetons, et l'empreinte
+ * suffit à voir si elle est revenue (R159, second tour de #571). `policy` n'est là que si c'est la politique du registre
+ * qui a changé.
  */
 export interface GateHold {
   run: number;
@@ -42,6 +45,11 @@ export interface GateHold {
 /** Le fichier de l'alerte qui tient, dans le dossier du runner. */
 export function holdFile(home: string): string {
   return join(home, "gate-hold.json");
+}
+
+/** L'empreinte d'une valeur de la porte (`sha256:`), ou null pour une clé absente. */
+export function fingerprint(value: string | null | undefined): string | null {
+  return value == null ? null : sha256(value);
 }
 
 /**
@@ -110,14 +118,15 @@ export class MissionGate {
 
   /**
    * Au départ de la mission : une alerte d'une mission d'avant tient tant que ce qu'elle a vu changer n'est pas revenu
-   * (M4). Revenu, elle tombe, et la mission part.
+   * (M4). Revenu, elle tombe, et la mission part. La comparaison se fait par empreintes : le fichier ne garde pas les
+   * valeurs.
    */
   async start(): Promise<void> {
     const hold = readHold(this.file);
     if (!hold) return;
     const now = this.guard.snapshot();
-    const keys = Object.keys(hold.user).filter((key) => (now.user[key] ?? null) !== hold.user[key]).sort();
-    const policy = "policy" in hold && hold.policy !== now.policy;
+    const keys = Object.keys(hold.user).filter((key) => fingerprint(now.user[key]) !== hold.user[key]).sort();
+    const policy = "policy" in hold && hold.policy !== fingerprint(now.policy);
     if (!policy && keys.length === 0) {
       rmSync(this.file, { force: true });
       log.info(`What stopped run #${hold.run} is back as it was: missions start again.`);
@@ -178,13 +187,16 @@ export class MissionGate {
     throw new Error(change.text);
   }
 
-  /** Garde l'alerte pour la mission suivante : les clés qui ont changé, avec ce qu'elles valaient au départ. */
+  /**
+   * Garde l'alerte pour la mission suivante : les clés qui ont changé, avec l'empreinte de ce qu'elles valaient au départ,
+   * jamais la valeur.
+   */
   private keep(change: GateChange): void {
     const start = this.guard.snapshot();
     const hold: GateHold = {
       run: this.runId, rule: change.rule, at: new Date().toISOString(),
-      user: Object.fromEntries((change.keys ?? []).map((key) => [key, start.user[key] ?? null])),
-      ...(change.rule === POLICY_CHANGED ? { policy: start.policy } : {}),
+      user: Object.fromEntries((change.keys ?? []).map((key) => [key, fingerprint(start.user[key])])),
+      ...(change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {}),
     };
     try {
       mkdirSync(dirname(this.file), { recursive: true });

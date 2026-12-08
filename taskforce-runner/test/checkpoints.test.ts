@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { RunnerEvent } from "../src/api.js";
-import { acceptSettings, holdFile, MissionGate, readHold, type AgentRun, type Guard } from "../src/checkpoints.js";
+import { acceptSettings, fingerprint, holdFile, MissionGate, readHold, type AgentRun, type Guard } from "../src/checkpoints.js";
 import { EventRelay } from "../src/events.js";
 import {
   alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, policyChangedText, SETTINGS_CHANGED, settingsChangedText,
@@ -110,7 +110,7 @@ describe("M3 : les points de contrôle de la porte, autour de la mission", () =>
     const gate = new MissionGate(fakeGuard(START, [PLANTED]), relay, holdFile(home), 42);
     assert.equal(await gate.afterAgent({ alarm: true }), null);
     assert.deepEqual(relay.pushed, []);
-    assert.deepEqual(readHold(holdFile(home))?.user, { hooks: "{}" });
+    assert.deepEqual(readHold(holdFile(home))?.user, { hooks: fingerprint("{}") });
   }));
 
   it("après les tests du projet : de même, au troisième relevé", withHome(async (home) => {
@@ -221,6 +221,30 @@ describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas reven
     await assert.rejects(new MissionGate(fakeGuard(set), fakeRelay(), holdFile(home), 43).start(), /policy in the Windows registry/);
     await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 44).start();
     assert.ok(!existsSync(holdFile(home)));
+  }));
+
+  it("le fichier de l'alerte garde l'empreinte de ce qui a changé, jamais la valeur (R159, second tour de #571)", withHome(async (home) => {
+    const tokens: GateConfig = {
+      user: { ...START.user, env: "{\"API_TOKEN\":\"tf-user-token\"}" },
+      policy: "{\"env\":{\"PROXY_TOKEN\":\"tf-policy-token\"}}",
+    };
+    // La 42 voit l'env changer : le fichier garde son empreinte, pas le jeton.
+    await assert.rejects(new MissionGate(fakeGuard(tokens, [{ ...PLANTED, keys: ["env"] }]), fakeRelay(), holdFile(home), 42).hold());
+    assert.doesNotMatch(readFileSync(holdFile(home), "utf8"), /tf-user-token/);
+    assert.deepEqual(readHold(holdFile(home))?.user, { env: fingerprint(tokens.user.env) });
+    // L'empreinte suffit à comparer : une env encore autre tient l'alerte ; revenue, la mission part.
+    const other: GateConfig = { ...tokens, user: { ...tokens.user, env: "{\"API_TOKEN\":\"tf-other-token\"}" } };
+    await assert.rejects(new MissionGate(fakeGuard(other), fakeRelay(), holdFile(home), 43).start(), /\(env in .*settings\.json\)/);
+    await new MissionGate(fakeGuard(tokens), fakeRelay(), holdFile(home), 44).start();
+    assert.ok(!existsSync(holdFile(home)), "the alert is gone");
+
+    // De même pour la politique du registre.
+    const policy: GateChange = { rule: POLICY_CHANGED, text: "Claude Code's policy in the Windows registry changed" };
+    await assert.rejects(new MissionGate(fakeGuard(tokens, [policy]), fakeRelay(), holdFile(home), 45).hold());
+    assert.doesNotMatch(readFileSync(holdFile(home), "utf8"), /tf-policy-token/);
+    assert.equal(readHold(holdFile(home))?.policy, fingerprint(tokens.policy));
+    await new MissionGate(fakeGuard(tokens), fakeRelay(), holdFile(home), 46).start();
+    assert.ok(!existsSync(holdFile(home)), "the alert is gone");
   }));
 
   it("sans alerte, ou avec un fichier illisible, rien ne bloque", withHome(async (home) => {

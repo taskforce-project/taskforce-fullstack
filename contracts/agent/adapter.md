@@ -66,7 +66,8 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   runs (`taskforce-runner/src/guard.ts`); it checks the same keys, and on Windows Claude Code's registry policy, before
   the agent, after it, and after the project's tests (`taskforce-runner/src/checkpoints.ts`). Such an alert holds: the
   next mission does not start while what it saw change is still there, unless the person accepts the change
-  (`npm run accept-settings`). A change made between two missions blocks nothing, since missions start without the
+  (`npm run accept-settings`). The runner keeps the names of the changed keys and a fingerprint of what they were
+  worth, never the values. A change made between two missions blocks nothing, since missions start without the
   person's settings.
 - Every tool call read in the `stream-json` output must have reached `PreToolUse` (same `tool_use_id`) before its
   result: otherwise the runner stops Claude Code and the run fails, with the runner's decision in the evidence record.
