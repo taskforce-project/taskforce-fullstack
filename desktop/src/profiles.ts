@@ -86,6 +86,10 @@ export function linkedAccount(account: Account): LinkedAccount {
 
 const sameAddress = (a: string, b: string): boolean => a.trim().toLowerCase() === b.trim().toLowerCase();
 
+/** Le même compte, ou la même personne sous un autre identifiant ou sur un autre service : même identifiant, ou même adresse. */
+const samePerson = (known: LinkedAccount, account: LinkedAccount): boolean =>
+  known.subject === account.subject || sameAddress(known.email, account.email);
+
 /**
  * Le nom d'un profil, pour que la personne le reconnaisse : celui donné à l'accueil, sinon celui du dernier compte relié,
  * sinon son adresse.
@@ -129,7 +133,9 @@ export function touched(profile: Profile, now: Date): Profile {
  * 1. `linked` : le profil déjà relié à ce compte, même service et même identifiant ;
  * 2. `folder` : le dossier que ce compte a sur le poste, d'un lancement d'avant le compte facultatif, rangé sous son
  *    identifiant ; il passe avant le travail fait sans compte (M2). S'il a continué sans compte (« Continue without the
- *    account »), quelqu'un a pu y travailler entre-temps : il se demande, comme `unlinked` (R159, second tour) ;
+ *    account »), quelqu'un a pu y travailler entre-temps : il se demande, comme `unlinked` (R159, second tour). S'il
+ *    est relié depuis au compte d'une autre personne (ni le même identifiant, ni la même adresse), il est à elle : il se
+ *    demande comme `other-account`, et le compte ouvre un espace à part (R159, troisième tour) ;
  * 3. `same-email` : un profil relié à la même adresse sur un service de comptes que l'app connaît (le sien, dont
  *    l'annuaire a pu être refait) ; à confirmer : l'adresse a pu changer de mains ;
  * 4. `unlinked` : le profil ouvert, qui n'a jamais eu de compte ; à confirmer en le nommant ;
@@ -158,6 +164,9 @@ export function signInMatch(account: LinkedAccount, profiles: readonly Profile[]
   if (linked) return { kind: "linked", profile: linked };
   const own = profiles.find((p) => p.id === account.subject);
   if (own && isLocalProfile(own)) return { kind: "unlinked", profile: own };
+  // Rangé sous l'identifiant de ce compte, mais relié depuis au compte d'une autre personne (R159, troisième tour de
+  // #568) : ce travail est le sien maintenant, la connexion ne le reprend jamais sans le demander.
+  if (own?.account && !samePerson(own.account, account)) return { kind: "other-account", profile: own };
   if (own || context.hasFolder(account.subject)) return { kind: "folder", profile: own ?? { id: account.subject } };
   const candidates = current ? [current, ...profiles] : profiles;
   const sameEmail = candidates.find((p) => p.account !== undefined && context.servers.includes(p.account.issuer)
