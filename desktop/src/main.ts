@@ -598,8 +598,12 @@ function registerIpc(): void {
     const sessionToken = currentId && settings.account() ? settings.secret(currentId, "sessionToken") : undefined;
     if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
     settings.unlinkAccount();
-    if (signedIn) settings.openWithAccount(target.id, signedIn.account, signedIn.sessionToken);
-    else settings.openProfile(target.id);
+    if (!signedIn) settings.openProfile(target.id);
+    else if (!settings.openWithAccount(target.id, signedIn.account, signedIn.sessionToken)) {
+      // Les réglages refusent eux aussi un autre compte : sa session neuve ne reste pas ouverte.
+      await revoke(signedIn.sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
+      log.warn("That work does not open with this account: the app restarts on the current work, signed out");
+    }
     log.info(`Opening another profile of this computer (${opening.kind})`);
     setImmediate(() => void restartApp(signedIn ? signingIn : switching));
     return { ok: true };
