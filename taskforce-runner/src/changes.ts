@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs"
 import { dirname, join } from "node:path";
 
 import type { RunnerChanges, RunnerFileChange } from "./api.js";
+import { withoutTaskforce } from "./child-env.js";
 import { contentHash, sha256 } from "./harness/written.js";
 import { log } from "./log.js";
 import { run, runOrThrow } from "./proc.js";
@@ -126,12 +127,12 @@ const DIFF = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"];
  */
 export async function repoChanges(dir: string, base: string, liveIndex?: string): Promise<ChangeSnapshot> {
   const git = (args: string[], env?: NodeJS.ProcessEnv) =>
-    runOrThrow("git", ["-C", dir, ...SAFE_GIT, ...args], { timeoutMs: 120_000, env: env ?? process.env, raw: true });
+    runOrThrow("git", ["-C", dir, ...SAFE_GIT, ...args], { timeoutMs: 120_000, env, raw: true });
   let target: string[];
   let env: NodeJS.ProcessEnv | undefined;
   if (liveIndex) {
     mkdirSync(dirname(liveIndex), { recursive: true });
-    env = { ...process.env, GIT_INDEX_FILE: liveIndex };
+    env = { ...withoutTaskforce(process.env), GIT_INDEX_FILE: liveIndex };
     await git(["read-tree", "HEAD"], env);
     // --ignore-errors, et son code de retour ignoré : un fichier que l'agent tient ouvert sous Windows ne coûte pas le relevé.
     await run("git", ["-C", dir, ...SAFE_GIT, "add", "-A", "--ignore-errors"], { timeoutMs: 120_000, env });

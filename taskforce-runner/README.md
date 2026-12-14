@@ -158,7 +158,8 @@ copy, at most 15 minutes, and the result goes to the issue, the pull request and
 It runs on your computer, with the code of the branch, the agent's included: the first time, and whenever the command
 changes, TaskForce asks you before running it. Your answer is kept on this computer
 (`~/.taskforce-runner/approved-tests.json`), per repository and per exact command. Leave the command empty to run no
-tests.
+tests. The command runs with your environment, without the runner's own variables (`TASKFORCE_...`), as everything
+the runner starts does: the `setup` commands, git and `gh`.
 
 ## Git hooks
 

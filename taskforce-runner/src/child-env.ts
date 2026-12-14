@@ -1,4 +1,12 @@
-/** L'environnement des processus que le runner lance pour une mission. */
+/**
+ * L'environnement des processus que le runner lance pour une mission : l'agent, la préparation du dépôt, les tests du
+ * projet, git, `gh`. C'est celui de la personne, sans les variables du runner.
+ */
+
+/** L'environnement `env` sans les variables du runner (`TASKFORCE_`) : ses identifiants, ses dossiers, son adresse. */
+export function withoutTaskforce(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^TASKFORCE_/i.test(name)));
+}
 
 /**
  * Git sans les hooks du dépôt : `core.hooksPath` vers un chemin vide, par les variables que git lit comme des `-c`

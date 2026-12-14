@@ -2,6 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, extname, join } from "node:path";
 
+import { withoutTaskforce } from "./child-env.js";
+
 export interface ProcResult {
   code: number | null;
   stdout: string;
@@ -13,6 +15,7 @@ export interface ProcResult {
 
 export interface ProcOptions {
   cwd?: string;
+  /** Sans lui, le processus reçoit l'environnement du runner, sans ses propres variables (child-env.ts). */
   env?: NodeJS.ProcessEnv;
   /** Texte envoyé sur stdin (le prompt de l'agent : il ne passe jamais par une ligne de commande). */
   input?: string;
@@ -44,7 +47,7 @@ export interface StdinChannel {
 export function killTree(child: ChildProcess): void {
   if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
   if (process.platform === "win32") {
-    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" })
+    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", env: withoutTaskforce(process.env) })
       .on("error", () => child.kill());
     return;
   }
@@ -52,6 +55,13 @@ export function killTree(child: ChildProcess): void {
   setTimeout(() => {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
   }, 10_000).unref();
+}
+
+/** Une variable d'un environnement, telle que le système la lit : sous Windows, sans la casse de son nom (`Path`, `COMSPEC`). */
+function variable(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  if (process.platform !== "win32") return env[name];
+  const key = Object.keys(env).sort().find((candidate) => candidate.toLowerCase() === name.toLowerCase());
+  return key === undefined ? undefined : env[key];
 }
 
 /**
@@ -68,7 +78,7 @@ export function resolveCommand(command: string, env: NodeJS.ProcessEnv = process
     }
     return { file: command, viaCmd: false };
   }
-  const dirs = (env.PATH ?? env.Path ?? "").split(delimiter).filter(Boolean);
+  const dirs = (variable(env, "PATH") ?? "").split(delimiter).filter(Boolean);
   for (const ext of [".exe", ".cmd", ".bat"]) {
     for (const dir of dirs) {
       const candidate = join(dir, command + ext);
@@ -100,11 +110,11 @@ export function quoteForCmd(arg: string): string {
  * prompt passe par stdin, le nom de branche est réduit à `[a-z0-9-/]`, le modèle est validé par l'appelant.
  */
 export function run(command: string, args: string[], options: ProcOptions = {}): Promise<ProcResult> {
-  const env = options.env ?? process.env;
+  const env = options.env ?? withoutTaskforce(process.env);
   const resolved = resolveCommand(command, env);
   if (resolved.viaCmd) {
     const line = [quoteForCmd(resolved.file), ...args.map(quoteForCmd)].join(" ");
-    return spawnCollect(env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true, options);
+    return spawnCollect(variable(env, "ComSpec") ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true, options);
   }
   return spawnCollect(resolved.file, args, false, options);
 }
@@ -115,15 +125,15 @@ export function run(command: string, args: string[], options: ProcOptions = {}):
  * lancement. C'est la seule chaîne venue de TaskForce qui s'exécute sans être un tableau d'arguments validés.
  */
 export function runShell(commandLine: string, options: ProcOptions = {}): Promise<ProcResult> {
-  const env = options.env ?? process.env;
+  const env = options.env ?? withoutTaskforce(process.env);
   return process.platform === "win32"
-    ? spawnCollect(env.ComSpec ?? "cmd.exe", ["/d", "/s", "/c", `"${commandLine}"`], true, options)
+    ? spawnCollect(variable(env, "ComSpec") ?? "cmd.exe", ["/d", "/s", "/c", `"${commandLine}"`], true, options)
     : spawnCollect("sh", ["-c", commandLine], false, options);
 }
 
 function spawnCollect(file: string, finalArgs: string[], verbatim: boolean, options: ProcOptions): Promise<ProcResult> {
   return new Promise((resolvePromise, reject) => {
-    const env = options.env ?? process.env;
+    const env = options.env ?? withoutTaskforce(process.env);
     const child = spawn(file, finalArgs, {
       cwd: options.cwd,
       env,
