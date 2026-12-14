@@ -390,6 +390,51 @@ describe("l'alerte garde le fichier de réglages qu'elle a vu changer (relecture
   });
 });
 
+describe("une seconde alerte complète celle qui tient (relecture de #574)", () => {
+  const planted = "{\"SessionStart\":[]}";
+  const start: GateConfig = { user: { hooks: "{}", env: "{}" }, policy: null };
+  const change = (keys: string[]): GateChange => ({ rule: SETTINGS_CHANGED, text: `changed: ${keys.join(", ")}`, keys });
+
+  it("deux missions s'arrêtent, chacune sur ce qu'elle a vu changer : l'alerte garde tout, et tient tant que tout n'est pas revenu", withHome(async (home) => {
+    const file = holdFile(home);
+    // La 42 voit `hooks` changer. La 43, d'un autre runner, partie après ce changement et avant l'alerte, voit changer `env`,
+    // et `hooks` encore.
+    await assert.rejects(new MissionGate(fakeGuard(start, [change(["hooks"])]), fakeRelay(), file, 42, "WEB-12").hold());
+    const later: GateConfig = { user: { ...start.user, hooks: planted }, policy: null };
+    await assert.rejects(new MissionGate(fakeGuard(later, [change(["env", "hooks"])]), fakeRelay(), file, 43, "WEB-13").hold());
+    // L'alerte reste celle de la 42, avec les deux clés ; `hooks` garde ce qu'elle valait avant tout changement.
+    const held = readHold(file);
+    assert.deepEqual([held?.run, held?.issue], [42, "WEB-12"]);
+    assert.deepEqual(held?.settings, { [OWN]: { hooks: fingerprint("{}"), env: fingerprint("{}") } });
+
+    // `env` revenue, le hook est toujours là : l'alerte tient.
+    const relay = fakeRelay();
+    const still: GateConfig = { user: { hooks: planted, env: "{}" }, policy: null };
+    await assert.rejects(new MissionGate(fakeGuard(still), relay, file, 44).start(), { message: heldSettingsText([[OWN, ["hooks"]]]) });
+    // Tout revenu : elle tombe.
+    await new MissionGate(fakeGuard(start), fakeRelay(), file, 45).start();
+    assert.equal(readHold(file), null);
+  }));
+
+  it("la politique du registre s'ajoute aux réglages, et l'inverse", withHome(async (home) => {
+    const file = holdFile(home);
+    const policyChange: GateChange = { rule: POLICY_CHANGED, text: "the policy changed" };
+    const set: GateConfig = { ...start, policy: "{\"disableAllHooks\":true}" };
+    await assert.rejects(new MissionGate(fakeGuard(start, [change(["hooks"])]), fakeRelay(), file, 42).hold());
+    await assert.rejects(new MissionGate(fakeGuard(start, [policyChange]), fakeRelay(), file, 43).hold());
+    assert.equal(readHold(file)?.rule, SETTINGS_CHANGED);
+    // La politique encore posée, puis le hook encore là : chaque fois, l'alerte tient et dit ce qui reste.
+    await assert.rejects(new MissionGate(fakeGuard(set), fakeRelay(), file, 44).start(), { message: heldPolicyText() });
+    await assert.rejects(new MissionGate(fakeGuard({ ...start, user: { ...start.user, hooks: planted } }), fakeRelay(), file, 45).start(),
+      { message: heldSettingsText([[OWN, ["hooks"]]]) });
+    rmSync(file);
+    await assert.rejects(new MissionGate(fakeGuard(start, [policyChange]), fakeRelay(), file, 46).hold());
+    await assert.rejects(new MissionGate(fakeGuard(start, [change(["env"])]), fakeRelay(), file, 47).hold());
+    assert.deepEqual(readHold(file)?.settings, { [OWN]: { env: fingerprint("{}") } });
+    assert.ok("policy" in (readHold(file) ?? {}));
+  }));
+});
+
 /** La configuration que le runner charge avec ces variables (`loadConfig`), son environnement remis ensuite comme avant. */
 function loadedWith(vars: Record<string, string>): RunnerConfig {
   const env: Record<string, string> = { ...vars, TASKFORCE_RUNNER_CLIENT_ID: "tf-runner-test", TASKFORCE_RUNNER_CLIENT_SECRET: "s" };

@@ -220,18 +220,24 @@ export class MissionGate {
 
   /**
    * Garde l'alerte pour la mission suivante : les clés qui ont changé, avec l'empreinte de ce qu'elles valaient au départ,
-   * jamais la valeur.
+   * jamais la valeur. Une alerte qui tient déjà, posée par un autre runner pendant cette mission, est complétée : elle
+   * garde sa mission, et l'empreinte la plus ancienne d'une clé que les deux ont vue changer.
    */
   private keep(change: GateChange): void {
     const start = this.guard.snapshot();
-    const hold: GateHold = {
-      run: this.runId, ...(this.issue ? { issue: this.issue } : {}), rule: change.rule, at: new Date().toISOString(),
-      ...(this.home ? { home: this.home } : {}),
-      settings: change.keys?.length
-        ? { [userSettingsPath(this.guard.env)]: Object.fromEntries(change.keys.map((key) => [key, fingerprint(start.user[key])])) }
-        : {},
-      ...(change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {}),
-    };
+    const own = userSettingsPath(this.guard.env);
+    const seen: GateHold["settings"] = change.keys?.length
+      ? { [own]: Object.fromEntries(change.keys.map((key) => [key, fingerprint(start.user[key])])) }
+      : {};
+    const policy = change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {};
+    const held = readHold(this.file);
+    const files = [...new Set([...Object.keys(seen), ...Object.keys(held?.settings ?? {})])];
+    const hold: GateHold = held
+      ? { ...policy, ...held, settings: Object.fromEntries(files.map((path) => [path, { ...seen[path], ...held.settings[path] }])) }
+      : {
+        run: this.runId, ...(this.issue ? { issue: this.issue } : {}), rule: change.rule, at: new Date().toISOString(),
+        ...(this.home ? { home: this.home } : {}), settings: seen, ...policy,
+      };
     try {
       mkdirSync(dirname(this.file), { recursive: true });
       writeFileSync(this.file, JSON.stringify(hold, null, 2), { encoding: "utf8", mode: 0o600 });
