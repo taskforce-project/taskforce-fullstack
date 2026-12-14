@@ -40,4 +40,15 @@ class ArgumentSecretsTest {
         assertThat(ArgumentSecrets.in(tree(List.of("a", List.of("b", TOKEN))))).isTrue();
         assertThat(ArgumentSecrets.in(json.getNodeFactory().textNode(TOKEN))).isTrue();
     }
+
+    @Test
+    @DisplayName("chaque texte se lit aussi seul, une valeur comme un nom : un corps JSON, que les arguments entiers n'ouvrent pas")
+    void each_text_alone() {
+        String body = "{\"text\": \"Done.\\n" + TOKEN + "\"}";
+
+        assertThat(SecretScan.in(tree(Map.of("body", body)).toString())).isFalse();
+        assertThat(ArgumentSecrets.in(tree(Map.of("body", body)))).isTrue();
+        assertThat(ArgumentSecrets.in(tree(Map.of("items", List.of(Map.of(body, 1)))))).isTrue();
+        assertThat(ArgumentSecrets.in(tree(Map.of("body", body.replace(TOKEN, "all good"))))).isFalse();
+    }
 }

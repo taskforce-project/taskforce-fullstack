@@ -311,5 +311,13 @@
     { "parts": ["Sent {\"text\":\"Done.\\ngh", "p_ffffffffffffffffffffffffffffffffffff\"} to acme."], "masked": "Sent [TaskForce withheld a secret here] to acme." },
     { "text": "The token starts with ghp_ and is kept in the vault.", "masked": "The token starts with ghp_ and is kept in the vault." },
     { "text": "", "masked": "" }
+  ],
+  "arguments": [
+    { "label": "a value", "parts": ["{\"note\": \"token gh", "p_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\", \"draft\": true}"], "secret": true },
+    { "label": "a name", "parts": ["{\"gh", "p_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\": \"on\"}"], "secret": true },
+    { "label": "a name in a list of objects", "parts": ["{\"headers\": [{\"Authorization: Bearer gh", "p_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\": true}]}"], "secret": true },
+    { "label": "a name that is itself a JSON text", "parts": ["{\"{\\\"body\\\": \\\"See\\\\ngh", "p_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\\"}\": 1}"], "secret": true },
+    { "label": "names and values that only look like one", "text": "{\"apiKey\": \"from the vault\", \"ghp_short\": {\"sk-project\": 12}, \"headers\": [\"AKIA\", null, false]}", "secret": false },
+    { "label": "no argument", "text": "{}", "secret": false }
   ]
 }
