@@ -44,7 +44,10 @@ This folder holds the Electron shell. The app itself is the rest of the reposito
   signed in on the computer. When the runner stops a mission because Claude Code's settings changed, and holds the next
   ones, the app shows it where the mission stopped: which settings changed, during which mission, and "Accept my
   current settings". The shell then runs the embedded runner with `--accept-settings` (`src/runner-gate.ts`), as
-  `npm run accept-settings` does. The card of an older mission does not offer it.
+  `npm run accept-settings` does. The card of an older mission does not offer it. The alert is one for the computer
+  account, in `~/.taskforce-runner`, outside the profiles: the settings the runner watches are the account's, so the
+  missions of every profile wait for it, and any profile accepts it. An alert raised in another profile, or by a runner
+  started by hand, does not name its mission.
 - **Voice.** The microphone of the composer records in the window and the shell transcribes on the computer, in a
   utility process (`src/voice.ts`, `src/voice-worker.ts`), with sherpa-onnx (npm, prebuilt N-API binaries, unpacked
   from the app's archive) and Parakeet TDT 0.6b v3 by NVIDIA (CC BY 4.0, int8 export for sherpa-onnx, 671 MB). The model

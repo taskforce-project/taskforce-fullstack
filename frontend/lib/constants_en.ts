@@ -2892,6 +2892,7 @@ export const CONSTANTS_EN = {
       thisMission: "this mission",
       earlierMission: "an earlier mission on {issue}",
       anEarlierMission: "an earlier mission",
+      otherWork: "a mission of other work",
       explain: "If you made this change yourself, accept your current settings: missions start again with them.",
       accept: "Accept my current settings",
       accepted: "Your current settings are accepted: missions start again with them.",
