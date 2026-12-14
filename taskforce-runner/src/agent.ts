@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 
 import type { Claim, RunnerEvent } from "./api.js";
 import { ApprovalServer, exactAction, type ApprovalApi } from "./approvals.js";
+import { withoutGitHooks } from "./child-env.js";
 import type { RunnerConfig } from "./config.js";
 import { EventRelay, type EventSink } from "./events.js";
 import { alarmEvents, GATE_SILENT, gateSilentText, SETTINGS_CHANGED, settingsChangedText, type ConfigGuard } from "./guard.js";
@@ -154,7 +155,8 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
  * Claude Code la préfère au login de l'abonnement, et la facture part sur le compte API sans prévenir.
  */
 export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base };
+  // Les commits de l'agent ne lancent pas les hooks git du dépôt (README, « Git hooks »).
+  const env: NodeJS.ProcessEnv = withoutGitHooks(base);
   if (config.agent.auth === "subscription") {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;

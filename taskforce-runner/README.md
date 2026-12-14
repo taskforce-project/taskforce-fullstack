@@ -160,6 +160,12 @@ changes, TaskForce asks you before running it. Your answer is kept on this compu
 (`~/.taskforce-runner/approved-tests.json`), per repository and per exact command. Leave the command empty to run no
 tests.
 
+## Git hooks
+
+Your repository's git hooks (pre-commit, commit-msg and the others) do not run for the commits of a task, neither
+Claude Code's nor the runner's. If you count on a pre-commit hook to format or check the code, put its command in the
+project's tests: the runner runs them once the work is committed. Your own commits run your hooks as before.
+
 ## Check the record of a run
 
 Under a finished run, TaskForce offers "Download the record", in JSON or Markdown: every action, the rule that

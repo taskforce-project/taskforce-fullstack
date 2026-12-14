@@ -167,6 +167,9 @@ export function isSafeRepoPath(path: unknown): path is string {
   return parts.every((part) => part !== "" && part !== "." && part !== "..") && parts[0]?.toLowerCase() !== ".git";
 }
 
+/** Les commits du runner ne lancent pas les hooks git du dépôt, comme ceux de l'agent (README, « Git hooks »). */
+const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
+
 export interface RevertOutcome {
   /** Le commit du retour en arrière ; null si le fichier était déjà comme avant. */
   commit: string | null;
@@ -174,8 +177,7 @@ export interface RevertOutcome {
 
 /**
  * Remet un fichier dans son état d'avant la mission (R139), sur la branche de la mission, et rien d'autre : un commit qui
- * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient. `--no-verify` :
- * un retour à l'état d'avant n'a rien à faire valider, et un dossier rouvert n'a pas les dépendances des hooks du dépôt.
+ * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient.
  */
 export async function revertFile(dir: string, baseSha: string, path: string): Promise<RevertOutcome> {
   if (!isSafeRepoPath(path)) throw new Error("This file can't be put back: its path is not one of the repository.");
@@ -185,7 +187,7 @@ export async function revertFile(dir: string, baseSha: string, path: string): Pr
   else await runOrThrow("git", ["-C", dir, "rm", "-f", "--ignore-unmatch", "--", path]);
   const unchanged = await run("git", ["-C", dir, "diff", "--cached", "--quiet", "HEAD", "--", path]);
   if (unchanged.code === 0) return { commit: null };
-  await runOrThrow("git", ["-C", dir, "commit", "--no-verify", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
+  await runOrThrow("git", [...NO_HOOKS, "-C", dir, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
   // La garantie du geste, vérifiée sur ce qui vient d'être écrit : ce commit ne touche que ce fichier (R139).
   const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--name-only", "--no-renames", "--format=", "HEAD"])).split(/\r?\n/).filter(Boolean);
   if (touched.length !== 1 || touched[0] !== path) {
@@ -220,7 +222,7 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim): Promise
   const status = await runOrThrow("git", ["-C", worktree.path, "status", "--porcelain"]);
   if (status) {
     await runOrThrow("git", ["-C", worktree.path, "add", "-A"]);
-    await runOrThrow("git", ["-C", worktree.path, "commit", "-m", `${claim.issueKey}: ${claim.title}`.slice(0, 200)]);
+    await runOrThrow("git", [...NO_HOOKS, "-C", worktree.path, "commit", "-m", `${claim.issueKey}: ${claim.title}`.slice(0, 200)]);
   }
   const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", `${worktree.base}..HEAD`]);
   return Number.parseInt(count, 10) || 0;
