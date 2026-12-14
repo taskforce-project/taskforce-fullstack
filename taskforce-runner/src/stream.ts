@@ -1,8 +1,8 @@
-import { realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute } from "node:path";
 
 import { maskSecrets } from "./harness/engine/rules-engine.js";
 import { inputCarriesSecret, withhold, WITHHELD } from "./harness/facts.js";
+import { place, toolPath, type Place } from "./harness/tool-path.js";
 
 /**
  * Lecture de la sortie `--output-format stream-json` de Claude Code : une ligne JSON par message.
@@ -144,19 +144,29 @@ function shown(text: string, max = MAX_TEXT): string {
 }
 
 /**
- * Chemin montré dans la chronologie et au dossier : relatif au dossier de travail quand le fichier y tombe vraiment ;
+ * Un fichier tel que la chronologie et le dossier le montrent : relatif au dossier de travail quand il y tombe vraiment ;
  * sinon son seul nom, la chronologie ne devant pas exposer l'arborescence du poste. Le dedans et le dehors se jugent sur
  * le chemin réel, comme la porte les juge (facts.ts) : une écriture par un lien de la copie qui mène dehors ne se montre
  * pas sous un chemin qui a l'air dans la copie (R159, revue de #571). La demande, elle, montre le chemin réel entier
  * ({@link approvalPath}).
  */
-function shownPath(path: unknown, workDir: string): string {
-  if (typeof path !== "string" || !path) return "";
-  const target = realFile(resolve(workDir, path));
-  const rel = relative(realFile(resolve(workDir)), target);
-  if (rel === "") return ".";
-  const inside = rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
-  return inside ? rel.split(sep).join("/") : basename(target);
+function named(at: Place): string {
+  return at.inside ? at.path : basename(at.path) || at.path;
+}
+
+/** Le fichier d'un appel dans la chronologie et au dossier, lu comme l'outil le lit depuis `cwd` (tool-path.ts). */
+function shownPath(path: unknown, workDir: string, cwd: string): string {
+  return typeof path === "string" && path ? named(place(toolPath(path, cwd).path, workDir)) : "";
+}
+
+/**
+ * Où une recherche regarde, lu comme l'outil le lit : le motif seul ne le dit pas (M1). Sans `path`, c'est `cwd`, le dossier
+ * où Claude Code est. Null pour la copie elle-même, et pour un motif absolu, qui le dit lui-même.
+ */
+function searchedIn(tool: string, args: Record<string, unknown>, workDir: string, cwd: string): Place | null {
+  if (tool === "Glob" && typeof args.pattern === "string" && isAbsolute(args.pattern)) return null;
+  const at = place(toolPath(typeof args.path === "string" ? args.path : "", cwd).path, workDir);
+  return at.inside && at.path === "." ? null : at;
 }
 
 /** Nom court d'un outil : `mcp__taskforce__get_issue` -> `taskforce: get_issue`. */
@@ -167,9 +177,10 @@ export function toolLabel(name: string): string {
 
 /**
  * Résumé lisible de l'appel d'un outil, pour la chronologie et pour la décision au dossier ; une demande montre
- * {@link approvalText}. Un résumé qui porterait un secret part retenu.
+ * {@link approvalText}. Un résumé qui porterait un secret part retenu. `cwd` est le dossier où Claude Code est au moment de
+ * l'appel, que le hook donne.
  */
-export function describeToolInput(tool: string, input: unknown, workDir: string): string {
+export function describeToolInput(tool: string, input: unknown, workDir: string, cwd: string = workDir): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   switch (tool) {
     case "Bash":
@@ -179,14 +190,13 @@ export function describeToolInput(tool: string, input: unknown, workDir: string)
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return withhold(shownPath(args.file_path ?? args.notebook_path, workDir));
+      return withhold(shownPath(args.file_path ?? args.notebook_path, workDir, cwd));
     case "Glob":
     case "Grep": {
-      // Où l'outil cherche, quand ce n'est pas la copie elle-même : le motif seul ne le dit pas (M1). Le texte entier passe
-      // par la retenue, comme les autres textes de la chronologie.
-      const where = shownPath(args.path, workDir);
+      // Le texte entier passe par la retenue, comme les autres textes de la chronologie.
+      const where = searchedIn(tool, args, workDir, cwd);
       const pattern = String(args.pattern ?? "");
-      return shown(where && where !== "." ? `${pattern} in ${where}` : pattern, 200);
+      return shown(where ? `${pattern} in ${named(where)}` : pattern, 200);
     }
     case "WebFetch":
       return shown(String(args.url ?? ""), 300);
@@ -206,36 +216,24 @@ export function describeToolInput(tool: string, input: unknown, workDir: string)
  */
 export const MAX_APPROVAL_TEXT = 4_000;
 
-/** Le chemin réel d'un fichier, liens, jonctions et noms courts résolus : le fichier, ou son plus proche parent qui existe. */
-function realFile(path: string): string {
-  try {
-    return realpathSync.native(path);
-  } catch {
-    const parent = dirname(path);
-    return parent === path ? path : join(realFile(parent), basename(path));
-  }
-}
-
 /**
- * Un fichier tel qu'une demande d'accord le montre (R159 de #567, M5) : son chemin dans la copie, relatif, quand il y tombe
- * vraiment, liens suivis ; sinon son chemin réel entier, pour que la personne lise où l'écriture tombe, et jamais un nom
- * qui a l'air dans la copie.
+ * Un fichier tel qu'une demande d'accord le montre (R159 de #567, M5), lu comme l'outil le lit depuis `cwd` (tool-path.ts) :
+ * son chemin dans la copie, relatif, quand il y tombe vraiment, liens suivis ; sinon son chemin réel entier, pour que la
+ * personne lise où l'action tombe, et jamais un nom qui a l'air dans la copie.
  */
-export function approvalPath(path: unknown, workDir: string): string {
+export function approvalPath(path: unknown, workDir: string, cwd: string = workDir): string {
   if (typeof path !== "string" || !path) return "";
-  const target = realFile(resolve(workDir, path));
-  const rel = relative(realFile(resolve(workDir)), target);
-  if (rel === "") return ".";
-  return rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel) ? target : rel.split(sep).join("/");
+  return place(toolPath(path, cwd).path, workDir).path;
 }
 
 /**
  * Ce qu'une demande d'accord montre de l'action, en entier : la personne accorde ce qu'elle lit. La commande telle que
  * l'agent l'a écrite, chacun de ses caractères, le CR d'un CRLF compris : l'écran le marque (R159 de #567, L1) ;
  * l'adresse, le motif, la requête entiers ; pour un autre outil, ses arguments. Rien n'y est coupé ni aplati, à la
- * différence de la chronologie ({@link describeToolInput}) ; un fichier se montre par son chemin réel.
+ * différence de la chronologie ({@link describeToolInput}) ; un fichier se montre par son chemin réel. `cwd` est le dossier
+ * où Claude Code est au moment de l'appel, que le hook donne.
  */
-export function approvalText(tool: string, input: unknown, workDir: string): string {
+export function approvalText(tool: string, input: unknown, workDir: string, cwd: string = workDir): string {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   // Chaque texte montré passe par la retenue : une action qui porte un secret ne le montre pas, même demandée (second tour
   // de R159 sur #565, N6).
@@ -246,10 +244,10 @@ export function approvalText(tool: string, input: unknown, workDir: string): str
       return whole(args.command);
     case "Glob":
     case "Grep": {
-      // Où la recherche regarde, quand ce n'est pas la copie elle-même : son chemin réel entier hors de la copie
-      // (R159, revue de la porte, M1), retenu comme le motif et comme le chemin d'un fichier (troisième tour de #571, B1).
-      const where = approvalPath(args.path, workDir);
-      return where && where !== "." ? `${whole(args.pattern)} in ${withhold(where)}` : whole(args.pattern);
+      // Où la recherche regarde, par son chemin réel entier hors de la copie (R159, revue de la porte, M1), retenu comme le
+      // motif et comme le chemin d'un fichier (troisième tour de #571, B1).
+      const where = searchedIn(tool, args, workDir, cwd);
+      return where ? `${whole(args.pattern)} in ${withhold(where.path)}` : whole(args.pattern);
     }
     case "WebFetch":
       return whole(args.url);
@@ -260,7 +258,7 @@ export function approvalText(tool: string, input: unknown, workDir: string): str
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return withhold(approvalPath(args.file_path ?? args.notebook_path, workDir));
+      return withhold(approvalPath(args.file_path ?? args.notebook_path, workDir, cwd));
     default: {
       // Les arguments se lisent texte par texte, comme pour les faits.
       const json = JSON.stringify(args);

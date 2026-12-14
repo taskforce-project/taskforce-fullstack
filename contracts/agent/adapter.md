@@ -74,10 +74,13 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   Claude Code's own refusals before the hook (an input it rejects, an unknown tool, a tool's own check) do not count,
   since the tool did not run.
 - The facts come from the tool call (`taskforce-runner/src/harness/facts.ts`):
-  - files: `file.read`, `file.search`, `file.write`, with the path relative to the copy, links followed;
+  - files: `file.read`, `file.search`, `file.write`, with the path the tool uses, relative to the copy, links followed.
+    It is read as Claude Code reads it (`taskforce-runner/src/harness/tool-path.ts`): from the folder Claude Code is in,
+    which the hook gives (`cwd`) and which a search without a path reads, blanks around it dropped, `~` for the home
+    folder;
   - commands: split on `&&`, `||`, `;`, `|`, `&` and new lines outside quotes, each part judged alone, the strictest
-    decision wins; `git commit` is `git.commit`, any other command is `shell`; `cd` changes the folder the next parts
-    are read from, and after a `cd` that cannot be bounded no part is bounded;
+    decision wins; `git commit` is `git.commit`, any other command is `shell`; the first part is read from `cwd`,
+    `cd` changes the folder the next parts are read from, and after a `cd` that cannot be bounded no part is bounded;
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web: `web.search` and `web.fetch`;
   - internal tools of the agent (`TodoWrite`, `Task`, `ToolSearch`...): no facts, allowed. The actions of a subagent
@@ -88,12 +91,19 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     and no text, fact or digest the runner reports of it carries the secret. A call whose path carries a secret is
     refused. A search whose pattern carries one still runs, since it stays on the machine, without a digest of its
     input: no digest is kept of an input that carries a secret anywhere.
-- What cannot be bounded can be denied or asked by a rule, never allowed. That covers a path outside the copy or
-  inside `.git` (a hook written there would run at the next commit), a search pattern that leaves the copy, and a
-  command with a substitution, a variable or another expansion of the shell, a redirection to a file, `--output`, or an
-  argument naming a path outside the copy (a link of the repository included, or a value attached to a short option)
-  (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere). The commit message form that Claude Code uses
-  (`"$(cat <<'EOF' ... EOF)"`, quoted delimiter) is plain text and is read as such.
+- What cannot be bounded can be denied or asked by a rule, never allowed. That covers:
+  - a path outside the copy. A network path is outside it, and is not followed to be judged;
+  - a path in `.git`, in any case (a hook written there would run at the next commit);
+  - a name that may not be read as written: on Windows, one that ends with a dot or a space or holds a colon; anywhere,
+    one that holds an invisible character;
+  - a file tool without a path, and a search pattern that leaves the copy;
+  - a command that starts outside the copy, or with a substitution, a variable or another expansion of the shell, a
+    redirection to a file or `--output`;
+  - a command with an argument naming a path outside the copy, a link of the repository included, or a value attached to a
+    short option (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere).
+
+  The commit message form that Claude Code uses (`"$(cat <<'EOF' ... EOF)"`, quoted delimiter) is plain text and is read
+  as such.
 - Not described yet, so always asked: the `PowerShell` tool, and any tool this list does not name.
 - The default table denies the agent the scripts of the repository (`npm`, `yarn` or `pnpm` test and run, R32): while
   the computer is not isolated (S3), they run whatever the agent wrote. The runner runs the project's declared test

@@ -1,0 +1,112 @@
+import { readlinkSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+
+/**
+ * Le fichier ou le dossier qu'un outil de Claude Code utilise, lu comme l'outil le lit : c'est ce chemin que les règles
+ * jugent (facts.ts) et que la demande montre (stream.ts). Selon l'outil, Claude Code donne au hook un chemin déjà lu, ou ce
+ * que l'agent a écrit : les deux se lisent ici de la même façon.
+ */
+
+/** Le poste où tournent le runner et Claude Code : le dossier personnel, et la façon d'y écrire un chemin. */
+export interface Machine {
+  home: string;
+  windows: boolean;
+}
+
+/** Ce poste-ci. Claude Code reçoit l'environnement du runner (agentEnv) : le dossier personnel est le même. */
+export function thisMachine(): Machine {
+  return { home: homedir(), windows: process.platform === "win32" };
+}
+
+export interface ToolPath {
+  /** Le chemin entier que l'outil utilise. */
+  path: string;
+  /** Faux quand on ne sait pas dire à coup sûr ce que ce chemin désigne : aucune règle ne l'autorise, il se demande. */
+  sure: boolean;
+}
+
+/** Des caractères que personne ne voit dans un nom, et qu'un disque de Mac (HFS+) ignore : git les écarte aussi. */
+const UNSEEN = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/;
+
+/**
+ * Le chemin qu'un outil utilise pour `given`, depuis `cwd`, le dossier où Claude Code est à ce moment-là (une commande `cd`
+ * le change). Comme la CLI 2.1.312 le lit, vérifié sous Windows : les blancs autour ne comptent pas ; `~` et `~/` sont le
+ * dossier personnel ; sous Windows, `/c/notes` est `C:\notes` ; sans chemin, c'est `cwd`. Une variable d'environnement
+ * reste un nom (`$types`).
+ */
+export function toolPath(given: string, cwd: string, machine: Machine = thisMachine()): ToolPath {
+  const { join, parse, resolve } = machine.windows ? path.win32 : path.posix;
+  const text = given.trim();
+  if (!text) return { path: cwd, sure: true };
+  const drive = machine.windows ? /^\/([a-z])\//i.exec(text)?.[1] : undefined;
+  const named = drive ? `${drive.toUpperCase()}:${text.slice(2)}` : text;
+  const whole = text === "~" ? machine.home
+    : text.startsWith("~/") ? join(machine.home, text.slice(2)) : resolve(cwd, named);
+  // Un autre `~` (`~nom`, `~\notes`) est un dossier personnel pour d'autres programmes, pas pour Claude Code.
+  let sure = !/^~(?!$|\/)/.test(text) && !text.includes("\0") && !UNSEEN.test(text);
+  if (machine.windows) {
+    // `D:notes` part du dossier courant de ce lecteur-là, propre à chaque programme. Et Windows ne lit pas tel quel un nom
+    // qui finit par un point ou une espace, ni un nom qui porte un « : ».
+    const names = whole.slice(parse(whole).root.length).split("\\");
+    sure &&= !/^[a-z]:(?![\\/])/i.test(text) && !names.some((name) => /[. ]$|:/.test(name));
+  }
+  return { path: whole, sure };
+}
+
+/**
+ * Un chemin du réseau ou d'un périphérique (`\\serveur\partage`, `\\?\…`), sauf sur le partage de la copie. Il est hors de la
+ * copie, et ne se suit pas pour être jugé ni montré.
+ */
+export function elsewhere(file: string, workDir: string): boolean {
+  return process.platform === "win32" && /^[\\/]{2}/.test(file)
+    && path.parse(file).root.toLowerCase() !== path.parse(path.resolve(workDir)).root.toLowerCase();
+}
+
+/** Au-delà, une suite de liens ne mène nulle part. */
+const MAX_LINKS = 40;
+/** Aucun fichier d'un dépôt n'a un chemin plus long : au-delà, il ne se suit pas, et se demande. */
+const MAX_PATH = 4_096;
+
+/** La cible d'un lien, même quand rien n'existe là où il mène ; null pour ce qui n'est pas un lien. */
+function linkTarget(file: string): string | null {
+  try {
+    return readlinkSync(file);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Le chemin réel : liens et jonctions suivis, noms courts et casse tels que le disque les garde. Pour ce qui n'existe pas
+ * encore, celui du plus proche parent qui existe, ou de là où mène un lien.
+ */
+export function realPath(file: string, links = 0): string {
+  for (const real of [realpathSync.native, realpathSync]) {
+    try {
+      return real(file);
+    } catch {
+      // absent, ou un disque qui ne sait pas répondre à cette lecture-là : la suivante
+    }
+  }
+  const parent = path.dirname(file);
+  if (parent === file) return file;
+  const target = links < MAX_LINKS ? linkTarget(file) : null;
+  return target === null ? path.join(realPath(parent, links), path.basename(file))
+    : realPath(path.resolve(realPath(parent, links), target), links + 1);
+}
+
+/** Où tombe un fichier : dans la copie, son chemin relatif en barres obliques (`.` pour elle) ; dehors, son chemin réel entier. */
+export interface Place {
+  path: string;
+  inside: boolean;
+}
+
+/** Où tombe `file`, un chemin entier, liens suivis. */
+export function place(file: string, workDir: string): Place {
+  if (file.length > MAX_PATH || elsewhere(file, workDir)) return { path: file, inside: false };
+  const target = realPath(path.resolve(workDir, file));
+  const rel = path.relative(realPath(path.resolve(workDir)), target);
+  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { path: target, inside: false };
+  return { path: rel.split(path.sep).join("/") || ".", inside: true };
+}

@@ -1,7 +1,8 @@
-import { lstatSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { lstatSync } from "node:fs";
+import { isAbsolute, join, resolve } from "node:path";
 
 import { secretIn, type Facts } from "./engine/rules-engine.js";
+import { place, realPath, toolPath } from "./tool-path.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -193,26 +194,26 @@ function cdTarget(args: string[]): string | null {
 
 /**
  * Une commande simple, lue depuis `base` (le dossier où l'ont menée les `cd` qui la précèdent ; null quand on ne le sait
- * plus). Elle se borne à son nom et à ses arguments : `npm test --prefix ../ailleurs` ou `npm run build -- --outDir
- * ../../x` portent le nom d'une commande permise mais travaillent hors de la copie.
+ * plus). Elle se borne à ce dossier, à son nom et à ses arguments : `npm test --prefix ../ailleurs` ou `npm run build --
+ * --outDir ../../x` portent le nom d'une commande permise mais travaillent hors de la copie.
  */
 function commandFacts(command: string, workDir: string, base: string | null): Facts[] {
   // `git commit` reste dans la copie : action à part entière, couverte par sa règle.
   const facts: Facts = { action: /^git commit( |$)/.test(command) ? "git.commit" : "shell", tool: "Bash", command };
   const args = words(command);
-  const bounded = base !== null && !OPAQUE.test(command) && !expands(command)
+  const bounded = base !== null && locate(workDir, base).bounded && !OPAQUE.test(command) && !expands(command)
     && !(args[0] === "cd" && cdTarget(args) === null)
     && !args.some((w) => pointsOutside(w, workDir, base) || attachedOutside(w, workDir, base));
   return bounded ? [facts] : unbounded(facts);
 }
 
 /**
- * Les faits d'une commande, morceau par morceau. `cd` change le dossier des morceaux qui suivent : leurs chemins se
- * lisent depuis là. Après un `cd` qu'on ne sait pas borner, plus aucun morceau ne se borne.
+ * Les faits d'une commande, morceau par morceau, depuis `cwd`, le dossier où elle part. `cd` change le dossier des morceaux
+ * qui suivent : leurs chemins se lisent depuis là. Après un `cd` qu'on ne sait pas borner, plus aucun morceau ne se borne.
  */
-function shellFacts(parts: string[], workDir: string): Facts[] {
+function shellFacts(parts: string[], workDir: string, cwd: string): Facts[] {
   const facts: Facts[] = [];
-  let base: string | null = workDir;
+  let base: string | null = cwd;
   for (const part of parts) {
     const partFacts = commandFacts(part, workDir, base);
     facts.push(...partFacts);
@@ -224,26 +225,14 @@ function shellFacts(parts: string[], workDir: string): Facts[] {
   return facts;
 }
 
-/** Le chemin réel, liens suivis ; pour un fichier à créer, celui de son dossier. */
-function realPath(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    const parent = dirname(path);
-    return parent === path ? path : join(realPath(parent), basename(path));
-  }
-}
-
 /**
  * Où tombe un chemin lu depuis `base` (la copie par défaut), liens suivis : relatif à la copie quand il y est, absolu
- * sinon. `.git` est dans la copie mais n'est pas le travail de l'agent : un hook ou un `core.fsmonitor` écrit là
- * s'exécuterait au prochain commit.
+ * sinon, en barres obliques. `.git`, quelle que soit sa casse, est dans la copie mais n'est pas le travail de l'agent : un
+ * hook ou un `core.fsmonitor` écrit là s'exécuterait au prochain commit.
  */
 function locate(workDir: string, path: string, base: string = workDir): { path: string; bounded: boolean } {
-  const target = realPath(resolve(base, path));
-  const rel = relative(realPath(resolve(workDir)), target).split("\\").join("/");
-  if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) return { path: target.split("\\").join("/"), bounded: false };
-  return { path: rel || ".", bounded: rel !== ".git" && !rel.startsWith(".git/") };
+  const at = place(resolve(base, path), workDir);
+  return { path: at.path.split("\\").join("/"), bounded: at.inside && !/^\.git(\/|$)/i.test(at.path) };
 }
 
 /** Un motif de recherche qui vise hors de la copie (`/home/**`, `~/.ssh/*`, `../**`). */
@@ -323,12 +312,13 @@ function outgoing(toolName: string, toolInput: unknown): string {
  * et motifs compris (R159 de #565, M2). Un appel dont un fait est ainsi retenu, ou qui enverrait un secret, le dit dans
  * chacun de ses faits : le socle le refuse sur ces faits-là, que le dossier garde tels quels. La marque n'est saine que dans
  * ce refus, et le vérificateur n'en admet pas d'autre (M3).
- * `tool_input` vient de Claude Code : on n'en lit que ce qui sert à juger.
+ * `tool_input` vient de Claude Code : on n'en lit que ce qui sert à juger. `cwd` est le dossier où il est au moment de
+ * l'appel : ses chemins relatifs et ses commandes partent de là.
  */
-export function toolFacts(toolName: string, toolInput: unknown, workDir: string): Facts[] {
+export function toolFacts(toolName: string, toolInput: unknown, workDir: string, cwd: string = workDir): Facts[] {
   if (INTERNAL_TOOLS.has(toolName)) return [];
   let withheld = false;
-  const facts = describedFacts(toolName, toolInput, workDir).map((f) => {
+  const facts = describedFacts(toolName, toolInput, workDir, cwd).map((f) => {
     const kept: Facts = {};
     for (const [key, value] of Object.entries(f)) {
       const shown = typeof value === "string" ? withhold(value) : value;
@@ -342,7 +332,7 @@ export function toolFacts(toolName: string, toolInput: unknown, workDir: string)
   return facts.map((f) => ({ ...f, secret: "true" }));
 }
 
-function describedFacts(toolName: string, toolInput: unknown, workDir: string): Facts[] {
+function describedFacts(toolName: string, toolInput: unknown, workDir: string, cwd: string): Facts[] {
   const input = (toolInput && typeof toolInput === "object" ? toolInput : {}) as Record<string, unknown>;
 
   const fileAction = FILE_TOOLS[toolName];
@@ -350,17 +340,26 @@ function describedFacts(toolName: string, toolInput: unknown, workDir: string): 
     if (toolName === "Glob" && typeof input.pattern === "string" && escapes(input.pattern)) {
       return unbounded({ action: fileAction, tool: toolName, path: input.pattern.split("\\").join("/") });
     }
-    const raw = [input.file_path, input.path, input.notebook_path].find((v) => typeof v === "string") as string | undefined;
-    if (raw === undefined) return [{ action: fileAction, tool: toolName }];
-    const where = locate(workDir, raw);
-    const facts: Facts = { action: fileAction, tool: toolName, path: where.path };
-    return where.bounded ? [facts] : unbounded(facts);
+    // Une recherche lit `path` ; sans lui, le dossier où Claude Code est. Un autre chemin de l'entrée se juge aussi, et un
+    // autre outil sans chemin se demande : on ne sait pas quel fichier il vise.
+    const search = fileAction === "file.search";
+    const given = (search ? [input.path, input.file_path, input.notebook_path] : [input.file_path, input.path, input.notebook_path])
+      .filter((v) => typeof v === "string");
+    if (given.length === 0 && !search) return unbounded({ action: fileAction, tool: toolName });
+    const places = (given.length > 0 ? given : [""]).map((text) => {
+      const used = toolPath(text, cwd);
+      const at = locate(workDir, used.path);
+      return { path: at.path, bounded: at.bounded && used.sure };
+    });
+    const path = places[0]?.path ?? ".";
+    const facts: Facts = { action: fileAction, tool: toolName, ...(given.length > 0 || path !== "." ? { path } : {}) };
+    return places.every((p) => p.bounded) ? [facts] : unbounded(facts);
   }
 
   if (toolName === "Bash") {
     const command = (typeof input.command === "string" ? input.command : "").replace(/\r\n/g, "\n");
     const parts = splitCommand(command.replace(QUOTED_HEREDOC, "…"));
-    return parts.length > 0 ? shellFacts(parts, workDir) : [{ tool: "Bash", command }];
+    return parts.length > 0 ? shellFacts(parts, workDir, cwd) : [{ tool: "Bash", command }];
   }
 
   if (toolName === "WebFetch") return [{ action: "web.fetch", tool: toolName }];
