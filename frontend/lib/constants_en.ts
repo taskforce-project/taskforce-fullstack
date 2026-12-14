@@ -333,7 +333,8 @@ export const CONSTANTS_EN = {
     otherWorkDescription: "Each person, or each account, keeps their own work here. Work linked to an account opens when you sign in with that account; other work opens under its own name. Your account on this computer signs out first.",
     openAs: "Open as {name}",
     signInToOpen: "Sign in to open",
-    signInToOpenLabel: "Sign in as {email} to open {name}",
+    // The accessible name starts with the text on the button (WCAG 2.5.3), then names the work and its account.
+    signInToOpenLabel: "Sign in to open {name} ({email})",
     lastOpened: "Last opened {date}",
     unnamed: "Unnamed work",
     opening: "Opening that work. TaskForce opens again in a moment.",
@@ -2883,6 +2884,19 @@ export const CONSTANTS_EN = {
     commandShowLess: "Show less",
     // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
     commandShowAllFirst: "Show all of the command to allow it.",
+    // The runner stopped or refused a mission because Claude Code's settings changed on this computer (N1, review of #571).
+    settingsAlert: {
+      label: "Claude Code's settings",
+      changed: "Claude Code's settings changed on this computer during {mission}: {keys}.",
+      policyChanged: "Claude Code's policy in the Windows registry changed on this computer during {mission}.",
+      thisMission: "this mission",
+      earlierMission: "an earlier mission on {issue}",
+      anEarlierMission: "an earlier mission",
+      explain: "If you made this change yourself, accept your current settings: missions start again with them.",
+      accept: "Accept my current settings",
+      accepted: "Your current settings are accepted: missions start again with them.",
+      command: "If you made this change yourself, accept it: run {command} in the runner's folder. Missions then start again with your current settings.",
+    },
     commandUnseen: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
     waitingFor: "Waiting for the person who delegated this task to answer.",
     allowed: "Allowed: the agent goes on",

@@ -83,6 +83,27 @@ describe("profiles", () => {
       assert.deepEqual(signInMatch(ADA, [local, kept], local, known), { kind: "folder", profile: kept });
     });
 
+    it("asks before opening the work under the account's id once another person linked it to theirs", () => {
+      // Ada continued without her account; Bob signed in on that work, linked it to his account, then signed out
+      // (R159, third look at #568): the work is his now, and Ada's sign-in never takes it without a word.
+      const takenOver: Profile = {
+        id: "kc-ada",
+        name: "Ada Lovelace",
+        account: { ...ADA, subject: "kc-bob", email: "bob@example.com", givenName: "Bob", familyName: "" },
+      };
+      const match = signInMatch(ADA, [takenOver], takenOver, known);
+      assert.deepEqual(match, { kind: "other-account", profile: takenOver });
+      assert.ok(needsAnswer(match));
+      assert.equal(signInQuestion(match, ADA).workEmail, "bob@example.com");
+      assert.match(signInProfile(match, ADA, "separate", [takenOver]).id, /^account-/);
+      assert.match(signInProfile(match, ADA, "link", [takenOver]).id, /^account-/);
+      // The same person under a new id, or under the same id on another account service, still finds it.
+      const renamed: Profile = { ...takenOver, account: { ...ADA, subject: "kc-ada-2" } };
+      assert.equal(signInMatch(ADA, [renamed], renamed, known).kind, "folder");
+      const moved: Profile = { ...takenOver, account: { ...ADA, issuer: "http://localhost:8080", email: "ada@old.example.com" } };
+      assert.equal(signInMatch(ADA, [moved], moved, known).kind, "folder");
+    });
+
     it("asks before linking the work done without an account under the account's id, after continuing without it", () => {
       const detached = withoutAccount({ id: "kc-ada", account: ADA });
       const match = signInMatch(ADA, [detached], detached, known);

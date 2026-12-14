@@ -41,7 +41,10 @@ This folder holds the Electron shell. The app itself is the rest of the reposito
   each start: the backend uses it right away, without restarting. The API key stays in the keychain; the backend keeps
   it in memory only.
 - **Claude Code.** The shell starts the runner with a secret drawn at each start. Claude Code must be installed and
-  signed in on the computer.
+  signed in on the computer. When the runner stops a mission because Claude Code's settings changed, and holds the next
+  ones, the app shows it where the mission stopped: which settings changed, during which mission, and "Accept my
+  current settings". The shell then runs the embedded runner with `--accept-settings` (`src/runner-gate.ts`), as
+  `npm run accept-settings` does. The card of an older mission does not offer it.
 - **Voice.** The microphone of the composer records in the window and the shell transcribes on the computer, in a
   utility process (`src/voice.ts`, `src/voice-worker.ts`), with sherpa-onnx (npm, prebuilt N-API binaries, unpacked
   from the app's archive) and Parakeet TDT 0.6b v3 by NVIDIA (CC BY 4.0, int8 export for sherpa-onnx, 671 MB). The model

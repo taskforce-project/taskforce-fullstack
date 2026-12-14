@@ -14,6 +14,7 @@
     "start": "node dist/index.js",
     "dev": "tsx src/index.ts",
     "check": "tsx src/index.ts --check",
+    "accept-settings": "tsx src/index.ts --accept-settings",
     "once": "tsx src/index.ts --once",
     "verify": "tsx src/verify-cli.ts",
     "share:app": "node scripts/share-app.mjs",

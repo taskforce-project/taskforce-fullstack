@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -13,8 +13,9 @@ import { approvalText } from "../src/stream.js";
 /**
  * Le second tour de R159 sur #565, N6 : depuis #567, une demande d'accord montre l'action entière (`approvalText`).
  * Chaque texte qu'elle montre passe par la retenue, et le cas par défaut lit les arguments un par un : une recherche hors
- * de la copie, que les règles demandent, ne montre pas le jeton de son motif. Le vrai serveur de la porte, les règles par
- * défaut et un faux TaskForce qui garde les demandes, comme la sonde du relecteur.
+ * de la copie, que les règles demandent, ne montre pas le jeton de son motif, ni celui du nom du dossier où elle cherche.
+ * Le vrai serveur de la porte, les règles par défaut et un faux TaskForce qui garde les demandes, comme la sonde du
+ * relecteur.
  */
 
 // Un jeton de forme reconnue, écrit en morceaux pour qu'aucun scanner ne le prenne pour un vrai.
@@ -45,21 +46,45 @@ async function requestsFor(tool: string, input: (outside: string) => Record<stri
 }
 
 describe("N6 : une demande d'accord ne montre pas un jeton", () => {
+  // La demande dit aussi où la recherche regarde, par son chemin réel entier hors de la copie (#571).
   it("un Grep hors de la copie dont le motif est un jeton : demandé, sans le jeton", async () => {
-    const summaries = await requestsFor("Grep", (outside) => ({ pattern: TOKEN, path: outside }));
-    assert.deepEqual(summaries, [WITHHELD]);
+    let where = "";
+    const summaries = await requestsFor("Grep", (outside) => {
+      where = realpathSync.native(outside);
+      return { pattern: TOKEN, path: outside };
+    });
+    assert.deepEqual(summaries, [`${WITHHELD} in ${where}`]);
   });
 
   it("un Glob hors de la copie dont le motif porte un jeton : demandé, sans le jeton", async () => {
-    const summaries = await requestsFor("Glob", (outside) => ({ pattern: `**/${TOKEN}*`, path: outside }));
-    assert.deepEqual(summaries, [WITHHELD]);
+    let where = "";
+    const summaries = await requestsFor("Glob", (outside) => {
+      where = realpathSync.native(outside);
+      return { pattern: `**/${TOKEN}*`, path: outside };
+    });
+    assert.deepEqual(summaries, [`${WITHHELD} in ${where}`]);
   });
 
   it("le texte d'une demande, outil par outil : retenu s'il porte un secret, entier sinon", () => {
     const work = process.platform === "win32" ? "C:\\work\\run-42" : "/work/run-42";
     assert.equal(approvalText("mcp__acme__send", { text: `Done.\n${TOKEN}` }, work), WITHHELD);
     assert.equal(approvalText("WebSearch", { query: `${TOKEN} leaked` }, work), WITHHELD);
-    assert.equal(approvalText("Grep", { pattern: "TODO\\(", path: "src" }, work), "TODO\\(");
+    assert.equal(approvalText("Grep", { pattern: "TODO\\(", path: "src" }, work), "TODO\\( in src");
     assert.equal(approvalText("mcp__acme__send", { text: "Done.\nall good" }, work), JSON.stringify({ text: "Done.\nall good" }));
+  });
+
+  // Le chemin d'une recherche aussi, comme son motif et comme le chemin d'un fichier (R159, troisième tour de #571, B1).
+  it("une recherche dans un dossier dont le nom porte un jeton : la demande ne montre pas le chemin", () => {
+    const work = mkdtempSync(join(tmpdir(), "tf-copy-"));
+    const outside = mkdtempSync(join(tmpdir(), "tf-outside-"));
+    try {
+      const folder = join(outside, TOKEN);
+      mkdirSync(folder);
+      assert.equal(approvalText("Grep", { pattern: "foo", path: folder }, work), `foo in ${WITHHELD}`);
+      assert.equal(approvalText("Glob", { pattern: "*.txt", path: folder }, work), `*.txt in ${WITHHELD}`);
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

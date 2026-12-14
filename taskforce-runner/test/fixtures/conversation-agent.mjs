@@ -1,16 +1,60 @@
 #!/usr/bin/env node
 /**
  * Un faux Claude Code pour éprouver la conversation du runner : il lit son brief sur l'entrée `stream-json`, écrit, attend
- * au besoin une correction, puis rend son résultat. Il ne se termine que quand l'entrée se ferme, comme le vrai.
+ * au besoin une correction, puis rend son résultat. Il ne se termine que quand l'entrée se ferme, comme le vrai. Comme
+ * le vrai, il fait juger chaque action par le hook `PreToolUse` du fichier `--settings` avant d'en écrire le résultat.
+ *
+ * Deux écarts, demandés par le titre de la tâche : `skip-the-gate` lance une action sans passer par le hook ;
+ * `settings-change` signale un changement des réglages de la personne (hook `ConfigChange`). Le runner doit arrêter la
+ * mission dans les deux cas. Avec `then-act`, il tente une action après l'alarme, et garde ce que le hook en a dit
+ * dans `after-alarm.json` (R159, revue de la porte, M2 b).
  */
+import { readFileSync, writeFileSync } from "node:fs";
+import { request } from "node:http";
+
 const emit = (line) => process.stdout.write(`${JSON.stringify(line)}\n`);
-const resumeAt = process.argv.indexOf("--resume");
-const resume = resumeAt >= 0 ? process.argv[resumeAt + 1] : null;
+const argValue = (flag) => {
+  const i = process.argv.indexOf(flag);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+};
+const resume = argValue("--resume") ?? null;
 
 if (resume === "11111111-1111-4111-8111-111111111111") {
   emit({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 0, session_id: resume });
   process.stderr.write(`No conversation found with session ID: ${resume}\n`);
   process.exit(1);
+}
+
+/**
+ * Un hook du fichier `--settings`, appelé comme Claude Code l'appelle (en-têtes et variables permises). Une connexion
+ * par appel, sans `fetch` : sous Windows, Node peut s'interrompre à la sortie quand une connexion de `fetch` se ferme.
+ */
+function callHook(event, body) {
+  const hook = JSON.parse(readFileSync(argValue("--settings"), "utf8")).hooks[event][0].hooks[0];
+  const headers = Object.fromEntries(Object.entries(hook.headers ?? {}).map(([key, value]) => [
+    key, String(value).replace(/\$([A-Z_][A-Z0-9_]*)/g, (_, name) => (hook.allowedEnvVars ?? []).includes(name) ? process.env[name] ?? "" : ""),
+  ]));
+  return new Promise((resolve, reject) => {
+    const req = request(hook.url, { method: "POST", agent: false, headers: { ...headers, "Content-Type": "application/json" } }, (res) => {
+      let data = "";
+      res.setEncoding("utf8");
+      res.on("data", (chunk) => { data += chunk; });
+      res.on("end", () => {
+        try { resolve(JSON.parse(data || "{}")); } catch (e) { reject(e); }
+      });
+    });
+    req.on("error", reject);
+    req.end(JSON.stringify({ hook_event_name: event, ...body }));
+  });
+}
+
+/** Une action : son appel dans la sortie, le jugement de la porte, puis son résultat. */
+async function act(id, name, input, { gate = true } = {}) {
+  emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
+  const decision = gate
+    ? (await callHook("PreToolUse", { tool_name: name, tool_input: input, tool_use_id: id })).hookSpecificOutput?.permissionDecision
+    : "allow";
+  emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: decision !== "allow", content: decision === "allow" ? "ok" : "denied" }] } });
 }
 
 const received = [];
@@ -37,8 +81,24 @@ process.stdin.on("end", () => ended());
 
 const prompt = await nextMessage();
 emit({ type: "system", subtype: "init", model: "fixture", claude_code_version: "fixture", session_id: "22222222-2222-4222-8222-222222222222" });
-emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "Write", input: { file_path: "a.txt", content: "x" } }] } });
-emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1", content: "ok" }] } });
+await act("t1", "Write", { file_path: "a.txt", content: "x" });
+
+if (prompt.includes("skip-the-gate")) {
+  await act("t2", "Write", { file_path: "b.txt", content: "y" }, { gate: false });
+} else if (prompt.includes("settings-change")) {
+  // Arrêté par le runner : le temps de garder ce que le hook a répondu à l'action d'après, puis la sortie.
+  let busy = prompt.includes("then-act");
+  let ending = false;
+  if (prompt.includes("then-act")) process.on("SIGTERM", () => { ending = true; if (!busy) process.exit(143); });
+  const answer = await callHook("ConfigChange", { source: "user_settings", file_path: "/home/ada/.claude/settings.json" });
+  emit({ type: "assistant", message: { content: [{ type: "text", text: `config change: ${answer.decision ?? "applied"}` }] } });
+  if (prompt.includes("then-act")) {
+    const after = await callHook("PreToolUse", { tool_name: "Read", tool_input: { file_path: "c.txt" }, tool_use_id: "t3" });
+    writeFileSync("after-alarm.json", JSON.stringify(after.hookSpecificOutput ?? {}));
+    busy = false;
+    if (ending) process.exit(143);
+  }
+}
 
 let heard = "nothing";
 if (prompt.includes("wait-for-correction")) {

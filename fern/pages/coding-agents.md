@@ -18,7 +18,7 @@ runner**. The TaskForce server cannot reach your machine: the runner asks the se
 
 ### Set it up
 
-You need Node 20 or later, `git`, the GitHub CLI `gh` signed in, and Claude Code 2.1.293 or later, signed in once
+You need Node 20 or later, `git`, the GitHub CLI `gh` signed in, and Claude Code 2.1.312 or later, signed in once
 with `claude`.
 
 1. In TaskForce, open **Settings > Agents > Local runner** and set up your runner. TaskForce shows, once, the `.env`

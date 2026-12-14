@@ -193,11 +193,24 @@ export function parseRunnerConfigFile(json: unknown): Omit<RunnerConfig, "apiUrl
   };
 }
 
-/** Charge `.env` + `runner.config.json` du paquet. `requireRepos=false` pour `--check`. */
-export function loadConfig(): RunnerConfig {
+/** Une variable du runner : son environnement d'abord, puis le `.env` du paquet. */
+function packageEnv(): (key: string) => string | undefined {
   const envPath = join(PACKAGE_ROOT, ".env");
   const fileEnv = existsSync(envPath) ? parseEnvFile(readFileSync(envPath, "utf8")) : {};
-  const env = (key: string): string | undefined => process.env[key] ?? fileEnv[key];
+  return (key: string): string | undefined => process.env[key] ?? fileEnv[key];
+}
+
+/**
+ * Le dossier du runner, sans rien demander d'autre à la configuration : `--accept-settings` n'a besoin que de lui, et
+ * l'app de bureau le lance sans les identifiants du runner (N1, revue de #571).
+ */
+export function runnerHome(env: (key: string) => string | undefined = packageEnv()): string {
+  return env("TASKFORCE_RUNNER_HOME") ?? join(homedir(), ".taskforce-runner");
+}
+
+/** Charge `.env` + `runner.config.json` du paquet. `requireRepos=false` pour `--check`. */
+export function loadConfig(): RunnerConfig {
+  const env = packageEnv();
 
   const apiUrl = (env("TASKFORCE_API_URL") ?? "http://localhost:8080/api").replace(/\/+$/, "");
   const clientId = env("TASKFORCE_RUNNER_CLIENT_ID") ?? "";
@@ -219,6 +232,6 @@ export function loadConfig(): RunnerConfig {
     apiUrl,
     clientId,
     clientSecret,
-    home: env("TASKFORCE_RUNNER_HOME") ?? join(homedir(), ".taskforce-runner"),
+    home: runnerHome(env),
   };
 }

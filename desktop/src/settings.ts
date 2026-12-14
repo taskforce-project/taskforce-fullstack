@@ -10,6 +10,7 @@ import {
   linkedAccount,
   localProfile,
   migrate,
+  opensWith,
   signInMatch,
   signInProfile,
   touched,
@@ -177,13 +178,16 @@ export const settings = {
   },
 
   /**
-   * Ouvre au prochain lancement le travail d'un compte, avec ce compte qui vient de se connecter (vérifié par l'appelant,
-   * profiles.ts, `opensWith`) : il s'y relie et sa session est gardée avec les secrets de ce profil.
+   * Ouvre au prochain lancement le travail d'un compte, avec ce compte qui vient de se connecter : il s'y relie et sa
+   * session est gardée avec les secrets de ce profil. Un autre compte (profiles.ts, `opensWith`) est refusé, sans rien
+   * changer : `undefined`.
    */
   openWithAccount(profileId: string, account: Account, sessionToken: string): Profile | undefined {
     const current = read();
     const target = current.profiles?.[profileId];
-    if (!target || current.account) return undefined;
+    // Le travail relié à un compte ne s'ouvre qu'avec ce compte (R159, troisième tour de #568) : le refus tient ici,
+    // là où le lien s'écrit, et pas seulement dans le gestionnaire de la coque.
+    if (!target || current.account || !opensWith(target, linkedAccount(account), KNOWN_ACCOUNT_SERVERS)) return undefined;
     const profile = linkAccount(target, linkedAccount(account));
     write({ ...withProfile(current, profile), account });
     this.setSecret(profile.id, "sessionToken", sessionToken);

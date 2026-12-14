@@ -13,19 +13,18 @@ import { agentEvent, launchEnv, managedSettingsDir, providerOf, providerUnread }
  */
 
 describe("L-c : le fournisseur se lit aussi dans les réglages que Claude Code charge au lancement", () => {
-  it("l'env des réglages de l'utilisateur, puis ceux de l'organisation, l'emportent sur l'environnement du runner", () => {
+  it("ceux de l'organisation l'emportent sur l'environnement du runner ; ceux de la personne ne se chargent plus (R159, B1)", () => {
     const home = mkdtempSync(join(tmpdir(), "tf-l-c-"));
     try {
-      mkdirSync(join(home, ".claude"));
-      writeFileSync(join(home, ".claude", "settings.json"), JSON.stringify({ env: { ANTHROPIC_BASE_URL: "http://localhost:4000" } }));
+      // Claude Code part avec --setting-sources "" : l'env des réglages de la personne ne lui parvient pas.
+      writeFileSync(join(home, "settings.json"), JSON.stringify({ env: { ANTHROPIC_BASE_URL: "http://localhost:4000" } }));
       const managed = join(home, "managed");
       mkdirSync(managed);
-      assert.equal(providerOf(launchEnv({}, home, managed)), "another-endpoint");
+      assert.equal(providerOf(launchEnv({ CLAUDE_CONFIG_DIR: home }, managed)), "anthropic");
       writeFileSync(join(managed, "managed-settings.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_BEDROCK: "1" } }));
-      assert.equal(providerOf(launchEnv({}, home, managed)), "amazon-bedrock");
-      // CLAUDE_CONFIG_DIR désigne un autre dossier de réglages ; un fichier illisible ne compte pas.
-      writeFileSync(join(home, "settings.json"), "{not json");
-      assert.equal(providerOf(launchEnv({ CLAUDE_CONFIG_DIR: home }, home, join(home, "none"))), "anthropic");
+      assert.equal(providerOf(launchEnv({ CLAUDE_CONFIG_DIR: home }, managed)), "amazon-bedrock");
+      // L'environnement du runner compte toujours.
+      assert.equal(providerOf(launchEnv({ ANTHROPIC_BASE_URL: "http://localhost:4000" }, join(home, "none"))), "another-endpoint");
     } finally {
       rmSync(home, { recursive: true, force: true });
     }
@@ -46,7 +45,7 @@ describe("c-a : les réglages gérés, là où Claude Code les lit, et ce que le
       // Un fichier caché, ou qui n'est pas en .json, ne compte pas.
       writeFileSync(join(managed, "managed-settings.d", ".99-hidden.json"), JSON.stringify({ env: { CLAUDE_CODE_USE_BEDROCK: "1" } }));
       writeFileSync(join(managed, "managed-settings.d", "30-notes.txt"), JSON.stringify({ env: { CLAUDE_CODE_USE_BEDROCK: "1" } }));
-      const env = launchEnv({}, home, managed);
+      const env = launchEnv({}, managed);
       assert.equal(env.CLAUDE_CODE_USE_VERTEX, "0");
       assert.equal(env.CLAUDE_CODE_USE_BEDROCK, "0");
       assert.equal(env.ANTHROPIC_MODEL, "x");
