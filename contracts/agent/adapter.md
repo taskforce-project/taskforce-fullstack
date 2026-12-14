@@ -93,14 +93,16 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     input: no digest is kept of an input that carries a secret anywhere.
 - What cannot be bounded can be denied or asked by a rule, never allowed. That covers:
   - a path outside the copy. A network path is outside it, and is not followed to be judged;
-  - a path in `.git`, in any case (a hook written there would run at the next commit);
+  - a path in a `.git` folder, at any depth and in any case (a hook written there would run at the next commit);
   - a name that may not be read as written: on Windows, one that ends with a dot or a space or holds a colon; anywhere,
     one that holds an invisible character;
   - a file tool without a path, and a search pattern that leaves the copy;
   - a command that starts outside the copy, or with a substitution, a variable or another expansion of the shell, a
     redirection to a file or `--output`;
   - a command with an argument naming a path outside the copy, a link of the repository included, or a value attached to a
-    short option (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere).
+    short option (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere);
+  - a `git` command run in a folder of the copy that holds a `HEAD`, or below one: the repository git would find there
+    may not be the copy's.
 
   The commit message form that Claude Code uses (`"$(cat <<'EOF' ... EOF)"`, quoted delimiter) is plain text and is read
   as such.

@@ -170,7 +170,7 @@ function isLink(path: string): boolean {
  * un nom nu qui est un lien du dépôt vers l'extérieur.
  */
 function pointsOutside(word: string, workDir: string, base: string): boolean {
-  if (!/[\\/~]/.test(word) && !word.startsWith("..") && word !== ".git" && !isLink(join(base, word))) return false;
+  if (!/[\\/~]/.test(word) && !word.startsWith("..") && !/^\.git$/i.test(word) && !isLink(join(base, word))) return false;
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(word)) return false; // une adresse, pas un chemin
   return word.startsWith("~") || !locate(workDir, word, base).bounded;
 }
@@ -193,6 +193,23 @@ function cdTarget(args: string[]): string | null {
 }
 
 /**
+ * Un `HEAD` entre `base` et la racine de la copie (exclue). Git travaille sur le dépôt le plus proche en remontant les
+ * dossiers, et seul celui de la copie est celui de la mission. Un lien compte, même sans cible ; un dossier de ce nom, non.
+ */
+function underAnotherHead(workDir: string, base: string): boolean {
+  const at = place(base, workDir).path;
+  const names = at === "." ? [] : at.split("/");
+  return names.some((_, i) => {
+    try {
+      const head = lstatSync(join(workDir, ...names.slice(0, i + 1), "HEAD"), { throwIfNoEntry: false });
+      return head !== undefined && !head.isDirectory();
+    } catch {
+      return true; // on ne sait pas le lire : il se demande
+    }
+  });
+}
+
+/**
  * Une commande simple, lue depuis `base` (le dossier où l'ont menée les `cd` qui la précèdent ; null quand on ne le sait
  * plus). Elle se borne à ce dossier, à son nom et à ses arguments : `npm test --prefix ../ailleurs` ou `npm run build --
  * --outDir ../../x` portent le nom d'une commande permise mais travaillent hors de la copie.
@@ -203,6 +220,7 @@ function commandFacts(command: string, workDir: string, base: string | null): Fa
   const args = words(command);
   const bounded = base !== null && locate(workDir, base).bounded && !OPAQUE.test(command) && !expands(command)
     && !(args[0] === "cd" && cdTarget(args) === null)
+    && !(args[0] === "git" && underAnotherHead(workDir, base))
     && !args.some((w) => pointsOutside(w, workDir, base) || attachedOutside(w, workDir, base));
   return bounded ? [facts] : unbounded(facts);
 }
@@ -227,12 +245,12 @@ function shellFacts(parts: string[], workDir: string, cwd: string): Facts[] {
 
 /**
  * Où tombe un chemin lu depuis `base` (la copie par défaut), liens suivis : relatif à la copie quand il y est, absolu
- * sinon, en barres obliques. `.git`, quelle que soit sa casse, est dans la copie mais n'est pas le travail de l'agent : un
- * hook ou un `core.fsmonitor` écrit là s'exécuterait au prochain commit.
+ * sinon, en barres obliques. Un `.git`, à toute profondeur et quelle que soit sa casse, est dans la copie mais n'est pas le
+ * travail de l'agent : un hook ou un `core.fsmonitor` écrit là s'exécuterait au prochain commit.
  */
 function locate(workDir: string, path: string, base: string = workDir): { path: string; bounded: boolean } {
   const at = place(resolve(base, path), workDir);
-  return { path: at.path.split("\\").join("/"), bounded: at.inside && !/^\.git(\/|$)/i.test(at.path) };
+  return { path: at.path.split("\\").join("/"), bounded: at.inside && !/(^|\/)\.git(\/|$)/i.test(at.path) };
 }
 
 /** Un motif de recherche qui vise hors de la copie (`/home/**`, `~/.ssh/*`, `../**`). */
