@@ -16,31 +16,29 @@ import java.util.regex.Pattern;
 public final class SecretScan {
 
     /**
-     * Devant un secret : ni une lettre, ni un chiffre, ni un trait bas, en ASCII. Des bornes écrites, pour que Java et le
-     * moteur compilé lisent les mêmes, quel que soit le caractère voisin (R159 de #565, M1).
+     * Les formats reconnus. Sauf la clé privée, aucun ne se lit collé à ce qui le précède (une lettre, un chiffre, un trait
+     * bas) ; la clé AWS ne se lit pas non plus collée à ce qui la suit. Ces bornes se lisent en Java ({@link #next}), pas
+     * dans le motif : le moteur compilé en JavaScript relit, pour un retour arrière ({@code (?<!...)}), tout le texte qui
+     * précède chaque place, et chercher dans 10 000 caractères y prenait plus de dix secondes (R159 de #573).
      */
-    private static final String BEFORE = "(?<![A-Za-z0-9_])";
-    /** Derrière la clé AWS, la seule dont le format a une longueur fixe : de même. */
-    private static final String AFTER = "(?![A-Za-z0-9_])";
-
     private static final Pattern SECRET = Pattern.compile(String.join("|",
-        BEFORE + "tf[adpr]_[A-Za-z0-9_-]{40,}",                  // jetons de TaskForce (personnel, desktop, runner)
-        BEFORE + "whsec_[A-Za-z0-9_-]{30,}",                     // secret de signature d'un webhook
-        BEFORE + "gh[pousr]_[A-Za-z0-9]{36,}",                   // GitHub
-        BEFORE + "github_pat_[A-Za-z0-9_]{50,}",                 // GitHub, jeton à grain fin
-        BEFORE + "glpat-[A-Za-z0-9_-]{20,}",                     // GitLab
-        BEFORE + "xox[abposr]-[A-Za-z0-9-]{10,}",                // Slack
-        BEFORE + "sk-[A-Za-z0-9_-]{32,}",                        // OpenAI, Anthropic (sk-ant-...) et compatibles
-        BEFORE + "gsk_[A-Za-z0-9]{40,}",                         // Groq
-        BEFORE + "(?:sk|rk)_live_[A-Za-z0-9]{20,}",              // Stripe, clés de production
-        BEFORE + "AKIA[0-9A-Z]{16}" + AFTER,                     // AWS, identifiant de clé d'accès
-        BEFORE + "AIza[0-9A-Za-z_-]{35}",                        // Google, clé d'API
-        BEFORE + "npm_[A-Za-z0-9]{36}",                          // npm
-        BEFORE + "hf_[A-Za-z0-9]{34,}",                          // Hugging Face
-        BEFORE + "lin_api_[A-Za-z0-9]{40}",                      // Linear
-        BEFORE + "(?:secret|ntn)_[A-Za-z0-9]{40,}",              // Notion
-        "-----BEGIN [A-Z ]*PRIVATE KEY-----",                    // clé privée
-        BEFORE + "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")); // jeton de session (JWT)
+        "tf[adpr]_[A-Za-z0-9_-]{40,}",                  // jetons de TaskForce (personnel, desktop, runner)
+        "whsec_[A-Za-z0-9_-]{30,}",                     // secret de signature d'un webhook
+        "gh[pousr]_[A-Za-z0-9]{36,}",                   // GitHub
+        "github_pat_[A-Za-z0-9_]{50,}",                 // GitHub, jeton à grain fin
+        "glpat-[A-Za-z0-9_-]{20,}",                     // GitLab
+        "xox[abposr]-[A-Za-z0-9-]{10,}",                // Slack
+        "sk-[A-Za-z0-9_-]{32,}",                        // OpenAI, Anthropic (sk-ant-...) et compatibles
+        "gsk_[A-Za-z0-9]{40,}",                         // Groq
+        "(?:sk|rk)_live_[A-Za-z0-9]{20,}",              // Stripe, clés de production
+        "AKIA[0-9A-Z]{16}",                             // AWS, identifiant de clé d'accès
+        "AIza[0-9A-Za-z_-]{35}",                        // Google, clé d'API
+        "npm_[A-Za-z0-9]{36}",                          // npm
+        "hf_[A-Za-z0-9]{34,}",                          // Hugging Face
+        "lin_api_[A-Za-z0-9]{40}",                      // Linear
+        "(?:secret|ntn)_[A-Za-z0-9]{40,}",              // Notion
+        "-----BEGIN [A-Z ]*PRIVATE KEY-----",           // clé privée
+        "eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}")); // jeton de session (JWT)
 
     /** Ce qui remplace un secret dans un texte qui part : ni lui, ni sa longueur. */
     public static final String WITHHELD = "[TaskForce withheld a secret here]";
@@ -68,18 +66,42 @@ public final class SecretScan {
 
     /** Le texte tel quel, puis ses {@code %XX} dépliés, une fois et deux fois. */
     private static boolean readable(String text) {
-        if (SECRET.matcher(text).find()) {
+        if (next(SECRET.matcher(text), text, 0)) {
             return true;
         }
         String once = decoded(text);
         if (once.equals(text)) {
             return false;
         }
-        if (SECRET.matcher(once).find()) {
+        if (next(SECRET.matcher(once), once, 0)) {
             return true;
         }
         String twice = decoded(once);
-        return !twice.equals(once) && SECRET.matcher(twice).find();
+        return !twice.equals(once) && next(SECRET.matcher(twice), twice, 0);
+    }
+
+    /**
+     * Le prochain secret à partir de {@code from}, ses bornes comprises ; {@code matcher} le tient alors. C'est celui que
+     * trouverait {@code find} si les bornes étaient dans le motif : la première place où un format tient. La borne de devant
+     * se lit avant d'essayer les formats, sauf devant un tiret : seule la clé privée commence par lui, et elle n'a pas de
+     * borne.
+     */
+    private static boolean next(Matcher matcher, String text, int from) {
+        for (int at = from; at < text.length(); at++) {
+            if (at > 0 && wordChar(text.charAt(at - 1)) && text.charAt(at) != '-') {
+                continue;
+            }
+            if (matcher.region(at, text.length()).lookingAt() && !gluedAwsKey(matcher, text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Une clé AWS collée à la lettre, au chiffre ou au trait bas qui la suit : ce n'en est pas une. */
+    private static boolean gluedAwsKey(Matcher matcher, String text) {
+        int end = matcher.end();
+        return text.startsWith("AKIA", matcher.start()) && end < text.length() && wordChar(text.charAt(end));
     }
 
     /**
@@ -176,7 +198,7 @@ public final class SecretScan {
         Matcher matcher = SECRET.matcher(text);
         StringBuilder out = null;
         int last = 0;
-        while (matcher.find()) {
+        for (int from = 0; next(matcher, text, from); from = matcher.end()) {
             int start = matcher.start();
             if (start < last) {
                 continue; // dans une part déjà retenue
@@ -227,6 +249,14 @@ public final class SecretScan {
     }
 
     private static boolean tokenChar(char c) {
-        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-';
+        return c == '-' || wordChar(c);
+    }
+
+    /**
+     * Une lettre, un chiffre ou un trait bas, en ASCII : écrit ainsi pour que Java et le moteur compilé lisent les mêmes
+     * bornes, quel que soit le caractère voisin (R159 de #565, M1).
+     */
+    private static boolean wordChar(char c) {
+        return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
     }
 }
