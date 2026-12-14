@@ -17,7 +17,6 @@ import com.taskforce.tf_api.core.dto.response.RegisterResponse;
 import com.taskforce.tf_api.core.dto.response.UserResponse;
 import com.taskforce.tf_api.core.dto.response.VerifyOtpResponse;
 import com.taskforce.tf_api.core.enums.OtpType;
-import com.taskforce.tf_api.core.model.OtpVerification;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.service.WorkspaceService;
@@ -41,7 +40,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@Transactional(noRollbackFor = OtpService.InvalidCode.class) // un code refusé reste compté
 public class AuthService {
 
     private final KeycloakService keycloakService;
@@ -196,12 +195,7 @@ public class AuthService {
     public VerifyOtpResponse verifyOtpAndCompleteRegistration(VerifyOtpRequest request) {
         log.info("Vérification OTP pour : {}", LogSafe.of(request.getEmail()));
 
-        // Vérifier le code OTP (les tentatives sont incrémentées automatiquement en cas d'échec)
-        OtpVerification otpVerification = otpService.verifyOtpAndGetDetails(request.getEmail(), request.getOtpCode());
-
-        if (otpVerification == null) {
-            throw new RuntimeException("Invalid or expired verification code");
-        }
+        otpService.verifyOtp(request.getEmail(), request.getOtpCode(), OtpType.EMAIL_VERIFICATION);
 
         completeRegistration(request.getEmail());
 
@@ -387,12 +381,7 @@ public class AuthService {
     public void resetPassword(String email, String otpCode, String newPassword) {
         log.info("Tentative de réinitialisation de mot de passe pour : {}", LogSafe.of(email));
 
-        // Vérifier le code OTP avec le type PASSWORD_RESET
-        boolean isValid = otpService.verifyOtpWithType(email, otpCode, OtpType.PASSWORD_RESET);
-
-        if (!isValid) {
-            throw new RuntimeException("Invalid or expired verification code");
-        }
+        otpService.verifyOtp(email, otpCode, OtpType.PASSWORD_RESET);
 
         // Récupérer l'utilisateur Keycloak
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
