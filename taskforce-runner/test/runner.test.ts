@@ -21,7 +21,7 @@ function config(overrides: Partial<RunnerConfig["agent"]> = {}): RunnerConfig {
   return {
     ...parseRunnerConfigFile({}),
     apiUrl: "http://localhost:8080/api", clientId: "tf-runner-test", clientSecret: "s3cret",
-    home: "/tmp/tf-runner",
+    home: "/tmp/tf-runner", gateHome: "/tmp/tf-gate",
     agent: { ...parseRunnerConfigFile({}).agent, ...overrides },
   };
 }

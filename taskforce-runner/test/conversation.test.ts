@@ -46,7 +46,7 @@ async function withAgent(body: (config: RunnerConfig, work: string) => Promise<v
   try {
     const base = parseRunnerConfigFile({});
     await body({
-      ...base, apiUrl: "http://localhost:1/api", clientId: "tf-runner-test", clientSecret: "s", home,
+      ...base, apiUrl: "http://localhost:1/api", clientId: "tf-runner-test", clientSecret: "s", home, gateHome: join(home, "gate"),
       agent: { ...base.agent, command: launcher(home), auth: "api-key" },
     }, home);
   } finally {

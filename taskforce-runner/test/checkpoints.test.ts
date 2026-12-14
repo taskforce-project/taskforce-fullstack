@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import type { RunnerEvent } from "../src/api.js";
 import { acceptSettings, fingerprint, holdFile, MissionGate, readHold, type AgentRun, type Guard } from "../src/checkpoints.js";
-import { gateHome, runnerHome } from "../src/config.js";
+import { gateHome, loadConfig, type RunnerConfig } from "../src/config.js";
 import { EventRelay } from "../src/events.js";
 import {
   alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, policyChangedText, SETTINGS_CHANGED, settingsChangedText,
@@ -325,27 +325,42 @@ describe("F1 : une seule alerte pour le compte de l'ordinateur, que voit chaque 
       TASKFORCE_RUNNER_HOME: join(root, "accounts", id, "runner"),
       TASKFORCE_GATE_HOME: join(root, "home", ".taskforce-runner"),
     });
-    const config = (vars: Record<string, string>) => ({ home: runnerHome(lookup(vars)), gateHome: gateHome(lookup(vars)) });
-    const ada = profile("kc-ada");
-    const bob = profile("kc-bob");
-    assert.ok(config(ada).gateHome.startsWith(root), "a throwaway folder, never the real one");
+    // La configuration que le runner de chaque profil charge, avec les variables que l'app lui donne.
+    const ada = loadedWith(profile("kc-ada"));
+    const bob = loadedWith(profile("kc-bob"));
+    assert.ok(ada.gateHome.startsWith(root) && ada.home.startsWith(root), "throwaway folders, never the real ones");
 
     // Ada active un plugin pendant sa mission : la mission s'arrête, l'alerte tient.
-    await assert.rejects(MissionGate.forRunner(config(ada), fakeGuard(START, [ENABLED]), fakeRelay(), 42, "WEB-12").hold());
+    await assert.rejects(MissionGate.forRunner(ada, fakeGuard(START, [ENABLED]), fakeRelay(), 42, "WEB-12").hold());
     // Une seule alerte, hors du dossier de chaque runner. Elle garde celui du runner qui l'a posée.
-    assert.equal(readHold(holdFile(config(bob).gateHome))?.home, config(ada).home);
-    assert.ok(!existsSync(holdFile(config(ada).home)) && !existsSync(holdFile(config(bob).home)));
+    assert.equal(readHold(holdFile(bob.gateHome))?.home, ada.home);
+    assert.ok(!existsSync(holdFile(ada.home)) && !existsSync(holdFile(bob.home)));
 
     // La mission de Bob, dans l'autre profil, ne part pas.
     const relay = fakeRelay();
     const held = heldSettingsText(["enabledPlugins"], ENV);
-    await assert.rejects(MissionGate.forRunner(config(bob), fakeGuard(withPlugin), relay, 7).start(), { message: held });
+    await assert.rejects(MissionGate.forRunner(bob, fakeGuard(withPlugin), relay, 7).start(), { message: held });
     assert.deepEqual(relay.pushed, alarmEvents(SETTINGS_CHANGED, held));
 
     // Bob l'accepte depuis son profil, par la commande que l'app lance : elle tombe pour les deux.
-    assert.match(acceptFromCli(bob), /The alert from run #42 is lifted/);
-    await MissionGate.forRunner(config(bob), fakeGuard(withPlugin), fakeRelay(), 8).start();
-    await MissionGate.forRunner(config(ada), fakeGuard(withPlugin), fakeRelay(), 43).start();
-    assert.equal(readHold(holdFile(config(ada).gateHome)), null);
+    assert.match(acceptFromCli(profile("kc-bob")), /The alert from run #42 is lifted/);
+    await MissionGate.forRunner(bob, fakeGuard(withPlugin), fakeRelay(), 8).start();
+    await MissionGate.forRunner(ada, fakeGuard(withPlugin), fakeRelay(), 43).start();
+    assert.equal(readHold(holdFile(ada.gateHome)), null);
   }));
 });
+
+/** La configuration que le runner charge avec ces variables (`loadConfig`), son environnement remis ensuite comme avant. */
+function loadedWith(vars: Record<string, string>): RunnerConfig {
+  const env: Record<string, string> = { ...vars, TASKFORCE_RUNNER_CLIENT_ID: "tf-runner-test", TASKFORCE_RUNNER_CLIENT_SECRET: "s" };
+  const before = Object.keys(env).map((key) => [key, process.env[key]] as const);
+  Object.assign(process.env, env);
+  try {
+    return loadConfig();
+  } finally {
+    for (const [key, value] of before) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}
