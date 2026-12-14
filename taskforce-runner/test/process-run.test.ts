@@ -74,6 +74,13 @@ function fakeClaude(dir: string): void {
   chmodSync(join(dir, "claude"), 0o755);
 }
 
+/** Un faux `git` dans `dir`, qui ne sait dire que sa version. */
+function fakeGit(dir: string, version: string): void {
+  writeFileSync(join(dir, "git.cmd"), `@echo git version ${version}\r\n`);
+  writeFileSync(join(dir, "git"), `#!/bin/sh\necho git version ${version}\n`);
+  chmodSync(join(dir, "git"), 0o755);
+}
+
 /** L'environnement du runner, tel que l'app de bureau le donne, sur des dossiers jetables et sans rien du poste. */
 function runnerEnv(root: string, url: string): NodeJS.ProcessEnv {
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(TASKFORCE_.*|PATH)$/i.test(name)));
@@ -85,8 +92,8 @@ function runnerEnv(root: string, url: string): NodeJS.ProcessEnv {
 }
 
 /** Le runner, lancé comme l'app le lance, jusqu'à sa sortie. */
-async function runOnce(env: NodeJS.ProcessEnv): Promise<{ code: number | null; output: string }> {
-  const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/index.ts", import.meta.url)), "--once"], {
+async function runOnce(env: NodeJS.ProcessEnv, mode: "--once" | "--check" = "--once"): Promise<{ code: number | null; output: string }> {
+  const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/index.ts", import.meta.url)), mode], {
     cwd: fileURLToPath(new URL("..", import.meta.url)), env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true,
   });
   let output = "";
@@ -131,6 +138,28 @@ describe("processRun : la mission que TaskForce remet au runner", () => {
       // Rien n'a été préparé dans le dossier du runner, et l'alerte tient toujours.
       assert.ok(!existsSync(join(env.TASKFORCE_RUNNER_HOME ?? "", "scratch")), "no scratch folder");
       assert.deepEqual(readHold(file), hold);
+    } finally {
+      await taskforce.close();
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+
+  it("un git trop ancien : `--check` et TaskForce le savent, et une mission remise quand même ne part pas", { timeout: 60_000 }, async () => {
+    const root = mkdtempSync(join(tmpdir(), "tf-process-run-"));
+    const taskforce = await fakeTaskforce();
+    try {
+      fakeClaude(join(root, "bin"));
+      fakeGit(join(root, "bin"), "2.30.1");
+      const env = runnerEnv(root, taskforce.url);
+      const checked = await runOnce(env, "--check");
+      assert.equal(checked.code, 1, checked.output);
+      assert.match(checked.output, /\[KO\] git: git version 2\.30\.1\. Git 2\.31 or later is needed/);
+
+      const { output } = await runOnce(env);
+      assert.match(JSON.stringify(taskforce.posts.find((post) => post.path === "/delivery/runner/claim")?.body), /"git-outdated"/);
+      const result = taskforce.posts.find((post) => post.path === "/delivery/runner/runs/7/result")?.body as RunResult | undefined;
+      assert.equal(result?.status, "FAILED", output);
+      assert.match(result.error ?? "", /^Git 2\.31 or later is needed on this computer/);
     } finally {
       await taskforce.close();
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });

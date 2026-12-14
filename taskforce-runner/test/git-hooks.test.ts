@@ -16,8 +16,8 @@ import { resolveCommand, run } from "../src/proc.js";
 import { ApprovedTests, runProjectTests } from "../src/tests.js";
 
 /**
- * Les hooks git du dépôt pendant une mission (README, « Git hooks ») : aucun pour l'agent, aucun pour le git du runner, sauf
- * ceux du dossier `.git` du clone à la création du dossier de travail et au push. Ce que le projet lance garde les siens.
+ * Les hooks git du dépôt pendant une mission (README, « Git hooks ») : aucun, ni pour l'agent, ni pour le git du runner. Ce
+ * que le projet lance garde les siens.
  */
 
 const DEFAULTS = JSON.parse(readFileSync(new URL("../../contracts/rules/default.rules.json", import.meta.url), "utf8")) as RulesBundle;
@@ -45,12 +45,11 @@ function newRepo(dir: string): void {
   }
 }
 
-/** Chaque hook note son passage dans `log` ; `reference-transaction`, aussi les branches qu'il voit changer (`ref: …`). */
+/** Chaque hook note son passage dans `log`. */
 function writeHooks(dir: string, log: string): void {
   mkdirSync(dir, { recursive: true });
   for (const name of HOOKS) {
-    const refs = name === "reference-transaction" ? `[ "$1" = committed ] && while read -r old new ref; do echo "ref: $ref" >> '${log}'; done\n` : "";
-    writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> '${log}'\n${refs}exit 0\n`);
+    writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> '${log}'\nexit 0\n`);
     chmodSync(join(dir, name), 0o755);
   }
 }
@@ -168,31 +167,19 @@ function byThePerson({ root, dir, ran }: Hooked, copy: string): void {
   git(copy, "commit", "--quiet", "-am", "from the person");
   git(copy, "push", "--quiet", "origin", "HEAD:refs/heads/by-the-person");
   git(dir, "worktree", "add", "--quiet", "--detach", join(root, "another"));
-  assert.deepEqual(ran().filter((name) => !name.startsWith("ref: ")).sort(), [...HOOKS, "fsmonitor"].sort());
+  assert.deepEqual(ran().sort(), [...HOOKS, "fsmonitor"].sort());
 }
 
 describe("les hooks git du dépôt pendant une mission", () => {
-  it("le git du runner, hooks dans un dossier suivi : aucun ne tourne, de la préparation à la reprise", { timeout: 120_000 }, () => withHooks(".hooks", (hooked) => withFakeGh(hooked.root, async () => {
-    const { steps, copy } = await missionLife(hooked);
-    assert.deepEqual(Object.entries(steps).filter(([, names]) => names.length > 0), []);
-    byThePerson(hooked, copy);
-  })));
+  for (const where of [".hooks", ".git/hooks"] as const) {
+    it(`le git du runner, hooks dans \`${where}\` : aucun ne tourne, de la préparation à la reprise`, { timeout: 120_000 }, () => withHooks(where, (hooked) => withFakeGh(hooked.root, async () => {
+      const { steps, copy } = await missionLife(hooked);
+      assert.deepEqual(Object.entries(steps).filter(([, names]) => names.length > 0), []);
+      byThePerson(hooked, copy);
+    })));
+  }
 
-  it("le git du runner, hooks dans `.git/hooks` : seulement à la création du dossier et au push", { timeout: 120_000 }, () => withHooks(".git/hooks", (hooked) => withFakeGh(hooked.root, async () => {
-    const { steps: { prepare = [], reopen = [], push = [], ...others }, copy } = await missionLife(hooked);
-    assert.deepEqual(Object.entries(others).filter(([, names]) => names.length > 0), []);
-    for (const names of [prepare, reopen]) {
-      assert.ok(names.includes("post-checkout"), names.join(", "));
-      assert.deepEqual(names.filter((name) => !/^(post-checkout|post-index-change|reference-transaction|ref: .*)$/.test(name)), []);
-      // Le fetch qui précède a mis `origin/main` à jour sans lancer de hook.
-      assert.ok(!names.includes("ref: refs/remotes/origin/main"), names.join(", "));
-    }
-    assert.ok(push.includes("pre-push"), push.join(", "));
-    assert.deepEqual(push.filter((name) => !/^(pre-push|reference-transaction|ref: refs\/remotes\/origin\/tf\/.*)$/.test(name)), []);
-    byThePerson(hooked, copy);
-  })));
-
-  it("un dépôt nu comme checkout : le dossier de la mission s'y crée, et les hooks du clone tournent", () => withHooks(".git/hooks", async ({ root, dir, log, ran }) => {
+  it("un dépôt nu comme checkout : le dossier de la mission s'y crée, sans lancer ses hooks", () => withHooks(".git/hooks", async ({ root, dir, log, ran }) => {
     const bare = join(root, "bare.git");
     execFileSync("git", ["clone", "--quiet", "--bare", git(dir, "remote", "get-url", "origin"), bare], { stdio: "ignore" });
     git(bare, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
@@ -200,7 +187,7 @@ describe("les hooks git du dépôt pendant une mission", () => {
     ran();
     const open = await prepareWorktree({ path: bare, baseBranch: "main", setup: [] }, claim, join(root, "home"));
     assert.ok(existsSync(join(open.path, "a.txt")));
-    assert.ok(ran().includes("post-checkout"));
+    assert.deepEqual(ran(), []);
   }));
 
   it("`setup` et les tests du projet gardent les hooks du dépôt : leur usage de git est l'affaire du projet", () => withHooks(".hooks", async ({ root, dir, base, ran }) => {
@@ -273,7 +260,7 @@ describe("les hooks git du dépôt pendant une mission", () => {
       const effect = (command: string): string => decideAll(DEFAULTS, toolFacts("Bash", { command }, work)).effect;
       assert.equal(effect("git commit -m \"Fix the footer\""), "allow");
       for (const command of [
-        "git -c core.hooksPath=.husky commit -m \"Fix the footer\"",
+        "git -c core.hooksPath=.hooks commit -m \"Fix the footer\"",
         "git --config-env=core.hooksPath=HOOKS commit -m \"Fix the footer\"",
         "git -C . commit -m \"Fix the footer\"",
         "git -C ../elsewhere commit -m \"Fix the footer\"",
@@ -281,7 +268,7 @@ describe("les hooks git du dépôt pendant une mission", () => {
         "env -u GIT_CONFIG_COUNT git commit -m \"Fix the footer\"",
         "export GIT_CONFIG_COUNT=0 && git commit -m \"Fix the footer\"",
         "unset GIT_CONFIG_COUNT; git commit -m \"Fix the footer\"",
-        "git config core.hooksPath .husky && git commit -m \"Fix the footer\"",
+        "git config core.hooksPath .hooks && git commit -m \"Fix the footer\"",
         "git init --template=hooks",
       ]) {
         assert.equal(effect(command), "ask", command);

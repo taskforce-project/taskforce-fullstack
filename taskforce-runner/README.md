@@ -163,16 +163,18 @@ the runner starts does: the `setup` commands, git and `gh`.
 
 ## Git hooks
 
-Your repository's git hooks (pre-commit, commit-msg and the others) do not run for Claude Code's git commands, nor for
-the runner's own, with two exceptions. When the runner creates the task's folder (`git worktree add`) and when it pushes
-the branch (`git push`), the hooks of the clone's own `.git/hooks` folder run (post-checkout, pre-push), never those of a
-folder of the repository that `core.hooksPath` names.
+Your repository's git hooks (pre-commit, pre-push and the others) do not run for Claude Code's git commands, nor for the
+runner's own, whether they are in `.git/hooks` or in the folder that `core.hooksPath` names. The `setup` commands, the
+project's tests and your own commits run them as before. If you count on a hook to format or check the code, put its
+command in the project's tests: the runner runs them once the work is committed.
 
-If you count on a pre-commit hook to format or check the code, put its command in the project's tests: the runner runs
-them once the work is committed. The `setup` commands, the project's tests and your own commits run your hooks as before.
+Git LFS needs no hook here: the runner sends the branch's LFS files itself (`git lfs push`), then pushes the branch. When
+the task changed `.lfsconfig`, the file that says where Git LFS sends your files, the runner sends nothing: the run asks
+you to read that file, then to push the branch yourself. A follow-up on that branch sees the pointers of its LFS files,
+not their contents.
 
-Git LFS puts its hooks in `.git/hooks` by itself when the task's folder is created, as soon as the repository has an LFS
-file: commit the first one yourself, because GitHub refuses a push whose LFS file is missing.
+The runner passes these settings to git in its environment, which git reads since 2.31. With an older git, it takes no
+task and says so.
 
 ## Check the record of a run
 
