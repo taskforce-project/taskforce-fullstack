@@ -10,6 +10,15 @@
 >
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
+> **▶ MAJ 14/12/2026 - Ce qu'une mission charge au départ : les outils de Claude Code, ceux de TaskForce et le brief, sans skill ni commande.** `[runner]` branche `fix/runner-session`
+> - **Skills et commandes** : Claude Code part sans aucun des deux, ceux livrés avec lui compris (`--disable-slash-commands`, `agent.ts`).
+> - **Mentions** : `@fichier` reste du texte dans l'issue, dans un commentaire et dans une correction. L'agent ouvre le fichier avec ses outils, par les règles de la mission (`CLAUDE_CODE_DISABLE_FILE_MENTIONS`, dans les réglages de la session).
+> - **Sous-agents** : un sous-agent de la session ne se demande pas, chacune de ses actions passe par la porte. Un sous-agent qui travaillerait dans un autre dossier ou sur un autre ordinateur (`isolation`) se demande (`facts.ts`), et un accord pour la mission ne vaut que pour cette isolation (`approvals.ts`).
+> - **Corrections de la personne** : un essai tient la phrase du runner devant le texte, pour qu'une correction qui commence par `/` arrive à l'agent. Le code ne change pas.
+> - **Vérifié** : chaque essai neuf tombe sans son changement. Le vrai Claude Code 2.1.312, dans un dossier jetable et avec un faux modèle : une mission, la reprise de sa session, une correction, et des sous-agents, avec les mêmes demandes qu'avant. Runner `tsc` et `npm test` (996 essais) ; serveur, front et coque non touchés. Le vrai `~/.taskforce-runner` du poste n'a pas été touché.
+> - **Textes** : le README du runner (« What a task starts with ») et `contracts/agent/adapter.md`.
+> - **Suite** : la relecture R159.
+
 > **▶ MAJ 14/12/2026 - L'essai du téléchargement de la voix ne tombe plus au hasard en CI : il attend l'état, pas le fichier.** `[desktop]` branche `fix/desktop-voice-test-race`
 > - **Pourquoi** : « downloads the missing model » (`desktop/test/voice.test.ts`) est tombé trois fois sur Ubuntu dans `desktop-tests.yml` (le 08/12 sur `feat/cloud-service`, deux fois le 14/12 sur `fix/runner-gate-per-account`), sans rapport avec ces PR. Il attendait que `verified.json` apparaisse, puis lisait l'état. Or le fichier existe dès son ouverture, encore vide, et l'état ne quitte `downloading` qu'une fois le fichier écrit et fermé.
 > - **Ce qui change** : l'essai attend l'état `ready`, dans la limite de 3 s de l'aide `until`, qui accepte maintenant une condition asynchrone. `voice.ts` ne change pas, son ordre est le bon : sur 400 téléchargements suivis de près, l'état va toujours de `missing` à `downloading` puis à `ready`, sans retour en arrière.

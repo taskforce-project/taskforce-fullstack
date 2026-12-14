@@ -193,6 +193,12 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
     assert.equal(args[args.indexOf("--settings") + 1], "/tmp/settings.json");
   });
 
+  it("aucun skill ni aucune commande de Claude Code, une reprise comprise", () => {
+    for (const session of [null, "22222222-2222-4222-8222-222222222222"]) {
+      assert.ok(agentArgs(config(), claim, "/tmp/mcp.json", "/tmp/settings.json", session).includes("--disable-slash-commands"));
+    }
+  });
+
   it("le modèle de la configuration prime sur celui de la délégation", () => {
     const args = agentArgs(config({ model: "opus" }), claim, "/tmp/mcp.json", "/tmp/settings.json");
     assert.equal(args[args.indexOf("--model") + 1], "opus");
@@ -305,7 +311,8 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
     // Les listes s'ajoutent d'un fichier à l'autre : l'adresse et la variable de nos hooks y restent.
     assert.deepEqual(settings.allowedHttpHookUrls, ["http://127.0.0.1:5000/*"]);
     assert.deepEqual(settings.httpHookAllowedEnvVars, ["TF_HOOK_TOKEN"]);
-    assert.deepEqual(settings.env, { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" });
+    // Et une mention `@fichier` reste du texte, dans le brief comme dans une correction.
+    assert.deepEqual(settings.env, { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" });
   });
 
   it("réglages de session : un changement des réglages de la personne passe par le serveur local, garde fermée", () => {

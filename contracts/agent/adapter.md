@@ -58,6 +58,9 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
 - Claude Code starts with `--setting-sources ""`: neither the settings of the cloned repository nor the person's own
   settings, skills, agents and plugins are loaded. Only the runner's settings (`--settings`) and the settings an
   organization manages apply. Checked against Claude Code 2.1.312, with a subscription sign-in.
+- It also starts with `--disable-slash-commands`: no skill and no command, those that ship with Claude Code included. A
+  file mention (`@path`) in the brief or in a correction stays text (`CLAUDE_CODE_DISABLE_FILE_MENTIONS`): the agent
+  opens the file with its tools, through the gate. Checked against Claude Code 2.1.312.
 - The session settings also keep the hooks on: `disableAllHooks: false`, the address and the variable of the runner's
   HTTP hooks in `allowedHttpHookUrls` and `httpHookAllowedEnvVars`, and neither safe mode nor bare mode. They do not
   change once the session runs (checked against Claude Code 2.1.312).
@@ -80,8 +83,10 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     are read from, and after a `cd` that cannot be bounded no part is bounded;
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web: `web.search` and `web.fetch`;
-  - internal tools of the agent (`TodoWrite`, `Task`, `ToolSearch`...): no facts, allowed. The actions of a subagent
-    go through the hook themselves;
+  - internal tools of the agent (`TodoWrite`, `ToolSearch`...) and a subagent of the session (`Agent`, `Task`): no
+    facts, allowed. The actions of a subagent go through the hook themselves. With `isolation`, a subagent works in
+    another folder or on another computer: the call is asked, and an approval for the mission covers that isolation
+    only;
   - a call that carries a secret of a recognized form, in what it would send or in a text of its facts (a path
     included): each text of its facts that carries the secret withheld before the gate judges
     (`[TaskForce withheld this text: it carries a secret]`), and `secret` in each of its facts; the floor refuses it,
