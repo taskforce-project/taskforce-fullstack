@@ -21,6 +21,8 @@ const CALLS: Array<[string, string, Record<string, unknown>]> = [
   ["un commentaire TaskForce", "mcp__taskforce__add_comment", { issueId: 1, body: `See:\n${TOKEN}` }],
   ["TodoWrite", "TodoWrite", { todos: [{ content: `Rotate\n${TOKEN}`, status: "pending" }] }],
   ["Agent", "Agent", { description: "x", prompt: `Use:\n${TOKEN}` }],
+  // Un appel de la sonde du troisième tour (R159 de #565, F1).
+  ["un outil MCP, un corps JSON en argument", "mcp__acme__send", { body: JSON.stringify({ text: `Done.\n${TOKEN}` }) }],
 ];
 
 describe("N1 : le texte d'un appel ne porte pas le jeton de ses arguments", () => {
