@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import type { Claim } from "./api.js";
 import type { RepoConfig } from "./config.js";
@@ -90,6 +90,16 @@ export function ghCredentialArgs(repo: RepoConfig): string[] {
 }
 
 /**
+ * Les hooks propres au clone, ceux de son dossier `.git`, pour les deux commandes qui les lancent encore : la création du
+ * dossier d'une mission et le push. Git LFS et les hooks que la personne y a mis marchent ; un dossier du dépôt que
+ * `core.hooksPath` désigne, non (README, « Git hooks »). Un `-c` passe avant le réglage que `run` pose.
+ */
+async function ownHooksArgs(repo: RepoConfig): Promise<string[]> {
+  const gitDir = await runOrThrow("git", ["-C", repo.path, "rev-parse", "--git-common-dir"]);
+  return ["-c", `core.hooksPath=${join(resolve(repo.path, gitDir), "hooks")}`];
+}
+
+/**
  * Prépare un worktree isolé sur une branche neuve, tirée de `origin/<base>` à jour. Le checkout de
  * l'utilisateur n'est jamais modifié : ni sa branche courante, ni ses fichiers en cours.
  */
@@ -100,7 +110,7 @@ export async function prepareWorktree(repo: RepoConfig, claim: Claim, home: stri
 
   await runOrThrow("git", ["-C", repo.path, "rev-parse", "--is-inside-work-tree"]);
   await runOrThrow("git", [...ghCredentialArgs(repo), "-C", repo.path, "fetch", "origin", repo.baseBranch]);
-  await runOrThrow("git", ["-C", repo.path, "worktree", "add", "-b", branch, dir, `origin/${repo.baseBranch}`]);
+  await runOrThrow("git", [...await ownHooksArgs(repo), "-C", repo.path, "worktree", "add", "-b", branch, dir, `origin/${repo.baseBranch}`]);
   const baseSha = await runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]);
   return { path: dir, branch, base: `origin/${repo.baseBranch}`, baseSha };
 }
@@ -140,7 +150,7 @@ async function openBranch(repo: RepoConfig, dir: string, branch: string): Promis
   }
   mkdirSync(join(dir, ".."), { recursive: true });
   rmSync(dir, { recursive: true, force: true });
-  await runOrThrow("git", ["-C", repo.path, "worktree", "add", dir, branch]);
+  await runOrThrow("git", [...await ownHooksArgs(repo), "-C", repo.path, "worktree", "add", dir, branch]);
   return true;
 }
 
@@ -167,9 +177,6 @@ export function isSafeRepoPath(path: unknown): path is string {
   return parts.every((part) => part !== "" && part !== "." && part !== "..") && parts[0]?.toLowerCase() !== ".git";
 }
 
-/** Les commits du runner ne lancent pas les hooks git du dépôt, comme ceux de l'agent (README, « Git hooks »). */
-const NO_HOOKS = ["-c", "core.hooksPath=/dev/null"];
-
 export interface RevertOutcome {
   /** Le commit du retour en arrière ; null si le fichier était déjà comme avant. */
   commit: string | null;
@@ -187,7 +194,7 @@ export async function revertFile(dir: string, baseSha: string, path: string): Pr
   else await runOrThrow("git", ["-C", dir, "rm", "-f", "--ignore-unmatch", "--", path]);
   const unchanged = await run("git", ["-C", dir, "diff", "--cached", "--quiet", "HEAD", "--", path]);
   if (unchanged.code === 0) return { commit: null };
-  await runOrThrow("git", [...NO_HOOKS, "-C", dir, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
+  await runOrThrow("git", ["-C", dir, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
   // La garantie du geste, vérifiée sur ce qui vient d'être écrit : ce commit ne touche que ce fichier (R139).
   const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--name-only", "--no-renames", "--format=", "HEAD"])).split(/\r?\n/).filter(Boolean);
   if (touched.length !== 1 || touched[0] !== path) {
@@ -203,11 +210,14 @@ export async function branchIsPushed(worktree: Pick<Worktree, "path" | "branch">
   return out.code === 0 && out.stdout.trim() !== "";
 }
 
-/** Commandes `setup` de la configuration (ex. `["npm", "ci"]`), lancées dans le worktree avant l'agent. */
+/**
+ * Commandes `setup` de la configuration (ex. `["npm", "ci"]`), lancées dans le worktree avant l'agent. Leur usage de git
+ * est l'affaire du projet : il garde ses hooks.
+ */
 export async function runSetup(worktree: Worktree, commands: string[][]): Promise<void> {
   for (const [file, ...args] of commands) {
     if (!file) continue;
-    const result = await run(file, args, { cwd: worktree.path, timeoutMs: 15 * 60_000 });
+    const result = await run(file, args, { cwd: worktree.path, timeoutMs: 15 * 60_000, keepGitHooks: true });
     if (result.code !== 0) {
       throw new Error(`Setup command failed ("${[file, ...args].join(" ")}", code ${result.code})`);
     }
@@ -222,7 +232,7 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim): Promise
   const status = await runOrThrow("git", ["-C", worktree.path, "status", "--porcelain"]);
   if (status) {
     await runOrThrow("git", ["-C", worktree.path, "add", "-A"]);
-    await runOrThrow("git", [...NO_HOOKS, "-C", worktree.path, "commit", "-m", `${claim.issueKey}: ${claim.title}`.slice(0, 200)]);
+    await runOrThrow("git", ["-C", worktree.path, "commit", "-m", `${claim.issueKey}: ${claim.title}`.slice(0, 200)]);
   }
   const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", `${worktree.base}..HEAD`]);
   return Number.parseInt(count, 10) || 0;
@@ -230,7 +240,7 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim): Promise
 
 export async function pushBranch(worktree: Worktree, repo: RepoConfig): Promise<void> {
   // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter.
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "-u", "origin", worktree.branch], {
+  await runOrThrow("git", [...ghCredentialArgs(repo), ...await ownHooksArgs(repo), "-C", worktree.path, "push", "-u", "origin", worktree.branch], {
     timeoutMs: 5 * 60_000,
   });
 }

@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { delimiter, extname, join } from "node:path";
 
-import { withoutTaskforce } from "./child-env.js";
+import { withoutGitHooks, withoutTaskforce } from "./child-env.js";
 
 export interface ProcResult {
   code: number | null;
@@ -17,6 +17,8 @@ export interface ProcOptions {
   cwd?: string;
   /** Sans lui, le processus reçoit l'environnement du runner, sans ses propres variables (child-env.ts). */
   env?: NodeJS.ProcessEnv;
+  /** Une commande du projet (`setup`) : si c'est git, il garde les hooks du dépôt, que `run` coupe sinon. */
+  keepGitHooks?: boolean;
   /** Texte envoyé sur stdin (le prompt de l'agent : il ne passe jamais par une ligne de commande). */
   input?: string;
   timeoutMs?: number;
@@ -101,8 +103,12 @@ export function quoteForCmd(arg: string): string {
   return `"${arg.replace(/"/g, '""')}"`;
 }
 
+/** Les programmes par lesquels le runner touche lui-même au dépôt : git, et `gh`, qui appelle git. */
+const OWN_GIT: ReadonlySet<string> = new Set(["git", "gh"]);
+
 /**
- * Lance un processus et attend sa fin. Ne lève pas sur un code non nul : l'appelant décide.
+ * Lance un processus et attend sa fin. Ne lève pas sur un code non nul : l'appelant décide. Git et `gh` n'y lancent pas
+ * les hooks du dépôt : cela se tient ici, pour tous les appels (README, « Git hooks »).
  *
  * Jamais d'option `shell` : les arguments sont toujours un tableau. Seule exception imposée par Windows,
  * un lanceur `.cmd` est exécuté par `cmd.exe /d /s /c` avec une ligne dont CHAQUE argument a été protégé
@@ -110,13 +116,14 @@ export function quoteForCmd(arg: string): string {
  * prompt passe par stdin, le nom de branche est réduit à `[a-z0-9-/]`, le modèle est validé par l'appelant.
  */
 export function run(command: string, args: string[], options: ProcOptions = {}): Promise<ProcResult> {
-  const env = options.env ?? withoutTaskforce(process.env);
+  const base = options.env ?? withoutTaskforce(process.env);
+  const env = OWN_GIT.has(command) && !options.keepGitHooks ? withoutGitHooks(base) : base;
   const resolved = resolveCommand(command, env);
   if (resolved.viaCmd) {
     const line = [quoteForCmd(resolved.file), ...args.map(quoteForCmd)].join(" ");
-    return spawnCollect(variable(env, "ComSpec") ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true, options);
+    return spawnCollect(variable(env, "ComSpec") ?? "cmd.exe", ["/d", "/s", "/c", `"${line}"`], true, env, options);
   }
-  return spawnCollect(resolved.file, args, false, options);
+  return spawnCollect(resolved.file, args, false, env, options);
 }
 
 /**
@@ -127,13 +134,12 @@ export function run(command: string, args: string[], options: ProcOptions = {}):
 export function runShell(commandLine: string, options: ProcOptions = {}): Promise<ProcResult> {
   const env = options.env ?? withoutTaskforce(process.env);
   return process.platform === "win32"
-    ? spawnCollect(variable(env, "ComSpec") ?? "cmd.exe", ["/d", "/s", "/c", `"${commandLine}"`], true, options)
-    : spawnCollect("sh", ["-c", commandLine], false, options);
+    ? spawnCollect(variable(env, "ComSpec") ?? "cmd.exe", ["/d", "/s", "/c", `"${commandLine}"`], true, env, options)
+    : spawnCollect("sh", ["-c", commandLine], false, env, options);
 }
 
-function spawnCollect(file: string, finalArgs: string[], verbatim: boolean, options: ProcOptions): Promise<ProcResult> {
+function spawnCollect(file: string, finalArgs: string[], verbatim: boolean, env: NodeJS.ProcessEnv, options: ProcOptions): Promise<ProcResult> {
   return new Promise((resolvePromise, reject) => {
-    const env = options.env ?? withoutTaskforce(process.env);
     const child = spawn(file, finalArgs, {
       cwd: options.cwd,
       env,

@@ -67,7 +67,7 @@ only, set `acceptRepoless: false` in `runner.config.json`.
 
 ## Install
 
-Requirements: Node 20+, `git`, `gh` signed in (`gh auth status`), **Claude Code 2.1.312 or later**
+Requirements: Node 20+, `git` 2.31 or later, `gh` signed in (`gh auth status`), **Claude Code 2.1.312 or later**
 (`npm install -g @anthropic-ai/claude-code`, then run `claude` once to sign in), and a TaskForce instance with the
 local runner enabled (`DELIVERY_LOCAL_RUNNER_ENABLED=true`, the default in dev).
 
@@ -163,9 +163,16 @@ the runner starts does: the `setup` commands, git and `gh`.
 
 ## Git hooks
 
-Your repository's git hooks (pre-commit, commit-msg and the others) do not run for the commits of a task, neither
-Claude Code's nor the runner's. If you count on a pre-commit hook to format or check the code, put its command in the
-project's tests: the runner runs them once the work is committed. Your own commits run your hooks as before.
+Your repository's git hooks (pre-commit, commit-msg and the others) do not run for Claude Code's git commands, nor for
+the runner's own, with two exceptions. When the runner creates the task's folder (`git worktree add`) and when it pushes
+the branch (`git push`), the hooks of the clone's own `.git/hooks` folder run (post-checkout, pre-push), never those of a
+folder of the repository that `core.hooksPath` names.
+
+If you count on a pre-commit hook to format or check the code, put its command in the project's tests: the runner runs
+them once the work is committed. The `setup` commands, the project's tests and your own commits run your hooks as before.
+
+Git LFS puts its hooks in `.git/hooks` by itself when the task's folder is created, as soon as the repository has an LFS
+file: commit the first one yourself, because GitHub refuses a push whose LFS file is missing.
 
 ## Check the record of a run
 

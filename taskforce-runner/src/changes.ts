@@ -116,8 +116,8 @@ function summed(mode: ChangeSnapshot["mode"], base: string | null, all: Snapshot
   };
 }
 
-/** Jamais un programme désigné par le dépôt ou sa configuration : ni diff externe, ni filtre, ni `core.fsmonitor`. */
-const SAFE_GIT = ["-c", "core.quotePath=false", "-c", "core.fsmonitor=false"];
+const PLAIN_PATHS = ["-c", "core.quotePath=false"];
+/** Jamais un programme désigné par le dépôt ou sa configuration : ni diff externe, ni filtre (les hooks : proc.ts). */
 const DIFF = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"];
 
 /**
@@ -127,7 +127,7 @@ const DIFF = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"];
  */
 export async function repoChanges(dir: string, base: string, liveIndex?: string): Promise<ChangeSnapshot> {
   const git = (args: string[], env?: NodeJS.ProcessEnv) =>
-    runOrThrow("git", ["-C", dir, ...SAFE_GIT, ...args], { timeoutMs: 120_000, env, raw: true });
+    runOrThrow("git", ["-C", dir, ...PLAIN_PATHS, ...args], { timeoutMs: 120_000, env, raw: true });
   let target: string[];
   let env: NodeJS.ProcessEnv | undefined;
   if (liveIndex) {
@@ -135,7 +135,7 @@ export async function repoChanges(dir: string, base: string, liveIndex?: string)
     env = { ...withoutTaskforce(process.env), GIT_INDEX_FILE: liveIndex };
     await git(["read-tree", "HEAD"], env);
     // --ignore-errors, et son code de retour ignoré : un fichier que l'agent tient ouvert sous Windows ne coûte pas le relevé.
-    await run("git", ["-C", dir, ...SAFE_GIT, "add", "-A", "--ignore-errors"], { timeoutMs: 120_000, env });
+    await run("git", ["-C", dir, ...PLAIN_PATHS, "add", "-A", "--ignore-errors"], { timeoutMs: 120_000, env });
     target = ["--cached", base];
   } else {
     target = [base, "HEAD"];
@@ -330,13 +330,13 @@ export function removeLiveIndex(path: string): void {
 
 /** Les chemins que les commits de la branche changent depuis sa base ; vide s'ils ne se lisent pas. */
 export async function changedPaths(dir: string, base: string): Promise<string[]> {
-  const result = await run("git", ["-C", dir, ...SAFE_GIT, "diff", "--name-only", "-z", ...DIFF, base, "HEAD"]).catch(() => null);
+  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "diff", "--name-only", "-z", ...DIFF, base, "HEAD"]).catch(() => null);
   return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : [];
 }
 
 /** Les fichiers que la branche porte, à sa tête ; vide s'ils ne se lisent pas. */
 export async function trackedFiles(dir: string): Promise<string[]> {
-  const result = await run("git", ["-C", dir, ...SAFE_GIT, "ls-files", "-z"]).catch(() => null);
+  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "ls-files", "-z"]).catch(() => null);
   return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : [];
 }
 
