@@ -11,7 +11,7 @@
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
 > **▶ MAJ 08/12/2026 - Les quatre faibles de la dernière relecture de #565 : le serveur lit les arguments d'un appel texte par texte, comme le runner.** `[backend]` `[runner]` PR [#573](https://github.com/taskforce-project/taskforce-fullstack/pull/573)
-> - **Pourquoi** : R159 a accepté #565 au troisième tour, avec quatre faibles à suivre (`r159-j27/review-565-round3.md` du bloc-notes de la session). Ils entrent dans le correctif de sécurité : le coordinateur les fait passer avant la suite de #570.
+> - **Pourquoi** : R159 a accepté #565 au troisième tour, avec quatre faibles à suivre (`r159-j27/review-565-round3.md` du bloc-notes de la session). Ils partent avec la prochaine version, avant la suite de #570.
 > - **F3** : pour dire si les arguments d'un appel portent un secret, la porte de Cortex et le serveur MCP de TaskForce les lisent en entier, comme avant, puis chacun de leurs textes à toute profondeur, comme le runner (`ArgumentSecrets`). `contracts/README.md` le dit.
 > - **F1 et F2** : deux essais de #565 qui passaient sans leur changement échouent maintenant sans lui : un appel de plus dans `review-565-n1.test.ts`, et une décision du runner sous son propre effet (un `ask` par `cap:taskforce-changes`) avec la marque dans `review-565-n2.test.ts`.
 > - **F4** : `contracts/README.md` et `contracts/agent/adapter.md` reprennent la phrase de #565 : un appel dont le chemin porte un secret est refusé ; une recherche dont le motif en porte un tourne, sans empreinte de son entrée.
