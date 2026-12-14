@@ -40,8 +40,8 @@ export function runnerHome(dataDir: string): string {
 /**
  * Le dossier de l'alerte, celui que le runner prend (taskforce-runner/src/config.ts, `gateHome`) : un pour le compte de
  * l'ordinateur, dont la porte surveille les réglages. Le runner de chaque profil, comme un runner lancé à la main, lit la
- * même alerte, dans `~/.taskforce-runner`, hors des profils. L'app passe ce dossier au runner qu'elle lance ;
- * `TASKFORCE_GATE_HOME` le change, pour les essais.
+ * même alerte, dans `~/.taskforce-runner`, hors des profils. `TASKFORCE_GATE_HOME` le change : l'app la suit et la passe
+ * au runner qu'elle lance, et les essais y mettent un dossier jetable.
  */
 export function gateHome(env: NodeJS.ProcessEnv = process.env, home: string = homedir()): string {
   return env.TASKFORCE_GATE_HOME || join(home, ".taskforce-runner");

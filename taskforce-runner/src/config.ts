@@ -216,8 +216,8 @@ export function runnerHome(env: (key: string) => string | undefined = packageEnv
  * que la porte surveille sont ceux du compte (`~/.claude`, la politique du registre de l'utilisateur), pas ceux d'un
  * profil. Le runner de chaque profil de l'app de bureau et un runner lancé à la main lisent donc la même alerte, et
  * l'acceptent de même. Par défaut `~/.taskforce-runner`, le dossier qu'un runner lancé à la main prend déjà : hors des
- * profils, et jamais `~/.claude`, qui est à Claude Code et que la porte surveille. `TASKFORCE_GATE_HOME` le change, pour
- * les essais : un dossier jetable, jamais le vrai.
+ * profils, et jamais `~/.claude`, qui est à Claude Code et que la porte surveille. `TASKFORCE_GATE_HOME` le change : l'app
+ * de bureau la passe au runner qu'elle lance, et les essais y mettent un dossier jetable, jamais le vrai.
  */
 export function gateHome(env: (key: string) => string | undefined = packageEnv()): string {
   return env("TASKFORCE_GATE_HOME") || join(homedir(), ".taskforce-runner");
