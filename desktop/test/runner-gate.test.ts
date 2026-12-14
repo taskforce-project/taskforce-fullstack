@@ -23,14 +23,16 @@ const ADA = runnerHome(join("D:", "TaskForce", "accounts", "kc-ada"));
 const BOB = runnerHome(join("D:", "TaskForce", "accounts", "kc-bob"));
 
 /**
- * L'alerte telle que le runner du profil d'Ada l'écrit : le dossier de ce runner, les clés qui ont changé, avec l'empreinte
- * de ce qu'elles valaient, jamais la valeur.
+ * L'alerte telle que le runner du profil d'Ada l'écrit : le dossier de ce runner, et par fichier de réglages surveillé les
+ * clés qui ont changé, avec l'empreinte de ce qu'elles valaient, jamais la valeur.
  */
 const HOLD = {
   run: 42, issue: "WEB-12", rule: "runner:settings-changed", at: "2026-12-07T17:00:00Z", home: ADA,
-  user: {
-    hooks: "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-    env: "sha256:5a943f7659fd5d10cfc53f87d4459aede22e762b9dafce3cfcef402042676ba4",
+  settings: {
+    [join("C:", "Users", "ada", ".claude", "settings.json")]: {
+      hooks: "sha256:44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      env: "sha256:5a943f7659fd5d10cfc53f87d4459aede22e762b9dafce3cfcef402042676ba4",
+    },
   },
 };
 const AT = "2026-12-07T17:00:00.000Z";
@@ -54,7 +56,7 @@ describe("l'alerte de la porte du runner, vue de l'app (N1, revue de #571)", () 
     const view = readGateHold(gate, ADA);
     assert.deepEqual(view, { run: 42, issue: "WEB-12", at: AT, keys: ["env", "hooks"], policy: false });
     assert.doesNotMatch(JSON.stringify(view), /sha256/);
-    writeFileSync(join(gate, "gate-hold.json"), JSON.stringify({ ...HOLD, user: {}, policy: null }));
+    writeFileSync(join(gate, "gate-hold.json"), JSON.stringify({ ...HOLD, settings: {}, policy: null }));
     assert.deepEqual(readGateHold(gate, ADA), { run: 42, issue: "WEB-12", at: AT, keys: [], policy: true });
   }));
 
@@ -74,11 +76,17 @@ describe("l'alerte de la porte du runner, vue de l'app (N1, revue de #571)", () 
     }
   }));
 
+  it("des réglages surveillés dans plusieurs fichiers : les noms de toutes leurs clés, une fois chacun", withGate((gate) => {
+    const other = { [join("C:", "Users", "ada", ".claude-work", "settings.json")]: { hooks: null, permissions: null } };
+    writeFileSync(join(gate, "gate-hold.json"), JSON.stringify({ ...HOLD, settings: { ...HOLD.settings, ...other } }));
+    assert.deepEqual(readGateHold(gate, ADA)?.keys, ["env", "hooks", "permissions"]);
+  }));
+
   it("pas d'alerte, ou un fichier qui ne se lit pas : rien", withGate((gate) => {
     assert.equal(readGateHold(gate, ADA), null);
     writeFileSync(join(gate, "gate-hold.json"), "{not json");
     assert.equal(readGateHold(gate, ADA), null);
-    writeFileSync(join(gate, "gate-hold.json"), JSON.stringify({ user: {} }));
+    writeFileSync(join(gate, "gate-hold.json"), JSON.stringify({ settings: {} }));
     assert.equal(readGateHold(gate, ADA), null);
   }));
 

@@ -238,12 +238,12 @@ server's tests replay them in Java.
   next task does not start while that change is still there. To tell, the runner keeps the names of the changed keys
   and a fingerprint of what they were worth, never the values, in `~/.taskforce-runner/gate-hold.json`: one alert for
   your computer account, whatever folder a runner works in, since the settings it watches are the account's. Every
-  runner of the account reads it, in each profile of the desktop app as when started by hand. If you made the change
-  yourself (a plugin enabled, a permission added), accept it with `npm run accept-settings` in the runner's folder:
-  tasks start again with your settings as they are, for every runner of the account. A change you make between two
-  tasks blocks nothing. On
-  Windows, the runner takes no task while a Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`)
-  sets any of these.
+  runner of the account reads it, in each profile of the desktop app as when started by hand. The alert says which
+  settings file changed, since a runner started with `CLAUDE_CONFIG_DIR` reads another one, and holds until that file
+  is back as it was. If you made the change yourself (a plugin enabled, a permission added), accept it with
+  `npm run accept-settings` in the runner's folder: tasks start again with your settings as they are, for every runner
+  of the account. A change you make between two tasks blocks nothing. On Windows, the runner takes no task while a
+  Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`) sets any of these.
 - A failed run keeps its worktree in `~/.taskforce-runner/worktrees/run-<id>`: it is the trace of what the agent did.
   The failure message shows on the issue and in the "AI Workflows" panel.
 

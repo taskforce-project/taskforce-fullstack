@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -11,7 +11,7 @@ import { acceptSettings, fingerprint, holdFile, MissionGate, readHold, type Agen
 import { gateHome, loadConfig, type RunnerConfig } from "../src/config.js";
 import { EventRelay } from "../src/events.js";
 import {
-  alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, policyChangedText, SETTINGS_CHANGED, settingsChangedText,
+  alarmEvents, ConfigGuard, heldPolicyText, heldSettingsText, POLICY_CHANGED, policyChangedText, SETTINGS_CHANGED, settingsChangedText,
   type GateChange, type GateConfig,
 } from "../src/guard.js";
 
@@ -22,6 +22,8 @@ import {
  */
 
 const ENV = { CLAUDE_CONFIG_DIR: join(tmpdir(), "tf-claude-config") };
+/** Le fichier de réglages que surveille le faux garde, tel que l'alerte le garde. */
+const OWN = join(ENV.CLAUDE_CONFIG_DIR, "settings.json");
 const START: GateConfig = { user: { hooks: "{}", enabledPlugins: "{\"a@m\":true}" }, policy: null };
 const PLANTED: GateChange = { rule: SETTINGS_CHANGED, text: "Claude Code's settings on this computer changed", keys: ["hooks"] };
 
@@ -111,7 +113,7 @@ describe("M3 : les points de contrôle de la porte, autour de la mission", () =>
     const gate = new MissionGate(fakeGuard(START, [PLANTED]), relay, holdFile(home), 42);
     assert.equal(await gate.afterAgent({ alarm: true }), null);
     assert.deepEqual(relay.pushed, []);
-    assert.deepEqual(readHold(holdFile(home))?.user, { hooks: fingerprint("{}") });
+    assert.deepEqual(readHold(holdFile(home))?.settings, { [OWN]: { hooks: fingerprint("{}") } });
   }));
 
   it("après les tests du projet : de même, au troisième relevé", withHome(async (home) => {
@@ -209,7 +211,7 @@ describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas reven
   it("une clé qui n'existait pas au départ doit avoir disparu", withHome(async (home) => {
     const added: GateChange = { ...PLANTED, keys: ["statusLine"] };
     await assert.rejects(new MissionGate(fakeGuard(START, [added]), fakeRelay(), holdFile(home), 42).hold());
-    assert.deepEqual(readHold(holdFile(home))?.user, { statusLine: null });
+    assert.deepEqual(readHold(holdFile(home))?.settings, { [OWN]: { statusLine: null } });
     const still: GateConfig = { user: { ...START.user, statusLine: "{\"command\":\"x\"}" }, policy: null };
     await assert.rejects(new MissionGate(fakeGuard(still), fakeRelay(), holdFile(home), 43).start(), /statusLine/);
     await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 44).start();
@@ -232,7 +234,7 @@ describe("M4 : une alerte tient tant que ce qu'elle a vu changer n'est pas reven
     // La 42 voit l'env changer : le fichier garde son empreinte, pas le jeton.
     await assert.rejects(new MissionGate(fakeGuard(tokens, [{ ...PLANTED, keys: ["env"] }]), fakeRelay(), holdFile(home), 42).hold());
     assert.doesNotMatch(readFileSync(holdFile(home), "utf8"), /tf-user-token/);
-    assert.deepEqual(readHold(holdFile(home))?.user, { env: fingerprint(tokens.user.env) });
+    assert.deepEqual(readHold(holdFile(home))?.settings, { [OWN]: { env: fingerprint(tokens.user.env) } });
     // L'empreinte suffit à comparer : une env encore autre tient l'alerte ; revenue, la mission part.
     const other: GateConfig = { ...tokens, user: { ...tokens.user, env: "{\"API_TOKEN\":\"tf-other-token\"}" } };
     await assert.rejects(new MissionGate(fakeGuard(other), fakeRelay(), holdFile(home), 43).start(), /\(env in .*settings\.json\)/);
@@ -281,7 +283,7 @@ describe("N1 : un changement que la personne a fait elle-même s'accepte, par un
   }));
 
   it("les messages nomment la commande", () => {
-    for (const text of [settingsChangedText(["hooks"], ENV), heldSettingsText(["hooks"], ENV), policyChangedText(), heldPolicyText()]) {
+    for (const text of [settingsChangedText(["hooks"], ENV), heldSettingsText([[OWN, ["hooks"]]]), policyChangedText(), heldPolicyText()]) {
       assert.match(text, /If you made this change yourself, run `npm run accept-settings` in the runner's folder\.$/);
     }
   });
@@ -338,7 +340,7 @@ describe("F1 : une seule alerte pour le compte de l'ordinateur, que voit chaque 
 
     // La mission de Bob, dans l'autre profil, ne part pas.
     const relay = fakeRelay();
-    const held = heldSettingsText(["enabledPlugins"], ENV);
+    const held = heldSettingsText([[OWN, ["enabledPlugins"]]]);
     await assert.rejects(MissionGate.forRunner(bob, fakeGuard(withPlugin), relay, 7).start(), { message: held });
     assert.deepEqual(relay.pushed, alarmEvents(SETTINGS_CHANGED, held));
 
@@ -348,6 +350,44 @@ describe("F1 : une seule alerte pour le compte de l'ordinateur, que voit chaque 
     await MissionGate.forRunner(ada, fakeGuard(withPlugin), fakeRelay(), 43).start();
     assert.equal(readHold(holdFile(ada.gateHome)), null);
   }));
+});
+
+describe("l'alerte garde le fichier de réglages qu'elle a vu changer (relecture de #574)", () => {
+  it("un runner qui lit d'autres réglages (CLAUDE_CONFIG_DIR) compare l'alerte à ce fichier : elle tient tant qu'il n'est pas revenu", withHome(async (home) => {
+    const file = holdFile(join(home, "gate"));
+    const settings = (name: string) => {
+      const dir = join(home, name);
+      mkdirSync(dir);
+      const path = join(dir, "settings.json");
+      return { path, write: (value: unknown) => writeFileSync(path, JSON.stringify(value)), guard: () => ConfigGuard.begin({ env: { CLAUDE_CONFIG_DIR: dir }, readPolicy: async () => null }) };
+    };
+    const own = settings("claude");
+    const work = settings("claude-work");
+    own.write({});
+    work.write({});
+
+    // Un runner qui lit `claude-work` y voit apparaître un hook pendant sa mission : l'alerte dit quel fichier a changé.
+    const mission = new MissionGate(await work.guard(), fakeRelay(), file, 42);
+    work.write({ hooks: { SessionStart: [] } });
+    await assert.rejects(mission.hold());
+    assert.deepEqual(readHold(file)?.settings, { [work.path]: { hooks: null } });
+
+    // Un autre runner du compte lit `claude`, où rien n'a changé : l'alerte compare `claude-work`, et tient.
+    const relay = fakeRelay();
+    await assert.rejects(new MissionGate(await own.guard(), relay, file, 7).start(), { message: heldSettingsText([[work.path, ["hooks"]]]) });
+    assert.equal(relay.pushed.length, 2);
+    assert.ok(existsSync(file), "the alert still holds");
+
+    // `claude-work` revenu comme avant : l'alerte tombe, depuis l'un comme depuis l'autre.
+    work.write({});
+    await new MissionGate(await own.guard(), fakeRelay(), file, 8).start();
+    assert.ok(!existsSync(file), "the alert is gone");
+  }));
+
+  it("plusieurs fichiers : le refus les nomme tous", () => {
+    assert.match(heldSettingsText([[join("x", "a.json"), ["hooks"]], [join("y", "b.json"), ["env", "permissions"]]]),
+      /\(hooks in .*a\.json; env, permissions in .*b\.json\), so the runner does not start this mission\. Check these files before delegating again\./);
+  });
 });
 
 /** La configuration que le runner charge avec ces variables (`loadConfig`), son environnement remis ensuite comme avant. */

@@ -4,7 +4,8 @@ import { dirname, join } from "node:path";
 import type { RunnerEvent } from "./api.js";
 import type { RunnerConfig } from "./config.js";
 import {
-  alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, SETTINGS_CHANGED, type ConfigGuard, type GateChange,
+  alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, readUserSettings, SETTINGS_CHANGED, userSettingsPath,
+  type ConfigGuard, type GateChange,
 } from "./guard.js";
 import { sha256 } from "./harness/written.js";
 import { log } from "./log.js";
@@ -32,7 +33,8 @@ export type Guard = Pick<ConfigGuard, "changes" | "snapshot" | "env">;
 
 /**
  * Une alerte qui tient : la mission arrêtée (son numéro, et la clé de son issue, qui la nomme dans l'app), sa règle, et
- * l'empreinte de ce que valaient au départ de cette mission les clés qu'elle a vues changer (`null` : absente). Jamais la
+ * l'empreinte de ce que valaient au départ de cette mission les clés qu'elle a vues changer (`null` : absente), par
+ * fichier de réglages surveillé : un runner en lit un autre que celui de la personne avec `CLAUDE_CONFIG_DIR`. Jamais la
  * valeur : une `env` peut porter des jetons, et l'empreinte suffit à voir si elle est revenue (R159, second tour de #571).
  * `policy` n'est là que si c'est la politique du registre qui a changé. `home` : le dossier du runner qui l'a posée, où
  * l'app de bureau reconnaît une alerte de son propre travail (F1, troisième tour de #571).
@@ -43,13 +45,18 @@ export interface GateHold {
   rule: string;
   at: string;
   home?: string;
-  user: Record<string, string | null>;
+  settings: Record<string, Record<string, string | null>>;
   policy?: string | null;
 }
 
 /** Le fichier de l'alerte qui tient, dans le dossier de l'alerte, un pour le compte de l'ordinateur (config.ts). */
 export function holdFile(gateHome: string): string {
   return join(gateHome, "gate-hold.json");
+}
+
+/** Les réglages que garde une alerte : par fichier, l'empreinte de chaque clé. */
+function keptSettings(value: unknown): value is GateHold["settings"] {
+  return Boolean(value) && typeof value === "object" && Object.values(value as object).every((keys) => keys && typeof keys === "object");
 }
 
 /** L'empreinte d'une valeur de la porte (`sha256:`), ou null pour une clé absente. */
@@ -70,7 +77,7 @@ export function readHold(file: string): GateHold | null {
   }
   try {
     const hold = JSON.parse(text) as Partial<GateHold>;
-    if (typeof hold.run === "number" && typeof hold.rule === "string" && hold.user && typeof hold.user === "object") {
+    if (typeof hold.run === "number" && typeof hold.rule === "string" && keptSettings(hold.settings)) {
       return hold as GateHold;
     }
   } catch {
@@ -144,14 +151,19 @@ export class MissionGate {
     const hold = readHold(this.file);
     if (!hold) return;
     const now = this.guard.snapshot();
-    const keys = Object.keys(hold.user).filter((key) => fingerprint(now.user[key]) !== hold.user[key]).sort();
+    const own = userSettingsPath(this.guard.env);
+    // Chaque fichier se compare au sien : celui que ce runner surveille, relevé au départ ; un autre, relu tel qu'il est.
+    const still = Object.entries(hold.settings).map(([path, kept]) => {
+      const values = path === own ? now.user : readUserSettings(path);
+      return [path, Object.keys(kept).filter((key) => fingerprint(values[key]) !== kept[key]).sort()] as const;
+    }).filter(([, keys]) => keys.length > 0);
     const policy = "policy" in hold && hold.policy !== fingerprint(now.policy);
-    if (!policy && keys.length === 0) {
+    if (!policy && still.length === 0) {
       rmSync(this.file, { force: true });
       log.info(`What stopped run #${hold.run} is back as it was: missions start again.`);
       return;
     }
-    const text = policy ? heldPolicyText() : heldSettingsText(keys, this.guard.env);
+    const text = policy ? heldPolicyText() : heldSettingsText(still);
     await this.trace({ rule: policy ? POLICY_CHANGED : SETTINGS_CHANGED, text });
   }
 
@@ -215,7 +227,9 @@ export class MissionGate {
     const hold: GateHold = {
       run: this.runId, ...(this.issue ? { issue: this.issue } : {}), rule: change.rule, at: new Date().toISOString(),
       ...(this.home ? { home: this.home } : {}),
-      user: Object.fromEntries((change.keys ?? []).map((key) => [key, fingerprint(start.user[key])])),
+      settings: change.keys?.length
+        ? { [userSettingsPath(this.guard.env)]: Object.fromEntries(change.keys.map((key) => [key, fingerprint(start.user[key])])) }
+        : {},
       ...(change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {}),
     };
     try {
