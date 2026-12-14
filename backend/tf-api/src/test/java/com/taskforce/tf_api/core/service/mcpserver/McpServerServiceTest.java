@@ -498,6 +498,17 @@ class McpServerServiceTest {
     }
 
     @Test
+    @DisplayName("les arguments se lisent aussi texte par texte, comme le runner les lit (R159 de #565, F3)")
+    void each_text_of_the_arguments_is_read() throws Exception {
+        String content = mapper.writeValueAsString(Map.of("text", "Done.\nghp_" + "x".repeat(36)));
+        JsonNode result = callTool(user(), "add_comment", Map.of("projectId", 12, "issueId", 5, "content", content), "acme");
+
+        assertThat(result.path("isError").asBoolean()).isTrue();
+        assertThat(result.path("content").get(0).path("text").asText()).contains("refuse it");
+        verify(gestures, never()).comment(any(), any(), any());
+    }
+
+    @Test
     @DisplayName("une règle de l'entreprise qui refuse vaut aussi pour un agent connecté de dehors")
     void a_company_rule_holds_for_an_outside_agent() {
         Map<String, Object> rule = new java.util.LinkedHashMap<>();

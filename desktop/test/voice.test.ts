@@ -145,9 +145,9 @@ describe("Voice", () => {
     });
 
     describe("prepared by itself, a little after the app opens", () => {
-      const until = async (condition: () => boolean) => {
-        for (let i = 0; i < 300 && !condition(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-        assert.equal(condition(), true);
+      const until = async (condition: () => boolean | Promise<boolean>) => {
+        for (let i = 0; i < 300 && !(await condition()); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+        assert.equal(await condition(), true);
       };
 
       it("downloads the missing model, with nothing to validate", async () => {
@@ -156,9 +156,9 @@ describe("Voice", () => {
 
         voice.prepareInBackground(5);
 
-        await until(() => existsSync(join(dir, "verified.json")));
+        // L'état, pas `verified.json` : le fichier existe dès son ouverture, avant que le téléchargement soit fini.
+        await until(async () => (await voice.status()).state === "ready");
         assert.equal(calls.length, 2);
-        assert.equal((await voice.status()).state, "ready");
       });
 
       it("leaves a model already here alone", async () => {
