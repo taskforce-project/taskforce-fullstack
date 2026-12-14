@@ -10,6 +10,14 @@
 >
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
+> **▶ MAJ 14/12/2026 - Le runner juge un chemin par le dossier que l'outil lit, et une commande git par le dépôt de la copie.** `[runner]` PR [#577](https://github.com/taskforce-project/taskforce-fullstack/pull/577)
+> - **Pourquoi** : Claude Code lit un chemin à sa façon : depuis le dossier où il est, qu'un `cd` change, sans les blancs autour, avec `~` pour le dossier personnel. La porte, la demande et la chronologie partagent maintenant cette lecture (`src/harness/tool-path.ts`), depuis le dossier que chaque hook donne. Un chemin qui reste dans la copie ne se demande plus pour rien après un `cd`.
+> - **Ce qui n'a pas de lecture sûre se demande** : un nom que Windows ne garde pas tel quel, un lecteur sans sa racine, un caractère invisible, un outil de fichier sans chemin. Un chemin du réseau est hors de la copie, et ne se suit pas pour être jugé.
+> - **Un dossier `.git` de la copie** revient à la personne, à toute profondeur et quelle que soit sa casse, comme une commande git lancée sous un `HEAD` de la copie : ce dépôt-là n'est peut-être pas le sien.
+> - **Les règles par défaut ne changent pas.** Pas de migration nécessaire.
+> - **Vérifié** : runner `tsc` et `npm test` (1 088 essais) ; chaque changement retiré à son tour fait tomber au moins un essai neuf ; la porte jouée avec Claude Code 2.1.312, sous Windows, dans des dossiers jetables.
+> - **Suite** : la relecture R159.
+
 > **▶ MAJ 14/12/2026 - L'alerte de la porte du runner vaut pour le compte de l'ordinateur : posée depuis un profil, elle tient pour tous, et s'accepte de n'importe lequel (F1 du troisième tour de #571).** `[runner]` `[desktop]` `[frontend]` PR [#574](https://github.com/taskforce-project/taskforce-fullstack/pull/574)
 > - **Pourquoi** : R159, troisième tour de #571 (`r159-j27/review-571-round3.md` du bloc-notes de la session, « Faible ») : l'alerte (`gate-hold.json`) était rangée dans le dossier du runner, que l'app de bureau donne à chaque profil depuis #568. Or la porte surveille les réglages du compte de l'ordinateur (`~/.claude`, la politique du registre de l'utilisateur) : une mission d'un autre profil, ou d'un runner lancé à la main, partait malgré l'alerte.
 > - **L'emplacement** : `~/.taskforce-runner/gate-hold.json`, un pour le compte, quel que soit le dossier du runner (`gateHome`, `config.ts`). C'est le dossier qu'un runner lancé à la main prend déjà ; il est hors des profils, et ce n'est pas `~/.claude`, qui est à Claude Code et que la porte surveille. `TASKFORCE_GATE_HOME` le change : l'app la suit, et la passe au runner qu'elle lance et à `--accept-settings` ; les essais y mettent un dossier jetable, jamais le vrai.
