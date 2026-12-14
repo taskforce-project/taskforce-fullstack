@@ -15,8 +15,8 @@
 > - **F3** : pour dire si les arguments d'un appel portent un secret, la porte de Cortex et le serveur MCP de TaskForce les lisent en entier, comme avant, puis chacun de leurs textes à toute profondeur, comme le runner (`ArgumentSecrets`). `contracts/README.md` le dit.
 > - **F1 et F2** : deux essais de #565 qui passaient sans leur changement échouent maintenant sans lui : un appel de plus dans `review-565-n1.test.ts`, et une décision du runner sous son propre effet (un `ask` par `cap:taskforce-changes`) avec la marque dans `review-565-n2.test.ts`.
 > - **F4** : `contracts/README.md` et `contracts/agent/adapter.md` reprennent la phrase de #565 : un appel dont le chemin porte un secret est refusé ; une recherche dont le motif en porte un tourne, sans empreinte de son entrée.
-> - **Vérifié** : runner `npm test` (911 essais) et `tsc --noEmit` ; F1 échoue sans la ligne N1 (1 essai sur 8), F2 avec le contrôle de la marque remis après le compte (1 sur 10). Backend : `mvn verify` sous le verrou, en attente.
-> - **Suite** : la CI, le rapport à `main`, puis la suite de #570.
+> - **Vérifié** : backend `mvn verify` (5 997 essais, aucun échec, les seuils de couverture tenus) ; les essais neufs de `CortexGateTest` et `McpServerServiceTest` échouent sur les services de `dev`. Après la reprise de `dev` (#571 et #572 ; un conflit, cette feuille de route), qui ne touche pas au backend : runner `tsc --noEmit` et `npm test` (985 essais) ; F1 échoue sans la ligne N1 (1 essai sur 8), F2 avec le contrôle de la marque remis après le compte (1 sur 10).
+> - **Suite** : la relecture R159, puis la fusion ; #570 reprend ensuite.
 
 > **▶ MAJ 08/12/2026 - Les trois faibles de la dernière relecture de #568 : un travail repris sans question, un refus sans essai, un bouton mal nommé.** `[desktop]` `[frontend]` PR [#572](https://github.com/taskforce-project/taskforce-fullstack/pull/572)
 > - **Pourquoi** : R159 a accepté #568, fusionnée le 08/12, avec trois faibles à corriger dans une PR à part (`r159-j27/review-568-round3.md` du bloc-notes de la session).
