@@ -342,7 +342,7 @@ describe("la conversation avec l'agent (R140)", () => {
 
 describe("reprendre une session de Claude Code", () => {
   const config = (): RunnerConfig => ({
-    ...parseRunnerConfigFile({}), apiUrl: "http://x/api", clientId: "tf-runner-test", clientSecret: "s", home: "/tmp/tf",
+    ...parseRunnerConfigFile({}), apiUrl: "http://x/api", clientId: "tf-runner-test", clientSecret: "s", home: "/tmp/tf", gateHome: "/tmp/tf-gate",
   });
 
   it("le brief passe par l'entrée, la session n'est demandée que sur une reprise", () => {

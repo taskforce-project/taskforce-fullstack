@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import type { RunnerEvent } from "../src/api.js";
 import { acceptSettings, fingerprint, holdFile, MissionGate, readHold, type AgentRun, type Guard } from "../src/checkpoints.js";
+import { gateHome, loadConfig, type RunnerConfig } from "../src/config.js";
 import { EventRelay } from "../src/events.js";
 import {
   alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, policyChangedText, SETTINGS_CHANGED, settingsChangedText,
@@ -264,10 +265,11 @@ function withoutCredentials(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !/^TASKFORCE_RUNNER_CLIENT_/.test(name)));
 }
 
-describe("N1 : un changement que la personne a fait elle-même s'accepte, par une commande claire (R159, revue de #571)", () => {
-  const ENABLED: GateChange = { rule: SETTINGS_CHANGED, text: "Claude Code's settings on this computer changed", keys: ["enabledPlugins"] };
-  const withPlugin: GateConfig = { user: { ...START.user, enabledPlugins: "{\"a@m\":true,\"b@m\":true}" }, policy: null };
+/** La personne active un plugin pendant une mission ; puis ses réglages, plugin compris. */
+const ENABLED: GateChange = { rule: SETTINGS_CHANGED, text: "Claude Code's settings on this computer changed", keys: ["enabledPlugins"] };
+const withPlugin: GateConfig = { user: { ...START.user, enabledPlugins: "{\"a@m\":true,\"b@m\":true}" }, policy: null };
 
+describe("N1 : un changement que la personne a fait elle-même s'accepte, par une commande claire (R159, revue de #571)", () => {
   it("acceptSettings lève l'alerte : la mission suivante part avec les réglages tels qu'ils sont", withHome(async (home) => {
     // La personne active un plugin pendant une mission : la mission s'arrête, l'alerte tient.
     await assert.rejects(new MissionGate(fakeGuard(START, [ENABLED]), fakeRelay(), holdFile(home), 42).hold());
@@ -284,16 +286,81 @@ describe("N1 : un changement que la personne a fait elle-même s'accepte, par un
     }
   });
 
-  it("taskforce-runner --accept-settings lève l'alerte du dossier du runner, et le dit", withHome(async (home) => {
+  it("taskforce-runner --accept-settings lève l'alerte du compte, et le dit", withHome(async (home) => {
     await assert.rejects(new MissionGate(fakeGuard(START, [ENABLED]), fakeRelay(), holdFile(home), 42).hold());
-    const run = (): string => execFileSync(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/index.ts", import.meta.url)),
-      "--accept-settings"], {
-      encoding: "utf8",
-      // Sans les identifiants du runner : l'app de bureau lance la commande seule, sans rien réclamer à TaskForce.
-      env: { ...withoutCredentials(process.env), TASKFORCE_RUNNER_HOME: home },
-    });
-    assert.match(run(), /The alert from run #42 is lifted/);
+    const folders = { TASKFORCE_GATE_HOME: home, TASKFORCE_RUNNER_HOME: join(home, "runner") };
+    assert.match(acceptFromCli(folders), /The alert from run #42 is lifted/);
     assert.ok(!existsSync(holdFile(home)));
-    assert.match(run(), /No alert holds/);
+    assert.match(acceptFromCli(folders), /No alert holds/);
   }));
 });
+
+/**
+ * `taskforce-runner --accept-settings`, comme l'app de bureau la lance : sans les identifiants du runner, l'app lance la
+ * commande seule, sans rien réclamer à TaskForce. Les deux dossiers sont jetables, jamais ceux du poste, même pour un
+ * runner qui lirait l'alerte dans son propre dossier.
+ */
+function acceptFromCli(vars: { TASKFORCE_GATE_HOME: string; TASKFORCE_RUNNER_HOME: string }): string {
+  if (!Object.values(vars).every((folder) => folder.startsWith(tmpdir()))) throw new Error("throwaway folders only");
+  const script = fileURLToPath(new URL("../src/index.ts", import.meta.url));
+  return execFileSync(process.execPath, ["--import", "tsx", script, "--accept-settings"], {
+    encoding: "utf8",
+    env: { ...withoutCredentials(process.env), ...vars },
+  });
+}
+
+describe("F1 : une seule alerte pour le compte de l'ordinateur, que voit chaque profil (R159, troisième tour de #571)", () => {
+  const lookup = (vars: Record<string, string>) => (key: string): string | undefined => vars[key];
+
+  it("le dossier de l'alerte : le dossier personnel, quel que soit le dossier du runner ; TASKFORCE_GATE_HOME le change", () => {
+    const runner = join(tmpdir(), "accounts", "kc-ada", "runner");
+    assert.equal(gateHome(lookup({ TASKFORCE_RUNNER_HOME: runner })), join(homedir(), ".taskforce-runner"));
+    assert.equal(gateHome(lookup({ TASKFORCE_RUNNER_HOME: runner, TASKFORCE_GATE_HOME: join(tmpdir(), "gate") })), join(tmpdir(), "gate"));
+    assert.equal(gateHome(lookup({ TASKFORCE_GATE_HOME: "" })), join(homedir(), ".taskforce-runner"), "an empty value is no folder");
+  });
+
+  it("posée depuis un profil, elle refuse la mission d'un autre ; acceptée depuis le second, elle tombe pour les deux", withHome(async (root) => {
+    // Le dossier du runner de chaque profil, comme l'app de bureau le donne, et un dossier personnel jetable pour l'alerte.
+    const profile = (id: string) => ({
+      TASKFORCE_RUNNER_HOME: join(root, "accounts", id, "runner"),
+      TASKFORCE_GATE_HOME: join(root, "home", ".taskforce-runner"),
+    });
+    // La configuration que le runner de chaque profil charge, avec les variables que l'app lui donne.
+    const ada = loadedWith(profile("kc-ada"));
+    const bob = loadedWith(profile("kc-bob"));
+    assert.ok(ada.gateHome.startsWith(root) && ada.home.startsWith(root), "throwaway folders, never the real ones");
+
+    // Ada active un plugin pendant sa mission : la mission s'arrête, l'alerte tient.
+    await assert.rejects(MissionGate.forRunner(ada, fakeGuard(START, [ENABLED]), fakeRelay(), 42, "WEB-12").hold());
+    // Une seule alerte, hors du dossier de chaque runner. Elle garde celui du runner qui l'a posée.
+    assert.equal(readHold(holdFile(bob.gateHome))?.home, ada.home);
+    assert.ok(!existsSync(holdFile(ada.home)) && !existsSync(holdFile(bob.home)));
+
+    // La mission de Bob, dans l'autre profil, ne part pas.
+    const relay = fakeRelay();
+    const held = heldSettingsText(["enabledPlugins"], ENV);
+    await assert.rejects(MissionGate.forRunner(bob, fakeGuard(withPlugin), relay, 7).start(), { message: held });
+    assert.deepEqual(relay.pushed, alarmEvents(SETTINGS_CHANGED, held));
+
+    // Bob l'accepte depuis son profil, par la commande que l'app lance : elle tombe pour les deux.
+    assert.match(acceptFromCli(profile("kc-bob")), /The alert from run #42 is lifted/);
+    await MissionGate.forRunner(bob, fakeGuard(withPlugin), fakeRelay(), 8).start();
+    await MissionGate.forRunner(ada, fakeGuard(withPlugin), fakeRelay(), 43).start();
+    assert.equal(readHold(holdFile(ada.gateHome)), null);
+  }));
+});
+
+/** La configuration que le runner charge avec ces variables (`loadConfig`), son environnement remis ensuite comme avant. */
+function loadedWith(vars: Record<string, string>): RunnerConfig {
+  const env: Record<string, string> = { ...vars, TASKFORCE_RUNNER_CLIENT_ID: "tf-runner-test", TASKFORCE_RUNNER_CLIENT_SECRET: "s" };
+  const before = Object.keys(env).map((key) => [key, process.env[key]] as const);
+  Object.assign(process.env, env);
+  try {
+    return loadConfig();
+  } finally {
+    for (const [key, value] of before) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
+}

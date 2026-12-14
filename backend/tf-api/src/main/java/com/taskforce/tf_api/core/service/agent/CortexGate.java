@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
@@ -463,7 +464,8 @@ public class CortexGate {
     Map<String, String> floorFacts(AgentTool tool, String argsJson, Exposure exposure) {
         Map<String, String> facts = new LinkedHashMap<>();
         facts.put("actor", "agent");
-        if (argsJson != null && SecretScan.in(argsJson)) {
+        // Les arguments tels qu'ils sont arrivés, puis chacun de leurs textes, comme le runner (R159 de #565, F3).
+        if (argsJson != null && (SecretScan.in(argsJson) || ArgumentSecrets.in(tree(argsJson)))) {
             facts.put("secret", "true");
         }
         if (exposure != null && exposure.untrusted()) {
@@ -542,12 +544,17 @@ public class CortexGate {
     }
 
     private JsonNode args(String argsJson) {
+        JsonNode node = tree(argsJson);
+        return node != null && node.isObject() ? node : null;
+    }
+
+    /** Les arguments lus en JSON, quelle que soit leur forme ; null quand ils ne se lisent pas. */
+    private JsonNode tree(String argsJson) {
         if (argsJson == null || argsJson.isBlank()) {
             return null;
         }
         try {
-            JsonNode node = objectMapper.readTree(argsJson);
-            return node != null && node.isObject() ? node : null;
+            return objectMapper.readTree(argsJson);
         } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             return null;
         }

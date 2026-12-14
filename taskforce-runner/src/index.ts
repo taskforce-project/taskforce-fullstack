@@ -23,7 +23,7 @@ import { askInTaskForce } from "./approvals.js";
 import { ChangeTracker, changedPaths, liveIndexPath, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
 import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
-import { loadConfig, runnerHome, type RepoConfig, type RunnerConfig } from "./config.js";
+import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import { exitFacts, judgeExit, type ExitVerdict } from "./exits.js";
 import { failureMessage } from "./failure.js";
@@ -157,9 +157,10 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     log.info(`Rules v${rules.version} (${rules.rules.length} rules, ${rules.digest?.slice(0, 15)}...)`);
     await ensureAgentReady(config);
     // Ce qui tient la porte du côté de Claude Code, relevé avant que le dépôt ne fasse quoi que ce soit (guard.ts), et ses
-    // points de contrôle (checkpoints.ts), qui encadrent la mission de bout en bout.
+    // points de contrôle (checkpoints.ts), qui encadrent la mission de bout en bout. L'alerte est celle du compte de
+    // l'ordinateur, la même pour chaque runner du compte.
     const guard = await ConfigGuard.begin();
-    const gate = new MissionGate(guard, relay, holdFile(config.home), claim.runId, claim.issueKey);
+    const gate = MissionGate.forRunner(config, guard, relay, claim.runId, claim.issueKey);
     const ask = (tool: string, summary: string): Promise<boolean> =>
       askInTaskForce(api, claim.runId, tool, summary, config.agent.approvalTimeoutMinutes * 60_000, undefined, "runner");
     const visibility = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
@@ -458,10 +459,11 @@ async function check(config: RunnerConfig, api: TaskforceApi): Promise<boolean> 
 async function main(): Promise<void> {
   const args = new Set(process.argv.slice(2));
 
-  // La personne a fait elle-même le changement qu'une alerte de la porte a vu : l'alerte tombe (N1, revue de #571). Seul le
-  // dossier du runner compte : l'app de bureau lance la commande sans ses identifiants.
+  // La personne a fait elle-même le changement qu'une alerte de la porte a vu : l'alerte tombe (N1, revue de #571), pour
+  // tout le compte de l'ordinateur, quel que soit le profil d'où elle l'accepte (F1). Seul le dossier de l'alerte compte :
+  // l'app de bureau lance la commande sans les identifiants du runner.
   if (args.has("--accept-settings")) {
-    const lifted = acceptSettings(holdFile(runnerHome()));
+    const lifted = acceptSettings(holdFile(gateHome()));
     log.info(lifted
       ? `The alert from run #${lifted.run} is lifted: missions start again with Claude Code's settings as they are now.`
       : "No alert holds: missions start with Claude Code's settings as they are.");

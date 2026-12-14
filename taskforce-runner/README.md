@@ -229,9 +229,12 @@ server's tests replay them in Java.
   settings keep its hooks on for the whole task. The task stops if your settings change while it runs on what touches
   hooks, permissions, the environment or the commands Claude Code runs: something on this computer wrote there. The
   next task does not start while that change is still there. To tell, the runner keeps the names of the changed keys
-  and a fingerprint of what they were worth (`gate-hold.json` in its folder), never the values. If you made the change
+  and a fingerprint of what they were worth, never the values, in `~/.taskforce-runner/gate-hold.json`: one alert for
+  your computer account, whatever folder a runner works in, since the settings it watches are the account's. Every
+  runner of the account reads it, in each profile of the desktop app as when started by hand. If you made the change
   yourself (a plugin enabled, a permission added), accept it with `npm run accept-settings` in the runner's folder:
-  tasks start again with your settings as they are. A change you make between two tasks blocks nothing. On
+  tasks start again with your settings as they are, for every runner of the account. A change you make between two
+  tasks blocks nothing. On
   Windows, the runner takes no task while a Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`)
   sets any of these.
 - A failed run keeps its worktree in `~/.taskforce-runner/worktrees/run-<id>`: it is the trace of what the agent did.
