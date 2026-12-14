@@ -147,7 +147,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
         toast.error(t.common.error, { description: t.auth.ui.twoFactorEnterCode })
         return
       }
-      if (!globalRateLimiter.isAllowed("login-2fa", 6, 2 * 60 * 1000)) {
+      if (!globalRateLimiter.isAllowed("login-2fa", 5, 15 * 60 * 1000)) {
         toast.error(t.common.error, { description: t.auth.ui.twoFactorTooManyCodes })
         return
       }
