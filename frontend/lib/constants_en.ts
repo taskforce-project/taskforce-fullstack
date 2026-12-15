@@ -198,7 +198,7 @@ export const CONSTANTS_EN = {
       twoFactorVerify: "Verify",
       twoFactorUseAnother: "← Use another account",
       twoFactorEnterCode: "Enter the 6-digit code.",
-      twoFactorTooManyCodes: "Too many wrong codes. Wait a minute and try again.",
+      twoFactorTooManyCodes: "Too many wrong codes. Wait 15 minutes and try again.",
       twoFactorSetupTitle: "Enable two-factor authentication",
       twoFactorSetupDesc: "Scan the QR code with your authenticator app (Google Authenticator, Authy, 1Password…), then enter the 6-digit code to confirm.",
       twoFactorActivate: "Enable",

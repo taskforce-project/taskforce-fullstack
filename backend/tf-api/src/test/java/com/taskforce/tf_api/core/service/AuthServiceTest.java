@@ -7,7 +7,6 @@ import com.taskforce.tf_api.core.dto.response.AuthResponse;
 import com.taskforce.tf_api.core.dto.response.RegisterResponse;
 import com.taskforce.tf_api.core.dto.response.VerifyOtpResponse;
 import com.taskforce.tf_api.core.enums.OtpType;
-import com.taskforce.tf_api.core.model.OtpVerification;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.shared.exception.BusinessException;
@@ -336,22 +335,18 @@ class AuthServiceTest {
 
         private VerifyOtpRequest verifyRequest;
         private UserRepresentation keycloakUser;
-        private OtpVerification otpVerification;
 
         @BeforeEach
         void setUp() {
             verifyRequest = TestDataBuilder.buildVerifyOtpRequest(TEST_EMAIL, TEST_OTP_CODE);
             keycloakUser = TestDataBuilder.buildKeycloakUser(TEST_EMAIL, "Test", "User", false);
             keycloakUser.setId(TEST_KEYCLOAK_ID);
-            otpVerification = TestDataBuilder.buildOtp(TEST_EMAIL, TEST_OTP_CODE, OtpType.EMAIL_VERIFICATION);
-            otpVerification.setKeycloakId(TEST_KEYCLOAK_ID);
         }
 
         @Test
         @DisplayName("devrait créer l'utilisateur et son workspace, puis renvoyer vers la connexion")
         void verifyOtp_shouldCreateUser_whenOtpValid() {
             // Given
-            when(otpService.verifyOtpAndGetDetails(TEST_EMAIL, TEST_OTP_CODE)).thenReturn(otpVerification);
             when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
             doNothing().when(keycloakService).verifyEmail(TEST_KEYCLOAK_ID);
             when(userRepository.save(any(User.class))).thenAnswer(i -> {
@@ -371,6 +366,7 @@ class AuthServiceTest {
             // Migration OIDC : plus d'auto-login post-inscription → redirection vers /login.
             assertThat(response.getAuthData()).isNull();
 
+            verify(otpService).verifyOtp(TEST_EMAIL, TEST_OTP_CODE, OtpType.EMAIL_VERIFICATION);
             verify(keycloakService).verifyEmail(TEST_KEYCLOAK_ID);
             verify(userRepository).save(userCaptor.capture());
             verify(emailService).sendWelcomeEmail(TEST_EMAIL, "Test");
@@ -385,7 +381,8 @@ class AuthServiceTest {
         @DisplayName("devrait lancer exception si OTP invalide")
         void verifyOtp_shouldThrowException_whenOtpInvalid() {
             // Given
-            when(otpService.verifyOtpAndGetDetails(TEST_EMAIL, TEST_OTP_CODE)).thenReturn(null);
+            doThrow(new OtpService.InvalidCode())
+                .when(otpService).verifyOtp(TEST_EMAIL, TEST_OTP_CODE, OtpType.EMAIL_VERIFICATION);
 
             // When/Then
             assertThatThrownBy(() -> authService.verifyOtpAndCompleteRegistration(verifyRequest))
@@ -697,7 +694,6 @@ class AuthServiceTest {
             // Given
             String newPassword = "NewPassword123!";
 
-            when(otpService.verifyOtpWithType(TEST_EMAIL, TEST_OTP_CODE, OtpType.PASSWORD_RESET)).thenReturn(true);
             when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
             doNothing().when(keycloakService).updatePassword(TEST_KEYCLOAK_ID, newPassword);
             doNothing().when(otpService).invalidateAllPendingOtps(TEST_EMAIL);
@@ -706,6 +702,7 @@ class AuthServiceTest {
             authService.resetPassword(TEST_EMAIL, TEST_OTP_CODE, newPassword);
 
             // Then
+            verify(otpService).verifyOtp(TEST_EMAIL, TEST_OTP_CODE, OtpType.PASSWORD_RESET);
             verify(keycloakService).updatePassword(TEST_KEYCLOAK_ID, newPassword);
             verify(otpService).invalidateAllPendingOtps(TEST_EMAIL);
         }
@@ -714,7 +711,8 @@ class AuthServiceTest {
         @DisplayName("devrait lancer exception si OTP invalide")
         void resetPassword_shouldThrowException_whenOtpInvalid() {
             // Given
-            when(otpService.verifyOtpWithType(TEST_EMAIL, "WRONGCODE", OtpType.PASSWORD_RESET)).thenReturn(false);
+            doThrow(new OtpService.InvalidCode())
+                .when(otpService).verifyOtp(TEST_EMAIL, "WRONGCODE", OtpType.PASSWORD_RESET);
 
             // When/Then
             assertThatThrownBy(() -> authService.resetPassword(TEST_EMAIL, "WRONGCODE", "NewPassword123!"))
