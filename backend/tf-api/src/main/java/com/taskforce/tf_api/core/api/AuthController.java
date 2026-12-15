@@ -82,7 +82,7 @@ public class AuthController {
 
     /**
      * Inscription d'un nouvel utilisateur (Étape 1/2)
-     * Crée le compte dans Keycloak et envoie l'OTP
+     * Envoie un code à l'adresse ; le compte est créé à l'étape 2
      * POST /api/auth/register
      */
     @PostMapping("/register")
@@ -108,7 +108,7 @@ public class AuthController {
             RegisterResponse response = authService.register(request);
 
             return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Account created. Please verify your email.", response));
+                .body(ApiResponse.success("Sign-up received", response));
 
         } catch (Exception e) {
             log.error("Erreur lors de l'inscription : {}", e.getMessage());
@@ -119,7 +119,7 @@ public class AuthController {
 
     /**
      * Vérification du code OTP et finalisation de l'inscription (Étape 2/2)
-     * Vérifie l'OTP et crée l'utilisateur en DB
+     * Vérifie le code et crée le compte
      * POST /api/auth/verify-otp
      */
     @PostMapping("/verify-otp")

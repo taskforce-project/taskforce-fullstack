@@ -22,20 +22,10 @@ import com.taskforce.tf_api.core.model.OtpVerification;
 public interface OtpVerificationRepository extends JpaRepository<OtpVerification, UUID> {
 
     /**
-     * Trouve un OTP valide par email et code
+     * Réserve une adresse jusqu'à la fin de la transaction. Faux, sans attendre, si une autre demande la tient déjà.
      */
-    @Query("SELECT o FROM OtpVerification o WHERE o.email = :email AND o.otpCode = :code AND o.otpStatus = 'PENDING' AND o.expiresAt > :now ORDER BY o.createdAt DESC LIMIT 1")
-    Optional<OtpVerification> findValidOtpByEmailAndCode(
-        @Param("email") String email,
-        @Param("code") String code,
-        @Param("now") LocalDateTime now
-    );
-
-    /**
-     * Trouve un OTP en attente par email (le plus récent)
-     */
-    @Query("SELECT o FROM OtpVerification o WHERE o.email = :email AND o.otpStatus = 'PENDING' AND o.expiresAt > CURRENT_TIMESTAMP ORDER BY o.createdAt DESC LIMIT 1")
-    Optional<OtpVerification> findPendingOtpByEmail(@Param("email") String email);
+    @Query(value = "SELECT pg_try_advisory_xact_lock(hashtextextended(:email, 0))", nativeQuery = true)
+    boolean tryLockAddress(@Param("email") String email);
 
     /**
      * Trouve un OTP par email, type et statut
@@ -45,6 +35,8 @@ public interface OtpVerificationRepository extends JpaRepository<OtpVerification
         OtpType otpType,
         OtpStatus otpStatus
     );
+
+    boolean existsByEmailAndOtpType(String email, OtpType otpType);
 
     /**
      * Trouve tous les OTP d'un utilisateur

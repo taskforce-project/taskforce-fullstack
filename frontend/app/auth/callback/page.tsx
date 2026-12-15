@@ -119,7 +119,7 @@ function OAuthCallbackInner() {
       return;
     }
     // Même limite que le formulaire de connexion (anti-brute-force ; le backend a la sienne).
-    if (!globalRateLimiter.isAllowed("login-2fa", 6, 2 * 60 * 1000)) {
+    if (!globalRateLimiter.isAllowed("login-2fa", 5, 15 * 60 * 1000)) {
       toast.error(t.common.error, { description: t.auth.ui.twoFactorTooManyCodes });
       return;
     }

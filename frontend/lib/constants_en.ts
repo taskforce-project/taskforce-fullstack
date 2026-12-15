@@ -198,7 +198,7 @@ export const CONSTANTS_EN = {
       twoFactorVerify: "Verify",
       twoFactorUseAnother: "← Use another account",
       twoFactorEnterCode: "Enter the 6-digit code.",
-      twoFactorTooManyCodes: "Too many wrong codes. Wait a minute and try again.",
+      twoFactorTooManyCodes: "Too many wrong codes. Wait 15 minutes and try again.",
       twoFactorSetupTitle: "Enable two-factor authentication",
       twoFactorSetupDesc: "Scan the QR code with your authenticator app (Google Authenticator, Authy, 1Password…), then enter the 6-digit code to confirm.",
       twoFactorActivate: "Enable",
@@ -293,6 +293,9 @@ export const CONSTANTS_EN = {
       resendIn: "Resend code in {seconds}s",
       sendingShort: "Sending...",
       backToRegister: "Back to sign-up",
+      // Signing in with a sign-up whose code was never typed: back to the page where it is typed, which sends a new one.
+      confirmFirstTitle: "Confirm your address first",
+      confirmFirstDesc: "We're sending you a new code to finish creating your account.",
       verifySessionExpired: "Session expired or incomplete data",
       verifySessionExpiredDesc: "Please restart the sign-up process",
       verifyCodeSentTitle: "Verification code sent",

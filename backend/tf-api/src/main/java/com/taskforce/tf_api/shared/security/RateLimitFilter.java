@@ -25,11 +25,11 @@ import com.taskforce.tf_api.shared.util.LogSafe;
  * Filtre de rate limiting par adresse IP.
  *
  * Limites appliquées (par IP) :
- *  - /api/auth/login              → 10 req / 60 s  (brute force protection)
- *  - /api/auth/register           → 5  req / 60 s
- *  - /api/auth/forgot-password    → 5  req / 60 s
- *  - /api/auth/verify-otp         → 5  req / 60 s
- *  - /api/auth/resend-otp         → 5  req / 60 s
+ *  - /api/auth/login, /oauth/2fa  → 10 req / 60 s  (brute force protection)
+ *  - /api/auth/register           → 10 req / 60 s
+ *  - /api/auth/forgot-password, /reset-password → 10 req / 60 s
+ *  - /api/auth/verify-otp         → 10 req / 60 s
+ *  - /api/auth/resend-otp         → 10 req / 60 s
  *  - /api/auth/runner/**          → 10 req / 60 s  (jeton machine d'un runner local, ADR-013)
  *  - /api/auth/passkey/login     → 10 req / 60 s  (connexion par passkey)
  *  - /api/auth/passkey/options   → 30 req / 60 s  (défi demandé à chaque affichage de la page de connexion)
@@ -103,7 +103,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // =========================================================================
 
     private enum RateProfile {
-        AUTH_STRICT,   // login, register, forgot-password, otp
+        AUTH_STRICT,   // login, register, mot de passe oublié, codes reçus par e-mail ou de l'application 2FA
         AUTH_REFRESH,  // refresh-token
         PASSKEY_CHALLENGE, // défi de connexion par passkey, à part : il ne réduit pas le quota de la connexion
         AI,            // smart-assign, assistant
@@ -113,7 +113,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private RateProfile profileFor(String path) {
         if (path.startsWith("/api/auth/login")
                 || path.startsWith("/api/auth/register")
+                || path.startsWith("/api/auth/oauth/2fa")
                 || path.startsWith("/api/auth/forgot-password")
+                || path.startsWith("/api/auth/reset-password")
                 || path.startsWith("/api/auth/verify-otp")
                 || path.startsWith("/api/auth/resend-otp")
                 // Jeton machine d'un runner local (ADR-013) : échange d'un secret, même risque qu'un login.

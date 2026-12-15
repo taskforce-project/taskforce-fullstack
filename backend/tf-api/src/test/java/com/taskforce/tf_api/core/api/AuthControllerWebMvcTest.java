@@ -2,6 +2,8 @@ package com.taskforce.tf_api.core.api;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -23,6 +25,7 @@ import com.taskforce.tf_api.shared.security.TurnstileService;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -56,6 +59,10 @@ class AuthControllerWebMvcTest {
     private AuthResponse tokens() {
         return AuthResponse.builder().accessToken("a").refreshToken("r").tokenType("Bearer").build();
     }
+
+    /** Fin d'une inscription : le code reçu, avec le mot de passe et le nom du compte à créer. */
+    private static final String VERIFY_OTP =
+        "{\"email\":\"a@b.dev\",\"otpCode\":\"%s\",\"password\":\"%s\",\"firstName\":\"John\",\"lastName\":\"Doe\"}";
 
     @Test
     @DisplayName("POST /api/auth/login valide → 200 + tokens")
@@ -138,8 +145,30 @@ class AuthControllerWebMvcTest {
         when(authService.verifyOtpAndCompleteRegistration(any())).thenReturn(null);
 
         mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"a@b.dev\",\"otpCode\":\"123456\"}"))
+                .content(VERIFY_OTP.formatted("123456", "password1")))
             .andExpect(status().is2xxSuccessful());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"password", "firstName", "lastName"})
+    @DisplayName("POST /api/auth/verify-otp sans ce qu'il faut pour créer le compte → 400, sans toucher au code")
+    void verify_otp_incomplete_400(String missing) throws Exception {
+        String body = VERIFY_OTP.formatted("123456", "password1").replaceFirst("\"" + missing + "\"", "\"other\"");
+
+        mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/verify-otp avec un mot de passe trop court → 400, sans toucher au code")
+    void verify_otp_short_password_400() throws Exception {
+        mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
+                .content(VERIFY_OTP.formatted("123456", "short")))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
     }
 
     @Test
@@ -226,7 +255,7 @@ class AuthControllerWebMvcTest {
     @DisplayName("POST /api/auth/verify-otp code non numérique (@Pattern) → 400")
     void verify_otp_invalid_400() throws Exception {
         mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"a@b.dev\",\"otpCode\":\"ABCDEF\"}"))
+                .content(VERIFY_OTP.formatted("ABCDEF", "password1")))
             .andExpect(status().isBadRequest());
     }
 
@@ -236,9 +265,9 @@ class AuthControllerWebMvcTest {
         when(authService.verifyOtpAndCompleteRegistration(any())).thenThrow(new RuntimeException("OTP expiré"));
 
         mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"a@b.dev\",\"otpCode\":\"123456\"}"))
+                .content(VERIFY_OTP.formatted("123456", "password1")))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.success").value(false));
+            .andExpect(jsonPath("$.message").value("OTP expiré"));
     }
 
     @Test

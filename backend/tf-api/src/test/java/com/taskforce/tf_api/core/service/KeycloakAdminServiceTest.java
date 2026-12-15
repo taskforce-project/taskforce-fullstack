@@ -98,7 +98,8 @@ class KeycloakAdminServiceTest {
                             user.getFirstName().equals("Jane") &&
                             user.getLastName().equals("Smith") &&
                             user.isEnabled() &&
-                            !user.isEmailVerified() &&
+                            // Un compte n'est créé qu'une fois son adresse confirmée.
+                            user.isEmailVerified() &&
                             user.getCredentials().size() == 1
             ));
         }
@@ -109,8 +110,8 @@ class KeycloakAdminServiceTest {
             // Given
             when(realmResource.users()).thenReturn(usersResource);
             when(usersResource.create(any(UserRepresentation.class))).thenReturn(response);
-            when(response.getStatus()).thenReturn(409); // Conflict
-            when(response.readEntity(String.class)).thenReturn("User already exists");
+            when(response.getStatus()).thenReturn(400);
+            when(response.readEntity(String.class)).thenReturn("invalidPasswordMinLengthMessage");
 
             // When/Then
             assertThatThrownBy(() ->
@@ -118,6 +119,20 @@ class KeycloakAdminServiceTest {
             )
                     .isInstanceOf(RuntimeException.class)
                     .hasMessageContaining("Error creating the user");
+
+            verify(response).close();
+        }
+
+        @Test
+        @DisplayName("une adresse déjà prise dans Keycloak renvoie vers la connexion")
+        void createUser_withTakenAddress_shouldSendToSignIn() {
+            when(realmResource.users()).thenReturn(usersResource);
+            when(usersResource.create(any(UserRepresentation.class))).thenReturn(response);
+            when(response.getStatus()).thenReturn(409); // Conflict
+            when(response.readEntity(String.class)).thenReturn("{\"errorMessage\":\"User exists with same email\"}");
+
+            assertThatThrownBy(() -> keycloakService.createUser("test@example.com", "pass", "John", "Doe"))
+                    .hasMessage("This email is already in use. Please sign in.");
 
             verify(response).close();
         }
@@ -145,6 +160,20 @@ class KeycloakAdminServiceTest {
 
             // Then
             verify(userResource).update(argThat(u -> u.isEmailVerified()));
+        }
+
+        @Test
+        @DisplayName("lève aussi la vérification que Keycloak attendait, et garde les autres étapes")
+        void verifyEmail_shouldClearThePendingVerification() {
+            UserRepresentation user = new UserRepresentation();
+            user.setRequiredActions(List.of("VERIFY_EMAIL", "UPDATE_PASSWORD"));
+            when(realmResource.users()).thenReturn(usersResource);
+            when(usersResource.get("user-123")).thenReturn(userResource);
+            when(userResource.toRepresentation()).thenReturn(user);
+
+            keycloakService.verifyEmail("user-123");
+
+            verify(userResource).update(argThat(u -> u.getRequiredActions().equals(List.of("UPDATE_PASSWORD"))));
         }
     }
 

@@ -47,7 +47,7 @@ public class KeycloakAdminService implements KeycloakService {
         user.setFirstName(firstName);
         user.setLastName(lastName);
         user.setEnabled(true);
-        user.setEmailVerified(false);
+        user.setEmailVerified(true);
 
         // Créer les credentials (mot de passe)
         CredentialRepresentation credential = new CredentialRepresentation();
@@ -68,10 +68,13 @@ public class KeycloakAdminService implements KeycloakService {
             response.close();
             return userId;
         } else {
+            boolean taken = response.getStatus() == 409;
             String error = response.readEntity(String.class);
             response.close();
             log.error("Erreur lors de la création de l'utilisateur Keycloak : {}", error);
-            throw new RuntimeException("Error creating the user: " + error);
+            throw new RuntimeException(taken
+                ? "This email is already in use. Please sign in."
+                : "Error creating the user: " + error);
         }
     }
 
@@ -85,6 +88,10 @@ public class KeycloakAdminService implements KeycloakService {
         UserResource userResource = realmResource.users().get(keycloakId);
         UserRepresentation user = userResource.toRepresentation();
         user.setEmailVerified(true);
+        // Keycloak demande cette vérification à une connexion faite trop tôt, et continue de l'attendre ensuite.
+        if (user.getRequiredActions() != null) {
+            user.setRequiredActions(user.getRequiredActions().stream().filter(a -> !"VERIFY_EMAIL".equals(a)).toList());
+        }
         userResource.update(user);
 
         log.info("Email vérifié avec succès pour l'utilisateur : {}", keycloakId);
