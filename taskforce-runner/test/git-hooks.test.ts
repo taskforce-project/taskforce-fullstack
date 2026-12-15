@@ -309,6 +309,24 @@ describe("les hooks git du dépôt pendant une mission", () => {
     }
   }));
 
+  it("le runner ne pousse que la branche de la mission : celle d'un dépôt imbriqué dans la copie reste là", () => withHooks(".hooks", async ({ root, dir, repo }) => {
+    git(dir, "config", "push.recurseSubmodules", "on-demand");
+    const open = await prepareWorktree(repo, claim, join(root, "home"));
+    const [lib, origin] = [join(open.path, "lib"), join(root, "lib.git")];
+    execFileSync("git", ["init", "--quiet", "--bare", origin]);
+    newRepo(lib);
+    git(lib, "checkout", "--quiet", "-b", open.branch);
+    git(lib, "remote", "add", "origin", origin);
+    git(lib, "commit", "--quiet", "--allow-empty", "-m", "first");
+    git(lib, "push", "--quiet", "origin", "HEAD:refs/heads/main");
+    git(lib, "commit", "--quiet", "--allow-empty", "-m", "second");
+    assert.equal(await finalizeCommits(open, claim), 1);
+    // Témoin : avec les réglages de la personne, le même push enverrait les deux.
+    assert.match(spawnSync("git", ["-C", open.path, "push", "--dry-run", "origin", open.branch], { encoding: "utf8" }).stderr, /Pushing submodule 'lib'/);
+    await pushBranch(open, repo);
+    assert.equal(git(origin, "for-each-ref", "--format=%(refname:short)"), "main");
+  }));
+
   it("un dossier de la copie qui ressemble à un dépôt nu : le git de l'agent ne le prend pas pour un dépôt", () => withHooks(".hooks", async ({ dir }) => {
     const lib = join(dir, "lib");
     execFileSync("git", ["init", "--quiet", "--bare", lib]);

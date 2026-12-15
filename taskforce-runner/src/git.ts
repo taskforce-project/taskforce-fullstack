@@ -286,8 +286,9 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim): Promise
 /** Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le faire. */
 export async function pushBranch(worktree: Worktree, repo: RepoConfig): Promise<void> {
   await pushLfsFiles(worktree, repo);
-  // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter.
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "-u", "origin", worktree.branch], {
+  // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter. Elle seule part : pas celle d'un
+  // dépôt imbriqué, même si la personne a réglé `push.recurseSubmodules` ou `submodule.recurse`.
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", "origin", worktree.branch], {
     timeoutMs: 5 * 60_000,
   });
 }
