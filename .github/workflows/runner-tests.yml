@@ -57,6 +57,11 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit
 
+      # La porte lit une commande comme le shell de la personne : un essai compare cette lecture à bash, et à zsh s'il est là.
+      - name: Install zsh
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
       - name: Run tests
         run: npm test
 
@@ -73,3 +78,30 @@ jobs:
             echo "::error::frontend/lib/evidence is not the copy of taskforce-runner/src/harness/{verifier,engine}: run npm run share:app in taskforce-runner and commit the result."
             exit 1
           fi
+
+  # Un Mac a son zsh, et un bash resté en 3.2 : la lecture d'une commande s'y compare aussi.
+  mac-shells:
+    name: Read commands as a Mac's shells do
+    runs-on: macos-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: taskforce-runner
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: taskforce-runner/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Compare the reading with bash and zsh
+        run: npx tsx --test test/command-line.test.ts

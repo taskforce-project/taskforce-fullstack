@@ -1,8 +1,9 @@
-import { lstatSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { lstatSync, readdirSync, statSync, type Dirent } from "node:fs";
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
+import { foldersOf, readCommand, type Command, type Word } from "./command-line.js";
 import { secretIn, type Facts } from "./engine/rules-engine.js";
-import { place, realPath, toolPath } from "./tool-path.js";
+import { fromGitBash, MAX_PATH, missing, place, realPath, toolPath } from "./tool-path.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -62,48 +63,7 @@ const FILE_TOOLS: Record<string, string> = {
 };
 
 /**
- * `"$(cat <<'EOF' … EOF)"` : un texte pris tel quel (délimiteur entre guillemets, rien n'y est évalué), la forme que
- * Claude Code donne à un message de commit. Le corps s'arrête à la première ligne qui ressemble au délimiteur, et
- * doit alors se fermer : sinon la commande reste entière, donc opaque.
- */
-const QUOTED_HEREDOC = /\$\(cat <<-?(['"])(\w+)\1[ \t]*\n(?:(?![ \t]*\2[ \t]*\n)[^\n]*\n)*[ \t]*\2[ \t]*\n?[ \t]*\)/g;
-
-/**
- * Ce qu'une commande peut faire au-delà de ce qu'elle nomme : en lancer une autre (substitution), lire ou écrire un
- * fichier par redirection, écrire là où une option le dit (`--output`). `2>&1` ne touche aucun fichier et reste permis.
- */
-const OPAQUE = /\$\(|`|<|>(?!&[\d-])|--output/;
-
-/**
- * Ce que le shell change avant d'exécuter : une variable (`$HOME`), un calcul, une accolade qui se déplie (`{a,/etc/x}`,
- * `{1..3}`), un antislash hors guillemets (bash le retire, le module des chemins y voit un séparateur). Le mot qu'on lit
- * n'est alors pas celui qui s'exécute. Entre guillemets simples rien ne change ; entre guillemets doubles, seul `$`.
- */
-function expands(command: string): boolean {
-  let quote: "'" | "\"" | null = null;
-  for (let i = 0; i < command.length; i++) {
-    const c = command.charAt(i);
-    if (quote === "'") {
-      if (c === "'") quote = null;
-    } else if (c === "$") {
-      return true;
-    } else if (quote === "\"") {
-      if (c === "\\") i++;
-      else if (c === "\"") quote = null;
-    } else if (c === "\\") {
-      return true;
-    } else if (c === "'" || c === "\"") {
-      quote = c;
-    } else if (c === "{") {
-      const end = command.indexOf("}", i);
-      if (end > i && /,|\.\./.test(command.slice(i + 1, end))) return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Une action qu'on ne sait pas borner (commande opaque, chemin hors de la copie) : les règles qui refusent s'y
+ * Une action qu'on ne sait pas borner (commande incertaine, chemin hors de la copie) : les règles qui refusent s'y
  * appliquent, celles qui autorisent non. Au mieux, elle est demandée.
  */
 function unbounded(facts: Facts): Facts[] {
@@ -111,94 +71,182 @@ function unbounded(facts: Facts): Facts[] {
   return [facts, rest];
 }
 
-/**
- * Découpe une commande composée en commandes simples (`&&`, `||`, `;`, `|`, `&`, retour à la ligne), hors des
- * guillemets. Chaque morceau se juge seul : `npm test && npm publish` n'est pas `npm test`.
- */
-export function splitCommand(command: string): string[] {
-  const parts: string[] = [];
-  let current = "";
-  let quote: "'" | "\"" | null = null;
-  for (let i = 0; i < command.length; i++) {
-    const c = command.charAt(i);
-    if (quote) {
-      current += c;
-      if (c === quote) quote = null;
-      continue;
-    }
-    if (c === "'" || c === "\"") {
-      quote = c;
-      current += c;
-      continue;
-    }
-    const two = command.slice(i, i + 2);
-    if (two === "&&" || two === "||") {
-      parts.push(current);
-      current = "";
-      i++;
-    } else if (c === ";" || c === "|" || c === "\n" || (c === "&" && command.charAt(i - 1) !== ">" && command.charAt(i + 1) !== ">")) {
-      parts.push(current);
-      current = "";
-    } else {
-      current += c;
-    }
-  }
-  parts.push(current);
-  return parts.map((p) => p.trim().replace(/\s+/g, " ")).filter((p) => p.length > 0);
-}
-
-/** Les mots d'une commande simple, guillemets ôtés ; une option `--clé=valeur` compte pour sa valeur. */
-function words(command: string): string[] {
-  const out: string[] = [];
-  for (const match of command.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) {
-    const word = match[1] ?? match[2] ?? match[3] ?? "";
-    out.push(word.startsWith("-") && word.includes("=") ? word.slice(word.indexOf("=") + 1) : word);
-  }
-  return out;
-}
+const WINDOWS = process.platform === "win32";
 
 function isLink(path: string): boolean {
   try {
-    return lstatSync(path).isSymbolicLink();
+    return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
   } catch {
     return false;
   }
 }
 
-/**
- * Un mot qui désigne un chemin hors de la copie, lu depuis `base` : absolu, `~`, qui remonte par `..`, dans `.git`, ou
- * un nom nu qui est un lien du dépôt vers l'extérieur.
- */
-function pointsOutside(word: string, workDir: string, base: string): boolean {
-  if (!/[\\/~]/.test(word) && !word.startsWith("..") && !/^\.git$/i.test(word) && !isLink(join(base, word))) return false;
-  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(word)) return false; // une adresse, pas un chemin
-  return word.startsWith("~") || !locate(workDir, word, base).bounded;
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+/** Là où mène un chemin dont un `..` suit un nom : le disque remonte du dossier où mène un lien, pas de celui qui le porte. */
+function followed(base: string, path: string): string {
+  const { root } = parse(path);
+  return path.slice(root.length).split(WINDOWS ? /[\\/]/ : "/").reduce((at, name) => {
+    const next = name === ".." ? dirname(at) : join(at, name);
+    return name === ".." || missing(next) ? next : realPath(next);
+  }, realPath(resolve(base, root)));
 }
 
 /**
- * Une option courte peut porter sa valeur collée (`-fFICHIER`) : sans les options du programme, on ne sait pas où la
- * valeur commence. Chaque suite possible après la première lettre se lit donc comme un chemin, comme la valeur d'une
- * option `--clé=valeur` ; une seule qui sort de la copie suffit.
+ * Un chemin écrit dans une commande, tel que cette machine le lit ; null quand Git Bash et Windows ne le lisent pas au même
+ * endroit : `/nom`, sans lecteur, et `D:nom`, sans barre.
  */
-function attachedOutside(word: string, workDir: string, base: string): boolean {
-  if (!/^-[^-]/.test(word)) return false;
-  for (let i = 2; i < word.length; i++) if (pointsOutside(word.slice(i), workDir, base)) return true;
+function written(text: string): string | null {
+  const path = fromGitBash(text, WINDOWS);
+  return WINDOWS && /^([a-z]:|[\\/])(?![\\/])/i.test(path) ? null : path;
+}
+
+/**
+ * Un chemin écrit dans une commande, lu depuis `base`, tombe dans la copie : tel qu'il est écrit, et tel que le disque le suit.
+ * Les programmes de Git Bash font l'un, ceux de Windows l'autre.
+ */
+function fallsInCopy(text: string, workDir: string, base: string): boolean {
+  const path = written(text);
+  if (path === null || path.length > MAX_PATH || !locate(workDir, path, base).bounded) return false;
+  return !/[^\\/][\\/]+\.\.([\\/]|$)/.test(path) || locate(workDir, followed(base, path)).bounded;
+}
+
+/** Ce qui fait d'un mot autre chose qu'un nom du dossier : une barre, `~`, et sous Windows un lecteur. */
+const PATH_LIKE = WINDOWS ? /[\\/~]|^[a-z]:/i : /[\\/~]/;
+
+/**
+ * Un texte qui désigne un chemin hors de la copie, lu depuis `base` : absolu, `~`, qui remonte par `..`, dans `.git`, ou
+ * un nom nu qui est un lien du dépôt vers l'extérieur.
+ */
+function pointsOutside(text: string, workDir: string, base: string): boolean {
+  if (!PATH_LIKE.test(text) && !text.startsWith("..") && !/^\.git$/i.test(text) && !isLink(join(base, text))) return false;
+  return text.startsWith("~") || !fallsInCopy(text, workDir, base);
+}
+
+/** Les noms d'un dossier ; aucun s'il n'est pas là : le shell laisse alors le motif tel quel. */
+function namesIn(folder: string): Dirent[] {
+  try {
+    return readdirSync(folder, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+/** Des noms lus pour les motifs d'une ligne, au plus : au-delà, ils se demandent. */
+const MAX_NAMES = 10_000;
+
+/** Ce qu'il en reste à lire. */
+interface Left { names: number }
+
+/** Un nom, sans sa casse ; les lettres accentuées composées, comme les shells d'un Mac les rendent. */
+const folded = (name: string): string => name.normalize().toLowerCase();
+
+/**
+ * Un motif, coupé aux barres et lu depuis `folder`, couvre un `.git` ou un lien qui mène hors de la copie, ou en sort par un
+ * `..` après un lien. Un nom compte dès qu'il a le début du motif : la suite dépend des options du shell, comme les noms cachés, ou
+ * `**`, qui entre partout.
+ */
+function coversOutside(folder: string, parts: readonly string[], workDir: string, left: Left): boolean {
+  const [part, ...rest] = parts;
+  if (part === undefined) return false;
+  if (--left.names < 0) return true;
+  const through = (next: string): boolean => coversOutside(next, rest, workDir, left);
+  const outside = (next: string): boolean => !locate(workDir, next).bounded;
+  if (part === "..") {
+    const parent = dirname(realPath(folder));
+    return outside(parent) || through(parent);
+  }
+  const start = part.search(/[*?[]/);
+  if (start < 0) {
+    const next = join(folder, part);
+    return !missing(next) && (outside(next) || through(next));
+  }
+  const names = namesIn(folder);
+  left.names -= names.length;
+  const lead = folded(part.slice(0, start));
+  const tail = folded(/[^*?[\]]*$/.exec(part)?.[0] ?? "");
+  return (part.includes("**") && through(folder)) || names.some((entry) => {
+    const name = folded(entry.name);
+    if (!name.startsWith(lead)) return false;
+    if (name === ".git") return name.endsWith(tail);
+    const link = entry.isSymbolicLink();
+    if (!link && !entry.isDirectory()) return false;
+    const next = join(folder, entry.name);
+    // `**` n'entre pas par les liens ; `***` si, pour zsh.
+    return (link && outside(next)) || through(next) || (part.includes(link ? "***" : "**") && coversOutside(next, parts, workDir, left));
+  });
+}
+
+/**
+ * Un mot qui peut sortir de la copie, ou qui ne se lit pas sans les noms des fichiers : un motif en tête de mot, ou dans le
+ * nom d'une option, peut devenir une option par l'un d'eux, et dans un nom qui commence par un point il peut couvrir `..` ou
+ * `.git`. Un autre motif se juge par les noms qu'il couvre. `--output` écrit là où il le dit. Une option courte peut porter sa
+ * valeur collée (`-fFICHIER`) : sans les options du programme, on ne sait pas où elle commence, et chaque suite possible après
+ * la première lettre se lit comme un chemin, comme la valeur de `--clé=valeur`.
+ */
+function leaves({ text, pattern }: Word, workDir: string, base: string, left: Left): boolean {
+  if (pattern && (/^(-[^=*?[]*)?[*?[]/.test(text) || /(^|\/)\.[^/]*[*?[]/.test(text))) return true;
+  if (text.startsWith("--output")) return true;
+  if (pointsOutside(/^--[^=]+=/.test(text) ? text.slice(text.indexOf("=") + 1) : text, workDir, base)) return true;
+  if (pattern) {
+    const parts = (written(text) ?? text).split("/");
+    const first = parts.findIndex((part) => /[*?[]/.test(part));
+    const lead = parts.slice(0, first).join("/");
+    const folders = new Set([resolve(base, lead), followed(base, lead)]);
+    if ([...folders].some((folder) => coversOutside(folder, parts.slice(first), workDir, left))) return true;
+  }
+  if (!/^-[^-]/.test(text)) return false;
+  // Après une barre, la suite est un chemin absolu. Sans elle, une suite est un nom : 255 caractères au plus, et son lecteur.
+  if ((WINDOWS ? /[\\/~]/ : /[/~]/).test(text.slice(2))) return true;
+  for (let i = Math.max(2, text.length - 257); i < text.length; i++) if (pointsOutside(text.slice(i), workDir, base)) return true;
   return false;
 }
 
-/** Le dossier où mène `cd`, écrit en toutes lettres ; null sans cible unique (`cd` seul va au dossier personnel, `cd -` au précédent). */
-function cdTarget(args: string[]): string | null {
-  const targets = args.slice(1).filter((w) => !/^-[LPe@]+$/.test(w));
-  return targets.length === 1 && targets[0] !== "-" ? (targets[0] ?? null) : null;
+/** Les options de `git commit` qui ne prennent pas de valeur : après elles vient encore une option. */
+const COMMIT_FLAGS = /^(-[aqsnv]+|--(all|quiet|signoff|no-verify|verbose|amend|no-edit|allow-empty))$/;
+
+/** Les mots d'un `git commit` qui sont son message (`-m`, `--message`) : un texte, qui ne désigne aucun fichier. */
+function commitMessages(words: readonly Word[]): ReadonlySet<Word> {
+  const messages = new Set<Word>();
+  if (words[0]?.text !== "git" || words[1]?.text !== "commit") return messages;
+  for (let i = 2; i < words.length; i++) {
+    const own = words[i];
+    const message = /^(-[aqsnv]*m|--message)$/.test(own?.text ?? "") ? words[++i] : own;
+    if (!own || !message || own.pattern || message.pattern) break;
+    if (message !== own || /^(-[aqsnv]*m|--message=)/.test(own.text)) messages.add(message);
+    else if (!COMMIT_FLAGS.test(own.text)) break;
+  }
+  return messages;
 }
 
 /**
- * Un `HEAD` entre `base` et la racine de la copie (exclue). Git travaille sur le dépôt le plus proche en remontant les
+ * Où mène un `cd`, depuis un dossier de la copie (`.` pour elle) ; null quand il ne se suit pas : sans cible écrite (`cd` seul,
+ * `cd -`), hors de la copie, par un lien ou un autre nom, dont le shell se souvient à sa façon, ou vers un dossier qui n'est pas
+ * là : une option du shell, ou un `cd` que la personne a remplacé, va alors le chercher ailleurs.
+ */
+function entered(workDir: string, folder: string, { words }: Command): string | null {
+  const target = words[1];
+  if (!target || words.length > 2 || target.pattern || !target.text || /^[-+~]/.test(target.text)) return null;
+  const base = join(workDir, folder);
+  const path = written(target.text);
+  if (path === null || path.length > MAX_PATH) return null;
+  const named = [workDir, realPath(workDir)].map((root) => relative(root, resolve(base, path)).split(sep).join("/") || ".");
+  const at = locate(workDir, followed(base, path));
+  return at.bounded && named.includes(at.path) && isFolder(join(workDir, at.path)) ? at.path : null;
+}
+
+/**
+ * Un `HEAD` entre un dossier de la copie et sa racine (exclue). Git travaille sur le dépôt le plus proche en remontant les
  * dossiers, et seul celui de la copie est celui de la mission. Un lien compte, même sans cible ; un dossier de ce nom, non.
  */
-function underAnotherHead(workDir: string, base: string): boolean {
-  const at = place(base, workDir).path;
-  const names = at === "." ? [] : at.split("/");
+function underAnotherHead(workDir: string, folder: string): boolean {
+  const names = folder === "." ? [] : folder.split("/");
   return names.some((_, i) => {
     try {
       const head = lstatSync(join(workDir, ...names.slice(0, i + 1), "HEAD"), { throwIfNoEntry: false });
@@ -209,38 +257,40 @@ function underAnotherHead(workDir: string, base: string): boolean {
   });
 }
 
-/**
- * Une commande simple, lue depuis `base` (le dossier où l'ont menée les `cd` qui la précèdent ; null quand on ne le sait
- * plus). Elle se borne à ce dossier, à son nom et à ses arguments : `npm test --prefix ../ailleurs` ou `npm run build --
- * --outDir ../../x` portent le nom d'une commande permise mais travaillent hors de la copie.
- */
-function commandFacts(command: string, workDir: string, base: string | null): Facts[] {
-  // `git commit` reste dans la copie : action à part entière, couverte par sa règle.
-  const facts: Facts = { action: /^git commit( |$)/.test(command) ? "git.commit" : "shell", tool: "Bash", command };
-  const args = words(command);
-  const bounded = base !== null && locate(workDir, base).bounded && !OPAQUE.test(command) && !expands(command)
-    && !(args[0] === "cd" && cdTarget(args) === null)
-    && !(args[0] === "git" && underAnotherHead(workDir, base))
-    && !args.some((w) => pointsOutside(w, workDir, base) || attachedOutside(w, workDir, base));
-  return bounded ? [facts] : unbounded(facts);
-}
+/** Avec ces options, un programme entre dans les dossiers où mènent les liens qu'il croise : ce qu'il lit ne se borne pas. */
+const THROUGH_LINKS: ReadonlyMap<string, RegExp> = new Map([
+  ["grep", /^(-[^-]*[RS]|--der)/], ["diff", /^(-[^-]*r|--rec)/], ["ls", /^(-[^-]*L|--der)/],
+]);
 
 /**
- * Les faits d'une commande, morceau par morceau, depuis `cwd`, le dossier où elle part. `cd` change le dossier des morceaux
- * qui suivent : leurs chemins se lisent depuis là. Après un `cd` qu'on ne sait pas borner, plus aucun morceau ne se borne.
+ * Une commande simple se borne à son nom, à ses arguments et au dossier où elle part : `npm test --prefix ../ailleurs` ou
+ * `npm run build -- --outDir ../../x` portent le nom d'une commande permise mais travaillent hors de la copie.
  */
-function shellFacts(parts: string[], workDir: string, cwd: string): Facts[] {
-  const facts: Facts[] = [];
-  let base: string | null = cwd;
-  for (const part of parts) {
-    const partFacts = commandFacts(part, workDir, base);
-    facts.push(...partFacts);
-    const args = words(part);
-    if (args[0] !== "cd") continue;
-    const target = cdTarget(args);
-    base = base !== null && target !== null && partFacts.length === 1 ? realPath(resolve(base, target)) : null;
-  }
-  return facts;
+function staysInCopy(command: Command, workDir: string, folder: string, left: Left): boolean {
+  const program = command.words[0]?.text ?? "";
+  if (program === "cd") return entered(workDir, folder, command) !== null;
+  if (program === "git" && underAnotherHead(workDir, folder)) return false;
+  if (command.words.some(({ text }) => THROUGH_LINKS.get(program)?.test(text))) return false;
+  const messages = commitMessages(command.words);
+  return command.words.every((word) => messages.has(word) || !leaves(word, workDir, join(workDir, folder), left));
+}
+
+/** Les commandes d'une ligne, et les dossiers de la copie où chacune peut tourner ; null quand on ne le sait pas. */
+export function commandsIn(line: string, workDir: string, cwd: string): Array<{ command: Command; folders: readonly string[] | null }> {
+  const read = readCommand(line);
+  const start = locate(workDir, cwd);
+  const folders = foldersOf(read, start.bounded ? start.path : null, (folder, cd) => entered(workDir, folder, cd));
+  return read.commands.map((command, i) => ({ command, folders: folders[i] ?? null }));
+}
+
+/** Les faits d'une ligne de commande, depuis `cwd`, le dossier où elle part : chaque commande se juge seule, partout où elle peut tourner. */
+function shellFacts(line: string, workDir: string, cwd: string): Facts[] {
+  const left: Left = { names: MAX_NAMES };
+  return commandsIn(line, workDir, cwd).flatMap(({ command, folders }) => {
+    // `git commit` reste dans la copie : action à part entière, couverte par sa règle.
+    const facts: Facts = { action: /^git commit( |$)/.test(command.text) ? "git.commit" : "shell", tool: "Bash", command: command.text };
+    return folders?.every((folder) => staysInCopy(command, workDir, folder, left)) ? [facts] : unbounded(facts);
+  });
 }
 
 /**
@@ -375,9 +425,9 @@ function describedFacts(toolName: string, toolInput: unknown, workDir: string, c
   }
 
   if (toolName === "Bash") {
-    const command = (typeof input.command === "string" ? input.command : "").replace(/\r\n/g, "\n");
-    const parts = splitCommand(command.replace(QUOTED_HEREDOC, "…"));
-    return parts.length > 0 ? shellFacts(parts, workDir, cwd) : [{ tool: "Bash", command }];
+    const command = typeof input.command === "string" ? input.command : "";
+    const facts = shellFacts(command, workDir, cwd);
+    return facts.length > 0 ? facts : [{ tool: "Bash", command }];
   }
 
   if (toolName === "WebFetch") return [{ action: "web.fetch", tool: toolName }];

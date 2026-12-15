@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
-import { describe, it } from "node:test";
+import { basename, join, sep } from "node:path";
+import { after, describe, it } from "node:test";
 
 import type { Approval, Ruling, RunnerEvent } from "../src/api.js";
 import {
@@ -15,8 +15,10 @@ import { inputHash } from "../src/harness/written.js";
 import { approvalText, describeToolInput, GateWatch, toEvents, toolLabel } from "../src/stream.js";
 import { supportsApprovals } from "../src/version.js";
 
-const WORK = process.platform === "win32" ? "C:\\work\\run-42" : "/work/run-42";
-const inWork = (file: string): string => (process.platform === "win32" ? `C:\\work\\run-42\\${file.replaceAll("/", "\\")}` : `/work/run-42/${file}`);
+/** La copie d'une mission : un dossier qui existe, où un `cd` peut entrer. */
+const WORK = realpathSync.native(mkdtempSync(join(tmpdir(), "tf-run-42-")));
+after(() => rmSync(WORK, { recursive: true, force: true }));
+const inWork = (file: string): string => `${WORK}${sep}${file.split("/").join(sep)}`;
 
 describe("chronologie : lignes stream-json -> événements", () => {
   it("démarrage : version et modèle", () => {

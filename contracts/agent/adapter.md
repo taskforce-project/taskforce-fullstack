@@ -78,9 +78,12 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     It is read as Claude Code reads it (`taskforce-runner/src/harness/tool-path.ts`): from the folder Claude Code is in,
     which the hook gives (`cwd`) and which a search without a path reads, blanks around it dropped, `~` for the home
     folder;
-  - commands: split on `&&`, `||`, `;`, `|`, `&` and new lines outside quotes, each part judged alone, the strictest
-    decision wins; `git commit` is `git.commit`, any other command is `shell`; the first part is read from `cwd`,
-    `cd` changes the folder the next parts are read from, and after a `cd` that cannot be bounded no part is bounded;
+  - commands: a line is read as the person's shell reads it, bash or zsh, with the options Claude Code takes over from
+    that shell (`taskforce-runner/src/harness/command-line.ts`). What is read is a list: words made of plain characters,
+    `'...'` and `"..."`, glued pieces being one word; `&&`, `||`, `;`, `|` and new lines between commands; `2>&1`. Each
+    command is judged alone and the strictest decision wins; `git commit` is `git.commit`, any other command is `shell`.
+    The line starts from `cwd`, and a command is judged from every folder it may run in: what `&&` joins to a `cd` runs
+    where it leads, what follows another separator may run in either folder, since the `cd` may have failed;
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web: `web.search` and `web.fetch`;
   - internal tools of the agent (`TodoWrite`, `Task`, `ToolSearch`...): no facts, allowed. The actions of a subagent
@@ -97,15 +100,24 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   - a name that may not be read as written: on Windows, one that ends with a dot or a space or holds a colon; anywhere,
     one that holds an invisible character;
   - a file tool without a path, and a search pattern that leaves the copy;
-  - a command that starts outside the copy, or with a substitution, a variable or another expansion of the shell, a
-    redirection to a file or `--output`;
+  - a command line with any form that is not in the list above: a substitution, a variable or another expansion of the
+    shell, a redirection to a file, a comment, a command in the background;
+  - a command that starts outside the copy, or after a `cd` that cannot be followed: without a written folder, outside
+    the copy, through a link, or to a folder that is not there;
+  - `--output`, and a pattern that the name of a file could turn into an option, `..` or `.git`: at the start of a word
+    (`*.ts`; `src/*.ts` is read), in the name of an option, in a name that starts with a dot. Any other pattern is judged
+    by the names it may stand for, hidden ones included: one that covers a `.git` or a link out of the copy, or that has
+    too many names to read, is not bounded;
+  - an option that makes a program enter the links it meets (`grep -R`, `diff -r`, `ls -L`);
   - a command with an argument naming a path outside the copy, a link of the repository included, or a value attached to a
-    short option (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere);
+    short option (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere); on
+    Windows, also a path that its programs and those of Git Bash do not read the same way (`/name`, `D:name`);
   - a `git` command run in a folder of the copy that holds a `HEAD`, or below one: the repository git would find there
     may not be the copy's.
 
-  The commit message form that Claude Code uses (`"$(cat <<'EOF' ... EOF)"`, quoted delimiter) is plain text and is read
-  as such.
+  The form that Claude Code uses for a commit message (`"$(cat <<'EOF' ... EOF)"`, quoted delimiter) is read as the text
+  it holds: the message of a `git commit` (`-m`, `--message`) names no file, and anywhere else that text is an argument
+  like any other.
 - Not described yet, so always asked: the `PowerShell` tool, and any tool this list does not name.
 - The default table denies the agent the scripts of the repository (`npm`, `yarn` or `pnpm` test and run, R32): while
   the computer is not isolated (S3), they run whatever the agent wrote. The runner runs the project's declared test

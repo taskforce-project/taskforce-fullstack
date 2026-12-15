@@ -1,4 +1,4 @@
-import { readlinkSync, realpathSync } from "node:fs";
+import { lstatSync, readlinkSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -26,6 +26,12 @@ export interface ToolPath {
   sure: boolean;
 }
 
+/** `/c/notes`, la façon de Git Bash d'écrire `C:\notes`. */
+export function fromGitBash(text: string, windows: boolean): string {
+  const drive = windows ? /^\/([a-z])\//i.exec(text)?.[1] : undefined;
+  return drive ? `${drive.toUpperCase()}:${text.slice(2)}` : text;
+}
+
 /** Des caractères que personne ne voit dans un nom, et qu'un disque de Mac (HFS+) ignore : git les écarte aussi. */
 const UNSEEN = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/;
 
@@ -39,10 +45,8 @@ export function toolPath(given: string, cwd: string, machine: Machine = thisMach
   const { join, parse, resolve } = machine.windows ? path.win32 : path.posix;
   const text = given.trim();
   if (!text) return { path: cwd, sure: true };
-  const drive = machine.windows ? /^\/([a-z])\//i.exec(text)?.[1] : undefined;
-  const named = drive ? `${drive.toUpperCase()}:${text.slice(2)}` : text;
   const whole = text === "~" ? machine.home
-    : text.startsWith("~/") ? join(machine.home, text.slice(2)) : resolve(cwd, named);
+    : text.startsWith("~/") ? join(machine.home, text.slice(2)) : resolve(cwd, fromGitBash(text, machine.windows));
   // Un autre `~` (`~nom`, `~\notes`) est un dossier personnel pour d'autres programmes, pas pour Claude Code.
   let sure = !/^~(?!$|\/)/.test(text) && !text.includes("\0") && !UNSEEN.test(text);
   if (machine.windows) {
@@ -66,7 +70,16 @@ export function elsewhere(file: string, workDir: string): boolean {
 /** Au-delà, une suite de liens ne mène nulle part. */
 const MAX_LINKS = 40;
 /** Aucun fichier d'un dépôt n'a un chemin plus long : au-delà, il ne se suit pas, et se demande. */
-const MAX_PATH = 4_096;
+export const MAX_PATH = 4_096;
+
+/** Rien ne porte ce nom : ni fichier, ni dossier, ni lien. */
+export function missing(file: string): boolean {
+  try {
+    return lstatSync(file, { throwIfNoEntry: false }) === undefined;
+  } catch {
+    return false;
+  }
+}
 
 /** La cible d'un lien, même quand rien n'existe là où il mène ; null pour ce qui n'est pas un lien. */
 function linkTarget(file: string): string | null {
@@ -82,6 +95,8 @@ function linkTarget(file: string): string | null {
  * encore, celui du plus proche parent qui existe, ou de là où mène un lien.
  */
 export function realPath(file: string, links = 0): string {
+  const parent = path.dirname(file);
+  if (parent !== file && missing(file)) return path.join(realPath(parent, links), path.basename(file));
   for (const real of [realpathSync.native, realpathSync]) {
     try {
       return real(file);
@@ -89,7 +104,6 @@ export function realPath(file: string, links = 0): string {
       // absent, ou un disque qui ne sait pas répondre à cette lecture-là : la suivante
     }
   }
-  const parent = path.dirname(file);
   if (parent === file) return file;
   const target = links < MAX_LINKS ? linkTarget(file) : null;
   return target === null ? path.join(realPath(parent, links), path.basename(file))
