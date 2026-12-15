@@ -13,6 +13,14 @@
 
 name: taskforce-cloud
 
+# Les journaux de chaque conteneur : 30 Mo au plus, les plus anciens effacés. Ils ne portent ni adresse e-mail ni adresse
+# IP (application-cloud.yml pour le backend, aucun événement de Keycloak).
+x-logging: &bounded-logs
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
 services:
   postgres:
     # pgvector : le schéma est celui de tout le backend, dont des colonnes `vector`. Une version exacte : `pg18` seul est
@@ -33,8 +41,9 @@ services:
       KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}
       # pg18 refuse les données à la racine du volume.
       PGDATA: /var/lib/postgresql/data/pgdata
-    # Peu de mémoire et peu de connexions : des comptes, pas du travail.
-    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    # Peu de mémoire et peu de connexions : des comptes, pas du travail. `terse` : une erreur ne recopie pas la valeur en
+    # cause (une adresse déjà prise, par exemple).
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40", "-c", "log_error_verbosity=terse"]
     volumes:
       - postgres_cloud_data:/var/lib/postgresql/data
       # Au premier démarrage d'un volume vide.
@@ -49,6 +58,7 @@ services:
       retries: 5
     restart: always
     mem_limit: 256m
+    logging: *bounded-logs
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.5.2
@@ -98,6 +108,7 @@ services:
       start_period: 120s
     restart: always
     mem_limit: 768m
+    logging: *bounded-logs
 
   backend:
     image: ghcr.io/taskforce-project/taskforce-fullstack/cloud-backend:${TF_CLOUD_TAG:?TF_CLOUD_TAG is required}
@@ -156,6 +167,7 @@ services:
       start_period: 120s
     restart: always
     mem_limit: 900m
+    logging: *bounded-logs
 
   frontend:
     image: ghcr.io/taskforce-project/taskforce-fullstack/cloud-frontend:${TF_CLOUD_TAG}
@@ -179,6 +191,7 @@ services:
       - taskforce-cloud
     restart: always
     mem_limit: 256m
+    logging: *bounded-logs
 
   cloudflared:
     image: cloudflare/cloudflared:2026.12.0
@@ -201,6 +214,7 @@ services:
       - taskforce-cloud
     restart: always
     mem_limit: 64m
+    logging: *bounded-logs
 
 volumes:
   postgres_cloud_data:

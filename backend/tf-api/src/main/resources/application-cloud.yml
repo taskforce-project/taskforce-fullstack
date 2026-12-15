@@ -43,6 +43,17 @@ taskforce:
     # Aucune équipe ne travaille en ligne : l'alerte de surcharge n'a rien à lire.
     overload-cron: "-"
 
+logging:
+  file:
+    # Un seul journal, celui du conteneur, dont la taille est bornée (docker-compose.cloud.yml).
+    name: ""
+  pattern:
+    # Rien qui désigne une personne : une adresse e-mail s'écrit [e-mail], l'adresse IP d'un client (« ip=... ») [ip], dans
+    # le message comme dans l'exception. Le contrôle est ici, pour toute ligne, celles des bibliothèques comprises
+    # (CloudLogPatternTest).
+    console: |-
+      %d{yyyy-MM-dd HH:mm:ss} %-5level - %replace(%replace(%msg%n%ex){'(?<![^\s@\x22\x27<>()\[\]{},;:=/?&])(?:[^\s@%\x22\x27<>()\[\]{},;:=/?&]|%(?!40))++(?:@|%40)[^\s@%\x22\x27<>()\[\]{},;:=/?&]++', '[e-mail]'}){'(?<=\bip=)[^\s,;]++', '[ip]'}
+
 # Aucun fichier n'est gardé en ligne : pas de stockage objet. Des valeurs inutilisées pour les beans de MinIO, dont la
 # vérification du bucket au démarrage échoue sans rien bloquer (MinioService.ensureBucket).
 minio:
