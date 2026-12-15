@@ -2,17 +2,14 @@ name: Cloud - Images
 
 # The images of the online service (docker-compose.cloud.yml, ops/cloud/README.md): the backend, and the frontend built
 # with only the account pages (NEXT_PUBLIC_ACCOUNT_ONLY). Built natively on GitHub's ARM runner, free for a public
-# repository, for Oracle's Ampere machine. Tags: the commit, and `latest` for main. No secret but the job's own token.
+# repository, for Oracle's Ampere machine. Each commit of main has its images, under its own tag: the server runs the tag
+# written in its settings (TF_CLOUD_TAG), with the files of the same commit. The run's summary gives that line. No secret
+# but the job's own token.
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths:
-      - 'backend/tf-api/**'
-      - 'frontend/**'
-      - 'docker-compose.cloud.yml'
-      - '.github/workflows/cloud-images.yml'
 
 permissions:
   contents: read
@@ -64,8 +61,23 @@ jobs:
           platforms: linux/arm64
           push: true
           build-args: ${{ matrix.args }}
-          tags: |
-            ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ github.sha }}
-            ${{ github.ref_name == 'main' && format('ghcr.io/{0}/{1}:latest', github.repository, matrix.image) || '' }}
+          tags: ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  version:
+    name: The version to write on the server
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Give the commit of the images
+        run: |
+          {
+            echo "Both images are ready. To run them (ops/cloud/README.md, step 9):"
+            echo
+            echo '```bash'
+            echo "COMMIT=$GITHUB_SHA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -15,8 +15,9 @@ name: taskforce-cloud
 
 services:
   postgres:
-    # pgvector : le schéma est celui de tout le backend, dont des colonnes `vector`.
-    image: pgvector/pgvector:pg18
+    # pgvector : le schéma est celui de tout le backend, dont des colonnes `vector`. Une version exacte : `pg18` seul est
+    # passé de pgvector 0.8 à 1.0 le 08/12/2026.
+    image: pgvector/pgvector:0.8.7-pg18
     container_name: taskforce-postgres-cloud
     environment:
       TZ: UTC
@@ -89,7 +90,7 @@ services:
     mem_limit: 768m
 
   backend:
-    image: ghcr.io/taskforce-project/taskforce-fullstack/cloud-backend:${TF_CLOUD_TAG:-latest}
+    image: ghcr.io/taskforce-project/taskforce-fullstack/cloud-backend:${TF_CLOUD_TAG:?TF_CLOUD_TAG is required}
     build:
       context: ./backend/tf-api
       dockerfile: Dockerfile
@@ -146,7 +147,7 @@ services:
     mem_limit: 900m
 
   frontend:
-    image: ghcr.io/taskforce-project/taskforce-fullstack/cloud-frontend:${TF_CLOUD_TAG:-latest}
+    image: ghcr.io/taskforce-project/taskforce-fullstack/cloud-frontend:${TF_CLOUD_TAG}
     build:
       context: ./frontend
       dockerfile: Dockerfile
