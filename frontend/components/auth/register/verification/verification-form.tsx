@@ -175,6 +175,8 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
       toast.error(t.common.error, {
         description: errorMessage || "Invalid verification code",
       });
+      // Le champ est plein : sans le vider, le code suivant n'en remplacerait que le dernier chiffre.
+      setOtp("");
     } finally {
       setIsLoading(false);
     }

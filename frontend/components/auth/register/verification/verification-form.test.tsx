@@ -439,6 +439,22 @@ describe('OTPForm - Step 2: Verification', () => {
       // Should not redirect or clear data on error
       expect(mockPush).not.toHaveBeenCalledWith('/auth/login');
     });
+
+    it('sends the next code as typed after a refusal', async () => {
+      const user = userEvent.setup();
+      vi.mocked(authService.verifyOtp).mockRejectedValueOnce(new Error('Invalid OTP code'));
+      render(<OTPForm />);
+      const code = await screen.findByLabelText(/verification code/i);
+      const verify = screen.getByRole('button', { name: /^verify$/i });
+      await user.type(code, '999999');
+      await user.click(verify);
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+      await user.type(code, '123456');
+      await user.click(verify);
+
+      expect(authService.verifyOtp).toHaveBeenLastCalledWith(expect.objectContaining({ otpCode: '123456' }));
+    });
   });
 
   describe('Resend OTP', () => {
