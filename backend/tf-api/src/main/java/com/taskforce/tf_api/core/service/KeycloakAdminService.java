@@ -14,6 +14,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import com.taskforce.tf_api.shared.config.KeycloakConfig;
+
 import jakarta.annotation.PostConstruct;
 import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
@@ -54,6 +56,7 @@ public class KeycloakAdminService implements KeycloakService {
             .username(adminUsername)
             .password(adminPassword)
             .clientId(adminClientId)
+            .resteasyClient(KeycloakConfig.httpClient())
             .build();
 
         realmResource = keycloak.realm(realm);

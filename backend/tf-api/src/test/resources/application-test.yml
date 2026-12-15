@@ -17,17 +17,6 @@ spring:
       enabled: true
   flyway:
     enabled: false
-  mail:
-    host: localhost
-    port: 1025
-    username: test
-    password: test
-    properties:
-      mail:
-        smtp:
-          auth: false
-          starttls:
-            enable: false
 
 # Keycloak Configuration (mock)
 keycloak:

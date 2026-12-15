@@ -1,7 +1,13 @@
 package com.taskforce.tf_api.shared.config;
 
+import java.util.concurrent.TimeUnit;
+
+import jakarta.ws.rs.client.Client;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.jboss.resteasy.client.jaxrs.ResteasyClientBuilder;
+import org.keycloak.admin.client.ClientBuilderWrapper;
+import org.keycloak.admin.client.JacksonProvider;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
 import org.springframework.beans.factory.annotation.Value;
@@ -49,6 +55,20 @@ public class KeycloakConfig {
                 .clientId("admin-cli") // Client par défaut pour l'admin
                 .username(adminUsername)
                 .password(adminPassword)
+                .resteasyClient(httpClient())
+                .build();
+    }
+
+    /**
+     * Le client HTTP de l'administration de Keycloak, celui de sa bibliothèque avec des délais. Au-delà de dix secondes l'appel
+     * échoue : un Keycloak qui ne répond plus retiendrait la demande, et l'adresse qu'elle tient (OtpService).
+     */
+    public static Client httpClient() {
+        return ((ResteasyClientBuilder) ClientBuilderWrapper.create(null, false))
+                .connectionCheckoutTimeout(10, TimeUnit.SECONDS) // les dix connexions sont prises
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .register(JacksonProvider.class, 100)
                 .build();
     }
 }

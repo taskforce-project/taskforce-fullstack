@@ -22,9 +22,12 @@ import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 import com.taskforce.tf_api.shared.security.SecurityConfig;
 import com.taskforce.tf_api.shared.security.TurnstileService;
 
+import jakarta.ws.rs.ProcessingException;
+
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -230,6 +233,24 @@ class AuthControllerWebMvcTest {
                 .content("{\"email\":\"a@b.dev\",\"password\":\"secret\"}"))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"register", "verify-otp", "resend-otp", "login", "forgot-password", "reset-password"})
+    @DisplayName("quand Keycloak ne répond pas, la personne lit que le service est indisponible, pas le détail de l'appel")
+    void identity_service_down_is_said_plainly(String route) throws Exception {
+        var down = new ProcessingException("RESTEASY004655: Unable to invoke request: java.net.SocketTimeoutException");
+        when(authService.register(any())).thenThrow(down);
+        when(authService.verifyOtpAndCompleteRegistration(any())).thenThrow(down);
+        when(authService.resendOtp(anyString())).thenThrow(down);
+        when(authService.login(any())).thenThrow(down);
+        doThrow(down).when(authService).forgotPassword(anyString());
+        doThrow(down).when(authService).resetPassword(anyString(), anyString(), anyString());
+
+        mockMvc.perform(post("/api/auth/" + route).contentType(MediaType.APPLICATION_JSON)
+                .content(VERIFY_OTP.formatted("123456", "password1").replace("}", ",\"newPassword\":\"password1\"}")))
+            .andExpect(status().is4xxClientError())
+            .andExpect(jsonPath("$.message").value("The identity service is unavailable. Please try again later."));
     }
 
     @Test

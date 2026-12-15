@@ -33,9 +33,6 @@ spring:
   web:
     error:
       include-stacktrace: never
-  # Pas de serveur de courrier dans l'app (le défaut commun vise une boîte de test).
-  mail:
-    host: ""
   thymeleaf:
     enabled: true
     prefix: classpath:/templates/
