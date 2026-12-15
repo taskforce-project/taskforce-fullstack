@@ -3,8 +3,9 @@
 # backend of docker-compose.cloud.yml, started with throwaway secrets in a compose project of their own:
 #   - each database opens to its own user only, and to the administrator from its container only;
 #   - the backend manages the accounts with its own account, which can do nothing else in Keycloak;
-#   - a person signs up, signs in, connects a computer and deletes their account: neither their e-mail address nor their IP
-#     address is in the logs, and after the daily job nothing in the databases names them;
+#   - a person signs up, signs in, connects a computer, chooses a new password, which signs it out, and deletes their
+#     account: neither their e-mail address nor their IP address is in the logs, and after the daily job nothing in the
+#     databases names them;
 #   - the address of an unfinished sign-up is erased after 7 days, Keycloak's events after 30, and every container's log
 #     has a maximum size;
 #   - the daily dump is encrypted, the old ones are erased here and on the remotes, and a dump can be put back.
@@ -186,8 +187,19 @@ PROOF="$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -
 RETURN=http://127.0.0.1:47812/callback
 GRANT="$(field "$(api POST /api/users/me/desktop-sessions/authorize -H "Authorization: Bearer $TOKEN" \
   -d "{\"codeChallenge\":\"$PROOF\",\"redirectUri\":\"$RETURN\",\"state\":\"$(draw)\"}")" redirectUrl | sed 's/.*[?&]code=\([^&]*\).*/\1/')"
-expect "the desktop app opens its session" 200 "$(status_of "$(api POST /api/auth/desktop/token \
-  -d "{\"code\":\"$GRANT\",\"codeVerifier\":\"$VERIFIER\",\"redirectUri\":\"$RETURN\",\"deviceName\":\"Lovelace laptop\"}")")"
+OPENED="$(api POST /api/auth/desktop/token \
+  -d "{\"code\":\"$GRANT\",\"codeVerifier\":\"$VERIFIER\",\"redirectUri\":\"$RETURN\",\"deviceName\":\"Lovelace laptop\"}")"
+expect "the desktop app opens its session" 200 "$(status_of "$OPENED")"
+computer() { status_of "$(api POST /api/auth/desktop/session -d "{\"token\":\"$(field "$OPENED" token)\"}")"; }
+expect "and reads the account with it" 200 "$(computer)"
+# The password forgotten, somewhere else.
+ADDRESS=203.0.113.8
+expect "a new password is asked for" 200 "$(status_of "$(api POST /api/auth/forgot-password -d "{\"email\":\"$PERSON\"}")")"
+PASSWORD="$(draw)"
+expect "and chosen with the code" 200 "$(status_of "$(api POST /api/auth/reset-password \
+  -d "{\"email\":\"$PERSON\",\"otpCode\":\"$(last_code)\",\"newPassword\":\"$PASSWORD\"}")")"
+expect "it signs in" 200 "$(status_of "$(sign_in "$PASSWORD")")"
+expect "the desktop app has to sign in again" 401 "$(computer)"
 LAST=200
 for _ in $(seq 1 12); do LAST="$(status_of "$(sign_in wrong)")"; done
 expect "too many tries make them wait" 429 "$LAST"
@@ -215,7 +227,7 @@ expect "the address is erased after 7 days, not before" recent@example.com "$LEF
 echo "--- what the logs say of them"
 for name in "$BACKEND" "$KEYCLOAK" "$POSTGRES"; do
   docker logs "$name" > "$WORK/$name.log" 2>&1
-  expect "nothing that names them in $name's log" 0 "$(grep -ciE 'lovelace|203\.0\.113\.7' "$WORK/$name.log" || true)"
+  expect "nothing that names them in $name's log" 0 "$(grep -ciE 'lovelace|203\.0\.113\.[78]' "$WORK/$name.log" || true)"
 done
 for hidden in '[e-mail]' 'ip=[ip]'; do
   if grep -qF "$hidden" "$WORK/$BACKEND.log"; then ok "the backend wrote $hidden instead"; else wrong "no $hidden in the backend's log"; fi
@@ -242,7 +254,7 @@ dumps() { find "$1" -name 'taskforce-cluster-*' | wc -l | tr -d ' '; }
 if daily 2> /dev/null; then wrong "it accepted to work without a public key"; else expect "no public key: no dump" 0 "$(dumps "$WORK/backups")"; fi
 expect "but its events no longer know them" 0 "$(about_them)"
 expect "and nothing in the databases names them any more" 0 \
-  "$(docker exec "$POSTGRES" pg_dumpall -U postgres | grep -ciE 'lovelace|203\.0\.113\.7' || true)"
+  "$(docker exec "$POSTGRES" pg_dumpall -U postgres | grep -ciE 'lovelace|203\.0\.113\.[78]' || true)"
 age-keygen -o "$WORK/private.key" 2> /dev/null
 echo "TF_BACKUP_PUBLIC_KEYS=$(grep -v '^#' "$WORK/private.key")" >> "$WORK/env"
 if REFUSAL="$(daily 2>&1)"; then wrong "it accepted a private key"; else

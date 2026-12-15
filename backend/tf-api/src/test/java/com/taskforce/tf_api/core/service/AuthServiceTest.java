@@ -89,6 +89,9 @@ class AuthServiceTest {
     @Spy
     private OAuthTwoFactorChallenge oauthTwoFactorChallenge = new OAuthTwoFactorChallenge("test-secret");
 
+    @Mock
+    private DesktopSessionService desktopSessionService;
+
     @InjectMocks
     private AuthService authService;
 
@@ -709,6 +712,8 @@ class AuthServiceTest {
             when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
             doNothing().when(keycloakService).updatePassword(TEST_KEYCLOAK_ID, newPassword);
             doNothing().when(otpService).invalidateAllPendingOtps(TEST_EMAIL);
+            User user = TestDataBuilder.buildUser(TEST_EMAIL);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.of(user));
 
             // When
             authService.resetPassword(TEST_EMAIL, TEST_OTP_CODE, newPassword);
@@ -719,6 +724,7 @@ class AuthServiceTest {
             // Le code prouve l'adresse, et les appareils connectés se reconnectent avec le nouveau mot de passe.
             verify(keycloakService).verifyEmail(TEST_KEYCLOAK_ID);
             verify(keycloakService).logoutUser(TEST_KEYCLOAK_ID);
+            verify(desktopSessionService).revokeAll(user.getId());
             verify(otpService).invalidateAllPendingOtps(TEST_EMAIL);
         }
 

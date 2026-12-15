@@ -63,6 +63,7 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
     @MockitoBean private HumanChallengeService humanChallengeService;
     @MockitoBean private TwoFactorService twoFactorService;
     @MockitoBean private OAuthTwoFactorChallenge oauthTwoFactorChallenge;
+    @MockitoBean private DesktopSessionService desktopSessionService;
 
     private final ExecutorService other = Executors.newSingleThreadExecutor();
 

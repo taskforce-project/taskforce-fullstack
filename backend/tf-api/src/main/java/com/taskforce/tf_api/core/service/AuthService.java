@@ -2,6 +2,7 @@ package com.taskforce.tf_api.core.service;
 
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import java.util.Map;
 
@@ -40,6 +41,7 @@ import lombok.extern.slf4j.Slf4j;
  * Orchestre Keycloak, OTP, et la création d'utilisateur
  */
 @Service
+@Profile("!desktop")
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(noRollbackFor = OtpService.InvalidCode.class) // un code refusé reste compté
@@ -55,6 +57,7 @@ public class AuthService {
     private final HumanChallengeService humanChallengeService;
     private final TwoFactorService twoFactorService;
     private final OAuthTwoFactorChallenge oauthTwoFactorChallenge;
+    private final DesktopSessionService desktopSessionService;
 
     // Miroir du délai de grâce (GdprService) : expose la date de PURGE dans la réponse d'auth.
     @Value("${taskforce.account.deletion-grace-days:30}")
@@ -349,7 +352,7 @@ public class AuthService {
     /**
      * Réinitialisation du mot de passe avec code OTP
      * 1. Vérifie le code OTP
-     * 2. Change le mot de passe dans Keycloak, confirme l'adresse et ferme les sessions ouvertes
+     * 2. Change le mot de passe dans Keycloak, confirme l'adresse et ferme les sessions ouvertes, ordinateurs compris
      * 3. Invalide tous les OTP en attente
      */
     public void resetPassword(String email, String otpCode, String newPassword) {
@@ -364,6 +367,8 @@ public class AuthService {
         keycloakService.updatePassword(keycloakUser.getId(), newPassword);
         keycloakService.verifyEmail(keycloakUser.getId());
         keycloakService.logoutUser(keycloakUser.getId());
+        userRepository.findByKeycloakId(keycloakUser.getId())
+            .ifPresent(user -> desktopSessionService.revokeAll(user.getId()));
 
         // Invalider tous les OTP en attente pour cet email
         otpService.invalidateAllPendingOtps(email);
