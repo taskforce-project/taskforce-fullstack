@@ -105,6 +105,20 @@ By default every port listens on this machine only (`BIND_ADDRESS=127.0.0.1`). T
 Sign-in sends passwords to the API: beyond a trusted network, serve the four addresses over HTTPS with a reverse
 proxy (Caddy, nginx, Traefik) and use the `https://` addresses in `.env`.
 
+With a proxy, also set `CLIENT_IP_HEADER` in `.env`. The API limits how many requests an address can make (10 sign-ins
+a minute, 200 requests a minute in all), and behind a proxy every request comes from the same one: without this
+setting, everyone shares one limit. It is the header in which the proxy writes the address of each person:
+
+| In front of the API | `CLIENT_IP_HEADER` |
+| --- | --- |
+| Caddy or Traefik | `X-Forwarded-For` |
+| nginx | `X-Real-IP`, with `proxy_set_header X-Real-IP $remote_addr;` in its configuration |
+| A Cloudflare tunnel | `CF-Connecting-IP` |
+| Nothing | Leave it empty: the API reads the address of the connection |
+
+The API believes this header, so only the proxy should reach it: keep `BIND_ADDRESS=127.0.0.1` when the proxy runs on
+this machine.
+
 Note that Keycloak keeps the addresses it was first started with for its realm: after changing `TF_APP_URL` or
 `TF_API_URL`, update the client `taskforce-api` (Valid redirect URIs, Web origins) in the Keycloak console.
 

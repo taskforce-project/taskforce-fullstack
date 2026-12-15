@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.shared.config;
 
+import com.taskforce.tf_api.shared.security.ClientAddress;
 import com.taskforce.tf_api.shared.security.RateLimitFilter;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
 import org.springframework.beans.factory.ObjectProvider;
@@ -23,11 +24,11 @@ public class RateLimitConfig {
     @Bean
     @ConditionalOnProperty(name = "ratelimit.enabled", havingValue = "true", matchIfMissing = true)
     public FilterRegistrationBean<RateLimitFilter> rateLimitFilter(
-            ObjectProvider<ProxyManager<String>> proxyManagerProvider) {
+            ObjectProvider<ProxyManager<String>> proxyManagerProvider, ClientAddress clientAddress) {
         ProxyManager<String> proxyManager = proxyManagerProvider.getIfAvailable();
 
         FilterRegistrationBean<RateLimitFilter> registration = new FilterRegistrationBean<>();
-        registration.setFilter(new RateLimitFilter(proxyManager));
+        registration.setFilter(new RateLimitFilter(proxyManager, clientAddress));
         registration.addUrlPatterns("/api/*");
         // Après le CORS, pour qu'un 429 porte Access-Control-Allow-Origin (sinon le navigateur le masque en
         // erreur réseau) ; avant Spring Security, pour ne pas décoder de jeton pendant une rafale.

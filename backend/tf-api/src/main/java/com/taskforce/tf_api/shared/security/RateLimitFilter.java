@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 import com.taskforce.tf_api.shared.util.LogSafe;
 
 /**
- * Filtre de rate limiting par adresse IP.
+ * Filtre de rate limiting par adresse IP ({@link ClientAddress}).
  *
  * Limites appliquées (par IP) :
  *  - /api/auth/login, /oauth/2fa  → 10 req / 60 s  (brute force protection)
@@ -50,21 +50,19 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // Mode distribué (multi-instances) — buckets partagés via Redis. null → mode local. TF-SEC-011.
     private final ProxyManager<String> proxyManager;
 
-    /** Mode local (dev/test, mono-instance). */
-    public RateLimitFilter() {
-        this(null);
-    }
+    private final ClientAddress clientAddress;
 
     /** Mode distribué si {@code proxyManager} non null (buckets Redis partagés), sinon local. */
-    public RateLimitFilter(ProxyManager<String> proxyManager) {
+    public RateLimitFilter(ProxyManager<String> proxyManager, ClientAddress clientAddress) {
         this.proxyManager = proxyManager;
+        this.clientAddress = clientAddress;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
-        String ip = resolveClientIp(request);
+        String ip = clientAddress.of(request);
         String path = matchedPath(request);
 
         RateProfile profile = profileFor(path);
@@ -169,28 +167,5 @@ public class RateLimitFilter extends OncePerRequestFilter {
             case AI           -> Bandwidth.builder().capacity(20) .refillIntervally(20, Duration.ofMinutes(1)).build();
             case DEFAULT      -> Bandwidth.builder().capacity(200).refillIntervally(200, Duration.ofMinutes(1)).build();
         };
-    }
-
-    private String resolveClientIp(HttpServletRequest request) {
-        // Fix M5 (TF-SEC-RATELIMIT-IP) : ne PAS faire confiance à la valeur de GAUCHE de X-Forwarded-For.
-        // nginx APPEND (`$proxy_add_x_forwarded_for`), donc le premier hop est fourni par le client →
-        // spoofable : un attaquant obtenait un bucket neuf par requête et défaisait le throttle login/OTP.
-        // Derrière Cloudflare (tunnel → nginx → backend), `CF-Connecting-IP` porte l'IP RÉELLE du client,
-        // posée par Cloudflare (le client ne peut pas la falsifier — CF l'écrase) : seule valeur fiable.
-        String cf = request.getHeader("CF-Connecting-IP");
-        if (cf != null && !cf.isBlank()) {
-            return cf.trim();
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) {
-            return realIp.trim();
-        }
-        // Repli : dernier hop du X-Forwarded-For (ajouté par le proxy de confiance le plus proche), jamais le premier.
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            String[] hops = forwarded.split(",");
-            return hops[hops.length - 1].trim();
-        }
-        return request.getRemoteAddr();
     }
 }

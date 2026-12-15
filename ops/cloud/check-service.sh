@@ -206,6 +206,8 @@ expect "the desktop app has to sign in again" 401 "$(computer)"
 LAST=200
 for _ in $(seq 1 12); do LAST="$(status_of "$(sign_in wrong)")"; done
 expect "too many tries make them wait" 429 "$LAST"
+ADDRESS=203.0.113.9
+expect "and nobody else" 401 "$(status_of "$(sign_in wrong)")"
 KNOWN="$(keycloak_db "select id from user_entity where username = '$PERSON'")"
 expect "the account is deleted" 200 \
   "$(status_of "$(api DELETE '/api/gdpr/account?immediate=true' -H "Authorization: Bearer $TOKEN")")"

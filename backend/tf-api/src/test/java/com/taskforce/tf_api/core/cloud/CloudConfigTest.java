@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.core.Ordered;
+import org.springframework.core.io.ClassPathResource;
 
 /**
  * Le branchement du filtre des routes (R159 sur #569, M1) : dans le profil {@code cloud}, il passe devant tous les autres
@@ -29,6 +31,15 @@ class CloudConfigTest {
             assertThat(registration.getUrlPatterns()).containsExactly("/*");
             assertThat(registration.isEnabled()).isTrue();
         });
+    }
+
+    @Test
+    @DisplayName("l'adresse d'une personne est celle que Cloudflare écrit")
+    void the_address_is_the_one_cloudflare_writes() {
+        YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+        yaml.setResources(new ClassPathResource("application-cloud.yml"));
+
+        assertThat(yaml.getObject()).containsEntry("app.client-ip-header", "CF-Connecting-IP");
     }
 
     @Test

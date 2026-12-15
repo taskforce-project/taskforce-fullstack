@@ -34,9 +34,11 @@ keycloak:
     username: ""
     password: ""
 
-# L'e-mail de bienvenue mène à l'app desktop : en ligne, rien d'autre que le compte (EmailService).
 app:
+  # L'e-mail de bienvenue mène à l'app desktop : en ligne, rien d'autre que le compte (EmailService).
   download-url: ${APP_DOWNLOAD_URL:https://taskforce-project.fr/download}
+  # Tout arrive par le tunnel de Cloudflare, qui écrit l'adresse de la personne dans cet en-tête (ClientAddress).
+  client-ip-header: CF-Connecting-IP
 
 delivery:
   local-runner:

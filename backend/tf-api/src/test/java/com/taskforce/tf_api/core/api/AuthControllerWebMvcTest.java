@@ -17,6 +17,7 @@ import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.AuthService;
+import com.taskforce.tf_api.shared.security.ClientAddress;
 import com.taskforce.tf_api.shared.security.HumanChallengeService;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 import com.taskforce.tf_api.shared.security.SecurityConfig;
@@ -25,6 +26,8 @@ import com.taskforce.tf_api.shared.security.TurnstileService;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -39,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code AuthService} mocké ; on vérifie le contrat HTTP (enveloppe {@code ApiResponse}, 200/2xx/400).
  */
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, RefreshTokenCookie.class})
+@Import({SecurityConfig.class, RefreshTokenCookie.class, ClientAddress.class})
 @ActiveProfiles("test")
 @DisplayName("AuthController (@WebMvcTest)")
 class AuthControllerWebMvcTest {
@@ -92,6 +95,17 @@ class AuthControllerWebMvcTest {
         mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"a@b.dev\",\"password\":\"password1\",\"firstName\":\"John\",\"lastName\":\"Doe\"}"))
             .andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/register : le contrôle anti-robot reçoit l'adresse de la connexion")
+    void register_checks_the_client_address() throws Exception {
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .remoteAddress("203.0.113.5").header("X-Forwarded-For", "198.51.100.1")
+                .content("{\"email\":\"a@b.dev\",\"password\":\"password1\",\"firstName\":\"John\",\"lastName\":\"Doe\"}"))
+            .andExpect(status().is2xxSuccessful());
+
+        verify(turnstileService).verify(any(), eq("203.0.113.5"));
     }
 
     @Test

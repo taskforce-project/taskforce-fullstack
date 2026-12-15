@@ -27,6 +27,7 @@ import com.taskforce.tf_api.core.dto.response.AuthResponse;
 import com.taskforce.tf_api.core.dto.response.RegisterResponse;
 import com.taskforce.tf_api.core.dto.response.VerifyOtpResponse;
 import com.taskforce.tf_api.core.service.AuthService;
+import com.taskforce.tf_api.shared.security.ClientAddress;
 import com.taskforce.tf_api.shared.security.HumanChallengeService;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 import com.taskforce.tf_api.shared.security.TurnstileService;
@@ -54,6 +55,7 @@ public class AuthController {
     private final HumanChallengeService humanChallengeService;
     private final TurnstileService turnstileService;
     private final RefreshTokenCookie refreshCookie;
+    private final ClientAddress clientAddress;
 
     @Value("${security.turnstile.site-key:}")
     private String turnstileSiteKey;
@@ -98,7 +100,7 @@ public class AuthController {
         // d'entrer dans le domaine. Le défi signé, lui, reste dans AuthService, où il garde
         // l'inscription elle-même.
         String refusTurnstile = turnstileService.verify(
-            request.getTurnstileToken(), clientIp(httpRequest));
+            request.getTurnstileToken(), clientAddress.of(httpRequest));
         if (refusTurnstile != null) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error(refusTurnstile));
@@ -311,22 +313,5 @@ public class AuthController {
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.clear().toString())
                 .body(ApiResponse.error(e.getMessage()));
         }
-    }
-
-    /**
-     * Adresse de l'appelant, transmise à Turnstile pour affiner son jugement.
-     *
-     * <p>Derrière nginx, {@code getRemoteAddr()} renvoie l'adresse du proxy et non celle du visiteur :
-     * on lit donc {@code X-Forwarded-For} en priorité, en ne gardant que le <b>premier</b> élément —
-     * les suivants sont les proxys traversés. Cet en-tête est falsifiable par le client, mais
-     * l'enjeu ici est la qualité d'un signal anti-robot, pas une décision d'autorisation : au pire
-     * Turnstile juge sur une adresse erronée, et le refus reste fondé sur le jeton.</p>
-     */
-    private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 }
