@@ -198,6 +198,14 @@ describe("les fichiers LFS d'une mission", { skip: NO_LFS }, () => {
     assert.match(`${await person(here.origin, "show", `${open.branch}:a.bin`)}\n`, POINTER);
   }));
 
+  it("des fichiers LFS rangés ailleurs que dans `.git/lfs` (`lfs.storage`) : ils partent aussi", () => scene(() => ({}), async (here) => {
+    await person(here.repo.path, "config", "lfs.storage", join(here.root, "storage"));
+    const open = await mission(here, lfsFile("two\n"));
+    assert.ok(existsSync(join(here.root, "storage", "objects")) && !existsSync(join(here.repo.path, ".git", "lfs")));
+    await pushBranch(open, here.repo);
+    assert.ok(arrived(here.origin, "two\n") && pushed(here.origin, open.branch));
+  }));
+
   it("le `.lfsconfig` du dépôt : les fichiers partent à son adresse ; retiré par la mission, rien ne part", () => scene((url) => ({ ".lfsconfig": lfsConfig(url) }), async (here) => {
     const open = await mission(here, lfsFile("two\n"));
     // Le même fichier qu'au départ, aux fins de ligne près.
@@ -309,9 +317,9 @@ describe("les fichiers LFS d'une mission", { skip: NO_LFS }, () => {
 });
 
 describe("sans Git LFS, rien ne change", () => {
-  it("un dépôt sans fichier LFS : aucune commande de plus, ni au push, ni à la réouverture", () => scene(() => ({}), async (here) => {
+  it("un dépôt sans fichier LFS : au push, une lecture des réglages (`lfs.storage`) ; à la réouverture, rien de plus", () => scene(() => ({}), async (here) => {
     const open = await mission(here, { "a.txt": "two\n" });
-    assert.deepEqual((await gitCommands(here, () => pushBranch(open, here.repo))).map(nameOf), ["push"]);
+    assert.deepEqual((await gitCommands(here, () => pushBranch(open, here.repo))).map(nameOf), ["config", "push"]);
     await removeWorktree(here.repo, open);
     // `ls-tree` dit si la branche existe encore, et porte un `.lfsconfig`.
     const names = (await gitCommands(here, () => reopenWorktree(here.repo, claim.runId, open.branch, open.baseSha, here.home))).map(nameOf);

@@ -126,13 +126,15 @@ function withoutLfsDownload(): NodeJS.ProcessEnv {
 }
 
 /**
- * Les fichiers LFS de la branche, envoyés avant elle : les hooks sont coupés, celui de Git LFS aussi. Sans Git LFS, ni
- * commande ni échec de plus : il n'a rien rangé dans ce clone, ou il n'est plus installé.
+ * Les fichiers LFS de la branche, envoyés avant elle : les hooks sont coupés, celui de Git LFS aussi. Sans Git LFS, rien de
+ * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé.
  */
 async function pushLfsFiles(worktree: Worktree, repo: RepoConfig): Promise<void> {
-  // Le fichier `.git` d'un worktree nomme `<.git du clone>/worktrees/<nom>` ; Git LFS range ses fichiers dans `<.git du clone>/lfs`.
+  // Le fichier `.git` d'un worktree nomme `<.git du clone>/worktrees/<nom>` ; Git LFS range ses fichiers dans `<.git du clone>/lfs`,
+  // ou dans le dossier que `lfs.storage` nomme.
   const gitDir = readFileSync(join(worktree.path, ".git"), "utf8").replace(/^gitdir:/, "").trim();
-  if (!existsSync(resolve(worktree.path, gitDir, "..", "..", "lfs"))) return;
+  if (!existsSync(resolve(worktree.path, gitDir, "..", "..", "lfs"))
+    && (await run("git", ["-C", worktree.path, "config", "--get", "lfs.storage"])).code !== 0) return;
   if ((await run("git", ["lfs", "version"])).code !== 0) return;
   if (await lfsConfigChanged(worktree.path, worktree.baseSha)) throw new LfsConfigChangedError(worktree);
   await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", worktree.branch], {
