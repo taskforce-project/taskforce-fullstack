@@ -1,0 +1,31 @@
+name: Maven wrapper
+description: Gets the Maven that mvnw needs before the build, keeps it between runs, and tries again when a download fails.
+
+inputs:
+  working-directory:
+    description: Folder that holds mvnw.
+    default: backend/tf-api
+
+runs:
+  using: composite
+  steps:
+    - name: Keep Maven between runs
+      uses: actions/cache@v4
+      with:
+        path: ~/.m2/wrapper/dists
+        key: maven-wrapper-${{ runner.os }}-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
+
+    - name: Get Maven
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        chmod +x mvnw
+        for attempt in 1 2 3 4 5; do
+          if ./mvnw -v; then
+            exit 0
+          fi
+          echo "Maven could not be downloaded (attempt $attempt of 5)."
+          sleep $((attempt * 15))
+        done
+        echo "::error::Maven could not be downloaded."
+        exit 1

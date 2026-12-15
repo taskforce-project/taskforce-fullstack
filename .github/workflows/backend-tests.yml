@@ -12,6 +12,7 @@ on:
       - 'contracts/**'
       - 'fern/openapi/**'  # la référence d'API publiée, lue par ProcessApiReferenceTest
       - '.github/workflows/backend-tests.yml'
+      - '.github/actions/maven-wrapper/**'
   pull_request:
     branches:
       - main
@@ -20,6 +21,8 @@ on:
       - 'backend/tf-api/**'
       - 'contracts/**'
       - 'fern/openapi/**'
+      - '.github/workflows/backend-tests.yml'
+      - '.github/actions/maven-wrapper/**'
 
 jobs:
   test:
@@ -67,13 +70,9 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: 🔍 Verify Maven Wrapper
-        run: |
-          if [ ! -f mvnw ]; then
-            echo "❌ Maven wrapper not found!"
-            exit 1
-          fi
-          chmod +x mvnw
+      # Téléchargé à chaque exécution, Maven manquait parfois (dépôt central qui refuse) et le job tombait avant les tests.
+      - name: 📦 Maven
+        uses: ./.github/actions/maven-wrapper
 
       - name: 🧪 Run tests + JaCoCo coverage gate (mvn verify)
         # `verify` (au lieu de `test jacoco:report`) déclenche l'exécution `jacoco-check` du pom
