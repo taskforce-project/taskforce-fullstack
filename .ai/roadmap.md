@@ -10,6 +10,16 @@
 >
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
+> **▶ MAJ 14/12/2026 - Ce qu'une mission charge au départ : les outils de Claude Code, ceux de TaskForce et le brief, sans skill ni commande.** `[runner]` branche `fix/runner-session`
+> - **Skills et commandes** : Claude Code part sans aucun des deux, ceux livrés avec lui compris (`--disable-slash-commands`, `agent.ts`).
+> - **Mentions** : `@fichier` reste du texte dans l'issue, dans un commentaire et dans une correction. L'agent ouvre le fichier avec ses outils, par les règles de la mission (`CLAUDE_CODE_DISABLE_FILE_MENTIONS`, dans les réglages de la session).
+> - **Notes de Claude Code** : une mission part sans celles que Claude Code garde d'une session à l'autre (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`, au même endroit). Vérifié avec le vrai Claude Code 2.1.312, session reprise comprise : mêmes demandes qu'avant.
+> - **Sous-agents** : un sous-agent de la session ne se demande pas, chacune de ses actions passe par la porte. Un sous-agent qui travaillerait dans un autre dossier ou sur un autre ordinateur (`isolation`) se demande (`facts.ts`), et un accord pour la mission ne vaut que pour cette isolation (`approvals.ts`).
+> - **Corrections de la personne** : un essai tient la phrase du runner devant le texte, pour qu'une correction qui commence par `/` arrive à l'agent. Le code ne change pas.
+> - **Vérifié** : chaque essai neuf tombe sans son changement. Le vrai Claude Code 2.1.312, dans un dossier jetable et avec un faux modèle : une mission, la reprise de sa session, une correction, et des sous-agents, avec les mêmes demandes qu'avant. Runner `tsc` et `npm test` (996 essais) ; serveur, front et coque non touchés. Le vrai `~/.taskforce-runner` du poste n'a pas été touché.
+> - **Textes** : le README du runner (« What a task starts with ») et `contracts/agent/adapter.md`.
+> - **Suite** : la relecture R159.
+
 > **▶ MAJ 15/12/2026 - Codes de connexion : une seule limite, la même pour tous.** `[backend]` `[frontend]` PR [#580](https://github.com/taskforce-project/taskforce-fullstack/pull/580)
 > - **Pourquoi** : l'inscription et le mot de passe oublié vérifiaient chacun leur code à leur façon, et l'application d'authentification avait sa propre limite. Une règle, un seul endroit pour la changer. Première des deux PR sur les comptes qui partent avant #569 ; l'inscription suit.
 > - **Un code reçu par e-mail** se vérifie au même endroit pour les deux (`OtpService.verifyOtp`) : cinq essais par code, cinq codes par heure et par boîte, quelles que soient les majuscules de l'adresse, et une seule demande à la fois par adresse (`tryLockAddress`, un verrou de PostgreSQL pris sans attendre). Un refus lève `OtpService.InvalidCode`, qui n'annule pas la transaction : l'essai reste compté.
