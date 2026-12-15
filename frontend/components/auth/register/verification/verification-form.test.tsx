@@ -117,7 +117,7 @@ describe('OTPForm - Step 2: Verification', () => {
 
       await waitFor(() => expect(mockPush).toHaveBeenCalledWith('/auth/login'));
       expect(mockClearRegisterData).toHaveBeenCalled();
-      expect(toast.success).toHaveBeenCalledWith('Account created', { description: 'Sign in to access your workspace.' });
+      expect(toast.success).toHaveBeenCalledWith('Account created', { description: 'Sign in to continue.' });
       expect(toast.success).not.toHaveBeenCalledWith('Verification code sent', expect.anything());
     });
   });
@@ -404,7 +404,7 @@ describe('OTPForm - Step 2: Verification', () => {
       expect(mockClearRegisterData).toHaveBeenCalled();
 
       // Personne n'est encore connecté : demander le profil rechargerait la page, et le message serait perdu.
-      expect(toast.success).toHaveBeenLastCalledWith('Account verified successfully!', { description: 'Sign in to access your workspace.' });
+      expect(toast.success).toHaveBeenLastCalledWith('Account verified successfully!', { description: 'Sign in to continue.' });
       expect(mockRefreshUser).not.toHaveBeenCalled();
 
       // Migration OIDC : plus d'auto-login post-inscription → redirection vers /auth/login.

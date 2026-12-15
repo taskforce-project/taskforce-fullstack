@@ -187,7 +187,7 @@ export const CONSTANTS_EN = {
       panelSubtitle: "Plan the work, delegate to the right person or agent, and watch it move, all in one workspace.",
       // Login
       loginTitle: "Sign in",
-      loginSubtitle: "Access your workspace.",
+      loginSubtitle: "Use your TaskForce account.",
       // A verification link (from a pull request) led here: the sign-in opens that page.
       returnToVerification: "Sign in to open the verification page you followed.",
       forgotPassword: "Forgot password?",
@@ -307,10 +307,10 @@ export const CONSTANTS_EN = {
       verifySendError: "Error sending the code",
       verifyInvalidCode6: "Please enter a valid 6-digit code",
       verifySuccessTitle: "Account verified successfully!",
-      verifySuccessDesc: "Sign in to access your workspace.",
+      verifySuccessDesc: "Sign in to continue.",
       verifyInvalidCode: "Invalid verification code",
       accountReadyTitle: "Account created",
-      accountReadyDesc: "Sign in to access your workspace.",
+      accountReadyDesc: "Sign in to continue.",
     },
   },
 
@@ -328,6 +328,32 @@ export const CONSTANTS_EN = {
     name: "TaskForce account",
     getTheApp: "Get the desktop app",
     signOut: "Sign out",
+  },
+
+  // The account page (/account): the only page of the online service, and the account outside any workspace in a full web
+  // app. Online there is no workspace, and no web app to speak of.
+  accountPage: {
+    title: "Your TaskForce account",
+    accountOnly: "It signs you in to TaskForce Desktop. Your projects stay on your computer.",
+    withWebApp: "The same account in the web app and in the desktop app.",
+    emailHint: "The address you sign in with. It can't be changed.",
+    yourData: "Your data",
+    exportHolds: "Your profile, passkeys, connected computers and sign-in dates, in a JSON file (GDPR Art. 20, portability).",
+    // Deleting the account of the online service: the account alone, nothing to delete or to hand over around it.
+    restoreBefore: "Restore it before then to keep it.",
+    scheduleAfter: "After that, it is erased. Your projects stay on your computer.",
+    immediateErases: "Your account is erased right now (GDPR Art. 17). Your projects stay on your computer.",
+    scheduleSignsOut: "After that, the account is erased and your computers are signed out. Your projects stay on them.",
+    immediateSignsOut: "Your computers are signed out. Your projects stay on them.",
+  },
+
+  // The copy of one's data (GDPR Art. 20): components/settings/data-export.tsx.
+  dataExport: {
+    title: "Export my data",
+    exporting: "Exporting…",
+    settingsDescription: "Download a JSON export of your personal data right away (GDPR Art. 20, portability).",
+    done: "Your data has been exported (JSON download).",
+    failed: "Export failed. Try again or contact contact@taskforce-project.fr.",
   },
 
   // The privacy policy of the online service (components/legal/account-privacy.tsx). Every fact is what the code and
@@ -441,7 +467,7 @@ export const CONSTANTS_EN = {
     infoTitle: "Account info",
     infoDescription: "Your TaskForce account is online. Your work stays on this computer.",
     email: "Email",
-    emailHint: "Change it, your password or two-step verification from your online account.",
+    emailHint: "Your password and two-step verification are in your online account.",
     manageOnline: "Manage account online",
     signOut: "Sign out of this computer",
   },

@@ -10,7 +10,7 @@ vi.mock("@/lib/api/session-token", () => ({ getSessionToken: () => "jwt" }))
 vi.mock("@/components/layout/app-shell", () => ({ AppShell: ({ children }: { children: React.ReactNode }) => <div data-testid="app-shell">{children}</div> }))
 vi.mock("@/components/layout/account-shell", () => ({ AccountShell: ({ children }: { children: React.ReactNode }) => <div data-testid="account-shell">{children}</div> }))
 vi.mock("@/components/layout/login-intro", () => ({ LoginIntro: () => null }))
-vi.mock("@/components/security/two-factor-nudge", () => ({ TwoFactorNudge: () => null }))
+vi.mock("@/components/security/two-factor-nudge", () => ({ TwoFactorNudge: () => <div data-testid="two-factor-nudge" /> }))
 
 // Le build du service en ligne : le drapeau est figé au chargement, la page est chargée avec lui.
 vi.stubEnv("NEXT_PUBLIC_ACCOUNT_ONLY", "true")
@@ -29,6 +29,8 @@ describe("ProtectedLayout in the account-only build", () => {
     expect(screen.getByTestId("account-shell")).toHaveTextContent("the account page")
     expect(screen.queryByTestId("app-shell")).not.toBeInTheDocument()
     expect(nav.replace).not.toHaveBeenCalled()
+    // La page porte elle-même la double authentification, et les réglages que la suggestion ouvrirait n'y sont pas.
+    expect(screen.queryByTestId("two-factor-nudge")).not.toBeInTheDocument()
   })
 
   it("sends any other page to the account page, without rendering it", async () => {

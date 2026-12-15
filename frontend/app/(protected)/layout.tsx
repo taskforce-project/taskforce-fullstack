@@ -95,8 +95,9 @@ export default function ProtectedLayout({
             </div>
           )}
           {/* Nudge sécurité 2FA (best-effort, une fois par session) - ne rend rien, déclenche un toast. Pas dans
-              l'app desktop : la double authentification se règle sur le compte en ligne. */}
-          {!IS_DESKTOP && <TwoFactorNudge />}
+              l'app desktop : la double authentification se règle sur le compte en ligne. Ni sur la page du compte, qui la
+              porte elle-même : la suggestion ouvrirait des réglages que ce build n'a pas. */}
+          {!IS_DESKTOP && !ACCOUNT_ONLY && <TwoFactorNudge />}
         </>
       )}
 

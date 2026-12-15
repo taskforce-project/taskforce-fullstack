@@ -39,6 +39,7 @@ import { DesktopAiPanel } from "@/components/settings/desktop-ai-panel"
 import { EvalBankPanel } from "@/components/settings/eval-bank-panel"
 import { InstanceAiPanel } from "@/components/settings/instance-ai-panel"
 import { DesktopSessionsCard } from "@/components/settings/desktop-sessions-card"
+import { DataExport } from "@/components/settings/data-export"
 import { showUpdateState } from "@/components/desktop/desktop-update-toast"
 import { DesktopOtherWork } from "@/components/desktop/desktop-other-work"
 import { DesktopSignInPrompt } from "@/components/desktop/desktop-sign-in-prompt"
@@ -47,7 +48,7 @@ import { BrandLogo } from "@/components/ui/brand-logo"
 import { ProfileOverview } from "@/components/profile/profile-overview"
 import { MemberSkillsCard } from "@/components/members/member-skills-card"
 import { MemberAvailabilityCard } from "@/components/members/member-availability-card"
-import { exportMyData, deleteMyAccount, deleteMyAccountImmediately, restoreMyAccount } from "@/lib/api/gdpr-service"
+import { deleteMyAccount, deleteMyAccountImmediately, restoreMyAccount } from "@/lib/api/gdpr-service"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { getTwoFactorStatus, disableTwoFactor } from "@/lib/api/user-service"
 import { TwoFactorSetupDialog } from "@/components/dialogs/two-factor-setup-dialog"
@@ -63,6 +64,7 @@ import { USER_ROUTES } from "@/lib/config/api-routes"
 import { cn } from "@/lib/utils"
 import { notifyProgress } from "@/lib/notify"
 import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
+import { ACCOUNT_ONLY } from "@/lib/account-only"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { parseServerDate } from "@/lib/utils/server-date"
@@ -349,7 +351,7 @@ function ProfilePanel() {
           <FormField label="Display name" hint="Shown across Taskforce. Defaults to First + Last.">
             <StyledInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={`${firstName} ${lastName}`.trim() || "Display name"} />
           </FormField>
-          <FormField label="Email" hint="Managed via your identity provider.">
+          <FormField label="Email" hint={CONSTANTS_EN.accountPage.emailHint}>
             <StyledInput type="email" value={user?.email ?? ""} readOnly />
           </FormField>
           {/* Les champs « Role / Title » et « Skills » ont été RETIRÉS : ils n'étaient jamais chargés ni
@@ -514,6 +516,8 @@ function DesktopAppSection() {
 
 function AccountPanel() {
   const { user, refreshUser, logout } = useAuth()
+  // Au service en ligne, le compte seul : aucun espace à supprimer ni à transmettre avec lui.
+  const t = usePreferencesStore((s) => s.t.accountPage)
   const [deleting, setDeleting] = useState(false)
   // Deux options d'effacement, au choix de l'utilisateur : planifier (grâce 30 j, récupérable) ou
   // supprimer immédiatement (irréversible). Le défaut sûr = planifier.
@@ -592,7 +596,7 @@ function AccountPanel() {
     <div className="flex flex-col gap-4">
       <SectionCard title="Account info" description="Manage your login and account preferences.">
         <div className="flex flex-col gap-5">
-          <FormField label="Email" hint="Managed via your identity provider.">
+          <FormField label="Email" hint={t.emailHint}>
             <StyledInput type="email" aria-label="Email" value={user?.email ?? ""} readOnly />
           </FormField>
         </div>
@@ -611,8 +615,8 @@ function AccountPanel() {
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted-foreground">
               Scheduled for deletion
-              {purgeLabel ? <> on <span className="font-medium text-foreground">{purgeLabel}</span></> : null}.
-              Restore it before then to keep your workspaces and access.
+              {purgeLabel ? <> on <span className="font-medium text-foreground">{purgeLabel}</span></> : null}.{" "}
+              {ACCOUNT_ONLY ? t.restoreBefore : "Restore it before then to keep your workspaces and access."}
             </p>
             <Button
               size="sm"
@@ -645,8 +649,10 @@ function AccountPanel() {
                   Schedule deletion <span className="text-xs font-normal text-muted-foreground">(recommended)</span>
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Your account stays restorable for a <span className="font-medium text-foreground">30-day grace period</span>.
-                  After that, solo workspaces are deleted and shared ones you own are handed over to their longest-standing member.
+                  Your account stays restorable for a <span className="font-medium text-foreground">30-day grace period</span>.{" "}
+                  {ACCOUNT_ONLY
+                    ? t.scheduleAfter
+                    : "After that, solo workspaces are deleted and shared ones you own are handed over to their longest-standing member."}
                 </p>
               </div>
             </label>
@@ -662,8 +668,10 @@ function AccountPanel() {
               <div>
                 <p className="text-sm font-medium text-foreground">Delete immediately</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">Permanent and irreversible</span>, with no grace period.
-                  Your data is erased right now (GDPR Art. 17). Shared workspaces you own are still handed over so their work isn&apos;t lost.
+                  <span className="font-medium text-foreground">Permanent and irreversible</span>, with no grace period.{" "}
+                  {ACCOUNT_ONLY
+                    ? t.immediateErases
+                    : "Your data is erased right now (GDPR Art. 17). Shared workspaces you own are still handed over so their work isn't lost."}
                 </p>
               </div>
             </label>
@@ -682,15 +690,23 @@ function AccountPanel() {
                 immediate ? (
                   <ul className="list-disc space-y-1 pl-4">
                     <li>Your account and personal data are <span className="font-medium text-foreground">erased immediately</span>, with no grace period.</li>
-                    <li>Your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted now</span>.</li>
-                    <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
+                    {ACCOUNT_ONLY ? <li>{t.immediateSignsOut}</li> : (
+                      <>
+                        <li>Your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted now</span>.</li>
+                        <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
+                      </>
+                    )}
                     <li>You will be signed out. <span className="font-medium text-foreground">This cannot be undone.</span></li>
                   </ul>
                 ) : (
                   <ul className="list-disc space-y-1 pl-4">
                     <li>Your access stays active during a <span className="font-medium text-foreground">30-day grace period</span> - you can restore the account until then.</li>
-                    <li>After that, your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted</span>.</li>
-                    <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
+                    {ACCOUNT_ONLY ? <li>{t.scheduleSignsOut}</li> : (
+                      <>
+                        <li>After that, your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted</span>.</li>
+                        <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
+                      </>
+                    )}
                   </ul>
                 )
               }
@@ -1673,27 +1689,7 @@ function IntegrationsPanel() {
 // ---------------------------------------------------------------------------
 
 function PrivacyPanel() {
-  const [loading, setLoading] = useState(false)
   const setSection = useSettingsStore((s) => s.setSection)
-
-  const handleExport = async () => {
-    setLoading(true)
-    try {
-      const data = await exportMyData()
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement("a")
-      a.href = url
-      a.download = "taskforce-my-data.json"
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success("Your data has been exported (JSON download).")
-    } catch {
-      toast.error("Export failed. Try again or contact contact@taskforce-project.fr.")
-    } finally {
-      setLoading(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -1712,24 +1708,8 @@ function PrivacyPanel() {
         </p>
       </SectionCard>
 
-      <SectionCard title="Request your data" description="Receive a full export of all personal data we hold about you.">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-foreground">Export my data</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Download a JSON export of your personal data right away (GDPR Art. 20 - portability).
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="shrink-0 h-8 text-xs"
-            disabled={loading}
-            onClick={handleExport}
-          >
-            {loading ? "Exporting…" : "Export my data"}
-          </Button>
-        </div>
+      <SectionCard title="Request your data">
+        <DataExport description={CONSTANTS_EN.dataExport.settingsDescription} />
       </SectionCard>
 
       {IS_DESKTOP && (

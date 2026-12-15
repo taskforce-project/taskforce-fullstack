@@ -17,6 +17,8 @@ describe("the account page, the online service's only page", () => {
     render(<AccountPage />)
 
     const headings = screen.getAllByRole("heading").map((heading) => `${heading.tagName} ${heading.textContent}`)
-    expect(headings).toEqual(["H1 Your TaskForce account", "H2 Account", "H3 account panel", "H2 Security", "H3 security panel"])
+    expect(headings).toEqual([
+      "H1 Your TaskForce account", "H2 Account", "H3 account panel", "H2 Security", "H3 security panel", "H2 Your data",
+    ])
   })
 })
