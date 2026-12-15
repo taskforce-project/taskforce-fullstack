@@ -8,6 +8,7 @@ import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.taskforce.tf_api.core.enums.OtpStatus;
@@ -63,7 +64,7 @@ public class OtpService {
         Long userId,
         String keycloakId
     ) {
-        String address = lock(email);
+        String address = lockAddress(email);
         log.info("Génération d'un OTP pour : {}", LogSafe.of(address));
 
         // Cinq codes par heure au plus (protection spam) : le suivant part quand le plus ancien des cinq a une heure.
@@ -125,7 +126,7 @@ public class OtpService {
      */
     @Transactional(noRollbackFor = InvalidCode.class)
     public void verifyOtp(String email, String otpCode, OtpType otpType) {
-        String address = lock(email);
+        String address = lockAddress(email);
         OtpVerification otp = otpRepository
             .findFirstByEmailAndOtpTypeAndOtpStatusOrderByCreatedAtDesc(address, otpType, OtpStatus.PENDING)
             .filter(OtpVerification::canBeValidated)
@@ -160,17 +161,20 @@ public class OtpService {
      */
     @Transactional
     public void invalidateAllPendingOtps(String email) {
-        String address = lock(email);
+        String address = lockAddress(email);
         log.info("Invalidation de tous les OTP en attente pour : {}", LogSafe.of(address));
         otpRepository.expireAllPendingOtpsByEmail(address);
     }
 
     /**
-     * L'adresse sans majuscules, comme Keycloak la lit : une boîte n'a qu'un compte, donc qu'une seule limite. Une
-     * seule demande à la fois par adresse : envoyées ensemble, elles liraient toutes le même compte d'essais. Les autres
-     * sont refusées au lieu d'attendre, pour ne pas retenir les connexions à la base pendant un envoi d'e-mail.
+     * Réserve l'adresse jusqu'à la fin de la transaction, et la rend sans majuscules, comme Keycloak la lit : une boîte
+     * n'a qu'un compte, donc qu'une seule limite. Une seule demande à la fois par adresse, pour ses codes comme pour
+     * créer son compte : envoyées ensemble, elles liraient toutes le même compte d'essais, ou créeraient deux fois le
+     * même compte. Les autres sont refusées au lieu d'attendre, pour ne pas retenir les connexions à la base pendant un
+     * envoi d'e-mail.
      */
-    private String lock(String email) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String lockAddress(String email) {
         String address = email.toLowerCase(Locale.ROOT);
         if (!otpRepository.tryLockAddress(address)) {
             throw new BusinessException("Another request for this address is in progress. Please try again in a moment.");

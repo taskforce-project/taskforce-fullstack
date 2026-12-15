@@ -107,6 +107,10 @@ class AuthServiceTest {
         when(keycloakService.getUserByEmail(email)).thenReturn(account);
     }
 
+    private void verifyNoCodeSent() {
+        verify(otpService, never()).generateAndSendOtp(any(), any(), any(), any(), any());
+    }
+
     @Nested
     @DisplayName("Register Tests")
     class RegisterTests {
@@ -133,7 +137,9 @@ class AuthServiceTest {
             assertThat(userCaptor.getValue().getEmail()).isEqualTo(TEST_EMAIL);
             assertThat(userCaptor.getValue().getKeycloakId()).isEqualTo(TEST_KEYCLOAK_ID);
             verify(workspaceService).createWorkspace(userCaptor.getValue(), "Test");
-            verifyNoInteractions(otpService);
+            // L'adresse est réservée le temps de créer le compte, et aucun code ne part.
+            verify(otpService).lockAddress(TEST_EMAIL);
+            verifyNoMoreInteractions(otpService);
             // Pas de SMTP : pas d'e-mail de bienvenue tenté.
             verify(emailService, never()).sendWelcomeEmail(anyString(), anyString());
         }
@@ -191,7 +197,7 @@ class AuthServiceTest {
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("already verified");
 
-            verifyNoInteractions(otpService);
+            verifyNoCodeSent();
         }
 
         @Test
@@ -204,7 +210,7 @@ class AuthServiceTest {
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("Please sign in");
 
-            verifyNoInteractions(otpService);
+            verifyNoCodeSent();
         }
 
         @Test
@@ -216,7 +222,7 @@ class AuthServiceTest {
                 .isInstanceOf(RuntimeException.class)
                 .hasMessageContaining("already in use");
 
-            verifyNoInteractions(otpService);
+            verifyNoCodeSent();
         }
 
         @Test
@@ -406,6 +412,8 @@ class AuthServiceTest {
             assertThat(response.getRefreshToken()).isEqualTo("keycloak_refresh_token");
 
             verify(keycloakAuthService).authenticate(TEST_EMAIL, "Password123!");
+            // Rien à créer : une connexion ordinaire ne prend pas le tour d'une autre demande.
+            verifyNoInteractions(otpService);
         }
 
         @Test
@@ -489,6 +497,19 @@ class AuthServiceTest {
             User createdUser = userCaptor.getValue();
             assertThat(createdUser.getEmail()).isEqualTo(TEST_EMAIL);
             assertThat(createdUser.getIsActive()).isTrue();
+        }
+
+        @Test
+        @DisplayName("une inscription qui vient de finir a créé le compte : la connexion l'ouvre sans en créer un autre")
+        void login_findsTheAccountASignUpHasJustCreated() {
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenReturn(keycloakToken);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.empty(), Optional.of(user));
+
+            assertThat(authService.login(loginRequest).getAccessToken()).isEqualTo("keycloak_access_token");
+
+            verify(otpService).lockAddress(TEST_EMAIL);
+            verify(userRepository, never()).save(any(User.class));
         }
 
         @ParameterizedTest(name = "{0} devient {1}")

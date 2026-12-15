@@ -1,5 +1,8 @@
 package com.taskforce.tf_api.core.service;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -10,11 +13,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,11 +34,14 @@ import com.taskforce.tf_api.util.TestDataBuilder;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Codes reçus par e-mail, à travers les vraies transactions d'{@link AuthService} et contre un vrai Postgres : cinq
- * essais par code et cinq codes par heure, même quand l'appel échoue et même quand les demandes partent ensemble.
+ * essais par code et cinq codes par heure, même quand l'appel échoue et même quand les demandes partent ensemble. La même
+ * réserve d'adresse tient la création d'un compte, qui ne se fait qu'une fois.
  * Aucune transaction de test n'entoure l'appel ({@code NOT_SUPPORTED}) : il valide ou annule la sienne, comme sous une
  * requête.
  */
@@ -43,6 +52,9 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
 
     /** Ce qu'un code permet : confirmer une inscription, ou choisir un nouveau mot de passe. */
     enum Use { SIGN_UP, RESET }
+
+    /** Les deux façons d'entrer dans un compte que TaskForce ne connaît pas encore. */
+    enum Entry { PASSWORD, PROVIDER }
 
     private static final String EMAIL = "ada@code-limits.dev";
     private static final String PASSWORD = "Password123!";
@@ -70,6 +82,8 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
     void accounts() {
         when(emailService.isEnabled()).thenReturn(true);
         when(keycloakService.createUser(anyString(), anyString(), anyString(), anyString())).thenReturn("kc-ada");
+        when(keycloakAuthService.authenticate(anyString(), anyString()))
+            .thenReturn(KeycloakTokenResponse.builder().accessToken("kc-access").expiresIn(300).build());
         when(keycloakService.getUserByEmail(anyString())).thenAnswer(call -> {
             var account = TestDataBuilder.buildKeycloakUser(call.getArgument(0), "Ada", "Lovelace", true);
             account.setId("kc-ada");
@@ -79,6 +93,7 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
 
     @AfterEach
     void clean() {
+        emailVerification(true);
         other.shutdownNow();
         jdbc.update("DELETE FROM otp_verification WHERE lower(email) = ?", EMAIL);
         jdbc.update("DELETE FROM users WHERE lower(email) = ?", EMAIL);
@@ -197,7 +212,45 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
         assertThat(ask(EMAIL)).isEqualTo(ACCEPTED);
     }
 
+    @ParameterizedTest(name = "inscription avec un code : {0}, entrée : {1}")
+    @CsvSource({"true, PASSWORD", "true, PROVIDER", "false, PASSWORD", "false, PROVIDER"})
+    @DisplayName("une connexion pendant la création du compte attend son tour, et le compte reste entier")
+    void an_entry_during_the_creation_waits_its_turn(boolean withCode, Entry entry) {
+        emailVerification(withCode);
+        String code = withCode ? send(Use.SIGN_UP, EMAIL) : null;
+        // Keycloak a créé le compte, TaskForce pas encore : la personne entre à ce moment-là.
+        List<String> meanwhile = new ArrayList<>();
+        when(keycloakService.createUser(anyString(), anyString(), anyString(), anyString())).thenAnswer(creation -> {
+            meanwhile.add(other.submit(() -> enter(entry)).get(10, TimeUnit.SECONDS));
+            return "kc-ada";
+        });
+
+        assertThat(withCode ? submit(Use.SIGN_UP, code)
+            : answer(() -> authService.register(TestDataBuilder.buildRegisterRequest(EMAIL)))).isEqualTo(ACCEPTED);
+
+        assertThat(meanwhile).containsExactly("Another request for this address is in progress. Please try again in a moment.");
+        verify(keycloakService, never()).deleteUser(anyString());
+        assertThat(enter(entry)).isEqualTo(ACCEPTED);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Integer.class, EMAIL)).isEqualTo(1);
+    }
+
     // =========================================================================
+
+    private void emailVerification(boolean on) {
+        ReflectionTestUtils.setField(AopTestUtils.<AuthService>getUltimateTargetObject(authService), "signupEmailVerification", on);
+    }
+
+    private String enter(Entry entry) {
+        return answer(() -> {
+            if (entry == Entry.PASSWORD) {
+                authService.login(TestDataBuilder.buildLoginRequest(EMAIL, PASSWORD));
+            } else {
+                authService.completeOAuthLogin(
+                    Map.of("email", EMAIL, "given_name", "Ada", "family_name", "Lovelace", "sub", "kc-ada"),
+                    Map.of("access_token", "kc-access", "expires_in", 300));
+            }
+        });
+    }
 
     /** Demande un code et rend celui qui est parti. */
     private String send(Use use, String email) {

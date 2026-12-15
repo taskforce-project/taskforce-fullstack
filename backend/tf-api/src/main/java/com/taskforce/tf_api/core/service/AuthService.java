@@ -31,6 +31,7 @@ import java.text.ParseException;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -94,6 +95,8 @@ public class AuthService {
             throw new RuntimeException(refus);
         }
 
+        // Une seule demande à la fois pour cette adresse : sans code à envoyer, le compte est créé dans celle-ci.
+        otpService.lockAddress(request.getEmail());
         Optional<UserRepresentation> unconfirmed = requireFreeAddress(request.getEmail());
 
         // Instance sans vérification d'e-mail (pas de SMTP) : aucun code à envoyer, le compte est prêt.
@@ -188,7 +191,8 @@ public class AuthService {
         // Récupérer ou créer l'utilisateur dans notre DB
         // Just-in-time provisioning : si l'utilisateur existe dans Keycloak mais pas dans notre DB,
         // on le crée automatiquement (cas des utilisateurs créés directement dans Keycloak)
-        User user = findAccount(keycloakUser.getId(), keycloakUser.getEmail())
+        User user = findOrReserve(keycloakUser.getEmail(),
+                () -> findAccount(keycloakUser.getId(), keycloakUser.getEmail()))
             .orElseGet(() -> {
                 log.info("Utilisateur {} trouvé dans Keycloak mais pas dans la DB. Création automatique...", 
                     keycloakUser.getEmail());
@@ -414,6 +418,19 @@ public class AuthService {
     }
 
     /**
+     * Le compte que rend {@code search}. Vide, la personne entre pour la première fois, et l'adresse lui est réservée le
+     * temps de créer son compte : une inscription qui finit au même moment créerait le même.
+     */
+    private Optional<User> findOrReserve(String email, Supplier<Optional<User>> search) {
+        Optional<User> account = search.get();
+        if (account.isEmpty()) {
+            otpService.lockAddress(email);
+            account = search.get(); // peut-être créé juste avant la réservation
+        }
+        return account;
+    }
+
+    /**
      * Le compte de cette identité Keycloak. Keycloak écrit l'adresse en minuscules dans ses jetons, et chaque requête
      * retrouve la personne par cette adresse : un compte gardé avec des majuscules prend la même écriture.
      */
@@ -475,7 +492,8 @@ public class AuthService {
                 + "Verify it at the provider, then try again.");
         }
 
-        Optional<User> known = userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email));
+        Optional<User> known = findOrReserve(email,
+            () -> userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email)));
         boolean creation = known.isEmpty();
 
         User user = known.orElseGet(() -> {
