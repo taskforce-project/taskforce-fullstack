@@ -491,6 +491,20 @@ class AuthServiceTest {
             assertThat(createdUser.getIsActive()).isTrue();
         }
 
+        @ParameterizedTest(name = "{0} devient {1}")
+        @CsvSource({"Test@Example.com, test@example.com", "test@example.com, test@example.com", "old@example.com, old@example.com"})
+        @DisplayName("une adresse gardée avec des majuscules prend l'écriture de Keycloak, une autre adresse ne change pas")
+        void login_shouldWriteTheAddressLikeKeycloak(String kept, String after) {
+            user.setEmail(kept);
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenReturn(keycloakToken);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.of(user));
+
+            assertThat(authService.login(loginRequest).getUser().getEmail()).isEqualTo(after);
+
+            assertThat(user.getEmail()).isEqualTo(after);
+        }
+
         @Test
         @DisplayName("devrait lancer exception si credentials invalides")
         void login_shouldThrowException_whenInvalidCredentials() {
@@ -753,6 +767,20 @@ class AuthServiceTest {
             assertThat(response.getRefreshToken()).isEqualTo("kc-refresh");
             assertThat(response.getTwoFactorChallenge()).isNull();
             verify(auditService).record(null, user.getId(), AuditService.USER_LOGIN);
+        }
+
+        @Test
+        @DisplayName("un compte gardé avec des majuscules est retrouvé, pas créé une seconde fois")
+        void completeOAuthLogin_findsAnAccountKeptWithCapitals() {
+            User user = TestDataBuilder.buildUser("Test@Example.com");
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.of(user));
+
+            AuthResponse response = authService.completeOAuthLogin(profil, jetons);
+
+            assertThat(response.getUser().getEmail()).isEqualTo(TEST_EMAIL);
+            assertThat(user.getEmail()).isEqualTo(TEST_EMAIL);
+            verify(userRepository, never()).save(any(User.class));
+            verifyNoInteractions(workspaceService);
         }
 
         @Test

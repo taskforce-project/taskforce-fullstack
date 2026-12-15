@@ -188,7 +188,7 @@ public class AuthService {
         // Récupérer ou créer l'utilisateur dans notre DB
         // Just-in-time provisioning : si l'utilisateur existe dans Keycloak mais pas dans notre DB,
         // on le crée automatiquement (cas des utilisateurs créés directement dans Keycloak)
-        User user = userRepository.findByKeycloakId(keycloakUser.getId())
+        User user = findAccount(keycloakUser.getId(), keycloakUser.getEmail())
             .orElseGet(() -> {
                 log.info("Utilisateur {} trouvé dans Keycloak mais pas dans la DB. Création automatique...", 
                     keycloakUser.getEmail());
@@ -413,7 +413,16 @@ public class AuthService {
         }
     }
 
-    /** Construit la réponse d'authentification à partir des tokens Keycloak + du profil DB. */
+    /**
+     * Le compte de cette identité Keycloak. Keycloak écrit l'adresse en minuscules dans ses jetons, et chaque requête
+     * retrouve la personne par cette adresse : un compte gardé avec des majuscules prend la même écriture.
+     */
+    private Optional<User> findAccount(String keycloakId, String email) {
+        Optional<User> account = userRepository.findByKeycloakId(keycloakId);
+        account.filter(user -> user.getEmail().equalsIgnoreCase(email)).ifPresent(user -> user.setEmail(email));
+        return account;
+    }
+
     /**
      * Finalise une connexion via un fournisseur externe (GitHub, Google).
      *
@@ -466,9 +475,10 @@ public class AuthService {
                 + "Verify it at the provider, then try again.");
         }
 
-        boolean creation = userRepository.findByEmail(email).isEmpty();
+        Optional<User> known = userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email));
+        boolean creation = known.isEmpty();
 
-        User user = userRepository.findByEmail(email).orElseGet(() -> {
+        User user = known.orElseGet(() -> {
             log.info("Première connexion externe pour {} : création du compte local", email);
             return userRepository.save(User.builder()
                 .keycloakId(keycloakId)
@@ -599,6 +609,7 @@ public class AuthService {
         return null;
     }
 
+    /** Construit la réponse d'authentification à partir des tokens Keycloak + du profil DB. */
     private AuthResponse buildAuthResponse(User user, KeycloakTokenResponse kcToken,
                                            String firstName, String lastName) {
         LocalDateTime purgeAt = user.getDeletionScheduledAt() == null
