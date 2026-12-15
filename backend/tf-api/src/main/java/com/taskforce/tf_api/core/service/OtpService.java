@@ -147,6 +147,12 @@ public class OtpService {
         log.info("Code {} vérifié pour : {}", otpType, LogSafe.of(address));
     }
 
+    /** Vrai si un code de ce type est parti vers cette adresse cette semaine ({@link #cleanupExpiredOtps()}). */
+    @Transactional(readOnly = true)
+    public boolean hasSent(String email, OtpType otpType) {
+        return otpRepository.existsByEmailAndOtpType(email.toLowerCase(Locale.ROOT), otpType);
+    }
+
     /**
      * Invalide tous les OTP en attente pour un email
      */

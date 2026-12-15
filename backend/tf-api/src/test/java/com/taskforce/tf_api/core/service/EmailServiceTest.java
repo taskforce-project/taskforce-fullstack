@@ -5,6 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
@@ -14,6 +16,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
+import org.thymeleaf.spring6.SpringTemplateEngine;
+import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
 import jakarta.mail.MessagingException;
 import jakarta.mail.Session;
@@ -58,6 +62,22 @@ class EmailServiceTest {
     @Nested
     @DisplayName("Send OTP Email Tests")
     class SendOtpEmailTests {
+
+        @ParameterizedTest(name = "prénom : {0}")
+        @CsvSource({"Ada, Ada", ", there"})
+        @DisplayName("un code renvoyé sans prénom salue quand même la personne")
+        void otpTemplate_greetsWithOrWithoutAName(String firstName, String greeting) {
+            ClassLoaderTemplateResolver templates = new ClassLoaderTemplateResolver();
+            templates.setPrefix("templates/");
+            templates.setSuffix(".html");
+            SpringTemplateEngine engine = new SpringTemplateEngine();
+            engine.setTemplateResolver(templates);
+            Context context = new Context();
+            context.setVariable("firstName", firstName);
+            context.setVariable("otpCode", "123456");
+
+            assertThat(engine.process("email/otp-email", context)).contains("Hi <span>" + greeting + "</span>,", "123456");
+        }
 
         @Test
         @DisplayName("devrait envoyer email OTP avec succès")

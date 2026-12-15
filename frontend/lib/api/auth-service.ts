@@ -63,6 +63,11 @@ export interface RegisterResponse {
 }
 
 /**
+ * Fin d'une inscription : le code reçu, avec le mot de passe et le nom du compte à créer.
+ */
+export type VerifyOtpCredentials = Omit<RegisterCredentials, "challengeToken" | "turnstileToken"> & { otpCode: string };
+
+/**
  * Réponse de vérification OTP
  */
 export interface VerifyOtpResponse {
@@ -262,17 +267,12 @@ export const authService = {
   },
 
   /**
-   * Vérification du code OTP (Étape 2)
-   * @param email - Email utilisateur
-   * @param otp - Code OTP à 6 chiffres
+   * Vérification du code OTP (Étape 2) : le compte est créé à ce moment, avec ce qui a été saisi à l'étape 1.
    * @returns Données d'authentification si succès
    */
-  async verifyOtp(email: string, otp: string): Promise<VerifyOtpResponse> {
+  async verifyOtp(data: VerifyOtpCredentials): Promise<VerifyOtpResponse> {
     try {
-      const response = await apiClient.post<{ success: boolean; message: string; data: VerifyOtpResponse }>(AUTH_ROUTES.VERIFY_OTP, {
-        email,
-        otpCode: otp,
-      });
+      const response = await apiClient.post<{ success: boolean; message: string; data: VerifyOtpResponse }>(AUTH_ROUTES.VERIFY_OTP, data);
       
       const otpData = response.data.data;
       

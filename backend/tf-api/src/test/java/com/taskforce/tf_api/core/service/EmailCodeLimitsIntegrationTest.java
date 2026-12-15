@@ -109,6 +109,29 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("un compte qui n'a pas pu être créé rend son code")
+    void a_failed_account_gives_the_code_back() {
+        String code = send(Use.SIGN_UP, EMAIL);
+        when(workspaceService.createWorkspace(any(), anyString())).thenThrow(new IllegalStateException("no workspace")).thenReturn(null);
+
+        assertThat(submit(Use.SIGN_UP, code)).isEqualTo("no workspace");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Integer.class, EMAIL)).isZero();
+
+        assertThat(submit(Use.SIGN_UP, code)).isEqualTo(ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("un code d'inscription ne se renvoie qu'à une adresse qui en a reçu un")
+    void a_code_is_sent_again_only_after_a_sign_up() {
+        when(keycloakService.emailExists(anyString())).thenReturn(false);
+        assertThat(answer(() -> authService.resendOtp(EMAIL))).startsWith("No sign-up is in progress");
+
+        send(Use.SIGN_UP, EMAIL);
+
+        assertThat(answer(() -> authService.resendOtp("Ada@code-limits.dev"))).isEqualTo(ACCEPTED);
+    }
+
+    @Test
     @DisplayName("des essais envoyés ensemble ne donnent pas un essai de plus")
     void tries_sent_together_are_all_counted() {
         String code = send(Use.RESET, EMAIL);

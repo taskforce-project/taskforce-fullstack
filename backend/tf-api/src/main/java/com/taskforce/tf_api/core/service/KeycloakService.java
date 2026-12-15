@@ -12,10 +12,10 @@ import org.keycloak.representations.idm.UserRepresentation;
  */
 public interface KeycloakService {
 
-    /** Crée un compte ; rend son identifiant Keycloak. */
+    /** Crée un compte dont l'adresse est déjà confirmée ; rend son identifiant Keycloak. */
     String createUser(String email, String password, String firstName, String lastName);
 
-    /** Marque l'adresse du compte comme vérifiée. */
+    /** Marque l'adresse du compte comme vérifiée, et lève la vérification que Keycloak attend encore. */
     void verifyEmail(String keycloakId);
 
     /** Compte par identifiant Keycloak. */
