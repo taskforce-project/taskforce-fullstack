@@ -200,6 +200,15 @@ function program(command: string | undefined): string | null {
 }
 
 /**
+ * L'outil d'un appel ; pour un sous-agent isolé, avec l'endroit où il travaille : `worktree` reste sur ce poste, `remote`
+ * le quitte. Le dossier de la mission garde la portée : une autre valeur, que l'agent écrit, n'y entre pas.
+ */
+function callName(tool: string, toolInput: unknown): string {
+  const isolation = tool === "Agent" || tool === "Task" ? (toolInput as { isolation?: unknown } | null)?.isolation : null;
+  return isolation === "worktree" || isolation === "remote" ? `${tool}:${isolation}` : tool;
+}
+
+/**
  * La portée d'un morceau qui demande : la règle qui demande ; sans règle, l'action, et pour une commande son programme.
  * Un morceau qu'on ne sait pas borner (hors de la copie, ou que le shell change) a perdu son action (facts.ts) : il
  * garde une portée à lui, qui ne couvre pas le même programme dans la copie.
@@ -211,7 +220,7 @@ function partScope(decision: Decision, facts: Facts, tool: string): string {
   if (facts.action) return facts.action;
   if (facts.command !== undefined) return name ? `shell:${name}:unbounded` : "shell:unbounded";
   if (facts.path !== undefined) return `${facts.tool ?? tool}:unbounded`;
-  return facts.tool ?? tool;
+  return tool;
 }
 
 /**
@@ -578,7 +587,7 @@ export class ApprovalServer {
       // Les faits jugés, pour que TaskForce rejuge l'action avec les mêmes règles et sache qui peut accorder (R98).
       ...(facts.length > 0 ? { facts } : {}),
       ...exact,
-      scopes: missionScopes(rules, facts, tool),
+      scopes: missionScopes(rules, facts, callName(tool, toolInput)),
       // Une décision qui lie : l'accord ne vaut que pour cet appel.
       binds: bindingCall(rules, facts, judged ?? decision),
     };
