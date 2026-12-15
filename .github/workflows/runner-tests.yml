@@ -62,8 +62,11 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: sudo apt-get update && sudo apt-get install -y zsh
 
+      # DRAWS : les lignes de commande comparées aux shells. Sous Windows, un shell est lent.
       - name: Run tests
         run: npm test
+        env:
+          DRAWS: ${{ matrix.os == 'windows-latest' && '1000' || '20000' }}
 
       # L'app vérifie un dossier avec le vérificateur du runner (R159, #551), copié sous frontend/lib/evidence par
       # `npm run share:app` : la copie doit être celle de la source, octet pour octet.
@@ -105,3 +108,5 @@ jobs:
 
       - name: Compare the reading with bash and zsh
         run: npx tsx --test test/command-line.test.ts
+        env:
+          DRAWS: '20000'
