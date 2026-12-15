@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 
 import type { Claim, RunnerEvent } from "./api.js";
 import { ApprovalServer, exactAction, type ApprovalApi } from "./approvals.js";
-import { agentGitEnv, withoutTaskforce } from "./child-env.js";
+import { agentGitEnv, withoutCdpath, withoutTaskforce } from "./child-env.js";
 import type { RunnerConfig } from "./config.js";
 import { EventRelay, type EventSink } from "./events.js";
 import { DeclaredHooksOff } from "./git-hooks.js";
@@ -157,8 +157,9 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
  */
 export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string): NodeJS.ProcessEnv {
   // Rien du runner ne descend dans le processus de l'agent : ni ses identifiants machine, ni son dossier, ni son adresse,
-  // ni le dossier de l'alerte de la porte (R159, L9). Son git ne lance pas les hooks du dépôt (README, « Git hooks »).
-  const env: NodeJS.ProcessEnv = agentGitEnv(withoutTaskforce(base), hooksOff);
+  // ni le dossier de l'alerte de la porte (R159, L9). Son git ne lance pas les hooks du dépôt (README, « Git hooks »), et
+  // ses `cd` partent du dossier où il est.
+  const env: NodeJS.ProcessEnv = agentGitEnv(withoutCdpath(withoutTaskforce(base)), hooksOff);
   if (config.agent.auth === "subscription") {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
-import { withoutTaskforce } from "../src/child-env.js";
+import { agentEnv } from "../src/agent.js";
+import { withoutCdpath, withoutTaskforce } from "../src/child-env.js";
+import { parseRunnerConfigFile } from "../src/config.js";
 import { runSetup } from "../src/git.js";
 import { resolveCommand, run } from "../src/proc.js";
 import { ApprovedTests, runProjectTests } from "../src/tests.js";
@@ -49,6 +52,22 @@ describe("l'environnement des processus que le runner lance", () => {
 
   it("sous Windows, un programme se trouve quelle que soit la casse de PATH", { skip: process.platform !== "win32" }, () => {
     assert.equal(resolveCommand("node", { path: dirname(process.execPath) }).file.toLowerCase(), process.execPath.toLowerCase());
+  });
+
+  it("l'agent, sans `CDPATH` non plus : `cd src` entre dans le `src` du dossier où il est, pas dans celui d'un autre", () => {
+    for (const folder of ["copy", "elsewhere"]) mkdirSync(join(home, folder, "src"), { recursive: true });
+    const windows = process.platform === "win32";
+    const shell = windows ? join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "..", "..", "..", "bin", "bash.exe") : "sh";
+    // Git Bash y lit des chemins à lui (`/c/…`).
+    const elsewhere = join(home, "elsewhere").replace(/^([A-Za-z]):/, (_, disk: string) => `/${disk.toLowerCase()}`).split("\\").join("/");
+    const person = { ...process.env, CDPATH: elsewhere };
+    const entered = (env: NodeJS.ProcessEnv): string =>
+      basename(dirname(execFileSync(shell, ["-c", "cd src > /dev/null && pwd"], { cwd: join(home, "copy"), env, encoding: "utf8" }).trim()));
+    const config = { ...parseRunnerConfigFile({}), apiUrl: "http://127.0.0.1:1/api", clientId: "x", clientSecret: "s", home, gateHome: home };
+    assert.equal(entered(agentEnv(config, person)), "copy");
+    // Témoin : le même shell, avec l'environnement de la personne.
+    assert.equal(entered(person), "elsewhere");
+    assert.deepEqual(withoutCdpath({ PATH: "/bin", CDPATH: "/a", cdpath: "/b", MY_CDPATH: "/c" }), { PATH: "/bin", MY_CDPATH: "/c" });
   });
 
   it("la préparation du dépôt", async () => {

@@ -10,6 +10,11 @@ export function withoutTaskforce(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([name]) => !/^TASKFORCE_/i.test(name)));
 }
 
+/** L'environnement `env` sans `CDPATH`, avec lequel `cd src` entre d'abord dans le `src` d'un autre dossier que celui où l'on est. */
+export function withoutCdpath(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !/^CDPATH$/i.test(name)));
+}
+
 /**
  * Des réglages de git pour un processus et pour chaque git qu'il lance à son tour, jusque dans un dépôt imbriqué : les
  * variables que git lit comme des `-c` (`GIT_CONFIG_COUNT`, depuis git 2.31), à la suite de celles que la personne pose
