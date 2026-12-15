@@ -4,7 +4,6 @@ import java.util.Collections;
 import java.util.List;
 
 import org.keycloak.admin.client.Keycloak;
-import org.keycloak.admin.client.KeycloakBuilder;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
@@ -14,50 +13,24 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
-import jakarta.annotation.PostConstruct;
 import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * Annuaire des comptes adossé à l'API d'administration de Keycloak (webapp et auto-hébergement).
  * L'API Java gère toutes les interactions avec Keycloak, pas le frontend. L'app desktop, qui ne joint jamais
- * Keycloak, a sa propre implémentation ({@code DesktopAccountDirectory}).
+ * Keycloak, a sa propre implémentation ({@code DesktopAccountDirectory}). Le compte qui administre est choisi par
+ * {@code KeycloakConfig}.
  */
 @Service
 @Profile("!desktop")
 @Slf4j
 public class KeycloakAdminService implements KeycloakService {
 
-    @Value("${keycloak.url}")
-    private String serverUrl;
+    private final RealmResource realmResource;
 
-    @Value("${keycloak.realm}")
-    private String realm;
-
-    @Value("${keycloak.admin.username}")
-    private String adminUsername;
-
-    @Value("${keycloak.admin.password}")
-    private String adminPassword;
-
-    @Value("${keycloak.admin.client-id:admin-cli}")
-    private String adminClientId;
-
-    private Keycloak keycloak;
-    private RealmResource realmResource;
-
-    @PostConstruct
-    public void init() {
-        keycloak = KeycloakBuilder.builder()
-            .serverUrl(serverUrl)
-            .realm("master") // Connexion admin sur le realm master
-            .username(adminUsername)
-            .password(adminPassword)
-            .clientId(adminClientId)
-            .build();
-
-        realmResource = keycloak.realm(realm);
-        log.info("Keycloak admin client initialisé avec succès pour le realm : {}", realm);
+    public KeycloakAdminService(Keycloak keycloakAdminClient, @Value("${keycloak.realm}") String realm) {
+        this.realmResource = keycloakAdminClient.realm(realm);
     }
 
     /**

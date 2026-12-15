@@ -27,6 +27,13 @@ ratelimit:
   distributed:
     enabled: false
 
+# Le backend gère les comptes avec le compte de service de son client, dans leur royaume seulement (KeycloakConfig) :
+# l'administrateur de Keycloak ne lui est pas donné.
+keycloak:
+  admin:
+    username: ""
+    password: ""
+
 delivery:
   local-runner:
     enabled: false

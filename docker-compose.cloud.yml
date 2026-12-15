@@ -118,11 +118,11 @@ services:
       # Keycloak : joint par son nom de service ; l'émetteur des jetons est son adresse publique.
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_PUBLIC_URL: https://auth.${BASE_DOMAIN:-taskforce-project.fr}
+      # Il gère les personnes avec le compte de service de son client, dans ce royaume seulement ; l'administrateur de
+      # Keycloak n'est pas ici (application-cloud.yml).
       KEYCLOAK_REALM: taskforce-prod
       KEYCLOAK_CLIENT_ID: taskforce-api
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
-      KEYCLOAK_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME}
-      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       APP_URL: https://app.${BASE_DOMAIN:-taskforce-project.fr}
       FRONTEND_URL: https://app.${BASE_DOMAIN:-taskforce-project.fr}
       APP_API_URL: https://api.${BASE_DOMAIN:-taskforce-project.fr}
