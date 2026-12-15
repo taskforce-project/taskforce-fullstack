@@ -19,6 +19,20 @@ describe("AccountShell", () => {
     expect(screen.queryByRole("navigation", { name: /workspace/i })).not.toBeInTheDocument()
   })
 
+  it("leads to the privacy policy and the legal notices, like the sign-in pages", () => {
+    render(<AccountShell><p>the account page</p></AccountShell>)
+
+    expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy-policy")
+    expect(screen.getByRole("link", { name: "Legal notices" })).toHaveAttribute("href", "/legal-notices")
+  })
+
+  it("leaves the desktop app to the computers: on a phone, the header keeps the account and the way out", () => {
+    render(<AccountShell><p>the account page</p></AccountShell>)
+
+    expect(screen.getByRole("link", { name: "Get the desktop app" })).toHaveClass("hidden", "sm:inline-flex")
+    expect(screen.getByRole("link", { name: "TaskForce account" })).toHaveClass("whitespace-nowrap")
+  })
+
   it("signs out", async () => {
     const user = userEvent.setup()
     render(<AccountShell><p>the account page</p></AccountShell>)

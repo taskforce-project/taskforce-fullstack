@@ -18,9 +18,9 @@ interface AppFooterProps {
 }
 
 /**
- * Footer minimaliste (1 ligne) des pages d'authentification, où il occupe la dernière bande de la grille. Dans
- * l'application, la version et les liens légaux sont dans le menu du compte (revue UX du 01/11/2026) : un pied de
- * site s'intercalait entre l'écran de travail et la barre unique.
+ * Footer minimaliste (1 ligne) des pages d'authentification, où il occupe la dernière bande de la grille, et de la page
+ * du compte en ligne. Dans l'application, la version et les liens légaux sont dans le menu du compte (revue UX du
+ * 01/11/2026) : un pied de site s'intercalait entre l'écran de travail et la barre unique.
  */
 export function AppFooter({ bleed = true }: AppFooterProps) {
   const { t } = usePreferencesStore()
