@@ -21,12 +21,10 @@ import { useRouter } from "next/navigation";
 import { getRegisterData, setRegisterData, clearRegisterData, type RegisterData } from "@/lib/auth/register-storage";
 import { validateOTP, globalRateLimiter } from "@/lib/utils/validation";
 import { authService } from "@/lib/api";
-import { useAuth } from "@/lib/contexts/auth-context";
 import { Loader2 } from "lucide-react";
 
 export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
   const router = useRouter();
-  const { refreshUser } = useAuth();
   const { t } = usePreferencesStore();
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
@@ -160,9 +158,6 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
 
       // Nettoyer les données temporaires
       clearRegisterData();
-
-      // Rafraîchir l'état d'authentification dans le contexte
-      refreshUser();
 
       // Compte vérifié, mais pas d'auto-login (tokens émis par Keycloak, qui exige le mot de
       // passe). On redirige vers la connexion.

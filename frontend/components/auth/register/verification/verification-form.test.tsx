@@ -10,6 +10,7 @@ const mockPush = vi.fn();
 const mockGetRegisterData = vi.fn();
 const mockClearRegisterData = vi.fn();
 const mockSetRegisterData = vi.fn();
+const mockRefreshUser = vi.fn();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -67,7 +68,7 @@ vi.mock('@/lib/contexts/auth-context', () => ({
     isLoading: false,
     login: vi.fn(),
     logout: vi.fn(),
-    refreshUser: vi.fn(),
+    refreshUser: mockRefreshUser,
   })),
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -402,8 +403,9 @@ describe('OTPForm - Step 2: Verification', () => {
 
       expect(mockClearRegisterData).toHaveBeenCalled();
 
-      // Vérifier que le toast a été appelé avec au moins un message
-      expect(toast.success).toHaveBeenCalled();
+      // Personne n'est encore connecté : demander le profil rechargerait la page, et le message serait perdu.
+      expect(toast.success).toHaveBeenLastCalledWith('Account verified successfully!', { description: 'Sign in to access your workspace.' });
+      expect(mockRefreshUser).not.toHaveBeenCalled();
 
       // Migration OIDC : plus d'auto-login post-inscription → redirection vers /auth/login.
       expect(mockPush).toHaveBeenCalledWith('/auth/login');
