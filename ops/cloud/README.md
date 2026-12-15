@@ -26,16 +26,18 @@ know: `app.taskforce-project.fr` (account pages), `api.taskforce-project.fr` and
 
 | Data | Where | How long |
 | --- | --- | --- |
-| The account: name, e-mail address, password (hashed by Keycloak), two-step verification, passkeys, connected computers | PostgreSQL | Until the person deletes the account, then 30 days |
+| The account: name, e-mail address, password (hashed by Keycloak), two-step verification, passkeys | PostgreSQL | Until the person deletes the account, then 30 days |
+| The connected computers: their name, their system, the dates they signed in and were last opened | PostgreSQL | Until the night after the person signs them out, chooses a new password, or leaves the app unopened for 90 days |
 | The codes sent by e-mail, with the address: all there is of a sign-up that was not finished | PostgreSQL | 7 days; a code works for 15 minutes |
-| Sign-ins and sign-in failures, with their IP address, and what the service did for each account | Keycloak's events, in PostgreSQL | 30 days, or until the night after the account is deleted |
+| Sign-ins and sign-in failures, with the e-mail address typed, and what the service did for each account. The person's IP address only for a sign-in with GitHub or Google, which goes through Keycloak's pages | Keycloak's events, in PostgreSQL | 30 days, or until the night after the account is deleted |
 | The dates of sign-ins, data exports and deletion requests, without an IP address | PostgreSQL | No end date; once the account is erased, they carry a number that names nobody |
 | The containers' logs: no e-mail address and no IP address | Docker, on the machine | The latest 30 MB of each container |
 | The encrypted backups of all of the above | The machine | The 14 latest, one a day |
 | | Each remote of step 7 | 35 days |
 
-The `Cloud - Service check` workflow tries each line on a real service: `ops/cloud/check-service.sh`. The privacy policy
-(`frontend/lib/constants_en.ts`, `accountPrivacy`) says the same to the people: change them together.
+The `Cloud - Service check` workflow tries these lines on a real service: `ops/cloud/check-service.sh`. The privacy
+policy (`frontend/lib/constants_en.ts`, `accountPrivacy`) says the same to the people, and names Oracle, Cloudflare and
+Brevo: change them together.
 
 ## Oracle's free tier, as read on 06/12/2026
 
@@ -160,6 +162,12 @@ Security, WAF, Rate limiting rules, Create rule.
 The free plan allows one rule, counted by IP over 10 seconds, on the path only: the rule above uses it on `auth.`,
 where the old servers' nginx limited the rate. A sign-in with GitHub or Google makes about 5 such requests; Keycloak's
 files (`/resources/`) are not counted. The API limits its own sign-in routes itself.
+
+### No analytics
+
+The privacy policy says that the account pages carry no analytics. Cloudflare's Web Analytics can add its script by itself
+to the pages that go through the tunnel: in the dashboard, Web Analytics, leave `app.taskforce-project.fr` out. The pages
+also refuse that script: it is not in their Content-Security-Policy (`frontend/next.config.ts`).
 
 ## 5. The settings and the secrets
 
@@ -312,7 +320,7 @@ age-keygen -o taskforce-backup.key
 ### The place
 
 Two things decide: outside Oracle, and in the European Union, as the privacy policy says. Nothing is created for you:
-choose, then create it yourself.
+choose, then create it yourself. The policy names Cloudflare for these copies: to keep them elsewhere, change it first.
 
 | Place | Why | What to choose |
 | --- | --- | --- |

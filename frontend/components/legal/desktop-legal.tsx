@@ -4,9 +4,9 @@ import { ArrowLeft } from "lucide-react"
 const SOURCE_URL = "https://github.com/taskforce-project/taskforce-fullstack"
 
 /**
- * Pages légales de l'app desktop. Celles de la webapp parlent du stockage sur nos serveurs, de la mesure d'audience et
- * des cookies ; dans l'app, les projets restent sur l'ordinateur et seul le compte est en ligne (décision du
- * 28/10/2026, ménage de la v2).
+ * Pages légales de l'app desktop : les projets restent sur l'ordinateur et seul le compte, facultatif, est en ligne
+ * (décisions du 28/10 et du 06/12/2026). Ce que le service en ligne garde du compte est dans sa politique à lui
+ * (AccountPrivacy).
  */
 export function DesktopLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }>) {
   return (
@@ -55,12 +55,11 @@ export function DesktopLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }>) 
             <>
               <p>
                 Your projects, issues, notes and files are stored on this computer, in the app&apos;s folder. They leave
-                it only when you ask: when you copy a workspace to the web app, connect a tool, or delegate work to an
-                agent.
+                it only when you ask: when you connect a tool, or delegate work to an agent.
               </p>
               <p>
-                Your account is online. You sign in with it, and the app takes your name, email address and profile
-                photo from it; the photo is downloaded once on this computer.
+                A TaskForce account is optional, and it is online. If you sign in, the app takes your name, email
+                address and profile photo from it; the photo is downloaded once on this computer.
               </p>
               <p>
                 By default, the AI features use Ollama on this computer. If you choose another provider in Settings, AI,
@@ -77,7 +76,7 @@ export function DesktopLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }>) 
                 The app checks GitHub for new versions. It sends no usage data. You can export your data in Settings,
                 Privacy &amp; Data, and delete your account from your online account page (Settings, Account).
               </p>
-              <p>Last updated: 9 November 2026.</p>
+              <p>Last updated: 15 December 2026.</p>
             </>
           )}
         </div>

@@ -246,6 +246,10 @@ about_them() {
   keycloak_db "select (select count(*) from event_entity where user_id = '$KNOWN') + (select count(*) from admin_event_entity where resource_path like 'users/$KNOWN%')"
 }
 if [ "$(about_them)" -gt 0 ]; then ok "its recent events still know the deleted person"; else wrong "no event of the person to erase"; fi
+# The backend signs them in without giving their address: Keycloak only has it when the browser goes through its pages,
+# for GitHub and Google.
+expect "without the IP address of someone who signs in with a password" 0 \
+  "$(keycloak_db "select count(*) from event_entity where ip_address like '203.0.113.%'")"
 expect "its events keep no copy of an account" 0 "$(keycloak_db "select count(*) from admin_event_entity where representation is not null")"
 
 echo "--- the daily job"

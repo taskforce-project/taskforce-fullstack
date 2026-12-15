@@ -330,6 +330,80 @@ export const CONSTANTS_EN = {
     signOut: "Sign out",
   },
 
+  // The privacy policy of the online service (components/legal/account-privacy.tsx). Every fact is what the code and
+  // docker-compose.cloud.yml do: it changes with them. "What it keeps about people", in ops/cloud/README.md, gives the
+  // same facts to the person who installs the service: change them together.
+  accountPrivacy: {
+    back: "Back",
+    title: "Privacy Policy",
+    updated: "Last updated: December 15, 2026",
+    scope: "This policy covers your TaskForce account and the pages where you manage it. Your projects, issues, notes and files are not part of it: they stay on your computer, in TaskForce Desktop.",
+    controllerTitle: "1. Data controller",
+    controller: "TaskForce (“we”, “us”) is the data controller for all personal data processed through this service. For any privacy-related inquiry, contact us at {contact}.",
+    collectTitle: "2. Data we collect",
+    collect: [
+      { term: "Account data", text: "first name, last name and email address, and your profile photo's address if you sign in with GitHub or Google." },
+      { term: "Sign-in data", text: "your password, kept only as a hash; two-step verification, if you turn it on; for each passkey, its public key, its name and the dates it was added and last used." },
+      { term: "Connected computers", text: "for each computer signed in to TaskForce Desktop, its name, its system and the dates it signed in and was last opened." },
+      { term: "Sign-in log", text: "the date and the result of each sign-in and each failed attempt, with the email address typed; your IP address too, if you sign in with GitHub or Google." },
+      { term: "Codes sent by email", text: "the code and the address it went to, including for a sign-up that was never finished." },
+      { term: "Errors", text: "when one of these pages fails while you are signed in, your browser sends us the error and the page it happened on, for our server logs." },
+    ],
+    basisTitle: "3. Legal basis for processing",
+    basis: [
+      { term: "Contract performance (Art. 6(1)(b) GDPR)", text: "processing necessary to provide the TaskForce service you signed up for." },
+      { term: "Legitimate interests (Art. 6(1)(f) GDPR)", text: "security monitoring, fraud prevention, and service improvement." },
+      { term: "Legal obligation (Art. 6(1)(c) GDPR)", text: "compliance with applicable law, including tax and financial regulations." },
+    ],
+    browserTitle: "4. Cookies and local storage",
+    browser: "We keep in your browser only what these pages need to work:",
+    browserKeeps: [
+      { term: "A cookie", text: "it keeps you signed in, for up to 3 hours after your last visit. Scripts cannot read it, and signing out erases it." },
+      { term: "Local storage", text: "your name and email address, and an access token that works for 5 minutes, until you sign out. Your display preferences stay." },
+      { term: "The sign-up form", text: "it stays in its tab, password included, until you confirm your code or close the tab." },
+      { term: "Our sign-in server", text: "signing in with GitHub or Google goes through it, and it sets session cookies of its own." },
+    ],
+    notMeasured: "These pages carry no analytics, no advertising and no cross-site tracking.",
+    measured: "With your consent, we also use PostHog (EU-hosted) analytics cookies to understand product usage and improve TaskForce: these are off by default, set only after you opt in through the cookie banner, and you can withdraw at any time via “Manage cookies” in the footer. No advertising or cross-site tracking cookies are set.",
+    sharingTitle: "5. Data sharing",
+    sharing: "We do not sell your personal data. We share data only with the following sub-processors:",
+    sharedWith: [
+      { term: "Oracle", text: "hosts our server and its database, in France." },
+      { term: "Cloudflare", text: "every request to these pages goes through its network before it reaches our server. It sees your IP address and decrypts the request, including what you type to sign in, to pass it on. If the sign-up page shows its robot check, it also receives signals from your browser. It stores copies of our encrypted backups, in the European Union, and cannot open them." },
+      { term: "Brevo", text: "sends the account emails: the sign-up code, the welcome message and the password reset code. It receives your first name, your email address and the message." },
+    ],
+    postHog: { term: "PostHog (EU Cloud)", text: "product analytics, only after you consent (hosted in the EU, no data leaves the EU)." },
+    social: "If you choose to sign in with GitHub or Google, that company learns that you use TaskForce, and gives us your name, your email address and your profile photo's address.",
+    retentionTitle: "6. Data retention",
+    retention: [
+      { term: "Your account", text: "kept until you delete it. You can then restore it for 30 days before it is erased, or have it erased at once." },
+      { term: "Connected computers", text: "kept until you sign them out, choose a new password, or leave the app unopened for 90 days. They are erased the following night." },
+      { term: "Codes sent by email", text: "a code works for 15 minutes. It is erased after 7 days, with the address it went to." },
+      { term: "Sign-in log", text: "kept for 30 days, or until the night after your account is erased." },
+      { term: "Dates of your sign-ins, data exports and deletion requests", text: "kept without an end date and without an IP address. Once your account is erased, they carry a number that names nobody." },
+      { term: "Server logs", text: "they hold no email address and no IP address, and only the latest 30 MB of each part of the service are kept." },
+      { term: "Backups", text: "made every day and encrypted so that our server cannot open them. The 14 latest stay on it, and copies are kept outside it for 35 days: that is when an erased account disappears from the last of them." },
+    ],
+    rightsTitle: "7. Your rights (GDPR)",
+    rights: "Under the GDPR you have the right to:",
+    rightsList: [
+      { term: "Access", text: "obtain a copy of all personal data we hold about you." },
+      { term: "Rectification", text: "correct inaccurate or incomplete data." },
+      { term: "Erasure", text: "request deletion of your account and associated data." },
+      { term: "Portability", text: "receive your data in a machine-readable format." },
+      { term: "Restriction", text: "ask us to restrict processing of your data." },
+      { term: "Objection", text: "object to processing based on legitimate interests." },
+    ],
+    rightsHow: "To exercise these rights, download your data or delete your account on {account}, or email {contact}. The download leaves out the sign-in log: email us to get it. We respond within 30 days as required by law.",
+    accountLink: "your account page",
+    securityTitle: "8. Data security",
+    security: "We apply industry-standard security measures: HTTPS/TLS in transit, hashed passwords, encrypted backups, HTTP security headers (HSTS, CSP, X-Frame-Options), rate limiting on all authentication endpoints, and regular dependency vulnerability scanning.",
+    complaintsTitle: "9. Complaints",
+    complaints: "If you believe we are processing your data unlawfully, you have the right to lodge a complaint with the French data protection authority (CNIL) at {cnil}.",
+    changesTitle: "10. Changes to this policy",
+    changes: "We may update this policy to reflect changes in our practices or applicable law. We will notify you of material changes by email and update the date at the top of this page.",
+  },
+
   // The account in the desktop app, in its settings. The account is optional since 06/12/2026: the person works on this
   // computer without one, and signing in links an account to that work without moving it (desktop/src/profiles.ts).
   desktopAccount: {
