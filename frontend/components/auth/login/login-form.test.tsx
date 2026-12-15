@@ -353,6 +353,18 @@ describe('LoginForm Component', () => {
     });
   });
 
+  it('sends the password exactly as typed', async () => {
+    mockLogin.mockResolvedValue({});
+    const user = userEvent.setup();
+    render(<LoginForm />);
+
+    await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+    await user.type(screen.getByLabelText(/^password$/i), 'Less<than&more>1');
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+    await waitFor(() => expect(mockLogin).toHaveBeenCalledWith({ email: 'test@example.com', password: 'Less<than&more>1' }));
+  });
+
   describe('Two-Factor (2FA)', () => {
     it('should show the 2FA code step when the server requires it', async () => {
       mockLogin.mockResolvedValue({ twoFactorRequired: true });

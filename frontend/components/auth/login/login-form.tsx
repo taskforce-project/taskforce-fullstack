@@ -154,13 +154,12 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
     }
 
     const sanitizedEmail = sanitizeInput(formData.email)
-    const sanitizedPassword = sanitizeInput(formData.password)
 
     setIsLoading(true)
     try {
       const result = await login({
         email: sanitizedEmail,
-        password: sanitizedPassword,
+        password: formData.password,
         totp: totpStep ? code : undefined,
       })
 
