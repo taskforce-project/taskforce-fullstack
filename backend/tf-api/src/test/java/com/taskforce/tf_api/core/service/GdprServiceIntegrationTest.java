@@ -21,6 +21,8 @@ import com.taskforce.tf_api.core.service.delivery.MissionEvidenceService;
 import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
 import com.taskforce.tf_api.util.AbstractIntegrationTest;
 
+import jakarta.persistence.EntityManager;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,6 +41,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
     @Autowired private GdprService gdprService;
     @Autowired private UserRepository userRepository;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private EntityManager entityManager;
     @Autowired private WorkspaceRepository workspaceRepository;
     @Autowired private WorkspaceMemberRepository workspaceMemberRepository;
 
@@ -104,6 +107,44 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         gdprService.restoreMyAccount(user.getId());
 
         assertThat(userRepository.findById(user.getId()).orElseThrow().getDeletionScheduledAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("purgeAccount efface ce qui ouvrait le compte : passkeys, ordinateurs connectés, codes envoyés à l'adresse")
+    void purge_erases_what_opened_the_account() {
+        User other = userRepository.save(User.builder()
+            .keycloakId("kc-other").email("other@it.dev").displayName("Other").jobTitle("Designer").isActive(true).build());
+        jdbcTemplate.update("UPDATE users SET job_title = 'Engineer' WHERE id = ?", user.getId());
+        for (User person : java.util.List.of(user, other)) {
+            String handle = "handle-" + person.getId();
+            jdbcTemplate.update("UPDATE users SET passkey_handle = ? WHERE id = ?", handle, person.getId());
+            jdbcTemplate.update("INSERT INTO user_credentials (credential_id, user_entity_user_id, public_key, backup_eligible, "
+                + "backup_state, label) VALUES (?, ?, 'k'::bytea, false, false, 'Phone')", "cred-" + person.getId(), handle);
+            jdbcTemplate.update("INSERT INTO desktop_sessions (user_id, name, token_hash, expires_at, created_at, updated_at) "
+                + "VALUES (?, 'Windows', ?, now(), now(), now())", person.getId(), "hash-" + person.getId());
+            jdbcTemplate.update("INSERT INTO otp_verification (id, otp_code, otp_type, otp_status, email, attempts, max_attempts, "
+                + "expires_at, created_at) VALUES (gen_random_uuid(), '123456', 'PASSWORD_RESET', 'EXPIRED', ?, 0, 5, now(), now())",
+                person.getEmail());
+        }
+        entityManager.clear(); // lus à nouveau, avec ce que ces lignes viennent d'écrire
+
+        gdprService.deleteMyAccountImmediately(user.getId());
+        entityManager.flush();
+
+        assertThat(left("user_credentials", "user_entity_user_id", "handle-" + user.getId())).isZero();
+        assertThat(left("desktop_sessions", "user_id", user.getId())).isZero();
+        assertThat(left("otp_verification", "email", "gdpr@it.dev")).isZero();
+        assertThat(jdbcTemplate.queryForMap("SELECT job_title, passkey_handle FROM users WHERE id = ?", user.getId()))
+            .containsEntry("job_title", null)
+            .containsEntry("passkey_handle", null);
+        // Les autres gardent tout.
+        assertThat(left("user_credentials", "user_entity_user_id", "handle-" + other.getId())).isOne();
+        assertThat(left("desktop_sessions", "user_id", other.getId())).isOne();
+        assertThat(left("otp_verification", "email", "other@it.dev")).isOne();
+    }
+
+    private int left(String table, String column, Object value) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Integer.class, value);
     }
 
     @Test

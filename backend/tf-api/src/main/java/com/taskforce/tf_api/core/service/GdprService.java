@@ -232,6 +232,12 @@ public class GdprService {
         jdbcTemplate.update("DELETE FROM workspace_members WHERE user_id = ?", userId);      // appartenances (dont workspaces transférés)
         jdbcTemplate.update("DELETE FROM member_skill_profiles WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM user_two_factor WHERE user_id = ?", userId);        // secret 2FA (TOTP)
+        // Le reste de ce qui ouvrait le compte, que la cascade ne touche pas puisque la ligne du compte reste : les passkeys
+        // et le nom que la personne leur a donné, les ordinateurs connectés à l'app desktop, les codes envoyés à son adresse.
+        jdbcTemplate.update("DELETE FROM user_credentials WHERE user_entity_user_id = "
+            + "(SELECT passkey_handle FROM users WHERE id = ?)", userId);
+        jdbcTemplate.update("DELETE FROM desktop_sessions WHERE user_id = ?", userId);
+        jdbcTemplate.update("DELETE FROM otp_verification WHERE user_id = ? OR email = ?", userId, u.getEmail());
         // Invitations REÇUES : la colonne `email` de workspace_invitations garde l'email de l'utilisateur
         // (PII non couverte par l'anonymisation du row). On l'efface tant que u.getEmail() est réel. Les FK
         // invited_by/created_by portent l'id user (pas d'AuditorAware) → pointent vers le tombstone, pas de PII.
@@ -248,6 +254,8 @@ public class GdprService {
         u.setEmail(User.purgedEmail(u.getId()));
         u.setDisplayName(null);
         u.setAvatarUrl(null);
+        u.setJobTitle(null);
+        u.setPasskeyHandle(null);
         u.setIsActive(false);
         u.setDeletionScheduledAt(null); // purge effectuée
         userRepository.save(u);
