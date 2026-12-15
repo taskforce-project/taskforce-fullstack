@@ -194,12 +194,11 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
 
   it("une ligne fabriquée pour être lente à juger ne l'est pas", () => {
     const started = performance.now();
-    judge(`cat ${"a/".repeat(800)}../b`);
-    judge(`ls -${"a".repeat(50_000)}`);
-    for (const line of [`cat a${"~".repeat(400_000)}`, `echo "${"$(cat <<'E'\n".repeat(30_000)}"`, `echo "$(cat <<'E'\n${"\n".repeat(200_000)}a\nE\n)"`]) {
-      commandsIn(line, copy, copy);
-    }
-    assert.ok(performance.now() - started < 8_000, `${Math.round(performance.now() - started)} ms`);
+    judge(`ls -${"a".repeat(100_000)}`);
+    for (const line of [`cd ${"a/".repeat(1_000)}../b && ls`, `cat a${"~".repeat(400_000)}`, `echo "${"$(cat <<'E'\n".repeat(60_000)}"`,
+      `echo "$(cat <<'E'\n${"\n".repeat(200_000)}a\nE\n)"`]) commandsIn(line, copy, copy);
+    // Moins d'une seconde sur un poste ; une lecture dont le temps monte avec le carré en prend bien plus de dix.
+    assert.ok(performance.now() - started < 10_000, `${Math.round(performance.now() - started)} ms`);
   });
 
   it("un `..` après un lien remonte de là où mène le lien -> ask", (t) => {
