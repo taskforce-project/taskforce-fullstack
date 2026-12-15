@@ -204,7 +204,7 @@ class OtpServiceTest {
         private void assertInvalid(String code, OtpType type) {
             assertThatThrownBy(() -> otpService.verifyOtp(EMAIL, code, type))
                     .isInstanceOf(OtpService.InvalidCode.class)
-                    .hasMessage("Invalid or expired verification code");
+                    .hasMessage("This code is wrong or no longer works. Check it, or ask for a new one.");
         }
     }
 

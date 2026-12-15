@@ -47,7 +47,7 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
     private static final String EMAIL = "ada@code-limits.dev";
     private static final String PASSWORD = "Password123!";
     private static final String ACCEPTED = "accepted";
-    private static final String REFUSED = "Invalid or expired verification code";
+    private static final String REFUSED = "This code is wrong or no longer works. Check it, or ask for a new one.";
     /** Un vrai code commence à 100000. */
     private static final String WRONG = "000000";
 

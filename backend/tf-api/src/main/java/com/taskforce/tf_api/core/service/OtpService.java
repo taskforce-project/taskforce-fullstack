@@ -42,12 +42,13 @@ public class OtpService {
     private static final int MAX_CODES_PER_HOUR = 5;
 
     /**
-     * Le code n'est pas le bon, ou ne vaut plus rien. Cette exception n'annule pas la transaction qui la reçoit
+     * Le code n'est pas le bon, ou ne vaut plus rien : la même phrase dans tous les cas, qui dit aussi d'en demander un
+     * autre, sinon la personne retaperait sans fin un code épuisé. Cette exception n'annule pas la transaction qui la reçoit
      * ({@code noRollbackFor}) : l'essai raté reste compté.
      */
     public static class InvalidCode extends BusinessException {
         public InvalidCode() {
-            super("Invalid or expired verification code");
+            super("This code is wrong or no longer works. Check it, or ask for a new one.");
         }
     }
 

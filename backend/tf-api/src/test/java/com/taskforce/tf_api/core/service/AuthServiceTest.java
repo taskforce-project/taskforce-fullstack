@@ -356,7 +356,7 @@ class AuthServiceTest {
             // When/Then
             assertThatThrownBy(() -> authService.verifyOtpAndCompleteRegistration(verifyRequest))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("Invalid or expired");
+                .hasMessageContaining("ask for a new one");
 
             verifyNoInteractions(keycloakService);
             verify(userRepository, never()).save(any(User.class));
@@ -732,7 +732,7 @@ class AuthServiceTest {
             // When/Then
             assertThatThrownBy(() -> authService.resetPassword(TEST_EMAIL, "WRONGCODE", "NewPassword123!"))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("Invalid or expired");
+                .hasMessageContaining("ask for a new one");
 
             verify(keycloakService, never()).updatePassword(anyString(), anyString());
         }
