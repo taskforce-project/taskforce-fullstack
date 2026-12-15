@@ -29,15 +29,20 @@ function withGitConfig(env: NodeJS.ProcessEnv, settings: Readonly<Record<string,
 /**
  * Git sans les hooks du dépôt, ni le programme de `core.fsmonitor`. Le périphérique nul du système, et pas `/dev/null`
  * écrit en dur : sous Windows ce serait un vrai dossier, que Git Bash change en `nul` et où Git LFS écrit ses hooks.
+ *
+ * `declared` : les hooks que les réglages de git déclarent (`hook.<nom>`, git 2.54), et que `core.hooksPath` ne touche pas.
+ * Git n'a pas de réglage qui les coupe tous : chacun se coupe par son nom.
  */
-export function withoutGitHooks(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return withGitConfig(env, { "core.hooksPath": devNull, "core.fsmonitor": "false" });
+export function withoutGitHooks(env: NodeJS.ProcessEnv, declared: readonly string[] = []): NodeJS.ProcessEnv {
+  const off = Object.fromEntries(declared.map((hook) => [`${hook}.enabled`, "false"]));
+  return withGitConfig(env, { "core.hooksPath": devNull, "core.fsmonitor": "false", ...off });
 }
 
 /**
  * Le git de l'agent : sans les hooks du dépôt, et un dossier qui ressemble à un dépôt nu n'en est un que s'il est nommé
- * (`safe.bareRepository`, git 2.38). Le runner, lui, peut travailler depuis le dépôt nu d'une personne.
+ * (`safe.bareRepository`, git 2.38). Le runner, lui, peut travailler depuis le dépôt nu d'une personne. `hooksOff` : le
+ * fichier qui coupe les hooks déclarés, tenu à jour pendant la mission (git-hooks.ts).
  */
-export function agentGitEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return withGitConfig(withoutGitHooks(env), { "safe.bareRepository": "explicit" });
+export function agentGitEnv(env: NodeJS.ProcessEnv, hooksOff?: string): NodeJS.ProcessEnv {
+  return withGitConfig(withoutGitHooks(env), { "safe.bareRepository": "explicit", ...(hooksOff ? { "include.path": hooksOff } : {}) });
 }

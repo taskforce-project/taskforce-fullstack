@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { devNull, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { agentEnv } from "../src/agent.js";
+import { agentEnv, runAgent } from "../src/agent.js";
 import type { Claim } from "../src/api.js";
 import { changedPaths, commitsSince, repoChanges, trackedFiles } from "../src/changes.js";
 import { parseRunnerConfigFile, type RepoConfig, type RunnerConfig } from "../src/config.js";
+import { DeclaredHooksOff } from "../src/git-hooks.js";
 import { finalizeCommits, openPullRequest, prepareWorktree, pushBranch, removeWorktree, reopenWorktree, revertFile, runSetup } from "../src/git.js";
 import { decideAll, type RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { toolFacts } from "../src/harness/facts.js";
@@ -37,6 +39,14 @@ const HOOKS = ["pre-commit", "prepare-commit-msg", "commit-msg", "post-commit", 
 const git = (dir: string, ...args: string[]): string => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const slashes = (path: string): string => path.split("\\").join("/");
 
+/** Depuis git 2.54, un hook se déclare aussi dans les réglages, sans fichier. Avant, git lit ces clés et n'en fait rien. */
+const [major = 0, minor = 0] = (execFileSync("git", ["--version"], { encoding: "utf8" }).match(/\d+/g) ?? []).map(Number);
+const DECLARED_HOOKS_RUN = major > 2 || (major === 2 && minor >= 54);
+
+/** Où les hooks d'un dépôt se rangent : deux dossiers, et ses réglages. */
+const PLACES = [".hooks", ".git/hooks", "settings"] as const;
+const skipped = (where: (typeof PLACES)[number]) => ({ skip: where === "settings" && !DECLARED_HOOKS_RUN });
+
 /** Un dépôt neuf, et de quoi y commiter. */
 function newRepo(dir: string): void {
   execFileSync("git", ["init", "--quiet", "-b", "main", dir]);
@@ -51,6 +61,14 @@ function writeHooks(dir: string, log: string): void {
   for (const name of HOOKS) {
     writeFileSync(join(dir, name), `#!/bin/sh\necho ${name} >> '${log}'\nexit 0\n`);
     chmodSync(join(dir, name), 0o755);
+  }
+}
+
+/** Les mêmes, déclarés dans les réglages du dépôt. */
+function declareHooks(dir: string, log: string): void {
+  for (const name of HOOKS) {
+    git(dir, "config", `hook.note-${name}.command`, `note() { echo ${name} >> '${log}'; }; note`);
+    git(dir, "config", `hook.note-${name}.event`, name);
   }
 }
 
@@ -73,10 +91,11 @@ interface Hooked {
 }
 
 /**
- * Un clone dont chaque hook note son passage, rangé dans `.git/hooks` ou, comme le font des outils de développement, dans un
- * dossier suivi que `core.hooksPath` désigne. Son origine a un commit d'avance : le fetch d'une mission y trouve du neuf.
+ * Un clone dont chaque hook note son passage, rangé dans `.git/hooks`, déclaré dans ses réglages ou, comme le font des outils
+ * de développement, dans un dossier suivi que `core.hooksPath` désigne. Son origine a un commit d'avance : le fetch d'une
+ * mission y trouve du neuf.
  */
-async function withHooks(where: ".git/hooks" | ".hooks", test: (repo: Hooked) => Promise<void>): Promise<void> {
+async function withHooks(where: (typeof PLACES)[number], test: (repo: Hooked) => Promise<void>): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), "tf-hooks-"));
   try {
     const [origin, dir, log] = [join(root, "origin.git"), join(root, "repo"), slashes(join(root, "hooks.log"))];
@@ -84,7 +103,8 @@ async function withHooks(where: ".git/hooks" | ".hooks", test: (repo: Hooked) =>
     newRepo(dir);
     git(dir, "remote", "add", "origin", origin);
     writeFileSync(join(dir, "a.txt"), "one\n");
-    writeHooks(join(dir, where), log);
+    if (where === "settings") declareHooks(dir, log);
+    else writeHooks(join(dir, where), log);
     const quiet = ["-c", `core.hooksPath=${devNull}`];
     git(dir, "add", "-A");
     git(dir, ...quiet, "commit", "--quiet", "-m", "first");
@@ -130,6 +150,21 @@ async function withFakeGh(root: string, test: () => Promise<void>): Promise<void
   }
 }
 
+/** Le faux Claude Code de conversation.test.ts, lancé comme celui qu'installe npm. */
+function fakeClaudeCode(dir: string): string {
+  const script = fileURLToPath(new URL("./fixtures/conversation-agent.mjs", import.meta.url));
+  const windows = process.platform === "win32";
+  const path = join(dir, windows ? "agent.cmd" : "agent.sh");
+  writeFileSync(path, windows ? `@echo off\r\n"${process.execPath}" "${script}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
+  chmodSync(path, 0o755);
+  return path;
+}
+
+/** L'environnement du git de l'agent, tel que `runAgent` le prépare dans `dir`. */
+async function gitOfAgent({ root, dir }: Pick<Hooked, "root" | "dir">): Promise<NodeJS.ProcessEnv> {
+  return agentEnv(config, process.env, undefined, await new DeclaredHooksOff(join(root, "hooks.gitconfig"), dir).update());
+}
+
 /** La vie d'une mission, par les fonctions du runner ; rend ce que chaque étape a lancé, et le dossier rouvert à la fin. */
 async function missionLife({ root, repo, ran }: Hooked): Promise<{ steps: Record<string, string[]>; copy: string }> {
   const home = join(root, "home");
@@ -171,8 +206,8 @@ function byThePerson({ root, dir, ran }: Hooked, copy: string): void {
 }
 
 describe("les hooks git du dépôt pendant une mission", () => {
-  for (const where of [".hooks", ".git/hooks"] as const) {
-    it(`le git du runner, hooks dans \`${where}\` : aucun ne tourne, de la préparation à la reprise`, { timeout: 120_000 }, () => withHooks(where, (hooked) => withFakeGh(hooked.root, async () => {
+  for (const where of PLACES) {
+    it(`le git du runner, hooks dans \`${where}\` : aucun ne tourne, de la préparation à la reprise`, { timeout: 120_000, ...skipped(where) }, () => withHooks(where, (hooked) => withFakeGh(hooked.root, async () => {
       const { steps, copy } = await missionLife(hooked);
       assert.deepEqual(Object.entries(steps).filter(([, names]) => names.length > 0), []);
       byThePerson(hooked, copy);
@@ -206,11 +241,39 @@ describe("les hooks git du dépôt pendant une mission", () => {
     assert.deepEqual(pairs(agentEnv(config, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "user.name", GIT_CONFIG_VALUE_0: "Ada" })), [["user.name", "Ada"], ...own]);
   });
 
-  for (const where of [".git/hooks", ".hooks"] as const) {
-    it(`l'agent commite sans lancer les hooks de \`${where}\``, () => withHooks(where, async (hooked) => {
+  it("un hook déclaré dans les réglages de git se coupe par son nom, pour le git du runner et pour celui de l'agent", () => withHooks(".hooks", async ({ root, dir }) => {
+    // Lu dans l'environnement de chacun : la version de git n'y change rien.
+    const names = ["lint", "Lint", "with.dot", "with space", "a=b", "quote\"d", "back\\slash", "é"];
+    for (const name of names) git(dir, "config", `hook.${name}.command`, "true");
+    git(dir, "config", "hook.lint.enabled", "true");
+    const env = await gitOfAgent({ root, dir });
+    for (const name of names) {
+      const enabled = ["config", "--get", `hook.${name}.enabled`];
+      assert.equal((await run("git", ["-C", dir, ...enabled])).stdout.trim(), "false", name);
+      assert.equal((await run("git", enabled, { cwd: dir })).stdout.trim(), "false", name);
+      assert.equal(spawnSync("git", enabled, { cwd: dir, env, encoding: "utf8" }).stdout.trim(), "false", name);
+    }
+  }));
+
+  it("un hook déclaré pendant que l'agent travaille se coupe aussi, une fois l'action finie", () => withHooks(".hooks", async ({ root, dir }) => {
+    git(dir, "config", "hook.lint.command", "true");
+    const home = join(root, "home");
+    const agent = { ...config.agent, command: fakeClaudeCode(root), auth: "api-key" as const };
+    process.env.ANTHROPIC_API_KEY ??= "test-key-not-used";
+    const outcome = await runAgent({ ...config, home, agent }, { ...claim, title: "declare-a-hook" }, dir, "token", { mode: "repo", branch: "main", rules: DEFAULTS }, {
+      requestApproval: async () => { throw new Error("no approval expected"); },
+      approvalStatus: async () => { throw new Error("no approval expected"); },
+      events: async () => undefined,
+    });
+    assert.match(outcome.text, /heard=lint: false, late: false$/);
+    assert.deepEqual(readdirSync(join(home, "tmp")), []);
+  }));
+
+  for (const where of PLACES) {
+    it(`l'agent commite sans lancer les hooks de \`${where}\``, skipped(where), () => withHooks(where, async (hooked) => {
       const { dir, ran } = hooked;
       writeFileSync(join(dir, "a.txt"), "two\n");
-      const commit = spawnSync("git", ["commit", "--quiet", "-am", "from the agent"], { cwd: dir, env: agentEnv(config, process.env), encoding: "utf8" });
+      const commit = spawnSync("git", ["commit", "--quiet", "-am", "from the agent"], { cwd: dir, env: await gitOfAgent(hooked), encoding: "utf8" });
       assert.equal(commit.status, 0, commit.stderr);
       assert.deepEqual(ran(), []);
       assert.equal(git(dir, "log", "-1", "--format=%s"), "from the agent");

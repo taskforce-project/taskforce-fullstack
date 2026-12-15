@@ -164,9 +164,10 @@ the runner starts does: the `setup` commands, git and `gh`.
 ## Git hooks
 
 Your repository's git hooks (pre-commit, pre-push and the others) do not run for Claude Code's git commands, nor for the
-runner's own, whether they are in `.git/hooks` or in the folder that `core.hooksPath` names. The `setup` commands, the
-project's tests and your own commits run them as before. If you count on a hook to format or check the code, put its
-command in the project's tests: the runner runs them once the work is committed.
+runner's own, whether they are in `.git/hooks` or in the folder that `core.hooksPath` names. A hook declared in git's
+settings (`hook.<name>.command`, since git 2.54) stays off too. The `setup` commands, the project's tests and your own
+commits run them as before. If you count on a hook to format or check the code, put its command in the project's tests:
+the runner runs them once the work is committed.
 
 Git LFS needs no hook here: the runner sends the branch's LFS files itself (`git lfs push`), then pushes the branch. When
 the task changed `.lfsconfig`, the file that says where Git LFS sends your files, the runner sends nothing: the run asks

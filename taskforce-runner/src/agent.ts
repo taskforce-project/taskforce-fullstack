@@ -7,6 +7,7 @@ import { ApprovalServer, exactAction, type ApprovalApi } from "./approvals.js";
 import { agentGitEnv, withoutTaskforce } from "./child-env.js";
 import type { RunnerConfig } from "./config.js";
 import { EventRelay, type EventSink } from "./events.js";
+import { DeclaredHooksOff } from "./git-hooks.js";
 import { alarmEvents, GATE_SILENT, gateSilentText, SETTINGS_CHANGED, settingsChangedText, type ConfigGuard } from "./guard.js";
 import { maskSecrets, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
@@ -154,10 +155,10 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
  * Environnement de l'agent. Par défaut (`auth: "subscription"`) la clé API ambiante est RETIRÉE : sinon
  * Claude Code la préfère au login de l'abonnement, et la facture part sur le compte API sans prévenir.
  */
-export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string): NodeJS.ProcessEnv {
+export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string): NodeJS.ProcessEnv {
   // Rien du runner ne descend dans le processus de l'agent : ni ses identifiants machine, ni son dossier, ni son adresse,
   // ni le dossier de l'alerte de la porte (R159, L9). Son git ne lance pas les hooks du dépôt (README, « Git hooks »).
-  const env: NodeJS.ProcessEnv = agentGitEnv(withoutTaskforce(base));
+  const env: NodeJS.ProcessEnv = agentGitEnv(withoutTaskforce(base), hooksOff);
   if (config.agent.auth === "subscription") {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;
@@ -428,6 +429,10 @@ export async function runAgent(
   mkdirSync(tmp, { recursive: true });
   const mcpConfigPath = join(tmp, `run-${claim.runId}-mcp.json`);
   const settingsPath = join(tmp, `run-${claim.runId}-settings.json`);
+  // Les hooks que les réglages de git déclarent : relus avant chaque départ de l'agent, puis après chaque outil qui a pu écrire.
+  const gitHooks = new DeclaredHooksOff(join(tmp, `run-${claim.runId}-hooks.gitconfig`), workDir);
+  const { onWrite } = opts;
+  opts = { ...opts, onWrite: () => { onWrite?.(); void gitHooks.update(); } };
 
   const relay = opts.relay ?? new EventRelay(api, claim.runId);
   // La porte cède (une action qui ne passe pas par elle, des réglages qui la touchent) : Claude Code s'arrête tout de
@@ -507,7 +512,7 @@ export async function runAgent(
     try {
       const result = await run(config.agent.command, agentArgs(config, claim, mcpConfigPath, settingsPath, resume), {
         cwd: workDir,
-        env: agentEnv(config, process.env, approvals.token),
+        env: agentEnv(config, process.env, approvals.token, await gitHooks.update()),
         timeoutMs: config.agent.timeoutMinutes * 60_000,
         signal,
         onStdin: (stdin) => {
@@ -574,5 +579,6 @@ export async function runAgent(
     await approvals.stop();
     rmSync(mcpConfigPath, { force: true });
     rmSync(settingsPath, { force: true });
+    await gitHooks.close();
   }
 }

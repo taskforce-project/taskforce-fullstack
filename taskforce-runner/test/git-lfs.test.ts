@@ -141,6 +141,9 @@ function arrived(origin: string, text: string): boolean {
 
 const pushed = (origin: string, branch: string): boolean => spawnSync("git", ["-C", origin, "show-ref", "--verify", "--quiet", `refs/heads/${branch}`]).status === 0;
 
+/** Ce que le runner lit avant chacune de ses commandes git : les hooks déclarés (proc.ts, `declaredHooks`). */
+const HOOKS_READ = "^hook\\.";
+
 /** Les commandes git que le runner lance pendant `what`, avec leurs options ; pas celles que git lance à son tour. */
 async function gitCommands({ root }: Scene, what: () => Promise<unknown>): Promise<string[][]> {
   const file = join(root, "trace.json");
@@ -152,7 +155,8 @@ async function gitCommands({ root }: Scene, what: () => Promise<unknown>): Promi
   }
   const events = readFileSync(file, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as { event: string; sid: string; argv?: string[] });
   rmSync(file);
-  return events.filter((event) => event.event === "start" && !event.sid.includes("/")).map((event) => (event.argv ?? []).slice(1));
+  return events.filter((event) => event.event === "start" && !event.sid.includes("/")).map((event) => (event.argv ?? []).slice(1))
+    .filter((args) => args.at(-1) !== HOOKS_READ);
 }
 
 /** Le nom de la commande, après les options de git (`-C dossier`, `-c réglage`). */

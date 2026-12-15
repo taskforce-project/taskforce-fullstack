@@ -106,18 +106,39 @@ export function quoteForCmd(arg: string): string {
 /** Les programmes par lesquels le runner touche lui-même au dépôt : git, et `gh`, qui appelle git. */
 const OWN_GIT: ReadonlySet<string> = new Set(["git", "gh"]);
 
+/** Les options que git lit avant le nom de la commande, telles que le runner les passe (`-C <dossier>`, `-c <réglage>`). */
+function leadingOptions(args: string[]): string[] {
+  let end = 0;
+  while (args[end] === "-C" || args[end] === "-c") end += 2;
+  return args.slice(0, end);
+}
+
+/**
+ * Les hooks que git trouve déclarés dans ses réglages (`hook.<nom>`), là où `cwd` et `leading` le placent. Une lecture qui
+ * échoue n'en rend aucun : la commande qui la suit, au même endroit, dit elle-même ce qui ne va pas.
+ */
+export async function declaredHooks(options: Pick<ProcOptions, "cwd" | "env">, leading: string[] = []): Promise<string[]> {
+  const read = await run("git", [...leading, "config", "-z", "--name-only", "--get-regexp", "^hook\\."],
+    { ...options, timeoutMs: 20_000, keepGitHooks: true }).catch(() => null);
+  const keys = (read?.stdout ?? "").split("\0").filter((key) => key.startsWith("hook."));
+  return [...new Set(keys.map((key) => key.slice(0, key.lastIndexOf("."))))];
+}
+
 /**
  * Lance un processus et attend sa fin. Ne lève pas sur un code non nul : l'appelant décide. Git et `gh` n'y lancent pas
- * les hooks du dépôt : cela se tient ici, pour tous les appels (README, « Git hooks »).
+ * les hooks du dépôt : cela se tient ici, pour tous les appels (README, « Git hooks »). Les hooks déclarés se relisent avant
+ * chacun : la préparation du dépôt, par exemple, a pu en ajouter un.
  *
  * Jamais d'option `shell` : les arguments sont toujours un tableau. Seule exception imposée par Windows,
  * un lanceur `.cmd` est exécuté par `cmd.exe /d /s /c` avec une ligne dont CHAQUE argument a été protégé
  * (et refusé s'il ne peut pas l'être). Aucune chaîne venue de TaskForce n'y figure sans validation : le
  * prompt passe par stdin, le nom de branche est réduit à `[a-z0-9-/]`, le modèle est validé par l'appelant.
  */
-export function run(command: string, args: string[], options: ProcOptions = {}): Promise<ProcResult> {
-  const base = options.env ?? withoutTaskforce(process.env);
-  const env = OWN_GIT.has(command) && !options.keepGitHooks ? withoutGitHooks(base) : base;
+export async function run(command: string, args: string[], options: ProcOptions = {}): Promise<ProcResult> {
+  let env = options.env ?? withoutTaskforce(process.env);
+  if (OWN_GIT.has(command) && !options.keepGitHooks) {
+    env = withoutGitHooks(env, await declaredHooks({ cwd: options.cwd, env }, leadingOptions(args)));
+  }
   const resolved = resolveCommand(command, env);
   if (resolved.viaCmd) {
     const line = [quoteForCmd(resolved.file), ...args.map(quoteForCmd)].join(" ");
