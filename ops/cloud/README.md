@@ -22,6 +22,21 @@ of the web app. No web app, no AI, no file storage.
 About 1.3 GB of memory and less than 10 GB of disk in use. The addresses stay the ones the installed apps already
 know: `app.taskforce-project.fr` (account pages), `api.taskforce-project.fr` and `auth.taskforce-project.fr`.
 
+## What it keeps about people, and for how long
+
+| Data | Where | How long |
+| --- | --- | --- |
+| The account: name, e-mail address, password (hashed by Keycloak), two-step verification, passkeys, connected computers | PostgreSQL | Until the person deletes the account, then 30 days |
+| The codes sent by e-mail, with the address: all there is of a sign-up that was not finished | PostgreSQL | 7 days; a code works for 15 minutes |
+| Sign-ins and sign-in failures, with their IP address, and what the service did for each account | Keycloak's events, in PostgreSQL | 30 days, or until the night after the account is deleted |
+| The dates of sign-ins, data exports and deletion requests, without an IP address | PostgreSQL | No end date; once the account is erased, they carry a number that names nobody |
+| The containers' logs: no e-mail address and no IP address | Docker, on the machine | The latest 30 MB of each container |
+| The encrypted backups of all of the above | The machine | The 14 latest, one a day |
+| | Each remote of step 7 | 35 days |
+
+The `Cloud - Service check` workflow tries each line on a real service: `ops/cloud/check-service.sh`. The privacy policy
+(`frontend/lib/constants_en.ts`, `accountPrivacy`) says the same to the people: change them together.
+
 ## Oracle's free tier, as read on 06/12/2026
 
 - Ampere A1 (ARM): 1,500 OCPU hours and 9,000 GB hours a month, that is **2 OCPUs and 12 GB** in total, in one or two
@@ -41,7 +56,7 @@ Sources: [Always Free Resources](https://docs.oracle.com/en-us/iaas/Content/Free
 
 1. Sign up at oracle.com/cloud/free. Oracle asks for a phone number and a card to check who you are; it charges nothing
    unless you upgrade the account.
-2. **Home region: Paris (`eu-paris-1`) or Marseille (`eu-marseille-1`).** The privacy policy says the data stays in
+2. **Home region: Paris (`eu-paris-1`) or Marseille (`eu-marseille-1`).** The privacy policy says the service runs in
    France, and the free machines exist only in the home region, which never changes.
 3. Upgrading to Pay As You Go keeps the free resources free and is what Oracle suggests when it has no ARM capacity
    left. It also means a mistake can cost money: if you upgrade, set a budget alert at 1 € (Billing, Budgets).
@@ -69,8 +84,8 @@ service needs no other open port: Cloudflare's tunnel goes out from the machine.
 ```bash
 ssh -i ~/.ssh/taskforce-cloud ubuntu@<public address of the machine>
 sudo apt update && sudo apt -y upgrade
-# Docker from Ubuntu's own packages, with its compose plugin.
-sudo apt -y install docker.io docker-compose-v2 git rclone
+# Docker from Ubuntu's own packages, with its compose plugin; age and rclone for the backups.
+sudo apt -y install docker.io docker-compose-v2 git age rclone
 sudo usermod -aG docker ubuntu && newgrp docker
 # 2 GB of swap: room for Keycloak's start and for updates.
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
@@ -157,11 +172,28 @@ nano .env.cloud
 The file says what each line is. The secrets are drawn on the machine, for example `openssl rand -hex 32`, and stay in
 `.env.cloud`, which git ignores:
 
-- the database password, Keycloak's admin password, the secret of Keycloak's `taskforce-api` client;
+- the version to run: the commit of the images (`TF_CLOUD_TAG`), that step 9 says how to choose;
+- the two database passwords (the service's and Keycloak's), Keycloak's admin password, the secret of Keycloak's
+  `taskforce-api` client;
 - the encryption key of the data at rest (`openssl rand -base64 32`) and the secret of the sign-up challenge;
 - the ID of the Cloudflare tunnel of step 4 (its secret is the credentials file, already on the server);
 - the SMTP login of the e-mail sender (Brevo), for sign-up codes and password resets;
-- optionally Cloudflare Turnstile's keys, and the GitHub and Google applications for "Sign in with GitHub or Google".
+- Cloudflare Turnstile's keys. Optional, but do it before you open the sign-up to everyone: each sign-up sends an
+  e-mail, and without Turnstile a patient robot can use up Brevo's daily quota, which also stops the password resets;
+- optionally the GitHub and Google applications for "Sign in with GitHub or Google";
+- the public key and the places of the backups (step 7).
+
+**Keep a copy of `.env.cloud` in your password manager.** On a new machine, a backup only works with the same file:
+the encryption key reads the encrypted columns, and Keycloak's client secret is also inside the backup.
+
+### Who can open what
+
+The backend, Keycloak and the backups do not share an administrator, so that a flaw in one does not open the others:
+
+- PostgreSQL has one user per database (`taskforce` and `keycloak`), which cannot connect to the other database. Its
+  administrator (`postgres`) has no password and only works from inside the container, for the daily job.
+- The backend manages the accounts with its own account in the `taskforce-prod` realm (the role `manage-users`). It does
+  not have Keycloak's administrator, and can change neither the realm nor its clients.
 
 ## 6. Start
 
@@ -216,15 +248,103 @@ docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec keycloak \
 
 The commands are in Keycloak's documentation: [Admin CLI](https://www.keycloak.org/docs/latest/server_admin/#admin-cli).
 
-## 7. Backups, outside the machine
-
-Oracle can take the machine back, or close the account: a backup that only lives on it is not one.
+Keycloak reads `keycloak/realms/prod/taskforce-prod-realm.json` at its first start only. When an update changes that
+file, its notes give the `kcadm.sh` command that makes the same change on the running realm. For the events, for
+example:
 
 ```bash
-mkdir -p ~/backups
-# rclone remotes, one per place that keeps a copy: Oracle's object storage (S3 compatible, with a Customer Secret
-# Key) and a place outside Oracle (Cloudflare R2, or your own computer through SFTP).
-rclone config
+docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec keycloak \
+  /opt/keycloak/bin/kcadm.sh update realms/taskforce-prod --config /tmp/kcadm.config \
+  -s eventsExpiration=2592000 -s 'attributes.adminEventsExpiration=2592000' -s adminEventsDetailsEnabled=false \
+  -s 'eventsListeners=[]'
+```
+
+### Accounts without a confirmed address
+
+The service creates an account once its address is confirmed. An account that comes from another Keycloak, or that you
+created by hand, may not be confirmed. If you bring accounts here, leave out the ones that say `"emailVerified": false`
+in the export. To see the ones that are here:
+
+```bash
+docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec postgres psql -U postgres -d keycloak_prod -c \
+  "select u.id, u.username, to_timestamp(u.created_timestamp / 1000) as created
+     from user_entity u join realm r on r.id = u.realm_id
+    where r.name = 'taskforce-prod' and not u.email_verified and u.email is not null
+    order by created"
+```
+
+Nothing erases them by itself: it can be an account you prepared for someone. The person who confirms the address with a
+code gets a new account in its place. Delete the ones you did not create, one at a time, with the ID of the list:
+
+```bash
+docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec keycloak \
+  /opt/keycloak/bin/kcadm.sh delete users/<id> -r taskforce-prod --config /tmp/kcadm.config
+```
+
+### The website
+
+The day the service opens, its legal pages must name it: `landing-page/src/pages/legal/privacy.astro` ("Where") and
+`landing-page/src/pages/legal/notice.astro` ("Accounts and web app") still give the previous host. They change in a pull
+request, with their dates.
+
+## 7. Backups, outside the machine
+
+Oracle can take the machine back, or close the account: a backup that only lives on it is not one. Each night, the daily
+job (`ops/cloud/backup.sh`) makes Keycloak forget the events of the deleted accounts, dumps both databases, encrypts the
+dump on the way, keeps the 14 latest on the machine, sends the new one to each place you chose, and erases there the
+ones older than 35 days.
+
+### The key
+
+A dump holds every account. It is encrypted with [age](https://github.com/FiloSottile/age) for a **public** key, the only
+one the server knows: whoever takes the server or the storage cannot open a dump. Create the pair on your own computer,
+never on the server:
+
+```bash
+# Writes the private key in the file and prints the public one (age1...).
+age-keygen -o taskforce-backup.key
+```
+
+- The public key goes in `.env.cloud`, `TF_BACKUP_PUBLIC_KEYS`.
+- The private key (the whole file) goes in your password manager, and in a second place that does not depend on it, such
+  as a printed copy. **Without it, no backup can be opened, by anyone.** Then delete the file.
+
+### The place
+
+Two things decide: outside Oracle, and in the European Union, as the privacy policy says. Nothing is created for you:
+choose, then create it yourself.
+
+| Place | Why | What to choose |
+| --- | --- | --- |
+| **Cloudflare R2** (recommended) | Outside Oracle: it survives the loss of the Oracle account. 10 GB free; a dump is a few MB | Create bucket, Location, **Specify jurisdiction, `eu`**: it cannot be changed later |
+| Oracle Object Storage (a second copy) | Outside the machine, not outside the account | A bucket in the machine's region, Paris or Marseille |
+
+For R2, create in R2, Manage API tokens, a token with the permission **Object Read & Write** on **this bucket only**, then
+write it in rclone's configuration, on the server (`nano ~/.config/rclone/rclone.conf`, then
+`chmod 600 ~/.config/rclone/rclone.conf`):
+
+```ini
+[r2]
+type = s3
+provider = Cloudflare
+access_key_id = <the token's access key ID>
+secret_access_key = <the token's secret access key>
+endpoint = https://<your Cloudflare account ID>.eu.r2.cloudflarestorage.com
+acl = private
+no_check_bucket = true
+```
+
+Then, in `.env.cloud`: `TF_BACKUP_REMOTES=r2:<the bucket's name>`. Several places are separated by spaces.
+
+Sources: [R2, data location](https://developers.cloudflare.com/r2/reference/data-location/),
+[R2 with rclone](https://developers.cloudflare.com/r2/examples/rclone/).
+
+### The daily job
+
+Run it once by hand: every line must be a success.
+
+```bash
+bash ops/cloud/backup.sh
 ```
 
 Then install the daily timer (03:00 UTC):
@@ -234,14 +354,24 @@ sudo cp ops/cloud/tf-cloud-backup.service ops/cloud/tf-cloud-backup.timer /etc/s
 sudo systemctl daemon-reload && sudo systemctl enable --now tf-cloud-backup.timer
 ```
 
-`ops/cloud/backup.sh` dumps the whole cluster (the service and Keycloak), keeps 14 dumps on the machine, and copies the
-new one to each rclone remote named in `TF_BACKUP_REMOTES` (in `.env.cloud`). To restore a dump (it replaces the
-whole cluster, accounts included):
+### Put a dump back
+
+It replaces everything: the accounts, the service's database and Keycloak's. Do it once before you open the service, when
+there is nothing to lose: a backup that was never put back is a hope.
+
+Download the dump on your own computer (from R2's page, or with `scp` from `~/backups` on the server), where the private
+key is. The dump is decrypted there and goes to the server through SSH:
 
 ```bash
-PG_CONTAINER=taskforce-postgres-cloud PG_CLIENTS="taskforce-backend-cloud taskforce-keycloak-cloud" \
-  bash ops/backup/pg_restore.sh ~/backups/<dump>.sql.gz
+age -d -i taskforce-backup.key <dump>.sql.gz.age |
+  ssh -i ~/.ssh/taskforce-cloud ubuntu@<public address of the machine> 'bash ~/taskforce/ops/cloud/restore.sh'
 ```
+
+`restore.sh` checks that the dump is complete before it touches anything, stops the backend and Keycloak, puts both
+databases back and starts them again. On a new machine, follow steps 2 to 6 first, with the same `.env.cloud`.
+
+The accounts deleted since the dump are back with it: delete them again (the dump is at most a day old). If you close the
+service for good, delete the buckets too: nothing else erases the last dumps.
 
 ## 8. Watch it
 
@@ -254,13 +384,26 @@ PG_CONTAINER=taskforce-postgres-cloud PG_CLIENTS="taskforce-backend-cloud taskfo
   `https://auth.taskforce-project.fr` is there: the administration console, the `master` realm and the account console
   must answer 404, the realm's sign-in must answer.
 
-## 9. Update
+- **Is the daily job done**: `systemctl status tf-cloud-backup` on the server says `Deactivated successfully` and the
+  time; `journalctl -u tf-cloud-backup` says what failed. The bucket's latest dump must be from last night.
+
+## 9. Choose the version, update
+
+The service runs the images of one commit, written in `.env.cloud` (`TF_CLOUD_TAG`), and the files of the same commit. It
+never takes a newer version by itself. Each commit of `main` has its images: open the repository's Actions, `Cloud -
+Images`, the latest successful run; its summary gives the line to write. Then, on the server:
 
 ```bash
-cd ~/taskforce && git pull
+cd ~/taskforce
+COMMIT=<the commit of the run>
+git fetch --depth 1 origin "$COMMIT" && git checkout --detach "$COMMIT"
+sed -i "s/^TF_CLOUD_TAG=.*/TF_CLOUD_TAG=$COMMIT/" .env.cloud
 docker compose -f docker-compose.cloud.yml --env-file .env.cloud pull
 docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d
 ```
+
+PostgreSQL, Keycloak and `cloudflared` also have an exact version, in `docker-compose.cloud.yml`: they change with the
+repository, after its checks, never because their publisher released something.
 
 ## If Oracle is not an option
 
