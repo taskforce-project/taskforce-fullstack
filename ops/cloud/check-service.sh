@@ -3,9 +3,9 @@
 # backend of docker-compose.cloud.yml, started with throwaway secrets in a compose project of their own:
 #   - each database opens to its own user only, and to the administrator from its container only;
 #   - the backend manages the accounts with its own account, which can do nothing else in Keycloak;
-#   - a person signs up, signs in, connects a computer, chooses a new password, which signs it out, and deletes their
-#     account: neither their e-mail address nor their IP address is in the logs, and after the daily job nothing in the
-#     databases names them;
+#   - a person signs up, signs in, connects a computer, takes a copy of their data, chooses a new password, which signs the
+#     computer out, and deletes their account: neither their e-mail address nor their IP address is in the logs, and after
+#     the daily job nothing in the databases names them;
 #   - the address of an unfinished sign-up is erased after 7 days, Keycloak's events after 30, and every container's log
 #     has a maximum size;
 #   - the daily dump is encrypted, the old ones are erased here and on the remotes, and a dump can be put back.
@@ -192,6 +192,9 @@ OPENED="$(api POST /api/auth/desktop/token \
 expect "the desktop app opens its session" 200 "$(status_of "$OPENED")"
 computer() { status_of "$(api POST /api/auth/desktop/session -d "{\"token\":\"$(field "$OPENED" token)\"}")"; }
 expect "and reads the account with it" 200 "$(computer)"
+COPY="$(api GET /api/gdpr/export -H "Authorization: Bearer $TOKEN")"
+expect "the person's copy of their data has the computer" "Lovelace laptop" "$(grep -o 'Lovelace laptop' <<< "$COPY" | head -n 1)"
+expect "and no secret" 0 "$(grep -ciE 'tfa_|hash|secret' <<< "$COPY" || true)"
 # The password forgotten, somewhere else.
 ADDRESS=203.0.113.8
 expect "a new password is asked for" 200 "$(status_of "$(api POST /api/auth/forgot-password -d "{\"email\":\"$PERSON\"}")")"

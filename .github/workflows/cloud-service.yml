@@ -16,8 +16,11 @@ on:
       - 'backend/tf-api/src/main/resources/db/migration/**'
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/cloud/**'
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/*Auth*.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/DesktopSession*.java'
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/Gdpr*.java'
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/Keycloak*.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/Otp*.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/RetentionScheduler.java'
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/shared/config/KeycloakConfig.java'
       - '.github/workflows/cloud-service.yml'
   push:
