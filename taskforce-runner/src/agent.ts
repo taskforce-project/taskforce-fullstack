@@ -222,8 +222,8 @@ export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseU
     allowedHttpHookUrls: [`${new URL(preToolUseUrl).origin}/*`],
     httpHookAllowedEnvVars: [HOOK_TOKEN_ENV],
     // Ni le mode sans échec ni le mode minimal (`--bare`), qui partent sans hooks. Une mention `@fichier` reste du texte :
-    // l'agent ouvre le fichier avec ses outils, par la porte.
-    env: { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" },
+    // l'agent ouvre le fichier avec ses outils, par la porte. Et la mission part sans les notes de Claude Code.
+    env: { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
     hooks: {
       // Avant CHAQUE action, autorisée d'avance ou non : les règles de la mission, jugées sur place, et la personne pour
       // ce qu'elles demandent.

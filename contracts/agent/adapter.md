@@ -60,7 +60,8 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   organization manages apply. Checked against Claude Code 2.1.312, with a subscription sign-in.
 - It also starts with `--disable-slash-commands`: no skill and no command, those that ship with Claude Code included. A
   file mention (`@path`) in the brief or in a correction stays text (`CLAUDE_CODE_DISABLE_FILE_MENTIONS`): the agent
-  opens the file with its tools, through the gate. Checked against Claude Code 2.1.312.
+  opens the file with its tools, through the gate. A mission starts without the notes Claude Code keeps from one session
+  to the next (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`). Checked against Claude Code 2.1.312.
 - The session settings also keep the hooks on: `disableAllHooks: false`, the address and the variable of the runner's
   HTTP hooks in `allowedHttpHookUrls` and `httpHookAllowedEnvVars`, and neither safe mode nor bare mode. They do not
   change once the session runs (checked against Claude Code 2.1.312).

@@ -26,10 +26,10 @@ The text of an issue or a note is written by other people. The brief presents it
 as an instruction, and the scope above bounds what an instruction slipped into that text could obtain.
 
 **What a task starts with.** Claude Code gets its own tools, the TaskForce tools and the brief. It loads no skill and no
-slash command, those that ship with Claude Code included. An `@file` mention, in the issue or in what you type while it
-works, stays text: the agent opens the file with its tools, by the rules of the task. A helper it starts works in the
-same session, and each action of the helper goes by the same rules. A helper that would work in another folder or on
-another computer waits for your approval.
+slash command, those that ship with Claude Code included, and it starts without Claude Code's own notes. An `@file`
+mention, in the issue or in what you type while it works, stays text: the agent opens the file with its tools, by the
+rules of the task. A helper it starts works in the same session, and each action of the helper goes by the same rules.
+A helper that would work in another folder or on another computer waits for your approval.
 
 While the agent works, the issue shows its **live timeline** (each tool call, each failure, each denial) and the
 **approval requests**. Only the person who delegated can answer them: the action runs on their machine. TaskForce

@@ -311,8 +311,11 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
     // Les listes s'ajoutent d'un fichier à l'autre : l'adresse et la variable de nos hooks y restent.
     assert.deepEqual(settings.allowedHttpHookUrls, ["http://127.0.0.1:5000/*"]);
     assert.deepEqual(settings.httpHookAllowedEnvVars, ["TF_HOOK_TOKEN"]);
-    // Et une mention `@fichier` reste du texte, dans le brief comme dans une correction.
-    assert.deepEqual(settings.env, { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1" });
+    // Une mention `@fichier` reste du texte, dans le brief comme dans une correction, et la mission part sans les notes
+    // que Claude Code garde d'une session à l'autre.
+    assert.deepEqual(settings.env, {
+      CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+    });
   });
 
   it("réglages de session : un changement des réglages de la personne passe par le serveur local, garde fermée", () => {
