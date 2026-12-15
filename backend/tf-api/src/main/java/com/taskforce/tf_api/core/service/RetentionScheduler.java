@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import com.taskforce.tf_api.core.repository.DesktopSessionRepository;
 import com.taskforce.tf_api.core.repository.McpOAuthStateRepository;
 import com.taskforce.tf_api.core.repository.OAuthStateRepository;
 import com.taskforce.tf_api.core.repository.WebhookDeliveryRepository;
@@ -38,6 +39,7 @@ import lombok.extern.slf4j.Slf4j;
  *       secret client DCR (chiffrés) ; jusqu'au lot 6, rien ne les purgeait.</li>
  *   <li><b>Invitations sans suite</b> — l'e-mail d'une personne qui n'est jamais devenue
  *       utilisatrice ; c'est la donnée la plus exposée des trois.</li>
+ *   <li><b>Sessions fermées de l'app desktop</b> — révoquées par la personne, ou échues.</li>
  * </ul>
  * Les <b>envois de webhook</b> terminés (livrés ou abandonnés) sont gardés 30 jours pour l'historique de l'écran
  * des webhooks : leur corps reprend le contenu des issues et des commentaires.
@@ -64,6 +66,7 @@ public class RetentionScheduler {
     private final McpOAuthStateRepository       mcpOauthStateRepository;
     private final WorkspaceMcpService           workspaceMcp;
     private final WebhookDeliveryRepository     webhookDeliveryRepository;
+    private final DesktopSessionRepository      desktopSessionRepository;
 
     /**
      * Délai de grâce après expiration d'une invitation, avant purge. Non nul pour qu'un
@@ -93,10 +96,15 @@ public class RetentionScheduler {
         int invitations = purge("unanswered invitations",     this::purgeStaleInvitations);
         int credentials = purge("credentials without an MCP server", workspaceMcp::purgeConnectionsWithoutServer);
         int deliveries  = purge("finished webhook deliveries", this::purgeWebhookDeliveries);
+        int sessions    = purge("closed desktop sessions",    this::purgeClosedDesktopSessions);
 
         log.info("Rétention appliquée : {} OTP, {} states OAuth, {} states OAuth MCP, {} invitations, "
-            + "{} identifiants sans serveur MCP, {} envois de webhook supprimés",
-            otps, states, mcpStates, invitations, credentials, deliveries);
+            + "{} identifiants sans serveur MCP, {} envois de webhook, {} sessions de l'app desktop supprimés",
+            otps, states, mcpStates, invitations, credentials, deliveries, sessions);
+    }
+
+    private int purgeClosedDesktopSessions() {
+        return desktopSessionRepository.deleteClosed(LocalDateTime.now());
     }
 
     private int purgeOauthStates() {
