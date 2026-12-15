@@ -40,6 +40,7 @@ jobs:
               NEXT_PUBLIC_API_URL=https://api.taskforce-project.fr
               NEXT_PUBLIC_API_URL_SSR=http://backend:8080
               NEXT_PUBLIC_SITE_URL=https://taskforce-project.fr
+              NEXT_PUBLIC_AUTH_SOCIAL_READY=${{ vars.CLOUD_AUTH_SOCIAL_READY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
