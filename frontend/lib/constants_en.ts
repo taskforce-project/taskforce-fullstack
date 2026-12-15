@@ -293,6 +293,9 @@ export const CONSTANTS_EN = {
       resendIn: "Resend code in {seconds}s",
       sendingShort: "Sending...",
       backToRegister: "Back to sign-up",
+      // Signing in with a sign-up whose code was never typed: back to the page where it is typed, which sends a new one.
+      confirmFirstTitle: "Confirm your address first",
+      confirmFirstDesc: "We're sending you a new code to finish creating your account.",
       verifySessionExpired: "Session expired or incomplete data",
       verifySessionExpiredDesc: "Please restart the sign-up process",
       verifyCodeSentTitle: "Verification code sent",

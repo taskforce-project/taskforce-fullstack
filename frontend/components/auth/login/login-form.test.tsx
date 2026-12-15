@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LoginForm } from './login-form';
+import { clearRegisterData, setRegisterData } from '@/lib/auth/register-storage';
 import { clearReturnPath, rememberReturnPath } from '@/lib/auth/return-path';
 
 // Mock next/navigation
@@ -363,6 +364,46 @@ describe('LoginForm Component', () => {
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 
     await waitFor(() => expect(mockLogin).toHaveBeenCalledWith({ email: 'test@example.com', password: 'Less<than&more>1' }));
+  });
+
+  // Le compte n'existe qu'une fois le code tapé : cet onglet est le seul à savoir que l'inscription l'attend.
+  describe('A sign-up of this tab that still waits for its code', () => {
+    const signUp = { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@example.com', password: 'Password123!', codeSentTo: 'ada@example.com' };
+
+    afterEach(() => clearRegisterData());
+
+    async function signInWith(email: string, password: string) {
+      mockLogin.mockRejectedValue(new Error('Invalid email or password'));
+      const user = userEvent.setup();
+      render(<LoginForm />);
+      await user.type(screen.getByLabelText(/email/i), email);
+      await user.type(screen.getByLabelText(/^password$/i), password);
+      await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+      const { toast } = await import('sonner');
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      return vi.mocked(toast.error).mock.calls[0];
+    }
+
+    it('goes back to the page where the code is typed', async () => {
+      setRegisterData(signUp);
+
+      expect(await signInWith('Ada@example.com', 'Password123!')).toEqual([
+        'Confirm your address first',
+        { description: "We're sending you a new code to finish creating your account." },
+      ]);
+      expect(mockPush).toHaveBeenCalledWith('/auth/register/verification');
+    });
+
+    it.each([
+      ['another password', signUp, 'ada@example.com', 'Password123?'],
+      ['another address', signUp, 'bob@example.com', 'Password123!'],
+      ['a sign-up whose code never left', { ...signUp, codeSentTo: undefined }, 'ada@example.com', 'Password123!'],
+    ])('says the same thing as ever with %s', async (_case, stored, email, password) => {
+      setRegisterData(stored);
+
+      expect(await signInWith(email, password)).toEqual(['Error', { description: 'Invalid email or password' }]);
+      expect(mockPush).not.toHaveBeenCalled();
+    });
   });
 
   describe('Two-Factor (2FA)', () => {

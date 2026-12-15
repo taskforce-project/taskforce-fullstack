@@ -9,6 +9,7 @@ import { authService } from '@/lib/api';
 const mockPush = vi.fn();
 const mockGetRegisterData = vi.fn();
 const mockClearRegisterData = vi.fn();
+const mockSetRegisterData = vi.fn();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -36,7 +37,7 @@ vi.mock('@/lib/store/preferences-store', async () => {
 
 vi.mock('@/lib/auth/register-storage', () => ({
   getRegisterData: () => mockGetRegisterData(),
-  setRegisterData: vi.fn(),
+  setRegisterData: (data: unknown) => mockSetRegisterData(data),
   clearRegisterData: () => mockClearRegisterData(),
 }));
 
@@ -228,6 +229,8 @@ describe('OTPForm - Step 2: Verification', () => {
           description: 'Check your inbox',
         })
       );
+      // La page de connexion s'en sert, si la personne y va avant de taper son code.
+      expect(mockSetRegisterData).toHaveBeenCalledWith({ codeSentTo: 'test@example.com' });
     });
 
     it('should call register API only once (prevent double call in StrictMode)', async () => {
@@ -236,6 +239,26 @@ describe('OTPForm - Step 2: Verification', () => {
       await waitFor(() => {
         expect(authService.register).toHaveBeenCalledTimes(1);
       });
+    });
+
+    it('asks for another code, not another sign-up, when the page is opened again', async () => {
+      mockGetRegisterData.mockReturnValue({ ...mockRegisterData, codeSentTo: 'test@example.com' });
+      vi.mocked(authService.resendOtp).mockResolvedValue({ message: 'A new verification code has been sent' });
+
+      render(<OTPForm />);
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Verification code sent', { description: 'Check your inbox' }));
+      expect(authService.resendOtp).toHaveBeenCalledWith('test@example.com');
+      expect(authService.register).not.toHaveBeenCalled();
+    });
+
+    it('signs up again when the address has changed since the last code', async () => {
+      mockGetRegisterData.mockReturnValue({ ...mockRegisterData, codeSentTo: 'another@example.com' });
+
+      render(<OTPForm />);
+
+      await waitFor(() => expect(authService.register).toHaveBeenCalledWith(mockRegisterData));
+      expect(authService.resendOtp).not.toHaveBeenCalled();
     });
 
     it('should handle registration error gracefully', async () => {
@@ -256,6 +279,7 @@ describe('OTPForm - Step 2: Verification', () => {
 
       // Should NOT redirect - user can still enter OTP
       expect(mockPush).not.toHaveBeenCalled();
+      expect(mockSetRegisterData).not.toHaveBeenCalled();
     });
   });
 

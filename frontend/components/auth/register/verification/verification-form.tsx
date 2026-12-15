@@ -18,7 +18,7 @@ import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { getRegisterData, clearRegisterData, type RegisterData } from "@/lib/auth/register-storage";
+import { getRegisterData, setRegisterData, clearRegisterData, type RegisterData } from "@/lib/auth/register-storage";
 import { validateOTP, globalRateLimiter } from "@/lib/utils/validation";
 import { authService } from "@/lib/api";
 import { useAuth } from "@/lib/contexts/auth-context";
@@ -56,25 +56,32 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
       
       const sendRegistration = async () => {
         try {
-          const result = await authService.register({
-            email: registerData.email,
-            password: registerData.password,
-            firstName: registerData.firstName,
-            lastName: registerData.lastName,
-            // Émis au chargement de l'étape 1, ils ne sont consommés qu'ici : c'est le seul appel
-            // d'inscription réellement envoyé au serveur.
-            challengeToken: registerData.challengeToken,
-            turnstileToken: registerData.turnstileToken,
-          });
+          // Page rouverte : un code est déjà parti à cette adresse. En demander un autre suffit, et le contrôle humain
+          // de l'étape 1 ne sert qu'une fois.
+          if (registerData.codeSentTo === registerData.email) {
+            await authService.resendOtp(registerData.email);
+          } else {
+            const result = await authService.register({
+              email: registerData.email,
+              password: registerData.password,
+              firstName: registerData.firstName,
+              lastName: registerData.lastName,
+              // Émis au chargement de l'étape 1, ils ne sont consommés qu'ici : c'est le seul appel
+              // d'inscription réellement envoyé au serveur.
+              challengeToken: registerData.challengeToken,
+              turnstileToken: registerData.turnstileToken,
+            });
 
-          // Instance sans vérification d'e-mail : le compte est déjà prêt, aucun code ne viendra.
-          if (result?.otpSent === false) {
-            clearRegisterData();
-            toast.success(t.auth.ui.accountReadyTitle, { description: t.auth.ui.accountReadyDesc });
-            router.push('/auth/login');
-            return;
+            // Instance sans vérification d'e-mail : le compte est déjà prêt, aucun code ne viendra.
+            if (result?.otpSent === false) {
+              clearRegisterData();
+              toast.success(t.auth.ui.accountReadyTitle, { description: t.auth.ui.accountReadyDesc });
+              router.push('/auth/login');
+              return;
+            }
+
+            setRegisterData({ codeSentTo: registerData.email });
           }
-
           toast.success(t.auth.ui.verifyCodeSentTitle, {
             description: t.auth.ui.verifyCodeSentDesc,
           });
