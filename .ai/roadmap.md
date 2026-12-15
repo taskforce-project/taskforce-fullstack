@@ -10,6 +10,15 @@
 >
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
+> **▶ MAJ 15/12/2026 - Codes de connexion : une seule limite, la même pour tous.** `[backend]` `[frontend]` PR [#580](https://github.com/taskforce-project/taskforce-fullstack/pull/580)
+> - **Pourquoi** : l'inscription et le mot de passe oublié vérifiaient chacun leur code à leur façon, et l'application d'authentification avait sa propre limite. Une règle, un seul endroit pour la changer. Première des deux PR sur les comptes qui partent avant #569 ; l'inscription suit.
+> - **Un code reçu par e-mail** se vérifie au même endroit pour les deux (`OtpService.verifyOtp`) : cinq essais par code, cinq codes par heure et par boîte, quelles que soient les majuscules de l'adresse, et une seule demande à la fois par adresse (`tryLockAddress`, un verrou de PostgreSQL pris sans attendre). Un refus lève `OtpService.InvalidCode`, qui n'annule pas la transaction : l'essai reste compté.
+> - **Un code de l'application d'authentification** : cinq essais par quart d'heure ; la page de connexion et la page de retour de GitHub ou de Google s'arrêtent au même nombre et disent la même chose.
+> - **`reset-password` et `oauth/2fa`** ont la limite de la route de connexion : dix requêtes par minute et par adresse IP. Le commentaire de `RateLimitFilter` donne les chiffres appliqués.
+> - **Corrigé au passage** : le code d'inscription sur un serveur dont l'heure n'est pas en UTC (ses 15 minutes étaient comparées à une heure d'un autre fuseau).
+> - **Vérifié** : chaque essai neuf tombe sans son changement ; `EmailCodeLimitsIntegrationTest` tourne sur un vrai PostgreSQL, avec des demandes envoyées ensemble. Backend `mvn verify` (6 000 essais, aucun échec, les seuils de couverture tenus) ; front `tsc`, lint sans erreur (les 69 avertissements de `dev`), `vitest run --coverage` (301 fichiers, 4 226 essais).
+> - **Suite** : la relecture R159 ; l'inscription (`fix/sign-in-before-code`), puis #569.
+
 > **▶ MAJ 14/12/2026 - L'essai du téléchargement de la voix ne tombe plus au hasard en CI : il attend l'état, pas le fichier.** `[desktop]` branche `fix/desktop-voice-test-race`
 > - **Pourquoi** : « downloads the missing model » (`desktop/test/voice.test.ts`) est tombé trois fois sur Ubuntu dans `desktop-tests.yml` (le 08/12 sur `feat/cloud-service`, deux fois le 14/12 sur `fix/runner-gate-per-account`), sans rapport avec ces PR. Il attendait que `verified.json` apparaisse, puis lisait l'état. Or le fichier existe dès son ouverture, encore vide, et l'état ne quitte `downloading` qu'une fois le fichier écrit et fermé.
 > - **Ce qui change** : l'essai attend l'état `ready`, dans la limite de 3 s de l'aide `until`, qui accepte maintenant une condition asynchrone. `voice.ts` ne change pas, son ordre est le bon : sur 400 téléchargements suivis de près, l'état va toujours de `missing` à `downloading` puis à `ready`, sans retour en arrière.
