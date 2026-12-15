@@ -1,0 +1,209 @@
+package com.taskforce.tf_api.core.service;
+
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import com.taskforce.tf_api.shared.security.HumanChallengeService;
+import com.taskforce.tf_api.shared.security.OAuthTwoFactorChallenge;
+import com.taskforce.tf_api.util.AbstractIntegrationTest;
+import com.taskforce.tf_api.util.TestDataBuilder;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+
+/**
+ * Codes reçus par e-mail, à travers les vraies transactions d'{@link AuthService} et contre un vrai Postgres : cinq
+ * essais par code et cinq codes par heure, même quand l'appel échoue et même quand les demandes partent ensemble.
+ * Aucune transaction de test n'entoure l'appel ({@code NOT_SUPPORTED}) : il valide ou annule la sienne, comme sous une
+ * requête.
+ */
+@DisplayName("Codes reçus par e-mail : cinq essais par code, cinq codes par heure (intégration Postgres)")
+@Import({AuthService.class, OtpService.class})
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
+
+    /** Ce qu'un code permet : confirmer une inscription, ou choisir un nouveau mot de passe. */
+    enum Use { SIGN_UP, RESET }
+
+    private static final String EMAIL = "ada@code-limits.dev";
+    private static final String PASSWORD = "Password123!";
+    private static final String ACCEPTED = "accepted";
+    private static final String REFUSED = "Invalid or expired verification code";
+    /** Un vrai code commence à 100000. */
+    private static final String WRONG = "000000";
+
+    @Autowired private AuthService authService;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformTransactionManager transactionManager;
+
+    @MockitoBean private KeycloakService keycloakService;
+    @MockitoBean private KeycloakAuthService keycloakAuthService;
+    @MockitoBean private EmailService emailService;
+    @MockitoBean private WorkspaceService workspaceService;
+    @MockitoBean private AuditService auditService;
+    @MockitoBean private HumanChallengeService humanChallengeService;
+    @MockitoBean private TwoFactorService twoFactorService;
+    @MockitoBean private OAuthTwoFactorChallenge oauthTwoFactorChallenge;
+
+    private final ExecutorService other = Executors.newSingleThreadExecutor();
+
+    @BeforeEach
+    void accounts() {
+        when(emailService.isEnabled()).thenReturn(true);
+        when(keycloakService.createUser(anyString(), anyString(), anyString(), anyString())).thenReturn("kc-ada");
+        when(keycloakService.getUserByEmail(anyString())).thenAnswer(call -> {
+            var account = TestDataBuilder.buildKeycloakUser(call.getArgument(0), "Ada", "Lovelace", true);
+            account.setId("kc-ada");
+            return account;
+        });
+    }
+
+    @AfterEach
+    void clean() {
+        other.shutdownNow();
+        jdbc.update("DELETE FROM otp_verification WHERE lower(email) = ?", EMAIL);
+        jdbc.update("DELETE FROM users WHERE lower(email) = ?", EMAIL);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Use.class)
+    @DisplayName("au bout de cinq codes faux, le bon ne vaut plus rien")
+    void five_wrong_codes_spend_the_right_one(Use use) {
+        String code = send(use, EMAIL);
+        for (int i = 0; i < 5; i++) {
+            assertThat(submit(use, WRONG)).isEqualTo(REFUSED);
+        }
+
+        assertThat(submit(use, code)).isEqualTo(REFUSED);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Use.class)
+    @DisplayName("après quatre codes faux, le bon passe encore")
+    void four_wrong_codes_leave_one_try(Use use) {
+        String code = send(use, EMAIL);
+        for (int i = 0; i < 4; i++) {
+            assertThat(submit(use, WRONG)).isEqualTo(REFUSED);
+        }
+
+        assertThat(submit(use, code)).isEqualTo(ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("des essais envoyés ensemble ne donnent pas un essai de plus")
+    void tries_sent_together_are_all_counted() {
+        String code = send(Use.RESET, EMAIL);
+        for (int i = 0; i < 4; i++) {
+            submit(Use.RESET, WRONG);
+        }
+
+        // Le cinquième essai n'est pas fini : le bon code envoyé au même moment ne passe pas avant son résultat.
+        assertThat(duringTheTransactionOf(() -> submit(Use.RESET, WRONG), () -> submit(Use.RESET, code)))
+            .isNotEqualTo(ACCEPTED);
+        assertThat(submit(Use.RESET, code)).isEqualTo(REFUSED);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(Use.class)
+    @DisplayName("un nouveau code remplace l'ancien")
+    void a_new_code_replaces_the_one_before(Use use) {
+        String first = send(use, EMAIL);
+        String second = send(use, EMAIL);
+
+        assertThat(submit(use, first)).isEqualTo(REFUSED);
+        assertThat(submit(use, second)).isEqualTo(ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("une boîte écrite avec d'autres majuscules partage la même limite")
+    void capitals_do_not_open_another_count() {
+        for (String written : new String[] {EMAIL, "Ada@code-limits.dev", "ADA@code-limits.dev", "aDa@CODE-limits.dev"}) {
+            send(Use.RESET, written);
+        }
+        String fifth = send(Use.RESET, "adA@code-limits.dev");
+
+        assertThat(ask("ADA@CODE-LIMITS.DEV")).startsWith("Too many attempts");
+        // Le code se tape avec l'adresse écrite autrement : c'est la même boîte.
+        assertThat(submit(Use.RESET, fifth)).isEqualTo(ACCEPTED);
+    }
+
+    @Test
+    @DisplayName("des codes demandés ensemble ne donnent pas un code de plus")
+    void codes_asked_together_are_all_counted() {
+        for (int i = 0; i < 4; i++) {
+            send(Use.RESET, EMAIL);
+        }
+
+        assertThat(duringTheTransactionOf(() -> ask(EMAIL), () -> ask(EMAIL))).isNotEqualTo(ACCEPTED);
+        assertThat(ask(EMAIL)).startsWith("Too many attempts");
+    }
+
+    // =========================================================================
+
+    /** Demande un code et rend celui qui est parti. */
+    private String send(Use use, String email) {
+        when(keycloakService.emailExists(anyString())).thenReturn(use == Use.RESET);
+        if (use == Use.RESET) {
+            assertThat(ask(email)).isEqualTo(ACCEPTED);
+        } else {
+            authService.register(TestDataBuilder.buildRegisterRequest(email));
+        }
+        return jdbc.queryForObject(
+            "SELECT otp_code FROM otp_verification WHERE lower(email) = ? ORDER BY created_at DESC LIMIT 1", String.class, EMAIL);
+    }
+
+    private String ask(String email) {
+        return answer(() -> authService.forgotPassword(email));
+    }
+
+    private String submit(Use use, String code) {
+        return answer(() -> {
+            if (use == Use.RESET) {
+                authService.resetPassword(EMAIL, code, PASSWORD);
+            } else {
+                authService.verifyOtpAndCompleteRegistration(TestDataBuilder.buildVerifyOtpRequest(EMAIL, code));
+            }
+        });
+    }
+
+    /** Ce que la personne lit : le message du refus, ou {@link #ACCEPTED}. */
+    private static String answer(Runnable call) {
+        try {
+            call.run();
+            return ACCEPTED;
+        } catch (RuntimeException refused) {
+            return refused.getMessage();
+        }
+    }
+
+    /** Ce que répond {@code second}, sans attendre, pendant que la transaction de {@code first} est encore ouverte. */
+    private String duringTheTransactionOf(Runnable first, Callable<String> second) {
+        return new TransactionTemplate(transactionManager).execute(status -> {
+            first.run();
+            try {
+                return other.submit(second).get(10, TimeUnit.SECONDS);
+            } catch (Exception failed) {
+                throw new IllegalStateException(failed);
+            }
+        });
+    }
+}

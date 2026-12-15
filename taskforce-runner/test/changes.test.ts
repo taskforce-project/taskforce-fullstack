@@ -665,8 +665,11 @@ describe("les ordres de TaskForce", () => {
     const live = new LiveMissions();
     const told: string[] = [];
     live.attach(7, (text) => { told.push(text); return true; });
-    assert.equal(executeCorrection(live, order(1)).ok, true);
-    assert.match(told[0] ?? "", /A correction from the person who delegated this task, while you work: use tabs/);
+    // La phrase du runner vient devant : un message qui commence par `/login` serait lu par Claude Code, pas par l'agent.
+    for (const text of ["use tabs", "/login should redirect to the home page"]) {
+      assert.equal(executeCorrection(live, order(1, "CORRECTION", text)).ok, true);
+      assert.equal(told.pop(), `A correction from the person who delegated this task, while you work: ${text}`);
+    }
   });
 
   it("l'agent a fini : la correction le dit", () => {

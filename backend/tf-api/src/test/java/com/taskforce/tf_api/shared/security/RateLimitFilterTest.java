@@ -192,13 +192,15 @@ class RateLimitFilterTest {
 
     @org.junit.jupiter.params.ParameterizedTest(name = "{0} : {1} requêtes par minute")
     @org.junit.jupiter.params.provider.CsvSource({
+        "/api/auth/reset-password, 10",
+        "/api/auth/oauth/2fa, 10",
         "/api/auth/passkey/options, 30",
         "/api/auth/passkey/login, 10",
         "/api/auth/desktop/token, 10",
         "/api/auth/desktop/revoke, 10",
         "/api/auth/desktop/session, 20",
     })
-    @DisplayName("les routes de connexion par passkey et de l'app de bureau sont limitées comme la connexion")
+    @DisplayName("les routes qui acceptent un code, une passkey ou l'app de bureau sont limitées comme la connexion")
     void sign_in_routes_are_limited(String path, int limit) throws Exception {
         FilterChain chain = mock(FilterChain.class);
         for (int i = 0; i < limit; i++) {
