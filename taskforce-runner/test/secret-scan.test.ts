@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { runInNewContext } from "node:vm";
 
 import { exactAction } from "../src/approvals.js";
 import { maskSecrets, secretIn } from "../src/harness/engine/rules-engine.js";
@@ -7,14 +8,19 @@ import { toolFacts } from "../src/harness/facts.js";
 import { outputTail } from "../src/tests.js";
 
 /**
- * Le moteur compilé cherche un secret dans un long texte en un temps raisonnable, et y trouve exactement ce que trouvaient
- * les bornes écrites dans le motif (R159 de #573). Les cas écrits à la main sont dans contracts/rules/layer-cases.json ; le
+ * Le moteur compilé lit un long texte en entier, en un temps qui suit sa taille, et y trouve exactement ce que trouvaient les
+ * bornes écrites dans le motif (R159 de #573). Les cas écrits à la main sont dans contracts/rules/layer-cases.json ; le
  * serveur fait la même comparaison avec son ancien motif (SecretScanBoundsTest).
  */
 
 const WORK = process.platform === "win32" ? "C:\\work\\run-42" : "/work/run-42";
 
-/** Large pour une machine chargée, mais loin de ce que demandait le moteur qui relisait le texte à chaque place. */
+const WITHHELD = "[TaskForce withheld a secret here]";
+
+/** Assez pour qu'un temps qui suit le carré de la taille se voie, et qu'une suite de caractères soit vraiment longue. */
+const LONG = 100_000;
+
+/** Large pour une machine chargée, mais loin de ce que demande un moteur qui relit le texte à chaque place. */
 const LIMIT_MS = 2_000;
 
 /** Du code ordinaire, sans secret. */
@@ -28,30 +34,72 @@ function code(length: number): string {
   return text.slice(0, length);
 }
 
-function timed(label: string, run: () => void): void {
-  const started = performance.now();
-  run();
-  const ms = performance.now() - started;
-  assert.ok(ms < LIMIT_MS, `${label} took ${Math.round(ms)} ms, more than ${LIMIT_MS} ms`);
+/** Coupé à la limite : un moteur qui relit tout à chaque place se ferait attendre des minutes avant d'échouer. */
+function timed(run: () => void): void {
+  runInNewContext("run()", { run }, { timeout: LIMIT_MS });
 }
 
-describe("un long texte se lit vite", () => {
-  it("chercher un secret dans 20 000 caractères de code", () => {
-    const text = code(20_000);
-    timed("secretIn", () => assert.equal(secretIn(text), false));
+/** Un fichier compilé qui finit par sa carte des sources, en base64 : une seule suite de caractères, « eyJ » devant. */
+function sourceMap(length: number): string {
+  const names = Array.from({ length: Math.ceil(length / 10) }, (_, i) => `name${i}`);
+  const map = Buffer.from(JSON.stringify({ version: 3, sources: ["a.ts"], names })).toString("base64");
+  return `export const a = 1;\n//# sourceMappingURL=data:application/json;base64,${map.slice(0, length)}`;
+}
+
+describe("un long texte se lit en entier, et vite", () => {
+  /** Des textes longs sans secret : ni le verdict ni le masque n'y changent rien. */
+  const harmless: Array<[label: string, text: string]> = [
+    ["du code", code(LONG)],
+    ["une carte des sources", sourceMap(LONG)],
+    ["un début de jeton répété", "-eyJ".repeat(LONG / 4)],
+    ["des échappements d'adresse", "a%2DeyJ ".repeat(LONG / 8)],
+  ];
+  for (const [label, text] of harmless) {
+    it(`${label} de ${text.length} caractères : aucun secret, le texte reste tel quel`, () => {
+      timed(() => {
+        assert.equal(secretIn(text), false);
+        assert.equal(maskSecrets(text), text);
+      });
+    });
+  }
+
+  it("un jeton de chaque format, suivi de 100 000 caractères : vu, et retenu jusqu'au bout", () => {
+    const run = "a1".repeat(LONG / 2);
+    const starts = ["tfa_", "tfd_", "tfp_", "tfr_", "whsec_", "ghp_", "github_pat_", "glpat-", "xoxb-", "sk-", "gsk_", "sk_live_",
+      "rk_live_", `AKIA${"A".repeat(16)}-`, "AIza", "npm_", "hf_", "lin_api_", "secret_", "ntn_", "eyJ0123456789.eyJ0123456789."];
+    timed(() => {
+      for (const start of starts) {
+        assert.equal(secretIn(`key=${start}${run}`), true, start);
+        assert.equal(maskSecrets(`key=${start}${run}.`), `key=${WITHHELD}.`, start);
+      }
+    });
   });
 
-  it("juger l'écriture d'un fichier de 10 000 caractères", () => {
-    const input = { file_path: "src/config.ts", content: code(10_000) };
-    timed("the gate", () => {
+  it("des milliers de jetons collés par un tiret : retenus en une seule fois", () => {
+    const text = "xoxb-aaaaaaaaaa-".repeat(LONG / 16);
+    timed(() => assert.equal(maskSecrets(`keys: ${text}.`), `keys: ${WITHHELD}.`));
+  });
+
+  it("des milliers de clés privées sans fin, puis une fin : retenues jusqu'à elle", () => {
+    const key = "-----BEGIN PRIVATE KEY-----\n";
+    // Quatre fois plus long que les autres textes : chercher la fin de chaque clé va vite, la chercher à chacune se voit ici.
+    const text = `${key.repeat(Math.ceil((4 * LONG) / key.length))}-----END PRIVATE KEY-----`;
+    timed(() => assert.equal(maskSecrets(`keys: ${text}.`), `keys: ${WITHHELD}.`));
+  });
+
+  it("juger l'écriture d'un fichier de 100 000 caractères, sa carte des sources comprise", () => {
+    const input = { file_path: "src/config.js", content: code(LONG / 2) + sourceMap(LONG / 2) };
+    timed(() => {
       assert.ok(toolFacts("Write", input, WORK).every((fact) => fact.secret === undefined));
       assert.ok(exactAction("Write", input, WORK).input);
     });
   });
 
-  it("garder la fin d'une sortie de tests de plus de 20 000 caractères", () => {
-    const stdout = Array.from({ length: 400 }, (_, i) => `ok ${i + 1} - reads the configuration of project ${i} (${i % 9} ms)`).join("\n");
-    timed("outputTail", () => assert.ok(outputTail({ stdout, stderr: "" }).endsWith("(3 ms)")));
+  it("garder la fin d'une sortie de tests de plus de 100 000 caractères", () => {
+    const line = (i: number): string => `ok ${i + 1} - reads the configuration of project ${i} (${i % 9} ms)`;
+    const stdout = Array.from({ length: 2_000 }, (_, i) => line(i)).join("\n");
+    assert.ok(stdout.length > LONG);
+    timed(() => assert.ok(outputTail({ stdout, stderr: "" }).endsWith("(1 ms)")));
   });
 });
 
@@ -78,15 +126,13 @@ const WITNESS = new RegExp([
   `${BEFORE}eyJ[A-Za-z0-9_-]{10,}\\.eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}`,
 ].join("|"), "g");
 
-const WITHHELD = "[TaskForce withheld a secret here]";
-
-/** Ce que l'ancien moteur retenait d'un texte sans échappement : `SecretScan.maskRaw`, avec l'ancien motif. */
+/** Ce que retient d'un texte sans échappement chaque secret que trouve l'ancien motif, essayé à chaque place : leur union. */
 function witnessMask(text: string): string {
   let out = "";
   let last = 0;
   WITNESS.lastIndex = 0;
   for (let match = WITNESS.exec(text); match; match = WITNESS.exec(text)) {
-    if (match.index < last) continue;
+    WITNESS.lastIndex = match.index + 1;
     let end = match.index + match[0].length;
     if (match[0].startsWith("-----BEGIN")) {
       const tag = text.indexOf("-----END", end);
@@ -95,8 +141,8 @@ function witnessMask(text: string): string {
     } else {
       while (end < text.length && /[A-Za-z0-9_-]/.test(text[end]!)) end++;
     }
-    out += text.slice(last, match.index) + WITHHELD;
-    last = end;
+    if (match.index >= last) out += text.slice(last, match.index) + WITHHELD;
+    last = Math.max(last, end);
   }
   return out + text.slice(last);
 }
@@ -127,7 +173,7 @@ function randomTexts(count: number, seed: number): string[] {
 }
 
 describe("les bornes lues hors du motif trouvent ce que trouvait le motif", () => {
-  it("même verdict et même texte retenu, sur des textes tirés au hasard", () => {
+  it("même verdict, et tout ce que ses secrets retiennent, sur des textes tirés au hasard", () => {
     const texts = randomTexts(20_000, 573);
     let carrying = 0;
     for (const text of texts) {

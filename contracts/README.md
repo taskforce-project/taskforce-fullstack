@@ -174,8 +174,9 @@ wins between two). Anywhere else, or on a fact that is not a text, the decision 
 record says the runner decided it alone. A text equal to the mark is held as withheld. A text that leaves whole, the agent's final summary
 (the result of the mission and the pull request), the end of the tests' output, the failure message of a run (the
 result, the issue, the notification) and the brief the record keeps next to its chain (the agent receives it as
-written), keeps what it says: only each secret is replaced by `[TaskForce withheld a secret here]`, a token to the end of its characters, a private key from its
-first line to its last, before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
+written), keeps what it says: only each secret is replaced by `[TaskForce withheld a secret here]`, a token to the end of
+its characters, a private key from its first line to its last, two secrets that touch or overlap each to its own end,
+before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
 the cases `masks` of `rules/layer-cases.json` hold both sides together. A secret is recognized by its form, the same in
 the server and in the runner, as written, once the `%XX` escapes of the text are decoded, once or twice, or once its
 JSON escapes are read (`\n`, `\t`, `\u000a`...): a token is one when no ASCII letter, digit or underscore comes right

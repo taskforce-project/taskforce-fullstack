@@ -1,18 +1,26 @@
 package com.taskforce.tf_api.core.harness.rules;
 
+import java.time.Duration;
 import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 /**
- * Les bornes d'un secret, lues en Java depuis R159 de #573, disent ce que disaient celles du motif : sur des textes tirés au
- * hasard, {@link SecretScan} trouve et retient exactement ce que trouvait {@link Before}, l'implémentation d'avant, gardée ici
- * comme témoin. Les cas écrits à la main sont dans contracts/rules/layer-cases.json, que le runner rejoue aussi.
+ * Les bornes et la suite d'un secret, lues en Java depuis R159 de #573, disent ce que disait le motif : sur des textes tirés au
+ * hasard, {@link SecretScan} trouve exactement ce que trouvait {@link Before}, l'ancien motif gardé ici comme témoin, et retient
+ * l'union de ce que chacun de ces secrets retient. Les cas écrits à la main sont dans contracts/rules/layer-cases.json, que le
+ * runner rejoue aussi.
  */
 @DisplayName("SecretScan : les bornes lues en Java valent celles du motif")
 class SecretScanBoundsTest {
@@ -20,9 +28,31 @@ class SecretScanBoundsTest {
     /** Assez de textes pour couvrir les rencontres entre formats, bornes, échappements et caractères voisins. */
     private static final int TEXTS = 60_000;
 
+    /** La taille d'un texte long : assez pour qu'un temps qui suit le carré de la taille se voie. */
+    private static final int LONG = 1_000_000;
+
+    static Stream<Arguments> longTexts() {
+        String key = "-----BEGIN PRIVATE KEY-----\n";
+        return Stream.of(
+            arguments("une carte des sources", "sourceMappingURL=data:;base64,eyJ" + "2ZXJzaW9uIjoz".repeat(LONG / 13)),
+            arguments("un début de jeton répété", "-eyJ".repeat(LONG / 4)),
+            arguments("des jetons collés par un tiret", "xoxb-aaaaaaaaaa-".repeat(LONG / 16)),
+            arguments("des clés privées sans fin, puis une fin", key.repeat(LONG / key.length()) + "-----END PRIVATE KEY-----."));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("longTexts")
+    @DisplayName("le temps suit la taille du texte, quoi qu'il répète")
+    void readsALongTextInTime(String label, String text) {
+        assertTimeoutPreemptively(Duration.ofSeconds(2), () -> {
+            SecretScan.in(text);
+            SecretScan.mask(text);
+        });
+    }
+
     @Test
-    @DisplayName("même verdict et même texte retenu que l'ancien motif, sur des textes tirés au hasard")
-    void sameAsThePatternBounds() {
+    @DisplayName("même verdict que l'ancien motif, et tout ce que ses secrets retiennent, sur des textes tirés au hasard")
+    void sameAsThePattern() {
         RandomTexts texts = new RandomTexts(573);
         int carrying = 0;
         for (int i = 0; i < TEXTS; i++) {
@@ -81,7 +111,10 @@ class SecretScanBoundsTest {
         }
     }
 
-    /** {@link SecretScan} tel qu'il était : les bornes dans le motif, la recherche laissée à {@code find}. */
+    /**
+     * Le témoin : {@link SecretScan} écrit avec tout dans le motif, ses bornes et ses suites, et la recherche laissée à
+     * {@code find} ; son masque essaie chaque place, et réunit ce que chaque secret retient.
+     */
     private static final class Before {
 
         private static final String BEFORE = "(?<![A-Za-z0-9_])";
@@ -135,13 +168,10 @@ class SecretScanBoundsTest {
 
         private static String maskRaw(String text) {
             Matcher matcher = SECRET.matcher(text);
-            StringBuilder out = null;
+            StringBuilder out = new StringBuilder(text.length());
             int last = 0;
-            while (matcher.find()) {
+            for (int from = 0; matcher.find(from); from = matcher.start() + 1) {
                 int start = matcher.start();
-                if (start < last) {
-                    continue;
-                }
                 int end = matcher.end();
                 if (text.startsWith("-----BEGIN", start)) {
                     int tag = text.indexOf("-----END", end);
@@ -152,13 +182,12 @@ class SecretScanBoundsTest {
                         end++;
                     }
                 }
-                if (out == null) {
-                    out = new StringBuilder(text.length());
+                if (start >= last) {
+                    out.append(text, last, start).append(SecretScan.WITHHELD);
                 }
-                out.append(text, last, start).append(SecretScan.WITHHELD);
-                last = end;
+                last = Math.max(last, end);
             }
-            return out == null ? text : out.append(text, last, text.length()).toString();
+            return out.append(text, last, text.length()).toString();
         }
 
         private static String maskEscaped(String text) {

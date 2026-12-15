@@ -302,6 +302,8 @@
   "masks": [
     { "parts": ["I called the API with gh", "p_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx and it worked."], "masked": "I called the API with [TaskForce withheld a secret here] and it worked." },
     { "parts": ["Two keys: npm", "_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-extra, then gl", "pat-bbbbbbbbbbbbbbbbbbbbbbbb."], "masked": "Two keys: [TaskForce withheld a secret here], then [TaskForce withheld a secret here]." },
+    { "parts": ["Both files: gh", "p_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-----BEGIN PRIVATE KEY", "-----\nMIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEA\n-----END PRIVATE KEY", "-----\nDone."], "masked": "Both files: [TaskForce withheld a secret here]\nDone." },
+    { "parts": ["aws AKIA", "ABCDEFGHIJKLMNOP-eyJhbGciOiJIUzI1NiJ9", ".eyJzdWIiOiJ0ZXN0LXVzZXIifQ", ".c2lnbmF0dXJlLWZha2U ok"], "masked": "aws [TaskForce withheld a secret here] ok" },
     { "parts": ["Key:\n-----BEGIN RSA PRIVATE KEY", "-----\nMIIBOgIBAAJBAKj34GkxFhD90vcNLYLInFEX6Ppy1tPf9Cnzj4p4WGeKLs1Pt8Qu\n-----END RSA PRIVATE KEY-----\nDone."], "masked": "Key:\n[TaskForce withheld a secret here]\nDone." },
     { "parts": ["-----BEGIN PRIVATE KEY", "-----\nMIIBVAIBADANBgkqhkiG9w0BAQEFAASCAT4wggE6AgEAAkEA"], "masked": "[TaskForce withheld a secret here]" },
     { "parts": ["Clé : égh", "p_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa fin"], "masked": "Clé : é[TaskForce withheld a secret here] fin" },
