@@ -193,9 +193,8 @@
     "password": "${MAIL_PASSWORD}"
   },
   "eventsEnabled": true,
-  "eventsListeners": [
-    "jboss-logging"
-  ],
+  "eventsExpiration": 2592000,
+  "eventsListeners": [],
   "enabledEventTypes": [
     "LOGIN",
     "LOGIN_ERROR",
@@ -206,5 +205,8 @@
     "UPDATE_PASSWORD"
   ],
   "adminEventsEnabled": true,
-  "adminEventsDetailsEnabled": true
+  "adminEventsDetailsEnabled": false,
+  "attributes": {
+    "adminEventsExpiration": "2592000"
+  }
 }
