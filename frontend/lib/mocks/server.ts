@@ -57,7 +57,7 @@ export const handlers = [
     const body = await request.json() as any;
     
     // Mock successful OTP verification
-    if (body.email && body.otp === '123456') {
+    if (body.email && body.password && body.otpCode === '123456') {
       return HttpResponse.json({
         verified: true,
         message: 'OTP verified successfully',

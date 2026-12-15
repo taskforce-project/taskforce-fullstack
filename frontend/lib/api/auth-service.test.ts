@@ -175,6 +175,14 @@ describe('authService - API Service', () => {
   });
 
   describe('verifyOtp', () => {
+    const signUp = {
+      email: 'test@example.com',
+      otpCode: '123456',
+      password: 'Password123!',
+      firstName: 'Test',
+      lastName: 'User',
+    };
+
     it('should verify OTP successfully with correct code', async () => {
       const mockResponse = {
         data: {
@@ -201,7 +209,7 @@ describe('authService - API Service', () => {
 
       vi.mocked(client.apiClient.post).mockResolvedValue(mockResponse);
 
-      const response = await authService.verifyOtp('test@example.com', '123456');
+      const response = await authService.verifyOtp(signUp);
 
       expect(response).toBeDefined();
       expect(response.verified).toBe(true);
@@ -209,10 +217,7 @@ describe('authService - API Service', () => {
       expect(response.authData).toBeDefined();
       expect(response.authData?.user.email).toBe('test@example.com');
       
-      expect(client.apiClient.post).toHaveBeenCalledWith(AUTH_ROUTES.VERIFY_OTP, {
-        email: 'test@example.com',
-        otpCode: '123456',
-      });
+      expect(client.apiClient.post).toHaveBeenCalledWith(AUTH_ROUTES.VERIFY_OTP, signUp);
     });
 
     it('should store tokens when OTP verification includes authData', async () => {
@@ -241,7 +246,7 @@ describe('authService - API Service', () => {
 
       vi.mocked(client.apiClient.post).mockResolvedValue(mockResponse);
 
-      await authService.verifyOtp('test@example.com', '123456');
+      await authService.verifyOtp(signUp);
 
       expect(localStorageMock.setItem).toHaveBeenCalledWith('accessToken', 'access-token');
       expect(localStorageMock.setItem).not.toHaveBeenCalledWith('refreshToken', expect.anything());
@@ -251,7 +256,7 @@ describe('authService - API Service', () => {
       vi.mocked(client.apiClient.post).mockRejectedValue(new Error('Invalid OTP code'));
       vi.mocked(client.getErrorMessage).mockReturnValue('Invalid OTP code');
 
-      await expect(authService.verifyOtp('test@example.com', '000000')).rejects.toThrow('Invalid OTP code');
+      await expect(authService.verifyOtp({ ...signUp, otpCode: '000000' })).rejects.toThrow('Invalid OTP code');
     });
   });
 

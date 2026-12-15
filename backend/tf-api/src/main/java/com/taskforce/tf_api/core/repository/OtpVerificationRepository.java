@@ -36,6 +36,8 @@ public interface OtpVerificationRepository extends JpaRepository<OtpVerification
         OtpStatus otpStatus
     );
 
+    boolean existsByEmailAndOtpType(String email, OtpType otpType);
+
     /**
      * Trouve tous les OTP d'un utilisateur
      */

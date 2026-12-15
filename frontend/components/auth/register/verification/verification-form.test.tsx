@@ -371,8 +371,9 @@ describe('OTPForm - Step 2: Verification', () => {
       const verifyButton = screen.getByRole('button', { name: /^verify$/i });
       await user.click(verifyButton);
 
+      // Le compte est créé avec ce que la personne a saisi dans cet onglet.
       await waitFor(() => {
-        expect(authService.verifyOtp).toHaveBeenCalledWith('test@example.com', '123456');
+        expect(authService.verifyOtp).toHaveBeenCalledWith({ ...mockRegisterData, otpCode: '123456' });
       });
 
       expect(mockClearRegisterData).toHaveBeenCalled();

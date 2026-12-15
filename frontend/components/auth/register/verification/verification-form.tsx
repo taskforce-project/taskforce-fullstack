@@ -18,7 +18,7 @@ import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { getRegisterData, clearRegisterData } from "@/lib/auth/register-storage";
+import { getRegisterData, clearRegisterData, type RegisterData } from "@/lib/auth/register-storage";
 import { validateOTP, globalRateLimiter } from "@/lib/utils/validation";
 import { authService } from "@/lib/api";
 import { useAuth } from "@/lib/contexts/auth-context";
@@ -31,7 +31,8 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [otp, setOtp] = useState("");
-  const [userEmail, setUserEmail] = useState<string>("");
+  const [signUp, setSignUp] = useState<RegisterData | null>(null);
+  const userEmail = signUp?.email ?? "";
   const [countdown, setCountdown] = useState(0);
   const hasSentRegistration = useRef(false);
 
@@ -46,7 +47,7 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
       return;
     }
     
-    setUserEmail(registerData.email);
+    setSignUp(registerData);
 
     // Envoyer l'inscription avec toutes les données si pas déjà fait
     // useRef empêche le double appel en React StrictMode (dev)
@@ -128,6 +129,7 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!signUp) return;
 
     // Validation format OTP
     if (!validateOTP(otp)) {
@@ -140,9 +142,15 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
     setIsLoading(true);
 
     try {
-      // Appel API pour vérifier l'OTP
-      const result = await authService.verifyOtp(userEmail, otp);
-      
+      // Le compte est créé ici, avec le mot de passe et le nom saisis à l'étape 1.
+      await authService.verifyOtp({
+        email: signUp.email,
+        otpCode: otp,
+        password: signUp.password,
+        firstName: signUp.firstName,
+        lastName: signUp.lastName,
+      });
+
       // Nettoyer les données temporaires
       clearRegisterData();
 

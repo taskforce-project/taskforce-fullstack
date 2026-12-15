@@ -241,6 +241,15 @@ class OtpServiceTest {
         }
     }
 
+    @Test
+    @DisplayName("sait si un code est déjà parti vers une adresse, quelles que soient ses majuscules")
+    void hasSent_ignoresCapitals() {
+        when(otpRepository.existsByEmailAndOtpType("test@example.com", OtpType.EMAIL_VERIFICATION)).thenReturn(true);
+
+        assertThat(otpService.hasSent("Test@Example.com", OtpType.EMAIL_VERIFICATION)).isTrue();
+        assertThat(otpService.hasSent("Test@Example.com", OtpType.PASSWORD_RESET)).isFalse();
+    }
+
     @Nested
     @DisplayName("Cleanup Expired OTPs Tests")
     class CleanupExpiredOtpsTests {
