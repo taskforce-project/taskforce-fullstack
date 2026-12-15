@@ -47,7 +47,8 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   refusal. A person can still allow tools in advance on their own computer (`agent.extraAllowedTools`): for those
   tools, what the rules ask for goes to Claude Code's own permissions; a rule that denies blocks them anyway.
 - An approval for the mission (R46) covers each part of the command that asked: a later command passes without asking
-  only when every part of it that asks is already covered.
+  only when every part of it that asks is already covered. A part is known by its program, as the command names it. A
+  line the gate does not read exactly is covered as a whole: the same line, from the same folder.
 - Changes to TaskForce have a cap per mission (R110): the gate counts the calls of the TaskForce tools mapped to
   `issue.update`, `issue.create` and `comment.create` that the rules allow, and past `agent.maxTaskForceChanges` (30 by
   default) each one is asked like a rule that asks, with the number of changes already made as its reason. An approval

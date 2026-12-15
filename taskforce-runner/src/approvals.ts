@@ -5,11 +5,12 @@ import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { MAX_FACT, type Approval, type AskedBy, type Ruling } from "./api.js";
+import { readCommand } from "./harness/command-line.js";
 import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
 import { carriesSecret, changesTaskForce, inputCarriesSecret, toolFacts, withhold } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
-import { inputHash, sensitivePath, written, type Written } from "./harness/written.js";
+import { inputHash, sensitivePath, sha256, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
 import { approvalText, MAX_APPROVAL_TEXT, toolLabel } from "./stream.js";
 
@@ -190,9 +191,19 @@ export function preToolUseAnswer(allow: boolean): Record<string, unknown> {
 // Une décision qui lie, et un appel qui lie : définis avec le vérificateur, qui rejuge un accord pour la mission (e-c).
 export { binding, bindingCall };
 
-/** Le programme d'une commande simple, sans son chemin. */
-function program(command: string | undefined): string | null {
-  return command?.trim().split(/\s+/)[0]?.split(/[\\/]/).pop() || null;
+/** Le programme d'une commande simple, tel qu'elle le nomme : `./outil` n'est pas l'`outil` que le shell trouve seul. */
+function program(command: string): string | null {
+  return readCommand(command).commands[0]?.words[0]?.text || null;
+}
+
+/**
+ * La portée d'une ligne que la porte ne lit pas à coup sûr : elle peut lancer autre chose que les programmes qu'elle nomme, et
+ * l'accord ne couvre qu'elle, depuis ce dossier. Null pour toute autre action.
+ */
+function unreadScope(tool: string, toolInput: unknown, cwd: string): string | null {
+  const command = tool === "Bash" ? (toolInput as { command?: unknown } | null)?.command : undefined;
+  if (typeof command !== "string" || readCommand(command).sure) return null;
+  return `shell:${sha256(`${cwd}\n${command}`)}`;
 }
 
 /**
@@ -202,7 +213,7 @@ function program(command: string | undefined): string | null {
  */
 function partScope(decision: Decision, facts: Facts, tool: string): string {
   if (decision.rule) return decision.rule.id;
-  const name = program(facts.command);
+  const name = program(facts.command ?? "");
   if (facts.action === "shell") return name ? `shell:${name}` : "shell";
   if (facts.action) return facts.action;
   if (facts.command !== undefined) return name ? `shell:${name}:unbounded` : "shell:unbounded";
@@ -569,13 +580,14 @@ export class ApprovalServer {
     }
     const rules = this.options.rules;
     const decision: Decision = rules ? decideAll(rules, facts) : { effect: "ask", rule: null };
+    const unread = unreadScope(tool, toolInput, cwd);
     return {
       ...(action ? { action } : {}),
       ...(decision.rule ? { rule: decision.rule.id, reason: decision.rule.text ?? decision.rule.reason } : {}),
       // Les faits jugés, pour que TaskForce rejuge l'action avec les mêmes règles et sache qui peut accorder (R98).
       ...(facts.length > 0 ? { facts } : {}),
       ...exact,
-      scopes: missionScopes(rules, facts, tool),
+      scopes: unread ? [unread] : missionScopes(rules, facts, tool),
       // Une décision qui lie : l'accord ne vaut que pour cet appel.
       binds: bindingCall(rules, facts, judged ?? decision),
     };

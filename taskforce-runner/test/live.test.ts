@@ -654,7 +654,9 @@ describe("Accorder (R78) : la demande dit sa règle, et un accord peut valoir po
   const scopes: Array<[string, string, Record<string, unknown>, string[]]> = [
     ["la règle qui demande", "WebSearch", { query: "x" }, ["search-web"]],
     ["sans règle, le programme d'une commande", "Bash", { command: "npm install lodash" }, ["shell:npm"]],
-    ["un programme désigné par un chemin hors de la copie", "Bash", { command: "/usr/bin/curl -s https://example.com" }, ["shell:curl", "shell:curl:unbounded"]],
+    ["un programme désigné par un chemin n'est pas celui du même nom", "Bash", { command: "/usr/bin/curl -s https://example.com" }, ["shell:/usr/bin/curl", "shell:/usr/bin/curl:unbounded"]],
+    ["dans la copie non plus", "Bash", { command: "./npm install lodash" }, ["shell:./npm"]],
+    ["le programme, tel que le shell le lit", "Bash", { command: "np'm' install lodash" }, ["shell:npm"]],
     ["une commande composée : chaque morceau qui demande, pas son premier programme", "Bash", { command: "git status && npm install lodash && curl -s https://example.com" }, ["shell:npm", "shell:curl"]],
     ["une lecture hors de la copie : une portée à elle", "Bash", { command: "cat /etc/hosts" }, ["shell:cat:unbounded"]],
   ];
@@ -680,6 +682,24 @@ describe("Accorder (R78) : la demande dit sa règle, et un accord peut valoir po
       // Un morceau qui demande et que l'accord ne couvre pas : demandé.
       assert.equal(await pre("npm install x && curl -s https://example.com"), "allow");
       assert.equal(asked.length, 2);
+    } finally {
+      await server.stop();
+    }
+  });
+
+  it("un accord pour la mission sur une ligne que la porte ne lit pas à coup sûr ne couvre qu'elle, de ce dossier", async () => {
+    const { api, asked } = rulingApi("ALLOWED", "MISSION");
+    const server = new ApprovalServer(api, 42, WORK, { waitMs: 100, pollMs: 5, rules: DEFAULT_RULES });
+    await server.start();
+    const asks = async (command: string, cwd = WORK): Promise<number> => {
+      const before = asked.length;
+      await askHook(server.preToolUseUrl, server.token, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command }, cwd });
+      return asked.length - before;
+    };
+    try {
+      assert.deepEqual([await asks("cat ../a.txt"), await asks("cat ../b.txt")], [1, 0]);
+      assert.deepEqual([await asks("cat $FILE"), await asks("cat $FILE"), await asks("cat $OTHER")], [1, 0, 1]);
+      assert.equal(await asks("cat $FILE", inWork("src")), 1);
     } finally {
       await server.stop();
     }
