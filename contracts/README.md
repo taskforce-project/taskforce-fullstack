@@ -214,6 +214,9 @@ judges". Any other `cap:` is judged again with the bundle, like every decision. 
 wrote a record fails on a `cap:` it does not know: that is the price of judging every other decision again. A runner
 that adds one adds it to the verifier (`RUNNER_CAPS`, in the runner and in the app's copy) and to the verification page.
 
+An action the runner could not judge (an error, or an input too long to be read) is refused, and the record keeps that
+refusal as a decision without a rule or facts: the verifier counts it, "without its facts", and does not judge it again.
+
 When the bundle asks a person about an action that this person already allowed for the whole mission, the runner allows
 it without asking again, and writes the decision as `allowed for this mission (<scope>)`, effect `allow`, without its
 facts. A decision that binds (a rule of a company layer, a rule with obligations or a threshold, or the floor) is asked

@@ -271,6 +271,17 @@ export function briefEvent(prompt: string): RunnerEvent {
   return { kind: "brief", text: "The brief given to Claude Code", body: cut(maskSecrets(prompt), MAX_BRIEF) };
 }
 
+/**
+ * Ce que le dossier garde d'une action que le runner n'a pas su juger, et qu'il a donc refusée : une décision sans règle ni
+ * faits, que le vérificateur compte parmi celles qu'il ne rejuge pas.
+ */
+export function unjudgedEvent(tool: string): RunnerEvent {
+  return { kind: "decision", tool: toolLabel(tool), text: "The runner could not judge this action, so it refused it.", effect: "deny" };
+}
+
+/** Une étape de l'agent que la chronologie n'a pas su dire : elle y laisse sa marque. */
+const STEP_NOT_SHOWN: RunnerEvent = { kind: "error", text: "The runner could not read one step of Claude Code, so it is not shown here." };
+
 const truthy = (value: string | undefined): boolean => value !== undefined && /^(1|true|yes|on)$/i.test(value.trim());
 
 /**
@@ -465,6 +476,7 @@ export async function runAgent(
         ...(facts.length > 0 ? { facts } : {}), ...exactAction(tool, input, workDir),
       }]);
     },
+    onUnjudged: (tool) => relay.push([unjudgedEvent(tool)]),
     beforeAsk: () => relay.flush(),
     // Déjà autorisée pour toute la mission (R46) : la décision de la personne s'applique encore, et le dossier le garde.
     onMissionAllowed: (tool, scope, input) => {
@@ -481,18 +493,10 @@ export async function runAgent(
       else log.info("Nothing in that change touches the rules: the mission goes on with the settings it started with.");
     },
   });
-  const hookUrl = await approvals.start();
-
-  writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig(config, claim, sessionToken)), { encoding: "utf8", mode: 0o600 });
-  writeFileSync(settingsPath, JSON.stringify(agentSettings(config, hookUrl, approvals.preToolUseUrl, approvals.configChangeUrl)),
-    { encoding: "utf8", mode: 0o600 });
 
   const prompt = opts.mode === "repoless" ? buildReplyPrompt(claim)
     : claim.followUp ? buildFollowUpPrompt(claim, opts.branch ?? "", claim.followUp.comments)
     : buildPrompt(claim, opts.branch ?? "");
-  // Le brief tel qu'il part à l'agent entre au dossier par son empreinte, son texte à côté de la chaîne (R198) ; trop
-  // long, il est coupé entre deux caractères, et la coupe se dit (R159, L4).
-  relay.push([briefEvent(prompt)]);
   const session = new SessionRecord(opts.sessionFile);
   // agentEnv ne touche pas à ce qui choisit le fournisseur (Bedrock, Vertex, l'adresse de l'API) : il se lit ici, avec
   // les réglages que Claude Code charge au lancement (R159, second tour, L-c).
@@ -500,6 +504,25 @@ export async function runAgent(
   // Ce que Claude Code dit de lui au démarrage, et chaque modèle que ses réponses nomment (R159, L5).
   let started: { version?: string; model?: string; session?: string } | null = null;
   const served: string[] = [];
+
+  /** Ce qu'une ligne de l'agent ajoute à la chronologie ; une ligne qu'elle ne sait pas dire n'arrête pas la mission. */
+  const timeline = (message: unknown): void => {
+    try {
+      // L'agent réellement lancé, tel qu'il se présente : sa version, son modèle, sa session (R198) ; puis chaque
+      // modèle qui a réellement répondu.
+      const info = agentInfo(message);
+      if (info) {
+        started = { ...(started ?? {}), ...info };
+        relay.push([agentEvent(started, served, provider)]);
+      }
+      const model = servedModel(message);
+      if (model && !served.includes(model)) served.push(model);
+      relay.push(toEvents(message, workDir));
+    } catch (e) {
+      log.error(`One step of Claude Code is not in the timeline: ${(e as Error).name}`);
+      relay.push([STEP_NOT_SHOWN]);
+    }
+  };
 
   /** Un passage de l'agent ; `resume` : la session à continuer. */
   const attempt = async (resume: string | null): Promise<AgentOutcome> => {
@@ -519,25 +542,19 @@ export async function runAgent(
         },
         onStdoutLine: (line) => {
           session.line(line);
+          let message: unknown;
           try {
-            const message: unknown = JSON.parse(line);
-            // L'agent réellement lancé, tel qu'il se présente : sa version, son modèle, sa session (R198) ; puis chaque
-            // modèle qui a réellement répondu.
-            const info = agentInfo(message);
-            if (info) {
-              started = { ...(started ?? {}), ...info };
-              relay.push([agentEvent(started, served, provider)]);
-            }
-            const model = servedModel(message);
-            if (model && !served.includes(model)) served.push(model);
-            relay.push(toEvents(message, workDir));
-            const bypass = gate.check(message, (id) => approvals.passedGate(id));
-            if (bypass) raise(GATE_SILENT, gateSilentText(toolLabel(bypass.tool)), toolLabel(bypass.tool));
-            if (watcher.wrote(message)) opts.onWrite?.();
-            (conversation as AgentConversation | null)?.heard(message);
+            message = JSON.parse(line);
           } catch {
-            // ligne non JSON (avertissement de la CLI) : rien pour la chronologie
+            return; // ligne non JSON (avertissement de la CLI) : rien pour la chronologie
           }
+          // La porte d'abord, sans rien devant elle : une action qui a tourné sans passer par elle arrête la mission, que la
+          // chronologie sache dire cette ligne ou non.
+          const bypass = gate.check(message, (id) => approvals.passedGate(id));
+          timeline(message);
+          if (bypass) raise(GATE_SILENT, gateSilentText(toolLabel(bypass.tool)), toolLabel(bypass.tool));
+          if (watcher.wrote(message)) opts.onWrite?.();
+          (conversation as AgentConversation | null)?.heard(message);
         },
       });
       if (alarm !== null) return { ok: false, text: alarm, costUsd: null, turns: null, alarm: true };
@@ -554,7 +571,16 @@ export async function runAgent(
     }
   };
 
+  // À partir d'ici, tout ce qui s'ouvre se referme, quoi qu'il arrive : le serveur de la porte, et les fichiers, dont l'un porte
+  // le jeton de la mission.
   try {
+    const hookUrl = await approvals.start();
+    writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig(config, claim, sessionToken)), { encoding: "utf8", mode: 0o600 });
+    writeFileSync(settingsPath, JSON.stringify(agentSettings(config, hookUrl, approvals.preToolUseUrl, approvals.configChangeUrl)),
+      { encoding: "utf8", mode: 0o600 });
+    // Le brief tel qu'il part à l'agent entre au dossier par son empreinte, son texte à côté de la chaîne (R198) ; trop
+    // long, il est coupé entre deux caractères, et la coupe se dit (R159, L4).
+    relay.push([briefEvent(prompt)]);
     const resumed = claim.followUp?.sessionId ?? null;
     let outcome = await attempt(resumed);
     if (resumed && outcome.sessionLost && !outcome.alarm) {

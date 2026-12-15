@@ -17,7 +17,10 @@ export interface ProcOptions {
   /** Texte envoyé sur stdin (le prompt de l'agent : il ne passe jamais par une ligne de commande). */
   input?: string;
   timeoutMs?: number;
-  /** Appelé pour chaque ligne complète de stdout, au fil de l'eau (suivi en direct de l'agent). */
+  /**
+   * Appelé pour chaque ligne complète de stdout, au fil de l'eau (suivi en direct de l'agent). S'il lève une erreur, plus
+   * aucune ligne ne lui passe, le processus s'arrête, et l'erreur revient à l'appelant une fois qu'il l'est.
+   */
   onStdoutLine?: (line: string) => void;
   /** Arrête le processus et ses descendants quand le signal est levé. */
   signal?: AbortSignal;
@@ -150,6 +153,17 @@ function spawnCollect(file: string, finalArgs: string[], verbatim: boolean, opti
     if (options.signal?.aborted) abort();
     else options.signal?.addEventListener("abort", abort, { once: true });
 
+    let failure: { cause: unknown } | null = null;
+    const heard = (line: string): void => {
+      if (failure) return;
+      try {
+        options.onStdoutLine?.(line);
+      } catch (cause) {
+        failure = { cause };
+        if (child.exitCode === null && child.signalCode === null) killTree(child);
+      }
+    };
+
     // Décodé par le flux : un caractère coupé entre deux morceaux (un patch accentué, une longue sortie) reste entier.
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -159,7 +173,7 @@ function spawnCollect(file: string, finalArgs: string[], verbatim: boolean, opti
       pending += text;
       const lines = pending.split(/\r?\n/);
       pending = lines.pop() ?? "";
-      for (const line of lines) if (line.trim()) options.onStdoutLine(line);
+      for (const line of lines) if (line.trim()) heard(line);
     });
     child.stderr.on("data", (text: string) => (stderr += text));
     child.on("error", (err) => {
@@ -170,8 +184,9 @@ function spawnCollect(file: string, finalArgs: string[], verbatim: boolean, opti
     child.on("close", (code) => {
       if (timer) clearTimeout(timer);
       options.signal?.removeEventListener("abort", abort);
-      if (options.onStdoutLine && pending.trim()) options.onStdoutLine(pending);
-      resolvePromise({ code, stdout, stderr, timedOut, aborted });
+      if (pending.trim()) heard(pending);
+      if (failure) reject(failure.cause);
+      else resolvePromise({ code, stdout, stderr, timedOut, aborted });
     });
 
     if (options.onStdin) {
