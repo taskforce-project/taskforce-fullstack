@@ -16,6 +16,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskforce.tf_api.core.enums.ConnectionScope;
 import com.taskforce.tf_api.core.enums.ToolClass;
+import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
@@ -190,7 +191,10 @@ class McpActionServiceTest {
         verify(records).append(eq(RECORD), eq("action.decided"), eq(CortexRecordService.Actor.rule("floor-no-secret")),
             decided.capture());
         assertThat(decided.getValue().get("facts")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
-            .containsEntry("actor", "person").containsEntry("secret", "true");
+            .containsEntry("actor", "person").containsEntry("secret", "true").containsEntry("arg.title", ArgumentSecrets.WITHHELD);
+        // Le dossier garde la marque à la place des arguments.
+        verify(records).append(eq(RECORD), eq("action.requested"), eq(CortexRecordService.Actor.person(7L)),
+            eq(Map.of("tool", "linear__save_issue", "arguments", ArgumentSecrets.WITHHELD)));
     }
 
     @Test

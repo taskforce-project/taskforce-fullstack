@@ -6,14 +6,30 @@
  */
 export const MIN_CLAUDE_CODE = "2.1.312";
 
-/** `2.1.312 (Claude Code)` -> vrai si au moins {@link MIN_CLAUDE_CODE}. */
-export function supportsApprovals(versionLine: string): boolean {
-  const match = /(\d+)\.(\d+)\.(\d+)/.exec(versionLine);
+/**
+ * Plus ancien git qui lit les réglages que le runner pose dans l'environnement (`GIT_CONFIG_COUNT`, child-env.ts) : avant
+ * lui, git les ignore sans le dire.
+ */
+export const MIN_GIT = "2.31";
+
+/** `2.1.312 (Claude Code)`, `git version 2.54.0.windows.1` : vrai si au moins `min`. Illisible : faux. */
+function atLeast(min: string, versionLine: string): boolean {
+  const match = /(\d+)\.(\d+)(?:\.(\d+))?/.exec(versionLine);
   if (!match) return false;
-  const found = match.slice(1, 4).map(Number);
-  const min = MIN_CLAUDE_CODE.split(".").map(Number);
+  const found = match.slice(1, 4).map((part) => Number(part ?? 0));
+  const floor = min.split(".").map(Number);
   for (let i = 0; i < 3; i++) {
-    if ((found[i] ?? 0) !== (min[i] ?? 0)) return (found[i] ?? 0) > (min[i] ?? 0);
+    if ((found[i] ?? 0) !== (floor[i] ?? 0)) return (found[i] ?? 0) > (floor[i] ?? 0);
   }
   return true;
+}
+
+/** Claude Code tient la porte : au moins {@link MIN_CLAUDE_CODE}. */
+export function supportsApprovals(versionLine: string): boolean {
+  return atLeast(MIN_CLAUDE_CODE, versionLine);
+}
+
+/** Git suit les réglages du runner : au moins {@link MIN_GIT}. */
+export function followsSettings(versionLine: string): boolean {
+  return atLeast(MIN_GIT, versionLine);
 }
