@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { RunnerEvent } from "./api.js";
@@ -89,6 +89,26 @@ export function readHold(file: string, env: NodeJS.ProcessEnv = process.env): Ga
   log.warn(`${file} cannot be read: the alert it kept no longer holds.`);
   rmSync(file, { force: true });
   return null;
+}
+
+/**
+ * L'alerte s'écrit à côté, puis prend sa place d'un coup : un autre runner ne la lit jamais à moitié écrite. Windows refuse de
+ * remplacer un fichier pendant qu'on le lit : la lecture est courte, on recommence ; au pire, elle s'écrit sur place.
+ */
+function writeHold(file: string, hold: GateHold): void {
+  const write = (path: string): void => writeFileSync(path, JSON.stringify(hold, null, 2), { encoding: "utf8", mode: 0o600 });
+  const beside = `${file}.${process.pid}`;
+  mkdirSync(dirname(file), { recursive: true });
+  write(beside);
+  for (let tries = 0; tries < 50; tries++) {
+    try {
+      return renameSync(beside, file);
+    } catch {
+      // lue à cet instant
+    }
+  }
+  rmSync(beside, { force: true });
+  write(file);
 }
 
 /**
@@ -242,8 +262,7 @@ export class MissionGate {
         ...(this.home ? { home: this.home } : {}), settings: seen, ...policy,
       };
     try {
-      mkdirSync(dirname(this.file), { recursive: true });
-      writeFileSync(this.file, JSON.stringify(hold, null, 2), { encoding: "utf8", mode: 0o600 });
+      writeHold(this.file, hold);
     } catch (e) {
       log.warn(`The alert could not be kept for the next mission: ${(e as Error).message}`);
     }

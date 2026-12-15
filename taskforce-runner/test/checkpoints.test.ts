@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -446,6 +446,22 @@ describe("une seconde alerte complète celle qui tient (relecture de #574)", () 
     await assert.rejects(new MissionGate(fakeGuard(start, [change(["env"])]), fakeRelay(), file, 47).hold());
     assert.deepEqual(readHold(file)?.settings, { [OWN]: { env: fingerprint("{}") } });
     assert.ok("policy" in (readHold(file) ?? {}));
+  }));
+
+  it("elle prend la place de l'autre d'un coup, sans la réécrire ; ouverte par un lecteur au même moment, elle se garde aussi", withHome(async (home) => {
+    const file = holdFile(home);
+    const stopOn = (key: string) => assert.rejects(new MissionGate(fakeGuard(start, [change([key])]), fakeRelay(), file, 42).hold());
+    const fileId = (): bigint => statSync(file, { bigint: true }).ino;
+    await stopOn("hooks");
+    const first = fileId();
+    await stopOn("env");
+    assert.notEqual(fileId(), first);
+    // Windows ne remplace pas un fichier ouvert.
+    const reader = openSync(file, "r");
+    await stopOn("permissions");
+    closeSync(reader);
+    assert.deepEqual(readHold(file)?.settings, { [OWN]: { hooks: fingerprint("{}"), env: fingerprint("{}"), permissions: null } });
+    assert.deepEqual(readdirSync(home), ["gate-hold.json"]);
   }));
 });
 
