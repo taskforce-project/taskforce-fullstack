@@ -190,6 +190,24 @@ class RateLimitFilterTest {
         assertThat(Integer.parseInt(after.getHeader("X-RateLimit-Remaining"))).isEqualTo(remainingBefore - 1);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} compte avec {1}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "/api/auth/l%6Fgin, /api/auth/login, 10",
+        "/api/%61uth/reset-password, /api/auth/reset-password, 10",
+        "/api/auth;a=b/login, /api/auth/login, 10",
+        "/api/workspaces/x/smart%2Dassign, /api/workspaces/x/smart-assign, 20",
+    })
+    @DisplayName("la limite est celle de la route, quelle que soit l'écriture du chemin")
+    void the_limit_is_the_one_of_the_route(String written, String route, int limit) throws Exception {
+        for (int i = 0; i < limit; i++) {
+            filter.doFilter(req(route, null, null, "7.7.7.7"), new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+
+        var blocked = new MockHttpServletResponse();
+        filter.doFilter(req(written, null, null, "7.7.7.7"), blocked, mock(FilterChain.class));
+        assertThat(blocked.getStatus()).isEqualTo(429);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest(name = "{0} : {1} requêtes par minute")
     @org.junit.jupiter.params.provider.CsvSource({
         "/api/auth/reset-password, 10",

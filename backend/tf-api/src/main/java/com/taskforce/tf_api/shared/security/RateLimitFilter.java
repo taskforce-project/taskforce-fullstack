@@ -12,6 +12,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.PathContainer;
+import org.springframework.http.server.RequestPath;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -63,7 +65,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                                     HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
         String ip = resolveClientIp(request);
-        String path = request.getRequestURI();
+        String path = matchedPath(request);
 
         RateProfile profile = profileFor(path);
         String bucketKey = ip + ":" + profile.name();
@@ -108,6 +110,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
         PASSKEY_CHALLENGE, // défi de connexion par passkey, à part : il ne réduit pas le quota de la connexion
         AI,            // smart-assign, assistant
         DEFAULT
+    }
+
+    /** Le chemin que Spring MVC apparie à une route : chaque segment décodé, sans ses paramètres ({@code ;a=b}). */
+    private static String matchedPath(HttpServletRequest request) {
+        StringBuilder path = new StringBuilder();
+        for (PathContainer.Element element : RequestPath.parse(request.getRequestURI(), null).pathWithinApplication().elements()) {
+            path.append(element instanceof PathContainer.PathSegment segment ? segment.valueToMatch() : element.value());
+        }
+        return path.toString();
     }
 
     private RateProfile profileFor(String path) {
