@@ -67,8 +67,10 @@ export function fingerprint(value: string | null | undefined): string | null {
 /**
  * L'alerte qui tient, ou null. Un fichier illisible ne bloque rien : il ne dit plus ce qu'il faudrait voir revenir, et
  * le garde relève de toute façon la porte au départ de chaque mission.
+ *
+ * Une version d'avant gardait les clés sans leur fichier (`user`) : elles sont à celui que ce runner surveille (`env`).
  */
-export function readHold(file: string): GateHold | null {
+export function readHold(file: string, env: NodeJS.ProcessEnv = process.env): GateHold | null {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
@@ -76,7 +78,8 @@ export function readHold(file: string): GateHold | null {
     return null;
   }
   try {
-    const hold = JSON.parse(text) as Partial<GateHold>;
+    const { user, ...hold } = JSON.parse(text) as Partial<GateHold> & { user?: GateHold["settings"][string] };
+    if (user && !hold.settings) hold.settings = { [userSettingsPath(env)]: user };
     if (typeof hold.run === "number" && typeof hold.rule === "string" && keptSettings(hold.settings)) {
       return hold as GateHold;
     }
@@ -148,7 +151,7 @@ export class MissionGate {
    * valeurs.
    */
   async start(): Promise<void> {
-    const hold = readHold(this.file);
+    const hold = readHold(this.file, this.guard.env);
     if (!hold) return;
     const now = this.guard.snapshot();
     const own = userSettingsPath(this.guard.env);
@@ -230,7 +233,7 @@ export class MissionGate {
       ? { [own]: Object.fromEntries(change.keys.map((key) => [key, fingerprint(start.user[key])])) }
       : {};
     const policy = change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {};
-    const held = readHold(this.file);
+    const held = readHold(this.file, this.guard.env);
     const files = [...new Set([...Object.keys(seen), ...Object.keys(held?.settings ?? {})])];
     const hold: GateHold = held
       ? { ...policy, ...held, settings: Object.fromEntries(files.map((path) => [path, { ...seen[path], ...held.settings[path] }])) }

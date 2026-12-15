@@ -82,6 +82,12 @@ describe("l'alerte de la porte du runner, vue de l'app (N1, revue de #571)", () 
     assert.deepEqual(readGateHold(gate, ADA)?.keys, ["env", "hooks", "permissions"]);
   }));
 
+  it("une alerte posée par un runner d'avant, qui ne gardait pas le fichier (`user`) : la même vue", withGate((gate) => {
+    const { settings, ...rest } = HOLD;
+    writeFileSync(join(gate, "gate-hold.json"), JSON.stringify({ ...rest, user: Object.values(settings)[0] }));
+    assert.deepEqual(readGateHold(gate, ADA), { run: 42, issue: "WEB-12", at: AT, keys: ["env", "hooks"], policy: false });
+  }));
+
   it("pas d'alerte, ou un fichier qui ne se lit pas : rien", withGate((gate) => {
     assert.equal(readGateHold(gate, ADA), null);
     writeFileSync(join(gate, "gate-hold.json"), "{not json");

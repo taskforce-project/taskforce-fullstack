@@ -59,10 +59,12 @@ export function readGateHold(gate: string, here: string): GateHoldView | null {
     return null;
   }
   if (!raw || typeof raw !== "object") return null;
-  const hold = raw as { run?: unknown; issue?: unknown; at?: unknown; home?: unknown; settings?: unknown };
-  if (typeof hold.run !== "number" || !hold.settings || typeof hold.settings !== "object") return null;
+  const hold = raw as { run?: unknown; issue?: unknown; at?: unknown; home?: unknown; settings?: unknown; user?: unknown };
+  // Une version d'avant gardait les clés sans leur fichier (`user`).
+  const settings = hold.settings ?? (hold.user && typeof hold.user === "object" ? [hold.user] : null);
+  if (typeof hold.run !== "number" || !settings || typeof settings !== "object") return null;
   // Par fichier de réglages surveillé : les noms des clés, tous fichiers confondus.
-  const keys = [...new Set(Object.values(hold.settings).flatMap((kept) => (kept && typeof kept === "object" ? Object.keys(kept) : [])))].sort();
+  const keys = [...new Set(Object.values(settings).flatMap((kept) => (kept && typeof kept === "object" ? Object.keys(kept) : [])))].sort();
   const policy = "policy" in hold;
   const at = typeof hold.at === "string" && !Number.isNaN(Date.parse(hold.at)) ? new Date(hold.at).toISOString() : null;
   // Posée par le runner d'un autre profil, ou d'ailleurs : ni le numéro d'une autre base, ni l'issue d'un autre travail.

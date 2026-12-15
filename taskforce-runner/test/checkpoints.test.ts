@@ -384,6 +384,20 @@ describe("l'alerte garde le fichier de réglages qu'elle a vu changer (relecture
     assert.ok(!existsSync(file), "the alert is gone");
   }));
 
+  it("une alerte posée par une version d'avant, qui ne gardait pas le fichier : elle tient, se complète, et tombe de même", withHome(async (home) => {
+    // Telle que cette version l'écrivait : les clés sous `user`, sans `settings`.
+    const before = { run: 42, issue: "WEB-12", rule: SETTINGS_CHANGED, at: "2026-12-10T09:00:00.000Z", home, user: { hooks: fingerprint(START.user.hooks) } };
+    writeFileSync(holdFile(home), JSON.stringify(before, null, 2));
+    const planted: GateConfig = { user: { ...START.user, hooks: "{\"SessionStart\":[]}" }, policy: null };
+    await assert.rejects(new MissionGate(fakeGuard(planted), fakeRelay(), holdFile(home), 43).start(), { message: heldSettingsText([[OWN, ["hooks"]]]) });
+    // Une mission lancée avant elle voit une autre clé changer : les deux tiennent, à leur fichier.
+    await assert.rejects(new MissionGate(fakeGuard(START, [ENABLED]), fakeRelay(), holdFile(home), 41).hold());
+    const { user, ...kept } = before;
+    assert.deepEqual(readHold(holdFile(home)), { ...kept, settings: { [OWN]: { ...user, enabledPlugins: fingerprint(START.user.enabledPlugins) } } });
+    await new MissionGate(fakeGuard(START), fakeRelay(), holdFile(home), 44).start();
+    assert.ok(!existsSync(holdFile(home)), "the alert is gone");
+  }));
+
   it("plusieurs fichiers : le refus les nomme tous", () => {
     assert.match(heldSettingsText([[join("x", "a.json"), ["hooks"]], [join("y", "b.json"), ["env", "permissions"]]]),
       /\(hooks in .*a\.json; env, permissions in .*b\.json\), so the runner does not start this mission\. Check these files before delegating again\./);
