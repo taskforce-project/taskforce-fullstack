@@ -92,31 +92,31 @@ public class TwoFactorService {
     }
 
     /**
-     * Anti-brute-force sur la vérification TOTP : au-delà de {@link #MAX_TOTP_FAILS} codes erronés
-     * dans {@link #TOTP_WINDOW_MS}, on bloque l'utilisateur le temps de la fenêtre. En mémoire — la
-     * prod tourne sur une seule instance backend (à porter sur Redis si on scale horizontalement).
+     * Anti-brute-force sur la vérification TOTP, la même limite qu'un code reçu par e-mail : au-delà de
+     * {@link #MAX_TOTP_TRIES} codes erronés dans {@link #TOTP_WINDOW_MS}, on bloque l'utilisateur le temps de la fenêtre.
+     * En mémoire : la prod tourne sur une seule instance backend (à porter sur Redis si on scale horizontalement).
      */
-    private static final int MAX_TOTP_FAILS = 6;
-    private static final long TOTP_WINDOW_MS = 2 * 60 * 1000L;
-    private final java.util.Map<Long, long[]> totpFails = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int MAX_TOTP_TRIES = 5;
+    private static final long TOTP_WINDOW_MS = 15 * 60 * 1000L;
+    private final java.util.Map<Long, long[]> totpTries = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Au login : exige un code valide contre le secret actif. Lève {@link BusinessException} sinon. */
     @Transactional(readOnly = true)
     public void verifyOrThrow(Long userId, String code) {
+        // Compté avant la comparaison : des codes envoyés ensemble ne passent pas la limite.
         long now = System.currentTimeMillis();
-        long[] f = totpFails.get(userId);
-        if (f != null && f[0] >= MAX_TOTP_FAILS && (now - f[1]) < TOTP_WINDOW_MS) {
-            throw new BusinessException("Too many wrong codes. Wait a minute and try again");
+        long[] tries = totpTries.compute(userId, (k, v) ->
+            (v == null || (now - v[1]) >= TOTP_WINDOW_MS) ? new long[]{1, now} : new long[]{v[0] + 1, v[1]});
+        if (tries[0] > MAX_TOTP_TRIES) {
+            throw new BusinessException("Too many wrong codes. Wait 15 minutes and try again");
         }
         UserTwoFactor row = repository.findByUserId(userId)
             .filter(UserTwoFactor::isEnabled)
             .orElseThrow(() -> new BusinessException("Two-factor authentication is not set up"));
         if (!totp.verify(row.getSecret(), code)) {
-            totpFails.compute(userId, (k, v) ->
-                (v == null || (now - v[1]) >= TOTP_WINDOW_MS) ? new long[]{1, now} : new long[]{v[0] + 1, v[1]});
             throw new BusinessException("Invalid authentication code");
         }
-        totpFails.remove(userId); // succès → on oublie les échecs
+        totpTries.remove(userId); // succès → on oublie les échecs
     }
 
     /**
