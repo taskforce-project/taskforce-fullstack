@@ -38,7 +38,7 @@ import { agentProblem, PROBLEM_TEXT, Readiness, signedIn, type AgentProblem } fr
 import { definitionFiles, scriptFiles, testDefinitions } from "./test-definitions.js";
 import { ApprovedTests, runProjectTests } from "./tests.js";
 import { cut, cutEnd } from "./text.js";
-import { MIN_CLAUDE_CODE, supportsApprovals } from "./version.js";
+import { followsSettings, MIN_CLAUDE_CODE, supportsApprovals } from "./version.js";
 
 // Lancé par l'app desktop avec le Node d'Electron (ELECTRON_RUN_AS_NODE) : ni git, ni gh, ni Claude Code ne doivent
 // en hériter.
@@ -80,7 +80,8 @@ async function startAgentSession(config: RunnerConfig, api: TaskforceApi): Promi
 /**
  * Avant chaque mission, pas seulement par `--check` : la version de Claude Code qui tient la garde fermée (hooks avec
  * `onFailure`, 2.1.295), et sa connexion. Plus ancienne, un hook injoignable laisserait passer l'action ; déconnectée,
- * la mission échouait au démarrage (recette du 29/10/2026). Dans les deux cas, la mission ne part pas.
+ * la mission échouait au démarrage (recette du 29/10/2026). Et un git qui suit les réglages du runner (version.ts). Sinon,
+ * la mission ne part pas.
  */
 async function ensureAgentReady(config: RunnerConfig): Promise<void> {
   const problem = await agentProblem(config);
@@ -421,7 +422,8 @@ async function check(config: RunnerConfig, api: TaskforceApi): Promise<boolean> 
     const version = found ? (probe.stdout.trim().split(/\r?\n/)[0] ?? "") : "";
     if (found && tool === config.agent.command && !supportsApprovals(version)) {
       line(false, tool, `${version}: Claude Code ${MIN_CLAUDE_CODE} or later is needed for the rules and approvals in TaskForce (npm install -g @anthropic-ai/claude-code)`);
-    } else if (found) line(true, tool, version);
+    } else if (found && tool === "git" && !followsSettings(version)) line(false, tool, `${version}. ${PROBLEM_TEXT["git-outdated"]}`);
+    else if (found) line(true, tool, version);
     else if (needed) line(false, tool, why);
     else console.log(`  [--] ${tool}: ${why}, not needed here`);
   }
@@ -513,7 +515,7 @@ async function main(): Promise<void> {
       const problem = await readiness.current();
       if (problem !== reported) {
         if (problem) log.warn(`${PROBLEM_TEXT[problem]}. The runner takes no task until then.`);
-        else log.info("Claude Code is ready: the runner takes tasks again.");
+        else log.info("Nothing is missing any more: the runner takes tasks again.");
         reported = problem;
       }
       const claim = await api.claim(problem);
