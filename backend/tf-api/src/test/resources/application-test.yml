@@ -33,12 +33,6 @@ integrations:
     mirror:
       poll-enabled: false
 
-# OTP Configuration
-otp:
-  length: 6
-  expiry-minutes: 15
-  max-attempts: 5
-
 # Mail Configuration
 mail:
   from: noreply@taskforce-test.com

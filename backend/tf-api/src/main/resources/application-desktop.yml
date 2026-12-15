@@ -117,14 +117,6 @@ mail:
           required: false
       debug: false
 
-# Codes à usage unique de l'inscription : sans objet dans l'app (l'inscription se fait sur le compte hébergé).
-otp:
-  expiration-minutes: 15
-  length: 6
-  max-attempts: 5
-  max-requests-per-hour: 5
-  dev-fallback-log: false
-
 minio:
   endpoint: http://127.0.0.1:9
   public-endpoint: http://127.0.0.1:9
