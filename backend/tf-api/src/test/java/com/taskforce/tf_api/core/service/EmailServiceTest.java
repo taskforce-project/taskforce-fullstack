@@ -59,6 +59,16 @@ class EmailServiceTest {
         lenient().when(mailSender.createMimeMessage()).thenReturn(mimeMessage);
     }
 
+    /** Le vrai message d'un modèle, écrit avec ces valeurs. */
+    private static String written(String template, Context context) {
+        ClassLoaderTemplateResolver templates = new ClassLoaderTemplateResolver();
+        templates.setPrefix("templates/");
+        templates.setSuffix(".html");
+        SpringTemplateEngine engine = new SpringTemplateEngine();
+        engine.setTemplateResolver(templates);
+        return engine.process(template, context);
+    }
+
     @Nested
     @DisplayName("Send OTP Email Tests")
     class SendOtpEmailTests {
@@ -67,16 +77,11 @@ class EmailServiceTest {
         @CsvSource({"Ada, Ada", ", there"})
         @DisplayName("un code renvoyé sans prénom salue quand même la personne")
         void otpTemplate_greetsWithOrWithoutAName(String firstName, String greeting) {
-            ClassLoaderTemplateResolver templates = new ClassLoaderTemplateResolver();
-            templates.setPrefix("templates/");
-            templates.setSuffix(".html");
-            SpringTemplateEngine engine = new SpringTemplateEngine();
-            engine.setTemplateResolver(templates);
             Context context = new Context();
             context.setVariable("firstName", firstName);
             context.setVariable("otpCode", "123456");
 
-            assertThat(engine.process("email/otp-email", context)).contains("Hi <span>" + greeting + "</span>,", "123456");
+            assertThat(written("email/otp-email", context)).contains("Hi <span>" + greeting + "</span>,", "123456");
         }
 
         @Test
@@ -169,6 +174,37 @@ class EmailServiceTest {
 
             // Then
             verify(templateEngine).process(eq("email/welcome-email"), any(Context.class));
+        }
+
+        @Test
+        @DisplayName("le message de bienvenue mène à l'application, où l'équipe travaille")
+        void welcomeTemplate_leadsToTheApp() {
+            assertThat(welcome(""))
+                .contains("Welcome, <span>Ada</span>", "<a href=\"http://localhost:3000\" class=\"button\">Open TaskForce</a>",
+                    "Invite your team")
+                .doesNotContain("desktop");
+        }
+
+        @Test
+        @DisplayName("au service en ligne, le message de bienvenue mène à l'app desktop, où le travail se fait")
+        void welcomeTemplate_online_leadsToTheDesktopApp() {
+            assertThat(welcome("https://example.com/download"))
+                .contains("Welcome, <span>Ada</span>",
+                    "<a href=\"https://example.com/download\" class=\"button\">Get the desktop app</a>",
+                    "<a href=\"http://localhost:3000/account\"", "Your projects stay on your computer")
+                .doesNotContain("Open TaskForce", "Invite your team");
+        }
+
+        /** Le message que reçoit une personne qui vient de créer son compte. */
+        private String welcome(String downloadUrl) {
+            ReflectionTestUtils.setField(emailService, "downloadUrl", downloadUrl);
+            when(templateEngine.process(eq("email/welcome-email"), any(Context.class)))
+                .thenAnswer(call -> written(call.getArgument(0), call.getArgument(1)));
+            emailService.sendWelcomeEmail("ada@example.com", "Ada");
+
+            ArgumentCaptor<Context> values = ArgumentCaptor.forClass(Context.class);
+            verify(templateEngine).process(eq("email/welcome-email"), values.capture());
+            return written("email/welcome-email", values.getValue());
         }
     }
 

@@ -34,6 +34,10 @@ keycloak:
     username: ""
     password: ""
 
+# L'e-mail de bienvenue mène à l'app desktop : en ligne, rien d'autre que le compte (EmailService).
+app:
+  download-url: ${APP_DOWNLOAD_URL:https://taskforce-project.fr/download}
+
 delivery:
   local-runner:
     enabled: false
