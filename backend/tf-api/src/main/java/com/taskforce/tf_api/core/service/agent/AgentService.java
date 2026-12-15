@@ -1445,7 +1445,7 @@ public class AgentService {
                                                    Long decidedBy) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("effect", verdict.effect());
-        data.put("facts", verdict.facts());
+        data.put("facts", CortexRecordService.keptFacts(verdict.facts()));
         if (bundle == null) return data;
         Map<String, Object> rules = new LinkedHashMap<>();
         rules.put("version", bundle.version());
@@ -1831,7 +1831,7 @@ public class AgentService {
             Long project = CortexGate.workProject(ctx);
             if (record == null) record = records.open(ctx, question, withModel(origin));
             traceBefore(record, "action.requested", CortexRecordService.Actor.CORTEX,
-                Map.of("tool", tool.name(), "arguments", CortexRecordService.shorten(argsJson)));
+                Map.of("tool", tool.name(), "arguments", CortexRecordService.keptArguments(argsJson)));
             CortexGate.Judged judged = gate.judgeWork(ctx, project, tool, argsJson, exposure,
                 p -> bundles.computeIfAbsent(p, q -> gate.rulesFor(ctx, q)));
             CortexGate.Verdict verdict = judged.verdict();

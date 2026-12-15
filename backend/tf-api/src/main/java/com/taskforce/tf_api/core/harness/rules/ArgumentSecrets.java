@@ -4,7 +4,9 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Le fait {@code secret} des arguments d'un appel d'outil, côté serveur (les outils de Cortex, le MCP de TaskForce) : les
@@ -17,7 +19,33 @@ import com.fasterxml.jackson.databind.JsonNode;
  */
 public final class ArgumentSecrets {
 
+    /**
+     * Ce qu'un dossier garde à la place d'un texte qui porte un secret : la marque du runner ({@code WITHHELD},
+     * taskforce-runner/src/harness/facts.ts).
+     */
+    public static final String WITHHELD = "[TaskForce withheld this text: it carries a secret]";
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private ArgumentSecrets() {
+    }
+
+    /**
+     * Vrai quand les arguments d'un appel portent un secret : leur texte tel qu'il est arrivé, puis lu en JSON quand il se
+     * lit ({@link #in}).
+     */
+    public static boolean inJson(String arguments) {
+        if (arguments == null || arguments.isBlank()) {
+            return false;
+        }
+        if (SecretScan.in(arguments)) {
+            return true;
+        }
+        try {
+            return in(JSON.readTree(arguments));
+        } catch (JsonProcessingException e) {
+            return false;
+        }
     }
 
     /** Vrai quand les arguments, lus en entier puis texte par texte, portent un secret d'un format reconnu. */
