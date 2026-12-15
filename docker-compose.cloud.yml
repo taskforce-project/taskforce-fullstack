@@ -22,21 +22,28 @@ services:
     environment:
       TZ: UTC
       PGTZ: UTC
-      POSTGRES_DB: ${DB_NAME:-taskforce}
-      POSTGRES_USER: ${DB_USER:-taskforce}
+      # L'administrateur : il ne sert que dans ce conteneur (les bases au premier démarrage, la sauvegarde). L'image exige
+      # un mot de passe ; ops/cloud/initdb le retire aussitôt, il n'ouvre donc rien par le réseau.
+      POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      # Un utilisateur par base : celle du service et celle de Keycloak (ops/cloud/initdb).
+      SERVICE_DB: ${DB_NAME:-taskforce}
+      SERVICE_DB_USER: ${DB_USER:-taskforce}
+      SERVICE_DB_PASSWORD: ${DB_PASSWORD}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?KEYCLOAK_DB_PASSWORD is required}
       # pg18 refuse les données à la racine du volume.
       PGDATA: /var/lib/postgresql/data/pgdata
     # Peu de mémoire et peu de connexions : des comptes, pas du travail.
     command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
     volumes:
       - postgres_cloud_data:/var/lib/postgresql/data
-      # La base `keycloak_prod` et l'extension `vector`, au premier démarrage d'un volume vide.
-      - ./backend/tf-api/src/main/resources/db/init-prod:/docker-entrypoint-initdb.d:ro
+      # Au premier démarrage d'un volume vide.
+      - ./ops/cloud/initdb:/docker-entrypoint-initdb.d:ro
     networks:
       - taskforce-cloud
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-taskforce}"]
+      # Par le réseau : pendant la création des bases, PostgreSQL n'écoute que sa prise locale.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -50,8 +57,11 @@ services:
     environment:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak_prod
-      KC_DB_USERNAME: ${DB_USER:-taskforce}
-      KC_DB_PASSWORD: ${DB_PASSWORD}
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
+      # Son défaut, 100, dépasse ce que PostgreSQL accepte (40) : une rafale sur les pages de connexion prendrait toutes les
+      # connexions, et le backend s'arrêterait.
+      KC_DB_POOL_MAX_SIZE: "10"
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:?KEYCLOAK_ADMIN_USERNAME is required}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?KEYCLOAK_ADMIN_PASSWORD is required}
       KC_HOSTNAME: https://auth.${BASE_DOMAIN:-taskforce-project.fr}
