@@ -223,14 +223,8 @@ public class AuthService {
             twoFactorService.verifyOrThrow(user.getId(), totp);
         }
 
-        // Réponse = tokens Keycloak + profil DB
-        AuthResponse authResponse = buildAuthResponse(
-            user, kcToken, keycloakUser.getFirstName(), keycloakUser.getLastName());
-
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
-
         log.info("Connexion réussie pour : {}", LogSafe.of(request.getEmail()));
-        return authResponse;
+        return openSession(user, kcToken, keycloakUser.getFirstName(), keycloakUser.getLastName());
     }
 
     /**
@@ -447,11 +441,9 @@ public class AuthService {
      * profil. Keycloak a déjà authentifié la personne ; il reste à faire exister son compte
      * <b>chez nous</b>.</p>
      *
-     * <h3>Création au premier passage, workspace compris</h3>
-     * Contrairement au repli de {@link #login}, on crée aussi le <b>workspace initial</b>, comme le
-     * fait l'inscription classique. Sans lui, quelqu'un arrivant par GitHub atterrirait dans une
-     * application sans espace de travail : rien à ouvrir, rien à faire. Une identité vérifiée ailleurs
-     * ne dispense pas de lui donner un point de départ.
+     * <h3>Création au premier passage</h3>
+     * Comme pour {@link #login}, un compte que TaskForce ne connaît pas est créé ici, et son espace de travail à
+     * l'ouverture de la session ({@link #openSession}).
      *
      * <h3>Résolution par adresse, et pourquoi</h3>
      * On cherche l'utilisateur par son <b>adresse</b>, pas par son identifiant Keycloak : quelqu'un
@@ -494,8 +486,6 @@ public class AuthService {
 
         Optional<User> known = findOrReserve(email,
             () -> userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email)));
-        boolean creation = known.isEmpty();
-
         User user = known.orElseGet(() -> {
             log.info("Première connexion externe pour {} : création du compte local", email);
             return userRepository.save(User.builder()
@@ -520,10 +510,6 @@ public class AuthService {
             userRepository.save(user);
         }
 
-        if (creation) {
-            workspaceService.createWorkspace(user, firstName);
-        }
-
         KeycloakTokenResponse kcToken = KeycloakTokenResponse.builder()
             .accessToken(str(jetons.get("access_token")))
             .refreshToken(str(jetons.get("refresh_token")))
@@ -544,10 +530,8 @@ public class AuthService {
             return AuthResponse.builder().twoFactorRequired(true).twoFactorChallenge(challenge).build();
         }
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion externe réussie pour : {}", email);
-
-        return buildAuthResponse(user, kcToken, firstName, lastName);
+        return openSession(user, kcToken, firstName, lastName);
     }
 
     /**
@@ -575,9 +559,8 @@ public class AuthService {
             .refreshExpiresIn(pending.refreshExpiresIn())
             .build();
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion externe réussie après 2FA pour : {}", user.getEmail());
-        return buildAuthResponse(user, kcToken, pending.firstName(), pending.lastName());
+        return openSession(user, kcToken, pending.firstName(), pending.lastName());
     }
 
     /**
@@ -611,9 +594,8 @@ public class AuthService {
             log.warn("Nom du compte {} illisible après une passkey : {}", user.getId(), e.getMessage());
         }
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion par passkey réussie pour l'utilisateur {}", user.getId());
-        return buildAuthResponse(user, kcToken, firstName, lastName);
+        return openSession(user, kcToken, firstName, lastName);
     }
 
     private static String str(Object value) {
@@ -625,6 +607,16 @@ public class AuthService {
             return n.intValue();
         }
         return null;
+    }
+
+    /**
+     * La personne est entrée, de quelque façon que ce soit : sa session, et un espace de travail si elle n'en a aucun
+     * (un compte préparé dans Keycloak, un dernier espace supprimé).
+     */
+    private AuthResponse openSession(User user, KeycloakTokenResponse kcToken, String firstName, String lastName) {
+        workspaceService.ensureWorkspace(user, firstName);
+        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
+        return buildAuthResponse(user, kcToken, firstName, lastName);
     }
 
     /** Construit la réponse d'authentification à partir des tokens Keycloak + du profil DB. */

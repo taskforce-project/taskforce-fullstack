@@ -497,6 +497,7 @@ class AuthServiceTest {
             User createdUser = userCaptor.getValue();
             assertThat(createdUser.getEmail()).isEqualTo(TEST_EMAIL);
             assertThat(createdUser.getIsActive()).isTrue();
+            verify(workspaceService).ensureWorkspace(createdUser, "Test");
         }
 
         @Test
@@ -788,6 +789,7 @@ class AuthServiceTest {
             assertThat(response.getRefreshToken()).isEqualTo("kc-refresh");
             assertThat(response.getTwoFactorChallenge()).isNull();
             verify(auditService).record(null, user.getId(), AuditService.USER_LOGIN);
+            verify(workspaceService).ensureWorkspace(user, "Ada");
         }
 
         @Test
@@ -801,7 +803,20 @@ class AuthServiceTest {
             assertThat(response.getUser().getEmail()).isEqualTo(TEST_EMAIL);
             assertThat(user.getEmail()).isEqualTo(TEST_EMAIL);
             verify(userRepository, never()).save(any(User.class));
-            verifyNoInteractions(workspaceService);
+        }
+
+        @Test
+        @DisplayName("première entrée : le compte est créé, et la session s'ouvre avec un espace de travail")
+        void completeOAuthLogin_firstEntry_createsTheAccount() {
+            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+            AuthResponse response = authService.completeOAuthLogin(profil, jetons);
+
+            assertThat(response.getAccessToken()).isEqualTo("kc-access");
+            verify(userRepository).save(userCaptor.capture());
+            assertThat(userCaptor.getValue().getKeycloakId()).isEqualTo(TEST_KEYCLOAK_ID);
+            assertThat(userCaptor.getValue().getDisplayName()).isEqualTo("Ada Lovelace");
+            verify(workspaceService).ensureWorkspace(userCaptor.getValue(), "Ada");
         }
 
         @Test
@@ -832,6 +847,7 @@ class AuthServiceTest {
             assertThat(response.getRefreshToken()).isEqualTo("kc-refresh");
             assertThat(response.getUser().getEmail()).isEqualTo(TEST_EMAIL);
             verify(auditService).record(null, user.getId(), AuditService.USER_LOGIN);
+            verify(workspaceService).ensureWorkspace(user, "Ada");
         }
 
         @Test
@@ -904,6 +920,7 @@ class AuthServiceTest {
             assertThat(response.getRefreshToken()).isEqualTo("rt");
             assertThat(response.getUser().getFirstName()).isEqualTo("Ada");
             verify(auditService).record(null, 7L, AuditService.USER_LOGIN);
+            verify(workspaceService).ensureWorkspace(user, "Ada");
             verify(twoFactorService, never()).verifyOrThrow(anyLong(), anyString());
         }
 
