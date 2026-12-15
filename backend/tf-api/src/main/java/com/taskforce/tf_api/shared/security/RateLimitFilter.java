@@ -4,6 +4,7 @@ import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.ConsumptionProbe;
+import io.github.bucket4j.TimeMeter;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -17,14 +18,21 @@ import org.springframework.http.server.RequestPath;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.time.Duration;
+import java.util.EnumMap;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import com.taskforce.tf_api.shared.util.LogSafe;
 
 /**
- * Filtre de rate limiting par adresse IP ({@link ClientAddress}).
+ * Filtre de rate limiting par adresse IP ({@link ClientAddress}) ; un réseau IPv6 (/64), celui d'une connexion, compte
+ * comme une adresse.
  *
  * Limites appliquées (par IP) :
  *  - /api/auth/login, /oauth/2fa  → 10 req / 60 s  (brute force protection)
@@ -44,8 +52,12 @@ import com.taskforce.tf_api.shared.util.LogSafe;
 @Slf4j
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    // Mode local (mono-instance) — buckets en mémoire, clé = "${ip}:${profil}".
-    private final Map<String, Bucket> localBuckets = new ConcurrentHashMap<>();
+    private static final Duration WINDOW = Duration.ofMinutes(1);
+
+    // Mode local (mono-instance) — buckets en mémoire, un par profil et par adresse.
+    private final Map<RateProfile, Map<String, Bucket>> localBuckets = new EnumMap<>(RateProfile.class);
+    private final TimeMeter clock;
+    private final AtomicLong lastCleaning;
 
     // Mode distribué (multi-instances) — buckets partagés via Redis. null → mode local. TF-SEC-011.
     private final ProxyManager<String> proxyManager;
@@ -54,8 +66,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     /** Mode distribué si {@code proxyManager} non null (buckets Redis partagés), sinon local. */
     public RateLimitFilter(ProxyManager<String> proxyManager, ClientAddress clientAddress) {
+        this(proxyManager, clientAddress, TimeMeter.SYSTEM_MILLISECONDS);
+    }
+
+    RateLimitFilter(ProxyManager<String> proxyManager, ClientAddress clientAddress, TimeMeter clock) {
         this.proxyManager = proxyManager;
         this.clientAddress = clientAddress;
+        this.clock = clock;
+        this.lastCleaning = new AtomicLong(clock.currentTimeNanos());
+        for (RateProfile profile : RateProfile.values()) {
+            localBuckets.put(profile, new ConcurrentHashMap<>());
+        }
     }
 
     @Override
@@ -66,8 +87,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String path = matchedPath(request);
 
         RateProfile profile = profileFor(path);
-        String bucketKey = ip + ":" + profile.name();
-        Bucket bucket = resolveBucket(bucketKey, profile);
+        Bucket bucket = resolveBucket(counted(ip), profile);
 
         ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
         if (probe.isConsumed()) {
@@ -103,11 +123,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // =========================================================================
 
     private enum RateProfile {
-        AUTH_STRICT,   // login, register, mot de passe oublié, codes reçus par e-mail ou de l'application 2FA
-        AUTH_REFRESH,  // refresh-token
-        PASSKEY_CHALLENGE, // défi de connexion par passkey, à part : il ne réduit pas le quota de la connexion
-        AI,            // smart-assign, assistant
-        DEFAULT
+        AUTH_STRICT(10),   // login, register, mot de passe oublié, codes reçus par e-mail ou de l'application 2FA
+        AUTH_REFRESH(20),  // refresh-token
+        PASSKEY_CHALLENGE(30), // défi de connexion par passkey, à part : il ne réduit pas le quota de la connexion
+        AI(20),            // smart-assign, assistant
+        DEFAULT(200);
+
+        private final int perMinute;
+
+        RateProfile(int perMinute) {
+            this.perMinute = perMinute;
+        }
     }
 
     /** Le chemin que Spring MVC apparie à une route : chaque segment décodé, sans ses paramètres ({@code ;a=b}). */
@@ -146,26 +172,44 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return RateProfile.DEFAULT;
     }
 
-    /** Résout le bucket : proxy Redis partagé si distribué, sinon bucket local en mémoire. */
-    private Bucket resolveBucket(String bucketKey, RateProfile profile) {
-        if (proxyManager != null) {
-            return proxyManager.builder().build(bucketKey, () -> configFor(profile));
+    /** Ce qui compte comme une adresse : l'adresse IPv4, ou le réseau /64 d'une adresse IPv6. */
+    private static String counted(String address) {
+        if (address.indexOf(':') < 0) {
+            return address;
         }
-        return localBuckets.computeIfAbsent(bucketKey,
-            k -> Bucket.builder().addLimit(bandwidthFor(profile)).build());
+        try {
+            // Entre crochets, le texte est une adresse IPv6 ou une erreur, jamais un nom à chercher.
+            InetAddress parsed = InetAddress.getByName("[" + address + "]");
+            return parsed instanceof Inet6Address
+                ? HexFormat.of().formatHex(parsed.getAddress(), 0, 8)
+                : parsed.getHostAddress(); // une adresse IPv4 écrite en IPv6 (::ffff:203.0.113.7)
+        } catch (UnknownHostException e) {
+            return address;
+        }
     }
 
-    private BucketConfiguration configFor(RateProfile profile) {
-        return BucketConfiguration.builder().addLimit(bandwidthFor(profile)).build();
+    /** Résout le bucket : proxy Redis partagé si distribué, sinon bucket local en mémoire. */
+    private Bucket resolveBucket(String address, RateProfile profile) {
+        if (proxyManager != null) {
+            return proxyManager.builder().build(address + ":" + profile.name(),
+                () -> BucketConfiguration.builder().addLimit(bandwidthFor(profile)).build());
+        }
+        forgetFullBuckets();
+        return localBuckets.get(profile).computeIfAbsent(address,
+            k -> Bucket.builder().addLimit(bandwidthFor(profile)).withCustomTimePrecision(clock).build());
     }
 
-    private Bandwidth bandwidthFor(RateProfile profile) {
-        return switch (profile) {
-            case AUTH_STRICT  -> Bandwidth.builder().capacity(10) .refillIntervally(10, Duration.ofMinutes(1)).build();
-            case AUTH_REFRESH -> Bandwidth.builder().capacity(20) .refillIntervally(20, Duration.ofMinutes(1)).build();
-            case PASSKEY_CHALLENGE -> Bandwidth.builder().capacity(30).refillIntervally(30, Duration.ofMinutes(1)).build();
-            case AI           -> Bandwidth.builder().capacity(20) .refillIntervally(20, Duration.ofMinutes(1)).build();
-            case DEFAULT      -> Bandwidth.builder().capacity(200).refillIntervally(200, Duration.ofMinutes(1)).build();
-        };
+    /** Un bucket de nouveau plein ne retient plus rien : il s'oublie, une fois par minute, au lieu de rester en mémoire. */
+    private void forgetFullBuckets() {
+        long now = clock.currentTimeNanos();
+        long last = lastCleaning.get();
+        if (now - last >= WINDOW.toNanos() && lastCleaning.compareAndSet(last, now)) {
+            localBuckets.forEach((profile, buckets) ->
+                buckets.values().removeIf(bucket -> bucket.getAvailableTokens() >= profile.perMinute));
+        }
+    }
+
+    private static Bandwidth bandwidthFor(RateProfile profile) {
+        return Bandwidth.builder().capacity(profile.perMinute).refillIntervally(profile.perMinute, WINDOW).build();
     }
 }

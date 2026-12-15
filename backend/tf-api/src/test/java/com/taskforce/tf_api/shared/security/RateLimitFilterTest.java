@@ -4,8 +4,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.bucket4j.TimeMeter;
 import jakarta.servlet.FilterChain;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -114,6 +120,59 @@ class RateLimitFilterTest {
 
         assertThat(blocked.getStatus()).isEqualTo(429);
         assertThat(someoneElse.getStatus()).isEqualTo(200);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} et {1} : {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        // Le même réseau, quelle que soit l'écriture.
+        "2001:db8:1:2::1,            2001:db8:1:2:ffff:ffff:ffff:ffff,  429",
+        "2001:db8:1:2::1,            2001:0DB8:0001:0002:0:0:0:99,      429",
+        // Le réseau d'à côté.
+        "2001:db8:1:2::1,            2001:db8:1:3::1,                   200",
+        // Une adresse IPv4 écrite en IPv6 reste cette adresse-là.
+        "::ffff:203.0.113.7,         203.0.113.7,                       429",
+        "::ffff:203.0.113.7,         ::ffff:203.0.113.8,                200",
+    })
+    @DisplayName("un réseau IPv6 (/64), celui d'une connexion, compte comme une adresse")
+    void an_ipv6_network_counts_as_one_address(String first, String second, int status) throws Exception {
+        for (int i = 0; i < 10; i++) {
+            filter.doFilter(req("/api/auth/login", null, null, first), new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+
+        var response = new MockHttpServletResponse();
+        filter.doFilter(req("/api/auth/login", null, null, second), response, mock(FilterChain.class));
+        assertThat(response.getStatus()).isEqualTo(status);
+    }
+
+    @Test
+    @DisplayName("en mémoire, une adresse s'oublie quand sa limite est de nouveau entière, jamais avant")
+    void an_address_is_forgotten_once_its_limit_is_whole() throws Exception {
+        AtomicLong seconds = new AtomicLong();
+        TimeMeter clock = new TimeMeter() {
+            @Override public long currentTimeNanos() { return Duration.ofSeconds(seconds.get()).toNanos(); }
+            @Override public boolean isWallClockBased() { return false; }
+        };
+        RateLimitFilter timed = new RateLimitFilter(null, new ClientAddress(""), clock);
+        for (int i = 0; i < 1000; i++) {
+            timed.doFilter(req("/api/projects", null, null, "10.0." + i / 256 + "." + i % 256),
+                new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+        seconds.set(59);
+        for (int i = 0; i < 10; i++) {
+            timed.doFilter(req("/api/auth/login", null, null, "203.0.113.7"), new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+
+        seconds.set(61);
+        var stillBlocked = new MockHttpServletResponse();
+        timed.doFilter(req("/api/auth/login", null, null, "203.0.113.7"), stillBlocked, mock(FilterChain.class));
+        assertThat(stillBlocked.getStatus()).isEqualTo(429);
+        Map<?, Map<?, ?>> kept = (Map<?, Map<?, ?>>) ReflectionTestUtils.getField(timed, "localBuckets");
+        assertThat(kept.values().stream().mapToInt(Map::size).sum()).isEqualTo(1);
+
+        seconds.set(120);
+        var open = new MockHttpServletResponse();
+        timed.doFilter(req("/api/auth/login", null, null, "203.0.113.7"), open, mock(FilterChain.class));
+        assertThat(open.getStatus()).isEqualTo(200);
     }
 
     @Test
