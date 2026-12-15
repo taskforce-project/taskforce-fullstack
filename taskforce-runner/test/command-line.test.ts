@@ -1,0 +1,426 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, describe, it } from "node:test";
+
+import { readCommand, type Word } from "../src/harness/command-line.js";
+import { decideAll, type RulesBundle } from "../src/harness/engine/rules-engine.js";
+import { commandsIn, toolFacts } from "../src/harness/facts.js";
+
+// Le shell et la langue de la personne. Sur un Mac, le bash de la machine se lit plus strictement : il a ses essais à lui.
+process.env.CLAUDE_CODE_SHELL = "/bin/zsh";
+process.env.LC_ALL = process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8";
+
+const defaults = JSON.parse(readFileSync(new URL("../../contracts/rules/default.rules.json", import.meta.url), "utf8")) as RulesBundle;
+
+describe("une ligne de commande : ses mots, comme le programme les reçoit", () => {
+  const words = (line: string, onlyAscii = false): string[][] => readCommand(line, onlyAscii).commands.map((c) => c.words.map((w) => w.text));
+
+  const read: Array<[string, string, string[][]]> = [
+    ["un mot fait de plusieurs morceaux", `cat a"b c"'d'e`, [["cat", "ab cde"]]],
+    ["un mot vide", `grep "" ''`, [["grep", "", ""]]],
+    ["un guillemet dans un texte", `echo "a \\"b\\" c" d`, [["echo", `a "b" c`, "d"]]],
+    ["un antislash qui ne protège rien reste", `cat "src\\app.ts" "a\\\\b"`, [["cat", "src\\app.ts", "a\\b"]]],
+    ["entre guillemets simples, rien ne change", `grep '$x \\ "y" # (z)' a`, [["grep", `$x \\ "y" # (z)`, "a"]]],
+    ["les séparateurs", "ls&&cat a||cat b;pwd|wc -l\nls", [["ls"], ["cat", "a"], ["cat", "b"], ["pwd"], ["wc", "-l"], ["ls"]]],
+    ["une commande qui continue à la ligne", "ls &&\n\n  cat a |\nwc", [["ls"], ["cat", "a"], ["wc"]]],
+    ["une sortie qui rejoint l'autre n'est pas un mot", "ls 2>&1 | head; echo a >&2", [["ls"], ["head"], ["echo", "a"]]],
+    ["les formes de git", "git show HEAD~1 HEAD^ stash@{0} @{u}..HEAD :/fix a#1", [["git", "show", "HEAD~1", "HEAD^", "stash@{0}", "@{u}..HEAD", ":/fix", "a#1"]]],
+    ["un espace insécable est une lettre", "cat a\u00a0b é", [["cat", "a\u00a0b", "é"]]],
+    ["un heredoc entre guillemets", "git commit -m \"a $(cat <<'EOF'\nFix it's \"b\"\n\n$x `y` (z\n\nEOF\n) c\"", [["git", "commit", "-m", "a Fix it's \"b\"\n\n$x `y` (z c"]]],
+    ["un heredoc dont les tabulations partent", "echo \"$(cat <<-'E'\n\ta\n\t\tb\n\tE\n)\"", [["echo", "a\nb"]]],
+  ];
+  for (const [label, line, expected] of read) {
+    it(label, () => {
+      assert.deepEqual(words(line), expected);
+      assert.equal(readCommand(line, false).sure, true);
+    });
+  }
+
+  const unsure: Array<[string, string]> = [
+    ["une variable", "echo $x"], ["une variable entre guillemets", `echo "$x"`], ["une substitution", "echo $(ls)"], ["des accents graves", "echo `ls`"],
+    ["un antislash hors guillemets", "cat a\\ b"], ["une ligne coupée", "ls \\\n-l"], ["une ligne coupée entre guillemets", `echo "a\\\nb"`],
+    ["une entrée", "cat < a"], ["une sortie", "ls > a"], ["une sortie vers un nom", "ls >&a"], ["une sortie qui rejoint l'autre, puis un nom", "ls 2>&1a"],
+    ["une sortie vers un descripteur inconnu", "ls 2>&7"], ["un autre descripteur qui rejoint une sortie", "ls 7>&1"],
+    ["une commande en arrière-plan", "ls & pwd"], ["un tube des deux sorties", "ls |& cat"], ["une parenthèse", "(ls)"], ["une parenthèse dans un motif", "ls a(b)"],
+    ["un commentaire", "ls # a"], ["un nom de programme par `=`", "cat =ls"], ["le dossier personnel", "ls ~"], ["le dossier personnel après `=`", "cat a=~/b"],
+    ["une accolade qui se déplie", "cat {a,b}"], ["une suite", "cat {1..3}"], ["une accolade seule", "echo }"], ["deux accolades imbriquées", "cat {{a},b}"],
+    ["une virgule après une accolade fermée", "cat {a}b,c}"], ["une accolade qui ne suit pas un `@`", "cat {ab}"],
+    ["un programme après `a=`", "cat a==ls"], ["un programme après des guillemets vides", "cat \"\"=ls"], ["le dossier personnel après eux", "cat ''~/b"],
+    ["une apostrophe doublée", "cat 'a''b'"], ["un texte que Claude Code réécrit", "echo 'a > NUL b'"],
+    ["un guillemet jamais fermé", "echo 'a"], ["un guillemet double jamais fermé", `echo "a`],
+    ["un séparateur sans commande", "ls && && pwd"], ["une ligne qui attend sa suite", "ls &&"], ["deux points-virgules", "ls ;; pwd"],
+    ["un retour chariot", "ls\r\npwd"], ["un caractère de contrôle dans un texte", "ls 'a\rb'"], ["une suite après un `@`", "cat @{1..3}"],
+    ["un heredoc hors guillemets", "echo $(cat <<'EOF'\na\nEOF\n)"], ["un heredoc qui se déplie", "echo \"$(cat <<EOF\na\nEOF\n)\""],
+    ["un heredoc dont une ligne commence comme la fin", "echo \"$(cat <<'EOF'\na\nEOFb\nEOF\n)\""],
+    ["un heredoc dont une ligne est la fin, après un blanc", "echo \"$(cat <<'EOF'\na\n EOF\nEOF\n)\""],
+    ["un heredoc suivi d'une commande", "echo \"$(cat <<'EOF'\na\nEOF\nls)\""],
+  ];
+  for (const [label, line] of unsure) it(`ne se lit pas : ${label}`, () => assert.equal(readCommand(line, false).sure, false, line));
+
+  it("ce qui ne se lit pas est découpé au mieux, pour les règles qui refusent", () => {
+    const command = `echo "a \\" b" $x & git \\\npush origin`;
+    assert.equal(readCommand(command).commands.at(-1)?.text, "git push origin");
+    assert.equal(decideAll(defaults, toolFacts("Bash", { command }, tmpdir())).effect, "deny");
+  });
+
+  it("un retour chariot ne cache pas la commande d'après, ni celle qu'il coupe", () => {
+    assert.deepEqual(readCommand("ls\r\nnpm te\rst\r\n").commands.map((c) => c.text), ["ls", "npm test"]);
+  });
+
+  it("un shell qui ne lit que l'ASCII : ni heredoc, ni lettre accentuée hors guillemets ou devant un antislash", () => {
+    for (const line of ["echo \"$(cat <<'EOF'\na\nEOF\n)\"", "cat é.txt", `grep "é\\|a" b`]) {
+      assert.deepEqual([readCommand(line, false).sure, readCommand(line, true).sure], [true, false], line);
+    }
+    assert.deepEqual(words(`cat "é.txt"`, true), [["cat", "é.txt"]]);
+  });
+
+  it("la langue de la personne dit si son shell en est un", (t) => {
+    const usual = process.env.LC_ALL;
+    t.after(() => { process.env.LC_ALL = usual; });
+    const sure = (language: string): boolean => { process.env.LC_ALL = language; return readCommand("cat é.txt").sure; };
+    assert.deepEqual(["fr_FR.UTF-8", "C", "zh_CN.GBK", "fr_FR"].map(sure), [true, true, false, false]);
+  });
+});
+
+/** La copie d'essai : des dossiers, des fichiers aux noms ordinaires, un lien de la copie vers elle-même. */
+function makeCopy(root: string): string {
+  const copy = join(root, "up", "up", "up", "copy");
+  for (const dir of ["src/deep", "lib", "a b", "+1"]) mkdirSync(join(copy, dir), { recursive: true });
+  for (const file of ["a.txt", "b.txt", "src/a.txt", "src/b.txt", "src/deep/c.txt", "lib/b.txt", "a b/a.txt", ".hidden", "src/-n"]) writeFileSync(join(copy, file), "x\n");
+  return copy;
+}
+
+describe("une ligne de commande : les dossiers où chaque commande peut tourner", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "tf-folders-")));
+  after(() => rmSync(root, { recursive: true, force: true }));
+  const copy = makeCopy(root);
+  mkdirSync(join(copy, "s[r]c"));
+  const folders = (line: string, cwd = copy): Array<readonly string[] | null> => commandsIn(line, copy, cwd).map((c) => c.folders);
+
+  const cases: Array<[string, string, Array<string[] | null>]> = [
+    ["le long d'une chaîne de `&&`, le dossier du `cd`", "pwd && cd src && ls | wc && cd deep && ls", [["."], ["."], ["src"], ["src"], ["src"], ["src/deep"]]],
+    ["un `cd` suivi d'un autre séparateur a pu échouer", "cd src; ls", [["."], [".", "src"]]],
+    ["après la chaîne aussi", "cd src && ls\nls", [["."], ["src"], [".", "src"]]],
+    ["après la chaîne, et un `||`", "cd src && ls || ls", [["."], ["src"], [".", "src"]]],
+    ["un `cd` après `||` a pu ne pas partir", "ls || cd src && ls", [["."], ["."], [".", "src"]]],
+    ["un `cd` dans un tube", "ls | cd src && ls", [["."], ["."], [".", "src"]]],
+    ["deux `cd`", `cd src; cd "${copy}/lib"; ls`, [["."], [".", "src"], [".", "src", "lib"]]],
+    ["un `cd` qui ne part pas d'un seul endroit", "cd src; cd deep; ls", [["."], [".", "src"], null]],
+    ["un `cd` vers un dossier qui n'est pas là", "cd none && ls", [["."], null]],
+    ["un `cd` vers un fichier", "cd a.txt; ls", [["."], null]],
+    ["un `cd` vers un motif, même s'il est aussi un nom", "cd s[r]c && ls", [["."], null]],
+    ["un `cd` à deux mots", "cd src lib && ls", [["."], null]],
+    ["un `cd` qu'on ne suit pas", "cd - && ls", [["."], null]],
+    ["un `cd` par la pile des dossiers", "cd +1 && ls", [["."], null]],
+    ["un `cd` qui sort de la copie", "cd .. && ls", [["."], null]],
+    ["un `cd` écrit en plusieurs morceaux", `cd s"r"'c' && ls`, [["."], ["src"]]],
+    ["une ligne qui ne se lit pas", "cd src && echo $x", [null, null]],
+  ];
+  for (const [label, line, expected] of cases) it(label, () => assert.deepEqual(folders(line), expected));
+
+  it("elles partent du dossier où Claude Code est, ou d'aucun s'il est hors de la copie", () => {
+    assert.deepEqual(folders("cd deep && ls", join(copy, "src")), [["src"], ["src/deep"]]);
+    assert.deepEqual(folders("ls", root), [null]);
+  });
+
+  it("un `cd` par un lien, ou par un autre nom du dossier, ne se suit pas", (t) => {
+    if (existsSync(join(copy, "SRC"))) assert.deepEqual(folders("cd SRC && ls"), [["."], null]);
+    try {
+      symlinkSync(join(copy, "src", "deep"), join(copy, "linked"), "junction");
+    } catch {
+      t.skip("liens non permis sur ce poste");
+      return;
+    }
+    for (const line of ["cd linked && ls", "cd linked/../src && ls"]) assert.deepEqual(folders(line), [["."], null], line);
+  });
+
+  it("trop de `cd` pour être suivis", () => {
+    const line = (count: number): string => Array.from({ length: count }, (_, i) => {
+      mkdirSync(join(copy, "many", String(i)), { recursive: true });
+      return `cd "${copy}/many/${i}"; `;
+    }).join("");
+    assert.equal(folders(`${line(15)}ls`).at(-1)?.length, 16);
+    assert.equal(folders(`${line(16)}ls`).at(-1), null);
+  });
+});
+
+describe("une ligne de commande : ce que ses mots désignent", () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "tf-words-")));
+  after(() => rmSync(root, { recursive: true, force: true }));
+  const copy = makeCopy(root);
+  const judge = (command: string): string => decideAll(defaults, toolFacts("Bash", { command }, copy)).effect;
+
+  const cases: Array<[string, string, "allow" | "ask"]> = [
+    ["un motif dans un dossier", "cat src/*.txt lib/[ab].txt", "allow"],
+    ["un motif dans la valeur d'une option", "grep -rn x --include=*.txt src", "allow"],
+    ["un motif en tête de mot peut devenir une option", "wc -l *.txt", "ask"],
+    ["un motif dans le nom d'une option aussi", "grep -rn x --i*=a src", "ask"],
+    ["un motif après un point peut être `..`", "cat src/.?/a.txt", "ask"],
+    ["un motif après deux points aussi", "ls src/..*", "ask"],
+    ["un motif dans un nom qui commence par un point", "cat src/.n*/a.txt", "ask"],
+    ["un motif dans un dossier qui commence par un point", "cat .notes/*.txt", "allow"],
+    ["une option courte et sa valeur collée", "grep -fnotes a.txt", "allow"],
+    ["la même, quand la valeur est un chemin", "grep -f/notes a.txt", "ask"],
+    ["la même, quel que soit ce qui suit", `grep -f/notes/${"a".repeat(300)} a.txt`, "ask"],
+    ["la valeur d'une option longue", "grep --file=notes a.txt", "allow"],
+    ["la même, quand c'est un chemin", "grep --file=/notes a.txt", "ask"],
+    ["une recherche dans un dossier", "grep -rn x src", "allow"],
+    ["la même, qui entre par les liens", "grep -nR x src", "ask"],
+    ["une comparaison de dossiers entre par les liens aussi", "diff -qr src lib", "ask"],
+    ["une option qui écrit un fichier", "git log --output=notes.txt", "ask"],
+    ["la même, sa valeur à part", "git diff --output notes.txt", "ask"],
+    ["un chemin qui remonte dans la copie", "cat src/deep/../a.txt", "allow"],
+    ["un chemin trop long pour être suivi", `cat ${`${"a".repeat(100)}/`.repeat(50)}${"../".repeat(50)}a.txt`, "ask"],
+    ["le dossier où mène un `cd` réussi", "cd src && cat ../a.txt", "allow"],
+    ["chaque dossier où la commande peut tourner", "cd src; cat ../a.txt", "ask"],
+    ["le message d'un commit est un texte", "git commit -q -m 'see ../notes and /tmp' -m \"~/x\"", "allow"],
+    ["le même, collé à ses options", "git commit --allow-empty -am '../notes' --message=/tmp", "allow"],
+    ["le même, en heredoc", "git commit -m \"$(cat <<'EOF'\n../notes --output=x\nEOF\n)\"", "allow"],
+    ["un fichier donné à un commit n'en est pas un", "git commit -F ../notes", "ask"],
+    ["ni ce qui suit une option qu'on ne connaît pas", "git commit --template -m ../notes", "ask"],
+    ["ni un motif", "git commit -m ../*", "ask"],
+    ["ni le `-m` d'une autre commande", "git log -m ../notes", "ask"],
+    ["le texte d'un heredoc, ailleurs, est un argument", "cat \"$(cat <<'EOF'\n../notes\nEOF\n)\"", "ask"],
+  ];
+  for (const [label, command, effect] of cases) it(`${label} -> ${effect}`, () => assert.equal(judge(command), effect, command.slice(0, 200)));
+
+  it("chaque dossier où la commande peut tourner, d'où qu'elle parte -> ask", () => {
+    const from = (command: string): string => decideAll(defaults, toolFacts("Bash", { command }, copy, join(copy, "src", "deep"))).effect;
+    assert.deepEqual([from("cat ../a.txt"), from("cd ../..; cat ../a.txt")], ["allow", "ask"]);
+  });
+
+  it("une ligne fabriquée pour être lente à juger ne l'est pas", () => {
+    const started = performance.now();
+    judge(`ls -${"a".repeat(100_000)}`);
+    for (const line of [`cd ${"a/".repeat(1_000)}../b && ls`, `cat a${"~".repeat(400_000)}`, `echo "${"$(cat <<'E'\n".repeat(60_000)}"`,
+      `echo "$(cat <<'E'\n${"\n".repeat(200_000)}a\nE\n)"`]) commandsIn(line, copy, copy);
+    // Moins d'une seconde sur un poste ; une lecture dont le temps monte avec le carré en prend bien plus de dix.
+    assert.ok(performance.now() - started < 10_000, `${Math.round(performance.now() - started)} ms`);
+  });
+
+  it("un `..` après un lien remonte de là où mène le lien -> ask", (t) => {
+    mkdirSync(join(root, "elsewhere", "deep"), { recursive: true });
+    try {
+      symlinkSync(join(root, "elsewhere", "deep"), join(copy, "src", "far"), "junction");
+    } catch {
+      t.skip("liens non permis sur ce poste");
+      return;
+    }
+    assert.equal(judge("cat src/far/../a.txt"), "ask");
+  });
+
+  it("un motif se juge par les noms qu'il couvre", (t) => {
+    for (const folder of ["../other", "docs", "lib/deep", "near", "crowd", "nested/x/.git"]) mkdirSync(join(copy, folder), { recursive: true });
+    for (const file of ["docs/a.txt", "nested/a.txt", "nested/x/.git/a.txt"]) writeFileSync(join(copy, file), "x\n");
+    for (let i = 0; i < 110; i++) writeFileSync(join(copy, "crowd", `${i}.txt`), "");
+    try {
+      for (const name of ["notes", "e\u0301t"]) symlinkSync(join(copy, "..", "other"), join(copy, "docs", name), "junction");
+      symlinkSync(join(copy, "lib"), join(copy, "docs", "own"), "junction");
+      symlinkSync(join(copy, "docs"), join(copy, "near", "docs"), "junction");
+    } catch {
+      t.skip("liens non permis sur ce poste");
+      return;
+    }
+    const read = (files: readonly string[]): Record<string, string> => Object.fromEntries(files.map((file) => [file, judge(`cat ${file}`)]));
+    const inside = ["docs/a*", "docs/o*/b.txt", "docs/o*/*.txt", "lib/*/../b.txt", "lib/**/*.txt", "d**/a.txt", "near/**/a.txt", "crowd/**/*", "none/*",
+      "nested/*.txt", "nested/x/*.txt"];
+    assert.deepEqual(read(inside), Object.fromEntries(inside.map((file) => [file, "allow"])));
+    const outside = ["docs/*", "docs/n*/a.txt", "docs/N*", "d*/no?es", "docs/**", "./**/a.txt", "d*/notes/a.txt", "docs/own/../d*/notes/a.txt",
+      "docs/o*/../../b.txt", "lib/**/../../b.txt", "near/***/a.txt", "docs/é*", "nested/x/*", "nested/x/*t", "nested/*/*/a.txt", "nested/**/a.txt",
+      ...(existsSync(join(copy, "nested", "x", "GIT~1")) ? ["nested/*/GIT~1/a.txt"] : [])];
+    assert.deepEqual(read(outside), Object.fromEntries(outside.map((file) => [file, "ask"])));
+    for (const many of [`crowd/${"**/".repeat(100)}b.txt`, "crowd/* ".repeat(100)]) assert.equal(judge(`cat ${many}`), "ask", "trop de noms à lire");
+  });
+
+  it("sous Windows, un chemin se lit comme Git Bash et Windows le lisent tous deux", { skip: process.platform !== "win32" }, () => {
+    const [drive, path] = [copy.charAt(0), copy.slice(2).split("\\").join("/")];
+    for (const root of [`/${drive.toLowerCase()}`, `${drive}:`]) {
+      assert.deepEqual([judge(`cat '${root}${path}/a.txt'`), judge(`cd '${root}${path}/src' && ls`)], ["allow", "allow"], root);
+    }
+    for (const line of [`cat '${path}/a.txt'`, `cd '${path}/src' && ls`, `cat ${drive}:a.txt`, `cat ${drive}:..`, `cd ${drive}:src && ls`, `grep -f${drive}:a.txt a.txt`]) {
+      assert.equal(judge(line), "ask", line);
+    }
+  });
+});
+
+// ------------------------------------------------------------------------------------------------------------------------
+// La lecture, comparée à de vrais shells. Des lignes tirées au hasard, pleines de formes pénibles, passent par la porte ; celles
+// qu'elle permet sont données à bash, et à zsh quand il est là, dans un dossier jetable où chaque programme est un faux qui
+// note ses arguments et son dossier. Tout ce qui tourne doit être ce que la porte a lu. `DRAWS` et `SEED` changent le tirage.
+
+/** Une suite de nombres, la même pour une même graine (mulberry32). */
+function draws(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
+/** Des lignes de commande : des formes justes, puis pour une partie d'entre elles quelques caractères pénibles au hasard. */
+function lines(seed: number, count: number): string[] {
+  const random = draws(seed);
+  const pick = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)] as T;
+  const some = (most: number): number => Math.floor(random() * (most + 1));
+  const many = (most: number, one: () => string): string => Array.from({ length: some(most) }, one).join("");
+
+  const PAINFUL = ["'", "\"", "\\", "#", ";", "&", "|", "\n", "\r", "\t", " ", "(", ")", "{", "}", "<", ">", "$", "`", "~", "=", "*", "?", "[", "]", "!", ",", "-", ".", "/", "..", "\u00a0", "\u3000", "é", "à", "Å", "a", "1"];
+  const NAMES = ["a.txt", "src", "src/a.txt", "lib/b.txt", "none", "-n", "--stat", "HEAD~1", "HEAD^", "stash@{0}", "@{u}..HEAD", "@{1..2}", "x=y", "x==ls", "x{ab}", "{.}", "a#b", "1,5p", "é.txt", ".", "..", "../a.txt", "src/../a.txt", "--format=%h", "a:b", "%1", "!", "+x", "^"];
+  const PATTERNS = ["src/*", "src/*.txt", "src/?.txt", "lib/[ab].txt", "src/**", "--include=*.txt", "a/*b*/c", "src/[!a]*"];
+  const any = (): string => String.fromCharCode(1 + some(126));
+  const inside = (): string => many(4, () => (random() < 0.1 ? any() : pick([...PAINFUL, "b c", "don't", "&&", "||", "EOF", "cd src"])));
+  const piece = (): string => pick([
+    () => pick(["a", "src", "b.txt", "/", "-", "x1", "~", "~/a", "=ls", "#", ":", "@{0}", "{ab}", "*", "?", "[a]"]),
+    () => `'${inside().replaceAll("'", "")}'`,
+    () => `"${inside().replace(/["\\$`]/g, (c) => `\\${c}`)}"`,
+    () => `"${inside().replace(/["$`]/g, "")}"`,
+    () => pick(["\"\"", "''"]),
+  ])();
+  const word = (): string => (random() < 0.45 ? pick(NAMES) : random() < 0.2 ? pick(PATTERNS) : piece() + many(3, piece));
+  const heredoc = (): string => {
+    const end = pick(["EOF", "E", "MSG"]);
+    const body = many(3, () => `${pick(["", " ", "\t"])}${pick([inside(), `${end}x`, end, "Fix (a) it's \"b\" $c", ""])}\n`);
+    return `"${pick(["", "a "])}$(cat <<${pick(["", "", "-"])}${pick(["'", "'", "\""])}${end}${pick(["'", "'", "\""])}\n${body}${pick(["", "", "\t"])}${end}\n)${pick(["", " z"])}"`;
+  };
+  const command = (): string => {
+    const form = random();
+    if (form < 0.25) return `cd ${pick(["src", "src", "lib", "src/deep", "deep", "none", "HOME", "+1", "a.txt", "..", ".", "\"src\"", "'l'ib", "src/../lib", "\"a b\"", word()])}`;
+    if (form < 0.33) return `git commit ${pick(["-m", "-am", "--message", "-q -m", "-F"])} ${random() < 0.7 ? heredoc() : word()}`;
+    if (form < 0.37) return `echo ${heredoc()}`;
+    const program = pick(["git status", "git log", "git add", "git diff", "ls", "cat", "head", "grep", "echo", "pwd", "wc", "stat"]);
+    return program + many(3, () => pick([" ", "  ", "\t"]) + word()) + pick(["", "", "", " 2>&1", " >&2"]);
+  };
+  const joint = (): string => pick([" && ", "&&", " || ", "; ", ";", " | ", "|", "\n", " &&\n", " |\n\n", "\n\n", " ;\n"]);
+  return Array.from({ length: count }, () => {
+    let line = command();
+    for (let more = some(3); more > 0; more--) line += joint() + command();
+    for (let change = random() < 0.4 ? 1 + some(2) : 0; change > 0; change--) {
+      const at = some(line.length);
+      line = line.slice(0, at) + (random() < 0.2 ? any() : random() < 0.8 ? pick(PAINFUL) : "") + line.slice(at + some(1));
+    }
+    return line;
+  });
+}
+
+interface Call { folder: string; args: string[] }
+
+/** Des options que des gens donnent à leur shell, et qui changent sa lecture : Claude Code les reporte. Une ligne sur deux les a. */
+const OPTIONS: Readonly<Record<string, string>> = {
+  bash: "shopt -s cdable_vars dotglob globstar nullglob",
+  zsh: "setopt AUTO_PUSHD CDABLE_VARS MAGIC_EQUAL_SUBST RC_QUOTES GLOB_DOTS NULL_GLOB",
+};
+
+/**
+ * Les programmes que chaque ligne a lancés dans ce shell, dans la copie d'essai. Les faux programmes sont des fonctions : le
+ * shell leur donne les mêmes mots, et il n'y a pas de processus à créer.
+ */
+function run(name: string, shell: string, copy: string, log: string, commands: readonly string[]): Call[][] {
+  const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+  const programs = ["git", "ls", "head", "tail", "wc", "diff", "echo", "pwd"].map((program) => `${program}() { note ${program} "$@"; }`);
+  const script = [
+    // Comme Claude Code prépare le shell ; `globskipdots` éteint, un bash d'aujourd'hui fait comme ceux d'avant.
+    "{ shopt -u extglob globskipdots || setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL; } >/dev/null 2>&1",
+    `PATH=/nowhere; unset CDPATH; HOME=${quoted(tmpdir().split("\\").join("/"))}`,
+    `exec 9>${quoted(log.split("\\").join("/"))}; cd ${quoted(copy.split("\\").join("/"))}; COPY=$PWD`,
+    // Un seul `printf` par programme : ceux d'un même tube écrivent en même temps.
+    "note() { printf '%s\\0' $'\\2'\"$N\" \"${PWD#\"$COPY\"}\" \"$@\" >&9; }",
+    ...programs,
+    // `cat` sans argument rend ce qu'il lit : le texte d'un heredoc.
+    "cat() { note cat \"$@\"; if [ $# = 0 ]; then while IFS= read -r REPLY; do printf '%s\\n' \"$REPLY\"; done; fi; }",
+    "grep() { note grep \"$@\"; return 1; }; stat() { note stat \"$@\"; return 1; }",
+    "command_not_found_handle() { note \"$@\"; return 127; }; command_not_found_handler() { note \"$@\"; return 127; }",
+    ...commands.map((line, i) => `N=${i}; ( ${i % 2 ? `${OPTIONS[name]}; ` : ""}eval ${quoted(line)} ) </dev/null >/dev/null 2>&1`),
+  ].join("\n");
+  const file = `${log}.sh`;
+  writeFileSync(file, `${script}\n`);
+  const env = { ...process.env, BASH_ENV: "", ZDOTDIR: copy };
+  const done = spawnSync(shell, [...(name === "zsh" ? ["-f"] : ["--norc", "--noprofile"]), file], { env, encoding: "utf8", timeout: 600_000 });
+  assert.equal(done.error, undefined);
+  const calls: Call[][] = commands.map(() => []);
+  for (const record of readFileSync(log, "utf8").split("\u0002").slice(1)) {
+    const [index = "", folder = "", ...args] = record.split("\0").slice(0, -1);
+    calls[Number(index)]?.push({ folder: folder.replace(/^\//, "") || ".", args });
+  }
+  return calls;
+}
+
+/** Ces arguments sont ceux que la porte a lus ; un motif y tient la place de noms qui gardent son début, ou d'aucun. */
+function matches(words: readonly Word[], args: readonly string[]): boolean {
+  const [word, ...rest] = words;
+  if (!word) return args.length === 0;
+  if (word.pattern && matches(rest, args)) return true;
+  const [arg, ...others] = args;
+  if (arg === undefined) return false;
+  if (arg === word.text) return matches(rest, others);
+  const lead = word.text.slice(0, word.text.search(/[*?[]/));
+  if (!word.pattern || !lead || !arg.startsWith(lead) || arg.split("/").includes("..") !== word.text.split("/").includes("..")) return false;
+  return matches(words, others);
+}
+
+/** Les shells que Claude Code peut prendre sur ce poste. Sous Windows, celui de Git, pas celui de WSL. */
+function shellsHere(): Map<string, string> {
+  const folders = process.platform === "win32"
+    ? [join(execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim(), "..", "..", "..", "usr", "bin")]
+    : ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"];
+  const found = new Map<string, string>();
+  for (const name of ["bash", "zsh"]) {
+    const path = folders.map((folder) => join(folder, process.platform === "win32" ? `${name}.exe` : name)).find((file) => existsSync(file));
+    if (path) found.set(name, path);
+  }
+  return found;
+}
+
+describe("la lecture de la porte, comparée aux shells", () => {
+  const total = Number(process.env.DRAWS ?? 1_000);
+  const seed = Number(process.env.SEED ?? 577);
+  const shells = shellsHere();
+  let root = "";
+  let copy = "";
+  const judge = (command: string): string => decideAll(defaults, toolFacts("Bash", { command }, copy)).effect;
+  before(() => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), "tf-shells-")));
+    copy = makeCopy(root);
+  });
+  after(() => rmSync(root, { recursive: true, force: true }));
+
+  for (const name of ["bash", "zsh"]) {
+    it(`${name} ne lance que ce que la porte a lu, avec ces arguments, dans ces dossiers`, { skip: name === "zsh" && !shells.has("zsh") ? "pas de zsh ici" : false }, (t) => {
+      const shell = shells.get(name);
+      assert.ok(shell, "Claude Code a besoin d'un bash");
+      process.env.CLAUDE_CODE_SHELL = shell; // la porte lit comme ce shell-là
+      let allowed = 0;
+      let launched = 0;
+      const apart: string[] = [];
+      for (let done = 0; done < total; done += 2_000) {
+        const drawn = lines(seed + done, Math.min(2_000, total - done));
+        const permitted = [...drawn.entries()].filter(([, command]) => judge(command) === "allow");
+        const calls = run(name, shell, copy, join(root, `${name}.log`), permitted.map(([, line]) => line));
+        permitted.forEach(([n, line], i) => {
+          const read = commandsIn(line, copy, copy);
+          const ofHeredoc = (args: readonly string[]): boolean => args.length === 1 && args[0] === "cat" && line.includes("$(cat <<");
+          const ran = (calls[i] ?? []).filter(({ args }) => !ofHeredoc(args));
+          const own = read.filter((r) => r.command.words[0]?.text !== "cd" && !ofHeredoc(r.command.words.map((w) => w.text)));
+          // Sans `&&`, `||` ni motif, chaque commande lue tourne.
+          const all = read.every((r) => /^[;|]?$/.test(r.command.then) && !r.command.words.some((w) => w.pattern));
+          const asRead = ran.every(({ folder, args }) => read.some((r) => r.folders?.includes(folder) && matches(r.command.words, args)));
+          if (!asRead || (all ? ran.length !== own.length : ran.length > own.length)) {
+            // Le journal de la CI dit seulement quelle ligne : le même tirage la redonne sur un poste.
+            apart.push(process.env.CI ? `graine ${seed + done}, ligne ${n}`
+              : `${JSON.stringify(line)}\n  lu : ${JSON.stringify(read.map((r) => [r.folders, r.command.words.map((w) => w.text)]))}\n  lancé : ${JSON.stringify(ran)}`);
+          }
+          launched += ran.length;
+        });
+        allowed += permitted.length;
+      }
+      t.diagnostic(`${name} : ${total} lignes tirées, ${allowed} permises, ${launched} programmes lancés`);
+      assert.equal(apart.length, 0, `${apart.length} lignes où ce qui tourne n'est pas ce que la porte a lu :\n${apart.slice(0, 20).join("\n")}`);
+      assert.ok(allowed > total / 10 && launched > allowed / 2, "le tirage ne dit plus rien : trop peu de lignes permises");
+    });
+  }
+});

@@ -1,14 +1,16 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
+import { isAbsolute } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { MAX_FACT, type Approval, type AskedBy, type Ruling } from "./api.js";
+import { readCommand } from "./harness/command-line.js";
 import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
 import { carriesSecret, changesTaskForce, inputCarriesSecret, toolFacts, withhold } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
-import { inputHash, sensitivePath, written, type Written } from "./harness/written.js";
+import { inputHash, sensitivePath, sha256, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
 import { approvalText, MAX_APPROVAL_TEXT, toolLabel } from "./stream.js";
 
@@ -45,14 +47,14 @@ export interface ApprovalServerOptions {
   /** Les règles de la mission : le hook `PreToolUse` juge chaque action avec elles, sur place. */
   rules?: RulesBundle;
   /**
-   * Chaque décision prise sur place, avec l'entrée de l'outil et les faits jugés, pour la trace : le dossier les garde
-   * pour qu'un tiers rejuge l'action avec le paquet exporté (TF-J2-7).
+   * Chaque décision prise sur place, avec l'entrée de l'outil, les faits jugés et le dossier où Claude Code est alors, pour la
+   * trace : le dossier les garde pour qu'un tiers rejuge l'action avec le paquet exporté (TF-J2-7).
    */
-  onDecision?: (tool: string, decision: Decision, input: unknown, facts: Facts[]) => void;
+  onDecision?: (tool: string, decision: Decision, input: unknown, facts: Facts[], cwd: string) => void;
   /** Avant d'ouvrir une demande dans TaskForce : la trace en attente part d'abord, le dossier garde l'ordre réel. */
   beforeAsk?: () => Promise<void>;
   /** Une action que la personne a déjà autorisée pour toute la mission (R46) passe sans redemander : la trace le dit. */
-  onMissionAllowed?: (tool: string, rule: string, input: unknown) => void;
+  onMissionAllowed?: (tool: string, rule: string, input: unknown, cwd: string) => void;
   /**
    * Les outils que la personne autorise d'avance sur son poste (`agent.extraAllowedTools`, forme de Claude Code :
    * `Bash(mvn test *)`). Ce que les règles demandent pour ces outils revient aux permissions de Claude Code : autorisé
@@ -189,9 +191,19 @@ export function preToolUseAnswer(allow: boolean): Record<string, unknown> {
 // Une décision qui lie, et un appel qui lie : définis avec le vérificateur, qui rejuge un accord pour la mission (e-c).
 export { binding, bindingCall };
 
-/** Le programme d'une commande simple, sans son chemin. */
-function program(command: string | undefined): string | null {
-  return command?.trim().split(/\s+/)[0]?.split(/[\\/]/).pop() || null;
+/** Le programme d'une commande simple, tel qu'elle le nomme : `./outil` n'est pas l'`outil` que le shell trouve seul. */
+function program(command: string): string | null {
+  return readCommand(command).commands[0]?.words[0]?.text || null;
+}
+
+/**
+ * La portée d'une ligne que la porte ne lit pas à coup sûr : elle peut lancer autre chose que les programmes qu'elle nomme, et
+ * l'accord ne couvre qu'elle, depuis ce dossier. Null pour toute autre action.
+ */
+function unreadScope(tool: string, toolInput: unknown, cwd: string): string | null {
+  const command = tool === "Bash" ? (toolInput as { command?: unknown } | null)?.command : undefined;
+  if (typeof command !== "string" || readCommand(command).sure) return null;
+  return `shell:${sha256(`${cwd}\n${command}`)}`;
 }
 
 /**
@@ -201,7 +213,7 @@ function program(command: string | undefined): string | null {
  */
 function partScope(decision: Decision, facts: Facts, tool: string): string {
   if (decision.rule) return decision.rule.id;
-  const name = program(facts.command);
+  const name = program(facts.command ?? "");
   if (facts.action === "shell") return name ? `shell:${name}` : "shell";
   if (facts.action) return facts.action;
   if (facts.command !== undefined) return name ? `shell:${name}:unbounded` : "shell:unbounded";
@@ -414,6 +426,7 @@ export class ApprovalServer {
       return;
     }
     const tool = typeof input.tool_name === "string" ? input.tool_name : "unknown tool";
+    const cwd = this.folderOf(input);
     // La mission s'arrête : plus rien ne passe, le temps que Claude Code s'arrête (c-c).
     if (this.options.stopped?.aborted) {
       log.info(`Denied, the mission is stopping: ${tool}`);
@@ -427,38 +440,43 @@ export class ApprovalServer {
       if (typeof input.tool_use_id === "string") this.gated.add(input.tool_use_id);
       const decision = this.judge(input);
       if (decision.effect !== "ask") {
-        if (decision.effect === "allow") this.took(tool, input.tool_input);
+        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd);
         this.reply(res, 200, preToolUseDecision({ effect: decision.effect, rule: decision.rule }));
       } else if (this.inAdvance(tool)
-        && !bindingCall(this.options.rules, this.factsOf(tool, input.tool_input), decision)) {
+        && !bindingCall(this.options.rules, this.factsOf(tool, input.tool_input, cwd), decision)) {
         // Autorisé d'avance sur le poste, et aucun morceau de l'appel ne relève d'une décision qui lie.
         this.passed(decision);
-        this.took(tool, input.tool_input);
+        this.took(tool, input.tool_input, cwd);
         this.reply(res, 200, {}); // aux permissions de Claude Code : autorisé d'avance, ou le hook PermissionRequest
       } else {
-        const answer = await this.askPerson(tool, input.tool_input, decision);
+        const answer = await this.askPerson(tool, input.tool_input, cwd, decision);
         if (answer === "allowed") {
           this.passed(decision);
-          this.took(tool, input.tool_input);
+          this.took(tool, input.tool_input, cwd);
         }
         this.reply(res, 200, answer === "too-long" ? tooLongAnswer() : preToolUseAnswer(answer === "allowed"));
       }
       return;
     }
-    const answer = await this.askPerson(tool, input.tool_input);
-    if (answer === "allowed") this.took(tool, input.tool_input);
+    const answer = await this.askPerson(tool, input.tool_input, cwd);
+    if (answer === "allowed") this.took(tool, input.tool_input, cwd);
     this.reply(res, 200, answer === "allowed" ? hookDecision(true)
       : hookDecision(false, answer === "too-long" ? TOO_LONG : DENIED_BY_PERSON));
   }
 
+  /** Le dossier où Claude Code est au moment de l'appel : chaque hook le donne. La copie quand il manque. */
+  private folderOf(input: Record<string, unknown>): string {
+    return typeof input.cwd === "string" && isAbsolute(input.cwd) ? input.cwd : this.workDir;
+  }
+
   /** Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). */
-  private took(tool: string, toolInput: unknown): void {
-    this.options.exposure?.took(toolFacts(tool, toolInput, this.workDir));
+  private took(tool: string, toolInput: unknown, cwd: string): void {
+    this.options.exposure?.took(toolFacts(tool, toolInput, this.workDir, cwd));
   }
 
   /** Les faits d'un appel, avec ceux du socle que la mission porte (l'acteur, les données sensibles, le contenu de dehors). */
-  private factsOf(tool: string, toolInput: unknown): Facts[] {
-    const facts = toolFacts(tool, toolInput, this.workDir);
+  private factsOf(tool: string, toolInput: unknown, cwd: string): Facts[] {
+    const facts = toolFacts(tool, toolInput, this.workDir, cwd);
     return this.options.exposure ? this.options.exposure.with(facts) : facts;
   }
 
@@ -474,25 +492,27 @@ export class ApprovalServer {
    * du hook `PreToolUse` (le plafond y demande à la place d'une règle). `too-long` : l'action ne tient pas entière dans
    * une demande, refusée sans rien demander.
    */
-  private async askPerson(tool: string, toolInput: unknown, decision?: Decision): Promise<"allowed" | "denied" | "too-long"> {
+  private async askPerson(
+    tool: string, toolInput: unknown, cwd: string, decision?: Decision,
+  ): Promise<"allowed" | "denied" | "too-long"> {
     // La demande porte l'action entière, telle que la personne l'accorde (approvalText).
-    const text = approvalText(tool, toolInput, this.workDir);
+    const text = approvalText(tool, toolInput, this.workDir, cwd);
     const summary = text.trim() ? text : "(no details)";
-    const { scopes, binds, ...ruling } = this.ruling(tool, toolInput, decision);
+    const { scopes, binds, ...ruling } = this.ruling(tool, toolInput, decision, cwd);
     // Un accord pour la mission ne couvre jamais une décision qui lie : elle se demande à chaque fois.
     if (!binds && scopes.every((s) => this.allowedForMission.has(s))) {
       const scope = scopes.join(", ");
       log.info(`Allowed for this mission earlier: ${tool} (${scope})`);
-      this.options.onMissionAllowed?.(tool, scope, toolInput);
+      this.options.onMissionAllowed?.(tool, scope, toolInput, cwd);
       return "allowed";
     }
     // Aucune demande sur un fait coupé (C1), ni sur une action qu'elle ne montrerait pas en entier : la personne accorde ce
     // qu'elle lit. Refusée sur place ; le dossier garde ce refus, avec ses faits, sous le nom de ce qui dépasse.
-    const facts = this.factsOf(tool, toolInput);
+    const facts = this.factsOf(tool, toolInput, cwd);
     const tooLong = tooLongToAsk(facts) ? TOO_LONG_TO_ASK : summary.length > MAX_APPROVAL_TEXT ? TOO_LONG_TO_SHOW : null;
     if (tooLong) {
       log.warn(`Denied without asking: ${tool} is longer than TaskForce can have approved`);
-      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(tooLong) }, toolInput, facts);
+      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(tooLong) }, toolInput, facts, cwd);
       return "too-long";
     }
     await this.options.beforeAsk?.().catch(() => undefined);
@@ -500,7 +520,7 @@ export class ApprovalServer {
       "agent", ruling);
     // TaskForce n'a gardé qu'une partie de l'action : refusée comme une action trop longue à montrer, sous ce nom au dossier.
     if (approval?.cut) {
-      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(TOO_LONG_TO_SHOW) }, toolInput, facts);
+      this.options.onDecision?.(tool, { effect: "deny", rule: tooLongRule(TOO_LONG_TO_SHOW) }, toolInput, facts, cwd);
       return "too-long";
     }
     const allow = approval?.status === "ALLOWED";
@@ -515,10 +535,11 @@ export class ApprovalServer {
   judge(input: Record<string, unknown>): Decision {
     const tool = typeof input.tool_name === "string" ? input.tool_name : "unknown tool";
     const rules = this.options.rules;
-    const facts = this.factsOf(tool, input.tool_input);
+    const cwd = this.folderOf(input);
+    const facts = this.factsOf(tool, input.tool_input, cwd);
     const ruled: Decision = rules ? decideAll(rules, facts) : { effect: "ask", rule: null };
     const decision = this.capped(tool, ruled);
-    this.options.onDecision?.(tool, decision, input.tool_input, facts);
+    this.options.onDecision?.(tool, decision, input.tool_input, facts, cwd);
     return decision;
   }
 
@@ -548,8 +569,8 @@ export class ApprovalServer {
    * règle qui demande et sa raison, et les portées d'un accord pour la mission ({@link missionScopes}). Au-delà du
    * plafond, c'est lui qui demande, et un accord pour la mission le lève ({@link CHANGES_CAP}).
    */
-  ruling(tool: string, toolInput: unknown, judged?: Decision): Ruling & { scopes: string[]; binds: boolean } {
-    const facts = this.factsOf(tool, toolInput);
+  ruling(tool: string, toolInput: unknown, judged?: Decision, cwd: string = this.workDir): Ruling & { scopes: string[]; binds: boolean } {
+    const facts = this.factsOf(tool, toolInput, cwd);
     const action = facts.find((f) => f.action)?.action;
     // L'action exacte que la personne accorde : l'empreinte de l'entrée, et pour une écriture celle du contenu (TF-J2-7).
     const exact = exactAction(tool, toolInput, this.workDir);
@@ -559,13 +580,14 @@ export class ApprovalServer {
     }
     const rules = this.options.rules;
     const decision: Decision = rules ? decideAll(rules, facts) : { effect: "ask", rule: null };
+    const unread = unreadScope(tool, toolInput, cwd);
     return {
       ...(action ? { action } : {}),
       ...(decision.rule ? { rule: decision.rule.id, reason: decision.rule.text ?? decision.rule.reason } : {}),
       // Les faits jugés, pour que TaskForce rejuge l'action avec les mêmes règles et sache qui peut accorder (R98).
       ...(facts.length > 0 ? { facts } : {}),
       ...exact,
-      scopes: missionScopes(rules, facts, tool),
+      scopes: unread ? [unread] : missionScopes(rules, facts, tool),
       // Une décision qui lie : l'accord ne vaut que pour cet appel.
       binds: bindingCall(rules, facts, judged ?? decision),
     };

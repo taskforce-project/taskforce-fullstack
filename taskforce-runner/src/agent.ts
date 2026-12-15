@@ -457,20 +457,20 @@ export async function runAgent(
     maxTaskForceChanges: config.agent.maxTaskForceChanges,
     // Chaque décision des règles va au dossier de preuve de la mission (le serveur ne l'affiche pas dans la chronologie),
     // avec les faits jugés et l'action exacte : un tiers la rejuge avec le paquet exporté (TF-J2-7).
-    onDecision: (tool, d, input, facts) => {
+    onDecision: (tool, d, input, facts, cwd) => {
       log.info(`Rule decision: ${tool} ${d.effect}${d.rule ? ` (${d.rule.id})` : ""}`);
       relay.push([{
-        kind: "decision", tool: toolLabel(tool), text: describeToolInput(tool, input, workDir) || "(no details)",
+        kind: "decision", tool: toolLabel(tool), text: describeToolInput(tool, input, workDir, cwd) || "(no details)",
         effect: d.effect, ...(d.rule ? { rule: d.rule.id } : {}),
         ...(facts.length > 0 ? { facts } : {}), ...exactAction(tool, input, workDir),
       }]);
     },
     beforeAsk: () => relay.flush(),
     // Déjà autorisée pour toute la mission (R46) : la décision de la personne s'applique encore, et le dossier le garde.
-    onMissionAllowed: (tool, scope, input) => {
+    onMissionAllowed: (tool, scope, input, cwd) => {
       const rule = `allowed for this mission (${scope})`;
       relay.push([{
-        kind: "decision", tool: toolLabel(tool), text: describeToolInput(tool, input, workDir) || "(no details)",
+        kind: "decision", tool: toolLabel(tool), text: describeToolInput(tool, input, workDir, cwd) || "(no details)",
         effect: "allow", rule: rule.length > 80 ? `${rule.slice(0, 78)}.)` : rule, ...exactAction(tool, input, workDir),
       }]);
     },

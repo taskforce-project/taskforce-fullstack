@@ -10,6 +10,17 @@
 >
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
+> **▶ MAJ 14/12/2026 - Le runner juge un chemin et une commande comme l'outil les lit, et une commande git par le dépôt de la copie.** `[runner]` PR [#577](https://github.com/taskforce-project/taskforce-fullstack/pull/577)
+> - **Pourquoi** : Claude Code lit un chemin à sa façon : depuis le dossier où il est, qu'un `cd` change, sans les blancs autour, avec `~` pour le dossier personnel. La porte, la demande et la chronologie partagent maintenant cette lecture (`src/harness/tool-path.ts`), depuis le dossier que chaque hook donne. Un chemin qui reste dans la copie ne se demande plus pour rien après un `cd`.
+> - **Une commande se lit comme le shell la lit** (`src/harness/command-line.ts`) : une liste de formes connues, vraie pour bash et pour zsh, avec les options que Claude Code reporte du shell de la personne. Toute autre forme se demande. Chaque commande se juge depuis tous les dossiers où elle peut tourner, et un motif de fichiers par les noms qu'il couvre.
+> - **Un essai compare cette lecture à de vrais shells** : des lignes tirées au hasard passent par la porte, celles qu'elle permet sont lancées avec de faux programmes, et ce qui tourne doit être ce qu'elle a lu. En CI : bash et zsh sous Linux et macOS, Git Bash sous Windows.
+> - **Un accord pour la mission** se garde sous le programme que chaque partie nomme. Une ligne que la porte ne lit pas à coup sûr se garde entière : la même ligne, depuis le même dossier.
+> - **Ce qui n'a pas de lecture sûre se demande** : un nom que Windows ne garde pas tel quel, un lecteur sans sa racine, un caractère invisible, un outil de fichier sans chemin. Un chemin du réseau est hors de la copie, et ne se suit pas pour être jugé.
+> - **Un dossier `.git` de la copie** revient à la personne, à toute profondeur et quelle que soit sa casse, comme une commande git lancée sous un `HEAD` de la copie : ce dépôt-là n'est peut-être pas le sien.
+> - **Les règles par défaut ne changent pas.** Pas de migration nécessaire.
+> - **Vérifié** : runner `tsc` et `npm test` (1 209 essais) ; 200 000 lignes comparées une fois à bash sous Linux, sans écart ; chaque partie retirée à son tour fait tomber au moins un essai neuf ; la porte jouée avec Claude Code 2.1.312, sous Windows, dans des dossiers jetables, dont mille lignes tirées au hasard.
+> - **Suite** : la relecture R159.
+
 > **▶ MAJ 14/12/2026 - L'essai du téléchargement de la voix ne tombe plus au hasard en CI : il attend l'état, pas le fichier.** `[desktop]` branche `fix/desktop-voice-test-race`
 > - **Pourquoi** : « downloads the missing model » (`desktop/test/voice.test.ts`) est tombé trois fois sur Ubuntu dans `desktop-tests.yml` (le 08/12 sur `feat/cloud-service`, deux fois le 14/12 sur `fix/runner-gate-per-account`), sans rapport avec ces PR. Il attendait que `verified.json` apparaisse, puis lisait l'état. Or le fichier existe dès son ouverture, encore vide, et l'état ne quitte `downloading` qu'une fois le fichier écrit et fermé.
 > - **Ce qui change** : l'essai attend l'état `ready`, dans la limite de 3 s de l'aide `until`, qui accepte maintenant une condition asynchrone. `voice.ts` ne change pas, son ordre est le bon : sur 400 téléchargements suivis de près, l'état va toujours de `missing` à `downloading` puis à `ready`, sans retour en arrière.
