@@ -69,8 +69,8 @@ public interface OtpVerificationRepository extends JpaRepository<OtpVerification
     int deleteExpiredOtps(@Param("cutoffDate") LocalDateTime cutoffDate);
 
     /**
-     * Compte les tentatives OTP récentes pour un email (protection spam)
+     * Quand sont partis les codes d'une adresse depuis {@code since}, du plus récent au plus ancien.
      */
-    @Query("SELECT COUNT(o) FROM OtpVerification o WHERE o.email = :email AND o.createdAt > :since")
-    long countRecentOtpAttempts(@Param("email") String email, @Param("since") LocalDateTime since);
+    @Query("SELECT o.createdAt FROM OtpVerification o WHERE o.email = :email AND o.createdAt > :since ORDER BY o.createdAt DESC")
+    List<LocalDateTime> findSendingTimes(@Param("email") String email, @Param("since") LocalDateTime since);
 }

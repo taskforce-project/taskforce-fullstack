@@ -164,7 +164,7 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
         }
         String fifth = send(Use.RESET, "adA@code-limits.dev");
 
-        assertThat(ask("ADA@CODE-LIMITS.DEV")).startsWith("Too many attempts");
+        assertThat(ask("ADA@CODE-LIMITS.DEV")).startsWith("Too many codes");
         // Le code se tape avec l'adresse écrite autrement : c'est la même boîte.
         assertThat(submit(Use.RESET, fifth)).isEqualTo(ACCEPTED);
     }
@@ -177,7 +177,24 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
         }
 
         assertThat(duringTheTransactionOf(() -> ask(EMAIL), () -> ask(EMAIL))).isNotEqualTo(ACCEPTED);
-        assertThat(ask(EMAIL)).startsWith("Too many attempts");
+        assertThat(ask(EMAIL)).startsWith("Too many codes");
+    }
+
+    @Test
+    @DisplayName("après cinq codes en une heure, le refus dit quand demander le suivant")
+    void the_refusal_says_when_to_ask_again() {
+        for (int i = 0; i < 5; i++) {
+            send(Use.RESET, EMAIL);
+        }
+        // Un toutes les neuf minutes : le plus ancien a trois quarts d'heure.
+        jdbc.update("UPDATE otp_verification o SET created_at = created_at - make_interval(mins => r.rank::int * 9) FROM "
+            + "(SELECT id, row_number() OVER (ORDER BY created_at DESC) AS rank FROM otp_verification WHERE email = ?) r "
+            + "WHERE o.id = r.id", EMAIL);
+
+        assertThat(ask(EMAIL)).isEqualTo("Too many codes were asked for this address. Try again in 15 minutes.");
+
+        jdbc.update("UPDATE otp_verification SET created_at = created_at - interval '15 minutes' WHERE email = ?", EMAIL);
+        assertThat(ask(EMAIL)).isEqualTo(ACCEPTED);
     }
 
     // =========================================================================

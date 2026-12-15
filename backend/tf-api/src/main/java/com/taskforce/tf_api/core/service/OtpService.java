@@ -1,7 +1,9 @@
 package com.taskforce.tf_api.core.service;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -37,7 +39,7 @@ public class OtpService {
 
     private static final int OTP_LENGTH = 6;
     private static final int OTP_EXPIRY_MINUTES = 15;
-    private static final int MAX_OTP_ATTEMPTS_PER_HOUR = 5;
+    private static final int MAX_CODES_PER_HOUR = 5;
 
     /**
      * Le code n'est pas le bon, ou ne vaut plus rien. Cette exception n'annule pas la transaction qui la reçoit
@@ -63,14 +65,13 @@ public class OtpService {
         String address = lock(email);
         log.info("Génération d'un OTP pour : {}", LogSafe.of(address));
 
-        // Vérifier le nombre de tentatives récentes (protection spam)
-        long recentAttempts = otpRepository.countRecentOtpAttempts(
-            address,
-            LocalDateTime.now().minusHours(1)
-        );
-
-        if (recentAttempts >= MAX_OTP_ATTEMPTS_PER_HOUR) {
-            throw new RuntimeException("Too many attempts. Please try again in an hour.");
+        // Cinq codes par heure au plus (protection spam) : le suivant part quand le plus ancien des cinq a une heure.
+        LocalDateTime now = LocalDateTime.now();
+        List<LocalDateTime> sent = otpRepository.findSendingTimes(address, now.minusHours(1));
+        if (sent.size() >= MAX_CODES_PER_HOUR) {
+            long minutes = Duration.between(now, sent.get(MAX_CODES_PER_HOUR - 1).plusHours(1)).toMinutes() + 1;
+            throw new BusinessException("Too many codes were asked for this address. Try again in "
+                + minutes + (minutes == 1 ? " minute." : " minutes."));
         }
 
         // Expirer tous les OTP en attente pour cet email
