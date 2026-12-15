@@ -135,7 +135,8 @@ services:
       MAIL_FROM: ${MAIL_FROM:-noreply@taskforce-project.fr}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-TaskForce}
       TF_ENCRYPTION_KEY: ${TF_ENCRYPTION_KEY:?TF_ENCRYPTION_KEY is required}
-      TF_HUMAN_CHALLENGE_SECRET: ${TF_HUMAN_CHALLENGE_SECRET:-}
+      # Vide, le défi laisserait tout passer : chaque inscription envoie un e-mail, et un robot viderait le quota d'envoi.
+      TF_HUMAN_CHALLENGE_SECRET: ${TF_HUMAN_CHALLENGE_SECRET:?TF_HUMAN_CHALLENGE_SECRET is required}
       TF_TURNSTILE_SITE_KEY: ${TF_TURNSTILE_SITE_KEY:-}
       TF_TURNSTILE_SECRET_KEY: ${TF_TURNSTILE_SECRET_KEY:-}
       # La JVM tient dans sa limite ci-dessous.
