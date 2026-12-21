@@ -105,7 +105,7 @@ class KeycloakAdminServiceTest {
         }
 
         @Test
-        @DisplayName("devrait lancer exception si création échoue")
+        @DisplayName("une création qui échoue le dit sans la réponse de Keycloak")
         void createUser_withError_shouldThrowException() {
             // Given
             when(realmResource.users()).thenReturn(usersResource);
@@ -118,7 +118,7 @@ class KeycloakAdminServiceTest {
                     keycloakService.createUser("test@example.com", "pass", "John", "Doe")
             )
                     .isInstanceOf(RuntimeException.class)
-                    .hasMessageContaining("Error creating the user");
+                    .hasMessage("The account couldn't be created. Please try again later.");
 
             verify(response).close();
         }

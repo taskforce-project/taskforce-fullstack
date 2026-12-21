@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.core.service;
 
+import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
@@ -7,12 +8,19 @@ import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
+import org.jboss.resteasy.client.exception.WebApplicationExceptionWrapper;
 import org.keycloak.representations.idm.CredentialRepresentation;
+import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.util.JsonSerialization;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import com.taskforce.tf_api.shared.exception.BusinessException;
+
+import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,6 +34,8 @@ import lombok.extern.slf4j.Slf4j;
 @Profile("!desktop")
 @Slf4j
 public class KeycloakAdminService implements KeycloakService {
+
+    private static final String PASSWORD_REFUSED = "This password doesn't meet the password rules. Choose another one.";
 
     private final RealmResource realmResource;
 
@@ -72,9 +82,13 @@ public class KeycloakAdminService implements KeycloakService {
             String error = response.readEntity(String.class);
             response.close();
             log.error("Erreur lors de la création de l'utilisateur Keycloak : {}", error);
-            throw new RuntimeException(taken
-                ? "This email is already in use. Please sign in."
-                : "Error creating the user: " + error);
+            if (taken) {
+                throw new RuntimeException("This email is already in use. Please sign in.");
+            }
+            String refusal = passwordRefusal(error);
+            throw refusal != null
+                ? new BusinessException(refusal)
+                : new RuntimeException("The account couldn't be created. Please try again later.");
         }
     }
 
@@ -144,9 +158,48 @@ public class KeycloakAdminService implements KeycloakService {
         credential.setTemporary(false);
 
         UserResource userResource = realmResource.users().get(keycloakId);
-        userResource.resetPassword(credential);
+        try {
+            userResource.resetPassword(credential);
+        } catch (BadRequestException e) {
+            String refusal = passwordRefusal(body(e));
+            if (refusal == null) {
+                throw e;
+            }
+            throw new BusinessException(refusal);
+        }
 
         log.info("Mot de passe mis à jour avec succès");
+    }
+
+    /** Le corps d'un refus : le client ne le garde que dans l'exception d'origine, qu'il enveloppe. */
+    private static String body(WebApplicationException e) {
+        try {
+            return WebApplicationExceptionWrapper.unwrap(e).getResponse().readEntity(String.class);
+        } catch (RuntimeException unreadable) {
+            return null;
+        }
+    }
+
+    /**
+     * Un mot de passe que les règles du realm refusent (longueur, chiffres, anciens mots de passe…) : le texte qui le dit
+     * à la personne, avec la règle quand Keycloak la donne en anglais. {@code null} pour tout autre refus.
+     */
+    private static String passwordRefusal(String body) {
+        OAuth2ErrorRepresentation refusal;
+        try {
+            refusal = body == null ? null : JsonSerialization.readValue(body, OAuth2ErrorRepresentation.class);
+        } catch (IOException | RuntimeException unreadable) {
+            return null;
+        }
+        if (refusal == null || refusal.getError() == null || !refusal.getError().startsWith("invalidPassword")) {
+            return null;
+        }
+        String prefix = "Invalid password: ";
+        String description = refusal.getErrorDescription();
+        String rule = description == null || !description.startsWith(prefix) ? ""
+            : description.substring(prefix.length()).strip().replaceAll("\\.+$", "");
+        return rule.isEmpty() ? PASSWORD_REFUSED
+            : "This password doesn't meet the password rules: " + rule + ". Choose another one.";
     }
 
     /** Retire le mot de passe d'un utilisateur ; ses autres moyens d'entrer restent. */
