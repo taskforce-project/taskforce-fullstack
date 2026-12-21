@@ -21811,12 +21811,14 @@
           "firstName": {
             "type": "string",
             "maxLength": 100,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "(?s).*\\S.*"
           },
           "lastName": {
             "type": "string",
             "maxLength": 100,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "(?s).*\\S.*"
           },
           "displayName": {
             "type": "string",

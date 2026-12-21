@@ -4,6 +4,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -26,9 +28,12 @@ import com.taskforce.tf_api.shared.security.SecurityConfig;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -97,6 +102,36 @@ class AuthUserControllersWebMvcTest {
         when(userService.getByEmail(EMAIL)).thenReturn(null);
         mockMvc.perform(get("/api/users/me").with(jwt().jwt(b -> b.claim("email", EMAIL))))
             .andExpect(status().isOk());
+    }
+
+    @ParameterizedTest(name = "{0} = « {1} »")
+    @CsvSource({
+        "firstName, '', The first name can't be empty",
+        "firstName, '   ', The first name can't be empty",
+        "lastName, '', The last name can't be empty",
+        "lastName, '  ', The last name can't be empty",
+    })
+    @DisplayName("PATCH /users/me : un prénom ou un nom vide est refusé, et rien n'est enregistré")
+    void user_patch_blankName_400(String field, String value, String message) throws Exception {
+        mockMvc.perform(patch("/api/users/me").with(jwt().jwt(b -> b.claim("email", EMAIL)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"" + field + "\": \"" + value + "\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.validationErrors." + field + "[0]").value(message));
+
+        verify(userService, never()).updateUserByEmail(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("PATCH /users/me : un nom absent reste permis, seul le champ envoyé change")
+    void user_patch_withoutNames_200() throws Exception {
+        when(identityResolver.resolveEmail(any())).thenReturn(EMAIL);
+        mockMvc.perform(patch("/api/users/me").with(jwt().jwt(b -> b.claim("email", EMAIL)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"firstName\": \"Ada\", \"displayName\": \"Ada L.\"}"))
+            .andExpect(status().isOk());
+
+        verify(userService).updateUserByEmail(eq(EMAIL), any());
     }
 
     @Test
