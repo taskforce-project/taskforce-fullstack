@@ -8,6 +8,7 @@ import { getSessionToken } from "./session-token";
 import type { LoginCredentials, RegisterCredentials, AuthUser } from "../auth";
 import { AUTH_ROUTES } from "../config/api-routes";
 import { IS_DESKTOP } from "../desktop";
+import { clearRegisterData } from "../auth/register-storage";
 
 /**
  * État des vérifications anti-robot, tel que le serveur le déclare.
@@ -77,6 +78,18 @@ export interface VerifyOtpResponse {
 }
 
 /**
+ * La session ouverte, gardée dans ce navigateur : le jeton d'accès et l'utilisateur. Le refresh token n'est plus
+ * stocké côté JS : il vit dans un cookie HttpOnly posé par le backend. Une inscription de cet onglet qui attendait son
+ * code n'a plus à garder son mot de passe : toute connexion réussie l'efface.
+ */
+function keepSession(authData: AuthResponse): void {
+  if (typeof window === "undefined") return;
+  localStorage.setItem("accessToken", authData.accessToken);
+  localStorage.setItem("user", JSON.stringify(authData.user));
+  clearRegisterData();
+}
+
+/**
  * Service d'authentification
  */
 export const authService = {
@@ -98,13 +111,7 @@ export const authService = {
         return authData;
       }
 
-      // Sauvegarder les tokens et l'utilisateur dans localStorage
-      if (typeof window !== "undefined") {
-        // Le refresh token n'est plus stocké côté JS : il vit dans un cookie HttpOnly posé par le backend.
-        localStorage.setItem("accessToken", authData.accessToken);
-        localStorage.setItem("user", JSON.stringify(authData.user));
-      }
-
+      keepSession(authData);
       return authData;
     } catch (error) {
       throw new Error(getErrorMessage(error));
@@ -176,11 +183,7 @@ export const authService = {
       if (authData.twoFactorRequired) {
         return authData;
       }
-      if (typeof window !== "undefined") {
-        // Le refresh token n'est plus stocké côté JS : il vit dans un cookie HttpOnly posé par le backend.
-        localStorage.setItem("accessToken", authData.accessToken);
-        localStorage.setItem("user", JSON.stringify(authData.user));
-      }
+      keepSession(authData);
       return authData;
     } catch (error) {
       throw new Error(getErrorMessage(error));
@@ -199,13 +202,8 @@ export const authService = {
         data: AuthResponse;
       }>(AUTH_ROUTES.OAUTH_TWO_FACTOR, payload);
 
-      const authData = response.data.data;
-      if (typeof window !== "undefined") {
-        // Le refresh token n'est plus stocké côté JS : il vit dans un cookie HttpOnly posé par le backend.
-        localStorage.setItem("accessToken", authData.accessToken);
-        localStorage.setItem("user", JSON.stringify(authData.user));
-      }
-      return authData;
+      keepSession(response.data.data);
+      return response.data.data;
     } catch (error) {
       throw new Error(getErrorMessage(error));
     }
@@ -240,13 +238,8 @@ export const authService = {
         data: AuthResponse;
       }>(AUTH_ROUTES.PASSKEY_LOGIN, payload);
 
-      const authData = response.data.data;
-      if (typeof window !== "undefined") {
-        // Le refresh token n'est plus stocké côté JS : il vit dans un cookie HttpOnly posé par le backend.
-        localStorage.setItem("accessToken", authData.accessToken);
-        localStorage.setItem("user", JSON.stringify(authData.user));
-      }
-      return authData;
+      keepSession(response.data.data);
+      return response.data.data;
     } catch (error) {
       throw new Error(getErrorMessage(error));
     }
@@ -278,11 +271,7 @@ export const authService = {
       
       // Si vérification réussie et tokens fournis, les sauvegarder
       if (otpData.authData) {
-        if (typeof window !== "undefined") {
-          // Refresh token en cookie HttpOnly (posé par le backend), plus en localStorage.
-          localStorage.setItem("accessToken", otpData.authData.accessToken);
-          localStorage.setItem("user", JSON.stringify(otpData.authData.user));
-        }
+        keepSession(otpData.authData);
       }
       
       return otpData;
