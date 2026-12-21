@@ -34,6 +34,7 @@ import com.taskforce.tf_api.core.dto.response.AssistantAnswer.AssistantRead;
 import com.taskforce.tf_api.core.dto.response.AssistantAnswer.AssistantToolCall;
 import com.taskforce.tf_api.core.enums.NodeDomain;
 import com.taskforce.tf_api.core.enums.NodeType;
+import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.User;
@@ -692,6 +693,39 @@ class AgentServiceTest {
         order.verify(records).append(eq(RECORD), eq("action.decided"), eq(CortexRecordService.Actor.rule("create-project")), any());
         order.verify(tool).execute(any(), any());
         order.verify(records).append(eq(RECORD), eq("action.result"), eq(CortexRecordService.Actor.SERVER), any());
+    }
+
+    /** Les données des événements de ce type entrés au dossier, dans l'ordre. */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, ?>> recorded(String type) {
+        ArgumentCaptor<Map<String, ?>> data = ArgumentCaptor.forClass(Map.class);
+        verify(records, Mockito.atLeastOnce()).append(eq(RECORD), eq(type), any(), data.capture());
+        return data.getAllValues();
+    }
+
+    /** Un faux jeton, écrit en morceaux : sa forme se reconnaît, et il n'ouvre rien. */
+    private static final String TOKEN = "gh" + "p_" + "a".repeat(36);
+
+    @Test
+    @DisplayName("un geste qui porte un secret : refusé, et le dossier garde la marque à la place de ses arguments")
+    void the_record_withholds_the_arguments_of_a_secret() throws Exception {
+        stubWorkspace();
+        stubExternalWrite();
+        when(llm.rawChat(anyList(), anyList(), anyString())).thenReturn(
+            json.readTree("{\"tool_calls\":[{\"id\":\"c1\",\"function\":{\"name\":\"srv__do_write\",\"arguments\":"
+                + "\"{\\\"title\\\":\\\"Deploy\\\",\\\"note\\\":\\\"" + TOKEN + "\\\"}\"}}]}"),
+            json.readTree("{\"content\":\"It was refused.\"}"));
+
+        AssistantAnswer answer = service.run("acme", 7L, "Create an issue in the external tool");
+
+        assertThat(answer.toolCalls()).singleElement().satisfies(call -> assertThat(call.status()).isEqualTo("refused"));
+        assertThat(recorded("action.requested"))
+            .isEqualTo(List.of(Map.of("tool", "srv__do_write", "arguments", ArgumentSecrets.WITHHELD)));
+        assertThat(recorded("action.decided")).singleElement().satisfies(decided -> assertThat(decided.get("facts")).isEqualTo(
+            Map.of("action", "mcp.write", "server", "srv", "tool", "srv__do_write", "actor", "agent", "secret", "true",
+                "arg.title", ArgumentSecrets.WITHHELD, "arg.note", ArgumentSecrets.WITHHELD)));
+        assertThat(recorded("action.result").toString()).doesNotContain(TOKEN);
+        verify(extClient, never()).initialize(any());
     }
 
     /** « Bien » et « pas bien » en font un cas (R137) : toute réponse d'un modèle a de quoi être rejouée. */

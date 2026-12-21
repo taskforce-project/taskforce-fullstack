@@ -49,6 +49,11 @@ export interface ApprovalServerOptions {
    * pour qu'un tiers rejuge l'action avec le paquet exporté (TF-J2-7).
    */
   onDecision?: (tool: string, decision: Decision, input: unknown, facts: Facts[]) => void;
+  /**
+   * Une action que le runner n'a pas su juger (une erreur, une entrée trop longue pour être lue) : elle est refusée, et la
+   * trace garde ce refus, sans règle ni faits.
+   */
+  onUnjudged?: (tool: string) => void;
   /** Avant d'ouvrir une demande dans TaskForce : la trace en attente part d'abord, le dossier garde l'ordre réel. */
   beforeAsk?: () => Promise<void>;
   /** Une action que la personne a déjà autorisée pour toute la mission (R46) passe sans redemander : la trace le dit. */
@@ -195,6 +200,15 @@ function program(command: string | undefined): string | null {
 }
 
 /**
+ * L'outil d'un appel ; pour un sous-agent isolé, avec l'endroit où il travaille : `worktree` reste sur ce poste, `remote`
+ * le quitte. Le dossier de la mission garde la portée : une autre valeur, que l'agent écrit, n'y entre pas.
+ */
+function callName(tool: string, toolInput: unknown): string {
+  const isolation = tool === "Agent" || tool === "Task" ? (toolInput as { isolation?: unknown } | null)?.isolation : null;
+  return isolation === "worktree" || isolation === "remote" ? `${tool}:${isolation}` : tool;
+}
+
+/**
  * La portée d'un morceau qui demande : la règle qui demande ; sans règle, l'action, et pour une commande son programme.
  * Un morceau qu'on ne sait pas borner (hors de la copie, ou que le shell change) a perdu son action (facts.ts) : il
  * garde une portée à lui, qui ne couvre pas le même programme dans la copie.
@@ -206,7 +220,7 @@ function partScope(decision: Decision, facts: Facts, tool: string): string {
   if (facts.action) return facts.action;
   if (facts.command !== undefined) return name ? `shell:${name}:unbounded` : "shell:unbounded";
   if (facts.path !== undefined) return `${facts.tool ?? tool}:unbounded`;
-  return facts.tool ?? tool;
+  return tool;
 }
 
 /**
@@ -328,6 +342,9 @@ export async function requestDecision(
 
 const MAX_BODY = 1_000_000;
 
+/** Le nom d'un outil que l'appel ne dit pas, ou que le runner n'a pas pu lire. */
+const UNKNOWN_TOOL = "unknown tool";
+
 export class ApprovalServer {
   private server: Server | null = null;
   private baseUrl = "";
@@ -352,13 +369,16 @@ export class ApprovalServer {
   /** Démarre l'écoute et rend l'URL du hook. */
   async start(): Promise<string> {
     const server = createServer((req, res) => {
-      this.handle(req, res).catch((e: unknown) => {
+      const call = { tool: UNKNOWN_TOOL };
+      this.handle(req, res, call).catch((e: unknown) => {
         log.warn(`Hook request failed, action denied: ${(e as Error).message}`);
+        const refused = req.url !== "/config-change" && !res.headersSent;
         this.reply(res, 200, req.url === "/pre-tool-use"
           ? preToolUseDecision({ effect: "deny", rule: null })
           : req.url === "/config-change"
             ? CONFIG_CHANGE_BLOCKED
             : hookDecision(false, "Denied: the runner could not process the approval request."));
+        if (refused) this.options.onUnjudged?.(call.tool);
       });
     });
     await new Promise<void>((resolve, reject) => {
@@ -392,7 +412,8 @@ export class ApprovalServer {
     if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  /** Répond à un hook ; `call` garde l'outil dès qu'il est lu, pour la trace d'une erreur. */
+  private async handle(req: IncomingMessage, res: ServerResponse, call: { tool: string }): Promise<void> {
     const route = req.url === "/permission" || req.url === "/pre-tool-use" || req.url === "/config-change" ? req.url : null;
     if (req.method !== "POST" || !route) {
       this.reply(res, 404, { error: "not found" });
@@ -413,7 +434,8 @@ export class ApprovalServer {
       }
       return;
     }
-    const tool = typeof input.tool_name === "string" ? input.tool_name : "unknown tool";
+    const tool = typeof input.tool_name === "string" ? input.tool_name : UNKNOWN_TOOL;
+    call.tool = tool;
     // La mission s'arrête : plus rien ne passe, le temps que Claude Code s'arrête (c-c).
     if (this.options.stopped?.aborted) {
       log.info(`Denied, the mission is stopping: ${tool}`);
@@ -513,7 +535,7 @@ export class ApprovalServer {
    * demande (rien n'est autorisé d'office). La trace reçoit la décision qui s'applique.
    */
   judge(input: Record<string, unknown>): Decision {
-    const tool = typeof input.tool_name === "string" ? input.tool_name : "unknown tool";
+    const tool = typeof input.tool_name === "string" ? input.tool_name : UNKNOWN_TOOL;
     const rules = this.options.rules;
     const facts = this.factsOf(tool, input.tool_input);
     const ruled: Decision = rules ? decideAll(rules, facts) : { effect: "ask", rule: null };
@@ -565,7 +587,7 @@ export class ApprovalServer {
       // Les faits jugés, pour que TaskForce rejuge l'action avec les mêmes règles et sache qui peut accorder (R98).
       ...(facts.length > 0 ? { facts } : {}),
       ...exact,
-      scopes: missionScopes(rules, facts, tool),
+      scopes: missionScopes(rules, facts, callName(tool, toolInput)),
       // Une décision qui lie : l'accord ne vaut que pour cet appel.
       binds: bindingCall(rules, facts, judged ?? decision),
     };

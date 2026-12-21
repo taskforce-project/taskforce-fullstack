@@ -1,10 +1,11 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { RunnerEvent } from "./api.js";
 import type { RunnerConfig } from "./config.js";
 import {
-  alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, SETTINGS_CHANGED, type ConfigGuard, type GateChange,
+  alarmEvents, heldPolicyText, heldSettingsText, POLICY_CHANGED, readUserSettings, SETTINGS_CHANGED, userSettingsPath,
+  type ConfigGuard, type GateChange,
 } from "./guard.js";
 import { sha256 } from "./harness/written.js";
 import { log } from "./log.js";
@@ -32,7 +33,8 @@ export type Guard = Pick<ConfigGuard, "changes" | "snapshot" | "env">;
 
 /**
  * Une alerte qui tient : la mission arrêtée (son numéro, et la clé de son issue, qui la nomme dans l'app), sa règle, et
- * l'empreinte de ce que valaient au départ de cette mission les clés qu'elle a vues changer (`null` : absente). Jamais la
+ * l'empreinte de ce que valaient au départ de cette mission les clés qu'elle a vues changer (`null` : absente), par
+ * fichier de réglages surveillé : un runner en lit un autre que celui de la personne avec `CLAUDE_CONFIG_DIR`. Jamais la
  * valeur : une `env` peut porter des jetons, et l'empreinte suffit à voir si elle est revenue (R159, second tour de #571).
  * `policy` n'est là que si c'est la politique du registre qui a changé. `home` : le dossier du runner qui l'a posée, où
  * l'app de bureau reconnaît une alerte de son propre travail (F1, troisième tour de #571).
@@ -43,13 +45,18 @@ export interface GateHold {
   rule: string;
   at: string;
   home?: string;
-  user: Record<string, string | null>;
+  settings: Record<string, Record<string, string | null>>;
   policy?: string | null;
 }
 
 /** Le fichier de l'alerte qui tient, dans le dossier de l'alerte, un pour le compte de l'ordinateur (config.ts). */
 export function holdFile(gateHome: string): string {
   return join(gateHome, "gate-hold.json");
+}
+
+/** Les réglages que garde une alerte : par fichier, l'empreinte de chaque clé. */
+function keptSettings(value: unknown): value is GateHold["settings"] {
+  return Boolean(value) && typeof value === "object" && Object.values(value as object).every((keys) => keys && typeof keys === "object");
 }
 
 /** L'empreinte d'une valeur de la porte (`sha256:`), ou null pour une clé absente. */
@@ -60,8 +67,10 @@ export function fingerprint(value: string | null | undefined): string | null {
 /**
  * L'alerte qui tient, ou null. Un fichier illisible ne bloque rien : il ne dit plus ce qu'il faudrait voir revenir, et
  * le garde relève de toute façon la porte au départ de chaque mission.
+ *
+ * Une version d'avant gardait les clés sans leur fichier (`user`) : elles sont à celui que ce runner surveille (`env`).
  */
-export function readHold(file: string): GateHold | null {
+export function readHold(file: string, env: NodeJS.ProcessEnv = process.env): GateHold | null {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
@@ -69,8 +78,9 @@ export function readHold(file: string): GateHold | null {
     return null;
   }
   try {
-    const hold = JSON.parse(text) as Partial<GateHold>;
-    if (typeof hold.run === "number" && typeof hold.rule === "string" && hold.user && typeof hold.user === "object") {
+    const { user, ...hold } = JSON.parse(text) as Partial<GateHold> & { user?: GateHold["settings"][string] };
+    if (user && !hold.settings) hold.settings = { [userSettingsPath(env)]: user };
+    if (typeof hold.run === "number" && typeof hold.rule === "string" && keptSettings(hold.settings)) {
       return hold as GateHold;
     }
   } catch {
@@ -79,6 +89,26 @@ export function readHold(file: string): GateHold | null {
   log.warn(`${file} cannot be read: the alert it kept no longer holds.`);
   rmSync(file, { force: true });
   return null;
+}
+
+/**
+ * L'alerte s'écrit à côté, puis prend sa place d'un coup : un autre runner ne la lit jamais à moitié écrite. Windows refuse de
+ * remplacer un fichier pendant qu'on le lit : la lecture est courte, on recommence ; au pire, elle s'écrit sur place.
+ */
+function writeHold(file: string, hold: GateHold): void {
+  const write = (path: string): void => writeFileSync(path, JSON.stringify(hold, null, 2), { encoding: "utf8", mode: 0o600 });
+  const beside = `${file}.${process.pid}`;
+  mkdirSync(dirname(file), { recursive: true });
+  write(beside);
+  for (let tries = 0; tries < 50; tries++) {
+    try {
+      return renameSync(beside, file);
+    } catch {
+      // lue à cet instant
+    }
+  }
+  rmSync(beside, { force: true });
+  write(file);
 }
 
 /**
@@ -141,17 +171,22 @@ export class MissionGate {
    * valeurs.
    */
   async start(): Promise<void> {
-    const hold = readHold(this.file);
+    const hold = readHold(this.file, this.guard.env);
     if (!hold) return;
     const now = this.guard.snapshot();
-    const keys = Object.keys(hold.user).filter((key) => fingerprint(now.user[key]) !== hold.user[key]).sort();
+    const own = userSettingsPath(this.guard.env);
+    // Chaque fichier se compare au sien : celui que ce runner surveille, relevé au départ ; un autre, relu tel qu'il est.
+    const still = Object.entries(hold.settings).map(([path, kept]) => {
+      const values = path === own ? now.user : readUserSettings(path);
+      return [path, Object.keys(kept).filter((key) => fingerprint(values[key]) !== kept[key]).sort()] as const;
+    }).filter(([, keys]) => keys.length > 0);
     const policy = "policy" in hold && hold.policy !== fingerprint(now.policy);
-    if (!policy && keys.length === 0) {
+    if (!policy && still.length === 0) {
       rmSync(this.file, { force: true });
       log.info(`What stopped run #${hold.run} is back as it was: missions start again.`);
       return;
     }
-    const text = policy ? heldPolicyText() : heldSettingsText(keys, this.guard.env);
+    const text = policy ? heldPolicyText() : heldSettingsText(still);
     await this.trace({ rule: policy ? POLICY_CHANGED : SETTINGS_CHANGED, text });
   }
 
@@ -208,19 +243,26 @@ export class MissionGate {
 
   /**
    * Garde l'alerte pour la mission suivante : les clés qui ont changé, avec l'empreinte de ce qu'elles valaient au départ,
-   * jamais la valeur.
+   * jamais la valeur. Une alerte qui tient déjà, posée par un autre runner pendant cette mission, est complétée : elle
+   * garde sa mission, et l'empreinte la plus ancienne d'une clé que les deux ont vue changer.
    */
   private keep(change: GateChange): void {
     const start = this.guard.snapshot();
-    const hold: GateHold = {
-      run: this.runId, ...(this.issue ? { issue: this.issue } : {}), rule: change.rule, at: new Date().toISOString(),
-      ...(this.home ? { home: this.home } : {}),
-      user: Object.fromEntries((change.keys ?? []).map((key) => [key, fingerprint(start.user[key])])),
-      ...(change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {}),
-    };
+    const own = userSettingsPath(this.guard.env);
+    const seen: GateHold["settings"] = change.keys?.length
+      ? { [own]: Object.fromEntries(change.keys.map((key) => [key, fingerprint(start.user[key])])) }
+      : {};
+    const policy = change.rule === POLICY_CHANGED ? { policy: fingerprint(start.policy) } : {};
+    const held = readHold(this.file, this.guard.env);
+    const files = [...new Set([...Object.keys(seen), ...Object.keys(held?.settings ?? {})])];
+    const hold: GateHold = held
+      ? { ...policy, ...held, settings: Object.fromEntries(files.map((path) => [path, { ...seen[path], ...held.settings[path] }])) }
+      : {
+        run: this.runId, ...(this.issue ? { issue: this.issue } : {}), rule: change.rule, at: new Date().toISOString(),
+        ...(this.home ? { home: this.home } : {}), settings: seen, ...policy,
+      };
     try {
-      mkdirSync(dirname(this.file), { recursive: true });
-      writeFileSync(this.file, JSON.stringify(hold, null, 2), { encoding: "utf8", mode: 0o600 });
+      writeHold(this.file, hold);
     } catch (e) {
       log.warn(`The alert could not be kept for the next mission: ${(e as Error).message}`);
     }

@@ -4,8 +4,10 @@ import { dirname, join } from "node:path";
 
 import type { Claim, RunnerEvent } from "./api.js";
 import { ApprovalServer, exactAction, type ApprovalApi } from "./approvals.js";
+import { agentGitEnv, withoutCdpath, withoutTaskforce } from "./child-env.js";
 import type { RunnerConfig } from "./config.js";
 import { EventRelay, type EventSink } from "./events.js";
+import { DeclaredHooksOff } from "./git-hooks.js";
 import { alarmEvents, GATE_SILENT, gateSilentText, SETTINGS_CHANGED, settingsChangedText, type ConfigGuard } from "./guard.js";
 import { maskSecrets, type RulesBundle } from "./harness/engine/rules-engine.js";
 import type { Exposure } from "./harness/exposure.js";
@@ -134,6 +136,8 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
     // commandes hors de la porte, et le garde ne les voit pas (R159, revue de la porte, B1). Vérifié sur la CLI 2.1.312,
     // avec la connexion par abonnement : la session part, sans aucune de ces sources ; les hooks du runner tiennent.
     "--setting-sources", "",
+    // Aucun skill ni aucune commande, pas même ceux livrés avec Claude Code.
+    "--disable-slash-commands",
     "--settings", settingsPath,
     "--max-turns", String(config.agent.maxTurns),
   ];
@@ -153,18 +157,16 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
  * Environnement de l'agent. Par défaut (`auth: "subscription"`) la clé API ambiante est RETIRÉE : sinon
  * Claude Code la préfère au login de l'abonnement, et la facture part sur le compte API sans prévenir.
  */
-export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base };
+export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string): NodeJS.ProcessEnv {
+  // Rien du runner ne descend dans le processus de l'agent : ni ses identifiants machine, ni son dossier, ni son adresse,
+  // ni le dossier de l'alerte de la porte (R159, L9). Son git ne lance pas les hooks du dépôt (README, « Git hooks »), et
+  // ses `cd` partent du dossier où il est.
+  const env: NodeJS.ProcessEnv = agentGitEnv(withoutCdpath(withoutTaskforce(base)), hooksOff);
   if (config.agent.auth === "subscription") {
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;
   } else if (!env.ANTHROPIC_API_KEY) {
     throw new Error('agent.auth is "api-key" but ANTHROPIC_API_KEY is not set in the environment');
-  }
-  // Rien du runner ne descend dans le processus de l'agent : ni ses identifiants machine, ni son dossier, ni son adresse,
-  // ni le dossier de l'alerte de la porte (R159, L9).
-  for (const name of Object.keys(env)) {
-    if (name.startsWith("TASKFORCE_")) delete env[name];
   }
   if (hookToken) env[HOOK_TOKEN_ENV] = hookToken;
   else delete env[HOOK_TOKEN_ENV];
@@ -219,8 +221,9 @@ export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseU
     // mission : les hooks HTTP de la personne vers d'autres adresses n'y tournent que si ses réglages les permettent.
     allowedHttpHookUrls: [`${new URL(preToolUseUrl).origin}/*`],
     httpHookAllowedEnvVars: [HOOK_TOKEN_ENV],
-    // Ni le mode sans échec ni le mode minimal (`--bare`), qui partent sans hooks.
-    env: { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" },
+    // Ni le mode sans échec ni le mode minimal (`--bare`), qui partent sans hooks. Une mention `@fichier` reste du texte :
+    // l'agent ouvre le fichier avec ses outils, par la porte. Et la mission part sans les notes de Claude Code.
+    env: { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
     hooks: {
       // Avant CHAQUE action, autorisée d'avance ou non : les règles de la mission, jugées sur place, et la personne pour
       // ce qu'elles demandent.
@@ -270,6 +273,17 @@ const MAX_BRIEF = 200_000;
 export function briefEvent(prompt: string): RunnerEvent {
   return { kind: "brief", text: "The brief given to Claude Code", body: cut(maskSecrets(prompt), MAX_BRIEF) };
 }
+
+/**
+ * Ce que le dossier garde d'une action que le runner n'a pas su juger, et qu'il a donc refusée : une décision sans règle ni
+ * faits, que le vérificateur compte parmi celles qu'il ne rejuge pas.
+ */
+export function unjudgedEvent(tool: string): RunnerEvent {
+  return { kind: "decision", tool: toolLabel(tool), text: "The runner could not judge this action, so it refused it.", effect: "deny" };
+}
+
+/** Une étape de l'agent que la chronologie n'a pas su dire : elle y laisse sa marque. */
+const STEP_NOT_SHOWN: RunnerEvent = { kind: "error", text: "The runner could not read one step of Claude Code, so it is not shown here." };
 
 const truthy = (value: string | undefined): boolean => value !== undefined && /^(1|true|yes|on)$/i.test(value.trim());
 
@@ -430,6 +444,10 @@ export async function runAgent(
   mkdirSync(tmp, { recursive: true });
   const mcpConfigPath = join(tmp, `run-${claim.runId}-mcp.json`);
   const settingsPath = join(tmp, `run-${claim.runId}-settings.json`);
+  // Les hooks que les réglages de git déclarent : relus avant chaque départ de l'agent, puis après chaque outil qui a pu écrire.
+  const gitHooks = new DeclaredHooksOff(join(tmp, `run-${claim.runId}-hooks.gitconfig`), workDir);
+  const { onWrite } = opts;
+  opts = { ...opts, onWrite: () => { onWrite?.(); void gitHooks.update(); } };
 
   const relay = opts.relay ?? new EventRelay(api, claim.runId);
   // La porte cède (une action qui ne passe pas par elle, des réglages qui la touchent) : Claude Code s'arrête tout de
@@ -465,6 +483,7 @@ export async function runAgent(
         ...(facts.length > 0 ? { facts } : {}), ...exactAction(tool, input, workDir),
       }]);
     },
+    onUnjudged: (tool) => relay.push([unjudgedEvent(tool)]),
     beforeAsk: () => relay.flush(),
     // Déjà autorisée pour toute la mission (R46) : la décision de la personne s'applique encore, et le dossier le garde.
     onMissionAllowed: (tool, scope, input) => {
@@ -481,18 +500,10 @@ export async function runAgent(
       else log.info("Nothing in that change touches the rules: the mission goes on with the settings it started with.");
     },
   });
-  const hookUrl = await approvals.start();
-
-  writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig(config, claim, sessionToken)), { encoding: "utf8", mode: 0o600 });
-  writeFileSync(settingsPath, JSON.stringify(agentSettings(config, hookUrl, approvals.preToolUseUrl, approvals.configChangeUrl)),
-    { encoding: "utf8", mode: 0o600 });
 
   const prompt = opts.mode === "repoless" ? buildReplyPrompt(claim)
     : claim.followUp ? buildFollowUpPrompt(claim, opts.branch ?? "", claim.followUp.comments)
     : buildPrompt(claim, opts.branch ?? "");
-  // Le brief tel qu'il part à l'agent entre au dossier par son empreinte, son texte à côté de la chaîne (R198) ; trop
-  // long, il est coupé entre deux caractères, et la coupe se dit (R159, L4).
-  relay.push([briefEvent(prompt)]);
   const session = new SessionRecord(opts.sessionFile);
   // agentEnv ne touche pas à ce qui choisit le fournisseur (Bedrock, Vertex, l'adresse de l'API) : il se lit ici, avec
   // les réglages que Claude Code charge au lancement (R159, second tour, L-c).
@@ -500,6 +511,25 @@ export async function runAgent(
   // Ce que Claude Code dit de lui au démarrage, et chaque modèle que ses réponses nomment (R159, L5).
   let started: { version?: string; model?: string; session?: string } | null = null;
   const served: string[] = [];
+
+  /** Ce qu'une ligne de l'agent ajoute à la chronologie ; une ligne qu'elle ne sait pas dire n'arrête pas la mission. */
+  const timeline = (message: unknown): void => {
+    try {
+      // L'agent réellement lancé, tel qu'il se présente : sa version, son modèle, sa session (R198) ; puis chaque
+      // modèle qui a réellement répondu.
+      const info = agentInfo(message);
+      if (info) {
+        started = { ...(started ?? {}), ...info };
+        relay.push([agentEvent(started, served, provider)]);
+      }
+      const model = servedModel(message);
+      if (model && !served.includes(model)) served.push(model);
+      relay.push(toEvents(message, workDir));
+    } catch (e) {
+      log.error(`One step of Claude Code is not in the timeline: ${(e as Error).name}`);
+      relay.push([STEP_NOT_SHOWN]);
+    }
+  };
 
   /** Un passage de l'agent ; `resume` : la session à continuer. */
   const attempt = async (resume: string | null): Promise<AgentOutcome> => {
@@ -509,7 +539,7 @@ export async function runAgent(
     try {
       const result = await run(config.agent.command, agentArgs(config, claim, mcpConfigPath, settingsPath, resume), {
         cwd: workDir,
-        env: agentEnv(config, process.env, approvals.token),
+        env: agentEnv(config, process.env, approvals.token, await gitHooks.update()),
         timeoutMs: config.agent.timeoutMinutes * 60_000,
         signal,
         onStdin: (stdin) => {
@@ -519,25 +549,19 @@ export async function runAgent(
         },
         onStdoutLine: (line) => {
           session.line(line);
+          let message: unknown;
           try {
-            const message: unknown = JSON.parse(line);
-            // L'agent réellement lancé, tel qu'il se présente : sa version, son modèle, sa session (R198) ; puis chaque
-            // modèle qui a réellement répondu.
-            const info = agentInfo(message);
-            if (info) {
-              started = { ...(started ?? {}), ...info };
-              relay.push([agentEvent(started, served, provider)]);
-            }
-            const model = servedModel(message);
-            if (model && !served.includes(model)) served.push(model);
-            relay.push(toEvents(message, workDir));
-            const bypass = gate.check(message, (id) => approvals.passedGate(id));
-            if (bypass) raise(GATE_SILENT, gateSilentText(toolLabel(bypass.tool)), toolLabel(bypass.tool));
-            if (watcher.wrote(message)) opts.onWrite?.();
-            (conversation as AgentConversation | null)?.heard(message);
+            message = JSON.parse(line);
           } catch {
-            // ligne non JSON (avertissement de la CLI) : rien pour la chronologie
+            return; // ligne non JSON (avertissement de la CLI) : rien pour la chronologie
           }
+          // La porte d'abord, sans rien devant elle : une action qui a tourné sans passer par elle arrête la mission, que la
+          // chronologie sache dire cette ligne ou non.
+          const bypass = gate.check(message, (id) => approvals.passedGate(id));
+          timeline(message);
+          if (bypass) raise(GATE_SILENT, gateSilentText(toolLabel(bypass.tool)), toolLabel(bypass.tool));
+          if (watcher.wrote(message)) opts.onWrite?.();
+          (conversation as AgentConversation | null)?.heard(message);
         },
       });
       if (alarm !== null) return { ok: false, text: alarm, costUsd: null, turns: null, alarm: true };
@@ -554,7 +578,16 @@ export async function runAgent(
     }
   };
 
+  // À partir d'ici, tout ce qui s'ouvre se referme, quoi qu'il arrive : le serveur de la porte, et les fichiers, dont l'un porte
+  // le jeton de la mission.
   try {
+    const hookUrl = await approvals.start();
+    writeFileSync(mcpConfigPath, JSON.stringify(mcpConfig(config, claim, sessionToken)), { encoding: "utf8", mode: 0o600 });
+    writeFileSync(settingsPath, JSON.stringify(agentSettings(config, hookUrl, approvals.preToolUseUrl, approvals.configChangeUrl)),
+      { encoding: "utf8", mode: 0o600 });
+    // Le brief tel qu'il part à l'agent entre au dossier par son empreinte, son texte à côté de la chaîne (R198) ; trop
+    // long, il est coupé entre deux caractères, et la coupe se dit (R159, L4).
+    relay.push([briefEvent(prompt)]);
     const resumed = claim.followUp?.sessionId ?? null;
     let outcome = await attempt(resumed);
     if (resumed && outcome.sessionLost && !outcome.alarm) {
@@ -576,5 +609,6 @@ export async function runAgent(
     await approvals.stop();
     rmSync(mcpConfigPath, { force: true });
     rmSync(settingsPath, { force: true });
+    await gitHooks.close();
   }
 }

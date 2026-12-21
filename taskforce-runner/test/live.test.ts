@@ -419,18 +419,33 @@ describe("porte locale : le hook PreToolUse jugé par les règles de la mission"
     }
   });
 
-  it("corps illisible : refusé, au format du hook PreToolUse", async () => {
-    const server = new ApprovalServer(fakeApi(["ALLOWED"]), 42, WORK, { waitMs: 100, rules: DEFAULT_RULES });
-    await server.start();
-    try {
-      const res = await fetch(server.preToolUseUrl, { method: "POST", headers: { Authorization: `Bearer ${server.token}` }, body: "{not json" });
-      const output = ((await res.json()) as PreToolUseOutput).hookSpecificOutput;
-      assert.equal(output?.hookEventName, "PreToolUse");
-      assert.equal(output?.permissionDecision, "deny");
-    } finally {
-      await server.stop();
-    }
-  });
+  // Ce que le runner ne sait pas juger se refuse, au format du hook, et la trace garde ce refus avec l'outil quand il est lu.
+  const write = { tool_name: "Write", tool_input: { file_path: inWork("a.ts"), content: "x" } };
+  const unjudged: Array<[label: string, body: string, rules: RulesBundle, tool: string]> = [
+    ["un corps illisible", "{not json", DEFAULT_RULES, "unknown tool"],
+    ["un corps trop long pour être lu", JSON.stringify({ ...write, tool_input: { ...write.tool_input, content: "x".repeat(1_000_000) } }),
+      DEFAULT_RULES, "unknown tool"],
+    ["une règle que le moteur refuse de juger", JSON.stringify(write),
+      { ...DEFAULT_RULES, rules: [{ id: "no-when", effect: "allow" }] } as unknown as RulesBundle, "Write"],
+  ];
+  for (const [label, body, rules, tool] of unjudged) {
+    it(`${label} : refusé, et la trace garde ce refus sans décision des règles`, async () => {
+      const refused: string[] = [];
+      const judged: string[] = [];
+      const server = new ApprovalServer(fakeApi(["ALLOWED"]), 42, WORK, {
+        waitMs: 100, rules, onDecision: (name) => judged.push(name), onUnjudged: (name) => refused.push(name),
+      });
+      await server.start();
+      try {
+        const res = await fetch(server.preToolUseUrl, { method: "POST", headers: { Authorization: `Bearer ${server.token}` }, body });
+        const output = ((await res.json()) as PreToolUseOutput).hookSpecificOutput;
+        assert.deepEqual([output?.hookEventName, output?.permissionDecision], ["PreToolUse", "deny"]);
+        assert.deepEqual([refused, judged], [[tool], []]);
+      } finally {
+        await server.stop();
+      }
+    });
+  }
 
   it("jeton absent : 401, rien n'est jugé", async () => {
     const decisions: string[] = [];
@@ -555,6 +570,10 @@ describe("le fil de détente de la porte : une action sans PreToolUse arrête la
     ["un refus faute d'accord, hooks coupés : la porte a cédé quand même", [call("w", "Write"), result("w", "Permission for this tool use was denied.", true)], [], "Write w"],
     ["EndConversation ne passe jamais par PreToolUse", [call("z", "EndConversation"), result("z", "ended")], [], null],
     ["un résultat sans appel dans cette sortie ne dit rien de la mission", [result("old", "ok")], [], null],
+    ["des lignes et des parties qui ne se lisent pas n'empêchent pas de lire les suivantes", [
+      null, 12, "text", { type: "assistant", message: "text" }, { type: "assistant", message: { content: [null, "text", ...call("w", "Write").message.content] } },
+      { type: "user", message: { content: [null, 12, ...result("w", "File created").message.content] } },
+    ], [], "Write w"],
   ];
   for (const [label, lines, gated, expected] of cases) {
     it(`${label} -> ${expected ?? "rien"}`, () => assert.equal(replay(lines, gated), expected));
@@ -655,6 +674,10 @@ describe("Accorder (R78) : la demande dit sa règle, et un accord peut valoir po
     ["un programme désigné par un chemin hors de la copie", "Bash", { command: "/usr/bin/curl -s https://example.com" }, ["shell:curl", "shell:curl:unbounded"]],
     ["une commande composée : chaque morceau qui demande, pas son premier programme", "Bash", { command: "git status && npm install lodash && curl -s https://example.com" }, ["shell:npm", "shell:curl"]],
     ["une lecture hors de la copie : une portée à elle", "Bash", { command: "cat /etc/hosts" }, ["shell:cat:unbounded"]],
+    ["un sous-agent dans un autre dossier, pas sur un autre ordinateur", "Agent", { prompt: "x", isolation: "worktree" }, ["Agent:worktree"]],
+    ["un sous-agent sur un autre ordinateur", "Task", { prompt: "x", isolation: "remote" }, ["Task:remote"]],
+    ["une isolation inconnue : le sous-agent, sans ce que l'agent a écrit", "Agent", { prompt: "x", isolation: "elsewhere" }, ["Agent"]],
+    ["un outil inconnu : lui-même, quoi que dise son entrée", "mcp__other__send", { isolation: "remote" }, ["mcp__other__send"]],
   ];
   for (const [label, tool, input, expected] of scopes) {
     it(`portée d'un accord pour la mission : ${label} -> ${expected.join(", ")}`, () => {
