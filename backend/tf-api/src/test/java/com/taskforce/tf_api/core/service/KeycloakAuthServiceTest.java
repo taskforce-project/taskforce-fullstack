@@ -125,18 +125,20 @@ class KeycloakAuthServiceTest {
         }
 
         @Test
-        @DisplayName("devrait lancer exception si erreur HTTP autre que 401")
+        @DisplayName("une erreur HTTP autre que 401 se dit sans la réponse de Keycloak")
         void authenticate_withHttpError_shouldThrowException() {
             // Given
             when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(Map.class)))
-                    .thenThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST, "Bad Request"));
+                    .thenThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST, "Bad Request",
+                        "{\"error\":\"invalid_grant\",\"error_description\":\"Account disabled\"}"
+                            .getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8));
 
             // When/Then
             assertThatThrownBy(() ->
                     keycloakAuthService.authenticate("test@example.com", "pass")
             )
                     .isInstanceOf(RuntimeException.class)
-                    .hasMessageContaining("Authentication error");
+                    .hasMessage("Authentication error");
         }
 
         @Test

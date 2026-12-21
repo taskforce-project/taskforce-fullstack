@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -265,6 +266,48 @@ class AuthControllerWebMvcTest {
                 .content(VERIFY_OTP.formatted("123456", "password1").replace("}", ",\"newPassword\":\"password1\"}")))
             .andExpect(status().is4xxClientError())
             .andExpect(jsonPath("$.message").value("The identity service is unavailable. Please try again later."));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"register", "verify-otp", "resend-otp", "login", "forgot-password", "reset-password"})
+    @DisplayName("quand la base refuse une écriture, la personne lit le texte général, pas la requête")
+    void database_failure_is_not_shown(String route) throws Exception {
+        var refused = new DataIntegrityViolationException("could not execute statement [ERROR: duplicate key value "
+            + "violates unique constraint \"users_keycloak_id_key\"]; SQL [insert into users (email) values (?)]");
+        when(authService.register(any())).thenThrow(refused);
+        when(authService.verifyOtpAndCompleteRegistration(any())).thenThrow(refused);
+        when(authService.resendOtp(anyString())).thenThrow(refused);
+        when(authService.login(any())).thenThrow(refused);
+        doThrow(refused).when(authService).forgotPassword(anyString());
+        doThrow(refused).when(authService).resetPassword(anyString(), anyString(), anyString());
+
+        mockMvc.perform(post("/api/auth/" + route).contentType(MediaType.APPLICATION_JSON)
+                .content(VERIFY_OTP.formatted("123456", "password1").replace("}", ",\"newPassword\":\"password1\"}")))
+            .andExpect(status().is4xxClientError())
+            .andExpect(jsonPath("$.message").value("An unexpected error occurred. Please try again later."));
+    }
+
+    @Test
+    @DisplayName("une session qui ne se renouvelle pas faute de Keycloak le dit, sans l'adresse de Keycloak")
+    void refresh_token_identity_service_down_401() throws Exception {
+        when(authService.refreshToken(anyString())).thenThrow(new ProcessingException(
+            "RESTEASY004655: Unable to invoke request: org.apache.http.NoHttpResponseException: keycloak:8080 failed to respond"));
+
+        mockMvc.perform(post("/api/auth/refresh-token").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"rt\"}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("The identity service is unavailable. Please try again later."));
+    }
+
+    @Test
+    @DisplayName("une déconnexion qui échoue dans la base le dit avec le texte général")
+    void logout_database_failure_400() throws Exception {
+        doThrow(new DataIntegrityViolationException("could not execute statement [ERROR: ...]; SQL [delete from refresh_tokens]"))
+            .when(authService).logout(anyString());
+
+        mockMvc.perform(post("/api/auth/logout").header("Authorization", "Bearer tok"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("An unexpected error occurred. Please try again later."));
     }
 
     @Test
