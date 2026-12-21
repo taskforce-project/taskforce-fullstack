@@ -93,6 +93,13 @@ describe("une recherche se juge par le dossier qu'elle lit", () => {
     assert.equal(effect("Read", { file_path: join(work, "README.md"), path: other }).effect, "ask");
   });
 
+  it("une capture d'écran de Mac se juge aussi sous l'autre nom que Read essaie : devant AM ou PM, l'espace fine ou l'ordinaire", () => {
+    for (const name of ["a\u202fPM.png", "b AM.png", "c\u202fPM.txt", "\u202fPM.png"]) symlinkSync(other, join(docs, name), "junction");
+    const answer = (tool: string, name: string): Effect => effect(tool, { file_path: join(docs, name), content: "x" }).effect;
+    assert.deepEqual(["a PM.png", "b\u202fAM.png", "c PM.txt", " PM.png"].map((name) => answer("Read", name)), ["ask", "ask", "allow", "allow"]);
+    assert.equal(answer("Write", "a PM.png"), answer("Write", "c PM.txt"));
+  });
+
   it("un outil de fichier sans chemin se demande", () => {
     for (const input of [{}, { file_path: 7 }, { file: "README.md" }]) assert.equal(effect("Write", input).effect, "ask", JSON.stringify(input));
   });

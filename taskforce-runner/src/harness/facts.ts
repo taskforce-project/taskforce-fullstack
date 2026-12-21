@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:p
 
 import { foldersOf, readCommand, type Command, type Word } from "./command-line.js";
 import { secretIn, type Facts } from "./engine/rules-engine.js";
-import { atMost, entryAt, fromGitBash, MAX_PATH, namesIn, place, readings, realPath, toolPath } from "./tool-path.js";
+import { atMost, entryAt, fromGitBash, MAX_PATH, namesIn, otherScreenshot, place, readings, realPath, toolPath } from "./tool-path.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -405,10 +405,13 @@ function describedFacts(toolName: string, toolInput: unknown, workDir: string, c
     const given = (search ? [input.path, input.file_path, input.notebook_path] : [input.file_path, input.path, input.notebook_path])
       .filter((v) => typeof v === "string");
     if (given.length === 0 && !search) return unbounded({ action: fileAction, tool: toolName });
-    const places = (given.length > 0 ? given : [""]).map((text) => {
+    const places = (given.length > 0 ? given : [""]).flatMap((text) => {
       const used = toolPath(text, cwd);
-      const at = locate(workDir, used.path);
-      return { path: at.path, bounded: at.bounded && used.sure };
+      const other = toolName === "Read" ? otherScreenshot(used.path) : null;
+      return [used.path, ...(other === null ? [] : [other])].map((file) => {
+        const at = locate(workDir, file);
+        return { path: at.path, bounded: at.bounded && used.sure };
+      });
     });
     const path = places[0]?.path ?? ".";
     const facts: Facts = { action: fileAction, tool: toolName, ...(given.length > 0 || path !== "." ? { path } : {}) };

@@ -59,6 +59,15 @@ export function toolPath(given: string, cwd: string, machine: Machine = thisMach
 }
 
 /**
+ * L'autre nom que Read essaie quand il ne trouve pas une capture d'écran de Mac : devant `AM.png` ou `PM.png`, l'espace fine
+ * insécable au lieu de l'ordinaire, ou l'inverse. null pour tout autre fichier.
+ */
+export function otherScreenshot(file: string): string | null {
+  const [, space, end] = /.([ \u202f])([AP]M\.png)$/.exec(path.basename(file)) ?? [];
+  return space && end ? file.replace(space + end, (space === " " ? "\u202f" : " ") + end) : null;
+}
+
+/**
  * Un chemin du réseau ou d'un périphérique (`\\serveur\partage`, `\\?\…`), sauf sur le partage de la copie. Il est hors de la
  * copie, et ne se suit pas pour être jugé ni montré.
  */
