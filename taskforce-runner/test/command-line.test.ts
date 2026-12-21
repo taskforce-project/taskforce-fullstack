@@ -168,6 +168,7 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
 
   const cases: Array<[string, string, "allow" | "ask"]> = [
     ["un motif dans un dossier", "cat src/*.txt lib/[ab].txt", "allow"],
+    ["un chemin ou un motif sous un fichier", "cat a.txt/b.txt b.txt/*/a.txt", "allow"],
     ["un motif dans la valeur d'une option", "grep -rn x --include=*.txt src", "allow"],
     ["un motif en tête de mot peut devenir une option", "wc -l *.txt", "ask"],
     ["un motif dans le nom d'une option aussi", "grep -rn x --i*=a src", "ask"],
@@ -225,6 +226,38 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     assert.equal(judge("cat src/far/../a.txt"), "ask");
   });
 
+  it("un lien se suit, ou se demande, là où le chemin entier devient trop long pour le système", { skip: process.platform === "win32" && "Windows en lit un bien plus long" }, (t) => {
+    // Une copie presque au bout de ce que le système lit d'un coup, et des dossiers qui le dépassent : depuis elle, ils se lisent.
+    const room = (process.platform === "linux" ? 4_095 : 1_023) - 200 - root.length;
+    const [top, folder, link, start] = [join(root, "a".repeat(99)), "é".repeat(25), "l".repeat(50), process.cwd()];
+    const far = join(root, `${"a".repeat(99)}/`.repeat(Math.floor(room / 100)));
+    t.after(() => { process.chdir(start); execFileSync("rm", ["-rf", top]); });
+    mkdirSync(far, { recursive: true });
+    process.chdir(far);
+    for (let i = 0; i < 9; i++) {
+      mkdirSync(folder);
+      process.chdir(folder);
+      symlinkSync(root, link);
+      writeFileSync("a.txt", "x\n");
+    }
+    process.chdir(start);
+    const from = (command: string): string => decideAll(defaults, toolFacts("Bash", { command }, far)).effect;
+    const own = [];
+    for (let depth = 1; depth < 9; depth++) {
+      const deep = Array(depth).fill(folder).join("/");
+      for (const line of [`cat ${deep}/${link}/a.txt`, `cat ${deep}/l*/a.txt`, `cat ${deep}/é*/l*/a.txt`, `cat ${deep}/é*/${link}/a.txt`,
+        `cd ${deep} && cat ${link}`, `ls ${deep}/${link}/..`]) {
+        assert.equal(from(line), "ask", `${depth} : ${line.replaceAll(folder, "d").replaceAll(link, "l")}`);
+      }
+      own.push(from(`cat ${deep}/a.txt`));
+    }
+    assert.deepEqual([own.at(0), own.at(-1)], ["allow", "ask"]);
+  });
+
+  it("un nom trop long pour tous les disques n'en est pas un", () => {
+    for (const name of ["a".repeat(300), `${"a".repeat(300)}/b`]) assert.equal(judge(`grep -n ${name} a.txt`), "allow");
+  });
+
   it("un motif se juge par les noms qu'il couvre", (t) => {
     for (const folder of ["../other", "docs", "lib/deep", "near", "crowd", "nested/x/.git"]) mkdirSync(join(copy, folder), { recursive: true });
     for (const file of ["docs/a.txt", "nested/a.txt", "nested/x/.git/a.txt"]) writeFileSync(join(copy, file), "x\n");
@@ -246,6 +279,20 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
       ...(existsSync(join(copy, "nested", "x", "GIT~1")) ? ["nested/*/GIT~1/a.txt"] : [])];
     assert.deepEqual(read(outside), Object.fromEntries(outside.map((file) => [file, "ask"])));
     for (const many of [`crowd/${"**/".repeat(100)}b.txt`, "crowd/* ".repeat(100)]) assert.equal(judge(`cat ${many}`), "ask", "trop de noms à lire");
+  });
+
+  it("un nom qui n'est pas du texte ne se relit pas -> ask", (t) => {
+    const odd = (...names: string[]): Buffer => Buffer.concat([Buffer.from(`${copy}/odd/`), Buffer.from([0xff]), Buffer.from(names.join(""))]);
+    mkdirSync(join(copy, "odd"));
+    try {
+      mkdirSync(odd());
+      symlinkSync(root, odd("/in"));
+      symlinkSync(odd(), join(copy, "to-odd"));
+    } catch {
+      t.skip("ce disque ne prend pas un tel nom");
+      return;
+    }
+    assert.deepEqual(["ls odd", "cat odd/*/in/a.txt", "cat odd/*/i*/a.txt", "cat to-odd/in/../a.txt"].map(judge), ["allow", "ask", "ask", "ask"]);
   });
 
   it("sous Windows, un chemin se lit comme Git Bash et Windows le lisent tous deux", { skip: process.platform !== "win32" }, () => {

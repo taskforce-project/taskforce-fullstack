@@ -1,4 +1,4 @@
-import { lstatSync, readlinkSync, realpathSync } from "node:fs";
+import { lstatSync, readdirSync, readlinkSync, realpathSync, type Dirent, type Stats } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
@@ -71,43 +71,59 @@ export function elsewhere(file: string, workDir: string): boolean {
 const MAX_LINKS = 40;
 /** Aucun fichier d'un dépôt n'a un chemin plus long : au-delà, il ne se suit pas, et se demande. */
 export const MAX_PATH = 4_096;
+/** Le plus long chemin que le système lit d'un coup, en octets. */
+const SYSTEM_PATH = process.platform === "linux" ? 4_095 : 1_023;
 
-/** Rien ne porte ce nom : ni fichier, ni dossier, ni lien. */
-export function missing(file: string): boolean {
+/**
+ * Ce qui porte ce nom, un lien compris ; undefined quand rien ne le porte. Lève quand on ne sait pas le dire : un chemin trop long
+ * pour que le système le lise d'un coup, ou un nom qui n'est pas du texte, que Node rend
+ * déformé (U+FFFD).
+ */
+export function entryAt(file: string): Stats | undefined {
+  if (file.includes("\ufffd")) throw new Error("a name that is not text");
   try {
-    return lstatSync(file, { throwIfNoEntry: false }) === undefined;
-  } catch {
-    return false;
+    return lstatSync(file, { throwIfNoEntry: false });
+  } catch (error) {
+    // Rien n'est sous un fichier, et rien ne porte un nom trop long dans un chemin qui ne l'est pas.
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === "ENOTDIR" || (code === "ENAMETOOLONG" && Buffer.byteLength(file) <= SYSTEM_PATH)) return undefined;
+    throw error;
   }
 }
 
-/** La cible d'un lien, même quand rien n'existe là où il mène ; null pour ce qui n'est pas un lien. */
-function linkTarget(file: string): string | null {
+/** Les noms d'un dossier ; aucun s'il n'est pas là : le shell laisse alors le motif tel quel. Lève comme {@link entryAt}. */
+export function namesIn(folder: string): Dirent[] {
+  let names: Dirent[] = [];
   try {
-    return readlinkSync(file);
-  } catch {
-    return null;
+    if (entryAt(folder)) names = readdirSync(folder, { withFileTypes: true });
+  } catch (error) {
+    if (!/^ENO(ENT|TDIR)$/.test((error as NodeJS.ErrnoException).code ?? "")) throw error;
   }
+  return names;
 }
 
 /**
  * Le chemin réel : liens et jonctions suivis, noms courts et casse tels que le disque les garde. Pour ce qui n'existe pas
- * encore, celui du plus proche parent qui existe, ou de là où mène un lien.
+ * encore, celui du plus proche parent qui existe, ou de là où mène un lien. Lève quand le système ne sait pas le dire (entryAt).
  */
 export function realPath(file: string, links = 0): string {
   const parent = path.dirname(file);
-  if (parent !== file && missing(file)) return path.join(realPath(parent, links), path.basename(file));
-  for (const real of [realpathSync.native, realpathSync]) {
-    try {
-      return real(file);
-    } catch {
-      // absent, ou un disque qui ne sait pas répondre à cette lecture-là : la suivante
+  const entry = parent === file ? null : entryAt(file);
+  if (entry !== undefined) {
+    for (const real of [realpathSync.native, realpathSync]) {
+      try {
+        return real(file);
+      } catch {
+        // un lien vers ce qui n'existe pas, ou un disque qui ne sait pas répondre à cette lecture-là : la suivante
+      }
+    }
+    if (entry === null) return file;
+    if (entry.isSymbolicLink()) {
+      if (links === MAX_LINKS) throw new Error("too many links");
+      return realPath(path.resolve(realPath(parent, links), readlinkSync(file)), links + 1);
     }
   }
-  if (parent === file) return file;
-  const target = links < MAX_LINKS ? linkTarget(file) : null;
-  return target === null ? path.join(realPath(parent, links), path.basename(file))
-    : realPath(path.resolve(realPath(parent, links), target), links + 1);
+  return path.join(realPath(parent, links), path.basename(file));
 }
 
 /** Où tombe un fichier : dans la copie, son chemin relatif en barres obliques (`.` pour elle) ; dehors, son chemin réel entier. */
@@ -116,11 +132,15 @@ export interface Place {
   inside: boolean;
 }
 
-/** Où tombe `file`, un chemin entier, liens suivis. */
+/** Où tombe `file`, un chemin entier, liens suivis ; dehors quand le système ne sait pas le suivre. */
 export function place(file: string, workDir: string): Place {
   if (file.length > MAX_PATH || elsewhere(file, workDir)) return { path: file, inside: false };
-  const target = realPath(path.resolve(workDir, file));
-  const rel = path.relative(realPath(path.resolve(workDir)), target);
-  if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { path: target, inside: false };
-  return { path: rel.split(path.sep).join("/") || ".", inside: true };
+  try {
+    const target = realPath(path.resolve(workDir, file));
+    const rel = path.relative(realPath(path.resolve(workDir)), target);
+    if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { path: target, inside: false };
+    return { path: rel.split(path.sep).join("/") || ".", inside: true };
+  } catch {
+    return { path: file, inside: false };
+  }
 }

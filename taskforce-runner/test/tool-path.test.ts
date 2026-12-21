@@ -108,7 +108,20 @@ describe("où tombe un fichier", () => {
   it("un chemin trop long pour un dépôt ne se suit pas : il n'est pas dans la copie", () => {
     const long = join(work, "a/".repeat(2_100));
     assert.deepEqual(place(long, work), { path: long, inside: false });
-    assert.equal(place(join(work, "a/".repeat(1_000)), work).inside, true);
+    assert.equal(place(join(work, "a/".repeat(300)), work).inside, true);
+    // En octets, Linux s'arrête à 4 095, et macOS à 1 023 ; Windows lit celui-ci.
+    assert.equal(place(join(work, "é/".repeat(1_900)), work).inside, windows);
+  });
+
+  it("une suite de liens sans fin ne se suit pas", (t) => {
+    try {
+      symlinkSync(join(work, "there"), join(work, "here"), "junction");
+      symlinkSync(join(work, "here"), join(work, "there"), "junction");
+    } catch {
+      t.skip("liens non permis sur ce poste");
+      return;
+    }
+    for (const file of [join(work, "here"), join(work, "here", "a.txt")]) assert.deepEqual(place(file, work), { path: file, inside: false });
   });
 
   it("dehors, son chemin réel entier, aussi par un lien de la copie", () => {

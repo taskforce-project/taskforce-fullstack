@@ -1,9 +1,9 @@
-import { lstatSync, readdirSync, statSync, type Dirent } from "node:fs";
+import { statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 import { foldersOf, readCommand, type Command, type Word } from "./command-line.js";
 import { secretIn, type Facts } from "./engine/rules-engine.js";
-import { fromGitBash, MAX_PATH, missing, place, realPath, toolPath } from "./tool-path.js";
+import { entryAt, fromGitBash, MAX_PATH, namesIn, place, realPath, toolPath } from "./tool-path.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -73,14 +73,6 @@ function unbounded(facts: Facts): Facts[] {
 
 const WINDOWS = process.platform === "win32";
 
-function isLink(path: string): boolean {
-  try {
-    return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() === true;
-  } catch {
-    return false;
-  }
-}
-
 function isFolder(path: string): boolean {
   try {
     return statSync(path).isDirectory();
@@ -94,7 +86,7 @@ function followed(base: string, path: string): string {
   const { root } = parse(path);
   return path.slice(root.length).split(WINDOWS ? /[\\/]/ : "/").reduce((at, name) => {
     const next = name === ".." ? dirname(at) : join(at, name);
-    return name === ".." || missing(next) ? next : realPath(next);
+    return name === ".." || !entryAt(next) ? next : realPath(next);
   }, realPath(resolve(base, root)));
 }
 
@@ -125,17 +117,9 @@ const PATH_LIKE = WINDOWS ? /[\\/~]|^[a-z]:/i : /[\\/~]/;
  * un nom nu qui est un lien du dépôt vers l'extérieur.
  */
 function pointsOutside(text: string, workDir: string, base: string): boolean {
-  if (!PATH_LIKE.test(text) && !text.startsWith("..") && !/^\.git$/i.test(text) && !isLink(join(base, text))) return false;
+  if (!PATH_LIKE.test(text) && !text.startsWith("..") && !/^\.git$/i.test(text)
+    && !entryAt(join(base, text))?.isSymbolicLink()) return false;
   return text.startsWith("~") || !fallsInCopy(text, workDir, base);
-}
-
-/** Les noms d'un dossier ; aucun s'il n'est pas là : le shell laisse alors le motif tel quel. */
-function namesIn(folder: string): Dirent[] {
-  try {
-    return readdirSync(folder, { withFileTypes: true });
-  } catch {
-    return [];
-  }
 }
 
 /** Des noms lus pour les motifs d'une ligne, au plus : au-delà, ils se demandent. */
@@ -165,7 +149,7 @@ function coversOutside(folder: string, parts: readonly string[], workDir: string
   const start = part.search(/[*?[]/);
   if (start < 0) {
     const next = join(folder, part);
-    return !missing(next) && (outside(next) || through(next));
+    return entryAt(next) !== undefined && (outside(next) || through(next));
   }
   const names = namesIn(folder);
   left.names -= names.length;
@@ -236,9 +220,13 @@ function entered(workDir: string, folder: string, { words }: Command): string | 
   const base = join(workDir, folder);
   const path = written(target.text);
   if (path === null || path.length > MAX_PATH) return null;
-  const named = [workDir, realPath(workDir)].map((root) => relative(root, resolve(base, path)).split(sep).join("/") || ".");
-  const at = locate(workDir, followed(base, path));
-  return at.bounded && named.includes(at.path) && isFolder(join(workDir, at.path)) ? at.path : null;
+  try {
+    const named = [workDir, realPath(workDir)].map((root) => relative(root, resolve(base, path)).split(sep).join("/") || ".");
+    const at = locate(workDir, followed(base, path));
+    return at.bounded && named.includes(at.path) && isFolder(join(workDir, at.path)) ? at.path : null;
+  } catch {
+    return null; // le système ne sait pas le suivre
+  }
 }
 
 /**
@@ -247,14 +235,7 @@ function entered(workDir: string, folder: string, { words }: Command): string | 
  */
 function underAnotherHead(workDir: string, folder: string): boolean {
   const names = folder === "." ? [] : folder.split("/");
-  return names.some((_, i) => {
-    try {
-      const head = lstatSync(join(workDir, ...names.slice(0, i + 1), "HEAD"), { throwIfNoEntry: false });
-      return head !== undefined && !head.isDirectory();
-    } catch {
-      return true; // on ne sait pas le lire : il se demande
-    }
-  });
+  return names.some((_, i) => entryAt(join(workDir, ...names.slice(0, i + 1), "HEAD"))?.isDirectory() === false);
 }
 
 /** Avec ces options, un programme entre dans les dossiers où mènent les liens qu'il croise : ce qu'il lit ne se borne pas. */
@@ -269,10 +250,14 @@ const THROUGH_LINKS: ReadonlyMap<string, RegExp> = new Map([
 function staysInCopy(command: Command, workDir: string, folder: string, left: Left): boolean {
   const program = command.words[0]?.text ?? "";
   if (program === "cd") return entered(workDir, folder, command) !== null;
-  if (program === "git" && underAnotherHead(workDir, folder)) return false;
   if (command.words.some(({ text }) => THROUGH_LINKS.get(program)?.test(text))) return false;
   const messages = commitMessages(command.words);
-  return command.words.every((word) => messages.has(word) || !leaves(word, workDir, join(workDir, folder), left));
+  try {
+    return !(program === "git" && underAnotherHead(workDir, folder))
+      && command.words.every((word) => messages.has(word) || !leaves(word, workDir, join(workDir, folder), left));
+  } catch {
+    return false; // le système ne sait pas lire un des chemins : elle se demande
+  }
 }
 
 /** Les commandes d'une ligne, et les dossiers de la copie où chacune peut tourner ; null quand on ne le sait pas. */
