@@ -22,7 +22,7 @@ describe("une ligne de commande : ses mots, comme le programme les reçoit", () 
     ["un mot fait de plusieurs morceaux", `cat a"b c"'d'e`, [["cat", "ab cde"]]],
     ["un mot vide", `grep "" ''`, [["grep", "", ""]]],
     ["un guillemet dans un texte", `echo "a \\"b\\" c" d`, [["echo", `a "b" c`, "d"]]],
-    ["un antislash qui ne protège rien reste", `cat "src\\app.ts" "a\\\\b"`, [["cat", "src\\app.ts", "a\\b"]]],
+    ["un antislash qui ne protège rien reste", `cat "src\\app.ts" "a\\\\" 'b\\"'`, [["cat", "src\\app.ts", "a\\", `b\\"`]]],
     ["entre guillemets simples, rien ne change", `grep '$x \\ "y" # (z)' a`, [["grep", `$x \\ "y" # (z)`, "a"]]],
     ["les séparateurs", "ls&&cat a||cat b;pwd|wc -l\nls", [["ls"], ["cat", "a"], ["cat", "b"], ["pwd"], ["wc", "-l"], ["ls"]]],
     ["une commande qui continue à la ligne", "ls &&\n\n  cat a |\nwc", [["ls"], ["cat", "a"], ["wc"]]],
@@ -52,7 +52,7 @@ describe("une ligne de commande : ses mots, comme le programme les reçoit", () 
     ["une apostrophe doublée", "cat 'a''b'"], ["un texte que Claude Code réécrit", "echo 'a > NUL b'"],
     ["un guillemet jamais fermé", "echo 'a"], ["un guillemet double jamais fermé", `echo "a`],
     ["un séparateur sans commande", "ls && && pwd"], ["une ligne qui attend sa suite", "ls &&"], ["deux points-virgules", "ls ;; pwd"],
-    ["un retour chariot", "ls\r\npwd"], ["un caractère de contrôle dans un texte", "ls 'a\rb'"], ["une suite après un `@`", "cat @{1..3}"],
+    ["un retour chariot", "ls\r\npwd"], ["un caractère de contrôle dans un texte", "ls 'a\rb'"], ["une moitié de lettre", "cat a\ud800*"], ["une suite après un `@`", "cat @{1..3}"],
     ["un heredoc hors guillemets", "echo $(cat <<'EOF'\na\nEOF\n)"], ["un heredoc qui se déplie", "echo \"$(cat <<EOF\na\nEOF\n)\""],
     ["un heredoc dont une ligne commence comme la fin", "echo \"$(cat <<'EOF'\na\nEOFb\nEOF\n)\""],
     ["un heredoc dont une ligne est la fin, après un blanc", "echo \"$(cat <<'EOF'\na\n EOF\nEOF\n)\""],
@@ -68,6 +68,19 @@ describe("une ligne de commande : ses mots, comme le programme les reçoit", () 
 
   it("un retour chariot ne cache pas la commande d'après, ni celle qu'il coupe", () => {
     assert.deepEqual(readCommand("ls\r\nnpm te\rst\r\n").commands.map((c) => c.text), ["ls", "npm test"]);
+  });
+
+  it("une ligne se lit jusqu'à une longueur, où une apostrophe compte pour cinq, et qui est plus courte sous Windows", () => {
+    const most = process.platform === "win32" ? 4_096 : 16_384;
+    const line = (length: number): string => `echo 'b' ${"a".repeat(length - 17)}`;
+    assert.deepEqual([line(most), line(most + 1)].map((l) => readCommand(l, false).sure), [true, false]);
+  });
+
+  it("deux antislashs de suite, loin d'un guillemet double, se lisent partout sauf sous Windows, où Git Bash n'en lit qu'un", () => {
+    for (const line of ["cat \"a\\\\b\"", "cat 'a\\\\b'", "cat \"a\\\\\nb\"", "cat 'a\\\\'"]) {
+      assert.equal(readCommand(line, false).sure, process.platform !== "win32", line);
+    }
+    assert.deepEqual(words("cat \"a\\\\b\" 'a\\\\b'"), [["cat", "a\\b", "a\\\\b"]]);
   });
 
   it("un shell qui ne lit que l'ASCII : ni heredoc, ni lettre accentuée hors guillemets ou devant un antislash", () => {
@@ -318,16 +331,17 @@ const OPTIONS: Readonly<Record<string, string>> = {
 
 /**
  * Les programmes que chaque ligne a lancés dans ce shell, dans la copie d'essai. Les faux programmes sont des fonctions : le
- * shell leur donne les mêmes mots, et il n'y a pas de processus à créer.
+ * shell leur donne les mêmes mots, et il n'y a pas de processus à créer. Les lignes lui arrivent comme Claude Code les donne, en un
+ * argument de `-c` : sous Windows, Git Bash en relit une partie à sa façon.
  */
 function run(name: string, shell: string, copy: string, log: string, commands: readonly string[]): Call[][] {
-  const quoted = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
+  const quoted = (text: string): string => `'${text.replaceAll("'", `'"'"'`)}'`;
   const programs = ["git", "ls", "head", "tail", "wc", "diff", "echo", "pwd"].map((program) => `${program}() { note ${program} "$@"; }`);
-  const script = [
+  const ready = `${[
     // Comme Claude Code prépare le shell ; `globskipdots` éteint, un bash d'aujourd'hui fait comme ceux d'avant.
     "{ shopt -u extglob globskipdots || setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL; } >/dev/null 2>&1",
     `PATH=/nowhere; unset CDPATH; HOME=${quoted(tmpdir().split("\\").join("/"))}`,
-    `exec 9>${quoted(log.split("\\").join("/"))}; cd ${quoted(copy.split("\\").join("/"))}; COPY=$PWD`,
+    `exec 9>>${quoted(log.split("\\").join("/"))}; cd ${quoted(copy.split("\\").join("/"))}; COPY=$PWD`,
     // Un seul `printf` par programme : ceux d'un même tube écrivent en même temps.
     "note() { printf '%s\\0' $'\\2'\"$N\" \"${PWD#\"$COPY\"}\" \"$@\" >&9; }",
     ...programs,
@@ -335,13 +349,17 @@ function run(name: string, shell: string, copy: string, log: string, commands: r
     "cat() { note cat \"$@\"; if [ $# = 0 ]; then while IFS= read -r REPLY; do printf '%s\\n' \"$REPLY\"; done; fi; }",
     "grep() { note grep \"$@\"; return 1; }; stat() { note stat \"$@\"; return 1; }",
     "command_not_found_handle() { note \"$@\"; return 127; }; command_not_found_handler() { note \"$@\"; return 127; }",
-    ...commands.map((line, i) => `N=${i}; ( ${i % 2 ? `${OPTIONS[name]}; ` : ""}eval ${quoted(line)} ) </dev/null >/dev/null 2>&1`),
-  ].join("\n");
-  const file = `${log}.sh`;
-  writeFileSync(file, `${script}\n`);
+  ].join("\n")}\n`;
+  const played = commands.map((line, i) => `N=${i}; ( ${i % 2 ? `${OPTIONS[name]}; ` : ""}eval ${quoted(line)} ) </dev/null >/dev/null 2>&1`);
   const env = { ...process.env, BASH_ENV: "", ZDOTDIR: copy };
-  const done = spawnSync(shell, [...(name === "zsh" ? ["-f"] : ["--norc", "--noprofile"]), file], { env, encoding: "utf8", timeout: 600_000 });
-  assert.equal(done.error, undefined);
+  writeFileSync(log, "");
+  for (let next = 0; next < played.length;) {
+    let script = ready;
+    // Par paquets courts : sous Windows, Git Bash ne reçoit entier qu'un argument plus court (src/harness/command-line.ts).
+    do script += `${played[next++]}\n`; while (next < played.length && script.length + (played[next]?.length ?? 0) < 8_000);
+    const done = spawnSync(shell, [...(name === "zsh" ? ["-f"] : ["--norc", "--noprofile"]), "-c", script], { env, encoding: "utf8", timeout: 600_000 });
+    assert.deepEqual([done.error, done.stderr], [undefined, ""]);
+  }
   const calls: Call[][] = commands.map(() => []);
   for (const record of readFileSync(log, "utf8").split("\u0002").slice(1)) {
     const [index = "", folder = "", ...args] = record.split("\0").slice(0, -1);

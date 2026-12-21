@@ -55,14 +55,31 @@ const ESCAPED = /\\(["\\$`])/y;
 const HEREDOC = /\$\(cat <<(-?)(['"])(\w+)\2[ \t]*\n/y;
 /** Claude Code écrit `/dev/null` à la place de ce `nul`, même dans un texte, avant de donner la ligne au shell. */
 const REWRITTEN = />[ \t]*nul(?=\s|$|[|&;)])/i;
-/** Un shell peut en perdre un, même dans un texte : Git Bash ôte les retours chariot. */
-const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/;
+/** Un shell peut en perdre un, même dans un texte : Git Bash ôte les retours chariot. Et la moitié d'une lettre lui arrive changée. */
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f-\x9f\ud800-\udfff]/u;
+const WINDOWS = process.platform === "win32";
+/** Sous Windows, la ligne est un argument qu'un programme de Windows donne à Git Bash, qui y lit deux antislashs de suite pour un seul. */
+const HALVED = /\\{2,}(?!["\\])/;
+/**
+ * Au-delà, une ligne ne se lit pas : le temps de la juger suit sa taille. La limite est plus basse sous Windows, où la ligne passe
+ * aussi par Git Bash.
+ */
+const MAX_LINE = WINDOWS ? 4_096 : 16_384;
+
+/**
+ * La ligne arrive au shell telle qu'elle est écrite. Claude Code la donne entre guillemets simples : une apostrophe y prend cinq
+ * caractères.
+ */
+function arrives(line: string): boolean {
+  return line.replaceAll("'", `'"'"'`).length <= MAX_LINE && !CONTROL.test(line) && !REWRITTEN.test(line)
+    && !(WINDOWS && HALVED.test(line));
+}
 
 /** Lit une ligne de commande. Ce qui ne se lit pas à coup sûr est découpé au mieux, pour les règles qui refusent. */
 export function readCommand(given: string, onlyAscii: boolean = readsOnlyAscii()): CommandLine {
   const line = given.replaceAll("\r", "");
   const commands: Command[] = [];
-  let sure = !CONTROL.test(given) && !REWRITTEN.test(given) && !(onlyAscii && /[^\x00-\x7f]\\/.test(given));
+  let sure = arrives(given) && !(onlyAscii && /[^\x00-\x7f]\\/.test(given));
   let text = "";
   let words: Word[] = [];
   let word: Word | null = null;
