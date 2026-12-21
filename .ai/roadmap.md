@@ -10,6 +10,12 @@
 >
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
+> **▶ MAJ 22/12/2026 - Le site vitrine passe à vite 8.3.8 et 7.3.8, qui corrigent CVE-2026-140097.** `[landing]` branche `fix/landing-vite`
+> - **Pourquoi** : Trivy échoue sur chaque PR, sur `dev` et sur la planification de `main`. La faille est critique, et les deux copies de `vite` du site l'ont (`landing-page/package-lock.json`).
+> - **Changé** : `vite` passe de 8.3.5 à 8.3.8 à la racine, et de 7.3.7 à 7.3.8 sous `@astrojs/react`. Rien d'autre ne bouge dans le verrou. Les deux versions sont sorties les 9 et 11 novembre.
+> - **Vérifié** : `npm run lint` et `npm run build` (12 pages).
+> - **Suite** : la PR Dependabot #583, qui ne monte que la copie de la racine, n'a plus d'objet.
+
 > **▶ MAJ 14/12/2026 - L'environnement de ce que le runner lance, et ce que garde l'alerte de la porte : la suite de la relecture de #574.** `[runner]` `[desktop]` PR [#575](https://github.com/taskforce-project/taskforce-fullstack/pull/575)
 > - **Hooks git** : le git de l'agent, celui du runner et `gh` ne lancent aucun hook git du dépôt, ni le programme de `core.fsmonitor` (`child-env.ts`). C'est réglé dans l'environnement, que git transmet à chaque git qu'il lance, et à un seul endroit pour tous les appels du runner (`run`, `proc.ts`). Un hook déclaré dans les réglages de git (depuis git 2.54) se coupe aussi, par son nom : ces noms se relisent avant chaque commande du runner, et pendant que l'agent travaille (`git-hooks.ts`). Le git de l'agent veut aussi qu'un dépôt nu soit nommé (`safe.bareRepository`). `setup` et les tests du projet gardent les hooks du dépôt. Le README du runner dit où mettre un contrôle de pre-commit : dans les tests du projet.
 > - **Git LFS** : le runner envoie lui-même les fichiers LFS de la branche, avant elle et avec les mêmes identifiants (`git lfs push`, `git.ts`). Si la mission a changé `.lfsconfig`, qui dit où ces fichiers partent, rien n'est poussé : la mission dit de relire ce fichier, puis de pousser à la main. Rouverte, cette branche garde les pointeurs de ses fichiers LFS. Rangés ailleurs que dans `.git/lfs` (`lfs.storage`), ils partent aussi. Sans fichier LFS, ou sans Git LFS, rien de plus ne part ni n'échoue.
