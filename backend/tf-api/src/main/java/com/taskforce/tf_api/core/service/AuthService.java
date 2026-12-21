@@ -102,7 +102,7 @@ public class AuthService {
         // Instance sans vérification d'e-mail (pas de SMTP) : aucun code à envoyer, le compte est prêt.
         if (!signupEmailVerification) {
             if (unconfirmed.isPresent()) {
-                // Un compte resté sans adresse confirmée prend ce qui vient d'être saisi.
+                // Un compte qu'une inscription peut remplacer prend ce qui vient d'être saisi.
                 String keycloakId = unconfirmed.get().getId();
                 keycloakService.updatePassword(keycloakId, request.getPassword());
                 keycloakService.updateUserNames(keycloakId, request.getFirstName(), request.getLastName());
@@ -141,7 +141,8 @@ public class AuthService {
 
         otpService.verifyOtp(request.getEmail(), request.getOtpCode(), OtpType.EMAIL_VERIFICATION);
 
-        // Un compte resté sans adresse confirmée laisse sa place : celui qui vient de la prouver repart d'un compte neuf.
+        // Un compte qu'une inscription peut remplacer laisse sa place : celui qui vient de prouver l'adresse repart d'un
+        // compte neuf.
         requireFreeAddress(request.getEmail())
             .ifPresent(unconfirmed -> keycloakService.deleteUser(unconfirmed.getId()));
         createAccount(request.getEmail(), request.getPassword(), request.getFirstName(), request.getLastName());
@@ -249,8 +250,8 @@ public class AuthService {
     }
 
     /**
-     * Refuse l'adresse d'un compte. Rend, s'il y en a un, le compte Keycloak qui la porte sans l'avoir jamais confirmée :
-     * une inscription d'une ancienne version, ou un compte préparé par un administrateur.
+     * Refuse l'adresse d'un compte. Rend, s'il y en a un, le compte Keycloak qu'une inscription peut remplacer
+     * ({@link #replaceable}) : une inscription d'une ancienne version, ou un compte préparé par un administrateur.
      */
     private Optional<UserRepresentation> requireFreeAddress(String email) {
         if (userRepository.existsByEmail(email.toLowerCase(Locale.ROOT))) {
@@ -260,20 +261,29 @@ public class AuthService {
             return Optional.empty();
         }
         UserRepresentation account = keycloakService.getUserByEmail(email);
-        if (!neverConfirmed(account)) {
-            throw new RuntimeException("This email is already verified. Please sign in.");
+        if (!replaceable(account)) {
+            throw new RuntimeException(Boolean.TRUE.equals(account.isEmailVerified())
+                ? "This email is already verified. Please sign in."
+                : "This email is already in use. Please sign in.");
         }
         return Optional.of(account);
     }
 
-    /** Un compte Keycloak sans adresse confirmée, et que personne n'a encore utilisé dans TaskForce. */
-    private boolean neverConfirmed(UserRepresentation account) {
-        return !Boolean.TRUE.equals(account.isEmailVerified()) && !userRepository.existsByKeycloakId(account.getId());
+    /**
+     * Un compte Keycloak qu'une inscription peut remplacer : sans adresse confirmée, que personne n'a encore utilisé dans
+     * TaskForce, actif, et qui n'est pas relié à un annuaire. Désactiver un compte ou le relier à un annuaire est une
+     * décision d'administrateur : une inscription ne la défait pas.
+     */
+    private boolean replaceable(UserRepresentation account) {
+        return !Boolean.TRUE.equals(account.isEmailVerified())
+            && Boolean.TRUE.equals(account.isEnabled())
+            && account.getFederationLink() == null
+            && !userRepository.existsByKeycloakId(account.getId());
     }
 
     /** Ce qu'il reste à faire sur un compte qui n'est pas prêt. Ne se dit qu'à la personne qui a donné son mot de passe. */
     private String whatIsMissing(UserRepresentation account) {
-        return neverConfirmed(account)
+        return replaceable(account)
             ? "Your email address isn't confirmed yet. Sign up with this address to confirm it."
             : "Your account needs one more step. Reset your password to finish setting it up.";
     }
@@ -327,7 +337,7 @@ public class AuthService {
         }
 
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
-        if (neverConfirmed(keycloakUser)) {
+        if (replaceable(keycloakUser)) {
             throw new RuntimeException("No account uses this email");
         }
 

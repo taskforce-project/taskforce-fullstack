@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.keycloak.representations.idm.UserRepresentation;
@@ -33,6 +34,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -100,11 +102,24 @@ class AuthServiceTest {
     private static final String TEST_OTP_CODE = "123456";
 
     /** Keycloak a déjà un compte à cette adresse. */
-    private void keycloakHas(String email, boolean verified) {
+    private UserRepresentation keycloakHas(String email, boolean verified) {
         UserRepresentation account = TestDataBuilder.buildKeycloakUser(email, "Old", "Name", verified);
         account.setId(TEST_KEYCLOAK_ID);
         when(keycloakService.emailExists(email)).thenReturn(true);
         when(keycloakService.getUserByEmail(email)).thenReturn(account);
+        return account;
+    }
+
+    /** Des comptes jamais confirmés qu'une inscription ne remplace pas : un administrateur en a décidé. */
+    enum Kept {
+        DISABLED(account -> account.setEnabled(false)),
+        DIRECTORY(account -> account.setFederationLink("ldap"));
+
+        final Consumer<UserRepresentation> mark;
+
+        Kept(Consumer<UserRepresentation> mark) {
+            this.mark = mark;
+        }
     }
 
     private void verifyNoCodeSent() {
@@ -186,6 +201,35 @@ class AuthServiceTest {
                 TEST_EMAIL, registerRequest.getFirstName(), OtpType.EMAIL_VERIFICATION, null, null);
             verify(keycloakService, never()).deleteUser(anyString());
             verify(keycloakService, never()).updatePassword(anyString(), anyString());
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(Kept.class)
+        @DisplayName("un compte désactivé, ou relié à un annuaire, garde son adresse même jamais confirmée")
+        void register_leavesAKeptAccountAlone(Kept kind) {
+            kind.mark.accept(keycloakHas(TEST_EMAIL, false));
+
+            assertThatThrownBy(() -> authService.register(registerRequest))
+                .hasMessage("This email is already in use. Please sign in.");
+
+            verifyNoCodeSent();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(Kept.class)
+        @DisplayName("sans vérification d'e-mail non plus, un compte désactivé ou relié à un annuaire n'est pas repris")
+        void register_withoutEmailVerification_leavesAKeptAccountAlone(Kept kind) {
+            org.springframework.test.util.ReflectionTestUtils.setField(authService, "signupEmailVerification", false);
+            kind.mark.accept(keycloakHas(TEST_EMAIL, false));
+
+            assertThatThrownBy(() -> authService.register(registerRequest))
+                .hasMessage("This email is already in use. Please sign in.");
+
+            verify(keycloakService, never()).updatePassword(anyString(), anyString());
+            verify(keycloakService, never()).updateUserNames(anyString(), anyString(), anyString());
+            verify(keycloakService, never()).verifyEmail(anyString());
+            verify(keycloakService, never()).createUser(anyString(), anyString(), anyString(), anyString());
+            verify(userRepository, never()).save(any(User.class));
         }
 
         @Test
@@ -317,6 +361,20 @@ class AuthServiceTest {
             assertThat(userCaptor.getValue().getKeycloakId()).isEqualTo("keycloak-new");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(Kept.class)
+        @DisplayName("ne remplace jamais un compte désactivé, ou relié à un annuaire, même jamais confirmé")
+        void verifyOtp_shouldLeaveAKeptAccountAlone(Kept kind) {
+            kind.mark.accept(keycloakHas(TEST_EMAIL, false));
+
+            assertThatThrownBy(() -> authService.verifyOtpAndCompleteRegistration(verifyRequest))
+                .hasMessage("This email is already in use. Please sign in.");
+
+            verify(keycloakService, never()).deleteUser(anyString());
+            verify(keycloakService, never()).createUser(anyString(), anyString(), anyString(), anyString());
+            verify(userRepository, never()).save(any(User.class));
+        }
+
         @Test
         @DisplayName("ne touche pas à un compte confirmé entre-temps")
         void verifyOtp_shouldLeaveAConfirmedAccountAlone() {
@@ -429,6 +487,19 @@ class AuthServiceTest {
                 .hasMessageContaining("Sign up");
 
             verifyNoInteractions(auditService);
+        }
+
+        @Test
+        @DisplayName("bon mot de passe, compte d'annuaire jamais confirmé : la réponse ne renvoie pas vers l'inscription, qui le refuse")
+        void login_shouldNotSendADirectoryAccountToSignUp() {
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenThrow(new KeycloakAuthService.AccountNotReady());
+            keycloakUser.setEmailVerified(false);
+            Kept.DIRECTORY.mark.accept(keycloakUser);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+
+            assertThatThrownBy(() -> authService.login(loginRequest))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Reset your password");
         }
 
         @Test
@@ -695,6 +766,18 @@ class AuthServiceTest {
                 assertThatThrownBy(() -> authService.forgotPassword(TEST_EMAIL)).hasMessageContaining("No account");
                 verifyNoInteractions(otpService);
             }
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(Kept.class)
+        @DisplayName("un compte désactivé, ou relié à un annuaire, reçoit son code : aucune inscription ne le remplacera")
+        void forgotPassword_reachesAKeptAccount(Kept kind) {
+            when(emailService.isEnabled()).thenReturn(true);
+            kind.mark.accept(keycloakHas(TEST_EMAIL, false));
+
+            authService.forgotPassword(TEST_EMAIL);
+
+            verify(otpService).generateAndSendOtp(TEST_EMAIL, "Old", OtpType.PASSWORD_RESET, null, TEST_KEYCLOAK_ID);
         }
 
         @Test
