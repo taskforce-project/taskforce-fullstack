@@ -82,7 +82,8 @@ jobs:
             exit 1
           fi
 
-  # Un Mac a son zsh, et un bash resté en 3.2 : la lecture d'une commande s'y compare aussi.
+  # Un Mac a son zsh, un bash resté en 3.2, et lit d'un coup un chemin bien moins long : la lecture d'une commande et d'un chemin
+  # s'y vérifie aussi.
   mac-shells:
     name: Read commands as a Mac's shells do
     runs-on: macos-latest
@@ -106,7 +107,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Compare the reading with bash and zsh
-        run: npx tsx --test test/command-line.test.ts
+      - name: Check the reading, compare it with bash and zsh
+        run: npx tsx --test test/command-line.test.ts test/tool-path.test.ts test/searched-folder.test.ts test/git-folder.test.ts
         env:
           DRAWS: '20000'
