@@ -82,13 +82,16 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   - files: `file.read`, `file.search`, `file.write`, with the path the tool uses, relative to the copy, links followed.
     It is read as Claude Code reads it (`taskforce-runner/src/harness/tool-path.ts`): from the folder Claude Code is in,
     which the hook gives (`cwd`) and which a search without a path reads, blanks around it dropped, `~` for the home
-    folder;
+    folder. When Read does not find a Mac screenshot, it tries the other space before `AM.png` or `PM.png`: both names
+    are judged;
   - commands: a line is read as the person's shell reads it, bash or zsh, with the options Claude Code takes over from
-    that shell (`taskforce-runner/src/harness/command-line.ts`). What is read is a list: words made of plain characters,
-    `'...'` and `"..."`, glued pieces being one word; `&&`, `||`, `;`, `|` and new lines between commands; `2>&1`. Each
-    command is judged alone and the strictest decision wins; `git commit` is `git.commit`, any other command is `shell`.
+    that shell, and as it reaches that shell (`taskforce-runner/src/harness/command-line.ts`). What is read is a list:
+    words made of plain characters, `'...'` and `"..."`, glued pieces being one word; `&&`, `||`, `;`, `|` and new
+    lines between commands; `2>&1`. Each command is judged alone and the strictest decision wins; `git commit` is
+    `git.commit`, any other command is `shell`.
     The line starts from `cwd`, and a command is judged from every folder it may run in: what `&&` joins to a `cd` runs
-    where it leads, what follows another separator may run in either folder, since the `cd` may have failed;
+    where it leads, what follows another separator may run in either folder, since the `cd` may have failed. On
+    Windows, a path in a command is judged in each way its programs may read it, those of Git Bash and the others;
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web: `web.search` and `web.fetch`;
   - internal tools of the agent (`TodoWrite`, `ToolSearch`...) and a subagent of the session (`Agent`, `Task`): no
@@ -103,19 +106,24 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     input: no digest is kept of an input that carries a secret anywhere.
 - What cannot be bounded can be denied or asked by a rule, never allowed. That covers:
   - a path outside the copy. A network path is outside it, and is not followed to be judged;
+  - a path the system cannot follow to its end;
   - a path in a `.git` folder, at any depth and in any case (a hook written there would run at the next commit);
   - a name that may not be read as written: on Windows, one that ends with a dot or a space or holds a colon; anywhere,
     one that holds an invisible character;
   - a file tool without a path, and a search pattern that leaves the copy;
   - a command line with any form that is not in the list above: a substitution, a variable or another expansion of the
-    shell, a redirection to a file, a comment, a command in the background;
+    shell, a redirection to a file, a comment, a command in the background; and a line that may not reach the shell as
+    written;
+  - a line too long to judge in a moment, or one that would make the gate look for too many names on the disk: the time
+    to judge a line follows its size;
   - a command that starts outside the copy, or after a `cd` that cannot be followed: without a written folder, outside
     the copy, through a link, or to a folder that is not there;
   - `--output`, and a pattern that the name of a file could turn into an option, `..` or `.git`: at the start of a word
     (`*.ts`; `src/*.ts` is read), in the name of an option, in a name that starts with a dot. Any other pattern is judged
     by the names it may stand for, hidden ones included: one that covers a `.git` or a link out of the copy, or that has
     too many names to read, is not bounded;
-  - an option that makes a program enter the links it meets (`grep -R`, `diff -r`, `ls -L`);
+  - an option that makes a program enter the links it meets (`grep -R`, `diff -r`, `ls -L`), or choose by itself files
+    the line does not name, abbreviated or not. A folder given to `diff` is judged by the files it holds;
   - a command with an argument naming a path outside the copy, a link of the repository included, or a value attached to a
     short option (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere); on
     Windows, also a path that its programs and those of Git Bash do not read the same way (`/name`, `D:name`);
