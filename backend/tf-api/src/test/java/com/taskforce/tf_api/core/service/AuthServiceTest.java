@@ -492,6 +492,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("bon mot de passe, compte d'annuaire jamais confirmé : la réponse ne renvoie pas vers l'inscription, qui le refuse")
         void login_shouldNotSendADirectoryAccountToSignUp() {
+            when(emailService.isEnabled()).thenReturn(true);
             when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenThrow(new KeycloakAuthService.AccountNotReady());
             keycloakUser.setEmailVerified(false);
             Kept.DIRECTORY.mark.accept(keycloakUser);
@@ -505,6 +506,7 @@ class AuthServiceTest {
         @Test
         @DisplayName("bon mot de passe, compte confirmé mais pas prêt : la réponse renvoie au mot de passe oublié")
         void login_shouldExplain_whenAConfirmedAccountIsNotReady() {
+            when(emailService.isEnabled()).thenReturn(true);
             when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenThrow(new KeycloakAuthService.AccountNotReady());
             when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
 
@@ -513,10 +515,23 @@ class AuthServiceTest {
                 .hasMessageContaining("Reset your password");
         }
 
+        @Test
+        @DisplayName("bon mot de passe, compte pas prêt, instance sans courrier : la réponse renvoie à un administrateur")
+        void login_shouldSendToAnAdministrator_whenNoMailCanLeave() {
+            when(emailService.isEnabled()).thenReturn(false);
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenThrow(new KeycloakAuthService.AccountNotReady());
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+
+            assertThatThrownBy(() -> authService.login(loginRequest))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Your account needs one more step. Ask an administrator to reset your password.");
+        }
+
         @ParameterizedTest(name = "connu de TaskForce : {0}")
         @CsvSource({"false, Sign up", "true, Reset your password"})
         @DisplayName("un realm qui ne demande pas de vérifier l'adresse n'ouvre pas non plus un compte non confirmé")
         void login_shouldRefuse_whenEmailNotVerified(boolean known, String whatToDo) {
+            lenient().when(emailService.isEnabled()).thenReturn(true);
             keycloakUser.setEmailVerified(false);
             when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenReturn(keycloakToken);
             when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);

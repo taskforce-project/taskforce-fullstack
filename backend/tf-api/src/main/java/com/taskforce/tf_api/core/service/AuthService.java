@@ -287,9 +287,13 @@ public class AuthService {
 
     /** Ce qu'il reste à faire sur un compte qui n'est pas prêt. Ne se dit qu'à la personne qui a donné son mot de passe. */
     private String whatIsMissing(UserRepresentation account) {
-        return replaceable(account)
-            ? "Your email address isn't confirmed yet. Sign up with this address to confirm it."
-            : "Your account needs one more step. Reset your password to finish setting it up.";
+        if (replaceable(account)) {
+            return "Your email address isn't confirmed yet. Sign up with this address to confirm it.";
+        }
+        // Sans courrier, « mot de passe oublié » n'envoie rien : c'est un administrateur qui remet le mot de passe.
+        return emailService.isEnabled()
+            ? "Your account needs one more step. Reset your password to finish setting it up."
+            : "Your account needs one more step. Ask an administrator to reset your password.";
     }
 
     /** Crée un compte prêt à servir, dans Keycloak puis dans TaskForce. */
