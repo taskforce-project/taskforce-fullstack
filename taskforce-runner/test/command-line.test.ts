@@ -430,8 +430,10 @@ function run(name: string, shell: string, copy: string, log: string, commands: r
     "{ shopt -u extglob globskipdots || setopt NO_EXTENDED_GLOB NO_BARE_GLOB_QUAL; } >/dev/null 2>&1",
     `PATH=/nowhere; unset CDPATH; HOME=${quoted(tmpdir().split("\\").join("/"))}`,
     `exec 9>>${quoted(log.split("\\").join("/"))}; cd ${quoted(copy.split("\\").join("/"))}; COPY=$PWD`,
-    // Un seul `printf` par programme : ceux d'un même tube écrivent en même temps.
-    "note() { printf '%s\\0' $'\\2'\"$N\" \"${PWD#\"$COPY\"}\" \"$@\" >&9; }",
+    // Un seul `printf` par programme : ceux d'un même tube écrivent en même temps. Un shell peut écrire ligne à ligne : un retour à
+    // la ligne s'y note \1, qu'une ligne permise ne porte pas, et la note part d'un bloc.
+    "TF_NL=$'\\n'; TF_SOH=$'\\1'",
+    "note() { printf '%s\\0' $'\\2'\"$N\" \"${PWD#\"$COPY\"}\" \"${@//$TF_NL/$TF_SOH}\" >&9; }",
     ...programs,
     // `cat` sans argument rend ce qu'il lit : le texte d'un heredoc.
     "cat() { note cat \"$@\"; if [ $# = 0 ]; then while IFS= read -r REPLY; do printf '%s\\n' \"$REPLY\"; done; fi; }",
@@ -450,7 +452,8 @@ function run(name: string, shell: string, copy: string, log: string, commands: r
   }
   const calls: Call[][] = commands.map(() => []);
   for (const record of readFileSync(log, "utf8").split("\u0002").slice(1)) {
-    const [index = "", folder = "", ...args] = record.split("\0").slice(0, -1);
+    assert.ok(record.endsWith("\0"), "une note coupée en deux");
+    const [index = "", folder = "", ...args] = record.split("\0").slice(0, -1).map((field) => field.replaceAll("\u0001", "\n"));
     calls[Number(index)]?.push({ folder: folder.replace(/^\//, "") || ".", args });
   }
   return calls;
