@@ -102,6 +102,21 @@ export function namesIn(folder: string): Dirent[] {
   return names;
 }
 
+/** Les caractères que Windows refuse dans un nom, hors du « : » d'un lecteur. */
+const REFUSED = /["*<>?|]|(?<!^[a-z]):/gi;
+
+/**
+ * Un chemin écrit dans une commande et lu depuis `base`, de chaque façon dont ses programmes le lisent. Sous Windows, un
+ * programme de Windows ne voit ni point ni espace à la fin d'un nom ; un programme de Git Bash range en U+F000 et au-delà les
+ * caractères que Windows refuse, et prend `nom.exe` quand `nom` n'est pas là.
+ */
+export function readings(text: string, base: string): string[] {
+  if (process.platform !== "win32") return [text];
+  const bash = text.replace(REFUSED, (c) => String.fromCharCode(0xf000 + c.charCodeAt(0)));
+  const named = [bash, `${bash}.exe`].find((name) => entryAt(path.resolve(base, name))) ?? bash;
+  return [...new Set([text, text.replace(/(?<=[^\\/. ])[. ]+(?=[\\/]|$)/g, ""), named])];
+}
+
 /**
  * Le chemin réel : liens et jonctions suivis, noms courts et casse tels que le disque les garde. Pour ce qui n'existe pas
  * encore, celui du plus proche parent qui existe, ou de là où mène un lien. Lève quand le système ne sait pas le dire (entryAt).

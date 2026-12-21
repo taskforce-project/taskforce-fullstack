@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:p
 
 import { foldersOf, readCommand, type Command, type Word } from "./command-line.js";
 import { secretIn, type Facts } from "./engine/rules-engine.js";
-import { entryAt, fromGitBash, MAX_PATH, namesIn, place, realPath, toolPath } from "./tool-path.js";
+import { entryAt, fromGitBash, MAX_PATH, namesIn, place, readings, realPath, toolPath } from "./tool-path.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -100,13 +100,13 @@ function written(text: string): string | null {
 }
 
 /**
- * Un chemin écrit dans une commande, lu depuis `base`, tombe dans la copie : tel qu'il est écrit, et tel que le disque le suit.
- * Les programmes de Git Bash font l'un, ceux de Windows l'autre.
+ * Un chemin écrit dans une commande, lu depuis `base`, tombe dans la copie, de chaque façon de le lire : tel qu'il est écrit, et
+ * tel que le disque le suit. Les programmes de Git Bash font l'un, ceux de Windows l'autre.
  */
 function fallsInCopy(text: string, workDir: string, base: string): boolean {
   const path = written(text);
-  if (path === null || path.length > MAX_PATH || !locate(workDir, path, base).bounded) return false;
-  return !/[^\\/][\\/]+\.\.([\\/]|$)/.test(path) || locate(workDir, followed(base, path)).bounded;
+  return path !== null && path.length <= MAX_PATH && readings(path, base).every((read) => locate(workDir, read, base).bounded
+    && (!/[^\\/][\\/]+\.\.([\\/]|$)/.test(read) || locate(workDir, followed(base, read)).bounded));
 }
 
 /** Ce qui fait d'un mot autre chose qu'un nom du dossier : une barre, `~`, et sous Windows un lecteur. */
@@ -117,8 +117,8 @@ const PATH_LIKE = WINDOWS ? /[\\/~]|^[a-z]:/i : /[\\/~]/;
  * un nom nu qui est un lien du dépôt vers l'extérieur.
  */
 function pointsOutside(text: string, workDir: string, base: string): boolean {
-  if (!PATH_LIKE.test(text) && !text.startsWith("..") && !/^\.git$/i.test(text)
-    && !entryAt(join(base, text))?.isSymbolicLink()) return false;
+  if (!PATH_LIKE.test(text) && !text.startsWith("..")
+    && !readings(text, base).some((name) => /^\.git$/i.test(name) || entryAt(join(base, name))?.isSymbolicLink())) return false;
   return text.startsWith("~") || !fallsInCopy(text, workDir, base);
 }
 
@@ -128,8 +128,11 @@ const MAX_NAMES = 10_000;
 /** Ce qu'il en reste à lire. */
 interface Left { names: number }
 
-/** Un nom, sans sa casse ; les lettres accentuées composées, comme les shells d'un Mac les rendent. */
-const folded = (name: string): string => name.normalize().toLowerCase();
+/**
+ * Le début d'un nom, sans sa casse, jusqu'à sa première lettre hors de l'ASCII. Au-delà, c'est le shell qui dit si deux noms commencent
+ * pareil : la casse d'une lettre, son accent à part ou non, et le caractère refusé par Windows qu'elle remplace (readings).
+ */
+const known = (name: string): string => (/^[\x00-\x7f]*/.exec(name)?.[0] ?? "").toLowerCase();
 
 /**
  * Un motif, coupé aux barres et lu depuis `folder`, couvre un `.git` ou un lien qui mène hors de la copie, ou en sort par un
@@ -148,17 +151,17 @@ function coversOutside(folder: string, parts: readonly string[], workDir: string
   }
   const start = part.search(/[*?[]/);
   if (start < 0) {
-    const next = join(folder, part);
-    return entryAt(next) !== undefined && (outside(next) || through(next));
+    return readings(part, folder).map((name) => join(folder, name))
+      .some((next) => entryAt(next) !== undefined && (outside(next) || through(next)));
   }
   const names = namesIn(folder);
   left.names -= names.length;
-  const lead = folded(part.slice(0, start));
-  const tail = folded(/[^*?[\]]*$/.exec(part)?.[0] ?? "");
+  const lead = known(part.slice(0, start));
+  const tail = (/[^*?[\]\x80-\uffff]*$/.exec(part)?.[0] ?? "").toLowerCase();
   return (part.includes("**") && through(folder)) || names.some((entry) => {
-    const name = folded(entry.name);
-    if (!name.startsWith(lead)) return false;
-    if (name === ".git") return name.endsWith(tail);
+    const name = known(entry.name);
+    if (!name.startsWith(lead) && (name.length === entry.name.length || !lead.startsWith(name))) return false;
+    if (/^\.git$/i.test(entry.name)) return ".git".endsWith(tail);
     const link = entry.isSymbolicLink();
     if (!link && !entry.isDirectory()) return false;
     const next = join(folder, entry.name);
@@ -182,7 +185,7 @@ function leaves({ text, pattern }: Word, workDir: string, base: string, left: Le
     const parts = (written(text) ?? text).split("/");
     const first = parts.findIndex((part) => /[*?[]/.test(part));
     const lead = parts.slice(0, first).join("/");
-    const folders = new Set([resolve(base, lead), followed(base, lead)]);
+    const folders = new Set(readings(lead, base).flatMap((read) => [resolve(base, read), followed(base, read)]));
     if ([...folders].some((folder) => coversOutside(folder, parts.slice(first), workDir, left))) return true;
   }
   if (!/^-[^-]/.test(text)) return false;

@@ -259,11 +259,11 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
   });
 
   it("un motif se juge par les noms qu'il couvre", (t) => {
-    for (const folder of ["../other", "docs", "lib/deep", "near", "crowd", "nested/x/.git"]) mkdirSync(join(copy, folder), { recursive: true });
+    for (const folder of ["../other", "docs", "accents", "greek", "turkish", "lib/deep", "near", "crowd", "nested/x/.git"]) mkdirSync(join(copy, folder), { recursive: true });
     for (const file of ["docs/a.txt", "nested/a.txt", "nested/x/.git/a.txt"]) writeFileSync(join(copy, file), "x\n");
     for (let i = 0; i < 110; i++) writeFileSync(join(copy, "crowd", `${i}.txt`), "");
     try {
-      for (const name of ["notes", "e\u0301t"]) symlinkSync(join(copy, "..", "other"), join(copy, "docs", name), "junction");
+      for (const name of ["docs/notes", "accents/e\u0301t", "greek/ΣΑΣΑ", "turkish/İnk"]) symlinkSync(join(copy, "..", "other"), join(copy, name), "junction");
       symlinkSync(join(copy, "lib"), join(copy, "docs", "own"), "junction");
       symlinkSync(join(copy, "docs"), join(copy, "near", "docs"), "junction");
     } catch {
@@ -272,10 +272,10 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     }
     const read = (files: readonly string[]): Record<string, string> => Object.fromEntries(files.map((file) => [file, judge(`cat ${file}`)]));
     const inside = ["docs/a*", "docs/o*/b.txt", "docs/o*/*.txt", "lib/*/../b.txt", "lib/**/*.txt", "d**/a.txt", "near/**/a.txt", "crowd/**/*", "none/*",
-      "nested/*.txt", "nested/x/*.txt"];
+      "nested/*.txt", "nested/x/*.txt", "accents/t*", "docs/notes1*"];
     assert.deepEqual(read(inside), Object.fromEntries(inside.map((file) => [file, "allow"])));
     const outside = ["docs/*", "docs/n*/a.txt", "docs/N*", "d*/no?es", "docs/**", "./**/a.txt", "d*/notes/a.txt", "docs/own/../d*/notes/a.txt",
-      "docs/o*/../../b.txt", "lib/**/../../b.txt", "near/***/a.txt", "docs/é*", "nested/x/*", "nested/x/*t", "nested/*/*/a.txt", "nested/**/a.txt",
+      "docs/o*/../../b.txt", "lib/**/../../b.txt", "near/***/a.txt", "accents/é*", "accents/e*", "greek/ΣΑΣ*/a.txt", "turkish/in*", "nested/x/*", "nested/x/*t", "nested/x/*İT", "nested/*/*/a.txt", "nested/**/a.txt",
       ...(existsSync(join(copy, "nested", "x", "GIT~1")) ? ["nested/*/GIT~1/a.txt"] : [])];
     assert.deepEqual(read(outside), Object.fromEntries(outside.map((file) => [file, "ask"])));
     for (const many of [`crowd/${"**/".repeat(100)}b.txt`, "crowd/* ".repeat(100)]) assert.equal(judge(`cat ${many}`), "ask", "trop de noms à lire");
@@ -303,6 +303,20 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     for (const line of [`cat '${path}/a.txt'`, `cd '${path}/src' && ls`, `cat ${drive}:a.txt`, `cat ${drive}:..`, `cd ${drive}:src && ls`, `grep -f${drive}:a.txt a.txt`]) {
       assert.equal(judge(line), "ask", line);
     }
+  });
+
+  it("sous Windows, un nom se juge comme chaque programme le lit", { skip: process.platform !== "win32" }, () => {
+    // Un programme de Git Bash range en U+F000 et au-delà les caractères que Windows refuse dans un nom, et prend `nom.exe` quand
+    // `nom` n'est pas là ; un programme de Windows ne voit ni point ni espace à la fin d'un nom.
+    const names = makeCopy(join(root, "names"));
+    mkdirSync(`${names}.exe`);
+    mkdirSync(join(names, "src/to\uf03aown"));
+    for (const name of ["linked", "tool.exe", "src/to\uf03aol", "src/to\uf03aown/in"]) symlinkSync(root, join(names, name), "junction");
+    const from = (command: string): string => decideAll(defaults, toolFacts("Bash", { command }, names)).effect;
+    const read = (effect: string, ...commands: string[]): void => assert.deepEqual(commands.map((c) => [c, from(c)]), commands.map((c) => [c, effect]));
+    read("ask", "cat src/to:ol/a.txt", `cat '${names}/src/to:ol/a.txt'`, "cd src && cat to:ol", "cat s*/to:ol/a.txt", "cat src/to:*/a.txt", "cat src/to:own/*/a.txt", "cat tool", "cat ./tool", "cat s*/../tool",
+      "cat linked./a.txt", "ls linked.", "ls 'linked '", "cat .git./config", "cat '.git '");
+    read("allow", "git show HEAD:src/a.txt", "grep 'ab: \"c?\"' src/a.txt", "cat src./a.txt", "wc -l a.txt.", "cat none", "cat src/a:b", "cat src/to:", "cat s*/a:b", `ls -la '${names}'`, "cd src && ls ../../copy");
   });
 });
 
