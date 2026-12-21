@@ -825,6 +825,44 @@ class AuthServiceTest {
             verify(keycloakService).verifyEmail(TEST_KEYCLOAK_ID);
             verify(keycloakService).logoutUser(TEST_KEYCLOAK_ID);
             verify(otpService).invalidateAllPendingOtps(TEST_EMAIL);
+            // Le compte a ses deux noms : rien à compléter.
+            verify(keycloakService, never()).updateUserNames(anyString(), any(), any());
+        }
+
+        @ParameterizedTest(name = "« {0} » « {1} », {2} : « {3} » « {4} »")
+        @CsvSource({
+            "'', User, ada.lovelace@example.com, ada.lovelace,",
+            ", User, ada.lovelace@example.com, ada.lovelace,",
+            "Test, '  ', ada.lovelace@example.com, , -",
+            ", , a/b{c}=d@example.com, abcd, -",
+            ", , (){}@example.com, -, -",
+        })
+        @DisplayName("un prénom ou un nom manquant est complété avant le mot de passe : la connexion qui envoie ici dit vrai")
+        void resetPassword_completesMissingNames(String first, String last, String email, String newFirst, String newLast) {
+            keycloakUser.setFirstName(first);
+            keycloakUser.setLastName(last);
+            keycloakUser.setEmail(email);
+            when(keycloakService.getUserByEmail(email)).thenReturn(keycloakUser);
+
+            authService.resetPassword(email, TEST_OTP_CODE, "NewPassword123!");
+
+            InOrder inOrder = inOrder(keycloakService);
+            inOrder.verify(keycloakService).updateUserNames(TEST_KEYCLOAK_ID, newFirst, newLast);
+            inOrder.verify(keycloakService).updatePassword(TEST_KEYCLOAK_ID, "NewPassword123!");
+        }
+
+        @Test
+        @DisplayName("si Keycloak refuse de compléter les noms, le mot de passe ne change pas")
+        void resetPassword_whenTheNamesAreRefused_keepsThePassword() {
+            keycloakUser.setLastName(null);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            doThrow(new RuntimeException("refused")).when(keycloakService).updateUserNames(anyString(), any(), any());
+
+            assertThatThrownBy(() -> authService.resetPassword(TEST_EMAIL, TEST_OTP_CODE, "NewPassword123!"))
+                .hasMessage("refused");
+
+            verify(keycloakService, never()).updatePassword(anyString(), anyString());
+            verify(otpService, never()).invalidateAllPendingOtps(anyString());
         }
 
         @Test

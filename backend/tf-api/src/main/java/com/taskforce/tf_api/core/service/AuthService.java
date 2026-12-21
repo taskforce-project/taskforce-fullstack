@@ -32,6 +32,7 @@ import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -56,6 +57,9 @@ public class AuthService {
     private final HumanChallengeService humanChallengeService;
     private final TwoFactorService twoFactorService;
     private final OAuthTwoFactorChallenge oauthTwoFactorChallenge;
+
+    /** Ce que Keycloak refuse dans un prénom ou un nom. */
+    private static final Pattern NOT_IN_A_NAME = Pattern.compile("[<>&\"$%!#?§,;:*~/\\\\|^=\\[\\]{}()\\p{Cntrl}]");
 
     // Miroir du délai de grâce (GdprService) : expose la date de PURGE dans la réponse d'auth.
     @Value("${taskforce.account.deletion-grace-days:30}")
@@ -357,7 +361,8 @@ public class AuthService {
     /**
      * Réinitialisation du mot de passe avec code OTP
      * 1. Vérifie le code OTP
-     * 2. Change le mot de passe dans Keycloak, confirme l'adresse et ferme les sessions ouvertes
+     * 2. Complète un prénom ou un nom manquant, change le mot de passe dans Keycloak, confirme l'adresse et ferme les
+     *    sessions ouvertes : le compte est alors prêt, comme le dit la connexion qui envoie ici ({@link #whatIsMissing})
      * 3. Invalide tous les OTP en attente
      */
     public void resetPassword(String email, String otpCode, String newPassword) {
@@ -367,6 +372,7 @@ public class AuthService {
 
         // Récupérer l'utilisateur Keycloak
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
+        completeNames(keycloakUser, email);
 
         // Changer le mot de passe dans Keycloak
         keycloakService.updatePassword(keycloakUser.getId(), newPassword);
@@ -377,6 +383,23 @@ public class AuthService {
         otpService.invalidateAllPendingOtps(email);
 
         log.info("Mot de passe réinitialisé avec succès pour : {}", LogSafe.of(email));
+    }
+
+    /**
+     * Keycloak n'ouvre pas la session d'un compte sans prénom ou sans nom. Celui qui manque est complété : le prénom par
+     * le début de l'adresse, le nom par un tiret. La personne les change ensuite dans son profil.
+     */
+    private void completeNames(UserRepresentation account, String email) {
+        boolean noFirstName = account.getFirstName() == null || account.getFirstName().isBlank();
+        boolean noLastName = account.getLastName() == null || account.getLastName().isBlank();
+        if (!noFirstName && !noLastName) {
+            return;
+        }
+        String address = account.getEmail() != null ? account.getEmail() : email;
+        String start = NOT_IN_A_NAME.matcher(address.substring(0, Math.max(address.indexOf('@'), 0))).replaceAll("").trim();
+        keycloakService.updateUserNames(account.getId(),
+            noFirstName ? (start.isEmpty() ? "-" : start) : null,
+            noLastName ? "-" : null);
     }
 
     /**
