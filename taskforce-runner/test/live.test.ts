@@ -655,6 +655,10 @@ describe("Accorder (R78) : la demande dit sa règle, et un accord peut valoir po
     ["un programme désigné par un chemin hors de la copie", "Bash", { command: "/usr/bin/curl -s https://example.com" }, ["shell:curl", "shell:curl:unbounded"]],
     ["une commande composée : chaque morceau qui demande, pas son premier programme", "Bash", { command: "git status && npm install lodash && curl -s https://example.com" }, ["shell:npm", "shell:curl"]],
     ["une lecture hors de la copie : une portée à elle", "Bash", { command: "cat /etc/hosts" }, ["shell:cat:unbounded"]],
+    ["un sous-agent dans un autre dossier, pas sur un autre ordinateur", "Agent", { prompt: "x", isolation: "worktree" }, ["Agent:worktree"]],
+    ["un sous-agent sur un autre ordinateur", "Task", { prompt: "x", isolation: "remote" }, ["Task:remote"]],
+    ["une isolation inconnue : le sous-agent, sans ce que l'agent a écrit", "Agent", { prompt: "x", isolation: "elsewhere" }, ["Agent"]],
+    ["un outil inconnu : lui-même, quoi que dise son entrée", "mcp__other__send", { isolation: "remote" }, ["mcp__other__send"]],
   ];
   for (const [label, tool, input, expected] of scopes) {
     it(`portée d'un accord pour la mission : ${label} -> ${expected.join(", ")}`, () => {

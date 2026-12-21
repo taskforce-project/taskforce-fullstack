@@ -134,6 +134,8 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
     // commandes hors de la porte, et le garde ne les voit pas (R159, revue de la porte, B1). Vérifié sur la CLI 2.1.312,
     // avec la connexion par abonnement : la session part, sans aucune de ces sources ; les hooks du runner tiennent.
     "--setting-sources", "",
+    // Aucun skill ni aucune commande, pas même ceux livrés avec Claude Code.
+    "--disable-slash-commands",
     "--settings", settingsPath,
     "--max-turns", String(config.agent.maxTurns),
   ];
@@ -219,8 +221,9 @@ export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseU
     // mission : les hooks HTTP de la personne vers d'autres adresses n'y tournent que si ses réglages les permettent.
     allowedHttpHookUrls: [`${new URL(preToolUseUrl).origin}/*`],
     httpHookAllowedEnvVars: [HOOK_TOKEN_ENV],
-    // Ni le mode sans échec ni le mode minimal (`--bare`), qui partent sans hooks.
-    env: { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0" },
+    // Ni le mode sans échec ni le mode minimal (`--bare`), qui partent sans hooks. Une mention `@fichier` reste du texte :
+    // l'agent ouvre le fichier avec ses outils, par la porte. Et la mission part sans les notes de Claude Code.
+    env: { CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1" },
     hooks: {
       // Avant CHAQUE action, autorisée d'avance ou non : les règles de la mission, jugées sur place, et la personne pour
       // ce qu'elles demandent.
