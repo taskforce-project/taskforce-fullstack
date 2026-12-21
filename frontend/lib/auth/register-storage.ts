@@ -18,6 +18,8 @@ export type RegisterData = {
   turnstileToken?: string;
   /** Adresse à laquelle un code est parti : l'inscription attend qu'il soit tapé. */
   codeSentTo?: string;
+  /** Quand ce code est parti (`Date.now()`) : la page qui le demande ne le remplace pas tant qu'il vaut. */
+  codeSentAt?: number;
 };
 
 const REGISTER_DATA_KEY = "registerData";

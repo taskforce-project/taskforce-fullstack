@@ -23,6 +23,18 @@ import { validateOTP, globalRateLimiter } from "@/lib/utils/validation";
 import { authService } from "@/lib/api";
 import { Loader2 } from "lucide-react";
 
+/** Un code d'inscription vaut 15 minutes. */
+const CODE_LIFETIME_MS = 15 * 60 * 1000;
+
+/** Le dernier code parti à l'adresse de cette inscription vaut encore : en envoyer un autre le remplacerait. */
+function codeStillValid(signUp: RegisterData): boolean {
+  return (
+    signUp.codeSentTo === signUp.email &&
+    signUp.codeSentAt !== undefined &&
+    Date.now() - signUp.codeSentAt < CODE_LIFETIME_MS
+  );
+}
+
 export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
   const router = useRouter();
   const { t } = usePreferencesStore();
@@ -49,6 +61,11 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
 
     // Envoyer l'inscription avec toutes les données si pas déjà fait
     // useRef empêche le double appel en React StrictMode (dev)
+    // Page rouverte alors que le code reçu vaut encore, par exemple quand le téléphone recharge l'onglet au retour des
+    // e-mails : rien ne part, sinon ce code ne vaudrait plus rien. « Resend code » en envoie un autre à la demande.
+    if (codeStillValid(registerData)) {
+      hasSentRegistration.current = true;
+    }
     if (!hasSentRegistration.current) {
       hasSentRegistration.current = true;
       
@@ -58,6 +75,7 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
           // de l'étape 1 ne sert qu'une fois.
           if (registerData.codeSentTo === registerData.email) {
             await authService.resendOtp(registerData.email);
+            setRegisterData({ codeSentAt: Date.now() });
           } else {
             const result = await authService.register({
               email: registerData.email,
@@ -78,7 +96,7 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
               return;
             }
 
-            setRegisterData({ codeSentTo: registerData.email });
+            setRegisterData({ codeSentTo: registerData.email, codeSentAt: Date.now() });
           }
           toast.success(t.auth.ui.verifyCodeSentTitle, {
             description: t.auth.ui.verifyCodeSentDesc,
@@ -119,7 +137,8 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
     try {
       // Appel API pour renvoyer l'OTP
       await authService.resendOtp(userEmail);
-      
+      setRegisterData({ codeSentTo: userEmail, codeSentAt: Date.now() });
+
       toast.success(t.auth.ui.verifyCodeResent);
       setCountdown(60);
     } catch (error) {
