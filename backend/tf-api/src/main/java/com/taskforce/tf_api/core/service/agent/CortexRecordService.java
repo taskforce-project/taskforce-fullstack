@@ -23,6 +23,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.taskforce.tf_api.core.harness.evidence.CanonicalJson;
 import com.taskforce.tf_api.core.harness.evidence.EvidenceChain;
+import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
+import com.taskforce.tf_api.core.harness.rules.SecretScan;
 import com.taskforce.tf_api.core.model.CortexRecord;
 import com.taskforce.tf_api.core.model.CortexRecordEvent;
 import com.taskforce.tf_api.core.repository.CortexRecordEventRepository;
@@ -130,7 +132,7 @@ public class CortexRecordService {
             if ("human.decision".equals(event.getType()) && "approved".equals(data.path("decision").asText())) waiting--;
         }
         return waiting > 0 && append(recordId, "human.decision", Actor.person(userId),
-            Map.of("tool", tool, "decision", "approved", "arguments", shorten(arguments))).isPresent();
+            Map.of("tool", tool, "decision", "approved", "arguments", keptArguments(arguments))).isPresent();
     }
 
     /**
@@ -191,7 +193,7 @@ public class CortexRecordService {
         Optional<JsonNode> asked = open(recordId, tool, ref);
         if (asked.isEmpty()) return Optional.empty();
         Map<String, Object> said = new LinkedHashMap<>();
-        answers.forEach((field, answer) -> said.put(field, shorten(answer)));
+        answers.forEach((field, answer) -> said.put(field, keptArguments(answer)));
         Map<String, Object> decision = new LinkedHashMap<>();
         decision.put("tool", tool);
         decision.put("decision", "answered");
@@ -328,6 +330,28 @@ public class CortexRecordService {
     public static String shorten(String text) {
         if (text == null) return "";
         return text.length() <= MAX_TEXT ? text : text.substring(0, MAX_TEXT) + "...";
+    }
+
+    /**
+     * Les arguments d'un geste tels que le dossier les garde : leur début, ou la marque seule quand ils portent un secret.
+     * Le socle refuse ce geste : rien ne les reprend ensuite.
+     */
+    public static String keptArguments(String arguments) {
+        return ArgumentSecrets.inJson(arguments) ? ArgumentSecrets.WITHHELD : shorten(arguments);
+    }
+
+    /**
+     * Les faits d'une décision tels que le dossier les garde : quand le geste porte un secret, la marque à la place de
+     * chacun de ses arguments, et rien d'un argument dont le nom en est un.
+     */
+    public static Map<String, String> keptFacts(Map<String, String> facts) {
+        if (!"true".equals(facts.get("secret"))) return facts;
+        Map<String, String> kept = new LinkedHashMap<>();
+        facts.forEach((name, value) -> {
+            if (!name.startsWith(CortexGate.ARGUMENT)) kept.put(name, value);
+            else if (!SecretScan.in(name)) kept.put(name, ArgumentSecrets.WITHHELD);
+        });
+        return kept;
     }
 
     private static ObjectNode parse(String json) {

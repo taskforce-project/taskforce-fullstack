@@ -189,6 +189,10 @@ describe("faits d'une action de Claude Code, jugés par la table par défaut", (
     ["Cortex, hors de la mission", "mcp__taskforce__ask_cortex", { message: "x" }, "ask", null],
     ["outil interne de l'agent", "TodoWrite", { todos: [] }, "allow", null],
     ["sous-agent, dont chaque action passe par la porte", "Task", { prompt: "x" }, "allow", null],
+    ["le même, sous son autre nom", "Agent", { prompt: "x", subagent_type: "Explore", run_in_background: true }, "allow", null],
+    ["sous-agent dans un autre dossier", "Agent", { prompt: "x", isolation: "worktree" }, "ask", null],
+    ["sous-agent sur un autre ordinateur", "Task", { prompt: "x", isolation: "remote" }, "ask", null],
+    ["un skill, que la mission ne charge pas", "Skill", { skill: "x" }, "ask", null],
     ["PowerShell, pas encore décrit", "PowerShell", { command: "npm test" }, "ask", null],
     ["outil d'un autre serveur", "mcp__other__send", {}, "ask", null],
     // Lire dans la copie depuis le shell ne change rien (R7'), dans les limites de la copie.

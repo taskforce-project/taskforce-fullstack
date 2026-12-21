@@ -215,7 +215,10 @@ public final class ThreadActs {
         };
     }
 
-    /** Les valeurs utiles des arguments : les valeurs simples, sans les textes longs ni les marques de TaskForce. */
+    /**
+     * Les valeurs utiles des arguments, sous leur nom : les valeurs simples, sans les textes longs, les marques de TaskForce
+     * ni ce qui porte un secret, nom ou valeur.
+     */
     static String values(String arguments) {
         if (arguments == null || arguments.isBlank()) return "";
         JsonNode args;
@@ -232,7 +235,7 @@ public final class ThreadActs {
             JsonNode value = field.getValue();
             if (SKIPPED.contains(field.getKey()) || value == null || value.isNull() || value.isContainerNode()) continue;
             String text = flat(value.asText());
-            if (text.isEmpty() || SecretScan.in(text)) continue;
+            if (text.isEmpty() || SecretScan.in(text) || SecretScan.in(field.getKey())) continue;
             String pair = field.getKey() + ": " + clip(text, MAX_VALUE);
             if (length + pair.length() > MAX_VALUES) break;
             said.add(pair);

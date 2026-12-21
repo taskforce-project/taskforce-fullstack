@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { runAgent } from "../src/agent.js";
+import { runAgent, unjudgedEvent } from "../src/agent.js";
 import type { Claim, RunnerEvent } from "../src/api.js";
 import type { ApprovalApi } from "../src/approvals.js";
 import { parseRunnerConfigFile, type RunnerConfig } from "../src/config.js";
-import type { EventSink } from "../src/events.js";
+import { EventRelay, type EventSink } from "../src/events.js";
 import { ConfigGuard, GATE_SILENT, SETTINGS_CHANGED } from "../src/guard.js";
 import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { run } from "../src/proc.js";
@@ -138,6 +138,61 @@ describe("la porte cède pendant la mission : le runner arrête l'agent, et le d
     });
   });
 
+  /** Une chronologie qui ne sait pas dire un genre d'événement : elle lève une erreur. */
+  class FailingRelay extends EventRelay {
+    constructor(sink: EventSink, private readonly kind: RunnerEvent["kind"]) {
+      super(sink, claim.runId);
+    }
+
+    override push(events: RunnerEvent[]): void {
+      if (events.some((e) => e.kind === this.kind)) throw new Error(`cannot say a ${this.kind} event`);
+      super.push(events);
+    }
+  }
+
+  /** Les fichiers de la mission, dont celui qui porte son jeton : il n'en reste rien après elle. */
+  const left = (config: RunnerConfig): string[] => readdirSync(join(config.home, "tmp"));
+
+  it("la même action, que la chronologie ne sait pas dire : l'alarme part quand même, et le dossier marque l'étape", async () => {
+    await withAgent(async (config, work) => {
+      const { api: recorder, events } = recording();
+      const relay = new FailingRelay(recorder, "tool");
+      const outcome = await runAgent(config, { ...claim, title: "skip-the-gate" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, relay,
+      }, recorder);
+      await relay.close();
+      assert.equal(outcome.alarm, true, outcome.text);
+      assert.ok(events.some((e) => e.kind === "decision" && e.rule === GATE_SILENT && e.tool === "Write"));
+      assert.ok(events.some((e) => e.kind === "error" && e.text.startsWith("The runner could not read one step of Claude Code")));
+      assert.deepEqual(left(config), []);
+    });
+  });
+
+  it("un jugement qui lève une erreur : l'action est refusée, le dossier le dit, et l'alarme part quand même", async () => {
+    await withAgent(async (config, work) => {
+      const { api: recorder, events } = recording();
+      // Une règle sans conditions : le moteur refuse de juger.
+      const rules = { ...RULES, rules: [{ id: "no-when", effect: "allow" }] } as unknown as RulesBundle;
+      const outcome = await runAgent(config, { ...claim, title: "skip-the-gate" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules,
+      }, recorder);
+      assert.equal(outcome.alarm, true, outcome.text);
+      const decisions = events.filter((e) => e.kind === "decision").map(({ n: _n, ...event }) => event);
+      assert.deepEqual(decisions[0], unjudgedEvent("Write"));
+      assert.equal(decisions[1]?.rule, GATE_SILENT);
+      assert.deepEqual(left(config), []);
+    });
+  });
+
+  it("un départ qui échoue (le brief n'entre pas au dossier) : l'erreur se dit, et rien ne reste de la mission", async () => {
+    await withAgent(async (config, work) => {
+      await assert.rejects(runAgent(config, claim, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, relay: new FailingRelay(api, "brief"),
+      }, api), /cannot say a brief event/);
+      assert.deepEqual(left(config), []);
+    });
+  });
+
   it("des réglages de la personne qui changent sur une clé de la porte : refusés, et la mission s'arrête", async () => {
     await withAgent(async (config, work) => {
       let user: Record<string, string> = {};
@@ -188,6 +243,18 @@ describe("la sortie d'un processus", () => {
     const split = "process.stdout.write(Buffer.from([0xc3])); setTimeout(() => process.stdout.write(Buffer.from([0xa9, 0x0a])), 100);";
     const result = await run(process.execPath, ["-e", split], { timeoutMs: 30_000 });
     assert.equal(result.stdout, "é\n");
+  });
+
+  it("une ligne que l'appelant ne sait pas lire : le processus s'arrête, puis l'erreur lui revient", async () => {
+    const heard: number[] = [];
+    const started = performance.now();
+    await assert.rejects(run(process.execPath, ["-e", "setInterval(() => console.log(process.pid), 5);"], {
+      timeoutMs: 60_000,
+      onStdoutLine: (line) => { heard.push(Number(line)); throw new Error("not readable"); },
+    }), /not readable/);
+    assert.ok(performance.now() - started < 45_000, "stopped by the error, not by the time limit");
+    assert.equal(heard.length, 1); // plus rien ne lui passe après l'erreur
+    assert.throws(() => process.kill(heard[0] ?? 0, 0), { code: "ESRCH" });
   });
 });
 

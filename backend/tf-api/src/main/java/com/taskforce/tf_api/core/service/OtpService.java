@@ -2,7 +2,7 @@ package com.taskforce.tf_api.core.service;
 
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.Optional;
+import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -12,6 +12,7 @@ import com.taskforce.tf_api.core.enums.OtpStatus;
 import com.taskforce.tf_api.core.enums.OtpType;
 import com.taskforce.tf_api.core.model.OtpVerification;
 import com.taskforce.tf_api.core.repository.OtpVerificationRepository;
+import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.util.LogSafe;
 
 import lombok.RequiredArgsConstructor;
@@ -39,6 +40,16 @@ public class OtpService {
     private static final int MAX_OTP_ATTEMPTS_PER_HOUR = 5;
 
     /**
+     * Le code n'est pas le bon, ou ne vaut plus rien. Cette exception n'annule pas la transaction qui la reçoit
+     * ({@code noRollbackFor}) : l'essai raté reste compté.
+     */
+    public static class InvalidCode extends BusinessException {
+        public InvalidCode() {
+            super("Invalid or expired verification code");
+        }
+    }
+
+    /**
      * Génère et envoie un code OTP
      */
     @Transactional
@@ -49,11 +60,12 @@ public class OtpService {
         Long userId,
         String keycloakId
     ) {
-        log.info("Génération d'un OTP pour : {}", LogSafe.of(email));
+        String address = lock(email);
+        log.info("Génération d'un OTP pour : {}", LogSafe.of(address));
 
         // Vérifier le nombre de tentatives récentes (protection spam)
         long recentAttempts = otpRepository.countRecentOtpAttempts(
-            email,
+            address,
             LocalDateTime.now().minusHours(1)
         );
 
@@ -62,7 +74,7 @@ public class OtpService {
         }
 
         // Expirer tous les OTP en attente pour cet email
-        otpRepository.expireAllPendingOtpsByEmail(email);
+        otpRepository.expireAllPendingOtpsByEmail(address);
 
         // Générer un nouveau code OTP
         String otpCode = generateOtpCode();
@@ -74,14 +86,14 @@ public class OtpService {
             .otpCode(otpCode)
             .otpType(otpType)
             .otpStatus(OtpStatus.PENDING)
-            .email(email)
+            .email(address)
             .attempts(0)
             .maxAttempts(5)
             .expiresAt(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES))
             .build();
 
         otp = otpRepository.save(otp);
-        log.info("OTP créé avec succès pour : {}", LogSafe.of(email));
+        log.info("OTP créé avec succès pour : {}", LogSafe.of(address));
 
         // Envoyer l'email selon le type d'OTP.
         // En dev (devFallbackLog), si le SMTP n'est pas configuré, l'envoi lève une exception :
@@ -89,9 +101,9 @@ public class OtpService {
         // pour que le flux reste testable sans SMTP. En prod l'échec reste bloquant (AUTH-05).
         try {
             if (otpType == OtpType.PASSWORD_RESET) {
-                emailService.sendResetPasswordEmail(email, otpCode, firstName);
+                emailService.sendResetPasswordEmail(address, otpCode, firstName);
             } else {
-                emailService.sendOtpEmail(email, otpCode, firstName);
+                emailService.sendOtpEmail(address, otpCode, firstName);
             }
         } catch (RuntimeException e) {
             if (!devFallbackLog) {
@@ -99,86 +111,40 @@ public class OtpService {
             }
             log.warn("[OTP dev-fallback] Envoi e-mail impossible (SMTP non configuré ?). "
                 + "Code OTP pour {} = {} (valable {} min). Cause : {}",
-                LogSafe.of(email), otpCode, OTP_EXPIRY_MINUTES, LogSafe.of(e.getMessage()));
+                LogSafe.of(address), otpCode, OTP_EXPIRY_MINUTES, LogSafe.of(e.getMessage()));
         }
 
         return otp;
     }
 
     /**
-     * Vérifie un code OTP
+     * Vérifie le code reçu par e-mail, et lève {@link InvalidCode} s'il n'est pas le bon. Chaque essai compte : au
+     * cinquième code faux, le bon ne vaut plus rien et il faut en demander un autre.
      */
-    @Transactional
-    public boolean verifyOtp(String email, String otpCode) {
-        log.info("Vérification du code OTP pour : {}", email);
+    @Transactional(noRollbackFor = InvalidCode.class)
+    public void verifyOtp(String email, String otpCode, OtpType otpType) {
+        String address = lock(email);
+        OtpVerification otp = otpRepository
+            .findFirstByEmailAndOtpTypeAndOtpStatusOrderByCreatedAtDesc(address, otpType, OtpStatus.PENDING)
+            .filter(OtpVerification::canBeValidated)
+            .orElseThrow(() -> {
+                log.warn("Aucun code {} valable pour : {}", otpType, LogSafe.of(address));
+                return new InvalidCode();
+            });
 
-        Optional<OtpVerification> otpOpt = otpRepository.findValidOtpByEmailAndCode(
-            email,
-            otpCode,
-            LocalDateTime.now()
-        );
-
-        if (otpOpt.isEmpty()) {
-            log.warn("Code OTP invalide ou expiré pour : {}", email);
-            return false;
+        otp.incrementAttempts();
+        boolean accepted = otp.getOtpCode().equals(otpCode);
+        if (accepted) {
+            otp.markAsVerified();
         }
-
-        OtpVerification otp = otpOpt.get();
-
-        // Vérifier si le code peut être validé
-        if (!otp.canBeValidated()) {
-            log.warn("Le code OTP ne peut pas être validé (expiré ou max tentatives atteint) : {}", email);
-            otpRepository.save(otp);
-            return false;
-        }
-
-        // Marquer comme vérifié
-        otp.markAsVerified();
         otpRepository.save(otp);
 
-        log.info("Code OTP vérifié avec succès pour : {}", email);
-        return true;
-    }
-
-    /**
-     * Vérifie un code OTP pour un type spécifique
-     */
-    @Transactional
-    public boolean verifyOtpWithType(String email, String otpCode, OtpType otpType) {
-        log.info("Vérification du code OTP de type {} pour : {}", otpType, LogSafe.of(email));
-
-        Optional<OtpVerification> otpOpt = otpRepository.findValidOtpByEmailAndCode(
-            email,
-            otpCode,
-            LocalDateTime.now()
-        );
-
-        if (otpOpt.isEmpty()) {
-            log.warn("Code OTP invalide ou expiré pour : {}", LogSafe.of(email));
-            return false;
+        if (!accepted) {
+            log.warn("Code {} incorrect pour : {} (essai {}/{})",
+                otpType, LogSafe.of(address), otp.getAttempts(), otp.getMaxAttempts());
+            throw new InvalidCode();
         }
-
-        OtpVerification otp = otpOpt.get();
-
-        // Vérifier que le type correspond
-        if (otp.getOtpType() != otpType) {
-            log.warn("Type d'OTP incorrect. Attendu: {}, Reçu: {}", otpType, otp.getOtpType());
-            return false;
-        }
-
-        // Vérifier si le code peut être validé
-        if (!otp.canBeValidated()) {
-            log.warn("Le code OTP ne peut pas être validé (expiré ou max tentatives atteint) : {}", LogSafe.of(email));
-            otpRepository.save(otp);
-            return false;
-        }
-
-        // Marquer comme vérifié
-        otp.markAsVerified();
-        otpRepository.save(otp);
-
-        log.info("Code OTP de type {} vérifié avec succès pour : {}", otpType, LogSafe.of(email));
-        return true;
+        log.info("Code {} vérifié pour : {}", otpType, LogSafe.of(address));
     }
 
     /**
@@ -186,79 +152,22 @@ public class OtpService {
      */
     @Transactional
     public void invalidateAllPendingOtps(String email) {
-        log.info("Invalidation de tous les OTP en attente pour : {}", LogSafe.of(email));
-        otpRepository.expireAllPendingOtpsByEmail(email);
+        String address = lock(email);
+        log.info("Invalidation de tous les OTP en attente pour : {}", LogSafe.of(address));
+        otpRepository.expireAllPendingOtpsByEmail(address);
     }
 
     /**
-     * Vérifie un code OTP et retourne l'objet OtpVerification complet
+     * L'adresse sans majuscules, comme Keycloak la lit : une boîte n'a qu'un compte, donc qu'une seule limite. Une
+     * seule demande à la fois par adresse : envoyées ensemble, elles liraient toutes le même compte d'essais. Les autres
+     * sont refusées au lieu d'attendre, pour ne pas retenir les connexions à la base pendant un envoi d'e-mail.
      */
-    @Transactional
-    public OtpVerification verifyOtpAndGetDetails(String email, String otpCode) {
-        log.info("Vérification du code OTP avec détails pour : {}", LogSafe.of(email));
-
-        // Chercher l'OTP PENDING pour cet email (peu importe le code)
-        Optional<OtpVerification> pendingOtpOpt = otpRepository.findPendingOtpByEmail(email);
-        
-        if (pendingOtpOpt.isEmpty()) {
-            log.warn("Aucun OTP en attente trouvé pour : {}", LogSafe.of(email));
-            return null;
+    private String lock(String email) {
+        String address = email.toLowerCase(Locale.ROOT);
+        if (!otpRepository.tryLockAddress(address)) {
+            throw new BusinessException("Another request for this address is in progress. Please try again in a moment.");
         }
-
-        OtpVerification otp = pendingOtpOpt.get();
-        
-        // Vérifier si l'OTP n'est pas expiré
-        if (otp.isExpired()) {
-            log.warn("OTP expiré pour : {}", LogSafe.of(email));
-            return null;
-        }
-        
-        // Vérifier si le nombre max de tentatives est atteint
-        if (otp.hasReachedMaxAttempts()) {
-            log.warn("Nombre maximum de tentatives atteint pour : {}", LogSafe.of(email));
-            return null;
-        }
-        
-        // Vérifier si le code correspond
-        if (!otp.getOtpCode().equals(otpCode)) {
-            // Code incorrect : incrémenter les tentatives
-            log.warn("Code OTP incorrect pour : {} (tentative {}/{})", 
-                LogSafe.of(email), otp.getAttempts() + 1, otp.getMaxAttempts());
-            otp.incrementAttempts();
-            otpRepository.save(otp);
-            return null;
-        }
-
-        // Code correct : marquer comme vérifié
-        otp.markAsVerified();
-        otpRepository.save(otp);
-
-        log.info("Code OTP vérifié avec succès pour : {}", LogSafe.of(email));
-        return otp;
-    }
-
-    /**
-     * Récupère le dernier OTP en attente pour un email
-     */
-    public OtpVerification getLatestPendingOtp(String email) {
-        return otpRepository.findPendingOtpByEmail(email).orElse(null);
-    }
-
-    /**
-     * Incrémente les tentatives d'un OTP
-     */
-    @Transactional
-    public void incrementAttempts(String email, String otpCode) {
-        Optional<OtpVerification> otpOpt = otpRepository.findValidOtpByEmailAndCode(
-            email,
-            otpCode,
-            LocalDateTime.now()
-        );
-
-        otpOpt.ifPresent(otp -> {
-            otp.incrementAttempts();
-            otpRepository.save(otp);
-        });
+        return address;
     }
 
     /**

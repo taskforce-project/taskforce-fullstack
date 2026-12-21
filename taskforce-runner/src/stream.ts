@@ -50,6 +50,11 @@ export function agentInfo(message: unknown): { version?: string; model?: string;
   return { ...(version ? { version } : {}), ...(model ? { model } : {}), ...(session ? { session } : {}) };
 }
 
+/** Les parties d'un message qui se lisent ; une autre n'empêche pas de lire celles qui la suivent. */
+function parts(content: unknown[]): Array<Record<string, unknown>> {
+  return content.filter((part): part is Record<string, unknown> => part !== null && typeof part === "object");
+}
+
 /** Les outils qui peuvent changer un fichier : après chacun, le relevé des changements repart. */
 const WRITERS: ReadonlySet<string> = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit", "Bash", "PowerShell", "Task", "Agent"]);
 
@@ -67,7 +72,7 @@ export class WriteWatcher {
     const content = ((line.message ?? {}) as Record<string, unknown>).content;
     if (!Array.isArray(content)) return false;
     let wrote = false;
-    for (const part of content as Array<Record<string, unknown>>) {
+    for (const part of parts(content)) {
       if (line.type === "assistant" && part.type === "tool_use" && typeof part.id === "string"
         && typeof part.name === "string" && WRITERS.has(part.name)) {
         this.open.add(part.id);
@@ -112,7 +117,7 @@ export class GateWatch {
     const line = message as Record<string, unknown>;
     const content = ((line.message ?? {}) as Record<string, unknown>).content;
     if (!Array.isArray(content)) return null;
-    for (const part of content as Array<Record<string, unknown>>) {
+    for (const part of parts(content)) {
       if (line.type === "assistant" && part.type === "tool_use" && typeof part.id === "string" && typeof part.name === "string") {
         this.calls.set(part.id, part.name);
       } else if (line.type === "user" && part.type === "tool_result" && typeof part.tool_use_id === "string") {
@@ -291,7 +296,7 @@ export function toEvents(message: unknown, workDir: string): RunEvent[] {
   }
 
   const inner = (line.message ?? {}) as Record<string, unknown>;
-  const content = Array.isArray(inner.content) ? (inner.content as Array<Record<string, unknown>>) : [];
+  const content = Array.isArray(inner.content) ? parts(inner.content) : [];
   const events: RunEvent[] = [];
   if (line.type === "assistant") {
     for (const part of content) {
