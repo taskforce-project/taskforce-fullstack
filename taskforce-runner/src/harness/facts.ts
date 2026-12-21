@@ -3,7 +3,7 @@ import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:p
 
 import { foldersOf, readCommand, type Command, type Word } from "./command-line.js";
 import { secretIn, type Facts } from "./engine/rules-engine.js";
-import { entryAt, fromGitBash, MAX_PATH, namesIn, place, readings, realPath, toolPath } from "./tool-path.js";
+import { atMost, entryAt, fromGitBash, MAX_PATH, namesIn, place, readings, realPath, toolPath } from "./tool-path.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -122,11 +122,11 @@ function pointsOutside(text: string, workDir: string, base: string): boolean {
   return text.startsWith("~") || !fallsInCopy(text, workDir, base);
 }
 
-/** Des noms lus pour les motifs d'une ligne, au plus : au-delà, ils se demandent. */
+/** Les noms cherchés sur le disque pour une ligne, au plus, de tous les dossiers où elle peut tourner : au-delà, elle se demande. */
 const MAX_NAMES = 10_000;
 
-/** Ce qu'il en reste à lire. */
-interface Left { names: number }
+/** Une option courte plus longue que tout nom de fichier se demande sans lire le disque. */
+const MAX_OPTION = 257;
 
 /**
  * Le début d'un nom, sans sa casse, jusqu'à sa première lettre hors de l'ASCII. Au-delà, c'est le shell qui dit si deux noms commencent
@@ -139,11 +139,10 @@ const known = (name: string): string => (/^[\x00-\x7f]*/.exec(name)?.[0] ?? "").
  * `..` après un lien. Un nom compte dès qu'il a le début du motif : la suite dépend des options du shell, comme les noms cachés, ou
  * `**`, qui entre partout.
  */
-function coversOutside(folder: string, parts: readonly string[], workDir: string, left: Left): boolean {
+function coversOutside(folder: string, parts: readonly string[], workDir: string): boolean {
   const [part, ...rest] = parts;
   if (part === undefined) return false;
-  if (--left.names < 0) return true;
-  const through = (next: string): boolean => coversOutside(next, rest, workDir, left);
+  const through = (next: string): boolean => coversOutside(next, rest, workDir);
   const outside = (next: string): boolean => !locate(workDir, next).bounded;
   if (part === "..") {
     const parent = dirname(realPath(folder));
@@ -154,11 +153,9 @@ function coversOutside(folder: string, parts: readonly string[], workDir: string
     return readings(part, folder).map((name) => join(folder, name))
       .some((next) => entryAt(next) !== undefined && (outside(next) || through(next)));
   }
-  const names = namesIn(folder);
-  left.names -= names.length;
   const lead = known(part.slice(0, start));
-  const tail = (/[^*?[\]\x80-\uffff]*$/.exec(part)?.[0] ?? "").toLowerCase();
-  return (part.includes("**") && through(folder)) || names.some((entry) => {
+  const tail = (/[^*?[\]\x80-\uffff]*$/.exec(part.slice(-5))?.[0] ?? "").toLowerCase(); // un de plus que « .git »
+  return (part.includes("**") && through(folder)) || namesIn(folder).some((entry) => {
     const name = known(entry.name);
     if (!name.startsWith(lead) && (name.length === entry.name.length || !lead.startsWith(name))) return false;
     if (/^\.git$/i.test(entry.name)) return ".git".endsWith(tail);
@@ -166,7 +163,7 @@ function coversOutside(folder: string, parts: readonly string[], workDir: string
     if (!link && !entry.isDirectory()) return false;
     const next = join(folder, entry.name);
     // `**` n'entre pas par les liens ; `***` si, pour zsh.
-    return (link && outside(next)) || through(next) || (part.includes(link ? "***" : "**") && coversOutside(next, parts, workDir, left));
+    return (link && outside(next)) || through(next) || (part.includes(link ? "***" : "**") && coversOutside(next, parts, workDir));
   });
 }
 
@@ -177,7 +174,7 @@ function coversOutside(folder: string, parts: readonly string[], workDir: string
  * valeur collée (`-fFICHIER`) : sans les options du programme, on ne sait pas où elle commence, et chaque suite possible après
  * la première lettre se lit comme un chemin, comme la valeur de `--clé=valeur`.
  */
-function leaves({ text, pattern }: Word, workDir: string, base: string, left: Left): boolean {
+function leaves({ text, pattern }: Word, workDir: string, base: string): boolean {
   if (pattern && (/^(-[^=*?[]*)?[*?[]/.test(text) || /(^|\/)\.[^/]*[*?[]/.test(text))) return true;
   if (text.startsWith("--output")) return true;
   if (pointsOutside(/^--[^=]+=/.test(text) ? text.slice(text.indexOf("=") + 1) : text, workDir, base)) return true;
@@ -186,12 +183,12 @@ function leaves({ text, pattern }: Word, workDir: string, base: string, left: Le
     const first = parts.findIndex((part) => /[*?[]/.test(part));
     const lead = parts.slice(0, first).join("/");
     const folders = new Set(readings(lead, base).flatMap((read) => [resolve(base, read), followed(base, read)]));
-    if ([...folders].some((folder) => coversOutside(folder, parts.slice(first), workDir, left))) return true;
+    if ([...folders].some((folder) => coversOutside(folder, parts.slice(first), workDir))) return true;
   }
   if (!/^-[^-]/.test(text)) return false;
-  // Après une barre, la suite est un chemin absolu. Sans elle, une suite est un nom : 255 caractères au plus, et son lecteur.
-  if ((WINDOWS ? /[\\/~]/ : /[/~]/).test(text.slice(2))) return true;
-  for (let i = Math.max(2, text.length - 257); i < text.length; i++) if (pointsOutside(text.slice(i), workDir, base)) return true;
+  // Chaque suite se lit comme un chemin, absolu après une barre. Une option plus longue que tout nom se demande sans lire le disque.
+  if (text.length > MAX_OPTION) return true;
+  for (let i = 2; i < text.length; i++) if (pointsOutside(text.slice(i), workDir, base)) return true;
   return false;
 }
 
@@ -253,7 +250,7 @@ const UNBOUNDED: ReadonlyMap<string, RegExp> = new Map([
  * Une commande simple se borne à son nom, à ses arguments et au dossier où elle part : `npm test --prefix ../ailleurs` ou
  * `npm run build -- --outDir ../../x` portent le nom d'une commande permise mais travaillent hors de la copie.
  */
-function staysInCopy(command: Command, workDir: string, folder: string, left: Left): boolean {
+function staysInCopy(command: Command, workDir: string, folder: string): boolean {
   const program = command.words[0]?.text ?? "";
   if (program === "cd") return entered(workDir, folder, command) !== null;
   if (command.words.some(({ text }) => UNBOUNDED.get(program)?.test(text))) return false;
@@ -264,9 +261,9 @@ function staysInCopy(command: Command, workDir: string, folder: string, left: Le
     : [];
   try {
     return !(program === "git" && underAnotherHead(workDir, folder))
-      && [...command.words, ...within].every((word) => messages.has(word) || !leaves(word, workDir, join(workDir, folder), left));
+      && [...command.words, ...within].every((word) => messages.has(word) || !leaves(word, workDir, join(workDir, folder)));
   } catch {
-    return false; // le système ne sait pas lire un des chemins : elle se demande
+    return false; // le système ne sait pas lire un des chemins, ou la ligne en fait trop chercher : elle se demande
   }
 }
 
@@ -280,12 +277,11 @@ export function commandsIn(line: string, workDir: string, cwd: string): Array<{ 
 
 /** Les faits d'une ligne de commande, depuis `cwd`, le dossier où elle part : chaque commande se juge seule, partout où elle peut tourner. */
 function shellFacts(line: string, workDir: string, cwd: string): Facts[] {
-  const left: Left = { names: MAX_NAMES };
-  return commandsIn(line, workDir, cwd).flatMap(({ command, folders }) => {
+  return atMost(MAX_NAMES, () => commandsIn(line, workDir, cwd).flatMap(({ command, folders }) => {
     // `git commit` reste dans la copie : action à part entière, couverte par sa règle.
     const facts: Facts = { action: /^git commit( |$)/.test(command.text) ? "git.commit" : "shell", tool: "Bash", command: command.text };
-    return folders?.every((folder) => staysInCopy(command, workDir, folder, left)) ? [facts] : unbounded(facts);
-  });
+    return folders?.every((folder) => staysInCopy(command, workDir, folder)) ? [facts] : unbounded(facts);
+  }));
 }
 
 /**

@@ -179,6 +179,8 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     ["une option courte et sa valeur collée", "grep -fnotes a.txt", "allow"],
     ["la même, quand la valeur est un chemin", "grep -f/notes a.txt", "ask"],
     ["la même, quel que soit ce qui suit", `grep -f/notes/${"a".repeat(300)} a.txt`, "ask"],
+    ["la même, aussi longue qu'un nom de fichier", `grep -f${"a".repeat(255)} a.txt`, "allow"],
+    ["la même, plus longue que tout nom", `grep -f${"a".repeat(256)} a.txt`, "ask"],
     ["la valeur d'une option longue", "grep --file=notes a.txt", "allow"],
     ["la même, quand c'est un chemin", "grep --file=/notes a.txt", "ask"],
     ["une recherche dans un dossier", "grep -rn x src", "allow"],
@@ -208,11 +210,32 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     assert.deepEqual([from("cat ../a.txt"), from("cd ../..; cat ../a.txt")], ["allow", "ask"]);
   });
 
-  it("une ligne fabriquée pour être lente à juger ne l'est pas", () => {
+  it("une ligne qui fait chercher trop de noms, depuis tous ses dossiers -> ask", () => {
+    const many = `grep ${`-${"a".repeat(250)} `.repeat(11)}a.txt`;
+    const folders = ["src", "lib", "a b"].map((dir) => `cd "${copy}/${dir}"; `).join("");
+    assert.deepEqual([many, `${folders}cat a.txt`, folders + many, many].map(judge), ["allow", "allow", "ask", "allow"]);
+    // La limite est celle d'une ligne : l'outil d'après n'en hérite pas.
+    judge(folders + many);
+    assert.equal(decideAll(defaults, toolFacts("Read", { file_path: join(copy, "a.txt") }, copy)).effect, "allow");
+  });
+
+  it("un lien qui ne mène nulle part coûte bien plus à chercher qu'un nom", (t) => {
+    try {
+      symlinkSync(join(copy, "missing"), join(copy, "loose"), "junction");
+    } catch {
+      t.skip("liens non permis sur ce poste");
+      return;
+    }
+    assert.deepEqual([100, 600].map((words) => judge(`cat ${"loose ".repeat(words)}`)), ["allow", "ask"]);
+  });
+
+  it("le temps de juger une ligne suit sa taille", () => {
+    for (let i = 0; i < 200; i++) mkdirSync(join(copy, "folders", String(i)), { recursive: true });
+    const long = "a".repeat(process.platform === "win32" ? 3_900 : 16_000);
     const started = performance.now();
-    judge(`ls -${"a".repeat(100_000)}`);
-    for (const line of [`cd ${"a/".repeat(1_000)}../b && ls`, `cat a${"~".repeat(400_000)}`, `echo "${"$(cat <<'E'\n".repeat(60_000)}"`,
+    for (const line of [`cd ${"é/".repeat(2_000)}../b && ls`, `cat a${"~".repeat(400_000)}`, `echo "${"$(cat <<'E'\n".repeat(60_000)}"`,
       `echo "$(cat <<'E'\n${"\n".repeat(200_000)}a\nE\n)"`]) commandsIn(line, copy, copy);
+    for (const word of [`-${"a".repeat(100_000)}`, "a".repeat(100_000), `folders/${"**/".repeat(8)}${long}*`]) assert.equal(judge(`cat ${word}`), "ask");
     // Moins d'une seconde sur un poste ; une lecture dont le temps monte avec le carré en prend bien plus de dix.
     assert.ok(performance.now() - started < 10_000, `${Math.round(performance.now() - started)} ms`);
   });
@@ -274,7 +297,7 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     }
     const read = (files: readonly string[]): Record<string, string> => Object.fromEntries(files.map((file) => [file, judge(`cat ${file}`)]));
     const inside = ["docs/a*", "docs/o*/b.txt", "docs/o*/*.txt", "lib/*/../b.txt", "lib/**/*.txt", "d**/a.txt", "near/**/a.txt", "crowd/**/*", "none/*",
-      "nested/*.txt", "nested/x/*.txt", "accents/t*", "docs/notes1*"];
+      "nested/*.txt", "nested/x/*.txt", "nested/x/*x.git", "accents/t*", "docs/notes1*"];
     assert.deepEqual(read(inside), Object.fromEntries(inside.map((file) => [file, "allow"])));
     const outside = ["docs/*", "docs/n*/a.txt", "docs/N*", "d*/no?es", "docs/**", "./**/a.txt", "d*/notes/a.txt", "docs/own/../d*/notes/a.txt",
       "docs/o*/../../b.txt", "lib/**/../../b.txt", "near/***/a.txt", "accents/é*", "accents/e*", "greek/ΣΑΣ*/a.txt", "turkish/in*", "nested/x/*", "nested/x/*t", "nested/x/*İT", "nested/*/*/a.txt", "nested/**/a.txt",

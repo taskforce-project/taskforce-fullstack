@@ -74,12 +74,35 @@ export const MAX_PATH = 4_096;
 /** Le plus long chemin que le système lit d'un coup, en octets. */
 const SYSTEM_PATH = process.platform === "linux" ? 4_095 : 1_023;
 
+/** Les noms qu'on peut encore chercher sur le disque ; sans limite hors de {@link atMost}. */
+let left = Infinity;
+
+/**
+ * Fait `judge` en cherchant au plus tant de noms sur le disque : au-delà, {@link entryAt} lève. Le temps de juger suit ainsi la
+ * taille de ce qu'on juge.
+ */
+export function atMost<T>(names: number, judge: () => T): T {
+  const before = left;
+  left = Math.min(names, before);
+  try {
+    return judge();
+  } finally {
+    left = before;
+  }
+}
+
+function count(names: number): void {
+  left -= names;
+  if (left < 0) throw new Error("too many names to look for");
+}
+
 /**
  * Ce qui porte ce nom, un lien compris ; undefined quand rien ne le porte. Lève quand on ne sait pas le dire : un chemin trop long
- * pour que le système le lise d'un coup, ou un nom qui n'est pas du texte, que Node rend
- * déformé (U+FFFD).
+ * pour que le système le lise d'un coup, un nom qui n'est pas du texte, que Node rend
+ * déformé (U+FFFD), ou trop de noms à chercher ({@link atMost}).
  */
 export function entryAt(file: string): Stats | undefined {
+  count(1);
   if (file.includes("\ufffd")) throw new Error("a name that is not text");
   try {
     return lstatSync(file, { throwIfNoEntry: false });
@@ -99,6 +122,7 @@ export function namesIn(folder: string): Dirent[] {
   } catch (error) {
     if (!/^ENO(ENT|TDIR)$/.test((error as NodeJS.ErrnoException).code ?? "")) throw error;
   }
+  count(names.length);
   return names;
 }
 
@@ -135,6 +159,7 @@ export function realPath(file: string, links = 0): string {
     if (entry === null) return file;
     if (entry.isSymbolicLink()) {
       if (links === MAX_LINKS) throw new Error("too many links");
+      count(20); // les deux lectures d'un lien qui ne mène nulle part prennent le temps de vingt noms
       return realPath(path.resolve(realPath(parent, links), readlinkSync(file)), links + 1);
     }
   }
