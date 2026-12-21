@@ -73,7 +73,7 @@ only, set `acceptRepoless: false` in `runner.config.json`.
 
 ## Install
 
-Requirements: Node 20+, `git`, `gh` signed in (`gh auth status`), **Claude Code 2.1.312 or later**
+Requirements: Node 20+, `git` 2.31 or later, `gh` signed in (`gh auth status`), **Claude Code 2.1.312 or later**
 (`npm install -g @anthropic-ai/claude-code`, then run `claude` once to sign in), and a TaskForce instance with the
 local runner enabled (`DELIVERY_LOCAL_RUNNER_ENABLED=true`, the default in dev).
 
@@ -164,7 +164,24 @@ copy, at most 15 minutes, and the result goes to the issue, the pull request and
 It runs on your computer, with the code of the branch, the agent's included: the first time, and whenever the command
 changes, TaskForce asks you before running it. Your answer is kept on this computer
 (`~/.taskforce-runner/approved-tests.json`), per repository and per exact command. Leave the command empty to run no
-tests.
+tests. The command runs with your environment, without the runner's own variables (`TASKFORCE_...`), as everything
+the runner starts does: the `setup` commands, git and `gh`.
+
+## Git hooks
+
+Your repository's git hooks (pre-commit, pre-push and the others) do not run for Claude Code's git commands, nor for the
+runner's own, whether they are in `.git/hooks` or in the folder that `core.hooksPath` names. A hook declared in git's
+settings (`hook.<name>.command`, since git 2.54) stays off too. The `setup` commands, the project's tests and your own
+commits run them as before. If you count on a hook to format or check the code, put its command in the project's tests:
+the runner runs them once the work is committed.
+
+Git LFS needs no hook here: the runner sends the branch's LFS files itself (`git lfs push`), then pushes the branch. When
+the task changed `.lfsconfig`, the file that says where Git LFS sends your files, the runner sends nothing: the run asks
+you to read that file, then to push the branch yourself. A follow-up on that branch sees the pointers of its LFS files,
+not their contents.
+
+The runner passes these settings to git in its environment, which git reads since 2.31. With an older git, it takes no
+task and says so.
 
 ## Check the record of a run
 
@@ -237,12 +254,12 @@ server's tests replay them in Java.
   next task does not start while that change is still there. To tell, the runner keeps the names of the changed keys
   and a fingerprint of what they were worth, never the values, in `~/.taskforce-runner/gate-hold.json`: one alert for
   your computer account, whatever folder a runner works in, since the settings it watches are the account's. Every
-  runner of the account reads it, in each profile of the desktop app as when started by hand. If you made the change
-  yourself (a plugin enabled, a permission added), accept it with `npm run accept-settings` in the runner's folder:
-  tasks start again with your settings as they are, for every runner of the account. A change you make between two
-  tasks blocks nothing. On
-  Windows, the runner takes no task while a Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`)
-  sets any of these.
+  runner of the account reads it, in each profile of the desktop app as when started by hand. The alert says which
+  settings file changed, since a runner started with `CLAUDE_CONFIG_DIR` reads another one, and holds until that file
+  is back as it was. If you made the change yourself (a plugin enabled, a permission added), accept it with
+  `npm run accept-settings` in the runner's folder: tasks start again with your settings as they are, for every runner
+  of the account. A change you make between two tasks blocks nothing. On Windows, the runner takes no task while a
+  Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`) sets any of these.
 - A failed run keeps its worktree in `~/.taskforce-runner/worktrees/run-<id>`: it is the trace of what the agent did.
   The failure message shows on the issue and in the "AI Workflows" panel.
 
