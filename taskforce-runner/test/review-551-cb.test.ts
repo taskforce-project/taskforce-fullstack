@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
+import { unjudgedEvent } from "../src/agent.js";
 import { reportedFacts } from "../src/api.js";
 import { chain, type ChainedEvent, type EventInput } from "../src/harness/engine/rules-engine.js";
 import { verifyEvidence } from "../src/harness/verify.js";
@@ -19,12 +20,12 @@ const EXAMPLE = readFileSync(new URL("../../contracts/evidence/example-mission.j
 const example = (): File => JSON.parse(EXAMPLE) as File;
 const bare = ({ seq, at, type, actor, data }: ChainedEvent): EventInput => ({ seq, at, type, actor, data });
 
-/** L'exemple dont une décision des règles est changée, la chaîne refaite, sans sceau ni témoin. */
-function withDecision(change: (data: Obj) => Obj): File {
+/** L'exemple dont une décision des règles est changée, et sa règle au besoin, la chaîne refaite, sans sceau ni témoin. */
+function withDecision(change: (data: Obj) => Obj, rule?: string): File {
   const file = example();
   const index = file.events.findIndex((e) => e.type === "action.decided" && e.actor.kind === "rule" && Array.isArray((e.data as Obj).facts));
   const events = file.events.filter((e) => !(e.type === "note" && (e.data as Obj | null)?.kind === "witness")).map((e, i) =>
-    (i === index ? { ...e, data: change(e.data as Obj) } : e));
+    (i === index ? { ...e, actor: rule === undefined ? e.actor : { ...e.actor, id: rule }, data: change(e.data as Obj) } : e));
   const chained = chain(events.map((e, i) => ({ ...bare(e), seq: i + 1 } as EventInput)));
   const { seal: _seal, ...rest } = file;
   return { ...rest, events: chained, root: chained.at(-1)?.hash };
@@ -64,6 +65,14 @@ describe("c-b : la marque de coupe ne soustrait au rejugement que le fait que le
       return { ...rest, effect: inverted(data) };
     });
     const verdict = await verifyEvidence(JSON.stringify(file));
+    assert.match(verdict.message.split("\n")[0] ?? "", /1 recorded decision was not judged again: 1 without its facts\.$/);
+  });
+
+  it("une action que le runner n'a pas su juger : le dossier garde son refus sans règle ni faits, et le vérificateur le compte", async () => {
+    // Le serveur écrit « none » quand la décision ne nomme pas de règle (MissionEvidenceService.actorOf).
+    const { kind, tool, text, effect } = unjudgedEvent("Write");
+    const verdict = await verifyEvidence(JSON.stringify(withDecision(() => ({ kind, tool, text, effect }), "none")));
+    assert.equal(verdict.ok, true, verdict.message);
     assert.match(verdict.message.split("\n")[0] ?? "", /1 recorded decision was not judged again: 1 without its facts\.$/);
   });
 

@@ -547,6 +547,21 @@ describe("le reste du dossier, dit en clair", () => {
     expect(verdictLines(page, t).map((l) => l.text)).toContain("1 recorded decision was not judged again by this page: 1 without its facts.")
   })
 
+  it("une action que le runner n'a pas su juger : son refus, sans règle ni faits, se compte, et la page n'en fait pas une alerte", async () => {
+    const file = example()
+    const events = file.events.filter((e) => !(e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "witness")).map((e) => (
+      // Ce que le runner envoie (unjudgedEvent, taskforce-runner/src/agent.ts), sous l'acteur que le serveur écrit sans règle.
+      e.seq === 7 ? { ...e, actor: { kind: "rule", id: "none" }, data: { kind: "decision", tool: "Write",
+        text: "The runner could not judge this action, so it refused it.", effect: "deny" } } : e))
+    const record = rechained(file, events)
+    const page = verificationPage(record, await checkRecord(record, [], at))
+    expect(page.check?.details?.rules).toMatchObject({ noFacts: 1, runner: 0, differ: [] })
+    expect(page.classOf.refused).toBe(verificationPage(example()).classOf.refused + 1)
+    const lines = verdictLines(page, t).map((l) => l.text)
+    expect(lines).toContain("1 recorded decision was not judged again by this page: 1 without its facts.")
+    expect(lines).not.toContain(t.verdict.rulesDiffer)
+  })
+
   it("d-f du quatrième tour de #551 : le refus du runner se compte ; un « cap: » qu'il n'émet pas se rejuge", async () => {
     const decidedBy = async (rule: string, effect: string) => {
       const file = example()

@@ -273,11 +273,19 @@ export function carriesSecret(toolName: string, toolInput: unknown): boolean {
   return text.length > 0 && secretIn(text);
 }
 
-/** Chaque texte d'une entrée d'outil, à toute profondeur : ses chemins, ses motifs, ses arguments. */
+/**
+ * Chaque texte d'une entrée d'outil, à toute profondeur : ses chemins, ses motifs, ses arguments, noms et valeurs, comme le
+ * serveur les lit (ArgumentSecrets).
+ */
 function textsOf(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out));
-  else if (value !== null && typeof value === "object") Object.values(value).forEach((item) => textsOf(item, out));
+  else if (value !== null && typeof value === "object") {
+    for (const [name, item] of Object.entries(value)) {
+      out.push(name);
+      textsOf(item, out);
+    }
+  }
   return out;
 }
 
