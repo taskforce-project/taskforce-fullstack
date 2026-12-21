@@ -184,6 +184,8 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     ["une recherche dans un dossier", "grep -rn x src", "allow"],
     ["la même, qui entre par les liens", "grep -nR x src", "ask"],
     ["une comparaison de dossiers entre par les liens aussi", "diff -qr src lib", "ask"],
+    ["une comparaison dont un côté est une option", "diff --from-file=src a.txt", "ask"],
+    ["un compte dont les fichiers sont dans une liste", "wc --files0-from=a.txt", "ask"],
     ["une option qui écrit un fichier", "git log --output=notes.txt", "ask"],
     ["la même, sa valeur à part", "git diff --output notes.txt", "ask"],
     ["un chemin qui remonte dans la copie", "cat src/deep/../a.txt", "allow"],
@@ -278,6 +280,8 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
       "docs/o*/../../b.txt", "lib/**/../../b.txt", "near/***/a.txt", "accents/é*", "accents/e*", "greek/ΣΑΣ*/a.txt", "turkish/in*", "nested/x/*", "nested/x/*t", "nested/x/*İT", "nested/*/*/a.txt", "nested/**/a.txt",
       ...(existsSync(join(copy, "nested", "x", "GIT~1")) ? ["nested/*/GIT~1/a.txt"] : [])];
     assert.deepEqual(read(outside), Object.fromEntries(outside.map((file) => [file, "ask"])));
+    // `diff` lit les fichiers d'un dossier qu'on lui donne.
+    assert.deepEqual(["diff -u lib crowd", "diff lib/b.txt crowd", "diff docs lib", "diff a.txt docs/", "diff -- -n d*"].map(judge), ["allow", "allow", "ask", "ask", "ask"]);
     for (const many of [`crowd/${"**/".repeat(100)}b.txt`, "crowd/* ".repeat(100)]) assert.equal(judge(`cat ${many}`), "ask", "trop de noms à lire");
   });
 

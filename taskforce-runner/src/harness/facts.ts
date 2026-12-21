@@ -241,9 +241,12 @@ function underAnotherHead(workDir: string, folder: string): boolean {
   return names.some((_, i) => entryAt(join(workDir, ...names.slice(0, i + 1), "HEAD"))?.isDirectory() === false);
 }
 
-/** Avec ces options, un programme entre dans les dossiers où mènent les liens qu'il croise : ce qu'il lit ne se borne pas. */
-const THROUGH_LINKS: ReadonlyMap<string, RegExp> = new Map([
-  ["grep", /^(-[^-]*[RS]|--der)/], ["diff", /^(-[^-]*r|--rec)/], ["ls", /^(-[^-]*L|--der)/],
+/**
+ * Avec ces options, un programme entre par les liens qu'il croise, ou lit des fichiers que la ligne ne nomme pas : ce qu'il lit ne se
+ * borne pas. Une option longue s'abrège.
+ */
+const UNBOUNDED: ReadonlyMap<string, RegExp> = new Map([
+  ["grep", /^(-[^-]*[RS]|--der)/], ["diff", /^(-[^-]*r|--(rec|fr|to))/], ["ls", /^(-[^-]*L|--der)/], ["wc", /^--f/],
 ]);
 
 /**
@@ -253,11 +256,15 @@ const THROUGH_LINKS: ReadonlyMap<string, RegExp> = new Map([
 function staysInCopy(command: Command, workDir: string, folder: string, left: Left): boolean {
   const program = command.words[0]?.text ?? "";
   if (program === "cd") return entered(workDir, folder, command) !== null;
-  if (command.words.some(({ text }) => THROUGH_LINKS.get(program)?.test(text))) return false;
+  if (command.words.some(({ text }) => UNBOUNDED.get(program)?.test(text))) return false;
   const messages = commitMessages(command.words);
+  // `diff` lit les fichiers d'un dossier qu'on lui donne, par leurs liens : comme un motif qui les couvre.
+  const within = program === "diff"
+    ? command.words.map(({ text }) => ({ text: `${text.startsWith("-") ? "./" : ""}${text}/*`, pattern: true }))
+    : [];
   try {
     return !(program === "git" && underAnotherHead(workDir, folder))
-      && command.words.every((word) => messages.has(word) || !leaves(word, workDir, join(workDir, folder), left));
+      && [...command.words, ...within].every((word) => messages.has(word) || !leaves(word, workDir, join(workDir, folder), left));
   } catch {
     return false; // le système ne sait pas lire un des chemins : elle se demande
   }
