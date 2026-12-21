@@ -312,6 +312,26 @@ class KeycloakAdminServiceTest {
         }
     }
 
+    @Test
+    @DisplayName("retire le mot de passe, et laisse les autres moyens d'entrer")
+    void removePassword_shouldLeaveTheOtherCredentials() {
+        when(realmResource.users()).thenReturn(usersResource);
+        when(usersResource.get("user-123")).thenReturn(userResource);
+        when(userResource.credentials()).thenReturn(List.of(credential("c1", "password"), credential("c2", "otp")));
+
+        keycloakService.removePassword("user-123");
+
+        verify(userResource).removeCredential("c1");
+        verify(userResource, never()).removeCredential("c2");
+    }
+
+    private static CredentialRepresentation credential(String id, String type) {
+        CredentialRepresentation credential = new CredentialRepresentation();
+        credential.setId(id);
+        credential.setType(type);
+        return credential;
+    }
+
     @Nested
     @DisplayName("Set User Enabled Tests")
     class SetUserEnabledTests {

@@ -443,7 +443,8 @@ public class AuthService {
      *
      * <h3>Création au premier passage</h3>
      * Comme pour {@link #login}, un compte que TaskForce ne connaît pas est créé ici, et son espace de travail à
-     * l'ouverture de la session ({@link #openSession}).
+     * l'ouverture de la session ({@link #openSession}). Il n'a pas de mot de passe : celui que Keycloak gardait, posé
+     * avant que la personne n'entre pour la première fois, est retiré. Elle en choisit un par « mot de passe oublié ».
      *
      * <h3>Résolution par adresse, et pourquoi</h3>
      * On cherche l'utilisateur par son <b>adresse</b>, pas par son identifiant Keycloak : quelqu'un
@@ -488,13 +489,15 @@ public class AuthService {
             () -> userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email)));
         User user = known.orElseGet(() -> {
             log.info("Première connexion externe pour {} : création du compte local", email);
-            return userRepository.save(User.builder()
+            User created = userRepository.save(User.builder()
                 .keycloakId(keycloakId)
                 .email(email)
                 .isActive(true)
                 .displayName(buildDisplayName(firstName, lastName))
                 .avatarUrl(picture)
                 .build());
+            keycloakService.removePassword(keycloakId);
+            return created;
         });
 
         if (!user.getIsActive()) {

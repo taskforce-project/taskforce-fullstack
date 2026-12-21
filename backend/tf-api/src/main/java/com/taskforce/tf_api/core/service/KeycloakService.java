@@ -34,6 +34,9 @@ public interface KeycloakService {
     /** Remplace le mot de passe du compte. */
     void updatePassword(String keycloakId, String newPassword);
 
+    /** Retire le mot de passe du compte, s'il en a un. */
+    void removePassword(String keycloakId);
+
     /** Active ou désactive le compte. */
     void setUserEnabled(String keycloakId, boolean enabled);
 

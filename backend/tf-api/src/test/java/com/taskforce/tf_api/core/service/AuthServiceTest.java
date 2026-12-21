@@ -788,6 +788,8 @@ class AuthServiceTest {
             assertThat(response.getAccessToken()).isEqualTo("kc-access");
             assertThat(response.getRefreshToken()).isEqualTo("kc-refresh");
             assertThat(response.getTwoFactorChallenge()).isNull();
+            // Un compte en service garde son mot de passe.
+            verifyNoInteractions(keycloakService);
             verify(auditService).record(null, user.getId(), AuditService.USER_LOGIN);
             verify(workspaceService).ensureWorkspace(user, "Ada");
         }
@@ -806,7 +808,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("première entrée : le compte est créé, et la session s'ouvre avec un espace de travail")
+        @DisplayName("première entrée : le compte est créé sans mot de passe, et la session s'ouvre avec un espace de travail")
         void completeOAuthLogin_firstEntry_createsTheAccount() {
             when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -817,6 +819,18 @@ class AuthServiceTest {
             assertThat(userCaptor.getValue().getKeycloakId()).isEqualTo(TEST_KEYCLOAK_ID);
             assertThat(userCaptor.getValue().getDisplayName()).isEqualTo("Ada Lovelace");
             verify(workspaceService).ensureWorkspace(userCaptor.getValue(), "Ada");
+            verify(keycloakService).removePassword(TEST_KEYCLOAK_ID);
+        }
+
+        @Test
+        @DisplayName("première entrée : sans réponse de Keycloak, la session ne s'ouvre pas, et la personne recommence")
+        void completeOAuthLogin_firstEntry_waitsForKeycloak() {
+            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+            doThrow(new RuntimeException("Keycloak is down")).when(keycloakService).removePassword(TEST_KEYCLOAK_ID);
+
+            assertThatThrownBy(() -> authService.completeOAuthLogin(profil, jetons)).hasMessage("Keycloak is down");
+
+            verifyNoInteractions(auditService, workspaceService);
         }
 
         @Test

@@ -179,6 +179,16 @@ public class KeycloakAdminService implements KeycloakService {
         log.info("Mot de passe mis à jour avec succès");
     }
 
+    /** Retire le mot de passe d'un utilisateur ; ses autres moyens d'entrer restent. */
+    @Override
+    public void removePassword(String keycloakId) {
+        UserResource userResource = realmResource.users().get(keycloakId);
+        userResource.credentials().stream()
+            .filter(credential -> CredentialRepresentation.PASSWORD.equals(credential.getType()))
+            .forEach(credential -> userResource.removeCredential(credential.getId()));
+        log.info("Mot de passe retiré pour l'utilisateur : {}", keycloakId);
+    }
+
     /**
      * Active ou désactive un utilisateur
      */
