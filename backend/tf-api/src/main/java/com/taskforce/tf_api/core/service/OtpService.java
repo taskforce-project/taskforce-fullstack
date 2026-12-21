@@ -41,6 +41,7 @@ public class OtpService {
     private static final int OTP_LENGTH = 6;
     private static final int OTP_EXPIRY_MINUTES = 15;
     private static final int MAX_CODES_PER_HOUR = 5;
+    private static final int MAX_CODES_PER_DAY = 10;
 
     /**
      * Le code n'est pas le bon, ou ne vaut plus rien : la même phrase dans tous les cas, qui dit aussi d'en demander un
@@ -67,13 +68,20 @@ public class OtpService {
         String address = lockAddress(email);
         log.info("Génération d'un OTP pour : {}", LogSafe.of(address));
 
-        // Cinq codes par heure au plus (protection spam) : le suivant part quand le plus ancien des cinq a une heure.
+        // Cinq codes par heure et dix par jour au plus (protection spam) : le suivant part quand le plus ancien de la
+        // fenêtre pleine en sort, et quand les deux sont pleines, à la plus tardive des deux heures.
         LocalDateTime now = LocalDateTime.now();
-        List<LocalDateTime> sent = otpRepository.findSendingTimes(address, now.minusHours(1));
-        if (sent.size() >= MAX_CODES_PER_HOUR) {
-            long minutes = Duration.between(now, sent.get(MAX_CODES_PER_HOUR - 1).plusHours(1)).toMinutes() + 1;
+        List<LocalDateTime> sent = otpRepository.findSendingTimes(address, now.minusDays(1));
+        LocalDateTime next = now;
+        if (sent.size() >= MAX_CODES_PER_HOUR && sent.get(MAX_CODES_PER_HOUR - 1).isAfter(now.minusHours(1))) {
+            next = sent.get(MAX_CODES_PER_HOUR - 1).plusHours(1);
+        }
+        if (sent.size() >= MAX_CODES_PER_DAY && sent.get(MAX_CODES_PER_DAY - 1).plusDays(1).isAfter(next)) {
+            next = sent.get(MAX_CODES_PER_DAY - 1).plusDays(1);
+        }
+        if (next.isAfter(now)) {
             throw new BusinessException("Too many codes were asked for this address. Try again in "
-                + minutes + (minutes == 1 ? " minute." : " minutes."));
+                + waitingTime(Duration.between(now, next)) + ".");
         }
 
         // Expirer tous les OTP en attente pour cet email
@@ -185,6 +193,15 @@ public class OtpService {
     /**
      * Génère un code OTP aléatoire à 6 chiffres
      */
+    /** L'attente dite à la personne, arrondie au-dessus : en minutes jusqu'à une heure, en heures au-delà. */
+    private static String waitingTime(Duration wait) {
+        long minutes = wait.toMinutes() + 1;
+        if (minutes <= 60) {
+            return minutes + (minutes == 1 ? " minute" : " minutes");
+        }
+        return (wait.toSeconds() + 3599) / 3600 + " hours";
+    }
+
     private String generateOtpCode() {
         SecureRandom random = new SecureRandom();
         int otp = 100000 + random.nextInt(900000); // Génère un nombre entre 100000 et 999999
