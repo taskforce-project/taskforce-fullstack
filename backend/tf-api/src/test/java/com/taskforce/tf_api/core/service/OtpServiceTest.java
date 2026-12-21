@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
@@ -18,6 +19,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -56,7 +58,6 @@ class OtpServiceTest {
             String firstName = "Test";
             String keycloakId = "keycloak-123";
 
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
             when(otpRepository.expireAllPendingOtpsByEmail(email)).thenReturn(0);
             doNothing().when(emailService).sendOtpEmail(anyString(), anyString(), anyString());
@@ -82,7 +83,6 @@ class OtpServiceTest {
         void generateAndSendOtp_shouldExpirePreviousOtps() {
             // Given
             String email = "test@example.com";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
@@ -92,18 +92,20 @@ class OtpServiceTest {
             verify(otpRepository).expireAllPendingOtpsByEmail(email);
         }
 
-        @Test
-        @DisplayName("devrait lancer exception si trop de tentatives")
-        void generateAndSendOtp_withTooManyAttempts_shouldThrowException() {
+        @ParameterizedTest(name = "le plus ancien des cinq codes a {0} secondes : dans {1}")
+        @CsvSource({"3, 60 minutes", "2250, 23 minutes", "3570, 1 minute"})
+        @DisplayName("après cinq codes en une heure, dit quand demander le suivant")
+        void generateAndSendOtp_afterFiveCodes_saysWhenToAskAgain(long secondsAgo, String wait) {
             // Given
             String email = "test@example.com";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(5L);
+            LocalDateTime now = LocalDateTime.now();
+            when(otpRepository.findSendingTimes(eq(email), any(LocalDateTime.class)))
+                    .thenReturn(List.of(now, now, now, now.minusSeconds(1), now.minusSeconds(secondsAgo)));
 
             // When/Then
             assertThatThrownBy(() -> otpService.generateAndSendOtp(
                     email, "Test", OtpType.EMAIL_VERIFICATION, null, "keycloak-123"))
-                    .isInstanceOf(RuntimeException.class)
-                    .hasMessageContaining("Too many attempts");
+                    .hasMessage("Too many codes were asked for this address. Try again in " + wait + ".");
 
             verify(otpRepository, never()).save(any());
             verify(emailService, never()).sendOtpEmail(any(), any(), any());
@@ -114,7 +116,6 @@ class OtpServiceTest {
         void generateAndSendOtp_shouldSetExpirationTo15Minutes() {
             // Given
             String email = "test@example.com";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
@@ -203,7 +204,7 @@ class OtpServiceTest {
         private void assertInvalid(String code, OtpType type) {
             assertThatThrownBy(() -> otpService.verifyOtp(EMAIL, code, type))
                     .isInstanceOf(OtpService.InvalidCode.class)
-                    .hasMessage("Invalid or expired verification code");
+                    .hasMessage("This code is wrong or no longer works. Check it, or ask for a new one.");
         }
     }
 
@@ -236,7 +237,7 @@ class OtpServiceTest {
 
             assertThat(otp.getEmail()).isEqualTo("test@example.com");
             verify(otpRepository).tryLockAddress("test@example.com");
-            verify(otpRepository).countRecentOtpAttempts(eq("test@example.com"), any(LocalDateTime.class));
+            verify(otpRepository).findSendingTimes(eq("test@example.com"), any(LocalDateTime.class));
             verify(emailService).sendResetPasswordEmail(eq("test@example.com"), anyString(), eq("Test"));
         }
     }
@@ -296,7 +297,6 @@ class OtpServiceTest {
             // Given
             String email = "reset@example.com";
             String firstName = "Reset";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
@@ -315,7 +315,6 @@ class OtpServiceTest {
         void generateAndSendOtp_shouldGenerateSixDigitNumericCode() {
             // Given
             String email = "digits@example.com";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
             // When

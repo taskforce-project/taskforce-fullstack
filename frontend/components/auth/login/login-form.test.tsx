@@ -389,7 +389,7 @@ describe('LoginForm Component', () => {
 
       expect(await signInWith('Ada@example.com', 'Password123!')).toEqual([
         'Confirm your address first',
-        { description: "We're sending you a new code to finish creating your account." },
+        { description: 'Type the code sent to your email to finish creating your account.' },
       ]);
       expect(mockPush).toHaveBeenCalledWith('/auth/register/verification');
     });

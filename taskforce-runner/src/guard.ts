@@ -134,11 +134,12 @@ export function settingsChangedText(keys: string[], env: NodeJS.ProcessEnv = pro
 
 /**
  * Une mission d'avant s'est arrêtée sur un changement des réglages de la personne, et ce changement est encore là : la
- * mission ne part pas (R159, revue de la porte, M4).
+ * mission ne part pas (R159, revue de la porte, M4). `files` : chaque fichier de réglages, et ses clés qui diffèrent.
  */
-export function heldSettingsText(keys: string[], env: NodeJS.ProcessEnv = process.env): string {
-  return `Claude Code's settings on this computer still differ from before the mission that stopped (${keys.join(", ")} in `
-    + `${homeRelative(userSettingsPath(env))}), so the runner does not start this mission. Check this file ${CHECK_BEFORE}. ${ACCEPT}`;
+export function heldSettingsText(files: ReadonlyArray<readonly [path: string, keys: readonly string[]]>): string {
+  const where = files.map(([path, keys]) => `${keys.join(", ")} in ${homeRelative(path)}`).join("; ");
+  return `Claude Code's settings on this computer still differ from before the mission that stopped (${where}), so the runner `
+    + `does not start this mission. Check ${files.length > 1 ? "these files" : "this file"} ${CHECK_BEFORE}. ${ACCEPT}`;
 }
 
 /** De même pour la politique du registre. */

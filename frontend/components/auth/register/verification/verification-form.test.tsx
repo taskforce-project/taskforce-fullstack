@@ -230,8 +230,8 @@ describe('OTPForm - Step 2: Verification', () => {
           description: 'Check your inbox',
         })
       );
-      // La page de connexion s'en sert, si la personne y va avant de taper son code.
-      expect(mockSetRegisterData).toHaveBeenCalledWith({ codeSentTo: 'test@example.com' });
+      // La page de connexion s'en sert, si la personne y va avant de taper son code, et cette page si elle se rouvre.
+      expect(mockSetRegisterData).toHaveBeenCalledWith({ codeSentTo: 'test@example.com', codeSentAt: expect.any(Number) });
     });
 
     it('should call register API only once (prevent double call in StrictMode)', async () => {
@@ -242,8 +242,11 @@ describe('OTPForm - Step 2: Verification', () => {
       });
     });
 
-    it('asks for another code, not another sign-up, when the page is opened again', async () => {
-      mockGetRegisterData.mockReturnValue({ ...mockRegisterData, codeSentTo: 'test@example.com' });
+    it.each([
+      ['more than 15 minutes ago', () => Date.now() - 16 * 60 * 1000],
+      ['at a time this tab did not note', () => undefined],
+    ])('asks for another code, not another sign-up, when the page is opened again and its code left %s', async (_case, sentAt) => {
+      mockGetRegisterData.mockReturnValue({ ...mockRegisterData, codeSentTo: 'test@example.com', codeSentAt: sentAt() });
       vi.mocked(authService.resendOtp).mockResolvedValue({ message: 'A new verification code has been sent' });
 
       render(<OTPForm />);
@@ -251,6 +254,28 @@ describe('OTPForm - Step 2: Verification', () => {
       await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Verification code sent', { description: 'Check your inbox' }));
       expect(authService.resendOtp).toHaveBeenCalledWith('test@example.com');
       expect(authService.register).not.toHaveBeenCalled();
+      expect(mockSetRegisterData).toHaveBeenCalledWith({ codeSentAt: expect.any(Number) });
+    });
+
+    // Le téléphone recharge l'onglet au retour des e-mails : un nouveau code remplacerait celui qui vient d'arriver.
+    it('keeps the code that left less than 15 minutes ago, and "Resend code" still sends one', async () => {
+      const user = userEvent.setup();
+      mockGetRegisterData.mockReturnValue({
+        ...mockRegisterData, codeSentTo: 'test@example.com', codeSentAt: Date.now() - 14 * 60 * 1000,
+      });
+      vi.mocked(authService.resendOtp).mockResolvedValue({ message: 'A new verification code has been sent' });
+
+      render(<OTPForm />);
+
+      await waitFor(() => expect(screen.getByText('Code sent to test@example.com')).toBeInTheDocument());
+      expect(authService.resendOtp).not.toHaveBeenCalled();
+      expect(authService.register).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: /resend code/i }));
+
+      await waitFor(() => expect(authService.resendOtp).toHaveBeenCalledWith('test@example.com'));
+      expect(mockSetRegisterData).toHaveBeenCalledWith({ codeSentTo: 'test@example.com', codeSentAt: expect.any(Number) });
     });
 
     it('signs up again when the address has changed since the last code', async () => {

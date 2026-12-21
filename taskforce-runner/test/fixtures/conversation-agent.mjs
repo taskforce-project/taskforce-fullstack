@@ -8,7 +8,11 @@
  * `settings-change` signale un changement des réglages de la personne (hook `ConfigChange`). Le runner doit arrêter la
  * mission dans les deux cas. Avec `then-act`, il tente une action après l'alarme, et garde ce que le hook en a dit
  * dans `after-alarm.json` (R159, revue de la porte, M2 b).
+ *
+ * `declare-a-hook` : il dit si son git trouve coupés le hook `lint`, déclaré avant son départ, et le hook `late`, déclaré
+ * dans les réglages de git pendant une action.
  */
+import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 
@@ -47,6 +51,9 @@ function callHook(event, body) {
     req.end(JSON.stringify({ hook_event_name: event, ...body }));
   });
 }
+
+/** Ce que git lit de `hook.<nom>.enabled`. */
+const enabled = (name) => spawnSync("git", ["config", "--get", `hook.${name}.enabled`], { encoding: "utf8" }).stdout.trim();
 
 /** Une action : son appel dans la sortie, le jugement de la porte, puis son résultat. */
 async function act(id, name, input, { gate = true } = {}) {
@@ -104,6 +111,13 @@ let heard = "nothing";
 if (prompt.includes("wait-for-correction")) {
   heard = await nextMessage();
   emit({ type: "assistant", message: { content: [{ type: "text", text: "Correction read." }] } });
+} else if (prompt.includes("declare-a-hook")) {
+  heard = `lint: ${enabled("lint")}`;
+  spawnSync("git", ["config", "hook.late.command", "true"]);
+  await act("t2", "Bash", { command: "git status" });
+  // Le temps d'une réponse du modèle : le runner relit les réglages une fois l'action finie.
+  for (let i = 0; i < 100 && enabled("late") === ""; i++) await new Promise((resolve) => { setTimeout(resolve, 100); });
+  heard += `, late: ${enabled("late")}`;
 }
 emit({
   type: "result", subtype: "success", is_error: false, num_turns: 1, total_cost_usd: 0,

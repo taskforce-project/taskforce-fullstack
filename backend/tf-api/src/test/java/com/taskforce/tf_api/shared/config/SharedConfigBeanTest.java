@@ -109,13 +109,4 @@ class SharedConfigBeanTest {
     void jpaConfig_instantiates() {
         assertThat(new JpaConfig()).isNotNull();
     }
-
-    @Test
-    @DisplayName("OtpConfig — s'instancie (aucun @Bean à construire)")
-    void otpConfig_instantiates() {
-        OtpConfig cfg = new OtpConfig();
-        ReflectionTestUtils.setField(cfg, "expirationMinutes", 10);
-        ReflectionTestUtils.setField(cfg, "length", 6);
-        assertThat(cfg).isNotNull();
-    }
 }

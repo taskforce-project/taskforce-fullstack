@@ -76,6 +76,8 @@ TaskForce sends sign-up codes, invitations and password resets by email. Without
   app;
 - a forgotten password is reset by an admin in the Keycloak console (<http://localhost:8180>, user `admin`,
   password `KEYCLOAK_ADMIN_PASSWORD` in `.env`): realm `taskforce`, Users, the person, Credentials, Reset password.
+  Turn **Temporary** off before you save: the TaskForce sign-in page can't ask for a new password, so a temporary
+  one keeps the person out.
 
 With an SMTP server, fill the `MAIL_*` values in `.env`, set `SIGNUP_EMAIL_VERIFICATION=true` and run
 `docker compose up -d`.

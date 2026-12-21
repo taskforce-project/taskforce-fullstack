@@ -32,6 +32,8 @@ import java.text.ParseException;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,6 +60,9 @@ public class AuthService {
     private final TwoFactorService twoFactorService;
     private final OAuthTwoFactorChallenge oauthTwoFactorChallenge;
     private final DesktopSessionService desktopSessionService;
+
+    /** Ce que Keycloak refuse dans un prénom ou un nom. */
+    private static final Pattern NOT_IN_A_NAME = Pattern.compile("[<>&\"$%!#?§,;:*~/\\\\|^=\\[\\]{}()\\p{Cntrl}]");
 
     // Miroir du délai de grâce (GdprService) : expose la date de PURGE dans la réponse d'auth.
     @Value("${taskforce.account.deletion-grace-days:30}")
@@ -97,12 +102,14 @@ public class AuthService {
             throw new RuntimeException(refus);
         }
 
+        // Une seule demande à la fois pour cette adresse : sans code à envoyer, le compte est créé dans celle-ci.
+        otpService.lockAddress(request.getEmail());
         Optional<UserRepresentation> unconfirmed = requireFreeAddress(request.getEmail());
 
         // Instance sans vérification d'e-mail (pas de SMTP) : aucun code à envoyer, le compte est prêt.
         if (!signupEmailVerification) {
             if (unconfirmed.isPresent()) {
-                // Un compte resté sans adresse confirmée prend ce qui vient d'être saisi.
+                // Un compte qu'une inscription peut remplacer prend ce qui vient d'être saisi.
                 String keycloakId = unconfirmed.get().getId();
                 keycloakService.updatePassword(keycloakId, request.getPassword());
                 keycloakService.updateUserNames(keycloakId, request.getFirstName(), request.getLastName());
@@ -141,7 +148,8 @@ public class AuthService {
 
         otpService.verifyOtp(request.getEmail(), request.getOtpCode(), OtpType.EMAIL_VERIFICATION);
 
-        // Un compte resté sans adresse confirmée laisse sa place : celui qui vient de la prouver repart d'un compte neuf.
+        // Un compte qu'une inscription peut remplacer laisse sa place : celui qui vient de prouver l'adresse repart d'un
+        // compte neuf.
         requireFreeAddress(request.getEmail())
             .ifPresent(unconfirmed -> keycloakService.deleteUser(unconfirmed.getId()));
         createAccount(request.getEmail(), request.getPassword(), request.getFirstName(), request.getLastName());
@@ -191,7 +199,8 @@ public class AuthService {
         // Récupérer ou créer l'utilisateur dans notre DB
         // Just-in-time provisioning : si l'utilisateur existe dans Keycloak mais pas dans notre DB,
         // on le crée automatiquement (cas des utilisateurs créés directement dans Keycloak)
-        User user = findAccount(keycloakUser.getId(), keycloakUser.getEmail())
+        User user = findOrReserve(keycloakUser.getEmail(),
+                () -> findAccount(keycloakUser.getId(), keycloakUser.getEmail()))
             .orElseGet(() -> {
                 log.info("Utilisateur {} trouvé dans Keycloak mais pas dans la DB. Création automatique...", 
                     keycloakUser.getEmail());
@@ -222,14 +231,8 @@ public class AuthService {
             twoFactorService.verifyOrThrow(user.getId(), totp);
         }
 
-        // Réponse = tokens Keycloak + profil DB
-        AuthResponse authResponse = buildAuthResponse(
-            user, kcToken, keycloakUser.getFirstName(), keycloakUser.getLastName());
-
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
-
         log.info("Connexion réussie pour : {}", LogSafe.of(request.getEmail()));
-        return authResponse;
+        return openSession(user, kcToken, keycloakUser.getFirstName(), keycloakUser.getLastName());
     }
 
     /**
@@ -254,8 +257,8 @@ public class AuthService {
     }
 
     /**
-     * Refuse l'adresse d'un compte. Rend, s'il y en a un, le compte Keycloak qui la porte sans l'avoir jamais confirmée :
-     * une inscription d'une ancienne version, ou un compte préparé par un administrateur.
+     * Refuse l'adresse d'un compte. Rend, s'il y en a un, le compte Keycloak qu'une inscription peut remplacer
+     * ({@link #replaceable}) : une inscription d'une ancienne version, ou un compte préparé par un administrateur.
      */
     private Optional<UserRepresentation> requireFreeAddress(String email) {
         if (userRepository.existsByEmail(email.toLowerCase(Locale.ROOT))) {
@@ -265,22 +268,35 @@ public class AuthService {
             return Optional.empty();
         }
         UserRepresentation account = keycloakService.getUserByEmail(email);
-        if (!neverConfirmed(account)) {
-            throw new RuntimeException("This email is already verified. Please sign in.");
+        if (!replaceable(account)) {
+            throw new RuntimeException(Boolean.TRUE.equals(account.isEmailVerified())
+                ? "This email is already verified. Please sign in."
+                : "This email is already in use. Please sign in.");
         }
         return Optional.of(account);
     }
 
-    /** Un compte Keycloak sans adresse confirmée, et que personne n'a encore utilisé dans TaskForce. */
-    private boolean neverConfirmed(UserRepresentation account) {
-        return !Boolean.TRUE.equals(account.isEmailVerified()) && !userRepository.existsByKeycloakId(account.getId());
+    /**
+     * Un compte Keycloak qu'une inscription peut remplacer : sans adresse confirmée, que personne n'a encore utilisé dans
+     * TaskForce, actif, et qui n'est pas relié à un annuaire. Désactiver un compte ou le relier à un annuaire est une
+     * décision d'administrateur : une inscription ne la défait pas.
+     */
+    private boolean replaceable(UserRepresentation account) {
+        return !Boolean.TRUE.equals(account.isEmailVerified())
+            && Boolean.TRUE.equals(account.isEnabled())
+            && account.getFederationLink() == null
+            && !userRepository.existsByKeycloakId(account.getId());
     }
 
     /** Ce qu'il reste à faire sur un compte qui n'est pas prêt. Ne se dit qu'à la personne qui a donné son mot de passe. */
     private String whatIsMissing(UserRepresentation account) {
-        return neverConfirmed(account)
-            ? "Your email address isn't confirmed yet. Sign up with this address to confirm it."
-            : "Your account needs one more step. Reset your password to finish setting it up.";
+        if (replaceable(account)) {
+            return "Your email address isn't confirmed yet. Sign up with this address to confirm it.";
+        }
+        // Sans courrier, « mot de passe oublié » n'envoie rien : c'est un administrateur qui remet le mot de passe.
+        return emailService.isEnabled()
+            ? "Your account needs one more step. Reset your password to finish setting it up."
+            : "Your account needs one more step. Ask an administrator to reset your password.";
     }
 
     /** Crée un compte prêt à servir, dans Keycloak puis dans TaskForce. */
@@ -332,7 +348,7 @@ public class AuthService {
         }
 
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
-        if (neverConfirmed(keycloakUser)) {
+        if (replaceable(keycloakUser)) {
             throw new RuntimeException("No account uses this email");
         }
 
@@ -352,7 +368,9 @@ public class AuthService {
     /**
      * Réinitialisation du mot de passe avec code OTP
      * 1. Vérifie le code OTP
-     * 2. Change le mot de passe dans Keycloak, confirme l'adresse et ferme les sessions ouvertes, ordinateurs compris
+     * 2. Complète un prénom ou un nom manquant, change le mot de passe dans Keycloak, confirme l'adresse et ferme les
+     *    sessions ouvertes, ordinateurs compris : le compte est alors prêt, comme le dit la connexion qui envoie ici
+     *    ({@link #whatIsMissing})
      * 3. Invalide tous les OTP en attente
      */
     public void resetPassword(String email, String otpCode, String newPassword) {
@@ -362,6 +380,7 @@ public class AuthService {
 
         // Récupérer l'utilisateur Keycloak
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
+        completeNames(keycloakUser, email);
 
         // Changer le mot de passe dans Keycloak
         keycloakService.updatePassword(keycloakUser.getId(), newPassword);
@@ -374,6 +393,23 @@ public class AuthService {
         otpService.invalidateAllPendingOtps(email);
 
         log.info("Mot de passe réinitialisé avec succès pour : {}", LogSafe.of(email));
+    }
+
+    /**
+     * Keycloak n'ouvre pas la session d'un compte sans prénom ou sans nom. Celui qui manque est complété : le prénom par
+     * le début de l'adresse, le nom par un tiret. La personne les change ensuite dans son profil.
+     */
+    private void completeNames(UserRepresentation account, String email) {
+        boolean noFirstName = account.getFirstName() == null || account.getFirstName().isBlank();
+        boolean noLastName = account.getLastName() == null || account.getLastName().isBlank();
+        if (!noFirstName && !noLastName) {
+            return;
+        }
+        String address = account.getEmail() != null ? account.getEmail() : email;
+        String start = NOT_IN_A_NAME.matcher(address.substring(0, Math.max(address.indexOf('@'), 0))).replaceAll("").trim();
+        keycloakService.updateUserNames(account.getId(),
+            noFirstName ? (start.isEmpty() ? "-" : start) : null,
+            noLastName ? "-" : null);
     }
 
     /**
@@ -419,6 +455,19 @@ public class AuthService {
     }
 
     /**
+     * Le compte que rend {@code search}. Vide, la personne entre pour la première fois, et l'adresse lui est réservée le
+     * temps de créer son compte : une inscription qui finit au même moment créerait le même.
+     */
+    private Optional<User> findOrReserve(String email, Supplier<Optional<User>> search) {
+        Optional<User> account = search.get();
+        if (account.isEmpty()) {
+            otpService.lockAddress(email);
+            account = search.get(); // peut-être créé juste avant la réservation
+        }
+        return account;
+    }
+
+    /**
      * Le compte de cette identité Keycloak. Keycloak écrit l'adresse en minuscules dans ses jetons, et chaque requête
      * retrouve la personne par cette adresse : un compte gardé avec des majuscules prend la même écriture.
      */
@@ -435,11 +484,10 @@ public class AuthService {
      * profil. Keycloak a déjà authentifié la personne ; il reste à faire exister son compte
      * <b>chez nous</b>.</p>
      *
-     * <h3>Création au premier passage, workspace compris</h3>
-     * Contrairement au repli de {@link #login}, on crée aussi le <b>workspace initial</b>, comme le
-     * fait l'inscription classique. Sans lui, quelqu'un arrivant par GitHub atterrirait dans une
-     * application sans espace de travail : rien à ouvrir, rien à faire. Une identité vérifiée ailleurs
-     * ne dispense pas de lui donner un point de départ.
+     * <h3>Création au premier passage</h3>
+     * Comme pour {@link #login}, un compte que TaskForce ne connaît pas est créé ici, et son espace de travail à
+     * l'ouverture de la session ({@link #openSession}). Il n'a pas de mot de passe : celui que Keycloak gardait, posé
+     * avant que la personne n'entre pour la première fois, est retiré. Elle en choisit un par « mot de passe oublié ».
      *
      * <h3>Résolution par adresse, et pourquoi</h3>
      * On cherche l'utilisateur par son <b>adresse</b>, pas par son identifiant Keycloak : quelqu'un
@@ -480,18 +528,19 @@ public class AuthService {
                 + "Verify it at the provider, then try again.");
         }
 
-        Optional<User> known = userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email));
-        boolean creation = known.isEmpty();
-
+        Optional<User> known = findOrReserve(email,
+            () -> userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email)));
         User user = known.orElseGet(() -> {
             log.info("Première connexion externe pour {} : création du compte local", email);
-            return userRepository.save(User.builder()
+            User created = userRepository.save(User.builder()
                 .keycloakId(keycloakId)
                 .email(email)
                 .isActive(true)
                 .displayName(buildDisplayName(firstName, lastName))
                 .avatarUrl(picture)
                 .build());
+            keycloakService.removePassword(keycloakId);
+            return created;
         });
 
         if (!user.getIsActive()) {
@@ -505,10 +554,6 @@ public class AuthService {
                 && picture != null && !picture.isBlank()) {
             user.setAvatarUrl(picture);
             userRepository.save(user);
-        }
-
-        if (creation) {
-            workspaceService.createWorkspace(user, firstName);
         }
 
         KeycloakTokenResponse kcToken = KeycloakTokenResponse.builder()
@@ -531,10 +576,8 @@ public class AuthService {
             return AuthResponse.builder().twoFactorRequired(true).twoFactorChallenge(challenge).build();
         }
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion externe réussie pour : {}", email);
-
-        return buildAuthResponse(user, kcToken, firstName, lastName);
+        return openSession(user, kcToken, firstName, lastName);
     }
 
     /**
@@ -562,9 +605,8 @@ public class AuthService {
             .refreshExpiresIn(pending.refreshExpiresIn())
             .build();
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion externe réussie après 2FA pour : {}", user.getEmail());
-        return buildAuthResponse(user, kcToken, pending.firstName(), pending.lastName());
+        return openSession(user, kcToken, pending.firstName(), pending.lastName());
     }
 
     /**
@@ -598,9 +640,8 @@ public class AuthService {
             log.warn("Nom du compte {} illisible après une passkey : {}", user.getId(), e.getMessage());
         }
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion par passkey réussie pour l'utilisateur {}", user.getId());
-        return buildAuthResponse(user, kcToken, firstName, lastName);
+        return openSession(user, kcToken, firstName, lastName);
     }
 
     private static String str(Object value) {
@@ -612,6 +653,16 @@ public class AuthService {
             return n.intValue();
         }
         return null;
+    }
+
+    /**
+     * La personne est entrée, de quelque façon que ce soit : sa session, et un espace de travail si elle n'en a aucun
+     * (un compte préparé dans Keycloak, un dernier espace supprimé).
+     */
+    private AuthResponse openSession(User user, KeycloakTokenResponse kcToken, String firstName, String lastName) {
+        workspaceService.ensureWorkspace(user, firstName);
+        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
+        return buildAuthResponse(user, kcToken, firstName, lastName);
     }
 
     /** Construit la réponse d'authentification à partir des tokens Keycloak + du profil DB. */

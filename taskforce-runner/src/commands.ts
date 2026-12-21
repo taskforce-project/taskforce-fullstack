@@ -8,12 +8,14 @@ import { commitsSince, repoChanges } from "./changes.js";
 import type { RepoConfig, RunnerConfig } from "./config.js";
 import { exitFacts } from "./exits.js";
 import {
-  BranchGoneError, branchIsPushed, isCommitSha, isMissionBranch, isSafeRepoPath, pushBranch, reopenWorktree, repoVisibility,
-  resolveRepo, revertFile, removeWorktree, worktreeDir,
+  BranchGoneError, branchIsPushed, isCommitSha, isMissionBranch, isSafeRepoPath, LfsConfigChangedError, pushBranch, reopenWorktree,
+  repoVisibility, resolveRepo, revertFile, removeWorktree, worktreeDir,
 } from "./git.js";
 import { decide, type Facts, type RulesBundle } from "./harness/engine/rules-engine.js";
 import { verifiedBundle } from "./harness/verify.js";
 import { log } from "./log.js";
+import { gitOutdated } from "./readiness.js";
+import { MIN_GIT } from "./version.js";
 
 /**
  * Les ordres que TaskForce donne à ce poste, hors d'une réclamation de mission (R139, R140) : remettre un fichier comme
@@ -71,6 +73,7 @@ export async function executeRevert(config: Pick<RunnerConfig, "home" | "repos" 
   if (!isSafeRepoPath(path) || !isMissionBranch(branch) || !isCommitSha(base) || !repoFullName) {
     return { ok: false, message: REFUSED("this mission doesn't say which file or which branch") };
   }
+  if (await gitOutdated()) return { ok: false, message: REFUSED(`git ${MIN_GIT} or later is needed on your computer`) };
   const trace: CommandTrace[] = [];
   let repo: RepoConfig | null = null;
   let opened = false;
@@ -112,6 +115,11 @@ export async function executeRevert(config: Pick<RunnerConfig, "home" | "repos" 
     const message = e instanceof Error ? e.message : String(e);
     log.warn(`Revert of ${path} refused or failed: ${message}`);
     if (e instanceof BranchGoneError) return { ok: false, gone: true, message: REFUSED("its branch is no longer on this computer or on GitHub"), trace };
+    if (e instanceof LfsConfigChangedError) {
+      // Le fichier est remis sur ce poste, pas sur GitHub : le dossier reste, la personne pousse de là.
+      opened = false;
+      return { ok: false, message: e.message, trace };
+    }
     // Ce que git a dit va au dossier, pas à l'écran (R133) : la personne lit ce qui s'est passé et quoi faire.
     return { ok: false, message: FAILED, trace, detail: message.slice(0, 1000) };
   } finally {

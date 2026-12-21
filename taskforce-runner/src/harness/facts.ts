@@ -8,11 +8,8 @@ import { secretIn, type Facts } from "./engine/rules-engine.js";
  * ne sait pas décrire n'a pas de classe : aucune règle ne la couvre, elle est donc demandée (invariant 3).
  */
 
-/**
- * Outils internes de Claude Code, sans effet hors de la session : ni fichier, ni réseau, ni commande. Les actions d'un
- * sous-agent (`Task`, `Agent`) passent elles-mêmes par le hook.
- */
-export const INTERNAL_TOOLS: ReadonlySet<string> = new Set(["TodoWrite", "ExitPlanMode", "Task", "Agent", "ToolSearch", "Skill"]);
+/** Outils internes de Claude Code, sans effet hors de la session : ni fichier, ni réseau, ni commande. */
+export const INTERNAL_TOOLS: ReadonlySet<string> = new Set(["TodoWrite", "ExitPlanMode", "ToolSearch"]);
 
 /** Outils MCP de TaskForce (serveur `taskforce`) et l'action que chacun fait. */
 export const TASKFORCE_TOOLS: Readonly<Record<string, string>> = {
@@ -276,11 +273,19 @@ export function carriesSecret(toolName: string, toolInput: unknown): boolean {
   return text.length > 0 && secretIn(text);
 }
 
-/** Chaque texte d'une entrée d'outil, à toute profondeur : ses chemins, ses motifs, ses arguments. */
+/**
+ * Chaque texte d'une entrée d'outil, à toute profondeur : ses chemins, ses motifs, ses arguments, noms et valeurs, comme le
+ * serveur les lit (ArgumentSecrets).
+ */
 function textsOf(value: unknown, out: string[] = []): string[] {
   if (typeof value === "string") out.push(value);
   else if (Array.isArray(value)) value.forEach((item) => textsOf(item, out));
-  else if (value !== null && typeof value === "object") Object.values(value).forEach((item) => textsOf(item, out));
+  else if (value !== null && typeof value === "object") {
+    for (const [name, item] of Object.entries(value)) {
+      out.push(name);
+      textsOf(item, out);
+    }
+  }
   return out;
 }
 
@@ -371,5 +376,8 @@ function describedFacts(toolName: string, toolInput: unknown, workDir: string): 
     const action = TASKFORCE_TOOLS[mcp[1] ?? ""];
     return [action ? { action, tool: toolName } : { tool: toolName }];
   }
+  // Un sous-agent travaille dans la session, et chacune de ses actions passe par le hook. Avec `isolation`, il travaille
+  // dans un autre dossier ou sur un autre ordinateur : l'appel se demande.
+  if ((toolName === "Agent" || toolName === "Task") && !("isolation" in input)) return [];
   return [{ tool: toolName }];
 }

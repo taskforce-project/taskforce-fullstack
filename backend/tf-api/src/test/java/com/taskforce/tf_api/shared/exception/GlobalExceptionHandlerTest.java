@@ -17,11 +17,15 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.validation.BindingResult;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -33,11 +37,15 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import jakarta.ws.rs.ProcessingException;
 import org.slf4j.LoggerFactory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Tests unitaires — {@link GlobalExceptionHandler} : mapping exception → statut HTTP + corps standardisé.
@@ -82,6 +90,31 @@ class GlobalExceptionHandlerTest {
             assertThat(logs.list).extracting(ILoggingEvent::getLevel).containsExactly(Level.WARN, Level.ERROR);
         } finally {
             logger.detachAppender(logs);
+        }
+    }
+
+    @Test
+    @DisplayName("Keycloak refuse un appel, ou n'y répond pas → 502, sans le détail de l'appel")
+    void identity_service_502() throws Exception {
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(new AccountsWithoutKeycloak()).setControllerAdvice(handler).build();
+
+        for (String failure : List.of("refused", "silent")) {
+            mvc.perform(get("/accounts/" + failure))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.message").value("The identity service is unavailable. Please try again later."));
+        }
+    }
+
+    @RestController
+    static class AccountsWithoutKeycloak {
+        @GetMapping("/accounts/refused")
+        String refused() {
+            throw new jakarta.ws.rs.ForbiddenException("HTTP 403 Forbidden");
+        }
+
+        @GetMapping("/accounts/silent")
+        String silent() {
+            throw new ProcessingException("RESTEASY004655: Unable to invoke request: java.net.SocketTimeoutException");
         }
     }
 

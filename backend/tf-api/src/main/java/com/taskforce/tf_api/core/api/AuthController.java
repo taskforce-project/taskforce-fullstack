@@ -32,10 +32,13 @@ import com.taskforce.tf_api.shared.security.HumanChallengeService;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 import com.taskforce.tf_api.shared.security.TurnstileService;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
+import com.taskforce.tf_api.shared.exception.GlobalExceptionHandler;
 import com.taskforce.tf_api.shared.util.LogSafe;
 
 import jakarta.validation.Valid;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.ProcessingException;
+import jakarta.ws.rs.WebApplicationException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -115,7 +118,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de l'inscription : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(reason(e)));
         }
     }
 
@@ -140,7 +143,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de la vérification OTP : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(reason(e)));
         }
     }
 
@@ -164,7 +167,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors du renvoi OTP : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(reason(e)));
         }
     }
 
@@ -185,7 +188,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de la connexion : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(reason(e)));
         }
     }
 
@@ -225,7 +228,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de la demande de réinitialisation : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(reason(e)));
         }
     }
 
@@ -249,7 +252,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de la réinitialisation du mot de passe : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(reason(e)));
         }
     }
 
@@ -314,4 +317,11 @@ public class AuthController {
                 .body(ApiResponse.error(e.getMessage()));
         }
     }
+
+    /** Ce que la personne lit : la raison du refus, jamais le détail d'un appel à Keycloak qui n'aboutit pas. */
+    private static String reason(Exception e) {
+        return e instanceof ProcessingException || e instanceof WebApplicationException
+            ? GlobalExceptionHandler.IDENTITY_SERVICE_DOWN : e.getMessage();
+    }
+
 }

@@ -157,6 +157,10 @@ class ThreadActsTest {
 
         assertThat(com.taskforce.tf_api.core.harness.rules.SecretScan.in(FAKE_TOKEN)).isTrue();
         assertThat(line).contains("name: Billing").doesNotContain(FAKE_TOKEN).doesNotContain("Result:");
+
+        // Le nom d'un argument se lit comme sa valeur.
+        Act named = new Act("create_project", "{\"name\":\"Billing\",\"" + FAKE_TOKEN + "\":\"on\"}", "refused", null, null, null);
+        assertThat(ThreadActs.line(named, WHERE)).isEqualTo("create_project, in TaskForce (name: Billing): refused by the rules of this workspace: not done");
     }
 
     @Test

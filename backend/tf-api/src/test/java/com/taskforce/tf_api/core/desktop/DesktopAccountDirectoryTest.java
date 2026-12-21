@@ -64,6 +64,7 @@ class DesktopAccountDirectoryTest {
             Arguments.of("mot de passe", (Executable) () -> DIRECTORY.updatePassword("kc-sub-1", "pw")),
             Arguments.of("activation", (Executable) () -> DIRECTORY.setUserEnabled("kc-sub-1", false)),
             Arguments.of("nom", (Executable) () -> DIRECTORY.updateUserNames("kc-sub-1", "A", "B")),
+            Arguments.of("mot de passe retiré", (Executable) () -> DIRECTORY.removePassword("kc-sub-1")),
             Arguments.of("suppression", (Executable) () -> DIRECTORY.deleteUser("kc-sub-1")));
     }
 

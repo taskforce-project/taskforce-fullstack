@@ -102,7 +102,7 @@ app:
   client-ip-header: ${CLIENT_IP_HEADER:}
 
 # ── Blocs ajoutés le 18/08/2026 (1er déploiement VM) : absents du profil prod alors que le code les
-#    lit (MailConfig / MinioConfig / OtpService) → le backend ne DÉMARRAIT PAS sans eux.
+#    lit (MailConfig / MinioConfig) → le backend ne DÉMARRAIT PAS sans eux.
 #    Valeurs renseignées via .env.prod. ──
 # Email transactionnel (OTP, invitations, réinitialisation). Vide = SMTP inactif.
 mail:
@@ -131,10 +131,6 @@ minio:
 
 # OTP (codes à usage unique). En prod, l'échec d'envoi BLOQUE l'inscription (pas de fallback log).
 otp:
-  expiration-minutes: ${OTP_EXPIRATION_MINUTES:15}
-  length: ${OTP_LENGTH:6}
-  max-attempts: ${OTP_MAX_ATTEMPTS:5}
-  max-requests-per-hour: ${OTP_MAX_REQUESTS_PER_HOUR:5}
   dev-fallback-log: ${OTP_DEV_FALLBACK_LOG:false}
 
 # Chiffrement au repos des colonnes sensibles (AES-256-GCM, RGPD C11.2 / C24).

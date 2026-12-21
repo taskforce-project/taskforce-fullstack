@@ -1,6 +1,13 @@
 package com.taskforce.tf_api.shared.config;
 
+import java.util.concurrent.TimeUnit;
+
+import jakarta.ws.rs.client.Client;
+
+import org.jboss.resteasy.client.jaxrs.ResteasyClientBuilder;
 import org.keycloak.OAuth2Constants;
+import org.keycloak.admin.client.ClientBuilderWrapper;
+import org.keycloak.admin.client.JacksonProvider;
 import org.keycloak.admin.client.Keycloak;
 import org.keycloak.admin.client.KeycloakBuilder;
 import org.springframework.beans.factory.annotation.Value;
@@ -40,7 +47,7 @@ public class KeycloakConfig {
         @Value("${keycloak.admin.password}") String adminPassword,
         @Value("${keycloak.admin.client-id:admin-cli}") String adminClientId
     ) {
-        KeycloakBuilder keycloak = KeycloakBuilder.builder().serverUrl(serverUrl);
+        KeycloakBuilder keycloak = KeycloakBuilder.builder().serverUrl(serverUrl).resteasyClient(httpClient());
         if (adminUsername.isBlank()) {
             log.info("Keycloak ({}) : comptes du royaume {} gérés par le compte de service de {}", serverUrl, realm, clientId);
             return keycloak.realm(realm)
@@ -55,5 +62,18 @@ public class KeycloakConfig {
             .username(adminUsername)
             .password(adminPassword)
             .build();
+    }
+
+    /**
+     * Le client HTTP de l'administration de Keycloak, celui de sa bibliothèque avec des délais. Au-delà de dix secondes l'appel
+     * échoue : un Keycloak qui ne répond plus retiendrait la demande, et l'adresse qu'elle tient (OtpService).
+     */
+    public static Client httpClient() {
+        return ((ResteasyClientBuilder) ClientBuilderWrapper.create(null, false))
+                .connectionCheckoutTimeout(10, TimeUnit.SECONDS) // les dix connexions sont prises
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(10, TimeUnit.SECONDS)
+                .register(JacksonProvider.class, 100)
+                .build();
     }
 }

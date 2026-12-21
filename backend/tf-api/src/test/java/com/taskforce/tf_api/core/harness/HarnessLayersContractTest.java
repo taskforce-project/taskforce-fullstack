@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
 import com.taskforce.tf_api.core.harness.rules.RulesFloor;
@@ -137,6 +138,18 @@ class HarnessLayersContractTest {
     void mask(String text, String masked) {
         assertThat(SecretScan.mask(text)).isEqualTo(masked);
         assertThat(SecretScan.in(SecretScan.mask(text))).isFalse();
+    }
+
+    static Stream<Arguments> arguments() {
+        return items(contract("rules/layer-cases.json").get("arguments")).map(c -> Arguments.of(
+            c.get("label").asText(), sampleOf(c), c.get("secret").asBoolean()));
+    }
+
+    /** Les arguments d'un appel, écrits en JSON : leurs noms et leurs valeurs, les mêmes cas que le runner rejoue. */
+    @ParameterizedTest(name = "{0} : {2}")
+    @MethodSource("arguments")
+    void argumentTexts(String label, String json, boolean secret) throws Exception {
+        assertThat(ArgumentSecrets.in(JSON.readTree(json))).isEqualTo(secret);
     }
 
     @Test

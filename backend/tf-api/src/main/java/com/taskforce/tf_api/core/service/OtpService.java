@@ -1,11 +1,14 @@
 package com.taskforce.tf_api.core.service;
 
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.taskforce.tf_api.core.enums.OtpStatus;
@@ -37,15 +40,16 @@ public class OtpService {
 
     private static final int OTP_LENGTH = 6;
     private static final int OTP_EXPIRY_MINUTES = 15;
-    private static final int MAX_OTP_ATTEMPTS_PER_HOUR = 5;
+    private static final int MAX_CODES_PER_HOUR = 5;
 
     /**
-     * Le code n'est pas le bon, ou ne vaut plus rien. Cette exception n'annule pas la transaction qui la reçoit
+     * Le code n'est pas le bon, ou ne vaut plus rien : la même phrase dans tous les cas, qui dit aussi d'en demander un
+     * autre, sinon la personne retaperait sans fin un code épuisé. Cette exception n'annule pas la transaction qui la reçoit
      * ({@code noRollbackFor}) : l'essai raté reste compté.
      */
     public static class InvalidCode extends BusinessException {
         public InvalidCode() {
-            super("Invalid or expired verification code");
+            super("This code is wrong or no longer works. Check it, or ask for a new one.");
         }
     }
 
@@ -60,17 +64,16 @@ public class OtpService {
         Long userId,
         String keycloakId
     ) {
-        String address = lock(email);
+        String address = lockAddress(email);
         log.info("Génération d'un OTP pour : {}", LogSafe.of(address));
 
-        // Vérifier le nombre de tentatives récentes (protection spam)
-        long recentAttempts = otpRepository.countRecentOtpAttempts(
-            address,
-            LocalDateTime.now().minusHours(1)
-        );
-
-        if (recentAttempts >= MAX_OTP_ATTEMPTS_PER_HOUR) {
-            throw new RuntimeException("Too many attempts. Please try again in an hour.");
+        // Cinq codes par heure au plus (protection spam) : le suivant part quand le plus ancien des cinq a une heure.
+        LocalDateTime now = LocalDateTime.now();
+        List<LocalDateTime> sent = otpRepository.findSendingTimes(address, now.minusHours(1));
+        if (sent.size() >= MAX_CODES_PER_HOUR) {
+            long minutes = Duration.between(now, sent.get(MAX_CODES_PER_HOUR - 1).plusHours(1)).toMinutes() + 1;
+            throw new BusinessException("Too many codes were asked for this address. Try again in "
+                + minutes + (minutes == 1 ? " minute." : " minutes."));
         }
 
         // Expirer tous les OTP en attente pour cet email
@@ -123,7 +126,7 @@ public class OtpService {
      */
     @Transactional(noRollbackFor = InvalidCode.class)
     public void verifyOtp(String email, String otpCode, OtpType otpType) {
-        String address = lock(email);
+        String address = lockAddress(email);
         OtpVerification otp = otpRepository
             .findFirstByEmailAndOtpTypeAndOtpStatusOrderByCreatedAtDesc(address, otpType, OtpStatus.PENDING)
             .filter(OtpVerification::canBeValidated)
@@ -158,17 +161,20 @@ public class OtpService {
      */
     @Transactional
     public void invalidateAllPendingOtps(String email) {
-        String address = lock(email);
+        String address = lockAddress(email);
         log.info("Invalidation de tous les OTP en attente pour : {}", LogSafe.of(address));
         otpRepository.expireAllPendingOtpsByEmail(address);
     }
 
     /**
-     * L'adresse sans majuscules, comme Keycloak la lit : une boîte n'a qu'un compte, donc qu'une seule limite. Une
-     * seule demande à la fois par adresse : envoyées ensemble, elles liraient toutes le même compte d'essais. Les autres
-     * sont refusées au lieu d'attendre, pour ne pas retenir les connexions à la base pendant un envoi d'e-mail.
+     * Réserve l'adresse jusqu'à la fin de la transaction, et la rend sans majuscules, comme Keycloak la lit : une boîte
+     * n'a qu'un compte, donc qu'une seule limite. Une seule demande à la fois par adresse, pour ses codes comme pour
+     * créer son compte : envoyées ensemble, elles liraient toutes le même compte d'essais, ou créeraient deux fois le
+     * même compte. Les autres sont refusées au lieu d'attendre, pour ne pas retenir les connexions à la base pendant un
+     * envoi d'e-mail.
      */
-    private String lock(String email) {
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String lockAddress(String email) {
         String address = email.toLowerCase(Locale.ROOT);
         if (!otpRepository.tryLockAddress(address)) {
             throw new BusinessException("Another request for this address is in progress. Please try again in a moment.");
