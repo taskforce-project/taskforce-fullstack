@@ -317,23 +317,25 @@ public class GdprService {
         jdbcTemplate.update("DELETE FROM user_credentials WHERE user_entity_user_id = "
             + "(SELECT passkey_handle FROM users WHERE id = ?)", userId);
         jdbcTemplate.update("DELETE FROM desktop_sessions WHERE user_id = ?", userId);
-        // L'équipe de la personne (modules/licensing) : elle la quitte. Celle qu'elle possède passe à son membre le plus
-        // ancien, un admin d'abord, comme un espace de travail ; sans autre membre, elle s'efface.
-        for (Long teamId : jdbcTemplate.queryForList("SELECT id FROM organizations WHERE owner_id = ?", Long.class, userId)) {
+        // L'équipe de la personne (modules/licensing) : elle la quitte. Celle qu'elle possède (son rôle OWNER, la seule
+        // trace du propriétaire) passe à son membre le plus ancien, un admin d'abord, comme un espace de travail ; sans
+        // autre membre, elle s'efface. La personne part d'abord : une équipe n'a qu'un OWNER (V138).
+        Long ownedTeam = jdbcTemplate.query(
+            "SELECT organization_id FROM organization_members WHERE user_id = ? AND role = 'OWNER'",
+            rs -> rs.next() ? rs.getLong(1) : null, userId);
+        jdbcTemplate.update("DELETE FROM organization_members WHERE user_id = ?", userId);
+        if (ownedTeam != null) {
             Long heir = jdbcTemplate.query(
-                "SELECT user_id FROM organization_members WHERE organization_id = ? AND user_id <> ? "
+                "SELECT user_id FROM organization_members WHERE organization_id = ? "
                     + "ORDER BY role = 'ADMIN' DESC, created_at ASC, id ASC LIMIT 1",
-                rs -> rs.next() ? rs.getLong(1) : null, teamId, userId);
+                rs -> rs.next() ? rs.getLong(1) : null, ownedTeam);
             if (heir != null) {
-                jdbcTemplate.update("UPDATE organizations SET owner_id = ?, updated_at = now() AT TIME ZONE 'UTC' WHERE id = ?",
-                    heir, teamId);
                 jdbcTemplate.update("UPDATE organization_members SET role = 'OWNER', updated_at = now() AT TIME ZONE 'UTC' "
-                    + "WHERE organization_id = ? AND user_id = ?", teamId, heir);
+                    + "WHERE organization_id = ? AND user_id = ?", ownedTeam, heir);
             } else {
-                jdbcTemplate.update("DELETE FROM organizations WHERE id = ?", teamId); // seule : la cascade prend son membre
+                jdbcTemplate.update("DELETE FROM organizations WHERE id = ?", ownedTeam);
             }
         }
-        jdbcTemplate.update("DELETE FROM organization_members WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM otp_verification WHERE user_id = ? OR email = ?", userId, u.getEmail());
         // Invitations REÇUES : la colonne `email` de workspace_invitations garde l'email de l'utilisateur
         // (PII non couverte par l'anonymisation du row). On l'efface tant que u.getEmail() est réel. Les FK

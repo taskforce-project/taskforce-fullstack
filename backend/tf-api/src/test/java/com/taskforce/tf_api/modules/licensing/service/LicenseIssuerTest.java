@@ -64,7 +64,7 @@ class LicenseIssuerTest {
     }
 
     private void member(OrganizationPlan plan, LocalDateTime paidUntil) {
-        Organization organization = Organization.builder().id(7L).uuid(ORG).name("Analytical Engines").owner(ada).plan(plan)
+        Organization organization = Organization.builder().id(7L).uuid(ORG).name("Analytical Engines").plan(plan)
             .seats(5).paidUntil(paidUntil).build();
         when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.of(
             OrganizationMember.builder().id(3L).organization(organization).user(ada).role(OrganizationRole.OWNER).build()));

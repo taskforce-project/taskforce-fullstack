@@ -291,8 +291,8 @@ done
 expect "the address is erased after 7 days, not before" recent@example.com "$LEFT"
 
 echo "--- the teams whose plan ended"
-service_db "insert into organizations (uuid, name, owner_id, plan, seats, paid_until, created_at, updated_at)
-  select gen_random_uuid(), name, (select min(id) from users), 'TRIAL', 2, now() - age, now() - age, now() - age
+service_db "insert into organizations (uuid, name, plan, seats, paid_until, created_at, updated_at)
+  select gen_random_uuid(), name, 'TRIAL', 2, now() - age, now() - age, now() - age
   from (values ('ended 91 days ago', interval '91 days'), ('ended 89 days ago', interval '89 days')) as teams (name, age)" > /dev/null
 for _ in $(seq 1 30); do
   LEFT="$(service_db "select string_agg(name, ',') from organizations where name like 'ended %'")"

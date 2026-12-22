@@ -188,11 +188,14 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(left("otp_verification", "email", "other@it.dev")).isOne();
     }
 
-    /** Une équipe du service en ligne (modules/licensing), et ses membres avec leur rôle, du plus ancien au plus récent. */
-    private Long team(String name, User owner, Object... membersAndRoles) {
-        Long id = jdbcTemplate.queryForObject("INSERT INTO organizations (uuid, name, owner_id, plan, seats, paid_until, "
-            + "created_at, updated_at) VALUES (gen_random_uuid(), ?, ?, 'GRANTED', 5, '2027-03-31', now(), now()) RETURNING id",
-            Long.class, name, owner.getId());
+    /**
+     * Une équipe du service en ligne (modules/licensing), et ses membres avec leur rôle, du plus ancien au plus récent :
+     * son propriétaire est son membre OWNER.
+     */
+    private Long team(String name, Object... membersAndRoles) {
+        Long id = jdbcTemplate.queryForObject("INSERT INTO organizations (uuid, name, plan, seats, paid_until, "
+            + "created_at, updated_at) VALUES (gen_random_uuid(), ?, 'GRANTED', 5, '2027-03-31', now(), now()) RETURNING id",
+            Long.class, name);
         for (int i = 0; i < membersAndRoles.length; i += 2) {
             jdbcTemplate.update("INSERT INTO organization_members (organization_id, user_id, role, created_at, updated_at) "
                 + "VALUES (?, ?, ?, now() - make_interval(days => ?), now())",
@@ -210,7 +213,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("exportMyData rend l'équipe de la personne et son rôle, sans les autres membres")
     void export_holds_the_team() {
         User other = person("teammate");
-        team("Analytical Engines", other, other, "OWNER", user, "ADMIN");
+        team("Analytical Engines", other, "OWNER", user, "ADMIN");
         entityManager.clear();
 
         Map<String, Object> export = gdprService.exportMyData(user.getId());
@@ -230,11 +233,11 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         User member = person("member");
         User admin = person("admin");
         User newerAdmin = person("newer-admin");
-        Long shared = team("Shared", user, user, "OWNER", member, "MEMBER", admin, "ADMIN", newerAdmin, "ADMIN");
+        Long shared = team("Shared", user, "OWNER", member, "MEMBER", admin, "ADMIN", newerAdmin, "ADMIN");
         User owner = person("owner");
-        Long other = team("Other", owner, owner, "OWNER");
+        Long other = team("Other", owner, "OWNER");
         User alone = person("alone-owner");
-        Long solo = team("Solo", alone, alone, "OWNER");
+        Long solo = team("Solo", alone, "OWNER");
         entityManager.clear();
 
         gdprService.deleteMyAccountImmediately(user.getId());
@@ -242,8 +245,8 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         entityManager.flush();
 
         assertThat(left("organization_members", "user_id", user.getId())).isZero();
-        assertThat(jdbcTemplate.queryForObject("SELECT owner_id FROM organizations WHERE id = ?", Long.class, shared))
-            .isEqualTo(admin.getId());
+        assertThat(jdbcTemplate.queryForObject("SELECT user_id FROM organization_members WHERE organization_id = ? "
+            + "AND role = 'OWNER'", Long.class, shared)).isEqualTo(admin.getId());
         assertThat(jdbcTemplate.queryForList("SELECT u.email || ' ' || m.role FROM organization_members m JOIN users u "
             + "ON u.id = m.user_id WHERE m.organization_id = ? ORDER BY u.email", String.class, shared))
             .containsExactly("admin@it.dev OWNER", "member@it.dev MEMBER", "newer-admin@it.dev ADMIN");

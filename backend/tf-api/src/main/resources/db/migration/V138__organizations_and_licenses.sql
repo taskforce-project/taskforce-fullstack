@@ -7,7 +7,6 @@ CREATE TABLE organizations (
     id          BIGSERIAL    PRIMARY KEY,
     uuid        UUID         NOT NULL UNIQUE,
     name        VARCHAR(120) NOT NULL,
-    owner_id    BIGINT       NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     -- TRIAL (l'essai), GRANTED (attribuée à la main : le pilote), TEAM (payée).
     plan        VARCHAR(16)  NOT NULL CHECK (plan IN ('TRIAL', 'GRANTED', 'TEAM')),
     seats       INTEGER      NOT NULL CHECK (seats > 0),
@@ -18,8 +17,6 @@ CREATE TABLE organizations (
     created_by  VARCHAR(255),
     updated_by  VARCHAR(255)
 );
-
-CREATE INDEX idx_organizations_owner ON organizations(owner_id);
 
 -- Les membres d'une organisation et leur rôle. Une personne n'est membre que d'une organisation à la fois : sa licence
 -- n'en porte qu'une.
@@ -36,3 +33,7 @@ CREATE TABLE organization_members (
 );
 
 CREATE INDEX idx_organization_members_organization ON organization_members(organization_id);
+
+-- Le propriétaire d'une organisation est son membre OWNER, et il n'est écrit que là : une seule source, qui ne peut pas
+-- contredire une autre. Une organisation en a un seul.
+CREATE UNIQUE INDEX uq_organization_members_owner ON organization_members(organization_id) WHERE role = 'OWNER';

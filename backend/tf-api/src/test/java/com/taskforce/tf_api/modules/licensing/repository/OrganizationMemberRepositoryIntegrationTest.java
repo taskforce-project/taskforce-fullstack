@@ -41,7 +41,7 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
     @BeforeEach
     void seed() {
         ada = users.save(User.builder().keycloakId("kc-ada-org").email("ada-org@it.dev").displayName("Ada").isActive(true).build());
-        engines = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Analytical Engines").owner(ada)
+        engines = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Analytical Engines")
             .plan(OrganizationPlan.GRANTED).seats(3).paidUntil(LocalDateTime.of(2027, 3, 31, 0, 0)).build());
     }
 
@@ -62,7 +62,7 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
     @Test
     @DisplayName("une personne n'est membre que d'une organisation : sa licence n'en porte qu'une")
     void one_organization_per_person() {
-        Organization other = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Other").owner(ada)
+        Organization other = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Other")
             .plan(OrganizationPlan.TRIAL).seats(1).paidUntil(LocalDateTime.of(2027, 1, 6, 0, 0)).build());
         members.saveAndFlush(OrganizationMember.builder().organization(engines).user(ada).role(OrganizationRole.OWNER).build());
 
@@ -74,7 +74,7 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
     @Test
     @DisplayName("une organisation dont l'offre a fini avant l'instant donné s'efface avec ses membres, pas les autres")
     void the_ended_organizations_go_with_their_members() {
-        Organization ended = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Ended").owner(ada)
+        Organization ended = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Ended")
             .plan(OrganizationPlan.TRIAL).seats(2).paidUntil(LocalDateTime.of(2026, 9, 1, 0, 0)).build());
         User bob = users.save(User.builder().keycloakId("kc-bob-ended").email("bob-ended@it.dev").displayName("Bob").isActive(true).build());
         members.saveAndFlush(OrganizationMember.builder().organization(ended).user(bob).role(OrganizationRole.MEMBER).build());
@@ -87,6 +87,17 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
         assertThat(members.findWithOrganizationByUserId(bob.getId())).isEmpty();
         assertThat(organizations.findById(engines.getId())).isPresent();
         assertThat(members.findWithOrganizationByUserId(ada.getId())).isPresent();
+    }
+
+    @Test
+    @DisplayName("une organisation a un seul membre OWNER, qui est son propriétaire : la base refuse le second")
+    void one_owner_per_organization() {
+        User bob = users.save(User.builder().keycloakId("kc-bob-owner").email("bob-owner@it.dev").displayName("Bob").isActive(true).build());
+        members.saveAndFlush(OrganizationMember.builder().organization(engines).user(ada).role(OrganizationRole.OWNER).build());
+        members.saveAndFlush(OrganizationMember.builder().organization(engines).user(bob).role(OrganizationRole.ADMIN).build());
+
+        assertThatThrownBy(() -> jdbc.update("UPDATE organization_members SET role = 'OWNER' WHERE user_id = ?", bob.getId()))
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test

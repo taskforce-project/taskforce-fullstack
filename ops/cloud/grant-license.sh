@@ -45,42 +45,41 @@ case "${1:-}" in
     }
     [[ "$days" =~ ^[1-9][0-9]*$ ]] || { echo "[grant-license] days: a number, 1 or more" >&2; exit 2; }
     require_person "$email"
-    # Never fewer seats than the people already in the team.
+    # Never fewer seats than the people already in the team. A team's owner is its OWNER member: the database keeps
+    # it there only, one per team.
     members="$(psql_run -tA -v email="$email" <<'SQL'
-SELECT count(m.id) FROM organizations o JOIN users u ON u.id = o.owner_id
-LEFT JOIN organization_members m ON m.organization_id = o.id
-WHERE lower(u.email) = lower(:'email');
+SELECT count(*) FROM organization_members m
+WHERE m.organization_id = (SELECT o.organization_id FROM organization_members o JOIN users u ON u.id = o.user_id
+                           WHERE lower(u.email) = lower(:'email') AND o.role = 'OWNER');
 SQL
 )"
     if [ "${members:-0}" -gt "$seats" ]; then
       echo "[grant-license] the team of $email has $members people: give it $members seats or more, or remove someone first" >&2
       exit 1
     fi
-    # The owner's team, made or updated, and the owner in it. A person is in one team only: an owner who was a member
-    # of another team moves to this one.
+    # The team the person owns, given this plan; when they own none, a new team with them as its owner. One statement:
+    # a team is never without its owner.
     psql_run -v email="$email" -v name="$name" -v plan="$plan" -v seats="$seats" -v days="$days" <<'SQL'
-BEGIN;
-INSERT INTO organizations (uuid, name, owner_id, plan, seats, paid_until, created_at, updated_at, created_by, updated_by)
-SELECT gen_random_uuid(), :'name', u.id, :'plan', :seats,
-       (now() AT TIME ZONE 'UTC') + make_interval(days => :days),
-       now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', 'grant-license.sh', 'grant-license.sh'
-FROM users u
-WHERE lower(u.email) = lower(:'email') AND u.is_active
-  AND NOT EXISTS (SELECT 1 FROM organizations o WHERE o.owner_id = u.id);
+WITH person AS (
+  SELECT id FROM users WHERE lower(email) = lower(:'email') AND is_active
+), owned AS (
+  SELECT m.organization_id AS id FROM organization_members m JOIN person ON person.id = m.user_id WHERE m.role = 'OWNER'
+), made AS (
+  INSERT INTO organizations (uuid, name, plan, seats, paid_until, created_at, updated_at, created_by, updated_by)
+  SELECT gen_random_uuid(), :'name', :'plan', :seats, (now() AT TIME ZONE 'UTC') + make_interval(days => :days),
+         now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', 'grant-license.sh', 'grant-license.sh'
+  FROM person WHERE NOT EXISTS (SELECT 1 FROM owned)
+  RETURNING id
+), joined AS (
+  INSERT INTO organization_members (organization_id, user_id, role, created_at, updated_at, created_by, updated_by)
+  SELECT made.id, person.id, 'OWNER', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', 'grant-license.sh', 'grant-license.sh'
+  FROM made, person
+)
 UPDATE organizations o
 SET name = :'name', plan = :'plan', seats = :seats,
     paid_until = (now() AT TIME ZONE 'UTC') + make_interval(days => :days),
     updated_at = now() AT TIME ZONE 'UTC', updated_by = 'grant-license.sh'
-FROM users u
-WHERE o.owner_id = u.id AND lower(u.email) = lower(:'email');
-INSERT INTO organization_members (organization_id, user_id, role, created_at, updated_at, created_by, updated_by)
-SELECT o.id, u.id, 'OWNER', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC', 'grant-license.sh', 'grant-license.sh'
-FROM organizations o JOIN users u ON u.id = o.owner_id
-WHERE lower(u.email) = lower(:'email')
-ON CONFLICT (user_id) DO UPDATE
-SET organization_id = EXCLUDED.organization_id, role = 'OWNER',
-    updated_at = now() AT TIME ZONE 'UTC', updated_by = 'grant-license.sh';
-COMMIT;
+FROM owned WHERE o.id = owned.id;
 SQL
     echo "[grant-license] $name: $plan, $seats seat(s), for $days day(s), owned by $email"
     ;;
@@ -94,7 +93,8 @@ SQL
     result="$(psql_run -tA -v member="$member" -v owner="$owner" -v role="$role" <<'SQL'
 WITH team AS (
   SELECT o.id, o.seats, (SELECT count(*) FROM organization_members m WHERE m.organization_id = o.id) AS taken
-  FROM organizations o JOIN users u ON u.id = o.owner_id
+  FROM organizations o JOIN organization_members own ON own.organization_id = o.id AND own.role = 'OWNER'
+  JOIN users u ON u.id = own.user_id
   WHERE lower(u.email) = lower(:'owner')
 ), added AS (
   INSERT INTO organization_members (organization_id, user_id, role, created_at, updated_at, created_by, updated_by)
