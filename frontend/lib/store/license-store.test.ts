@@ -7,8 +7,15 @@ async function loadStore(flag = "true") {
   vi.stubEnv("NEXT_PUBLIC_DESKTOP", flag)
   vi.resetModules()
   const service = await import("../api/license-service")
-  const { useLicenseStore } = await import("./license-store")
-  return { store: useLicenseStore, getLicenseStatus: vi.mocked(service.getLicenseStatus) }
+  const { useLicenseStore, REREAD_AFTER_MS } = await import("./license-store")
+  return { store: useLicenseStore, getLicenseStatus: vi.mocked(service.getLicenseStatus), REREAD_AFTER_MS }
+}
+
+/** Le temps monotone de la page, à la main. */
+function monotonicTime() {
+  const time = { now: 1_000 }
+  vi.spyOn(performance, "now").mockImplementation(() => time.now)
+  return time
 }
 
 /** Le stockage du navigateur, en mémoire : ce qu'un lancement y écrit, le suivant le relit (vitest.setup.ts n'en garde rien). */
@@ -27,7 +34,11 @@ describe("useLicenseStore", () => {
     vi.clearAllMocks()
     keepStorage()
   })
-  afterEach(() => vi.unstubAllEnvs())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
 
   it("reads the license of this computer from the local backend", async () => {
     const { store, getLicenseStatus } = await loadStore()
@@ -57,25 +68,56 @@ describe("useLicenseStore", () => {
     expect(store.getState().failed).toBe(false)
   })
 
-  it("reads the license again when the shell has renewed it, and when the window comes back", async () => {
+  it("reads the license again at once when the shell has renewed it, and when the window comes back after a minute", async () => {
     let changed: (() => void) | null = null
     const stopShell = vi.fn()
     vi.stubGlobal("taskforceDesktop", { onLicenseChanged: (callback: () => void) => ((changed = callback), stopShell) })
-    const { store, getLicenseStatus } = await loadStore()
+    const time = monotonicTime()
+    const { store, getLicenseStatus, REREAD_AFTER_MS } = await loadStore()
     getLicenseStatus.mockResolvedValue(ACTIVE)
 
     const stop = store.getState().watch()
-    changed?.()
+    await store.getState().load()
+    // Alt+Tab, ou la fenêtre réduite puis rouverte, juste après la lecture : rien n'a pu changer, rien n'est relu.
     window.dispatchEvent(new Event("focus"))
     document.dispatchEvent(new Event("visibilitychange"))
+    expect(getLicenseStatus).toHaveBeenCalledTimes(1)
+    // La coque a renouvelé la licence : relue tout de suite.
+    changed?.()
+    await vi.waitFor(() => expect(getLicenseStatus).toHaveBeenCalledTimes(2))
+    // Une minute après cette lecture, le retour sur la fenêtre relit.
+    time.now += REREAD_AFTER_MS - 1
+    window.dispatchEvent(new Event("focus"))
+    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+    time.now += 1
+    window.dispatchEvent(new Event("focus"))
     await vi.waitFor(() => expect(getLicenseStatus).toHaveBeenCalledTimes(3))
+    time.now += REREAD_AFTER_MS
+    document.dispatchEvent(new Event("visibilitychange"))
+    await vi.waitFor(() => expect(getLicenseStatus).toHaveBeenCalledTimes(4))
 
     stop()
     expect(stopShell).toHaveBeenCalled()
+    time.now += REREAD_AFTER_MS
     window.dispatchEvent(new Event("focus"))
     document.dispatchEvent(new Event("visibilitychange"))
-    expect(getLicenseStatus).toHaveBeenCalledTimes(3)
-    vi.unstubAllGlobals()
+    expect(getLicenseStatus).toHaveBeenCalledTimes(4)
+  })
+
+  it("reads a clock set back again at each return to the window: the person sets it right, then comes back", async () => {
+    const time = monotonicTime()
+    const { store, getLicenseStatus } = await loadStore()
+    getLicenseStatus.mockResolvedValueOnce({ ...ACTIVE, state: "CLOCK" }).mockResolvedValue(ACTIVE)
+
+    const stop = store.getState().watch()
+    await store.getState().load()
+    time.now += 5_000
+    window.dispatchEvent(new Event("focus"))
+    await vi.waitFor(() => expect(store.getState().status).toEqual(ACTIVE))
+    // L'horloge remise à l'heure : une lecture par minute au plus, de nouveau.
+    window.dispatchEvent(new Event("focus"))
+    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+    stop()
   })
 
   it("watches nothing outside the desktop app, nor with a shell from before the daily renewal", async () => {
@@ -91,7 +133,6 @@ describe("useLicenseStore", () => {
     window.dispatchEvent(new Event("focus"))
     await vi.waitFor(() => expect(older.getLicenseStatus).toHaveBeenCalledTimes(1))
     stop()
-    vi.unstubAllGlobals()
   })
 
   it("closes a notice without a deadline for this session of the app only", async () => {
