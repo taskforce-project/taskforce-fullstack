@@ -222,7 +222,7 @@ async function refreshAccount(profile: Profile, account: Account): Promise<"vali
  * indisponible, la licence gardée reste : elle vaut 30 jours, puis la grâce.
  */
 async function updateLicense(profileId: string, sessionToken: string): Promise<void> {
-  await renewLicense(licenseFile(profileDataDir(profileId)), () => license(sessionToken), licenseKeys(), (message) =>
+  await renewLicense(licenseFile(profileDataDir(profileId)), () => license(sessionToken), licenseKeys(process.env, app.isPackaged), (message) =>
     log.warn(message),
   );
 }

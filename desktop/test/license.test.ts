@@ -53,9 +53,21 @@ describe("the license of this computer", () => {
     assert.equal(sessionHash("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
   });
 
-  it("opens with the keys the app carries, which development can replace", () => {
-    assert.equal(licenseKeys({}), PRODUCTION_LICENSE_KEYS);
-    assert.equal(licenseKeys({ TF_DESKTOP_LICENSE_KEYS: "MCowBQYDK2VwAyEA" }), "MCowBQYDK2VwAyEA");
+  it("opens with the keys the app carries, which a development build only can replace", () => {
+    const env = { TF_DESKTOP_LICENSE_KEYS: "MCowBQYDK2VwAyEA" };
+    assert.equal(licenseKeys({}, false), PRODUCTION_LICENSE_KEYS);
+    assert.equal(licenseKeys(env, false), "MCowBQYDK2VwAyEA");
+    // L'app installée ne croit que ses clés, quoi que dise son environnement.
+    assert.equal(licenseKeys(env, true), PRODUCTION_LICENSE_KEYS);
+    assert.equal(licenseKeys({}, true), PRODUCTION_LICENSE_KEYS);
+  });
+
+  it("reads the keys separated by commas or spaces, as the local backend does", () => {
+    const license = signed(service, { v: 1, plan: "TEAM" });
+    for (const keys of [`${other.publicKey},${service.publicKey}`, `${other.publicKey} ${service.publicKey}`,
+      `${other.publicKey},\n ${service.publicKey}`]) {
+      assert.equal(opensWith(license, keys), true, JSON.stringify(keys));
+    }
   });
 
   it("opens only when a key of the app signed it, under that key's id, and nothing changed since", () => {

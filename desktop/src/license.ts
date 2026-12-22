@@ -16,14 +16,19 @@ export const LICENSE_FILE = "license.json";
 
 /**
  * Les clés publiques du service qui signe les licences : SubjectPublicKeyInfo en DER, en base64, séparées par des
- * virgules (la courante et la suivante, pour changer de clé sans casser les postes). Vide tant que l'exploitant n'a pas
- * tiré la clé du service (ops/cloud/README.md, « The license key ») : aucune licence ne s'ouvre, l'usage seul ne change
- * pas. `TF_DESKTOP_LICENSE_KEYS` les remplace en développement, comme `TF_DESKTOP_API_URL` le service de comptes.
+ * virgules ou des espaces (la courante et la suivante, pour changer de clé sans casser les postes). Vide tant que
+ * l'exploitant n'a pas tiré la clé du service (ops/cloud/README.md, « The license key ») : aucune licence ne s'ouvre,
+ * l'usage seul ne change pas.
  */
 export const PRODUCTION_LICENSE_KEYS = "";
 
-export function licenseKeys(env: NodeJS.ProcessEnv = process.env): string {
-  return env.TF_DESKTOP_LICENSE_KEYS ?? PRODUCTION_LICENSE_KEYS;
+/**
+ * Les clés que l'app croit. `TF_DESKTOP_LICENSE_KEYS` les remplace dans un build de développement seulement
+ * (`!app.isPackaged`) : l'app installée ne croit que les clés qu'elle porte, quoi que dise son environnement. Une clé
+ * fixée par une organisation (conception §3.5) viendra par un mécanisme à elle.
+ */
+export function licenseKeys(env: NodeJS.ProcessEnv, packaged: boolean): string {
+  return (!packaged && env.TF_DESKTOP_LICENSE_KEYS) || PRODUCTION_LICENSE_KEYS;
 }
 
 /** L'empreinte de la session du poste, que la licence porte : copiée ailleurs, elle ne vaut pas (`LicenseIssuer.device`). */
@@ -62,8 +67,7 @@ function base64(text: string): Buffer | null {
 /** Les clés de l'app et leur identifiant : `sha256:` et l'empreinte de la clé en DER (`EvidenceSeal.keyId`). */
 function trustedKeys(keys: string): { id: string; key: KeyObject }[] {
   return keys
-    .split(",")
-    .map((key) => key.trim())
+    .split(/[,\s]+/)
     .filter(Boolean)
     .flatMap((encoded) => {
       const der = base64(encoded);

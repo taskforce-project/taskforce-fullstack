@@ -120,7 +120,7 @@ export async function startStack(profile: Profile, account: Account | undefined,
         license: {
           file: licenseFile(dataDir),
           sessionHash: sessionToken ? sessionHash(sessionToken) : "",
-          keys: licenseKeys(),
+          keys: licenseKeys(process.env, app.isPackaged),
         },
         dataDir,
         database,
