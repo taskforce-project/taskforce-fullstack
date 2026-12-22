@@ -11,11 +11,22 @@ async function loadStore(flag = "true") {
   return { store: useLicenseStore, getLicenseStatus: vi.mocked(service.getLicenseStatus) }
 }
 
+/** Le stockage du navigateur, en mémoire : ce qu'un lancement y écrit, le suivant le relit (vitest.setup.ts n'en garde rien). */
+const saved = new Map<string, string>()
+function keepStorage() {
+  saved.clear()
+  vi.mocked(localStorage.getItem).mockImplementation((key: string) => saved.get(key) ?? null)
+  vi.mocked(localStorage.setItem).mockImplementation((key: string, value: string) => void saved.set(key, value))
+}
+
 const ACTIVE = { state: "ACTIVE" as const, plan: "TEAM" as const, organization: "Analytical Engines", role: "MEMBER" as const,
   seats: 5, expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null }
 
 describe("useLicenseStore", () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    keepStorage()
+  })
   afterEach(() => vi.unstubAllEnvs())
 
   it("reads the license of this computer from the local backend", async () => {
@@ -78,11 +89,28 @@ describe("useLicenseStore", () => {
     vi.unstubAllGlobals()
   })
 
-  it("closes the notice for this session of the app", async () => {
+  it("closes a notice without a deadline for this session of the app only", async () => {
     const { store } = await loadStore()
 
-    store.getState().dismissNotice()
+    store.getState().dismissNotice(null)
 
     expect(store.getState().noticeDismissed).toBe(true)
+    expect(store.getState().dismissed).toEqual([])
+    expect((await loadStore()).store.getState().noticeDismissed).toBe(false)
+  })
+
+  it("remembers a closed notice from one launch to the next, by its key, and the latest twenty only", async () => {
+    const { store } = await loadStore()
+
+    store.getState().dismissNotice("ENDING:2027-03-31T00:00:00:early")
+    store.getState().dismissNotice("ENDING:2027-03-31T00:00:00:early")
+
+    expect(store.getState().dismissed).toEqual(["ENDING:2027-03-31T00:00:00:early"])
+    const next = (await loadStore()).store
+    expect(next.getState().dismissed).toEqual(["ENDING:2027-03-31T00:00:00:early"])
+    expect(next.getState().status).toBeNull()
+    for (let i = 0; i < 25; i++) next.getState().dismissNotice(`EXPIRED:${i}`)
+    expect(next.getState().dismissed).toHaveLength(20)
+    expect(next.getState().dismissed.at(-1)).toBe("EXPIRED:24")
   })
 })

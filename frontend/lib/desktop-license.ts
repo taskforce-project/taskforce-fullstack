@@ -59,6 +59,41 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
 }
 
 /**
+ * Le ton du bandeau : une information pour la fin prévue de l'offre et l'offre finie, qui ne demandent rien ; un
+ * avertissement pour la grâce, l'offre perdue hors ligne et l'horloge, où la personne a quelque chose à faire.
+ */
+export function noticeTone(status: LicenseStatus): "info" | "warning" {
+  return status.state === "GRACE" || status.state === "LAPSED" || status.state === "CLOCK" ? "warning" : "info"
+}
+
+/** Les derniers jours avant une échéance : un bandeau fermé plus tôt revient une fois, pas avant. */
+export const LAST_DAYS = 3
+
+/**
+ * Ce que retient la fermeture du bandeau : l'état et sa date (la fin de l'offre, ou de la grâce), et, avant une
+ * échéance, la phase : fermé plus tôt, il revient aux {@link LAST_DAYS} derniers jours, puis plus. `null` quand la
+ * fermeture ne vaut que jusqu'au prochain lancement : l'offre perdue hors ligne et l'horloge demandent d'agir.
+ */
+export function noticeKey(status: LicenseStatus, now: Date): string | null {
+  const phase = (deadline: string | null) => {
+    const left = deadline ? parseServerDate(deadline).getTime() - now.getTime() : Number.POSITIVE_INFINITY
+    return left <= LAST_DAYS * 24 * 60 * 60 * 1000 ? "last" : "early"
+  }
+  switch (status.state) {
+    case "ENDING":
+      return `ENDING:${status.endsAt}:${phase(status.endsAt)}`
+    case "GRACE":
+      return `GRACE:${status.graceUntil}:${phase(status.graceUntil)}`
+    case "EXPIRED":
+      return `EXPIRED:${status.endsAt}`
+    case "LEFT":
+      return `LEFT:${status.organization}:${status.endsAt}`
+    default:
+      return null
+  }
+}
+
+/**
  * Ce qui reste quand l'offre finit, ou risque de finir : tout ce que la personne a fait, lisible et exportable, et
  * l'usage seul, gratuit. Rien n'est dit de ce qui s'arrête : aucune fonction ne lit encore la licence.
  */

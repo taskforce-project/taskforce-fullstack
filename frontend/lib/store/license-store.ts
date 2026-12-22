@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import { createJSONStorage, persist } from "zustand/middleware"
 
 import { getLicenseStatus, type LicenseStatus } from "../api/license-service"
 import { desktopBridge, IS_DESKTOP } from "../desktop"
@@ -12,8 +13,10 @@ import { desktopBridge, IS_DESKTOP } from "../desktop"
 interface LicenseStore {
   /** La licence du poste ; `null` tant qu'elle n'est pas lue. */
   status: LicenseStatus | null
-  /** Le bandeau de la licence a été fermé pour cette session de l'app. */
+  /** Le bandeau sans échéance (l'offre perdue hors ligne, l'horloge) a été fermé pour cette session de l'app. */
   noticeDismissed: boolean
+  /** Les bandeaux fermés, retenus d'un lancement à l'autre par leur clé (`noticeKey`) : l'état, sa date, la phase. */
+  dismissed: string[]
 
   load: () => Promise<LicenseStatus | null>
   /**
@@ -21,12 +24,17 @@ interface LicenseStore {
    * date a pu passer, l'horloge a pu être remise à l'heure). Rend de quoi arrêter.
    */
   watch: () => () => void
-  dismissNotice: () => void
+  /** Ferme le bandeau : retenu par sa clé, ou jusqu'au prochain lancement sans clé. */
+  dismissNotice: (key: string | null) => void
 }
 
-export const useLicenseStore = create<LicenseStore>((set, get) => ({
+/** Les fermetures retenues au plus : les plus anciennes partent. */
+const MAX_DISMISSED = 20
+
+export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
   status: null,
   noticeDismissed: false,
+  dismissed: [],
 
   load: async () => {
     if (!IS_DESKTOP) return null
@@ -55,5 +63,11 @@ export const useLicenseStore = create<LicenseStore>((set, get) => ({
     }
   },
 
-  dismissNotice: () => set({ noticeDismissed: true }),
+  dismissNotice: (key) => set((s) => key === null
+    ? { noticeDismissed: true }
+    : { dismissed: [...s.dismissed.filter((other) => other !== key), key].slice(-MAX_DISMISSED) }),
+}), {
+  name: "tf-license",
+  storage: createJSONStorage(() => localStorage),
+  partialize: (s) => ({ dismissed: s.dismissed }),
 }))

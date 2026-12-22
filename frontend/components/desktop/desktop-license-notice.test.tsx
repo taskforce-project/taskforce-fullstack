@@ -14,12 +14,26 @@ async function load() {
   return { DesktopLicenseNotice, DesktopPlanCard, getLicenseStatus: vi.mocked(service.getLicenseStatus) }
 }
 
+/** Le stockage du navigateur, en mémoire : ce qu'un lancement y écrit, le suivant le relit (vitest.setup.ts n'en garde rien). */
+const saved = new Map<string, string>()
+function keepStorage() {
+  saved.clear()
+  vi.mocked(localStorage.getItem).mockImplementation((key: string) => saved.get(key) ?? null)
+  vi.mocked(localStorage.setItem).mockImplementation((key: string, value: string) => void saved.set(key, value))
+}
+
 const BASE = { plan: "TEAM" as const, organization: "Analytical Engines", role: "OWNER" as const, seats: 5,
   expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null }
 
 describe("the license of the desktop app on screen", () => {
-  beforeEach(() => vi.clearAllMocks())
-  afterEach(() => vi.unstubAllEnvs())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    keepStorage()
+  })
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.useRealTimers()
+  })
 
   it("warns at the top of the window while the team plan waits for the network, until dismissed", async () => {
     const { DesktopLicenseNotice, getLicenseStatus } = await load()
@@ -45,6 +59,52 @@ describe("the license of the desktop app on screen", () => {
     expect(screen.getByText(/Everything you made stays here, readable and exportable/)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "See your plan" }))
     expect(useSettingsStore.getState()).toMatchObject({ open: true, section: "account" })
+  })
+
+  it("tells the planned end as information, and the grace as a warning", async () => {
+    const { DesktopLicenseNotice, getLicenseStatus } = await load()
+    getLicenseStatus.mockResolvedValueOnce({ ...BASE, state: "ENDING", endsAt: "2027-03-31T00:00:00" })
+    const { container, unmount } = render(<DesktopLicenseNotice />)
+    await screen.findByText(/Your team plan ends on/)
+    expect(container.querySelector("[data-tone]")).toHaveAttribute("data-tone", "info")
+    unmount()
+
+    const again = await load()
+    again.getLicenseStatus.mockResolvedValueOnce({ ...BASE, state: "GRACE", graceUntil: "2027-04-14T10:00:00" })
+    const grace = render(<again.DesktopLicenseNotice />)
+    await screen.findByText(/couldn't check your team plan/)
+    expect(grace.container.querySelector("[data-tone]")).toHaveAttribute("data-tone", "warning")
+  })
+
+  it("does not come back once closed, from one launch to the next, until the last three days", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] })
+    vi.setSystemTime(new Date("2027-03-20T10:00:00Z"))
+    const ending = { ...BASE, state: "ENDING" as const, endsAt: "2027-03-31T00:00:00" }
+    const first = await load()
+    first.getLicenseStatus.mockResolvedValue(ending)
+    const user = userEvent.setup()
+    const { unmount } = render(<first.DesktopLicenseNotice />)
+    await user.click(await screen.findByRole("button", { name: "Dismiss" }))
+    expect(screen.queryByText(/Your team plan ends on/)).not.toBeInTheDocument()
+    unmount()
+
+    // Le lancement suivant, une semaine avant la fin : toujours fermé.
+    vi.setSystemTime(new Date("2027-03-24T10:00:00Z"))
+    const second = await load()
+    second.getLicenseStatus.mockResolvedValue(ending)
+    const quiet = render(<second.DesktopLicenseNotice />)
+    await vi.waitFor(() => expect(second.getLicenseStatus).toHaveBeenCalled())
+    expect(screen.queryByText(/Your team plan ends on/)).not.toBeInTheDocument()
+    quiet.unmount()
+
+    // Trois jours avant : il revient, une fois.
+    vi.setSystemTime(new Date("2027-03-28T10:00:00Z"))
+    const third = await load()
+    third.getLicenseStatus.mockResolvedValue(ending)
+    render(<third.DesktopLicenseNotice />)
+    expect(await screen.findByText(/Your team plan ends on/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Dismiss" }))
+    expect(screen.queryByText(/Your team plan ends on/)).not.toBeInTheDocument()
   })
 
   it("says nothing at the top of the window while the plan is fine, or free", async () => {

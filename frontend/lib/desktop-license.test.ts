@@ -2,7 +2,16 @@ import { describe, expect, it } from "vitest"
 
 import { CONSTANTS_EN } from "./constants_en"
 import type { LicenseStatus } from "./api/license-service"
-import { keepsLine, licenseDay, noticeText, organizationLine, planName, validityLine } from "./desktop-license"
+import {
+  keepsLine,
+  licenseDay,
+  noticeKey,
+  noticeText,
+  noticeTone,
+  organizationLine,
+  planName,
+  validityLine,
+} from "./desktop-license"
 
 const t = CONSTANTS_EN.desktopLicense
 const FREE: LicenseStatus = { state: "FREE", plan: null, organization: null, role: null, seats: null, expiresAt: null,
@@ -88,6 +97,29 @@ describe("the words of the desktop license", () => {
     expect(keepsLine(t, null)).toBeNull()
     // Pas de « never blocked » : une règle d'équipe qui exige une autre personne bloquera l'action après la fin.
     expect(keeps).not.toMatch(/never|block/i)
+  })
+
+  it("tells the planned end and the end as information, and what needs doing as a warning", () => {
+    for (const state of ["ENDING", "EXPIRED", "LEFT"] as const) expect(noticeTone({ ...TEAM, state })).toBe("info")
+    for (const state of ["GRACE", "LAPSED", "CLOCK"] as const) expect(noticeTone({ ...TEAM, state })).toBe("warning")
+  })
+
+  it("remembers a closed notice by its state and date, apart for the last three days before a deadline", () => {
+    const ending = { ...TEAM, state: "ENDING" as const, endsAt: "2027-03-31T00:00:00" }
+    const early = noticeKey(ending, new Date("2027-03-20T10:00:00Z"))
+    expect(early).toBe("ENDING:2027-03-31T00:00:00:early")
+    expect(noticeKey(ending, new Date("2027-03-27T23:00:00Z"))).toBe(early)
+    expect(noticeKey(ending, new Date("2027-03-28T00:00:00Z"))).toBe("ENDING:2027-03-31T00:00:00:last")
+    // Une autre date de fin, une autre fermeture.
+    expect(noticeKey({ ...ending, endsAt: "2027-06-30T00:00:00" }, new Date("2027-03-20T10:00:00Z"))).not.toBe(early)
+    const grace = { ...TEAM, state: "GRACE" as const, graceUntil: "2027-04-14T10:00:00" }
+    expect(noticeKey(grace, new Date("2027-04-12T10:00:00Z"))).toBe("GRACE:2027-04-14T10:00:00:last")
+    expect(noticeKey({ ...TEAM, state: "EXPIRED", endsAt: "2027-03-31T00:00:00" }, new Date())).toBe("EXPIRED:2027-03-31T00:00:00")
+    expect(noticeKey({ ...TEAM, state: "LEFT" }, new Date())).toBe("LEFT:Analytical Engines:null")
+    // L'offre perdue hors ligne et l'horloge : fermées jusqu'au prochain lancement seulement.
+    expect(noticeKey({ ...TEAM, state: "LAPSED" }, new Date())).toBeNull()
+    expect(noticeKey({ ...TEAM, state: "CLOCK" }, new Date())).toBeNull()
+    expect(noticeKey(TEAM, new Date())).toBeNull()
   })
 
   it("says nothing of a date it doesn't have", () => {
