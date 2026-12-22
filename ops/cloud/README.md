@@ -22,6 +22,9 @@ of the web app. No web app, no AI, no file storage.
 About 1.3 GB of memory and less than 10 GB of disk in use. The addresses stay the ones the installed apps already
 know: `app.taskforce-project.fr` (account pages), `api.taskforce-project.fr` and `auth.taskforce-project.fr`.
 
+The previous production stays stopped and is no longer rebuilt, and the web part of version 1.19.0 is deployed on this
+service only.
+
 ## What it keeps about people, and for how long
 
 | Data | Where | How long |
