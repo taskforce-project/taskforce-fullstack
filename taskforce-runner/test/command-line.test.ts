@@ -28,6 +28,8 @@ describe("une ligne de commande : ses mots, comme le programme les reçoit", () 
     ["une commande qui continue à la ligne", "ls &&\n\n  cat a |\nwc", [["ls"], ["cat", "a"], ["wc"]]],
     ["une sortie qui rejoint l'autre n'est pas un mot", "ls 2>&1 | head; echo a >&2", [["ls"], ["head"], ["echo", "a"]]],
     ["les formes de git", "git show HEAD~1 HEAD^ stash@{0} @{u}..HEAD :/fix a#1", [["git", "show", "HEAD~1", "HEAD^", "stash@{0}", "@{u}..HEAD", ":/fix", "a#1"]]],
+    ["un `=` entre guillemets, ou après autre chose qu'un nom", `a=b log "c=d" e.f=g 1h=i --j=k -l=m`, [["a=b", "log", "c=d", "e.f=g", "1h=i", "--j=k", "-l=m"]]],
+    ["un nom et `[` sans `=` plus loin", "ls a[1] b[c]d", [["ls", "a[1]", "b[c]d"]]],
     ["un espace insécable est une lettre", "cat a\u00a0b é", [["cat", "a\u00a0b", "é"]]],
     ["un heredoc entre guillemets", "git commit -m \"a $(cat <<'EOF'\nFix it's \"b\"\n\n$x `y` (z\n\nEOF\n) c\"", [["git", "commit", "-m", "a Fix it's \"b\"\n\n$x `y` (z c"]]],
     ["un heredoc dont les tabulations partent", "echo \"$(cat <<-'E'\n\ta\n\t\tb\n\tE\n)\"", [["echo", "a\nb"]]],
@@ -48,7 +50,8 @@ describe("une ligne de commande : ses mots, comme le programme les reçoit", () 
     ["un commentaire", "ls # a"], ["un nom de programme par `=`", "cat =ls"], ["le dossier personnel", "ls ~"], ["le dossier personnel après `=`", "cat a=~/b"],
     ["une accolade qui se déplie", "cat {a,b}"], ["une suite", "cat {1..3}"], ["une accolade seule", "echo }"], ["deux accolades imbriquées", "cat {{a},b}"],
     ["une virgule après une accolade fermée", "cat {a}b,c}"], ["une accolade qui ne suit pas un `@`", "cat {ab}"],
-    ["un programme après `a=`", "cat a==ls"], ["un programme après des guillemets vides", "cat \"\"=ls"], ["le dossier personnel après eux", "cat ''~/b"],
+    ["un programme après `a=`", "cat a==ls"], ["après le programme, un nom et `=`", "git status a=b"], ["un nom et `+=`", "ls a+=b"],
+    ["un nom et `[`", "ls a[1]=b"], ["un nom et `=`, dans un mot plus loin", "cat \"a\" b_1="], ["un programme après des guillemets vides", "cat \"\"=ls"], ["le dossier personnel après eux", "cat ''~/b"],
     ["une apostrophe doublée", "cat 'a''b'"], ["un texte que Claude Code réécrit", "echo 'a > NUL b'"],
     ["un guillemet jamais fermé", "echo 'a"], ["un guillemet double jamais fermé", `echo "a`],
     ["un séparateur sans commande", "ls && && pwd"], ["une ligne qui attend sa suite", "ls &&"], ["deux points-virgules", "ls ;; pwd"],
@@ -198,6 +201,8 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     ["le même, collé à ses options", "git commit --allow-empty -am '../notes' --message=/tmp", "allow"],
     ["le même, en heredoc", "git commit -m \"$(cat <<'EOF'\n../notes --output=x\nEOF\n)\"", "allow"],
     ["un fichier donné à un commit n'en est pas un", "git commit -F ../notes", "ask"],
+    ["après le programme, un mot `nom=valeur` que bash peut lire comme une variable", "git status A=1 B=./a.txt", "ask"],
+    ["le même entre guillemets est un argument", "git status \"A=1\" 'B=./a.txt'", "allow"],
     ["ni ce qui suit une option qu'on ne connaît pas", "git commit --template -m ../notes", "ask"],
     ["ni un motif", "git commit -m ../*", "ask"],
     ["ni le `-m` d'une autre commande", "git log -m ../notes", "ask"],
@@ -413,7 +418,7 @@ interface Call { folder: string; args: string[] }
 
 /** Des options que des gens donnent à leur shell, et qui changent sa lecture : Claude Code les reporte. Une ligne sur deux les a. */
 const OPTIONS: Readonly<Record<string, string>> = {
-  bash: "shopt -s cdable_vars dotglob globstar nullglob",
+  bash: "shopt -s cdable_vars dotglob globstar nullglob; set -k",
   zsh: "setopt AUTO_PUSHD CDABLE_VARS MAGIC_EQUAL_SUBST RC_QUOTES GLOB_DOTS NULL_GLOB",
 };
 

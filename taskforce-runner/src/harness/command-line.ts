@@ -44,6 +44,11 @@ const BLANKS = /[ \t]+/y;
 const JOINT = /&&|\|\||\|(?!&)|;(?![;&|])/y;
 /** `2>&1` : une sortie rejoint l'autre, aucun fichier n'est touché. On ne sait pas où mène un autre descripteur. */
 const MERGED = /[12]?>&[12-](?=[ \t\n;|&]|$)/y;
+/**
+ * Après le programme, un mot qui commence par un nom suivi de `=` ou de `+=`, ou de `[` et plus loin d'un `=`, hors guillemets : avec
+ * l'option `keyword` de bash (`set -k`), c'est une variable que le programme reçoit, pas un argument.
+ */
+const ASSIGNED = /^[A-Za-z_][A-Za-z0-9_]*(\+?=|\[[^]*=)/;
 /** Ce que ni bash ni zsh ne changent, où que ce soit dans un mot. */
 const PLAIN = /[\w./:,@%+^!-]+/y;
 const LETTERS = /[^\x00-\x7f]+/y;
@@ -83,6 +88,7 @@ export function readCommand(given: string, onlyAscii: boolean = readsOnlyAscii()
   let text = "";
   let words: Word[] = [];
   let word: Word | null = null;
+  let raw = ""; // le mot tel qu'il est écrit
   let at = 0;
   let endless = false; // un heredoc sans fin : inutile d'en chercher un autre
 
@@ -93,19 +99,28 @@ export function readCommand(given: string, onlyAscii: boolean = readsOnlyAscii()
     return found;
   };
   const add = (written: string, value: string, pattern = false): void => {
-    if (!word) words.push(word = { text: "", pattern: false });
+    if (!word) {
+      words.push(word = { text: "", pattern: false });
+      raw = "";
+    }
     word.text += value;
     word.pattern ||= pattern;
     text += written;
+    raw += written;
+  };
+  // Un mot finit : après le programme, une variable de bash ne se lit pas ({@link ASSIGNED}).
+  const close = (): void => {
+    if (word && words.length > 1 && ASSIGNED.test(raw)) sure = false;
+    word = null;
   };
   const end = (then: Command["then"], newline = false): void => {
+    close();
     const written = text.replace(/[ \t\n]+/g, " ").replace(/^ | $/g, "");
     if (written) commands.push({ text: written, words, then });
     // Une ligne vide, ou une commande qui continue à la ligne suivante, ne sont pas des commandes. Tout autre vide est une faute.
     else if (!newline) sure = false;
     text = "";
     words = [];
-    word = null;
   };
 
   while (at < line.length) {
@@ -113,7 +128,7 @@ export function readCommand(given: string, onlyAscii: boolean = readsOnlyAscii()
     let found: RegExpExecArray | null;
     if (take(BLANKS)) {
       text += " ";
-      word = null;
+      close();
     } else if (take(/\n/y)) {
       end(";", true);
     } else if ((found = take(JOINT))) {
