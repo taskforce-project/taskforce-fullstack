@@ -114,7 +114,7 @@ class LicenseIssuerTest {
         ObjectNode license = opened(issuer(true).forSession(TOKEN).orElseThrow());
 
         assertThat(license.path("sub").asText()).isEqualTo("kc-ada");
-        assertThat(license.path("email").asText()).isEqualTo("ada@example.com");
+        assertThat(license.has("email")).isFalse();
         assertThat(license.path("org").path("id").asText()).isEqualTo(ORG.toString());
         assertThat(license.path("org").path("name").asText()).isEqualTo("Analytical Engines");
         assertThat(license.path("org").path("role").asText()).isEqualTo("OWNER");

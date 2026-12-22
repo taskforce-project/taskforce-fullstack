@@ -4,6 +4,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.GeneralSecurityException;
 import java.security.KeyFactory;
 import java.security.PublicKey;
@@ -18,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -58,6 +62,7 @@ public class DesktopLicenseService {
     static final Duration NOTICE = Duration.ofDays(14);
     static final Duration CLOCK_SLACK = Duration.ofDays(1);
     static final String SEEN_FILE = "license-seen.json";
+    private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -179,6 +184,7 @@ public class DesktopLicenseService {
         return license.issuedAt();
     }
 
+    /** Note la dernière heure vue, dans un fichier que seule la personne lit (hors Windows, qui n'a pas ces droits). */
     private void remember(License license, Instant seenAt) {
         Path seen = seenFile();
         if (seen == null) {
@@ -188,6 +194,12 @@ public class DesktopLicenseService {
         node.put("iat", license.issuedAt().toString());
         node.put("seen", seenAt.toString());
         try {
+            if (Files.getFileStore(seen.getParent()).supportsFileAttributeView(PosixFileAttributeView.class)) {
+                if (!Files.exists(seen)) {
+                    Files.createFile(seen, PosixFilePermissions.asFileAttribute(OWNER_ONLY));
+                }
+                Files.setPosixFilePermissions(seen, OWNER_ONLY);
+            }
             Files.writeString(seen, node.toString(), StandardCharsets.UTF_8);
         } catch (IOException e) {
             log.warn("The last time seen of the license cannot be written: {}", e.getMessage());

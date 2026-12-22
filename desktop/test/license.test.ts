@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { createHash, generateKeyPairSync, sign, type KeyObject } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -79,6 +79,8 @@ describe("the license of this computer", () => {
     assert.equal(storeLicense(file, license, service.publicKey), "stored");
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), license);
     assert.equal(existsSync(`${file}.tmp`), false);
+    // Seule la personne le lit, hors Windows (qui n'a pas ces droits).
+    if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
 
     assert.equal(storeLicense(file, null, service.publicKey), "removed");
     assert.equal(existsSync(file), false);

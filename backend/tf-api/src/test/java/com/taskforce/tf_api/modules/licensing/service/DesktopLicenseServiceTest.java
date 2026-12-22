@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFileAttributeView;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.time.Clock;
@@ -13,6 +15,7 @@ import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.UUID;
 
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -44,7 +47,7 @@ class DesktopLicenseServiceTest {
     }
 
     private static License license(Instant iat, Instant exp, Instant ends, String device) {
-        return new License("kc-ada", "ada@example.com", UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e"),
+        return new License("kc-ada", UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e"),
             "Analytical Engines", OrganizationRole.MEMBER, OrganizationPlan.TEAM, 5, iat, exp, ends, device);
     }
 
@@ -178,6 +181,20 @@ class DesktopLicenseServiceTest {
 
         write(license(at("2027-03-05T10:00:00Z"), at("2027-04-04T10:00:00Z"), null, DEVICE), service);
         assertThat(statusAt("2027-03-05T11:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("la dernière heure vue se note dans un fichier que seule la personne lit")
+    void the_last_time_seen_is_for_its_owner_only() throws Exception {
+        write(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE), service);
+
+        statusAt("2027-03-02T10:00:00Z");
+
+        Path seen = dir.resolve(DesktopLicenseService.SEEN_FILE);
+        assertThat(seen).exists();
+        Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class),
+            "a file system without POSIX permissions (Windows)");
+        assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(seen))).isEqualTo("rw-------");
     }
 
     @Test

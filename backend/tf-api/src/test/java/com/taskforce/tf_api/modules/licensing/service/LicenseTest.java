@@ -16,7 +16,7 @@ import com.taskforce.tf_api.modules.licensing.domain.OrganizationRole;
 class LicenseTest {
 
     static License license(Instant iat, Instant exp, Instant ends) {
-        return new License("kc-ada", "ada@example.com", UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e"), "Analytical",
+        return new License("kc-ada", UUID.fromString("0f8fad5b-d9cb-469f-a165-70867728950e"), "Analytical",
             OrganizationRole.OWNER, OrganizationPlan.GRANTED, 5, iat, exp, ends, "ab12");
     }
 
@@ -44,6 +44,36 @@ class LicenseTest {
     }
 
     @Test
+    @DisplayName("ne porte pas l'adresse de la personne : le compte se dit par son identifiant")
+    void carries_no_address() {
+        ObjectNode json = license(Instant.parse("2026-12-07T10:00:00Z"), Instant.parse("2027-01-06T10:00:00Z"), null).toJson();
+
+        assertThat(json.has("email")).isFalse();
+        assertThat(json.toString()).doesNotContain("@");
+    }
+
+    @Test
+    @DisplayName("se lit avec des champs qu'elle ne connaît pas, ou sans ce que l'app ne lit pas : le compte, l'id de l'organisation")
+    void reads_what_it_needs_and_ignores_the_rest() {
+        License written = license(Instant.parse("2026-12-07T10:00:00Z"), Instant.parse("2027-01-06T10:00:00Z"), null);
+        ObjectNode later = written.toJson().put("email", "ada@example.com");
+        later.putObject("limits").put("projects", 12);
+        ((ObjectNode) later.path("org")).put("logo", "https://example.com/logo.png");
+
+        assertThat(License.from(later)).contains(written);
+
+        ObjectNode bare = written.toJson();
+        bare.remove("sub");
+        ((ObjectNode) bare.path("org")).remove("id");
+        assertThat(License.from(bare)).hasValueSatisfying(license -> {
+            assertThat(license.subject()).isNull();
+            assertThat(license.organizationId()).isNull();
+            assertThat(license.organizationName()).isEqualTo("Analytical");
+        });
+        assertThat(License.from(written.toJson().put("sub", 7))).hasValueSatisfying(license -> assertThat(license.subject()).isNull());
+    }
+
+    @Test
     @DisplayName("une autre version, un champ manquant ou mal formé, et elle ne vaut rien")
     void anything_else_is_not_a_license() {
         ObjectNode good = license(Instant.parse("2026-12-07T10:00:00Z"), Instant.parse("2027-01-06T10:00:00Z"), null).toJson();
@@ -57,6 +87,9 @@ class LicenseTest {
         ObjectNode noOrg = good.deepCopy();
         noOrg.remove("org");
         assertThat(License.from(noOrg)).isEmpty();
+        ObjectNode noRole = good.deepCopy();
+        ((ObjectNode) noRole.path("org")).remove("role");
+        assertThat(License.from(noRole)).isEmpty();
         // Une licence qui finirait avant d'avoir été signée.
         assertThat(License.from(good.deepCopy().put("exp", "2026-12-07T09:00:00Z"))).isEmpty();
     }

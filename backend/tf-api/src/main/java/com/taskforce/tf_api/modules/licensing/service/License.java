@@ -12,17 +12,20 @@ import com.taskforce.tf_api.modules.licensing.domain.OrganizationPlan;
 import com.taskforce.tf_api.modules.licensing.domain.OrganizationRole;
 
 /**
- * Ce qu'une licence dit, version 1 : à quel compte elle revient ({@code sub}, {@code email}), son organisation et son rôle,
- * l'offre et les sièges, quand le service l'a signée ({@code iat}) et jusqu'à quand elle vaut sans être renouvelée
- * ({@code exp}, 30 jours au plus). {@code ends} est la fin de l'offre quand elle en a une (un essai, une attribution
+ * Ce qu'une licence dit, version 1 : à quel compte elle revient ({@code sub}, son identifiant, sans son adresse), son
+ * organisation et son rôle, l'offre et les sièges, quand le service l'a signée ({@code iat}) et jusqu'à quand elle vaut
+ * sans être renouvelée ({@code exp}, 30 jours au plus). {@code ends} est la fin de l'offre quand elle en a une (un essai, une attribution
  * à la main, un abonnement résilié) : la licence ne la dépasse pas, et l'app prévient avant. {@code device} est
  * l'empreinte SHA-256 de la session du poste : copiée sur un autre poste, la licence ne vaut pas.
+ *
+ * <p>Le lecteur est tolérant, pour que le service puisse ajouter un champ sans casser les apps déjà installées : il
+ * ignore ce qu'il ne connaît pas, et n'exige que ce que l'app lit (l'offre, les sièges, le nom de l'organisation et le
+ * rôle, les instants, le poste). Ce qui changerait le sens d'un champ fera une version 2.</p>
  *
  * <p>Les instants sont en UTC, au format ISO-8601 ({@code 2026-12-07T10:00:00Z}).</p>
  */
 public record License(
     String subject,
-    String email,
     UUID organizationId,
     String organizationName,
     OrganizationRole role,
@@ -40,10 +43,13 @@ public record License(
     public ObjectNode toJson() {
         ObjectNode json = JsonNodeFactory.instance.objectNode();
         json.put("v", VERSION);
-        json.put("sub", subject);
-        json.put("email", email);
+        if (subject != null) {
+            json.put("sub", subject);
+        }
         ObjectNode org = json.putObject("org");
-        org.put("id", organizationId.toString());
+        if (organizationId != null) {
+            org.put("id", organizationId.toString());
+        }
         org.put("name", organizationName);
         org.put("role", role.name());
         json.put("plan", plan.name());
@@ -58,8 +64,8 @@ public record License(
     }
 
     /**
-     * La licence d'un corps signé, si l'app la comprend : une autre version, un champ manquant ou mal formé, et elle ne
-     * vaut rien.
+     * La licence d'un corps signé, si l'app la comprend : une autre version, un champ qu'elle lit manquant ou mal formé, et
+     * elle ne vaut rien. Le compte et l'identifiant de l'organisation, qu'elle ne lit pas, peuvent manquer.
      */
     public static Optional<License> from(JsonNode json) {
         if (json == null || !json.isObject() || json.path("v").asInt(-1) != VERSION) {
@@ -68,9 +74,8 @@ public record License(
         try {
             JsonNode org = json.path("org");
             License license = new License(
-                text(json, "sub"),
-                text(json, "email"),
-                UUID.fromString(text(org, "id")),
+                optionalText(json, "sub"),
+                optionalUuid(org, "id"),
                 text(org, "name"),
                 OrganizationRole.valueOf(text(org, "role")),
                 OrganizationPlan.valueOf(text(json, "plan")),
@@ -83,6 +88,20 @@ public record License(
                 ? Optional.of(license) : Optional.empty();
         } catch (IllegalArgumentException | DateTimeParseException e) {
             return Optional.empty();
+        }
+    }
+
+    private static String optionalText(JsonNode node, String field) {
+        JsonNode value = node.path(field);
+        return value.isTextual() && !value.asText().isBlank() ? value.asText() : null;
+    }
+
+    private static UUID optionalUuid(JsonNode node, String field) {
+        String value = optionalText(node, field);
+        try {
+            return value == null ? null : UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            return null;
         }
     }
 

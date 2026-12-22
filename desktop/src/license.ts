@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
-import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { SessionEndedError } from "./account";
@@ -119,7 +119,8 @@ export type LicenseOutcome = "stored" | "removed" | "refused" | "unreachable";
 /**
  * Range la licence que le service vient de rendre, ou l'efface quand il n'en rend pas. Une licence qui ne s'ouvre pas
  * avec les clés de l'app ne remplace pas celle qui est rangée : un service réglé avec une autre clé ne retire pas une
- * offre en cours. Écriture atomique : un fichier à moitié écrit ne s'ouvrirait pas.
+ * offre en cours. Écriture atomique : un fichier à moitié écrit ne s'ouvrirait pas. Seule la personne le lit (hors
+ * Windows, qui n'a pas ces droits).
  */
 export function storeLicense(file: string, license: unknown, keys: string): LicenseOutcome {
   if (license === null || license === undefined) {
@@ -129,7 +130,8 @@ export function storeLicense(file: string, license: unknown, keys: string): Lice
   if (!opensWith(license, keys)) return "refused";
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
-  writeFileSync(tmp, JSON.stringify(license));
+  writeFileSync(tmp, JSON.stringify(license), { mode: 0o600 });
+  if (process.platform !== "win32") chmodSync(tmp, 0o600);
   renameSync(tmp, file);
   return "stored";
 }

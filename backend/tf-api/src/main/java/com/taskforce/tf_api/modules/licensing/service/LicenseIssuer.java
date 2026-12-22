@@ -99,7 +99,7 @@ public class LicenseIssuer {
         Organization organization = member.getOrganization();
         Instant ends = organization.getPaidUntil().toInstant(ZoneOffset.UTC);
         Instant renewBy = now.plus(VALIDITY);
-        return new License(user.getKeycloakId(), user.getEmail(), organization.getUuid(), organization.getName(),
+        return new License(user.getKeycloakId(), organization.getUuid(), organization.getName(),
             member.getRole(), organization.getPlan(), organization.getSeats(), now,
             renewBy.isBefore(ends) ? renewBy : ends, ends, device(sessionToken));
     }
