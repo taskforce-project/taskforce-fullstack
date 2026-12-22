@@ -40,11 +40,19 @@ describe("the license of the desktop app on screen", () => {
     getLicenseStatus.mockResolvedValue({ ...BASE, state: "GRACE", graceUntil: "2027-04-14T10:00:00" })
     const user = userEvent.setup()
 
-    render(<DesktopLicenseNotice />)
+    render(<main><DesktopLicenseNotice /></main>)
 
-    expect(await screen.findByRole("status")).toHaveTextContent("TaskForce couldn't check your team plan while offline.")
-    await user.click(screen.getByRole("button", { name: "Dismiss" }))
-    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+    // La zone annoncée est là avant la licence, vide, puis la licence lue l'emplit : la croix n'en fait pas partie.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement()
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("TaskForce couldn't check your team plan while offline."))
+    const close = screen.getByRole("button", { name: "Dismiss" })
+    expect(close).toHaveAttribute("title", "Dismiss")
+    expect(screen.getByRole("status")).not.toContainElement(close)
+    expect(screen.getByRole("status")).not.toContainElement(screen.getByRole("button", { name: "See your plan" }))
+    await user.click(close)
+    expect(screen.getByRole("status")).toBeEmptyDOMElement()
+    // Le focus revient au contenu principal, pas à la page entière.
+    expect(document.activeElement).toBe(screen.getByRole("main"))
   })
 
   it("says at the top of the window what stays when the plan ends, and leads to the plan", async () => {
@@ -116,7 +124,8 @@ describe("the license of the desktop app on screen", () => {
     render(<DesktopLicenseNotice />)
 
     await vi.waitFor(() => expect(getLicenseStatus).toHaveBeenCalled())
-    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+    expect(screen.getByRole("status")).toBeEmptyDOMElement()
+    expect(screen.queryByRole("button")).not.toBeInTheDocument()
   })
 
   it("shows the plan in the settings: the team, its seats and the role", async () => {
