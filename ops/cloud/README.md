@@ -482,7 +482,9 @@ docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d backend
 ```
 
 The script draws the key with `openssl`, writes it into `.env.cloud` (`TF_LICENSE_SIGNING_KEY`) without printing it,
-and prints its public key. It refuses to replace a key that is already there. Then:
+and prints its public key. It refuses to replace a key that is already there. `docker-compose.cloud.yml` passes the
+backend this variable only: the backend can also read the key from a file (`TF_LICENSE_SIGNING_KEY_FILE`), but here
+the key is this line of `.env.cloud` and nothing else. Then:
 
 - update the copy of `.env.cloud` in your password manager: on a new machine, only the same key signs licenses that
   the apps open;
