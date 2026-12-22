@@ -293,10 +293,21 @@ public class AuthService {
         if (replaceable(account)) {
             return "Your email address isn't confirmed yet. Sign up with this address to confirm it.";
         }
-        // Sans courrier, « mot de passe oublié » n'envoie rien : c'est un administrateur qui remet le mot de passe.
-        return emailService.isEnabled()
-            ? "Your account needs one more step. Reset your password to finish setting it up."
-            : "Your account needs one more step. Ask an administrator to reset your password.";
+        if (emailService.isEnabled()) {
+            // « Mot de passe oublié » complète les noms et confirme l'adresse (resetPassword) : il finit le compte.
+            return "Your account needs one more step. Reset your password to finish setting it up.";
+        }
+        // Sans courrier, un administrateur finit le compte dans la console. Un mot de passe suffit à un compte qui a ses
+        // noms et une adresse confirmée ; sinon il lui faut aussi les régler (SELF_HOSTING.md).
+        boolean onlyThePassword = !blank(account.getFirstName()) && !blank(account.getLastName())
+            && Boolean.TRUE.equals(account.isEmailVerified());
+        return onlyThePassword
+            ? "Your account needs one more step. Ask an administrator to reset your password."
+            : "Your account needs one more step. Ask an administrator to finish setting up your account.";
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
     /** Crée un compte prêt à servir, dans Keycloak puis dans TaskForce. */
@@ -400,8 +411,8 @@ public class AuthService {
      * le début de l'adresse, le nom par un tiret. La personne les change ensuite dans son profil.
      */
     private void completeNames(UserRepresentation account, String email) {
-        boolean noFirstName = account.getFirstName() == null || account.getFirstName().isBlank();
-        boolean noLastName = account.getLastName() == null || account.getLastName().isBlank();
+        boolean noFirstName = blank(account.getFirstName());
+        boolean noLastName = blank(account.getLastName());
         if (!noFirstName && !noLastName) {
             return;
         }
