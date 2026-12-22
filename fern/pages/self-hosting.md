@@ -66,6 +66,10 @@ TaskForce sends sign-up codes, invitations and password resets by email. Without
 With an SMTP server, fill the `MAIL_*` values in `.env`, set `SIGNUP_EMAIL_VERIFICATION=true` and run
 `docker compose up -d`.
 
+If you add Google or GitHub to the realm as identity providers, a person may first open an account you prepared
+through one of them. TaskForce then removes the password you set: they sign in with that provider, or get a new
+password with **Forgot password?** or from you.
+
 ## Passkeys
 
 People can add a passkey (Windows Hello, Touch ID, a phone or a security key) in Settings > Security, then sign in
