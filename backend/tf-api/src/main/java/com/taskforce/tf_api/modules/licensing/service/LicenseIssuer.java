@@ -60,13 +60,21 @@ public class LicenseIssuer {
         this.clock = clock;
     }
 
+    /** Le service a-t-il sa clé ? Sans elle, il ne dit rien des licences : ni l'une, ni qu'il n'y en a pas. */
+    public boolean canSign() {
+        return signingKey.keys().isPresent();
+    }
+
     /**
      * La licence du compte d'une session de l'app desktop. Vide si la session n'est plus valable (l'app demande alors
-     * de se reconnecter) ; une réponse sans licence si le compte n'est dans aucune organisation active, ou si le service
-     * n'a pas de clé.
+     * de se reconnecter) ; une réponse sans licence si le compte n'est dans aucune organisation active. Le service doit
+     * avoir sa clé ({@link #canSign}) : une réponse sans licence ferait effacer à l'app celle qu'elle a.
      */
     @Transactional(readOnly = true)
     public Optional<DesktopLicenseResponse> forSession(String sessionToken) {
+        if (!canSign()) {
+            throw new IllegalStateException("The service has no license key");
+        }
         return sessions.userOf(sessionToken)
             .flatMap(users::findById)
             .map(user -> issue(user, sessionToken).map(DesktopLicenseResponse::of)
@@ -75,15 +83,12 @@ public class LicenseIssuer {
 
     /** La licence signée d'une personne pour le poste de cette session, si son organisation est active. */
     Optional<ObjectNode> issue(User user, String sessionToken) {
-        Optional<KeyPair> keys = signingKey.keys();
-        if (keys.isEmpty()) {
-            return Optional.empty();
-        }
+        KeyPair keys = signingKey.keys().orElseThrow(() -> new IllegalStateException("The service has no license key"));
         Instant now = clock.instant().truncatedTo(ChronoUnit.SECONDS);
         return members.findWithOrganizationByUserId(user.getId())
             .filter(member -> member.getOrganization().activeAt(LocalDateTime.ofInstant(now, ZoneOffset.UTC)))
             .map(member -> LicenseEnvelope.sign(license(user, member, sessionToken, now).toJson(),
-                keys.get().getPrivate(), keys.get().getPublic()));
+                keys.getPrivate(), keys.getPublic()));
     }
 
     /**

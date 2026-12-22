@@ -14,6 +14,7 @@ import java.security.KeyPairGenerator;
 import java.util.List;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,6 +60,11 @@ class DesktopLicenseControllerWebMvcTest {
     @MockitoBean private WorkspaceRepository workspaceRepository;             // WorkspaceAccessInterceptor
     @MockitoBean private WorkspaceMemberRepository workspaceMemberRepository; // WorkspaceAccessInterceptor
 
+    @BeforeEach
+    void theServiceHasItsKey() {
+        when(issuer.canSign()).thenReturn(true);
+    }
+
     private ResultActions ask(String token) throws Exception {
         return mockMvc.perform(post("/api/auth/desktop/license").contentType(MediaType.APPLICATION_JSON)
             .content("{\"token\":\"" + token + "\"}"));
@@ -103,6 +109,19 @@ class DesktopLicenseControllerWebMvcTest {
         ask(TOKEN)
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.message").value("The session ended: sign in again"));
+    }
+
+    @Test
+    @DisplayName("sans clé : 503, et pas de réponse sans licence, qui ferait effacer à l'app celle qu'elle a")
+    void no_key_503() throws Exception {
+        when(issuer.canSign()).thenReturn(false);
+
+        ask(TOKEN)
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.data").doesNotExist());
+
+        verify(issuer, never()).forSession(any());
     }
 
     @Test

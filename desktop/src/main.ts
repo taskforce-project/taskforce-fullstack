@@ -17,7 +17,7 @@ import { aiEnvironment, keySlot, parseAiInput, type AiState } from "./ai";
 import { BACKUPS } from "./backup";
 import { connectMcp, disconnectMcp, isPersonalToken, isWorkspaceSlug, mcpConnection } from "./claude";
 import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoFullName, listRepos } from "./github";
-import { licenseFile, storeLicense } from "./license";
+import { licenseFile, licenseKeys, removeLicense, renewLicense } from "./license";
 import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
 import { appLogDir, earlierAccountWork, fromStore, profileDataDir, storeDataDir } from "./paths";
@@ -217,20 +217,19 @@ async function refreshAccount(profile: Profile, account: Account): Promise<"vali
 }
 
 /**
- * La licence de l'équipe du compte, relue avec lui (cf. license.ts) : rangée dans le dossier du profil, ou effacée quand
- * le compte n'est dans aucune équipe active. Hors ligne, la licence gardée reste : elle vaut 30 jours, puis la grâce.
+ * La licence de l'équipe du compte, relue avec lui (cf. license.ts) : rangée dans le dossier du profil si elle s'ouvre
+ * avec les clés de l'app, ou effacée quand le compte n'est dans aucune équipe active. Hors ligne, ou le service
+ * indisponible, la licence gardée reste : elle vaut 30 jours, puis la grâce.
  */
 async function updateLicense(profileId: string, sessionToken: string): Promise<void> {
-  try {
-    storeLicense(licenseFile(profileDataDir(profileId)), await license(sessionToken));
-  } catch (error) {
-    log.warn(`License not renewed (offline): ${(error as Error).message}`);
-  }
+  await renewLicense(licenseFile(profileDataDir(profileId)), () => license(sessionToken), licenseKeys(), (message) =>
+    log.warn(message),
+  );
 }
 
 /** Le compte se détache du profil : sa licence, liée à la session de ce poste, ne vaut plus et s'efface. */
 function forgetLicense(profileId: string | undefined): void {
-  if (profileId) storeLicense(licenseFile(profileDataDir(profileId)), null);
+  if (profileId) removeLicense(licenseFile(profileDataDir(profileId)));
 }
 
 /**

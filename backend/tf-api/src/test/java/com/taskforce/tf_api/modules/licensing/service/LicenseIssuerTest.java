@@ -1,6 +1,7 @@
 package com.taskforce.tf_api.modules.licensing.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.when;
 
 import java.nio.charset.StandardCharsets;
@@ -148,10 +149,12 @@ class LicenseIssuerTest {
     }
 
     @Test
-    @DisplayName("sans la clé du service, aucune licence n'est rendue")
-    void no_key_no_license() {
-        signedIn();
+    @DisplayName("sans la clé du service, il ne dit rien : ni une licence, ni qu'il n'y en a pas, que l'app effacerait")
+    void no_key_says_nothing() {
+        LicenseIssuer withoutKey = issuer(false);
 
-        assertThat(issuer(false).forSession(TOKEN)).hasValueSatisfying(response -> assertThat(response.license()).isNull());
+        assertThat(withoutKey.canSign()).isFalse();
+        assertThat(issuer(true).canSign()).isTrue();
+        assertThatThrownBy(() -> withoutKey.forSession(TOKEN)).isInstanceOf(IllegalStateException.class);
     }
 }

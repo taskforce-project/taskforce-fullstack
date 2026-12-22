@@ -1,6 +1,8 @@
-import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+
+import { SessionEndedError } from "./account";
 
 /**
  * La licence d'une équipe, sur ce poste (le CEO, 06/12/2026 : l'app est gratuite pour une personne seule, une équipe
@@ -31,17 +33,132 @@ export function sessionHash(sessionToken: string): string {
 
 export const licenseFile = (dataDir: string): string => join(dataDir, LICENSE_FILE);
 
-/**
- * Range la licence que le service vient de rendre, ou l'efface quand il n'en rend pas (le compte n'est dans aucune
- * organisation active). Écriture atomique : un fichier à moitié écrit ne s'ouvrirait pas.
- */
-export function storeLicense(file: string, license: unknown): void {
-  if (license === null || license === undefined || typeof license !== "object") {
-    if (existsSync(file)) rmSync(file, { force: true });
-    return;
+/** Le type DSSE des licences (`LicenseEnvelope.PAYLOAD_TYPE`). */
+const PAYLOAD_TYPE = "application/vnd.taskforce.license+json";
+
+interface Envelope {
+  payload: string;
+  payloadType: string;
+  signatures: { keyid: string; sig: string }[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+
+function isEnvelope(value: unknown): value is Envelope {
+  return (
+    isRecord(value) &&
+    typeof value.payload === "string" &&
+    typeof value.payloadType === "string" &&
+    Array.isArray(value.signatures) &&
+    value.signatures.every((s) => isRecord(s) && typeof s.keyid === "string" && typeof s.sig === "string")
+  );
+}
+
+/** Du base64 strict, comme le décodeur de Java : un caractère étranger ne s'ignore pas. */
+function base64(text: string): Buffer | null {
+  return /^[A-Za-z0-9+/]*={0,2}$/.test(text) ? Buffer.from(text, "base64") : null;
+}
+
+/** Les clés de l'app et leur identifiant : `sha256:` et l'empreinte de la clé en DER (`EvidenceSeal.keyId`). */
+function trustedKeys(keys: string): { id: string; key: KeyObject }[] {
+  return keys
+    .split(",")
+    .map((key) => key.trim())
+    .filter(Boolean)
+    .flatMap((encoded) => {
+      const der = base64(encoded);
+      if (!der) return [];
+      try {
+        const key = createPublicKey({ key: der, format: "der", type: "spki" });
+        if (key.asymmetricKeyType !== "ed25519") return [];
+        return [{ id: `sha256:${createHash("sha256").update(der).digest("hex")}`, key }];
+      } catch {
+        return [];
+      }
+    });
+}
+
+function verifies(pae: Buffer, key: KeyObject, signature: Buffer): boolean {
+  try {
+    return verify(null, pae, key, signature);
+  } catch {
+    return false;
   }
+}
+
+/**
+ * L'enveloppe s'ouvre-t-elle avec une clé de l'app ? La règle du backend local (`LicenseEnvelope.open`) : le type des
+ * licences, une signature Ed25519 de l'encodage DSSE par une clé que l'app porte, sous son identifiant, et un corps
+ * JSON.
+ */
+export function opensWith(envelope: unknown, keys: string): boolean {
+  if (!isEnvelope(envelope) || envelope.payloadType !== PAYLOAD_TYPE) return false;
+  const body = base64(envelope.payload);
+  if (!body) return false;
+  const pae = Buffer.concat([Buffer.from(`DSSEv1 ${Buffer.byteLength(PAYLOAD_TYPE)} ${PAYLOAD_TYPE} ${body.length} `), body]);
+  const trusted = trustedKeys(keys);
+  const signed = envelope.signatures.some(({ keyid, sig }) => {
+    const signature = base64(sig);
+    return signature !== null && trusted.some(({ id, key }) => id === keyid && verifies(pae, key, signature));
+  });
+  if (!signed) return false;
+  try {
+    const claims: unknown = JSON.parse(body.toString("utf8"));
+    return isRecord(claims) && !Array.isArray(claims);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ce que la coque a fait de la réponse du service : la licence rangée, effacée (le compte n'est dans aucune équipe
+ * active), refusée (elle ne s'ouvre pas avec les clés de l'app), ou le service injoignable.
+ */
+export type LicenseOutcome = "stored" | "removed" | "refused" | "unreachable";
+
+/**
+ * Range la licence que le service vient de rendre, ou l'efface quand il n'en rend pas. Une licence qui ne s'ouvre pas
+ * avec les clés de l'app ne remplace pas celle qui est rangée : un service réglé avec une autre clé ne retire pas une
+ * offre en cours. Écriture atomique : un fichier à moitié écrit ne s'ouvrirait pas.
+ */
+export function storeLicense(file: string, license: unknown, keys: string): LicenseOutcome {
+  if (license === null || license === undefined) {
+    removeLicense(file);
+    return "removed";
+  }
+  if (!opensWith(license, keys)) return "refused";
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.tmp`;
   writeFileSync(tmp, JSON.stringify(license));
   renameSync(tmp, file);
+  return "stored";
+}
+
+/** Le compte se détache du profil : sa licence, liée à la session de ce poste, ne vaut plus et s'efface. */
+export function removeLicense(file: string): void {
+  rmSync(file, { force: true });
+}
+
+/**
+ * Relit la licence du compte en ligne (`ask`, la route du service, cf. account.ts) et la range. Hors ligne, ou le
+ * service indisponible (un service sans clé répond 503), la licence rangée reste : elle vaut 30 jours, puis la grâce.
+ * Seule une session fermée remonte, pour que la coque détache le compte.
+ */
+export async function renewLicense(
+  file: string,
+  ask: () => Promise<unknown>,
+  keys: string,
+  warn: (message: string) => void = () => {},
+): Promise<LicenseOutcome> {
+  let license: unknown;
+  try {
+    license = await ask();
+  } catch (error) {
+    if (error instanceof SessionEndedError) throw error;
+    warn(`License not renewed (offline): ${(error as Error).message}`);
+    return "unreachable";
+  }
+  const outcome = storeLicense(file, license, keys);
+  if (outcome === "refused") warn("License not renewed: the service's answer does not open with the app's keys");
+  return outcome;
 }

@@ -30,10 +30,15 @@ public class DesktopLicenseController {
 
     /**
      * POST /api/auth/desktop/license : la licence du compte, signée pour ce poste, ou null sans organisation active ;
-     * 401 si la session n'est plus valable.
+     * 401 si la session n'est plus valable. 503 si le service n'a pas de clé : il ne sait pas dire quelle licence vaut,
+     * et l'app garde la sienne, quand une réponse null l'effacerait.
      */
     @PostMapping("/license")
     public ResponseEntity<ApiResponse<DesktopLicenseResponse>> license(@Valid @RequestBody DesktopSessionTokenRequest request) {
+        if (!issuer.canSign()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponse.error("Licenses are not available on this service"));
+        }
         return issuer.forSession(request.token())
             .map(license -> ResponseEntity.ok(ApiResponse.success(license)))
             .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)

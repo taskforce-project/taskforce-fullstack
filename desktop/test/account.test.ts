@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { strict as assert } from "node:assert";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 type AccountModule = typeof import("../src/account");
@@ -218,6 +221,21 @@ describe("session", () => {
 
     respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
     await assert.rejects(account.license("tfa_session"), account.SessionEndedError);
+  });
+
+  it("keeps the stored license when the service has no key to sign one (503)", async () => {
+    const { renewLicense } = await import("../src/license");
+    const dir = mkdtempSync(join(tmpdir(), "tf-license-503-"));
+    try {
+      const file = join(dir, "license.json");
+      writeFileSync(file, '{"payload":"kept"}');
+      respond = () => ({ status: 503, body: { success: false, message: "Licenses are not available on this service" } });
+
+      assert.equal(await renewLicense(file, () => account.license("tfa_session"), ""), "unreachable");
+      assert.equal(readFileSync(file, "utf8"), '{"payload":"kept"}');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("closes the session on sign-out", async () => {
