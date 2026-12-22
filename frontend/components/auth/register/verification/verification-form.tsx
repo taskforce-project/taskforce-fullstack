@@ -18,20 +18,31 @@ import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { getRegisterData, clearRegisterData } from "@/lib/auth/register-storage";
+import { getRegisterData, setRegisterData, clearRegisterData, type RegisterData } from "@/lib/auth/register-storage";
 import { validateOTP, globalRateLimiter } from "@/lib/utils/validation";
 import { authService } from "@/lib/api";
-import { useAuth } from "@/lib/contexts/auth-context";
 import { Loader2 } from "lucide-react";
+
+/** Un code d'inscription vaut 15 minutes. */
+const CODE_LIFETIME_MS = 15 * 60 * 1000;
+
+/** Le dernier code parti à l'adresse de cette inscription vaut encore : en envoyer un autre le remplacerait. */
+function codeStillValid(signUp: RegisterData): boolean {
+  return (
+    signUp.codeSentTo === signUp.email &&
+    signUp.codeSentAt !== undefined &&
+    Date.now() - signUp.codeSentAt < CODE_LIFETIME_MS
+  );
+}
 
 export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
   const router = useRouter();
-  const { refreshUser } = useAuth();
   const { t } = usePreferencesStore();
   const [isLoading, setIsLoading] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [otp, setOtp] = useState("");
-  const [userEmail, setUserEmail] = useState<string>("");
+  const [signUp, setSignUp] = useState<RegisterData | null>(null);
+  const userEmail = signUp?.email ?? "";
   const [countdown, setCountdown] = useState(0);
   const hasSentRegistration = useRef(false);
 
@@ -46,34 +57,47 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
       return;
     }
     
-    setUserEmail(registerData.email);
+    setSignUp(registerData);
 
     // Envoyer l'inscription avec toutes les données si pas déjà fait
     // useRef empêche le double appel en React StrictMode (dev)
+    // Page rouverte alors que le code reçu vaut encore, par exemple quand le téléphone recharge l'onglet au retour des
+    // e-mails : rien ne part, sinon ce code ne vaudrait plus rien. « Resend code » en envoie un autre à la demande.
+    if (codeStillValid(registerData)) {
+      hasSentRegistration.current = true;
+    }
     if (!hasSentRegistration.current) {
       hasSentRegistration.current = true;
       
       const sendRegistration = async () => {
         try {
-          const result = await authService.register({
-            email: registerData.email,
-            password: registerData.password,
-            firstName: registerData.firstName,
-            lastName: registerData.lastName,
-            // Émis au chargement de l'étape 1, ils ne sont consommés qu'ici : c'est le seul appel
-            // d'inscription réellement envoyé au serveur.
-            challengeToken: registerData.challengeToken,
-            turnstileToken: registerData.turnstileToken,
-          });
+          // Page rouverte : un code est déjà parti à cette adresse. En demander un autre suffit, et le contrôle humain
+          // de l'étape 1 ne sert qu'une fois.
+          if (registerData.codeSentTo === registerData.email) {
+            await authService.resendOtp(registerData.email);
+            setRegisterData({ codeSentAt: Date.now() });
+          } else {
+            const result = await authService.register({
+              email: registerData.email,
+              password: registerData.password,
+              firstName: registerData.firstName,
+              lastName: registerData.lastName,
+              // Émis au chargement de l'étape 1, ils ne sont consommés qu'ici : c'est le seul appel
+              // d'inscription réellement envoyé au serveur.
+              challengeToken: registerData.challengeToken,
+              turnstileToken: registerData.turnstileToken,
+            });
 
-          // Instance sans vérification d'e-mail : le compte est déjà prêt, aucun code ne viendra.
-          if (result?.otpSent === false) {
-            clearRegisterData();
-            toast.success(t.auth.ui.accountReadyTitle, { description: t.auth.ui.accountReadyDesc });
-            router.push('/auth/login');
-            return;
+            // Instance sans vérification d'e-mail : le compte est déjà prêt, aucun code ne viendra.
+            if (result?.otpSent === false) {
+              clearRegisterData();
+              toast.success(t.auth.ui.accountReadyTitle, { description: t.auth.ui.accountReadyDesc });
+              router.push('/auth/login');
+              return;
+            }
+
+            setRegisterData({ codeSentTo: registerData.email, codeSentAt: Date.now() });
           }
-
           toast.success(t.auth.ui.verifyCodeSentTitle, {
             description: t.auth.ui.verifyCodeSentDesc,
           });
@@ -113,7 +137,8 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
     try {
       // Appel API pour renvoyer l'OTP
       await authService.resendOtp(userEmail);
-      
+      setRegisterData({ codeSentTo: userEmail, codeSentAt: Date.now() });
+
       toast.success(t.auth.ui.verifyCodeResent);
       setCountdown(60);
     } catch (error) {
@@ -128,6 +153,7 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!signUp) return;
 
     // Validation format OTP
     if (!validateOTP(otp)) {
@@ -140,14 +166,17 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
     setIsLoading(true);
 
     try {
-      // Appel API pour vérifier l'OTP
-      const result = await authService.verifyOtp(userEmail, otp);
-      
+      // Le compte est créé ici, avec le mot de passe et le nom saisis à l'étape 1.
+      await authService.verifyOtp({
+        email: signUp.email,
+        otpCode: otp,
+        password: signUp.password,
+        firstName: signUp.firstName,
+        lastName: signUp.lastName,
+      });
+
       // Nettoyer les données temporaires
       clearRegisterData();
-
-      // Rafraîchir l'état d'authentification dans le contexte
-      refreshUser();
 
       // Compte vérifié, mais pas d'auto-login (tokens émis par Keycloak, qui exige le mot de
       // passe). On redirige vers la connexion.
@@ -160,6 +189,8 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
       toast.error(t.common.error, {
         description: errorMessage || "Invalid verification code",
       });
+      // Le champ est plein : sans le vider, le code suivant n'en remplacerait que le dernier chiffre.
+      setOtp("");
     } finally {
       setIsLoading(false);
     }

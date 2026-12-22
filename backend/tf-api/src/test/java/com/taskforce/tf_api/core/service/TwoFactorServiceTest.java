@@ -8,6 +8,8 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Duration;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -37,6 +39,7 @@ class TwoFactorServiceTest {
     @Mock private UserRepository userRepository;
     @Mock private UserTwoFactorRepository repository;
     @Mock private TotpService totp;
+    @Mock private Clock clock;
     @InjectMocks private TwoFactorService service;
 
     private static final String EMAIL = "pierre@example.com";
@@ -168,6 +171,24 @@ class TwoFactorServiceTest {
         assertThatThrownBy(() -> service.verifyOrThrow(UID, "000000"))
             .isInstanceOf(BusinessException.class)
             .hasMessageContaining("Wait 15 minutes");
+    }
+
+    @Test
+    void verifyOrThrow_opensAgainFifteenMinutesAfterTheFirstWrongCode() {
+        when(repository.findByUserId(UID))
+            .thenReturn(Optional.of(UserTwoFactor.builder().userId(UID).secret("S").enabled(true).build()));
+        when(totp.verify("S", "000000")).thenReturn(false);
+        when(totp.verify("S", "123456")).thenReturn(true);
+        for (int minute = 0; minute < 5; minute++) {
+            when(clock.millis()).thenReturn(Duration.ofMinutes(minute).toMillis());
+            assertThatThrownBy(() -> service.verifyOrThrow(UID, "000000")).hasMessageContaining("Invalid");
+        }
+
+        when(clock.millis()).thenReturn(Duration.ofMinutes(15).toMillis() - 1);
+        assertThatThrownBy(() -> service.verifyOrThrow(UID, "123456")).hasMessageContaining("Wait 15 minutes");
+
+        when(clock.millis()).thenReturn(Duration.ofMinutes(15).toMillis());
+        service.verifyOrThrow(UID, "123456"); // ne lève pas
     }
 
     @Test

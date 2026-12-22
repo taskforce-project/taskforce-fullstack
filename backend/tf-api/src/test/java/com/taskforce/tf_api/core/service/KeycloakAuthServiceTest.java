@@ -15,6 +15,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -136,6 +137,18 @@ class KeycloakAuthServiceTest {
             )
                     .isInstanceOf(RuntimeException.class)
                     .hasMessageContaining("Authentication error");
+        }
+
+        @Test
+        @DisplayName("distingue un compte pas encore prêt d'un mauvais mot de passe")
+        void authenticate_withAnAccountNotReady_shouldSaySo() {
+            byte[] body = "{\"error\":\"invalid_grant\",\"error_description\":\"Account is not fully set up\"}"
+                    .getBytes(StandardCharsets.UTF_8);
+            when(restTemplate.postForEntity(anyString(), any(HttpEntity.class), eq(Map.class)))
+                    .thenThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST, "Bad Request", body, StandardCharsets.UTF_8));
+
+            assertThatThrownBy(() -> keycloakAuthService.authenticate("test@example.com", "pass"))
+                    .isInstanceOf(KeycloakAuthService.AccountNotReady.class);
         }
 
         @Test

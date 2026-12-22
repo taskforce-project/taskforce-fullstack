@@ -49,7 +49,7 @@ export default function ProtectedRootPage() {
       <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
         <h1 className="text-lg font-semibold">No workspace yet</h1>
         <p className="max-w-sm text-sm text-muted-foreground">
-          You&apos;re not part of any workspace. Reload if this looks wrong, or sign out to start fresh - creating an account sets up your first workspace.
+          You&apos;re not part of any workspace. Reload if this looks wrong, or sign out and back in to get a new one.
         </p>
         <div className="flex items-center gap-3">
           <Button variant="outline" size="sm" onClick={() => { void fetchWorkspaces() }}>

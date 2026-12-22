@@ -40,9 +40,9 @@ public class TestDataBuilder {
         return LoginRequest.builder().email(email).password(password).build();
     }
     public static VerifyOtpRequest buildVerifyOtpRequest() {
-        return VerifyOtpRequest.builder().email("test@example.com").otpCode("123456").build();
+        return buildVerifyOtpRequest("test@example.com", "123456");
     }
     public static VerifyOtpRequest buildVerifyOtpRequest(String email, String code) {
-        return VerifyOtpRequest.builder().email(email).otpCode(code).build();
+        return VerifyOtpRequest.builder().email(email).otpCode(code).password("Password123!").firstName("Test").lastName("User").build();
     }
 }

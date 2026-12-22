@@ -14,6 +14,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
+import com.taskforce.tf_api.shared.config.KeycloakConfig;
+
 import jakarta.annotation.PostConstruct;
 import jakarta.ws.rs.core.Response;
 import lombok.extern.slf4j.Slf4j;
@@ -54,6 +56,7 @@ public class KeycloakAdminService implements KeycloakService {
             .username(adminUsername)
             .password(adminPassword)
             .clientId(adminClientId)
+            .resteasyClient(KeycloakConfig.httpClient())
             .build();
 
         realmResource = keycloak.realm(realm);
@@ -74,7 +77,7 @@ public class KeycloakAdminService implements KeycloakService {
         user.setFirstName(firstName);
         user.setLastName(lastName);
         user.setEnabled(true);
-        user.setEmailVerified(false);
+        user.setEmailVerified(true);
 
         // Créer les credentials (mot de passe)
         CredentialRepresentation credential = new CredentialRepresentation();
@@ -95,10 +98,13 @@ public class KeycloakAdminService implements KeycloakService {
             response.close();
             return userId;
         } else {
+            boolean taken = response.getStatus() == 409;
             String error = response.readEntity(String.class);
             response.close();
             log.error("Erreur lors de la création de l'utilisateur Keycloak : {}", error);
-            throw new RuntimeException("Error creating the user: " + error);
+            throw new RuntimeException(taken
+                ? "This email is already in use. Please sign in."
+                : "Error creating the user: " + error);
         }
     }
 
@@ -112,6 +118,10 @@ public class KeycloakAdminService implements KeycloakService {
         UserResource userResource = realmResource.users().get(keycloakId);
         UserRepresentation user = userResource.toRepresentation();
         user.setEmailVerified(true);
+        // Keycloak demande cette vérification à une connexion faite trop tôt, et continue de l'attendre ensuite.
+        if (user.getRequiredActions() != null) {
+            user.setRequiredActions(user.getRequiredActions().stream().filter(a -> !"VERIFY_EMAIL".equals(a)).toList());
+        }
         userResource.update(user);
 
         log.info("Email vérifié avec succès pour l'utilisateur : {}", keycloakId);
@@ -167,6 +177,16 @@ public class KeycloakAdminService implements KeycloakService {
         userResource.resetPassword(credential);
 
         log.info("Mot de passe mis à jour avec succès");
+    }
+
+    /** Retire le mot de passe d'un utilisateur ; ses autres moyens d'entrer restent. */
+    @Override
+    public void removePassword(String keycloakId) {
+        UserResource userResource = realmResource.users().get(keycloakId);
+        userResource.credentials().stream()
+            .filter(credential -> CredentialRepresentation.PASSWORD.equals(credential.getType()))
+            .forEach(credential -> userResource.removeCredential(credential.getId()));
+        log.info("Mot de passe retiré pour l'utilisateur : {}", keycloakId);
     }
 
     /**

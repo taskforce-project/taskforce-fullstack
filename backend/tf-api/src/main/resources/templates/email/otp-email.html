@@ -156,7 +156,7 @@
         </div>
 
         <div class="content">
-            <div class="greeting">Hi <span th:text="${firstName}">there</span>,</div>
+            <div class="greeting">Hi <span th:text="${firstName} ?: 'there'">there</span>,</div>
 
             <div class="message">
                 Thanks for signing up for TaskForce. To finish creating your account, enter the
