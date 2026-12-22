@@ -101,6 +101,20 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
+    @DisplayName("une organisation où il ne reste personne s'efface, quelle que soit la fin de son offre, pas les autres")
+    void the_organizations_with_nobody_left_go() {
+        Organization empty = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Empty")
+            .plan(OrganizationPlan.GRANTED).seats(2).paidUntil(LocalDateTime.of(2027, 6, 30, 0, 0)).build());
+        members.saveAndFlush(OrganizationMember.builder().organization(engines).user(ada).role(OrganizationRole.OWNER).build());
+        entities.clear();
+
+        assertThat(organizations.deleteWithoutMembers()).isPositive();
+
+        assertThat(organizations.findById(empty.getId())).isEmpty();
+        assertThat(organizations.findById(engines.getId())).isPresent();
+    }
+
+    @Test
     @DisplayName("la base refuse une offre qu'elle ne connaît pas")
     void the_database_refuses_an_unknown_plan() {
         assertThatThrownBy(() -> jdbc.update("UPDATE organizations SET plan = 'PLATINUM' WHERE id = ?", engines.getId()))

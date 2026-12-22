@@ -17,4 +17,13 @@ public interface OrganizationRepository extends JpaRepository<Organization, Long
     @Transactional
     @Query("DELETE FROM Organization o WHERE o.paidUntil < :before")
     int deleteEndedBefore(@Param("before") LocalDateTime before);
+
+    /**
+     * Efface les organisations où il ne reste personne. Une organisation naît avec son propriétaire, et la purge d'un
+     * compte efface celle que la personne laisse seule : il n'en reste pas en temps normal, c'est un filet.
+     */
+    @Modifying
+    @Transactional
+    @Query("DELETE FROM Organization o WHERE NOT EXISTS (SELECT 1 FROM OrganizationMember m WHERE m.organization.id = o.id)")
+    int deleteWithoutMembers();
 }

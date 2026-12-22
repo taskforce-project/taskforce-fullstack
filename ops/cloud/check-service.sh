@@ -291,15 +291,23 @@ done
 expect "the address is erased after 7 days, not before" recent@example.com "$LEFT"
 
 echo "--- the teams whose plan ended"
-service_db "insert into organizations (uuid, name, plan, seats, paid_until, created_at, updated_at)
+# Each with its owner, as grant-license.sh makes them; and one where nobody is left, whose plan has not ended.
+service_db "insert into users (keycloak_id, email) values ('owner-91', 'owner-91@example.com'), ('owner-89', 'owner-89@example.com')" > /dev/null
+service_db "with teams as (insert into organizations (uuid, name, plan, seats, paid_until, created_at, updated_at)
   select gen_random_uuid(), name, 'TRIAL', 2, now() - age, now() - age, now() - age
-  from (values ('ended 91 days ago', interval '91 days'), ('ended 89 days ago', interval '89 days')) as teams (name, age)" > /dev/null
+  from (values ('ended 91 days ago', interval '91 days'), ('ended 89 days ago', interval '89 days'),
+    ('nobody left', interval '-30 days')) as teams (name, age)
+  returning id, name)
+  insert into organization_members (organization_id, user_id, role, created_at, updated_at)
+  select teams.id, users.id, 'OWNER', now(), now() from teams
+  join users on users.email = 'owner-' || split_part(teams.name, ' ', 2) || '@example.com'" > /dev/null
 for _ in $(seq 1 30); do
   LEFT="$(service_db "select string_agg(name, ',') from organizations where name like 'ended %'")"
   [ "$LEFT" = 'ended 89 days ago' ] && break
   sleep 2
 done
 expect "a team is erased 90 days after the end of its plan, not before" 'ended 89 days ago' "$LEFT"
+expect "and a team where nobody is left" 0 "$(service_db "select count(*) from organizations where name = 'nobody left'")"
 
 echo "--- what the logs say of them"
 for name in "$BACKEND" "$KEYCLOAK" "$POSTGRES"; do

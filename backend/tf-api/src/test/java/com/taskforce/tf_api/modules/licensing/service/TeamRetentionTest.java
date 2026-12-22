@@ -36,6 +36,14 @@ class TeamRetentionTest {
     }
 
     @Test
+    @DisplayName("efface aussi les équipes où il ne reste personne, quelle que soit la fin de leur offre")
+    void erases_the_teams_with_nobody_left() {
+        new TeamRetention(organizations, NOW).eraseEndedTeams();
+
+        verify(organizations).deleteWithoutMembers();
+    }
+
+    @Test
     @DisplayName("une base qui ne répond pas n'arrête pas le travail de nuit")
     void a_failure_waits_for_the_next_night() {
         when(organizations.deleteEndedBefore(any())).thenThrow(new DataAccessResourceFailureException("down"));
