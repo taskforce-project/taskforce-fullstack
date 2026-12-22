@@ -232,9 +232,22 @@ refused() {
 }
 refused "a team has 2 seats at least, a trial too" '2 or more' grant "$PERSON" "Analytical Engines" TRIAL 1 30
 refused "a team has a name" 'needs a name' grant "$PERSON" "  " TRIAL 2 30
+refused "a plan is given for a year at most, renewed by granting it again" 'run grant again' \
+  grant "$PERSON" "Analytical Engines" TRIAL 2 367
+refused "the seats are a number of a few digits" '9999 at most' grant "$PERSON" "Analytical Engines" TRIAL 99999999999999999999 30
 if grant grant "$PERSON" "Analytical Engines" TRIAL 2 30 > "$WORK/grant.log" 2>&1; then ok "a team plan is given by hand"; else
   wrong "the team plan was not given: $(tail -n 1 "$WORK/grant.log")"
 fi
+# A person is in one team only: a member of a team is not given another one, and leaves the first with remove.
+service_db "insert into users (keycloak_id, email) values ('colleague', 'colleague@example.com')" > /dev/null
+grant add colleague@example.com "$PERSON" > "$WORK/grant.log" 2>&1 || wrong "the colleague did not join: $(tail -n 1 "$WORK/grant.log")"
+if grant grant colleague@example.com "Difference Engines" TRIAL 2 30 > "$WORK/grant.log" 2>&1; then
+  wrong "a member of a team was given another one"
+else
+  expect "a member of a team is not given another one, and is told which" "1 1" \
+    "$(grep -c 'in the team Analytical Engines' "$WORK/grant.log" || true) $(service_db "select count(*) from organizations")"
+fi
+grant remove colleague@example.com > /dev/null 2>&1 || wrong "the colleague did not leave the team"
 TEAM="$(license)"
 LICENSE_TYPE=application/vnd.taskforce.license+json
 expect "the computer gets its team's license" "200 $LICENSE_TYPE" "$(status_of "$TEAM") $(field "$TEAM" payloadType)"

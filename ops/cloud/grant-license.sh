@@ -2,7 +2,7 @@
 # A team plan given by hand, before Stripe (ops/cloud/README.md, step 10): a trial, or a plan offered to the pilot. The
 # person must have a TaskForce account, made in the desktop app or on the account pages, so that the service knows the
 # address. Run on the service's machine, from the repository.
-#   bash ops/cloud/grant-license.sh grant <owner email> <team name> <TRIAL|GRANTED> <seats, 2 or more> <days>
+#   bash ops/cloud/grant-license.sh grant <owner email> <team name> <TRIAL|GRANTED> <seats, 2 or more> <days, 366 at most>
 #   bash ops/cloud/grant-license.sh add <member email> <owner email> [MEMBER|ADMIN]
 #   bash ops/cloud/grant-license.sh remove <member email>
 #   bash ops/cloud/grant-license.sh show
@@ -42,12 +42,27 @@ case "${1:-}" in
     [ "${#name}" -le 120 ] || { echo "[grant-license] the team's name: 120 characters at most" >&2; exit 2; }
     # A team is two people at least, a trial or an offered plan as the plans that will be sold. A team of 2 seats may
     # have only its owner for a while: the seats are what it may hold, not who is in it.
-    [[ "$seats" =~ ^[1-9][0-9]*$ ]] && [ "$seats" -ge 2 ] || {
-      echo "[grant-license] seats: 2 or more. A team is two people at least; it may have only its owner for a while" >&2
+    # Digits, and few of them, before any comparison: the shell compares numbers it can hold only.
+    [[ "$seats" =~ ^[1-9][0-9]{0,3}$ ]] && [ "$seats" -ge 2 ] || {
+      echo "[grant-license] seats: 2 or more, 9999 at most. A team is two people at least; it may have only its owner for a while" >&2
       exit 2
     }
-    [[ "$days" =~ ^[1-9][0-9]*$ ]] || { echo "[grant-license] days: a number, 1 or more" >&2; exit 2; }
+    # A year at most: a plan is renewed by running grant again before its end.
+    [[ "$days" =~ ^[1-9][0-9]{0,2}$ ]] && [ "$days" -le 366 ] || {
+      echo "[grant-license] days: from 1 to 366. To renew a plan, run grant again" >&2
+      exit 2
+    }
     require_person "$email"
+    # A person is in one team only: a member of another team leaves it first.
+    elsewhere="$(psql_run -tA -v email="$email" <<'SQL'
+SELECT o.name FROM organization_members m JOIN organizations o ON o.id = m.organization_id JOIN users u ON u.id = m.user_id
+WHERE lower(u.email) = lower(:'email') AND m.role <> 'OWNER';
+SQL
+)"
+    if [ -n "$elsewhere" ]; then
+      echo "[grant-license] $email is in the team $elsewhere, and a person is in one team only: remove them from it first (remove $email)" >&2
+      exit 1
+    fi
     # Never fewer seats than the people already in the team. A team's owner is its OWNER member: the database keeps
     # it there only, one per team.
     members="$(psql_run -tA -v email="$email" <<'SQL'
