@@ -527,6 +527,31 @@ class AuthServiceTest {
                 .hasMessage("Your account needs one more step. Ask an administrator to reset your password.");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', nullValues = "null", value = {
+            "sans prénom | null | Lovelace | true",
+            "sans nom | Ada | '  ' | true",
+            "ni prénom ni nom | null | null | true",
+            "adresse non confirmée, compte d'annuaire | Ada | Lovelace | false",
+        })
+        @DisplayName("instance sans courrier, compte qu'un nouveau mot de passe ne finit pas : un administrateur doit le finir")
+        void login_shouldAskAnAdministratorToFinishTheAccount_whenNoMailCanLeave(
+                String what, String firstName, String lastName, boolean verified) {
+            when(emailService.isEnabled()).thenReturn(false);
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenThrow(new KeycloakAuthService.AccountNotReady());
+            keycloakUser.setFirstName(firstName);
+            keycloakUser.setLastName(lastName);
+            keycloakUser.setEmailVerified(verified);
+            if (!verified) {
+                Kept.DIRECTORY.mark.accept(keycloakUser);
+            }
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+
+            assertThatThrownBy(() -> authService.login(loginRequest))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Your account needs one more step. Ask an administrator to finish setting up your account.");
+        }
+
         @ParameterizedTest(name = "connu de TaskForce : {0}")
         @CsvSource({"false, Sign up", "true, Reset your password"})
         @DisplayName("un realm qui ne demande pas de vérifier l'adresse n'ouvre pas non plus un compte non confirmé")
