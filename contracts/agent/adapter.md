@@ -105,7 +105,8 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     refused. A search whose pattern carries one still runs, since it stays on the machine, without a digest of its
     input: no digest is kept of an input that carries a secret anywhere.
 - What cannot be bounded can be denied or asked by a rule, never allowed. That covers:
-  - a path outside the copy. A network path is outside it, and is not followed to be judged;
+  - a path outside the copy, judged without being read: a path that does not start with the copy, a network path
+    included, and a link of the copy that leads out of it, which is read but not followed;
   - a path the system cannot follow to its end;
   - a path in a `.git` folder, at any depth and in any case (a hook written there would run at the next commit);
   - a name that may not be read as written: on Windows, one that ends with a dot or a space or holds a colon; anywhere,
