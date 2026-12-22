@@ -161,13 +161,16 @@ class DesktopLicenseServiceTest {
     }
 
     @Test
-    @DisplayName("une horloge reculée de plus d'un jour sous la dernière heure vue demande de repasser en ligne")
+    @DisplayName("une horloge en retard de plus d'un jour sur la dernière heure vue le dit, jusqu'à la remise à l'heure "
+        + "ou une licence neuve")
     void a_clock_set_back_asks_to_go_online() throws Exception {
         write(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE), service);
 
         assertThat(statusAt("2027-03-20T10:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);
         assertThat(statusAt("2027-03-19T11:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);
         assertThat(statusAt("2027-03-10T10:00:00Z").state()).isEqualTo(LicenseState.CLOCK);
+        // Remise à l'heure, elle ne dit plus rien : l'interface relit l'état au retour de la fenêtre.
+        assertThat(statusAt("2027-03-20T10:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);
         // Sous l'heure où le service l'a signée, aussi.
         Files.deleteIfExists(dir.resolve(DesktopLicenseService.SEEN_FILE));
         assertThat(statusAt("2027-02-27T10:00:00Z").state()).isEqualTo(LicenseState.CLOCK);

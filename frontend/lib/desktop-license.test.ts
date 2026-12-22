@@ -52,7 +52,9 @@ describe("the words of the desktop license", () => {
       + `Connect to the internet before ${licenseDay("2027-04-14T10:00:00")} to keep it.`)
     // Rien qui fasse croire à un impayé : c'est le réseau qui a manqué.
     expect(noticeText(t, grace)).not.toMatch(/pay|renew/i)
-    expect(noticeText(t, { ...TEAM, state: "CLOCK" })).toBe(t.clock)
+    // Le remède vrai dans les deux cas : l'horloge restée en retard, ou remise à l'heure après avoir avancé.
+    expect(noticeText(t, { ...TEAM, state: "CLOCK" })).toBe("Your computer's clock is behind the last time TaskForce saw. "
+      + "If the clock is wrong, set it to the right time. If it is right, connect to the internet and open TaskForce again.")
   })
 
   it("says the plan ended only on its end date, and the date; offline too long before that", () => {

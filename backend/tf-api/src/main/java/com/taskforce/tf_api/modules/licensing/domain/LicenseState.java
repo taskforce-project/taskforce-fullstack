@@ -17,6 +17,9 @@ public enum LicenseState {
     LAPSED,
     /** L'offre est finie : sa date de fin est passée. */
     EXPIRED,
-    /** L'horloge du poste recule de plus d'un jour sous la dernière heure vue : l'app demande de la remettre à l'heure. */
+    /**
+     * L'horloge du poste est en retard de plus d'un jour sur la dernière heure vue. Fausse, la remettre à l'heure suffit ;
+     * juste (elle avançait quand l'heure a été vue), rouvrir l'app en ligne : la licence neuve repart de l'heure du service.
+     */
     CLOCK
 }

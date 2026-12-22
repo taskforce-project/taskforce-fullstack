@@ -503,7 +503,8 @@ export const CONSTANTS_EN = {
     lapsed: "TaskForce has been offline too long to keep your team plan. Connect to the internet to get it back.",
     endedTrial: "Your team trial ended on {date}.",
     ended: "Your team plan ended on {date}.",
-    clock: "Your computer's clock is behind. Set it to the right time, then open TaskForce again.",
+    clock: "Your computer's clock is behind the last time TaskForce saw. If the clock is wrong, set it to the right time. "
+      + "If it is right, connect to the internet and open TaskForce again.",
     dismiss: "Dismiss",
   },
 
