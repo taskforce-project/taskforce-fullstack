@@ -500,8 +500,9 @@ have updated, put the `TF_LICENSE_SIGNING_KEY` line of `.env.cloud.next` in `.en
 restart the backend, update the copy in your password manager and delete `.env.cloud.next`. A later desktop version
 removes the old public key.
 
-**Give a team plan by hand**, before payments go online: a trial, or the plan offered to the pilot. Each person needs a
-TaskForce account, made in the desktop app or on `app.<domain>`. Then:
+**Give a team plan by hand**, before payments go online: a trial, or the plan offered to the pilot. A team has 2 seats
+at least, as every team plan, and a team of 2 seats may have only its owner for a while. Each person needs a TaskForce
+account, made in the desktop app or on `app.<domain>`. Then:
 
 ```bash
 bash ops/cloud/grant-license.sh grant ada@example.com "Analytical Engines" TRIAL 2 30   # or GRANTED 3 90

@@ -2,7 +2,7 @@
 # A team plan given by hand, before Stripe (ops/cloud/README.md, step 10): a trial, or a plan offered to the pilot. The
 # person must have a TaskForce account, made in the desktop app or on the account pages, so that the service knows the
 # address. Run on the service's machine, from the repository.
-#   bash ops/cloud/grant-license.sh grant <owner email> <team name> <TRIAL|GRANTED> <seats> <days>
+#   bash ops/cloud/grant-license.sh grant <owner email> <team name> <TRIAL|GRANTED> <seats, 2 or more> <days>
 #   bash ops/cloud/grant-license.sh add <member email> <owner email> [MEMBER|ADMIN]
 #   bash ops/cloud/grant-license.sh remove <member email>
 #   bash ops/cloud/grant-license.sh show
@@ -37,7 +37,12 @@ case "${1:-}" in
     [ $# -eq 6 ] || usage
     email="$2"; name="$3"; plan="$4"; seats="$5"; days="$6"
     case "$plan" in TRIAL|GRANTED) ;; *) echo "[grant-license] the plan is TRIAL or GRANTED: TEAM comes from Stripe" >&2; exit 2 ;; esac
-    [[ "$seats" =~ ^[1-9][0-9]*$ ]] || { echo "[grant-license] seats: a number, 1 or more" >&2; exit 2; }
+    # A team is two people at least, a trial or an offered plan as the plans that will be sold. A team of 2 seats may
+    # have only its owner for a while: the seats are what it may hold, not who is in it.
+    [[ "$seats" =~ ^[1-9][0-9]*$ ]] && [ "$seats" -ge 2 ] || {
+      echo "[grant-license] seats: 2 or more. A team is two people at least; it may have only its owner for a while" >&2
+      exit 2
+    }
     [[ "$days" =~ ^[1-9][0-9]*$ ]] || { echo "[grant-license] days: a number, 1 or more" >&2; exit 2; }
     require_person "$email"
     # Never fewer seats than the people already in the team.

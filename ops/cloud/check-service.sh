@@ -222,6 +222,10 @@ license() { api POST /api/auth/desktop/license -d "{\"token\":\"$(field "$OPENED
 NO_TEAM="$(license)"
 expect "without a team, the computer gets no license" "200 1" "$(status_of "$NO_TEAM") $(grep -c '"license":null' <<< "$NO_TEAM" || true)"
 grant() { ENV_FILE="$WORK/env" PG_CONTAINER="$POSTGRES" bash "$ROOT/ops/cloud/grant-license.sh" "$@"; }
+if grant grant "$PERSON" "Analytical Engines" TRIAL 1 30 > "$WORK/grant.log" 2>&1; then wrong "a team of one seat was given"; else
+  expect "a team has 2 seats at least, a trial too" "1 0" \
+    "$(grep -c '2 or more' "$WORK/grant.log" || true) $(service_db "select count(*) from organizations")"
+fi
 if grant grant "$PERSON" "Analytical Engines" TRIAL 2 30 > "$WORK/grant.log" 2>&1; then ok "a team plan is given by hand"; else
   wrong "the team plan was not given: $(tail -n 1 "$WORK/grant.log")"
 fi
