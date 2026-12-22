@@ -10,7 +10,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * DTO pour la vérification du code OTP
+ * Fin d'une inscription : le code reçu, avec le mot de passe et le nom du compte à créer. Les mêmes règles que
+ * {@link RegisterRequest}.
  */
 @Data
 @Builder
@@ -26,4 +27,16 @@ public class VerifyOtpRequest {
     @Size(min = 6, max = 6, message = "The OTP code must be 6 characters")
     @Pattern(regexp = "^[0-9]{6}$", message = "The OTP code must be 6 digits")
     private String otpCode;
+
+    @NotBlank(message = "The password is required")
+    @Size(min = 8, message = "The password must contain at least 8 characters")
+    private String password;
+
+    @NotBlank(message = "The first name is required")
+    @Size(min = 2, max = 50, message = "The first name must be 2 to 50 characters long")
+    private String firstName;
+
+    @NotBlank(message = "The name is required")
+    @Size(min = 2, max = 50, message = "The last name must be 2 to 50 characters long")
+    private String lastName;
 }

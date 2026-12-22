@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { authService } from './auth-service';
 import * as client from './client';
 import { AUTH_ROUTES } from '../config/api-routes';
+import { getRegisterData, setRegisterData } from '../auth/register-storage';
 
 // Mock apiClient
 vi.mock('./client', () => ({
@@ -175,6 +176,14 @@ describe('authService - API Service', () => {
   });
 
   describe('verifyOtp', () => {
+    const signUp = {
+      email: 'test@example.com',
+      otpCode: '123456',
+      password: 'Password123!',
+      firstName: 'Test',
+      lastName: 'User',
+    };
+
     it('should verify OTP successfully with correct code', async () => {
       const mockResponse = {
         data: {
@@ -201,7 +210,7 @@ describe('authService - API Service', () => {
 
       vi.mocked(client.apiClient.post).mockResolvedValue(mockResponse);
 
-      const response = await authService.verifyOtp('test@example.com', '123456');
+      const response = await authService.verifyOtp(signUp);
 
       expect(response).toBeDefined();
       expect(response.verified).toBe(true);
@@ -209,10 +218,7 @@ describe('authService - API Service', () => {
       expect(response.authData).toBeDefined();
       expect(response.authData?.user.email).toBe('test@example.com');
       
-      expect(client.apiClient.post).toHaveBeenCalledWith(AUTH_ROUTES.VERIFY_OTP, {
-        email: 'test@example.com',
-        otpCode: '123456',
-      });
+      expect(client.apiClient.post).toHaveBeenCalledWith(AUTH_ROUTES.VERIFY_OTP, signUp);
     });
 
     it('should store tokens when OTP verification includes authData', async () => {
@@ -241,7 +247,7 @@ describe('authService - API Service', () => {
 
       vi.mocked(client.apiClient.post).mockResolvedValue(mockResponse);
 
-      await authService.verifyOtp('test@example.com', '123456');
+      await authService.verifyOtp(signUp);
 
       expect(localStorageMock.setItem).toHaveBeenCalledWith('accessToken', 'access-token');
       expect(localStorageMock.setItem).not.toHaveBeenCalledWith('refreshToken', expect.anything());
@@ -251,7 +257,7 @@ describe('authService - API Service', () => {
       vi.mocked(client.apiClient.post).mockRejectedValue(new Error('Invalid OTP code'));
       vi.mocked(client.getErrorMessage).mockReturnValue('Invalid OTP code');
 
-      await expect(authService.verifyOtp('test@example.com', '000000')).rejects.toThrow('Invalid OTP code');
+      await expect(authService.verifyOtp({ ...signUp, otpCode: '000000' })).rejects.toThrow('Invalid OTP code');
     });
   });
 
@@ -592,5 +598,45 @@ describe('authService - couverture OAuth / challenge / fallbacks / garde-fous', 
   it('getCurrentUser renvoie null si le JSON stocké est corrompu', () => {
     localStorageMock.setItem('user', '{ceci-nest-pas-du-json');
     expect(authService.getCurrentUser()).toBeNull();
+  });
+});
+
+// Une inscription de cet onglet qui attend son code garde le mot de passe choisi : toute connexion réussie l'efface.
+describe('authService - a sign-in forgets the sign-up that waited for its code', () => {
+  const session = { user: { id: '1', email: 'a@b.co', firstName: 'A', lastName: 'B' }, accessToken: 'at', expiresIn: 3600 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorageMock.clear();
+    setRegisterData({ firstName: 'A', lastName: 'B', email: 'a@b.co', password: 'Password123!', codeSentTo: 'a@b.co' });
+  });
+
+  it.each([
+    ['a password', () => authService.login({ email: 'a@b.co', password: 'x' })],
+    ['GitHub or Google', () => authService.oauthCallback({ code: 'c', state: 's', redirectUri: 'r' })],
+    ['a second factor after GitHub or Google', () => authService.oauthTwoFactor({ challenge: 'sealed', totp: '123456' })],
+    ['a passkey', () => authService.passkeySignIn({ requestId: 'req-1', credential: {} })],
+  ])('with %s', async (_way, signIn) => {
+    vi.mocked(client.apiClient.post).mockResolvedValue({ data: { data: session } } as never);
+
+    await signIn();
+
+    expect(getRegisterData()).toBeNull();
+  });
+
+  it('with the session a code opens', async () => {
+    vi.mocked(client.apiClient.post).mockResolvedValue({ data: { data: { verified: true, message: 'ok', authData: session } } } as never);
+
+    await authService.verifyOtp({ email: 'a@b.co', otpCode: '123456', password: 'x', firstName: 'A', lastName: 'B' });
+
+    expect(getRegisterData()).toBeNull();
+  });
+
+  it('but not before its second factor is typed', async () => {
+    vi.mocked(client.apiClient.post).mockResolvedValue({ data: { data: { twoFactorRequired: true } } } as never);
+
+    await authService.login({ email: 'a@b.co', password: 'x' });
+
+    expect(getRegisterData()).not.toBeNull();
   });
 });

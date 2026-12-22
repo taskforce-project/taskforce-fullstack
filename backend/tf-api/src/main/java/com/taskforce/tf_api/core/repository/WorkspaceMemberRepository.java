@@ -23,6 +23,9 @@ public interface WorkspaceMemberRepository extends JpaRepository<WorkspaceMember
 
     boolean existsByWorkspaceIdAndUserId(Long workspaceId, Long userId);
 
+    /** Vrai si la personne est membre d'au moins un espace de travail. */
+    boolean existsByUserId(Long userId);
+
     boolean existsByWorkspaceIdAndUserEmail(Long workspaceId, String email);
 
     @Query("SELECT COUNT(m) FROM WorkspaceMember m WHERE m.workspace.slug = :slug")

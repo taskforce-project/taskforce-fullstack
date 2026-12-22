@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useAuth } from "@/lib/contexts/auth-context"
 import { useUserStore } from "@/lib/store/user-store"
+import { profileChanges } from "@/lib/validation/profile-changes"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 import { DeleteConfirmDialog } from "@/components/dialogs/delete-confirm-dialog"
 import { useSettingsStore } from "@/lib/store/settings-store"
@@ -242,20 +243,18 @@ function ProfilePanel() {
   }
 
   const handleSave = async () => {
+    const result = profileChanges({ firstName, lastName, displayName, avatarUrl }, user)
+    if ("refused" in result) {
+      toast.error(result.refused)
+      return
+    }
+    if (Object.keys(result.changes).length === 0) {
+      toast.info("No changes to save")
+      return
+    }
     setSaving(true)
     try {
-      const payload: Record<string, string> = {}
-      if (firstName !== user?.firstName)         payload.firstName   = firstName
-      if (lastName !== user?.lastName)           payload.lastName    = lastName
-      if (displayName !== user?.displayName)     payload.displayName = displayName
-      if (avatarUrl !== (user?.avatarUrl ?? "")) payload.avatarUrl   = avatarUrl
-
-      if (Object.keys(payload).length === 0) {
-        toast.info("No changes to save")
-        return
-      }
-
-      await updateProfile(payload)
+      await updateProfile(result.changes)
       await refreshUser()
       toast.success("Profile updated")
     } catch {

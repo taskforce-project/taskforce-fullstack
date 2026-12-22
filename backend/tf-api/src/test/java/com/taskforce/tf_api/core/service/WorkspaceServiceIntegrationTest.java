@@ -135,6 +135,37 @@ class WorkspaceServiceIntegrationTest extends AbstractIntegrationTest {
 
     // =========================================================================
     @Nested
+    @DisplayName("ensureWorkspace (connexion)")
+    class EnsureAtSignIn {
+
+        @Test
+        @DisplayName("la personne qui n'a aucun espace en reçoit un, une seule fois")
+        void gives_one_workspace_to_who_has_none() {
+            workspaceService.ensureWorkspace(owner, "Alice");
+            workspaceService.ensureWorkspace(owner, "Alice");
+
+            assertThat(workspaceService.listWorkspacesByUser(owner.getId()))
+                .extracting(WorkspaceResponse::getName).containsExactly("Alice's Workspace");
+        }
+
+        @Test
+        @DisplayName("la personne invitée dans l'espace d'une autre n'en reçoit pas un de plus")
+        void leaves_a_member_of_another_workspace_alone() {
+            Workspace shared = workspaceService.createWorkspace(owner, "Alice");
+            User invited = userRepository.save(User.builder()
+                .keycloakId("kc-invited").email("invited@it.dev").isActive(true).build());
+            workspaceMemberRepository.save(WorkspaceMember.builder()
+                .workspace(shared).user(invited).role(WorkspaceRole.MEMBER).build());
+
+            workspaceService.ensureWorkspace(invited, "Bob");
+
+            assertThat(workspaceService.listWorkspacesByUser(invited.getId()))
+                .extracting(WorkspaceResponse::getSlug).containsExactly(shared.getSlug());
+        }
+    }
+
+    // =========================================================================
+    @Nested
     @DisplayName("createNewWorkspace")
     class Create {
 

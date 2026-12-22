@@ -1,7 +1,9 @@
 package com.taskforce.tf_api.core.service;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,7 +16,6 @@ import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
 import com.taskforce.tf_api.shared.security.TotpService;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -26,7 +27,6 @@ import lombok.extern.slf4j.Slf4j;
  * si {@link #isEnabled} — imposé côté backend, seul chemin d'authentification (client confidentiel).</p>
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class TwoFactorService {
 
@@ -35,6 +35,19 @@ public class TwoFactorService {
     private final UserRepository userRepository;
     private final UserTwoFactorRepository repository;
     private final TotpService totp;
+    private final Clock clock;
+
+    @Autowired
+    public TwoFactorService(UserRepository userRepository, UserTwoFactorRepository repository, TotpService totp) {
+        this(userRepository, repository, totp, Clock.systemUTC());
+    }
+
+    TwoFactorService(UserRepository userRepository, UserTwoFactorRepository repository, TotpService totp, Clock clock) {
+        this.userRepository = userRepository;
+        this.repository = repository;
+        this.totp = totp;
+        this.clock = clock;
+    }
 
     /**
      * Démarre l'activation : (ré)génère un secret EN ATTENTE et renvoie le QR/URI à scanner. Refusé quand le 2FA est
@@ -104,7 +117,7 @@ public class TwoFactorService {
     @Transactional(readOnly = true)
     public void verifyOrThrow(Long userId, String code) {
         // Compté avant la comparaison : des codes envoyés ensemble ne passent pas la limite.
-        long now = System.currentTimeMillis();
+        long now = clock.millis();
         long[] tries = totpTries.compute(userId, (k, v) ->
             (v == null || (now - v[1]) >= TOTP_WINDOW_MS) ? new long[]{1, now} : new long[]{v[0] + 1, v[1]});
         if (tries[0] > MAX_TOTP_TRIES) {

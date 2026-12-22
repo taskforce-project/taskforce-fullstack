@@ -12,6 +12,7 @@ import { useAuth } from "@/lib/contexts/auth-context"
 import type { AuthResponse } from "@/lib/api/auth-service"
 import { afterSignInPath } from "@/lib/auth/desktop-handoff"
 import { passkeyAutofillAvailable, passkeysSupported } from "@/lib/auth/passkeys"
+import { getRegisterData } from "@/lib/auth/register-storage"
 import { returnPath } from "@/lib/auth/return-path"
 import { sanitizeInput, globalRateLimiter } from "@/lib/utils/validation"
 import { loginSchema, firstZodError } from "@/lib/validation/auth-schemas"
@@ -34,6 +35,12 @@ import { stashInvitationToken, takeInvitationToken } from "@/lib/utils/pending-i
  * touche (demande « conditionnelle », annulée dès que la personne choisit le bouton ou quitte la page).
  */
 const noSubscription = () => () => {}
+
+/** Ces identifiants sont ceux d'une inscription de cet onglet dont le code n'est pas encore tapé : le compte n'existe pas. */
+function waitsForItsCode(email: string, password: string): boolean {
+  const signUp = getRegisterData()
+  return signUp?.codeSentTo?.toLowerCase() === email.toLowerCase() && signUp.password === password
+}
 
 export function LoginForm({ className, ...props }: React.ComponentProps<"div">) {
   const { login, loginWithPasskey } = useAuth()
@@ -154,13 +161,12 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
     }
 
     const sanitizedEmail = sanitizeInput(formData.email)
-    const sanitizedPassword = sanitizeInput(formData.password)
 
     setIsLoading(true)
     try {
       const result = await login({
         email: sanitizedEmail,
-        password: sanitizedPassword,
+        password: formData.password,
         totp: totpStep ? code : undefined,
       })
 
@@ -172,6 +178,11 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
 
       await finishSignIn(result)
     } catch (error) {
+      if (!totpStep && waitsForItsCode(sanitizedEmail, formData.password)) {
+        toast.error(t.auth.ui.confirmFirstTitle, { description: t.auth.ui.confirmFirstDesc })
+        router.push("/auth/register/verification")
+        return
+      }
       const errorMessage = error instanceof Error ? error.message : String(error)
       toast.error(t.common.error, { description: errorMessage || t.auth.errors.loginFailed })
     } finally {

@@ -21077,11 +21077,29 @@
             "maxLength": 6,
             "minLength": 6,
             "pattern": "^[0-9]{6}$"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 2147483647,
+            "minLength": 8
+          },
+          "firstName": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 2
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 2
           }
         },
         "required": [
           "email",
-          "otpCode"
+          "firstName",
+          "lastName",
+          "otpCode",
+          "password"
         ]
       },
       "ApiResponseVerifyOtpResponse": {
@@ -21793,12 +21811,14 @@
           "firstName": {
             "type": "string",
             "maxLength": 100,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "(?s).*\\S.*"
           },
           "lastName": {
             "type": "string",
             "maxLength": 100,
-            "minLength": 0
+            "minLength": 0,
+            "pattern": "(?s).*\\S.*"
           },
           "displayName": {
             "type": "string",
