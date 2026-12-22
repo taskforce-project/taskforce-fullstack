@@ -108,12 +108,13 @@ describe("the license of this computer", () => {
     assert.equal(storeLicense(file, signed(service, { v: 1, plan: "TEAM" }), service.publicKey), "stored");
     assert.equal(existsSync(ended), false);
 
-    // Le compte se détache : la licence et sa trace s'effacent.
-    storeLicense(file, null, service.publicKey);
-    writeFileSync(file, JSON.stringify(license));
-    assert.equal(existsSync(ended), true);
+    // Le compte se détache : la licence s'efface, et la trace d'une offre finie de même, par les fonctions de la coque.
     removeLicense(file);
     assert.equal(existsSync(file), false);
+    assert.equal(storeLicense(file, license, service.publicKey), "stored");
+    assert.equal(storeLicense(file, null, service.publicKey), "removed");
+    assert.equal(existsSync(ended), true);
+    removeLicense(file);
     assert.equal(existsSync(ended), false);
   });
 
