@@ -234,7 +234,12 @@ The backend, Keycloak and the backups do not share an administrator, so that a f
 
 ## 6. Start
 
+The files are those of the images' commit from the first start, as at each update (step 9):
+
 ```bash
+cd ~/taskforce
+COMMIT="$(sed -n 's/^TF_CLOUD_TAG=//p' .env.cloud)"
+git fetch --depth 1 origin "$COMMIT" && git checkout --detach "$COMMIT"
 docker compose -f docker-compose.cloud.yml --env-file .env.cloud pull
 docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d
 docker compose -f docker-compose.cloud.yml --env-file .env.cloud ps
