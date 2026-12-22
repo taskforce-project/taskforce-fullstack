@@ -405,7 +405,7 @@ export const CONSTANTS_EN = {
       { term: "Your account", text: "kept until you delete it. You can then restore it for 30 days before it is erased, or have it erased at once." },
       { term: "Connected computers", text: "kept until you sign them out, choose a new password, or leave the app unopened for 90 days. They are erased the following night." },
       { term: "Codes sent by email", text: "a code works for 15 minutes. It is erased after 7 days, with the address it went to." },
-      { term: "Sign-in log", text: "kept for 30 days, or until the night after your account is erased." },
+      { term: "Sign-in log", text: "kept for 30 days, or until the night after your account is erased. A sign-in tried with an email address that has no account is erased the following night." },
       { term: "Dates of your sign-ins, data exports and deletion requests", text: "kept without an end date and without an IP address. Once your account is erased, they carry a number that names nobody." },
       { term: "Server logs", text: "they hold no email address and no IP address, and only the latest 30 MB of each part of the service are kept." },
       { term: "Backups", text: "made every day and encrypted so that our server cannot open them. The 14 latest stay on it, and copies are kept outside it for 35 days: that is when an erased account disappears from the last of them." },
