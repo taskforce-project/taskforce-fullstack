@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 import { after, before, describe, it } from "node:test";
 
 import { readCommand, type Word } from "../src/harness/command-line.js";
@@ -224,14 +224,17 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     assert.equal(decideAll(defaults, toolFacts("Read", { file_path: join(copy, "a.txt") }, copy)).effect, "allow");
   });
 
-  it("un lien qui ne mène nulle part coûte bien plus à chercher qu'un nom", (t) => {
+  it("un lien qui ne mène nulle part se juge par là où il mène, au prix de quelques noms", (t) => {
     try {
       symlinkSync(join(copy, "missing"), join(copy, "loose"), "junction");
+      symlinkSync(join(root, "missing"), join(copy, "away"), "junction");
     } catch {
       t.skip("liens non permis sur ce poste");
       return;
     }
-    assert.deepEqual([100, 600].map((words) => judge(`cat ${"loose ".repeat(words)}`)), ["allow", "ask"]);
+    // Le lien se lit, puis le nom où il mène : rien d'autre à chercher, même pour beaucoup de liens.
+    assert.deepEqual([1, 600].map((words) => judge(`cat ${"loose ".repeat(words)}`)), ["allow", "allow"]);
+    assert.deepEqual(["cat loose/a.txt", "cat away", "cat away/a.txt"].map(judge), ["allow", "ask", "ask"]);
   });
 
   it("le temps de juger une ligne suit sa taille", () => {
@@ -254,6 +257,30 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
       return;
     }
     assert.equal(judge("cat src/far/../a.txt"), "ask");
+  });
+
+  it("au-dessus de la copie, un `..` ne revient dans la copie que par le chemin qui la porte", (t) => {
+    const dots = makeCopy(join(root, "dots"));
+    try {
+      symlinkSync(dots, join(dots, "src", "deep", "top"), "junction");
+      symlinkSync(join(dots, "src", "deep"), join(dots, "inner"), "junction");
+      symlinkSync(root, join(dots, "out"), "junction");
+    } catch {
+      t.skip("liens non permis sur ce poste");
+      return;
+    }
+    const from = (command: string): string => decideAll(defaults, toolFacts("Bash", { command }, dots)).effect;
+    // Le lien mène à la copie : le disque remonte au-dessus d'elle, puis y revient par son nom, ou en sort. Assez de `..` mènent
+    // à la racine, d'où le chemin entier de la copie y revient.
+    const { root: top } = parse(dots);
+    const whole = dots.slice(top.length).split(/[\\/]/).join("/");
+    const climb = `cat src/deep/top/${"../".repeat(whole.split("/").length + 5)}${whole}/a.txt`;
+    assert.deepEqual(["cat src/deep/top/../copy/a.txt", "cat src/deep/top/../other/a.txt", "cat src/deep/top/none/../../a.txt", climb, "ls src/deep/top/.."].map(from),
+      ["allow", "ask", "ask", "allow", "ask"]);
+    // Le shell garde le chemin tel qu'il est écrit, au-dessus de la copie ; le disque, lui, y revient par le lien.
+    assert.equal(from("cd inner/../.. && cat a.txt"), "ask");
+    // Un motif part des deux dossiers : celui qui est écrit, où un nom mène dehors, et celui où le lien remonte.
+    assert.equal(from("cat inner/../*/a.txt"), "ask");
   });
 
   it("un lien se suit, ou se demande, là où le chemin entier devient trop long pour le système", { skip: process.platform === "win32" && "Windows en lit un bien plus long" }, (t) => {
@@ -343,11 +370,13 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     const names = makeCopy(join(root, "names"));
     mkdirSync(`${names}.exe`);
     mkdirSync(join(names, "src/to\uf03aown"));
+    mkdirSync(join(names, ".git"));
+    symlinkSync(join(names, ".git"), join(names, "repo.exe"), "junction");
     for (const name of ["linked", "tool.exe", "src/to\uf03aol", "src/to\uf03aown/in"]) symlinkSync(root, join(names, name), "junction");
     const from = (command: string): string => decideAll(defaults, toolFacts("Bash", { command }, names)).effect;
     const read = (effect: string, ...commands: string[]): void => assert.deepEqual(commands.map((c) => [c, from(c)]), commands.map((c) => [c, effect]));
     read("ask", "cat src/to:ol/a.txt", `cat '${names}/src/to:ol/a.txt'`, "cd src && cat to:ol", "cat s*/to:ol/a.txt", "cat src/to:*/a.txt", "cat src/to:own/*/a.txt", "cat tool", "cat ./tool", "cat s*/../tool",
-      "cat linked./a.txt", "ls linked.", "ls 'linked '", "cat .git./config", "cat '.git '");
+      "cat linked./a.txt", "ls linked.", "ls 'linked '", "cat .git./config", "cat '.git '", "cat tool/*.txt", "ls repo");
     read("allow", "git show HEAD:src/a.txt", "grep 'ab: \"c?\"' src/a.txt", "cat src./a.txt", "wc -l a.txt.", "cat none", "cat src/a:b", "cat src/to:", "cat s*/a:b", `ls -la '${names}'`, "cd src && ls ../../copy");
   });
 });

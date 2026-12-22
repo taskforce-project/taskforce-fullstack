@@ -5,7 +5,8 @@ import path from "node:path";
 /**
  * Le fichier ou le dossier qu'un outil de Claude Code utilise, lu comme l'outil le lit : c'est ce chemin que les règles
  * jugent (facts.ts) et que la demande montre (stream.ts). Selon l'outil, Claude Code donne au hook un chemin déjà lu, ou ce
- * que l'agent a écrit : les deux se lisent ici de la même façon.
+ * que l'agent a écrit : les deux se lisent ici de la même façon. Seul ce qui est dans la copie se lit sur le disque : un chemin
+ * hors d'elle se juge sans être lu.
  */
 
 /** Le poste où tournent le runner et Claude Code : le dossier personnel, et la façon d'y écrire un chemin. */
@@ -67,14 +68,7 @@ export function otherScreenshot(file: string): string | null {
   return space && end ? file.replace(space + end, (space === " " ? "\u202f" : " ") + end) : null;
 }
 
-/**
- * Un chemin du réseau ou d'un périphérique (`\\serveur\partage`, `\\?\…`), sauf sur le partage de la copie. Il est hors de la
- * copie, et ne se suit pas pour être jugé ni montré.
- */
-export function elsewhere(file: string, workDir: string): boolean {
-  return process.platform === "win32" && /^[\\/]{2}/.test(file)
-    && path.parse(file).root.toLowerCase() !== path.parse(path.resolve(workDir)).root.toLowerCase();
-}
+const WINDOWS = process.platform === "win32";
 
 /** Au-delà, une suite de liens ne mène nulle part. */
 const MAX_LINKS = 40;
@@ -85,18 +79,21 @@ const SYSTEM_PATH = process.platform === "linux" ? 4_095 : 1_023;
 
 /** Les noms qu'on peut encore chercher sur le disque ; sans limite hors de {@link atMost}. */
 let left = Infinity;
+/** Les copies déjà lues pendant {@link atMost} : le disque ne les change pas le temps d'un jugement. */
+let copies: Map<string, Copy> | null = null;
 
 /**
  * Fait `judge` en cherchant au plus tant de noms sur le disque : au-delà, {@link entryAt} lève. Le temps de juger suit ainsi la
  * taille de ce qu'on juge.
  */
 export function atMost<T>(names: number, judge: () => T): T {
-  const before = left;
+  const [before, known] = [left, copies];
   left = Math.min(names, before);
+  copies = known ?? new Map();
   try {
     return judge();
   } finally {
-    left = before;
+    [left, copies] = [before, known];
   }
 }
 
@@ -141,55 +138,182 @@ const REFUSED = /["*<>?|]|(?<!^[a-z]):/gi;
 /**
  * Un chemin écrit dans une commande et lu depuis `base`, de chaque façon dont ses programmes le lisent. Sous Windows, un
  * programme de Windows ne voit ni point ni espace à la fin d'un nom ; un programme de Git Bash range en U+F000 et au-delà les
- * caractères que Windows refuse, et prend `nom.exe` quand `nom` n'est pas là.
+ * caractères que Windows refuse, et prend `nom.exe` quand `nom` n'est pas là. Seule la copie se lit pour savoir lequel est là :
+ * hors d'elle, ou quand un lien en sort, les deux se jugent.
  */
-export function readings(text: string, base: string): string[] {
-  if (process.platform !== "win32") return [text];
+export function readings(text: string, base: string, workDir: string): string[] {
+  if (!WINDOWS) return [text];
   const bash = text.replace(REFUSED, (c) => String.fromCharCode(0xf000 + c.charCodeAt(0)));
-  const named = [bash, `${bash}.exe`].find((name) => entryAt(path.resolve(base, name))) ?? bash;
-  return [...new Set([text, text.replace(/(?<=[^\\/. ])[. ]+(?=[\\/]|$)/g, ""), named])];
+  const exe = `${bash}.exe`;
+  const [named, other] = [bash, exe].map((name) => reached(path.resolve(base, name), workDir, workDir, name));
+  const run = named?.found ? [bash] : other?.found ? [exe] : other?.inside ? [bash] : [bash, exe];
+  return [...new Set([text, text.replace(/(?<=[^\\/. ])[. ]+(?=[\\/]|$)/g, ""), ...run])];
+}
+
+/** Les noms d'un chemin, sans les vides ni les `.`, qui ne mènent pas ailleurs. */
+function namesOf(text: string): string[] {
+  return text.split(WINDOWS ? /[\\/]/ : "/").filter((name) => name !== "" && name !== ".");
+}
+
+/** Sous Windows, ni le sens des barres ni la casse des lettres de l'ASCII ne changent un nom : le reste, si. */
+function folded(text: string): string {
+  return WINDOWS ? text.replace(/\//g, "\\").replace(/[a-z]+/g, (letters) => letters.toUpperCase()) : text;
+}
+
+/** Un chemin sans la barre qui le finit, sauf la racine. */
+function trimmed(file: string): string {
+  const { root } = path.parse(file);
+  return file.length > root.length ? file.replace(/[\\/]+$/, "") : file;
+}
+
+/** Une racine comme le disque la lit : `C:`, `\\\\poste\\partage` ; vide pour `/`. */
+const rootOf = (root: string): string => folded(root).replace(/[\\/]+$/, "");
+
+/**
+ * Le chemin que le disque garde pour un chemin qu'aucun lien ne traverse plus (la copie, ou ce qu'on y a suivi) : noms courts et
+ * casse tels qu'il les écrit. Ce qui n'est pas encore là garde son nom.
+ */
+function canonical(file: string): string {
+  for (const real of [realpathSync.native, realpathSync]) {
+    try {
+      return real(file);
+    } catch {
+      // un disque qui ne sait pas répondre à cette lecture-là : la suivante
+    }
+  }
+  const parent = path.dirname(file);
+  return parent === file ? file : path.join(canonical(parent), path.basename(file));
+}
+
+/** La copie, telle que le runner la donne et telle que le disque la garde : un chemin y tombe s'il commence par l'une ou l'autre. */
+export interface Copy {
+  given: string;
+  real: string;
+}
+
+export function copyAt(workDir: string): Copy {
+  const given = path.resolve(workDir);
+  const known = copies?.get(given);
+  if (known) return known;
+  const copy = { given, real: canonical(given) };
+  copies?.set(given, copy);
+  return copy;
 }
 
 /**
- * Le chemin réel : liens et jonctions suivis, noms courts et casse tels que le disque les garde. Pour ce qui n'existe pas
- * encore, celui du plus proche parent qui existe, ou de là où mène un lien. Lève quand le système ne sait pas le dire (entryAt).
+ * Les noms qui suivent la copie dans `file`, un chemin entier tel qu'il est écrit, `..` compris ; null quand il ne commence pas par
+ * elle. Un tel chemin est hors de la copie, et rien ne s'en lit. Sous Windows, un lecteur ou un partage ne change pas avec la casse ;
+ * un nom non plus, sauf si le disque dit que ce n'est pas la copie : un dossier peut faire compter la casse.
  */
-export function realPath(file: string, links = 0): string {
-  const parent = path.dirname(file);
-  const entry = parent === file ? null : entryAt(file);
-  if (entry !== undefined) {
-    for (const real of [realpathSync.native, realpathSync]) {
-      try {
-        return real(file);
-      } catch {
-        // un lien vers ce qui n'existe pas, ou un disque qui ne sait pas répondre à cette lecture-là : la suivante
-      }
-    }
-    if (entry === null) return file;
-    if (entry.isSymbolicLink()) {
-      if (links === MAX_LINKS) throw new Error("too many links");
-      count(20); // les deux lectures d'un lien qui ne mène nulle part prennent le temps de vingt noms
-      return realPath(path.resolve(realPath(parent, links), readlinkSync(file)), links + 1);
-    }
+export function inCopy(file: string, copy: Copy): string[] | null {
+  const { root } = path.parse(file);
+  const names = namesOf(file.slice(root.length));
+  for (const at of new Set([copy.given, copy.real])) {
+    const own = path.parse(at).root;
+    const mine = namesOf(at.slice(own.length));
+    const head = names.slice(0, mine.length);
+    if (rootOf(root) !== rootOf(own) || head.length < mine.length || head.some((name, i) => folded(name) !== folded(mine[i] ?? ""))) continue;
+    if (head.every((name, i) => name === mine[i]) || canonical(path.join(root, ...head)) === copy.real) return names.slice(mine.length);
   }
-  return path.join(realPath(parent, links), path.basename(file));
+  return null;
 }
 
-/** Où tombe un fichier : dans la copie, son chemin relatif en barres obliques (`.` pour elle) ; dehors, son chemin réel entier. */
+/** Là où des noms mènent, et si quelque chose y est : un chemin qui sort de la copie n'est pas lu jusqu'au bout. */
+interface Reached extends Place {
+  found: boolean;
+}
+
+/**
+ * Où mènent `names` depuis la copie, comme le disque les suit : chaque lien se lit avant d'être suivi, et un `..` remonte de là où
+ * mène un lien, pas du dossier qui le porte. Au-dessus de la copie, seul le chemin qui la porte se suit, sans rien lire : dès que les
+ * noms en sortent, c'est là où ils mènent, tels qu'ils sont écrits. Lève quand le système ne sait pas le dire ({@link entryAt}), et
+ * quand les liens ne mènent nulle part.
+ */
+function walk(copy: Copy, names: readonly string[]): Reached {
+  const todo = [...names].reverse(); // le prochain nom est le dernier
+  const away = (from: string): Reached => ({ path: trimmed(path.join(from, ...[...todo].reverse())), inside: false, found: false });
+  const { root } = path.parse(copy.real);
+  const line = namesOf(copy.real.slice(root.length)); // les dossiers qui mènent à la copie
+  let above = 0; // combien de ces dossiers au-dessus d'elle
+  let at = copy.real;
+  let links = 0;
+  for (let name = todo.pop(); name !== undefined; name = todo.pop()) {
+    if (above > 0) {
+      const over = path.join(root, ...line.slice(0, line.length - above));
+      const own = line[line.length - above] ?? "";
+      if (name === "..") above = Math.min(above + 1, line.length);
+      else if (name === own || (folded(name) === folded(own) && canonical(path.join(over, name)) === path.join(over, own))) above -= 1;
+      else return away(path.join(over, name));
+      continue;
+    }
+    if (name === "..") {
+      if (at === copy.real) above = 1;
+      else at = path.dirname(at);
+      continue;
+    }
+    const next = path.join(at, name);
+    const entry = entryAt(next);
+    if (entry === undefined) {
+      // Rien ne porte ce nom : la suite se lit telle qu'elle est écrite (et peut sortir de la copie : {@link reached}).
+      const rest = path.join(next, ...[...todo].reverse());
+      return { path: path.join(canonical(at), path.relative(at, rest)), inside: true, found: false };
+    }
+    if (!entry.isSymbolicLink()) {
+      at = next;
+      continue;
+    }
+    if (++links > MAX_LINKS) throw new Error("too many links");
+    const target = readlinkSync(next);
+    // `D:nom` part du dossier courant de ce lecteur-là, propre à chaque programme.
+    if (WINDOWS && /^[a-z]:(?![\\/])/i.test(target)) throw new Error("a link that leads where each program reads it its own way");
+    if (!path.parse(target).root) {
+      todo.push(...namesOf(target).reverse()); // depuis le dossier qui porte le lien
+      continue;
+    }
+    // Sous Windows, `\\nom` part de la racine du lecteur du lien.
+    const whole = WINDOWS && /^[\\/](?![\\/])/.test(target) ? path.parse(at).root.replace(/[\\/]+$/, "") + target : target;
+    const inner = inCopy(whole, copy);
+    if (inner === null) return away(whole);
+    todo.push(...[...inner].reverse());
+    at = copy.real;
+  }
+  if (above > 0) return away(path.join(root, ...line.slice(0, line.length - above)));
+  return { path: canonical(at), inside: true, found: true };
+}
+
+/**
+ * Où tombe un fichier : dans la copie, son chemin relatif en barres obliques (`.` pour elle) ; dehors, son chemin entier, tel
+ * qu'il est écrit ou là où mène le lien de la copie qu'il traverse, sans rien lire au-delà.
+ */
 export interface Place {
   path: string;
   inside: boolean;
 }
 
-/** Où tombe `file`, un chemin entier, liens suivis ; dehors quand le système ne sait pas le suivre. */
+/** Où tombe `file`, un chemin entier, liens de la copie suivis ; dehors quand le système ne sait pas le suivre. */
 export function place(file: string, workDir: string): Place {
-  if (file.length > MAX_PATH || elsewhere(file, workDir)) return { path: file, inside: false };
+  const { path: at, inside } = reached(path.resolve(workDir, file), workDir, workDir, file);
+  return { path: at, inside };
+}
+
+/** Où tombe `file`, lu depuis `base`, comme le disque le suit : un `..` qui suit un lien remonte de là où il mène. */
+export function followed(file: string, workDir: string, base: string): Place {
+  const { path: at, inside } = reached(file, workDir, base, path.resolve(base, file));
+  return { path: at, inside };
+}
+
+function reached(file: string, workDir: string, base: string, shown: string): Reached {
+  const away: Reached = { path: shown, inside: false, found: false };
+  if (shown.length > MAX_PATH || (!WINDOWS && Buffer.byteLength(shown) > SYSTEM_PATH)) return away;
   try {
-    const target = realPath(path.resolve(workDir, file));
-    const rel = path.relative(realPath(path.resolve(workDir)), target);
-    if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { path: target, inside: false };
-    return { path: rel.split(path.sep).join("/") || ".", inside: true };
+    const copy = copyAt(workDir);
+    const names = path.isAbsolute(file) ? inCopy(file, copy) : inCopy(path.resolve(base), copy)?.concat(namesOf(file)) ?? null;
+    if (names === null) return away;
+    const at = walk(copy, names);
+    const rel = path.relative(copy.real, at.path);
+    if (!at.inside || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { ...at, inside: false, found: false };
+    return { path: rel.split(path.sep).join("/") || ".", inside: true, found: at.found };
   } catch {
-    return { path: file, inside: false };
+    return away;
   }
 }

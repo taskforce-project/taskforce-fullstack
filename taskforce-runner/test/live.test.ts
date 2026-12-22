@@ -67,10 +67,10 @@ describe("chronologie : lignes stream-json -> événements", () => {
     }
   });
 
-  it("Glob et Grep disent où ils cherchent : à la personne par le chemin réel entier, à la chronologie par le nom (R159, M1)", () => {
+  it("Glob et Grep disent où ils cherchent : à la personne par le chemin entier, à la chronologie par le nom (R159, M1)", () => {
     const elsewhere = mkdtempSync(join(tmpdir(), "tf-search-"));
     try {
-      assert.equal(approvalText("Grep", { pattern: "token", path: elsewhere }, WORK), `token in ${realpathSync.native(elsewhere)}`);
+      assert.equal(approvalText("Grep", { pattern: "token", path: elsewhere }, WORK), `token in ${elsewhere}`);
       assert.equal(approvalText("Glob", { pattern: "**/*.ts", path: inWork("src") }, WORK), "**/*.ts in src");
       // Sans chemin, ou la copie elle-même : le motif seul.
       assert.equal(approvalText("Grep", { pattern: "token" }, WORK), "token");
@@ -526,7 +526,7 @@ describe("porte : chaque action passe par elle, et les réglages ne bougent pas 
     }
   });
 
-  it("la demande de validation d'un fichier hors de la copie dit son vrai chemin", async () => {
+  it("la demande de validation d'un fichier hors de la copie dit son chemin entier", async () => {
     const api = fakeApi(["DENIED"]);
     const server = new ApprovalServer(api, 42, WORK, { waitMs: 100, pollMs: 5, rules: DEFAULT_RULES });
     await server.start();
@@ -535,8 +535,8 @@ describe("porte : chaque action passe par elle, et les réglages ne bougent pas 
       try {
         const file = join(elsewhere, "settings.json");
         await askHook(server.preToolUseUrl, server.token, { tool_name: "Write", tool_input: { file_path: file, content: "{}" } });
-        // Le chemin réel entier, comme la demande montre tout fichier hors de la copie (approvalText).
-        assert.deepEqual(api.requests, [{ tool: "Write", summary: join(realpathSync.native(elsewhere), "settings.json") }]);
+        // Le chemin entier, tel qu'il est écrit, comme la demande montre tout fichier hors de la copie (approvalText).
+        assert.deepEqual(api.requests, [{ tool: "Write", summary: file }]);
       } finally {
         rmSync(elsewhere, { recursive: true, force: true });
       }

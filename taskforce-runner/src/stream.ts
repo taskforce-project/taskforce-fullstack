@@ -150,9 +150,9 @@ function shown(text: string, max = MAX_TEXT): string {
 
 /**
  * Un fichier tel que la chronologie et le dossier le montrent : relatif au dossier de travail quand il y tombe vraiment ;
- * sinon son seul nom, la chronologie ne devant pas exposer l'arborescence du poste. Le dedans et le dehors se jugent sur
- * le chemin réel, comme la porte les juge (facts.ts) : une écriture par un lien de la copie qui mène dehors ne se montre
- * pas sous un chemin qui a l'air dans la copie (R159, revue de #571). La demande, elle, montre le chemin réel entier
+ * sinon son seul nom, la chronologie ne devant pas exposer l'arborescence du poste. Le dedans et le dehors se jugent comme
+ * la porte les juge (facts.ts), liens de la copie suivis : une écriture par un lien de la copie qui mène dehors ne se montre
+ * pas sous un chemin qui a l'air dans la copie (R159, revue de #571). La demande, elle, montre le chemin entier
  * ({@link approvalPath}).
  */
 function named(at: Place): string {
@@ -223,8 +223,9 @@ export const MAX_APPROVAL_TEXT = 4_000;
 
 /**
  * Un fichier tel qu'une demande d'accord le montre (R159 de #567, M5), lu comme l'outil le lit depuis `cwd` (tool-path.ts) :
- * son chemin dans la copie, relatif, quand il y tombe vraiment, liens suivis ; sinon son chemin réel entier, pour que la
- * personne lise où l'action tombe, et jamais un nom qui a l'air dans la copie.
+ * son chemin dans la copie, relatif, quand il y tombe vraiment, liens suivis ; sinon son chemin entier, tel qu'il est écrit
+ * ou là où mène le lien de la copie qu'il traverse, sans être lu : la personne lit où l'action tombe, et jamais un nom qui a
+ * l'air dans la copie.
  */
 export function approvalPath(path: unknown, workDir: string, cwd: string = workDir): string {
   if (typeof path !== "string" || !path) return "";
@@ -235,7 +236,7 @@ export function approvalPath(path: unknown, workDir: string, cwd: string = workD
  * Ce qu'une demande d'accord montre de l'action, en entier : la personne accorde ce qu'elle lit. La commande telle que
  * l'agent l'a écrite, chacun de ses caractères, le CR d'un CRLF compris : l'écran le marque (R159 de #567, L1) ;
  * l'adresse, le motif, la requête entiers ; pour un autre outil, ses arguments. Rien n'y est coupé ni aplati, à la
- * différence de la chronologie ({@link describeToolInput}) ; un fichier se montre par son chemin réel. `cwd` est le dossier
+ * différence de la chronologie ({@link describeToolInput}) ; un fichier se montre par son chemin entier. `cwd` est le dossier
  * où Claude Code est au moment de l'appel, que le hook donne.
  */
 export function approvalText(tool: string, input: unknown, workDir: string, cwd: string = workDir): string {

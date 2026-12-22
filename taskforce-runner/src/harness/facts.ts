@@ -1,9 +1,9 @@
 import { statSync } from "node:fs";
-import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { foldersOf, readCommand, type Command, type Word } from "./command-line.js";
 import { secretIn, type Facts } from "./engine/rules-engine.js";
-import { atMost, entryAt, fromGitBash, MAX_PATH, namesIn, otherScreenshot, place, readings, realPath, toolPath } from "./tool-path.js";
+import { atMost, copyAt, entryAt, followed, fromGitBash, inCopy, MAX_PATH, namesIn, otherScreenshot, place, readings, toolPath, type Place } from "./tool-path.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -78,32 +78,25 @@ function isFolder(path: string): boolean {
   }
 }
 
-/** Là où mène un chemin dont un `..` suit un nom : le disque remonte du dossier où mène un lien, pas de celui qui le porte. */
-function followed(base: string, path: string): string {
-  const { root } = parse(path);
-  return path.slice(root.length).split(WINDOWS ? /[\\/]/ : "/").reduce((at, name) => {
-    const next = name === ".." ? dirname(at) : join(at, name);
-    return name === ".." || !entryAt(next) ? next : realPath(next);
-  }, realPath(resolve(base, root)));
-}
-
 /**
  * Un chemin écrit dans une commande, tel que cette machine le lit ; null quand Git Bash et Windows ne le lisent pas au même
- * endroit : `/nom`, sans lecteur, et `D:nom`, sans barre.
+ * endroit : `/nom`, sans lecteur, et `D:nom`, sans barre ; ni un chemin du réseau ou d'un périphérique, `//nom` ou `\\\\nom`, qui
+ * est hors de la copie.
  */
 function written(text: string): string | null {
   const path = fromGitBash(text, WINDOWS);
-  return WINDOWS && /^([a-z]:|[\\/])(?![\\/])/i.test(path) ? null : path;
+  return WINDOWS && /^([a-z]:(?![\\/])|[\\/])/i.test(path) ? null : path;
 }
 
 /**
  * Un chemin écrit dans une commande, lu depuis `base`, tombe dans la copie, de chaque façon de le lire : tel qu'il est écrit, et
- * tel que le disque le suit. Les programmes de Git Bash font l'un, ceux de Windows l'autre.
+ * tel que le disque le suit. Les programmes de Git Bash font l'un, ceux de Windows l'autre. Un chemin qui ne commence pas par
+ * la copie est hors d'elle, sans être lu (tool-path.ts).
  */
 function fallsInCopy(text: string, workDir: string, base: string): boolean {
   const path = written(text);
-  return path !== null && path.length <= MAX_PATH && readings(path, base).every((read) => locate(workDir, read, base).bounded
-    && (!/[^\\/][\\/]+\.\.([\\/]|$)/.test(read) || locate(workDir, followed(base, read)).bounded));
+  return path !== null && path.length <= MAX_PATH && readings(path, base, workDir).every((read) => locate(workDir, read, base).bounded
+    && (!/[^\\/][\\/]+\.\.([\\/]|$)/.test(read) || bounded(followed(read, workDir, base)).bounded));
 }
 
 /** Ce qui fait d'un mot autre chose qu'un nom du dossier : une barre, `~`, et sous Windows un lecteur. */
@@ -115,7 +108,7 @@ const PATH_LIKE = WINDOWS ? /[\\/~]|^[a-z]:/i : /[\\/~]/;
  */
 function pointsOutside(text: string, workDir: string, base: string): boolean {
   if (!PATH_LIKE.test(text) && !text.startsWith("..")
-    && !readings(text, base).some((name) => /^\.git$/i.test(name) || entryAt(join(base, name))?.isSymbolicLink())) return false;
+    && !readings(text, base, workDir).some((name) => /^\.git$/i.test(name) || entryAt(join(base, name))?.isSymbolicLink())) return false;
   return text.startsWith("~") || !fallsInCopy(text, workDir, base);
 }
 
@@ -132,9 +125,9 @@ const MAX_OPTION = 257;
 const known = (name: string): string => (/^[\x00-\x7f]*/.exec(name)?.[0] ?? "").toLowerCase();
 
 /**
- * Un motif, coupé aux barres et lu depuis `folder`, couvre un `.git` ou un lien qui mène hors de la copie, ou en sort par un
- * `..` après un lien. Un nom compte dès qu'il a le début du motif : la suite dépend des options du shell, comme les noms cachés, ou
- * `**`, qui entre partout.
+ * Un motif, coupé aux barres et lu depuis `folder`, un dossier de la copie, couvre un `.git` ou un lien qui mène hors de la copie,
+ * ou en sort par un `..` après un lien. Un nom compte dès qu'il a le début du motif : la suite dépend des options du shell, comme
+ * les noms cachés, ou `**`, qui entre partout.
  */
 function coversOutside(folder: string, parts: readonly string[], workDir: string): boolean {
   const [part, ...rest] = parts;
@@ -142,12 +135,14 @@ function coversOutside(folder: string, parts: readonly string[], workDir: string
   const through = (next: string): boolean => coversOutside(next, rest, workDir);
   const outside = (next: string): boolean => !locate(workDir, next).bounded;
   if (part === "..") {
-    const parent = dirname(realPath(folder));
+    const at = place(folder, workDir);
+    if (!at.inside) return true;
+    const parent = dirname(join(workDir, at.path));
     return outside(parent) || through(parent);
   }
   const start = part.search(/[*?[]/);
   if (start < 0) {
-    return readings(part, folder).map((name) => join(folder, name))
+    return readings(part, folder, workDir).map((name) => join(folder, name))
       .some((next) => entryAt(next) !== undefined && (outside(next) || through(next)));
   }
   const lead = known(part.slice(0, start));
@@ -176,10 +171,14 @@ function leaves({ text, pattern }: Word, workDir: string, base: string): boolean
   if (text.startsWith("--output")) return true;
   if (pointsOutside(/^--[^=]+=/.test(text) ? text.slice(text.indexOf("=") + 1) : text, workDir, base)) return true;
   if (pattern) {
-    const parts = (written(text) ?? text).split("/");
+    const parts = written(text)?.split("/");
+    if (!parts) return true;
     const first = parts.findIndex((part) => /[*?[]/.test(part));
     const lead = parts.slice(0, first).join("/");
-    const folders = new Set(readings(lead, base).flatMap((read) => [resolve(base, read), followed(base, read)]));
+    // Le dossier d'où le motif part, tel qu'il est écrit et tel que le disque le suit : de la copie, ou le motif en sort.
+    const starts = readings(lead, base, workDir).flatMap((read) => [place(resolve(base, read), workDir), followed(read, workDir, base)]);
+    if (starts.some((at) => !at.inside)) return true;
+    const folders = new Set(starts.map((at) => join(workDir, at.path)));
     if ([...folders].some((folder) => coversOutside(folder, parts.slice(first), workDir))) return true;
   }
   if (!/^-[^-]/.test(text)) return false;
@@ -218,9 +217,11 @@ function entered(workDir: string, folder: string, { words }: Command): string | 
   const path = written(target.text);
   if (path === null || path.length > MAX_PATH) return null;
   try {
-    const named = [workDir, realPath(workDir)].map((root) => relative(root, resolve(base, path)).split(sep).join("/") || ".");
-    const at = locate(workDir, followed(base, path));
-    return at.bounded && named.includes(at.path) && isFolder(join(workDir, at.path)) ? at.path : null;
+    // Le nom que le shell garde du dossier, depuis la copie ; null hors d'elle, sans rien lire.
+    const named = inCopy(resolve(base, path), copyAt(workDir))?.join("/");
+    if (named === undefined) return null;
+    const at = bounded(followed(path, workDir, base));
+    return at.bounded && at.path === (named || ".") && isFolder(join(workDir, at.path)) ? at.path : null;
   } catch {
     return null; // le système ne sait pas le suivre
   }
@@ -287,7 +288,11 @@ function shellFacts(line: string, workDir: string, cwd: string): Facts[] {
  * travail de l'agent : un hook ou un `core.fsmonitor` écrit là s'exécuterait au prochain commit.
  */
 function locate(workDir: string, path: string, base: string = workDir): { path: string; bounded: boolean } {
-  const at = place(resolve(base, path), workDir);
+  return bounded(place(resolve(base, path), workDir));
+}
+
+/** Là où tombe un chemin, en barres obliques, et s'il est le travail de l'agent : dans la copie, hors de son `.git`. */
+function bounded(at: Place): { path: string; bounded: boolean } {
   return { path: at.path.split("\\").join("/"), bounded: at.inside && !/(^|\/)\.git(\/|$)/i.test(at.path) };
 }
 

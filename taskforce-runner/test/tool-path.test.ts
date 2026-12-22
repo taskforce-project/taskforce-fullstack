@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 
-import { elsewhere, place, toolPath, type Machine } from "../src/harness/tool-path.js";
+import { copyAt, followed, inCopy, place, toolPath, type Machine } from "../src/harness/tool-path.js";
 
 /**
  * Le chemin qu'un outil de Claude Code utilise, lu comme la CLI 2.1.312 le lit (vérifié sous Windows, dans des dossiers
@@ -124,7 +125,7 @@ describe("où tombe un fichier", () => {
     for (const file of [join(work, "here"), join(work, "here", "a.txt")]) assert.deepEqual(place(file, work), { path: file, inside: false });
   });
 
-  it("dehors, son chemin réel entier, aussi par un lien de la copie", () => {
+  it("dehors, son chemin tel qu'il est écrit, ou là où mène le lien de la copie qu'il traverse", () => {
     assert.deepEqual(place(other, work), { path: other, inside: false });
     assert.deepEqual(place(join(work, "src", "linked", "a.txt"), work), { path: join(other, "a.txt"), inside: false });
     assert.deepEqual(place(`${work}-2`, work), { path: `${work}-2`, inside: false });
@@ -144,22 +145,65 @@ describe("où tombe un fichier", () => {
 
   it("sous Windows, la casse et le nom court ne changent pas le dossier", { skip: !windows }, () => {
     assert.deepEqual(place(join(work.toUpperCase(), "SRC", "APP.TS"), work), { path: "src/app.ts", inside: true });
+    // Ce qui n'est pas encore là garde son nom ; le dossier qui le porte, celui du disque.
+    assert.deepEqual(place(join(work, "SRC", "NEW.TS"), work), { path: "src/NEW.TS", inside: true });
+    // Au-dessus de la copie, le chemin qui la porte, dans une autre casse.
+    assert.deepEqual(followed("../COPY/src/app.ts", work, work), { path: "src/app.ts", inside: true });
     if (existsSync(join(work, "src", "LONGFO~1"))) {
       assert.deepEqual(place(join(work, "src", "LONGFO~1"), work), { path: "src/longfoldername", inside: true });
+      assert.deepEqual(place(join(work, "src", "LONGFO~1", "new.ts"), work), { path: "src/longfoldername/new.ts", inside: true });
     }
   });
 
-  it("un chemin du réseau est ailleurs, et ne se suit pas, sauf sur le partage de la copie", () => {
+  it("sous Windows, dans un dossier qui fait compter la casse, un autre nom est un autre dossier", { skip: !windows }, (t) => {
+    const strict = join(root, "strict");
+    mkdirSync(strict);
+    try {
+      execFileSync("fsutil.exe", ["file", "setCaseSensitiveInfo", strict, "enable"], { stdio: "ignore" });
+    } catch {
+      t.skip("ce disque ne fait pas compter la casse");
+      return;
+    }
+    const [own, upper] = [join(strict, "copy"), join(strict, "COPY")];
+    for (const dir of [own, upper]) mkdirSync(dir);
+    assert.deepEqual(place(join(own, "a.txt"), own), { path: "a.txt", inside: true });
+    assert.deepEqual(place(join(upper, "a.txt"), own), { path: join(upper, "a.txt"), inside: false });
+    assert.deepEqual(followed("../copy/a.txt", own, own), { path: "a.txt", inside: true });
+    assert.equal(followed("../COPY/a.txt", own, own).inside, false);
+  });
+
+  it("sous Windows, un lien vers `\\nom` part de la racine de son lecteur, et un lien vers `D:nom` ne se suit pas", { skip: !windows }, (t) => {
+    // La cible telle qu'elle est écrite, comme Git la donne à un lien d'un dépôt : Node, lui, en ferait un chemin entier.
+    const link = (name: string, target: string): void => {
+      execFileSync("cmd.exe", ["/d", "/c", "mklink", "/d", join(work, name), target], { stdio: "ignore" });
+    };
+    try {
+      link("rooted", other.slice(2));
+    } catch {
+      t.skip("liens non permis sur ce poste");
+      return;
+    }
+    assert.deepEqual(place(join(work, "rooted", "a.txt"), work), { path: join(other, "a.txt"), inside: false });
+    link("drive", "C:notes");
+    assert.equal(place(join(work, "drive", "a.txt"), work).inside, false);
+  });
+
+  it("un chemin qui ne commence pas par la copie est dehors, sans être lu : un chemin du réseau aussi, sauf sous la copie", () => {
     // 203.0.113.7 : une adresse de documentation (RFC 5737), où personne ne répond.
     const remote = "\\\\203.0.113.7\\share\\notes";
     if (windows) {
       const start = performance.now();
       assert.deepEqual(place(remote, work), { path: remote, inside: false });
       assert.ok(performance.now() - start < 2_000, "le réseau n'est pas attendu");
-      assert.equal(elsewhere(`\\\\?\\${work}`, work), true);
-      assert.equal(elsewhere("\\\\nas\\team\\copy\\src", "\\\\NAS\\team\\copy"), false);
+      assert.deepEqual(place(`\\\\?\\${work}`, work), { path: `\\\\?\\${work}`, inside: false });
+      // Une copie sur un partage : ce qui est sous elle y tombe, la casse du poste et du partage n'y change rien.
+      const shared = { given: "\\\\NAS\\team\\copy", real: "\\\\NAS\\team\\copy" };
+      assert.deepEqual(inCopy("//nas/team/copy/src", shared), ["src"]);
+      assert.equal(inCopy("\\\\nas\\team\\other\\src", shared), null);
+      assert.deepEqual(inCopy("\\\\nas\\team\\src", { given: "\\\\NAS\\team", real: "\\\\NAS\\team" }), ["src"]);
     }
-    assert.equal(elsewhere(remote, work), windows);
-    assert.equal(elsewhere(join(work, "src"), work), false);
+    assert.equal(inCopy(remote, copyAt(work)), null);
+    assert.deepEqual(inCopy(join(work, "src", "app.ts"), copyAt(work)), ["src", "app.ts"]);
+    assert.deepEqual(inCopy(`${work}-2`, copyAt(work)), null);
   });
 });
