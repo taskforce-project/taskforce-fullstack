@@ -12,6 +12,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
 import io.swagger.v3.oas.models.OpenAPI;
 
+import com.taskforce.tf_api.shared.security.ClientAddress;
+
 /**
  * Smoke tests des classes {@code @Configuration} du package shared.
  *
@@ -37,7 +39,7 @@ class SharedConfigBeanTest {
         CorsConfig cors = new CorsConfig();
         var corsRegistration = cors.corsFilterRegistration(cors.corsFilter());
         ObjectProvider<ProxyManager<String>> provider = mock(ObjectProvider.class);
-        var rateLimitRegistration = new RateLimitConfig().rateLimitFilter(provider);
+        var rateLimitRegistration = new RateLimitConfig().rateLimitFilter(provider, new ClientAddress(""));
 
         assertThat(corsRegistration.getOrder()).isLessThan(rateLimitRegistration.getOrder());
     }
@@ -60,7 +62,7 @@ class SharedConfigBeanTest {
         // Aucun ProxyManager disponible → le filtre retombe sur son mode local en mémoire.
         ObjectProvider<ProxyManager<String>> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(null);
-        assertThat(cfg.rateLimitFilter(provider)).isNotNull();
+        assertThat(cfg.rateLimitFilter(provider, new ClientAddress(""))).isNotNull();
     }
 
     // GroqConfig supprimé le 16/07 (TF-AI-GROQ-CLEANUP) — son test ne vérifiait que la construction
@@ -108,14 +110,5 @@ class SharedConfigBeanTest {
     @DisplayName("JpaConfig — s'instancie (aucun @Bean à construire)")
     void jpaConfig_instantiates() {
         assertThat(new JpaConfig()).isNotNull();
-    }
-
-    @Test
-    @DisplayName("OtpConfig — s'instancie (aucun @Bean à construire)")
-    void otpConfig_instantiates() {
-        OtpConfig cfg = new OtpConfig();
-        ReflectionTestUtils.setField(cfg, "expirationMinutes", 10);
-        ReflectionTestUtils.setField(cfg, "length", 6);
-        assertThat(cfg).isNotNull();
     }
 }

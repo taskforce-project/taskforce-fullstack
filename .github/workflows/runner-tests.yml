@@ -57,8 +57,16 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit
 
+      # La porte lit une commande comme le shell de la personne : un essai compare cette lecture à bash, et à zsh s'il est là.
+      - name: Install zsh
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      # DRAWS : les lignes de commande comparées aux shells. Sous Windows, un shell est lent.
       - name: Run tests
         run: npm test
+        env:
+          DRAWS: ${{ matrix.os == 'windows-latest' && '1000' || '20000' }}
 
       # L'app vérifie un dossier avec le vérificateur du runner (R159, #551), copié sous frontend/lib/evidence par
       # `npm run share:app` : la copie doit être celle de la source, octet pour octet.
@@ -73,3 +81,33 @@ jobs:
             echo "::error::frontend/lib/evidence is not the copy of taskforce-runner/src/harness/{verifier,engine}: run npm run share:app in taskforce-runner and commit the result."
             exit 1
           fi
+
+  # Un Mac a son zsh, un bash resté en 3.2, et lit d'un coup un chemin bien moins long : la lecture d'une commande et d'un chemin
+  # s'y vérifie aussi, et un chemin hors de la copie, ses chemins du réseau (`/net`) compris, s'y juge sans être lu.
+  mac-shells:
+    name: Read commands as a Mac's shells do
+    runs-on: macos-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: taskforce-runner
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: taskforce-runner/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check the reading, compare it with bash and zsh
+        run: npx tsx --test test/command-line.test.ts test/tool-path.test.ts test/searched-folder.test.ts test/git-folder.test.ts test/outside-paths.test.ts
+        env:
+          DRAWS: '20000'

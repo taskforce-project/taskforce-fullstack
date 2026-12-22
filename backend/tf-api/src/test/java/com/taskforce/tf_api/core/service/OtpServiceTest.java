@@ -5,21 +5,21 @@ import com.taskforce.tf_api.core.enums.OtpType;
 import com.taskforce.tf_api.core.model.OtpVerification;
 import com.taskforce.tf_api.core.repository.OtpVerificationRepository;
 import com.taskforce.tf_api.util.TestDataBuilder;
-import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
-import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,8 +40,11 @@ class OtpServiceTest {
     @InjectMocks
     private OtpService otpService;
 
-    @Captor
-    private ArgumentCaptor<OtpVerification> otpCaptor;
+    /** L'adresse est libre, sauf dans l'essai qui dit le contraire. */
+    @BeforeEach
+    void theAddressIsFree() {
+        lenient().when(otpRepository.tryLockAddress(anyString())).thenReturn(true);
+    }
 
     @Nested
     @DisplayName("Generate And Send OTP Tests")
@@ -55,7 +58,6 @@ class OtpServiceTest {
             String firstName = "Test";
             String keycloakId = "keycloak-123";
 
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
             when(otpRepository.expireAllPendingOtpsByEmail(email)).thenReturn(0);
             doNothing().when(emailService).sendOtpEmail(anyString(), anyString(), anyString());
@@ -81,7 +83,6 @@ class OtpServiceTest {
         void generateAndSendOtp_shouldExpirePreviousOtps() {
             // Given
             String email = "test@example.com";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
@@ -91,21 +92,88 @@ class OtpServiceTest {
             verify(otpRepository).expireAllPendingOtpsByEmail(email);
         }
 
-        @Test
-        @DisplayName("devrait lancer exception si trop de tentatives")
-        void generateAndSendOtp_withTooManyAttempts_shouldThrowException() {
+        @ParameterizedTest(name = "le plus ancien des cinq codes a {0} secondes : dans {1}")
+        @CsvSource({"3, 60 minutes", "2250, 23 minutes", "3570, 1 minute"})
+        @DisplayName("après cinq codes en une heure, dit quand demander le suivant")
+        void generateAndSendOtp_afterFiveCodes_saysWhenToAskAgain(long secondsAgo, String wait) {
             // Given
             String email = "test@example.com";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(5L);
+            LocalDateTime now = LocalDateTime.now();
+            when(otpRepository.findSendingTimes(eq(email), any(LocalDateTime.class)))
+                    .thenReturn(List.of(now, now, now, now.minusSeconds(1), now.minusSeconds(secondsAgo)));
 
             // When/Then
             assertThatThrownBy(() -> otpService.generateAndSendOtp(
                     email, "Test", OtpType.EMAIL_VERIFICATION, null, "keycloak-123"))
-                    .isInstanceOf(RuntimeException.class)
-                    .hasMessageContaining("Too many attempts");
+                    .hasMessage("Too many codes were asked for this address. Try again in " + wait + ".");
 
             verify(otpRepository, never()).save(any());
             verify(emailService, never()).sendOtpEmail(any(), any(), any());
+        }
+
+        /** Les heures d'envoi que la base rend : il y a tant de secondes, de la plus récente à la plus ancienne. */
+        private List<LocalDateTime> sentSecondsAgo(LocalDateTime now, long... secondsAgo) {
+            return java.util.Arrays.stream(secondsAgo).sorted().mapToObj(now::minusSeconds).toList();
+        }
+
+        @ParameterizedTest(name = "le plus ancien des dix codes a {0} secondes : dans {1}")
+        @CsvSource({"73800, 4 hours", "84630, 30 minutes"})
+        @DisplayName("après dix codes en un jour, dit quand demander le suivant, même si l'heure n'est pas pleine")
+        void generateAndSendOtp_afterTenCodesInADay_saysWhenToAskAgain(long oldest, String wait) {
+            String email = "test@example.com";
+            LocalDateTime now = LocalDateTime.now();
+            when(otpRepository.findSendingTimes(eq(email), any(LocalDateTime.class)))
+                    .thenReturn(sentSecondsAgo(now, 7200, 10800, 14400, 18000, 21600, 25200, 28800, 32400, 36000, oldest));
+
+            assertThatThrownBy(() -> otpService.generateAndSendOtp(
+                    email, "Test", OtpType.EMAIL_VERIFICATION, null, "keycloak-123"))
+                    .hasMessage("Too many codes were asked for this address. Try again in " + wait + ".");
+
+            verify(otpRepository, never()).save(any());
+            verify(emailService, never()).sendOtpEmail(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("l'heure et le jour pleins : l'attente dite est la plus longue des deux")
+        void generateAndSendOtp_hourAndDayFull_saysTheLongerWait() {
+            String email = "test@example.com";
+            LocalDateTime now = LocalDateTime.now();
+            when(otpRepository.findSendingTimes(eq(email), any(LocalDateTime.class)))
+                    .thenReturn(sentSecondsAgo(now, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600));
+
+            assertThatThrownBy(() -> otpService.generateAndSendOtp(
+                    email, "Test", OtpType.PASSWORD_RESET, null, "keycloak-123"))
+                    .hasMessage("Too many codes were asked for this address. Try again in 24 hours.");
+
+            verify(emailService, never()).sendResetPasswordEmail(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("neuf codes dans la journée, dont moins de cinq dans l'heure : le dixième part")
+        void generateAndSendOtp_nineCodesInADay_sendsTheTenth() {
+            String email = "test@example.com";
+            LocalDateTime now = LocalDateTime.now();
+            when(otpRepository.findSendingTimes(eq(email), any(LocalDateTime.class)))
+                    .thenReturn(sentSecondsAgo(now, 600, 1200, 1800, 2400, 7200, 10800, 14400, 18000, 85800));
+            when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
+
+            otpService.generateAndSendOtp(email, "Test", OtpType.EMAIL_VERIFICATION, null, "keycloak-123");
+
+            verify(emailService).sendOtpEmail(eq(email), anyString(), eq("Test"));
+        }
+
+        @Test
+        @DisplayName("les codes comptés sont ceux des dernières vingt-quatre heures")
+        void generateAndSendOtp_countsTheLastDay() {
+            String email = "test@example.com";
+            when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
+            LocalDateTime before = LocalDateTime.now();
+
+            otpService.generateAndSendOtp(email, "Test", OtpType.EMAIL_VERIFICATION, null, "keycloak-123");
+
+            org.mockito.ArgumentCaptor<LocalDateTime> since = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
+            verify(otpRepository).findSendingTimes(eq(email), since.capture());
+            assertThat(since.getValue()).isBetween(before.minusDays(1), LocalDateTime.now().minusDays(1));
         }
 
         @Test
@@ -113,7 +181,6 @@ class OtpServiceTest {
         void generateAndSendOtp_shouldSetExpirationTo15Minutes() {
             // Given
             String email = "test@example.com";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
@@ -130,188 +197,123 @@ class OtpServiceTest {
     @DisplayName("Verify OTP Tests")
     class VerifyOtpTests {
 
-        @Test
-        @DisplayName("devrait vérifier OTP valide avec succès")
-        void verifyOtp_withValidOtp_shouldReturnTrue() {
-            // Given
-            String email = "test@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, code, OtpType.EMAIL_VERIFICATION);
+        private static final String EMAIL = "test@example.com";
+        private static final String CODE = "123456";
 
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
+        private OtpVerification pending(OtpType type) {
+            OtpVerification otp = TestDataBuilder.buildOtp(EMAIL, CODE, type);
+            when(otpRepository.findFirstByEmailAndOtpTypeAndOtpStatusOrderByCreatedAtDesc(EMAIL, type, OtpStatus.PENDING))
                     .thenReturn(Optional.of(otp));
-            when(otpRepository.save(any(OtpVerification.class))).thenReturn(otp);
+            return otp;
+        }
 
-            // When
-            boolean result = otpService.verifyOtp(email, code);
+        @ParameterizedTest
+        @EnumSource(OtpType.class)
+        @DisplayName("accepte le bon code, pour l'usage demandé")
+        void verifyOtp_withTheRightCode_isAccepted(OtpType type) {
+            OtpVerification otp = pending(type);
 
-            // Then
-            assertThat(result).isTrue();
-            verify(otpRepository).save(otpCaptor.capture());
-            assertThat(otpCaptor.getValue().getOtpStatus()).isEqualTo(OtpStatus.VERIFIED);
+            otpService.verifyOtp(EMAIL, CODE, type);
+
+            verify(otpRepository).save(otp);
+            assertThat(otp.getOtpStatus()).isEqualTo(OtpStatus.VERIFIED);
+        }
+
+        @ParameterizedTest(name = "code « {0} »")
+        @ValueSource(strings = {"111111", "abcdef", "12345", "123-45", "0000000"})
+        @DisplayName("refuse un autre code, et compte l'essai")
+        void verifyOtp_withAnotherCode_isRefusedAndCounted(String wrong) {
+            OtpVerification otp = pending(OtpType.PASSWORD_RESET);
+
+            assertInvalid(wrong, OtpType.PASSWORD_RESET);
+
+            verify(otpRepository).save(otp);
+            assertThat(otp.getAttempts()).isEqualTo(1);
+            assertThat(otp.getOtpStatus()).isEqualTo(OtpStatus.PENDING);
         }
 
         @Test
-        @DisplayName("devrait retourner false si OTP non trouvé")
-        void verifyOtp_withNonExistentOtp_shouldReturnFalse() {
-            // Given
-            String email = "test@example.com";
-            String code = "999999";
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.empty());
+        @DisplayName("le cinquième code faux retire le code")
+        void verifyOtp_atTheFifthWrongCode_spendsTheCode() {
+            OtpVerification otp = pending(OtpType.PASSWORD_RESET);
+            otp.setAttempts(4);
 
-            // When
-            boolean result = otpService.verifyOtp(email, code);
+            assertInvalid("111111", OtpType.PASSWORD_RESET);
 
-            // Then
-            assertThat(result).isFalse();
+            assertThat(otp.getOtpStatus()).isEqualTo(OtpStatus.EXPIRED);
+        }
+
+        @Test
+        @DisplayName("refuse le bon code une fois la limite atteinte, ou le quart d'heure passé")
+        void verifyOtp_withASpentCode_isRefused() {
+            OtpVerification otp = pending(OtpType.PASSWORD_RESET);
+            otp.setAttempts(5);
+            assertInvalid(CODE, OtpType.PASSWORD_RESET);
+
+            otp.setAttempts(0);
+            otp.setExpiresAt(LocalDateTime.now().minusSeconds(1));
+            assertInvalid(CODE, OtpType.PASSWORD_RESET);
+
             verify(otpRepository, never()).save(any());
         }
 
         @Test
-        @DisplayName("devrait retourner false si OTP expiré")
-        void verifyOtp_withExpiredOtp_shouldReturnFalse() {
-            // Given
-            String email = "test@example.com";
-            String code = "123456";
-            OtpVerification expiredOtp = TestDataBuilder.buildExpiredOtp();
-            expiredOtp.setEmail(email);
-            expiredOtp.setOtpCode(code);
+        @DisplayName("refuse un code envoyé pour autre chose, ou jamais envoyé")
+        void verifyOtp_withoutACodeForThisUse_isRefused() {
+            when(otpRepository.findFirstByEmailAndOtpTypeAndOtpStatusOrderByCreatedAtDesc(
+                    EMAIL, OtpType.EMAIL_VERIFICATION, OtpStatus.PENDING)).thenReturn(Optional.empty());
 
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.empty());
+            assertInvalid(CODE, OtpType.EMAIL_VERIFICATION);
+        }
 
-            // When
-            boolean result = otpService.verifyOtp(email, code);
-
-            // Then
-            assertThat(result).isFalse();
+        private void assertInvalid(String code, OtpType type) {
+            assertThatThrownBy(() -> otpService.verifyOtp(EMAIL, code, type))
+                    .isInstanceOf(OtpService.InvalidCode.class)
+                    .hasMessage("This code is wrong or no longer works. Check it, or ask for a new one.");
         }
     }
 
     @Nested
-    @DisplayName("Verify OTP And Get Details Tests")
-    class VerifyOtpAndGetDetailsTests {
+    @DisplayName("Une seule demande à la fois par adresse")
+    class OneRequestAtATimeTests {
 
         @Test
-        @DisplayName("devrait vérifier OTP et retourner détails")
-        void verifyOtpAndGetDetails_withValidOtp_shouldReturnOtpDetails() {
-            // Given
-            String email = "test@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, code, OtpType.EMAIL_VERIFICATION);
-            otp.setOtpStatus(OtpStatus.PENDING);
+        @DisplayName("une demande arrivée pendant une autre est refusée, sans rien lire ni envoyer")
+        void requestsSentTogether_areRefused() {
+            when(otpRepository.tryLockAddress("test@example.com")).thenReturn(false);
 
-            when(otpRepository.findPendingOtpByEmail(email))
-                    .thenReturn(Optional.of(otp));
-            when(otpRepository.save(any(OtpVerification.class))).thenReturn(otp);
+            assertThatThrownBy(() -> otpService.verifyOtp("test@example.com", "123456", OtpType.PASSWORD_RESET))
+                    .hasMessageContaining("in progress");
+            assertThatThrownBy(() -> otpService.generateAndSendOtp(
+                    "test@example.com", "Test", OtpType.PASSWORD_RESET, null, "kc"))
+                    .hasMessageContaining("in progress");
 
-            // When
-            OtpVerification result = otpService.verifyOtpAndGetDetails(email, code);
-
-            // Then
-            assertThat(result).isNotNull();
-            assertThat(result.getEmail()).isEqualTo(email);
-            assertThat(result.getOtpCode()).isEqualTo(code);
-            assertThat(result.getOtpStatus()).isEqualTo(OtpStatus.VERIFIED);
-            verify(otpRepository).findPendingOtpByEmail(email);
-            verify(otpRepository).save(any(OtpVerification.class));
+            verify(otpRepository, times(2)).tryLockAddress("test@example.com");
+            verifyNoMoreInteractions(otpRepository, emailService);
         }
 
         @Test
-        @DisplayName("devrait retourner null si OTP invalide")
-        void verifyOtpAndGetDetails_withInvalidOtp_shouldReturnNull() {
-            // Given
-            String email = "test@example.com";
-            String code = "999999";
-            
-            when(otpRepository.findPendingOtpByEmail(email))
-                    .thenReturn(Optional.empty());
+        @DisplayName("une adresse écrite avec des majuscules est la même adresse")
+        void capitals_areTheSameAddress() {
+            when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
-            // When
-            OtpVerification result = otpService.verifyOtpAndGetDetails(email, code);
+            OtpVerification otp = otpService.generateAndSendOtp(
+                    "Test@Example.COM", "Test", OtpType.PASSWORD_RESET, null, "kc");
 
-            // Then
-            assertThat(result).isNull();
-            verify(otpRepository).findPendingOtpByEmail(email);
-            verify(otpRepository, never()).save(any());
+            assertThat(otp.getEmail()).isEqualTo("test@example.com");
+            verify(otpRepository).tryLockAddress("test@example.com");
+            verify(otpRepository).findSendingTimes(eq("test@example.com"), any(LocalDateTime.class));
+            verify(emailService).sendResetPasswordEmail(eq("test@example.com"), anyString(), eq("Test"));
         }
     }
 
-    @Nested
-    @DisplayName("Get Latest Pending OTP Tests")
-    class GetLatestPendingOtpTests {
+    @Test
+    @DisplayName("sait si un code est déjà parti vers une adresse, quelles que soient ses majuscules")
+    void hasSent_ignoresCapitals() {
+        when(otpRepository.existsByEmailAndOtpType("test@example.com", OtpType.EMAIL_VERIFICATION)).thenReturn(true);
 
-        @Test
-        @DisplayName("devrait retourner le dernier OTP en attente")
-        void getLatestPendingOtp_withExistingOtp_shouldReturnOtp() {
-            // Given
-            String email = "test@example.com";
-            OtpVerification otp = TestDataBuilder.buildOtp();
-            when(otpRepository.findPendingOtpByEmail(email)).thenReturn(Optional.of(otp));
-
-            // When
-            OtpVerification result = otpService.getLatestPendingOtp(email);
-
-            // Then
-            assertThat(result).isNotNull();
-            assertThat(result).isEqualTo(otp);
-        }
-
-        @Test
-        @DisplayName("devrait retourner null si aucun OTP en attente")
-        void getLatestPendingOtp_withNoOtp_shouldReturnNull() {
-            // Given
-            String email = "test@example.com";
-            when(otpRepository.findPendingOtpByEmail(email)).thenReturn(Optional.empty());
-
-            // When
-            OtpVerification result = otpService.getLatestPendingOtp(email);
-
-            // Then
-            assertThat(result).isNull();
-        }
-    }
-
-    @Nested
-    @DisplayName("Increment Attempts Tests")
-    class IncrementAttemptsTests {
-
-        @Test
-        @DisplayName("devrait incrémenter les tentatives")
-        void incrementAttempts_withValidOtp_shouldIncrementAttempts() {
-            // Given
-            String email = "test@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, code, OtpType.EMAIL_VERIFICATION);
-            int initialAttempts = otp.getAttempts();
-
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.of(otp));
-
-            // When
-            otpService.incrementAttempts(email, code);
-
-            // Then
-            verify(otpRepository).save(otpCaptor.capture());
-            assertThat(otpCaptor.getValue().getAttempts()).isEqualTo(initialAttempts + 1);
-        }
-
-        @Test
-        @DisplayName("ne devrait rien faire si OTP non trouvé")
-        void incrementAttempts_withNoOtp_shouldDoNothing() {
-            // Given
-            String email = "test@example.com";
-            String code = "999999";
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.empty());
-
-            // When
-            otpService.incrementAttempts(email, code);
-
-            // Then
-            verify(otpRepository, never()).save(any());
-        }
+        assertThat(otpService.hasSent("Test@Example.com", OtpType.EMAIL_VERIFICATION)).isTrue();
+        assertThat(otpService.hasSent("Test@Example.com", OtpType.PASSWORD_RESET)).isFalse();
     }
 
     @Nested
@@ -360,7 +362,6 @@ class OtpServiceTest {
             // Given
             String email = "reset@example.com";
             String firstName = "Reset";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
@@ -379,7 +380,6 @@ class OtpServiceTest {
         void generateAndSendOtp_shouldGenerateSixDigitNumericCode() {
             // Given
             String email = "digits@example.com";
-            when(otpRepository.countRecentOtpAttempts(eq(email), any(LocalDateTime.class))).thenReturn(0L);
             when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
 
             // When
@@ -388,196 +388,6 @@ class OtpServiceTest {
 
             // Then
             assertThat(result.getOtpCode()).matches("\\d{6}");
-        }
-    }
-
-    @Nested
-    @DisplayName("Verify OTP With Type Tests")
-    class VerifyOtpWithTypeTests {
-
-        @Test
-        @DisplayName("devrait vérifier OTP avec type correspondant")
-        void verifyOtpWithType_withMatchingType_shouldReturnTrue() {
-            // Given
-            String email = "type@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, code, OtpType.PASSWORD_RESET);
-
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.of(otp));
-            when(otpRepository.save(any(OtpVerification.class))).thenReturn(otp);
-
-            // When
-            boolean result = otpService.verifyOtpWithType(email, code, OtpType.PASSWORD_RESET);
-
-            // Then
-            assertThat(result).isTrue();
-            verify(otpRepository).save(otpCaptor.capture());
-            assertThat(otpCaptor.getValue().getOtpStatus()).isEqualTo(OtpStatus.VERIFIED);
-        }
-
-        @Test
-        @DisplayName("devrait retourner false si le type ne correspond pas")
-        void verifyOtpWithType_withWrongType_shouldReturnFalse() {
-            // Given
-            String email = "type@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, code, OtpType.EMAIL_VERIFICATION);
-
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.of(otp));
-
-            // When
-            boolean result = otpService.verifyOtpWithType(email, code, OtpType.PASSWORD_RESET);
-
-            // Then
-            assertThat(result).isFalse();
-            verify(otpRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("devrait retourner false si aucun OTP valide trouvé")
-        void verifyOtpWithType_withNoOtp_shouldReturnFalse() {
-            // Given
-            String email = "type@example.com";
-            String code = "999999";
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.empty());
-
-            // When
-            boolean result = otpService.verifyOtpWithType(email, code, OtpType.EMAIL_VERIFICATION);
-
-            // Then
-            assertThat(result).isFalse();
-        }
-
-        @Test
-        @DisplayName("devrait retourner false si le code ne peut pas être validé (max tentatives)")
-        void verifyOtpWithType_whenCannotBeValidated_shouldReturnFalse() {
-            // Given
-            String email = "locked@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, code, OtpType.EMAIL_VERIFICATION);
-            otp.setAttempts(5); // atteint maxAttempts (5) → canBeValidated() == false
-
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.of(otp));
-            when(otpRepository.save(any(OtpVerification.class))).thenReturn(otp);
-
-            // When
-            boolean result = otpService.verifyOtpWithType(email, code, OtpType.EMAIL_VERIFICATION);
-
-            // Then
-            assertThat(result).isFalse();
-            verify(otpRepository).save(any(OtpVerification.class));
-        }
-    }
-
-    @Nested
-    @DisplayName("Verify OTP — branche impossible à valider")
-    class VerifyOtpCannotBeValidatedTests {
-
-        @Test
-        @DisplayName("devrait retourner false si le code a atteint le max de tentatives")
-        void verifyOtp_whenMaxAttemptsReached_shouldReturnFalse() {
-            // Given
-            String email = "locked@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, code, OtpType.EMAIL_VERIFICATION);
-            otp.setAttempts(5);
-
-            when(otpRepository.findValidOtpByEmailAndCode(eq(email), eq(code), any(LocalDateTime.class)))
-                    .thenReturn(Optional.of(otp));
-            when(otpRepository.save(any(OtpVerification.class))).thenReturn(otp);
-
-            // When
-            boolean result = otpService.verifyOtp(email, code);
-
-            // Then
-            assertThat(result).isFalse();
-            verify(otpRepository).save(any(OtpVerification.class));
-        }
-    }
-
-    @Nested
-    @DisplayName("Verify OTP And Get Details — branches additionnelles")
-    class VerifyOtpAndGetDetailsAdditionalTests {
-
-        @Test
-        @DisplayName("devrait retourner null si l'OTP est expiré")
-        void verifyOtpAndGetDetails_withExpiredOtp_shouldReturnNull() {
-            // Given
-            String email = "exp@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildExpiredOtp();
-            otp.setEmail(email);
-            otp.setOtpCode(code);
-
-            when(otpRepository.findPendingOtpByEmail(email)).thenReturn(Optional.of(otp));
-
-            // When
-            OtpVerification result = otpService.verifyOtpAndGetDetails(email, code);
-
-            // Then
-            assertThat(result).isNull();
-            verify(otpRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("devrait retourner null si le max de tentatives est atteint")
-        void verifyOtpAndGetDetails_withMaxAttempts_shouldReturnNull() {
-            // Given
-            String email = "max@example.com";
-            String code = "123456";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, code, OtpType.EMAIL_VERIFICATION);
-            otp.setAttempts(5);
-
-            when(otpRepository.findPendingOtpByEmail(email)).thenReturn(Optional.of(otp));
-
-            // When
-            OtpVerification result = otpService.verifyOtpAndGetDetails(email, code);
-
-            // Then
-            assertThat(result).isNull();
-            verify(otpRepository, never()).save(any());
-        }
-
-        @Test
-        @DisplayName("devrait incrémenter les tentatives et retourner null si le code est incorrect")
-        void verifyOtpAndGetDetails_withWrongCode_shouldIncrementAndReturnNull() {
-            // Given
-            String email = "wrong@example.com";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, "123456", OtpType.EMAIL_VERIFICATION);
-
-            when(otpRepository.findPendingOtpByEmail(email)).thenReturn(Optional.of(otp));
-            when(otpRepository.save(any(OtpVerification.class))).thenReturn(otp);
-
-            // When
-            OtpVerification result = otpService.verifyOtpAndGetDetails(email, "000000");
-
-            // Then
-            assertThat(result).isNull();
-            verify(otpRepository).save(otpCaptor.capture());
-            assertThat(otpCaptor.getValue().getAttempts()).isEqualTo(1);
-            assertThat(otpCaptor.getValue().getOtpStatus()).isEqualTo(OtpStatus.PENDING);
-        }
-
-        @ParameterizedTest(name = "code invalide « {0} » → null + tentative incrémentée")
-        @ValueSource(strings = {"111111", "abcdef", "12345", "123-45", "0000000"})
-        @DisplayName("devrait rejeter les codes mal formés ou incorrects")
-        void verifyOtpAndGetDetails_withBadCodeShapes_shouldReturnNull(String badCode) {
-            // Given — l'OTP réel attend "654321"
-            String email = "shape@example.com";
-            OtpVerification otp = TestDataBuilder.buildOtp(email, "654321", OtpType.EMAIL_VERIFICATION);
-
-            when(otpRepository.findPendingOtpByEmail(email)).thenReturn(Optional.of(otp));
-            lenient().when(otpRepository.save(any(OtpVerification.class))).thenReturn(otp);
-
-            // When
-            OtpVerification result = otpService.verifyOtpAndGetDetails(email, badCode);
-
-            // Then
-            assertThat(result).isNull();
         }
     }
 

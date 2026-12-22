@@ -1,0 +1,2 @@
+# The image takes its settings from its build arguments (Dockerfile): a computer's env files stay out of the build.
+**/.env*

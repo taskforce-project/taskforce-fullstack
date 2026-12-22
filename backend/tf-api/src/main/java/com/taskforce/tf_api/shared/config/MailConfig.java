@@ -17,6 +17,9 @@ import java.util.Properties;
 @Configuration
 public class MailConfig {
 
+    /** Au-delà, l'envoi échoue : un serveur qui ne répond plus retiendrait la demande, et l'adresse qu'elle tient (OtpService). */
+    private static final int TIMEOUT_MS = 10_000;
+
     @Value("${mail.host}")
     private String host;
 
@@ -64,6 +67,9 @@ public class MailConfig {
         props.put("mail.smtp.auth", smtpAuth);
         props.put("mail.smtp.starttls.enable", starttlsEnable);
         props.put("mail.smtp.starttls.required", starttlsRequired);
+        props.put("mail.smtp.connectiontimeout", TIMEOUT_MS);
+        props.put("mail.smtp.timeout", TIMEOUT_MS);
+        props.put("mail.smtp.writetimeout", TIMEOUT_MS);
         props.put("mail.debug", debug);
 
         return mailSender;

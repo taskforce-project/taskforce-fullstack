@@ -150,15 +150,25 @@
             <img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAmQAAAGYCAYAAADsqf5DAAAQAElEQVR4AeydB5xU1f32Z3aBpRd7w5rYK4o1f7GBGOz6iiVIUFEQ6YhiRLCBotJEBQvWaKJiRwUEuyIqRaPGxKjRKGKld3be5zm7Z7k7O33uzNzy8OG3p/1O+57be585585sWUT/REAEREAEfEsgFotFfTt4DVwERKCGgARZDQpFREAERMB/BKLRaMwfo9YovUJACj7VSpSOjgRZqnVRWRYESvcizmKQchUBERCB0BOQgk/1EigdHQmyVOuisiwIlO5FnMUgC+qqxkVABERABEQgVwISZLmSUz0REAEREAEREAERcIlAFoLMpR7VTGoCOvlLzUelIiACIiACIhBAAhJkXltUnfx5bUU0HhEQgWITUH8iEEICEmQhXHTXp6xdPdeRqkEREAERKDYBXcqLTbx2fxJktXkolQsB7eplS03+IiACIuA5ArqUl3ZJJMhKy1+9i4AIiIAIiIAIiEAkA0GWwyamwIqACJSegH51S78GGoEIiIAIZEggA0GmTcwMWcpNBLxFQL+63loPjaYgBNSoCASFQAaCLChT1TxSEtBuSko8KhQBERABERCBQhKQICskXT+1rd0Uj66WhiUCIiACIhAGAhJkYVhlzVEEREAEREAERMDTBEouyDxNR4MTAREQAREQgQAT0NMq3llcCTLvrIVGYgjo8mAw6EcgCcRiMb3AS7ey6jkBAT2tkgBKibIkyEoEXt0mI6DLQzIyyvc/gWg0qhe4/5dRMxCBghCQICsIVjUqAiUgoC5FQAREQAR8S0CCzLdLp4GLgAiIgAiElYCOv4O38n4SZMGjrxmJgAgUkICOhwsIV00Xm4C3dnck/ry79hJkXn91aXwiIAIiUDACEn8FQ1u6hsUP4bXXngRZ6V4u6lkERKD0BHw7z9JzVv8ikAsB/S57bfUlyLy2IhqPCIiAEwH1XU4UlBdOAt7adw9gxYIoyCTU8nmDoCnkuZqhoQQRyO8dTxCZaRoiUEoCXvvOkSAr5etCfUsgk5uHB8l3xSq8v5vP5B2PO2PSnEQgGAR0Gw3GOgZiFhJkgVjGQk9C/VdhCft9A+kNNqpUBHKi4/c+K9X66ZpXegISZKVfg2RPfZf+AuN9XWqW+QbyyLsul/s0Ua/Sc8+0h0TBnDbEPz1mZ07L9Kbv+/nKj4DX9kElyPJ5WQayrg+Cy/tfOvmvxMb5eH2u1V35T6F64W1e/n7MtBflvT5fL/SfSVup/KX/MqQS1jJfC3YfT6tAgsxv5D0wXvVdXltEH/Q+njgOLKRb/vU+v9dK8fo7LBcxqj4LRyArPxcbkCDz8upkNzZfvNnNbx7+vL6r85lFGOv68I0Pj5rCuO71ZqyfufyW3nvjliDz8npqbCIgAvkS8G0vke+kVT8QBCTIArGMmXVc3v1Sz3dGqhVoAl7/YgrqZR8CoBoWgfATkCAL/xp4Ygba5fLEMnhuEL64WTojr5V4d2XE3eP3JRGvL5DGJwIikDsBCbLc2flllf06a7+sRiBHqleesgWyf+0FNSsRCBMBCbIwrfZ/56r59vdFFP/Z6DW/8fV97f9fp7xnEN9P/p9WmBn4dv+k+BOvJcgkvL3wYvPFLPOdpe9fW779pfLF62uDaupPkOVoLkGWIzhVEwERyI2A3hblxk21ykJAgqws2N3rVPIti2t48f0W+G6ChV+I0M1Yc04koNc//qosEAPTFERABDInIEGWOatgevriaycYyx/WWeqXLqyrLFFf+grJbyr63/rxwpzqj9fdwXhz/rxwpzqj9fdgXhz/C608cqrSu+JAD9P9w6UEuRIkJWx/9L8w7jkXnwvfl+K3Feo+C8l7yv0go86Udf+upv8G3NiE+qv/uzJffn68RoZsTPUX7Evfz/jVIxg==" alt="TaskForce" class="logo" />
         </div>
         
-        <div class="content">
+        <!--/* Le service en ligne n'a que les comptes : son message mène à l'app desktop (app.download-url). */-->
+        <div class="content" th:with="online=${!#strings.isEmpty(downloadUrl)}">
             <div class="greeting">Welcome, <span th:text="${firstName}">there</span></div>
             <div class="subtitle">Your account is ready</div>
             
-            <p style="color: #737373; font-size: 15px; margin-bottom: 24px;">
+            <p th:unless="${online}" style="color: #737373; font-size: 15px; margin-bottom: 24px;">
                 You can now organize your projects and work with your team.
             </p>
+            <p th:if="${online}" style="color: #737373; font-size: 15px; margin-bottom: 24px;">
+                It signs you in to TaskForce Desktop. Your projects stay on your computer.
+            </p>
             
-            <a th:href="${appUrl}" class="button">Open TaskForce</a>
+            <a th:unless="${online}" th:href="${appUrl}" class="button">Open TaskForce</a>
+            <a th:if="${online}" th:href="${downloadUrl}" class="button">Get the desktop app</a>
+            
+            <p th:if="${online}" style="color: #737373; font-size: 15px;">
+                Your password, passkeys and connected computers are on
+                <a th:href="|${appUrl}/account|" style="color: #171717;">your account page</a>.
+            </p>
             
             <div class="features">
                 <div class="feature-card">
@@ -168,7 +178,7 @@
                     </div>
                 </div>
                 
-                <div class="feature-card">
+                <div class="feature-card" th:unless="${online}">
                     <div class="feature-title">👥 Team work</div>
                     <div class="feature-desc">
                         Invite your team and work together in real time.

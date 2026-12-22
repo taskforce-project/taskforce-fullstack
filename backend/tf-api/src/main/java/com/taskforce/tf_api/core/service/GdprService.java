@@ -1,5 +1,7 @@
 package com.taskforce.tf_api.core.service;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -117,10 +119,70 @@ public class GdprService {
         Map<String, Object> export = new LinkedHashMap<>();
         export.put("exportedAt", LocalDateTime.now());
         export.put("profile", profile);
+        putAccount(export, userId);
         export.put("workspaceMemberships", memberships);
         export.put("skillProfiles", skillProfiles);
         export.put("worklogs", worklogs);
         return export;
+    }
+
+    /**
+     * Ce que le compte garde à côté du profil, tel que ses réglages le montrent : jamais une clé, un jeton ni un secret. Le
+     * journal de connexion de Keycloak, avec l'adresse IP d'une connexion par GitHub ou Google, n'y est pas : la politique de
+     * confidentialité dit de le demander.
+     */
+    private void putAccount(Map<String, Object> export, Long userId) {
+        export.put("passkeys", jdbcTemplate.query(
+            "SELECT label, created, last_used FROM user_credentials WHERE user_entity_user_id = "
+                + "(SELECT passkey_handle FROM users WHERE id = ?) ORDER BY created",
+            (rs, n) -> {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("name", rs.getString("label"));
+                row.put("addedAt", date(rs, "created"));
+                row.put("lastUsedAt", date(rs, "last_used"));
+                return row;
+            },
+            userId));
+
+        export.put("connectedComputers", jdbcTemplate.query(
+            "SELECT name, created_at, last_used_at, revoked_at FROM desktop_sessions WHERE user_id = ? ORDER BY created_at",
+            (rs, n) -> {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("name", rs.getString("name"));
+                row.put("signedInAt", date(rs, "created_at"));
+                row.put("lastOpenedAt", date(rs, "last_used_at"));
+                LocalDateTime signedOut = date(rs, "revoked_at");
+                if (signedOut != null) {
+                    row.put("signedOutAt", signedOut);
+                }
+                return row;
+            },
+            userId));
+
+        List<LocalDateTime> turnedOn = jdbcTemplate.query(
+            "SELECT confirmed_at FROM user_two_factor WHERE user_id = ? AND enabled",
+            (rs, n) -> date(rs, "confirmed_at"), userId);
+        Map<String, Object> twoStep = new LinkedHashMap<>();
+        twoStep.put("on", !turnedOn.isEmpty());
+        if (!turnedOn.isEmpty()) {
+            twoStep.put("turnedOnAt", turnedOn.getFirst());
+        }
+        export.put("twoStepVerification", twoStep);
+
+        // Connexions, exports et demandes de suppression. Ce qui touche un espace est au journal de cet espace.
+        export.put("accountEvents", jdbcTemplate.query(
+            "SELECT action, created_at FROM audit_logs WHERE actor_user_id = ? AND workspace_id IS NULL ORDER BY created_at, id",
+            (rs, n) -> {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("event", rs.getString("action"));
+                row.put("at", date(rs, "created_at"));
+                return row;
+            },
+            userId));
+    }
+
+    private static LocalDateTime date(ResultSet rs, String column) throws SQLException {
+        return rs.getObject(column, LocalDateTime.class);
     }
 
     /**
@@ -232,6 +294,12 @@ public class GdprService {
         jdbcTemplate.update("DELETE FROM workspace_members WHERE user_id = ?", userId);      // appartenances (dont workspaces transférés)
         jdbcTemplate.update("DELETE FROM member_skill_profiles WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM user_two_factor WHERE user_id = ?", userId);        // secret 2FA (TOTP)
+        // Le reste de ce qui ouvrait le compte, que la cascade ne touche pas puisque la ligne du compte reste : les passkeys
+        // et le nom que la personne leur a donné, les ordinateurs connectés à l'app desktop, les codes envoyés à son adresse.
+        jdbcTemplate.update("DELETE FROM user_credentials WHERE user_entity_user_id = "
+            + "(SELECT passkey_handle FROM users WHERE id = ?)", userId);
+        jdbcTemplate.update("DELETE FROM desktop_sessions WHERE user_id = ?", userId);
+        jdbcTemplate.update("DELETE FROM otp_verification WHERE user_id = ? OR email = ?", userId, u.getEmail());
         // Invitations REÇUES : la colonne `email` de workspace_invitations garde l'email de l'utilisateur
         // (PII non couverte par l'anonymisation du row). On l'efface tant que u.getEmail() est réel. Les FK
         // invited_by/created_by portent l'id user (pas d'AuditorAware) → pointent vers le tombstone, pas de PII.
@@ -248,6 +316,8 @@ public class GdprService {
         u.setEmail(User.purgedEmail(u.getId()));
         u.setDisplayName(null);
         u.setAvatarUrl(null);
+        u.setJobTitle(null);
+        u.setPasskeyHandle(null);
         u.setIsActive(false);
         u.setDeletionScheduledAt(null); // purge effectuée
         userRepository.save(u);

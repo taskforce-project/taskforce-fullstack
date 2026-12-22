@@ -164,6 +164,29 @@ describe("Inspector", () => {
     expect(screen.getByText("created")).toBeInTheDocument()
   })
 
+  it("Activity: a request a rule gives to Sarah Chen waits for her, never for the person who delegated (R98)", () => {
+    // Pierre delegated and reads; the rule names Sarah Chen, who has not answered yet.
+    const run = deliveryRun(1, 1)
+    const asked = approval(5, { canDecide: false, waitingFor: [["Sarah Chen"]], binding: true })
+    useDeliveryStore.setState({ activity: { 1: { events: [], approvals: [asked] } } })
+    const model = buildWorkflow({
+      statuses: STATUSES, issues: [issue(1, { status: DOING })], relations: [], documents: {}, me: ME, today: "2026-11-13",
+      runs: [projectRun(run, [asked])],
+    })
+    const node = model.byKey.get("issue-1")
+    if (!node) throw new Error("no node")
+    render(
+      <Inspector slug="acme" projectId={3} node={node} model={model} stages={STATUSES} agents={[agent]}
+        agent={{ name: "Claude Code", logoKey: null, model: null }} me={ME} tab="activity" mode="side" width={360}
+        gestures={{ move: vi.fn(), stop: vi.fn(), retry: vi.fn(), handTo: vi.fn(), ask: vi.fn() }} menuOpen={false} now={now}
+        onTab={vi.fn()} onResize={vi.fn()} onClose={vi.fn()} onSelect={vi.fn()} onOpen={vi.fn()} onOpenMission={vi.fn()} onMenuOpen={vi.fn()} />,
+    )
+
+    expect(screen.getByText("Waiting for Sarah Chen: 1 request")).toBeInTheDocument()
+    expect(screen.getByRole("img", { name: "Waiting for an answer" })).toBeInTheDocument()
+    expect(screen.queryByRole("img", { name: "Waiting for you" })).toBeNull()
+  })
+
   it("Evidence: the rule and its version, the requests, the files, the tests and the proof", async () => {
     useDeliveryStore.setState({
       // Un dossier fini et scellé par une clé sur le poste de l'agent : la ligne de la preuve le dit, comme la page (R161 M5).

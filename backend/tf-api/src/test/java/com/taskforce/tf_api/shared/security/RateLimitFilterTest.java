@@ -4,8 +4,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.bucket4j.TimeMeter;
 import jakarta.servlet.FilterChain;
+
+import java.time.Duration;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,13 +22,13 @@ import static org.mockito.Mockito.verify;
 
 /**
  * Tests unitaires — {@link RateLimitFilter} (protection brute-force / DDoS léger par IP).
- * Vérifie le passage sous quota, le 429 au dépassement, la résolution d'IP (X-Forwarded-For /
- * X-Real-IP / remoteAddr) et le cloisonnement des buckets par profil et par IP.
+ * Vérifie le passage sous quota, le 429 au dépassement et le cloisonnement des buckets par profil et par IP.
+ * D'où vient l'adresse : {@link ClientAddressTest}.
  */
 @DisplayName("RateLimitFilter")
 class RateLimitFilterTest {
 
-    private final RateLimitFilter filter = new RateLimitFilter();
+    private final RateLimitFilter filter = new RateLimitFilter(null, new ClientAddress(""));
 
     private MockHttpServletRequest req(String uri, String forwardedFor, String realIp, String remoteAddr) {
         MockHttpServletRequest r = new MockHttpServletRequest();
@@ -86,44 +92,87 @@ class RateLimitFilterTest {
     }
 
     @Test
-    @DisplayName("résolution d'IP : X-Forwarded-For — DERNIER hop de confiance, pas le 1er (spoofable) (fix M5)")
-    void resolves_ip_from_forwarded_for() throws Exception {
-        FilterChain chain = mock(FilterChain.class);
-        // Le vrai client = le dernier hop (ajouté par nginx). 10 requêtes saturent le quota register.
+    @DisplayName("sans proxy nommé par un réglage, l'adresse est celle de la connexion, quoi que dise la requête")
+    void the_connection_gives_the_address() throws Exception {
         for (int i = 0; i < 10; i++) {
-            filter.doFilter(req("/api/auth/register", "10.0.0.1, 203.0.113.7", null, "127.0.0.1"),
-                new MockHttpServletResponse(), chain);
+            var request = req("/api/auth/register", "198.51.100." + i, "198.51.100." + i, "203.0.113.7");
+            request.addHeader("CF-Connecting-IP", "198.51.100." + i);
+            filter.doFilter(request, new MockHttpServletResponse(), mock(FilterChain.class));
         }
-        // Un attaquant qui change la 1re valeur mais garde le dernier hop → MÊME bucket → toujours bloqué.
         var blocked = new MockHttpServletResponse();
-        filter.doFilter(req("/api/auth/register", "9.9.9.9, 203.0.113.7", null, "127.0.0.1"), blocked, mock(FilterChain.class));
+        filter.doFilter(req("/api/auth/register", null, null, "203.0.113.7"), blocked, mock(FilterChain.class));
         assertThat(blocked.getStatus()).isEqualTo(429);
     }
 
     @Test
-    @DisplayName("résolution d'IP : CF-Connecting-IP prioritaire, non spoofable via X-Forwarded-For (fix M5)")
-    void resolves_ip_from_cf_connecting_ip() throws Exception {
-        FilterChain chain = mock(FilterChain.class);
+    @DisplayName("derrière le proxy nommé par le réglage, chaque personne a sa limite")
+    void each_person_behind_the_proxy_has_a_limit() throws Exception {
+        RateLimitFilter behindProxy = new RateLimitFilter(null, new ClientAddress("X-Real-IP"));
         for (int i = 0; i < 10; i++) {
-            var r = req("/api/auth/register", "1.1.1.1", null, "127.0.0.1");
-            r.addHeader("CF-Connecting-IP", "203.0.113.20");
-            filter.doFilter(r, new MockHttpServletResponse(), chain);
+            behindProxy.doFilter(req("/api/auth/register", null, "203.0.113.7", "127.0.0.1"),
+                new MockHttpServletResponse(), mock(FilterChain.class));
         }
-        // X-Forwarded-For différent mais MÊME CF-Connecting-IP (posé par Cloudflare) → même bucket → bloqué.
-        var r2 = req("/api/auth/register", "2.2.2.2", null, "127.0.0.1");
-        r2.addHeader("CF-Connecting-IP", "203.0.113.20");
+
         var blocked = new MockHttpServletResponse();
-        filter.doFilter(r2, blocked, mock(FilterChain.class));
+        behindProxy.doFilter(req("/api/auth/register", null, "203.0.113.7", "127.0.0.1"), blocked, mock(FilterChain.class));
+        var someoneElse = new MockHttpServletResponse();
+        behindProxy.doFilter(req("/api/auth/register", null, "203.0.113.8", "127.0.0.1"), someoneElse, mock(FilterChain.class));
+
         assertThat(blocked.getStatus()).isEqualTo(429);
+        assertThat(someoneElse.getStatus()).isEqualTo(200);
     }
 
-    @Test
-    @DisplayName("résolution d'IP : X-Real-IP utilisé si X-Forwarded-For absent")
-    void resolves_ip_from_real_ip() throws Exception {
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} et {1} : {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        // Le même réseau, quelle que soit l'écriture.
+        "2001:db8:1:2::1,            2001:db8:1:2:ffff:ffff:ffff:ffff,  429",
+        "2001:db8:1:2::1,            2001:0DB8:0001:0002:0:0:0:99,      429",
+        // Le réseau d'à côté.
+        "2001:db8:1:2::1,            2001:db8:1:3::1,                   200",
+        // Une adresse IPv4 écrite en IPv6 reste cette adresse-là.
+        "::ffff:203.0.113.7,         203.0.113.7,                       429",
+        "::ffff:203.0.113.7,         ::ffff:203.0.113.8,                200",
+    })
+    @DisplayName("un réseau IPv6 (/64), celui d'une connexion, compte comme une adresse")
+    void an_ipv6_network_counts_as_one_address(String first, String second, int status) throws Exception {
+        for (int i = 0; i < 10; i++) {
+            filter.doFilter(req("/api/auth/login", null, null, first), new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+
         var response = new MockHttpServletResponse();
-        FilterChain chain = mock(FilterChain.class);
-        filter.doFilter(req("/api/projects", null, "198.51.100.5", "127.0.0.1"), response, chain);
-        verify(chain, times(1)).doFilter(any(), any());
+        filter.doFilter(req("/api/auth/login", null, null, second), response, mock(FilterChain.class));
+        assertThat(response.getStatus()).isEqualTo(status);
+    }
+
+    @Test
+    @DisplayName("en mémoire, une adresse s'oublie quand sa limite est de nouveau entière, jamais avant")
+    void an_address_is_forgotten_once_its_limit_is_whole() throws Exception {
+        AtomicLong seconds = new AtomicLong();
+        TimeMeter clock = new TimeMeter() {
+            @Override public long currentTimeNanos() { return Duration.ofSeconds(seconds.get()).toNanos(); }
+            @Override public boolean isWallClockBased() { return false; }
+        };
+        RateLimitFilter timed = new RateLimitFilter(null, new ClientAddress(""), clock);
+        for (int i = 0; i < 1000; i++) {
+            timed.doFilter(req("/api/projects", null, null, "10.0." + i / 256 + "." + i % 256),
+                new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+        seconds.set(59);
+        for (int i = 0; i < 10; i++) {
+            timed.doFilter(req("/api/auth/login", null, null, "203.0.113.7"), new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+
+        seconds.set(61);
+        var stillBlocked = new MockHttpServletResponse();
+        timed.doFilter(req("/api/auth/login", null, null, "203.0.113.7"), stillBlocked, mock(FilterChain.class));
+        assertThat(stillBlocked.getStatus()).isEqualTo(429);
+        Map<?, Map<?, ?>> kept = (Map<?, Map<?, ?>>) ReflectionTestUtils.getField(timed, "localBuckets");
+        assertThat(kept.values().stream().mapToInt(Map::size).sum()).isEqualTo(1);
+
+        seconds.set(120);
+        var open = new MockHttpServletResponse();
+        timed.doFilter(req("/api/auth/login", null, null, "203.0.113.7"), open, mock(FilterChain.class));
+        assertThat(open.getStatus()).isEqualTo(200);
     }
 
     @Test
@@ -190,15 +239,35 @@ class RateLimitFilterTest {
         assertThat(Integer.parseInt(after.getHeader("X-RateLimit-Remaining"))).isEqualTo(remainingBefore - 1);
     }
 
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} compte avec {1}")
+    @org.junit.jupiter.params.provider.CsvSource({
+        "/api/auth/l%6Fgin, /api/auth/login, 10",
+        "/api/%61uth/reset-password, /api/auth/reset-password, 10",
+        "/api/auth;a=b/login, /api/auth/login, 10",
+        "/api/workspaces/x/smart%2Dassign, /api/workspaces/x/smart-assign, 20",
+    })
+    @DisplayName("la limite est celle de la route, quelle que soit l'écriture du chemin")
+    void the_limit_is_the_one_of_the_route(String written, String route, int limit) throws Exception {
+        for (int i = 0; i < limit; i++) {
+            filter.doFilter(req(route, null, null, "7.7.7.7"), new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+
+        var blocked = new MockHttpServletResponse();
+        filter.doFilter(req(written, null, null, "7.7.7.7"), blocked, mock(FilterChain.class));
+        assertThat(blocked.getStatus()).isEqualTo(429);
+    }
+
     @org.junit.jupiter.params.ParameterizedTest(name = "{0} : {1} requêtes par minute")
     @org.junit.jupiter.params.provider.CsvSource({
+        "/api/auth/reset-password, 10",
+        "/api/auth/oauth/2fa, 10",
         "/api/auth/passkey/options, 30",
         "/api/auth/passkey/login, 10",
         "/api/auth/desktop/token, 10",
         "/api/auth/desktop/revoke, 10",
         "/api/auth/desktop/session, 20",
     })
-    @DisplayName("les routes de connexion par passkey et de l'app de bureau sont limitées comme la connexion")
+    @DisplayName("les routes qui acceptent un code, une passkey ou l'app de bureau sont limitées comme la connexion")
     void sign_in_routes_are_limited(String path, int limit) throws Exception {
         FilterChain chain = mock(FilterChain.class);
         for (int i = 0; i < limit; i++) {

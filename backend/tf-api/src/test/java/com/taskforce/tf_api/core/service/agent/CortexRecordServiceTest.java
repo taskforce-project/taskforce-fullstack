@@ -18,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.taskforce.tf_api.core.harness.evidence.EvidenceChain;
+import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.model.CortexRecord;
 import com.taskforce.tf_api.core.model.CortexRecordEvent;
 import com.taskforce.tf_api.core.repository.CortexRecordEventRepository;
@@ -138,6 +139,41 @@ class CortexRecordServiceTest {
         assertThat(stored.getLast().getData())
             .isEqualTo("{\"arguments\":\"{\\\"title\\\":\\\"T\\\"}\",\"decision\":\"approved\",\"tool\":\"create_note\"}");
         assertThat(service.approve(id, "create_note", 7L, "{\"title\":\"T\"}")).isFalse(); // un deuxième clic
+    }
+
+    /** Un faux jeton, écrit en morceaux : sa forme se reconnaît, et il n'ouvre rien. */
+    private static final String TOKEN = "gh" + "p_" + "a".repeat(36);
+
+    @Test
+    @DisplayName("les arguments d'un geste qui porte un secret : le dossier garde la marque, dans l'accord comme dans une réponse")
+    void the_arguments_of_a_secret_are_withheld() {
+        UUID id = proposedNote();
+        String ref = asked(id);
+
+        service.approve(id, "create_note", 7L, "{\"title\":\"Deploy\",\"content\":\"" + TOKEN + "\"}");
+        assertThat(stored.getLast().getData()).isEqualTo("{\"arguments\":\"" + ArgumentSecrets.WITHHELD
+            + "\",\"decision\":\"approved\",\"tool\":\"create_note\"}");
+        service.answer(id, "create_project", ref, 7L, Map.of("name", TOKEN, "repository", "new-private"));
+        assertThat(stored.getLast().getData())
+            .contains("\"answers\":{\"name\":\"" + ArgumentSecrets.WITHHELD + "\",\"repository\":\"new-private\"}");
+        assertThat(stored).extracting(CortexRecordEvent::getData).noneMatch(data -> data.contains(TOKEN));
+    }
+
+    @Test
+    @DisplayName("les faits d'un geste qui porte un secret : la marque pour chaque argument, rien d'un nom qui en est un, le reste tel quel")
+    void the_argument_facts_of_a_secret_are_withheld() {
+        Map<String, String> facts = new LinkedHashMap<>();
+        facts.put("action", "mcp.write");
+        facts.put("tool", "linear__save_issue");
+        facts.put("arg.title", "Deploy");
+        assertThat(CortexRecordService.keptFacts(facts)).isSameAs(facts); // sans secret, tels quels
+
+        facts.put("secret", "true");
+        facts.put("arg.note", TOKEN);
+        facts.put("arg." + TOKEN, "on");
+        assertThat(CortexRecordService.keptFacts(facts)).containsExactlyInAnyOrderEntriesOf(Map.of(
+            "action", "mcp.write", "tool", "linear__save_issue", "secret", "true",
+            "arg.title", ArgumentSecrets.WITHHELD, "arg.note", ArgumentSecrets.WITHHELD));
     }
 
     @ParameterizedTest(name = "résultat {1} de {0}, accord de create_note : {2}")

@@ -96,4 +96,29 @@ describe("desktop-handoff", () => {
       expect(() => clearDesktopRequest()).not.toThrow();
     });
   });
+
+  describe("in the account-only build of the online service", () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    /** `ACCOUNT_ONLY` est figé au chargement : le module est rechargé avec le drapeau du build. */
+    async function load() {
+      vi.stubEnv("NEXT_PUBLIC_ACCOUNT_ONLY", "true");
+      vi.resetModules();
+      return import("./desktop-handoff");
+    }
+
+    it("lands every sign-in on the account page, never on the onboarding nor the home of a workspace", async () => {
+      const handoff = await load();
+
+      expect(handoff.afterSignInPath("/")).toBe("/account");
+      expect(handoff.afterSignInPath("/onboarding")).toBe("/account");
+    });
+
+    it("still sends a sign-in the desktop app asked for back to the app's agreement page", async () => {
+      const handoff = await load();
+      handoff.saveDesktopRequest({ codeChallenge: CHALLENGE, redirectUri: REDIRECT, state: "state-123", signUp: false, savedAt: Date.now() });
+
+      expect(handoff.afterSignInPath("/")).toBe(DESKTOP_SIGN_IN_PATH);
+    });
+  });
 });

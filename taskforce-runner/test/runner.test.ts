@@ -21,9 +21,24 @@ function config(overrides: Partial<RunnerConfig["agent"]> = {}): RunnerConfig {
   return {
     ...parseRunnerConfigFile({}),
     apiUrl: "http://localhost:8080/api", clientId: "tf-runner-test", clientSecret: "s3cret",
-    home: "/tmp/tf-runner",
+    home: "/tmp/tf-runner", gateHome: "/tmp/tf-gate",
     agent: { ...parseRunnerConfigFile({}).agent, ...overrides },
   };
+}
+
+interface SessionSettings {
+  includeCoAuthoredBy?: boolean;
+  disableAllHooks?: boolean;
+  allowedHttpHookUrls?: string[];
+  httpHookAllowedEnvVars?: string[];
+  env?: Record<string, string>;
+  hooks: Record<string, Array<{ matcher: string; hooks: Array<Record<string, unknown>> }>>;
+}
+
+/** Les réglages de session que le runner écrit, servis par un serveur local sur le port 5000. */
+function settingsOf(approvalTimeoutMinutes?: number): SessionSettings {
+  return agentSettings(config(approvalTimeoutMinutes ? { approvalTimeoutMinutes } : {}), "http://127.0.0.1:5000/permission",
+    "http://127.0.0.1:5000/pre-tool-use", "http://127.0.0.1:5000/config-change") as unknown as SessionSettings;
 }
 
 describe("branchName", () => {
@@ -172,10 +187,16 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
     assert.equal(args[args.indexOf("--model") + 1], "claude-sonnet-5"); // modèle choisi à la délégation
   });
 
-  it("ignore les réglages du dépôt cloné (hooks, URL d'API) : seuls ceux de la personne et du runner", () => {
+  it("ni les réglages du dépôt cloné, ni ceux de la personne (skills, agents, plugins) : seuls ceux du runner (R159, B1)", () => {
     const args = agentArgs(config(), claim, "/tmp/mcp.json", "/tmp/settings.json");
-    assert.equal(args[args.indexOf("--setting-sources") + 1], "user");
+    assert.equal(args[args.indexOf("--setting-sources") + 1], "");
     assert.equal(args[args.indexOf("--settings") + 1], "/tmp/settings.json");
+  });
+
+  it("aucun skill ni aucune commande de Claude Code, une reprise comprise", () => {
+    for (const session of [null, "22222222-2222-4222-8222-222222222222"]) {
+      assert.ok(agentArgs(config(), claim, "/tmp/mcp.json", "/tmp/settings.json", session).includes("--disable-slash-commands"));
+    }
   });
 
   it("le modèle de la configuration prime sur celui de la délégation", () => {
@@ -234,20 +255,21 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
     assert.equal(env.TF_HOOK_TOKEN, undefined);
   });
 
-  it("L9 (R159) : rien du runner ne descend chez l'agent, ni son dossier, ni son adresse", () => {
+  it("L9 (R159) : rien du runner ne descend chez l'agent, ni son dossier, ni son adresse, ni le dossier de l'alerte", () => {
     const env = agentEnv(config(), {
       PATH: "/bin", TASKFORCE_RUNNER_HOME: "C:/Users/ada/AppData/Roaming/TaskForce/runner",
       TASKFORCE_RUNNER_API_URL: "http://127.0.0.1:8080/api", TASKFORCE_RUNNER_REPOS: "acme/website=C:/src/website",
+      TASKFORCE_API_URL: "http://127.0.0.1:8080/api", TASKFORCE_GATE_HOME: "C:/Users/ada/.taskforce-runner",
     });
     assert.equal(env.TASKFORCE_RUNNER_HOME, undefined);
-    assert.deepEqual(Object.keys(env).filter((name) => name.startsWith("TASKFORCE_RUNNER_")), []);
+    assert.deepEqual(Object.keys(env).filter((name) => name.startsWith("TASKFORCE_")), []);
     assert.equal(env.PATH, "/bin");
   });
 
   it("le jeton du serveur local de validations passe par l'environnement, jamais par un fichier", () => {
     assert.equal(agentEnv(config(), { TF_HOOK_TOKEN: "stale" }, "fresh").TF_HOOK_TOKEN, "fresh");
     assert.equal(agentEnv(config(), { TF_HOOK_TOKEN: "stale" }).TF_HOOK_TOKEN, undefined);
-    assert.ok(!JSON.stringify(agentSettings(config(), "http://127.0.0.1:5000/permission", "http://127.0.0.1:5000/pre-tool-use")).includes("fresh"));
+    assert.ok(!JSON.stringify(settingsOf()).includes("fresh"));
   });
 
   it("refus permanents : push et gh restent au runner, même validés dans l'app", () => {
@@ -269,10 +291,7 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
   ];
   for (const [event, url, timeout] of hooks) {
     it(`réglages de session : hook ${event} HTTP authentifié, sur toute action, garde fermée`, () => {
-      const settings = agentSettings(config({ approvalTimeoutMinutes: 5 }), "http://127.0.0.1:5000/permission", "http://127.0.0.1:5000/pre-tool-use") as {
-        includeCoAuthoredBy?: boolean;
-        hooks: Record<string, Array<{ matcher: string; hooks: Array<Record<string, unknown>> }>>;
-      };
+      const settings = settingsOf(5);
       const entry = settings.hooks[event]?.[0];
       const hook = entry?.hooks[0];
       assert.equal(settings.includeCoAuthoredBy, false);
@@ -285,6 +304,31 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
       assert.equal(hook?.onFailure, "block");
     });
   }
+
+  it("réglages de session : ce qui ferait taire les hooks de la porte est figé, au-dessus des réglages de la personne", () => {
+    const settings = settingsOf();
+    assert.equal(settings.disableAllHooks, false);
+    // Les listes s'ajoutent d'un fichier à l'autre : l'adresse et la variable de nos hooks y restent.
+    assert.deepEqual(settings.allowedHttpHookUrls, ["http://127.0.0.1:5000/*"]);
+    assert.deepEqual(settings.httpHookAllowedEnvVars, ["TF_HOOK_TOKEN"]);
+    // Une mention `@fichier` reste du texte, dans le brief comme dans une correction, et la mission part sans les notes
+    // que Claude Code garde d'une session à l'autre.
+    assert.deepEqual(settings.env, {
+      CLAUDE_CODE_SAFE_MODE: "0", CLAUDE_CODE_SIMPLE: "0", CLAUDE_CODE_DISABLE_FILE_MENTIONS: "1", CLAUDE_CODE_DISABLE_AUTO_MEMORY: "1",
+    });
+  });
+
+  it("réglages de session : un changement des réglages de la personne passe par le serveur local, garde fermée", () => {
+    const entry = settingsOf().hooks.ConfigChange?.[0];
+    const hook = entry?.hooks[0];
+    assert.equal(entry?.matcher, "user_settings");
+    assert.equal(hook?.type, "http");
+    assert.equal(hook?.url, "http://127.0.0.1:5000/config-change");
+    assert.deepEqual(hook?.headers, { Authorization: "Bearer $TF_HOOK_TOKEN" });
+    assert.deepEqual(hook?.allowedEnvVars, ["TF_HOOK_TOKEN"]);
+    assert.equal(hook?.onFailure, "block");
+    assert.equal(hook?.timeout, 30);
+  });
 
   it("clé API : conservée, et exigée", () => {
     assert.equal(agentEnv(config({ auth: "api-key" }), { ANTHROPIC_API_KEY: "sk-ant-x" }).ANTHROPIC_API_KEY, "sk-ant-x");

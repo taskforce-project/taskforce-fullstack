@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.taskforce.tf_api.core.dto.response.AuthResponse;
 import com.taskforce.tf_api.core.service.AuthService;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
+import com.taskforce.tf_api.shared.exception.PublicMessage;
 import com.taskforce.tf_api.shared.security.OAuthLoginService;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 
@@ -110,7 +111,7 @@ public class OAuthLoginController {
         } catch (Exception e) {
             log.error("Finalisation de la connexion externe impossible : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
@@ -122,7 +123,7 @@ public class OAuthLoginController {
         } catch (Exception e) {
             log.warn("Second facteur de connexion externe refusé : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 

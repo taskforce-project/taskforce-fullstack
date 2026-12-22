@@ -27,7 +27,7 @@ export default function LegalNoticesPage() {
         </Link>
 
         <h1 className="text-3xl font-bold text-foreground mb-2">Legal Notices & Terms of Service</h1>
-        <p className="text-sm text-muted-foreground mb-10">Last updated: June 10, 2026</p>
+        <p className="text-sm text-muted-foreground mb-10">Last updated: December 15, 2026</p>
 
         <div className="prose prose-sm dark:prose-invert max-w-none space-y-8 text-muted-foreground">
 
@@ -54,7 +54,7 @@ export default function LegalNoticesPage() {
           <section>
             <h2 className="text-lg font-semibold text-foreground mb-3">3. Description of service</h2>
             <p>
-              TaskForce is open-source project management software (AGPL-3.0) providing issue tracking, cycles, team collaboration, document pages, and AI-assisted features. This instance is provided &ldquo;as is&rdquo;, free of charge, with no uptime guarantee.
+              TaskForce is open-source project management software (AGPL-3.0) that runs on your computer, in TaskForce Desktop. This online service keeps the account you sign in with. It is provided &ldquo;as is&rdquo;, free of charge, with no uptime guarantee.
             </p>
           </section>
 

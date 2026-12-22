@@ -36,6 +36,10 @@ public class EmailService {
     @Value("${app.url:http://localhost:3000}")
     private String appUrl;
 
+    /** Où prendre l'app desktop, au service en ligne seulement : le travail s'y fait. Vide ailleurs. */
+    @Value("${app.download-url:}")
+    private String downloadUrl;
+
     /**
      * Envoie un code OTP par email
      */
@@ -68,6 +72,7 @@ public class EmailService {
             Context context = new Context();
             context.setVariable("firstName", firstName);
             context.setVariable("appUrl", appUrl);
+            context.setVariable("downloadUrl", downloadUrl);
             
             String htmlContent = templateEngine.process("email/welcome-email", context);
             

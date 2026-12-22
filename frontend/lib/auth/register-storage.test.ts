@@ -1,19 +1,22 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   getRegisterData,
   setRegisterData,
   clearRegisterData,
   hasRegisterData,
+  REGISTER_DATA_LIFETIME_MS,
   type RegisterData,
 } from './register-storage';
 
 describe('register-storage', () => {
   beforeEach(() => {
     // Clear sessionStorage before each test
+    clearRegisterData();
     sessionStorage.clear();
   });
 
   afterEach(() => {
+    clearRegisterData();
     sessionStorage.clear();
   });
 
@@ -30,7 +33,7 @@ describe('register-storage', () => {
 
       const stored = sessionStorage.getItem('registerData');
       expect(stored).toBeTruthy();
-      expect(JSON.parse(stored!)).toEqual(data);
+      expect(JSON.parse(stored!)).toEqual({ ...data, savedAt: expect.any(Number) });
     });
 
     it('should merge partial data with existing data', () => {
@@ -91,11 +94,11 @@ describe('register-storage', () => {
       });
     });
 
-    it('should store empty object if no previous data exists', () => {
+    it('should store only its date if no data is given', () => {
       setRegisterData({});
 
       const stored = sessionStorage.getItem('registerData');
-      expect(stored).toBe('{}');
+      expect(JSON.parse(stored!)).toEqual({ savedAt: expect.any(Number) });
     });
   });
 
@@ -348,6 +351,58 @@ describe('register-storage', () => {
       const retrieved = getRegisterData();
 
       expect(retrieved).toEqual(unicodeData);
+    });
+  });
+
+  // Elles portent le mot de passe choisi : une heure après leur dernière écriture, elles n'existent plus.
+  describe('One hour, then gone', () => {
+    const signUp = { email: 'a@b.co', password: 'Password123!' };
+
+    afterEach(() => {
+      clearRegisterData();
+      vi.useRealTimers();
+    });
+
+    it('is forgotten an hour after it was last written, even in a tab that stays open', () => {
+      vi.useFakeTimers();
+      setRegisterData(signUp);
+
+      vi.advanceTimersByTime(REGISTER_DATA_LIFETIME_MS - 1000);
+      expect(sessionStorage.getItem('registerData')).not.toBeNull();
+
+      vi.advanceTimersByTime(1000);
+      expect(sessionStorage.getItem('registerData')).toBeNull();
+    });
+
+    it('starts its hour again at each write', () => {
+      vi.useFakeTimers();
+      setRegisterData(signUp);
+      vi.advanceTimersByTime(30 * 60 * 1000);
+      setRegisterData({ codeSentTo: 'a@b.co' });
+
+      vi.advanceTimersByTime(45 * 60 * 1000);
+
+      expect(getRegisterData()).toEqual({ ...signUp, codeSentTo: 'a@b.co' });
+    });
+
+    it('a tab reopened within the hour finds it, and forgets it when the hour ends', () => {
+      vi.useFakeTimers();
+      sessionStorage.setItem('registerData', JSON.stringify({ ...signUp, savedAt: Date.now() - 50 * 60 * 1000 }));
+
+      expect(getRegisterData()).toEqual(signUp);
+
+      vi.advanceTimersByTime(10 * 60 * 1000);
+      expect(sessionStorage.getItem('registerData')).toBeNull();
+    });
+
+    it.each([
+      ['after its hour', { ...signUp, savedAt: Date.now() - REGISTER_DATA_LIFETIME_MS - 1 }],
+      ['written without a date, by an earlier version', signUp],
+    ])('is erased when read %s', (_case, stored) => {
+      sessionStorage.setItem('registerData', JSON.stringify(stored));
+
+      expect(getRegisterData()).toBeNull();
+      expect(sessionStorage.getItem('registerData')).toBeNull();
     });
   });
 

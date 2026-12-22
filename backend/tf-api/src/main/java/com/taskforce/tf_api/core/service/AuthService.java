@@ -2,6 +2,7 @@ package com.taskforce.tf_api.core.service;
 
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import java.util.Map;
 
@@ -17,7 +18,6 @@ import com.taskforce.tf_api.core.dto.response.RegisterResponse;
 import com.taskforce.tf_api.core.dto.response.UserResponse;
 import com.taskforce.tf_api.core.dto.response.VerifyOtpResponse;
 import com.taskforce.tf_api.core.enums.OtpType;
-import com.taskforce.tf_api.core.model.OtpVerification;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.service.WorkspaceService;
@@ -30,6 +30,10 @@ import com.nimbusds.jwt.JWTParser;
 
 import java.text.ParseException;
 import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,9 +43,10 @@ import lombok.extern.slf4j.Slf4j;
  * Orchestre Keycloak, OTP, et la création d'utilisateur
  */
 @Service
+@Profile("!desktop")
 @RequiredArgsConstructor
 @Slf4j
-@Transactional
+@Transactional(noRollbackFor = OtpService.InvalidCode.class) // un code refusé reste compté
 public class AuthService {
 
     private final KeycloakService keycloakService;
@@ -54,6 +59,10 @@ public class AuthService {
     private final HumanChallengeService humanChallengeService;
     private final TwoFactorService twoFactorService;
     private final OAuthTwoFactorChallenge oauthTwoFactorChallenge;
+    private final DesktopSessionService desktopSessionService;
+
+    /** Ce que Keycloak refuse dans un prénom ou un nom. */
+    private static final Pattern NOT_IN_A_NAME = Pattern.compile("[<>&\"$%!#?§,;:*~/\\\\|^=\\[\\]{}()\\p{Cntrl}]");
 
     // Miroir du délai de grâce (GdprService) : expose la date de PURGE dans la réponse d'auth.
     @Value("${taskforce.account.deletion-grace-days:30}")
@@ -75,14 +84,12 @@ public class AuthService {
     }
 
     /**
-     * Inscription d'un nouvel utilisateur
-     * 1. Crée le compte dans Keycloak (ou renvoie OTP si déjà créé mais non vérifié)
-     * 2. Génère et envoie le code OTP
-     * 3. Retourne une réponse indiquant que l'OTP a été envoyé
-     * 
-     * Reçoit toutes les informations en une seule fois. Aucun choix de forfait : TaskForce est libre (ADR-016).
-     * Méthode idempotente : si l'utilisateur existe déjà dans Keycloak mais n'est pas vérifié,
-     * renvoie simplement un OTP au lieu de lever une erreur.
+     * Inscription, première étape : un code part vers l'adresse. Aucun compte n'existe avant la seconde étape, ni ici ni
+     * dans Keycloak : {@link #verifyOtpAndCompleteRegistration} le crée pour la personne qui tape le code. Recommencer
+     * est permis jusque-là, et le nouveau code remplace l'ancien.
+     *
+     * <p>Aucun choix de forfait : TaskForce est libre (ADR-016). Sur une instance sans vérification d'e-mail, le compte
+     * est créé tout de suite.</p>
      */
     public RegisterResponse register(RegisterRequest request) {
         log.info("Tentative d'inscription pour : {}", LogSafe.of(request.getEmail()));
@@ -95,69 +102,22 @@ public class AuthService {
             throw new RuntimeException(refus);
         }
 
-        // Vérifier si l'email existe déjà dans notre DB (utilisateur complètement enregistré)
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("This email is already in use. Please sign in.");
-        }
-
-        String keycloakId;
-        String firstName = request.getFirstName();
-        boolean userAlreadyExists = false;
-
-        // Vérifier si l'email existe déjà dans Keycloak
-        if (keycloakService.emailExists(request.getEmail())) {
-            // Récupérer l'utilisateur Keycloak existant
-            UserRepresentation keycloakUser = keycloakService.getUserByEmail(request.getEmail());
-            
-            // Si l'email est déjà vérifié, l'utilisateur doit se connecter
-            if (Boolean.TRUE.equals(keycloakUser.isEmailVerified())) {
-                throw new RuntimeException("This email is already verified. Please sign in.");
-            }
-            
-            // L'utilisateur existe mais n'est pas encore vérifié → renvoyer OTP (idempotent)
-            keycloakId = keycloakUser.getId();
-            firstName = keycloakUser.getFirstName(); // Utiliser le prénom de Keycloak
-            userAlreadyExists = true;
-            log.info("Utilisateur déjà créé dans Keycloak mais non vérifié : {}. Renvoi d'OTP.", LogSafe.of(request.getEmail()));
-        } else {
-            // Créer l'utilisateur dans Keycloak avec gestion de race condition
-            try {
-                keycloakId = keycloakService.createUser(
-                    request.getEmail(),
-                    request.getPassword(),
-                    request.getFirstName(),
-                    request.getLastName()
-                );
-                log.info("Nouvel utilisateur créé dans Keycloak : {}", LogSafe.of(request.getEmail()));
-            } catch (RuntimeException e) {
-                // Si l'utilisateur a été créé entre-temps (race condition), le récupérer
-                if (e.getMessage() != null && e.getMessage().contains("User exists")) {
-                    log.warn("Race condition détectée : utilisateur créé entre-temps pour {}", LogSafe.of(request.getEmail()));
-                    UserRepresentation keycloakUser = keycloakService.getUserByEmail(request.getEmail());
-                    
-                    // Vérifier si l'email est vérifié
-                    if (Boolean.TRUE.equals(keycloakUser.isEmailVerified())) {
-                        throw new RuntimeException("This email is already verified. Please sign in.");
-                    }
-                    
-                    keycloakId = keycloakUser.getId();
-                    firstName = keycloakUser.getFirstName();
-                    userAlreadyExists = true;
-                } else {
-                    // Erreur différente, la relever
-                    throw e;
-                }
-            }
-        }
+        // Une seule demande à la fois pour cette adresse : sans code à envoyer, le compte est créé dans celle-ci.
+        otpService.lockAddress(request.getEmail());
+        Optional<UserRepresentation> unconfirmed = requireFreeAddress(request.getEmail());
 
         // Instance sans vérification d'e-mail (pas de SMTP) : aucun code à envoyer, le compte est prêt.
         if (!signupEmailVerification) {
-            if (userAlreadyExists) {
-                // Compte resté non vérifié d'une tentative précédente : il prend ce qui vient d'être saisi.
+            if (unconfirmed.isPresent()) {
+                // Un compte qu'une inscription peut remplacer prend ce qui vient d'être saisi.
+                String keycloakId = unconfirmed.get().getId();
                 keycloakService.updatePassword(keycloakId, request.getPassword());
                 keycloakService.updateUserNames(keycloakId, request.getFirstName(), request.getLastName());
+                keycloakService.verifyEmail(keycloakId);
+                openAccount(keycloakId, request.getEmail(), request.getFirstName(), request.getLastName());
+            } else {
+                createAccount(request.getEmail(), request.getPassword(), request.getFirstName(), request.getLastName());
             }
-            completeRegistration(request.getEmail());
             log.info("Inscription sans vérification d'e-mail pour : {}", LogSafe.of(request.getEmail()));
             return RegisterResponse.builder()
                 .message("Account created. You can now sign in.")
@@ -166,18 +126,10 @@ public class AuthService {
                 .build();
         }
 
-        // Générer et envoyer le code OTP
         otpService.generateAndSendOtp(
-            request.getEmail(),
-            firstName, // Utiliser le prénom récupéré (peut venir de Keycloak ou de la requête)
-            OtpType.EMAIL_VERIFICATION,
-            null, // userId pas encore créé dans notre DB
-            keycloakId
-        );
+            request.getEmail(), request.getFirstName(), OtpType.EMAIL_VERIFICATION, null, null);
 
-        log.info("Inscription {} pour : {}. OTP envoyé.",
-            userAlreadyExists ? "réessayée" : "réussie",
-            LogSafe.of(request.getEmail()));
+        log.info("Inscription commencée pour : {}. Code envoyé.", LogSafe.of(request.getEmail()));
 
         return RegisterResponse.builder()
             .message("A verification code has been sent to your email address")
@@ -188,22 +140,19 @@ public class AuthService {
     }
 
     /**
-     * Vérification du code OTP et finalisation de l'inscription
-     * 1. Vérifie le code OTP
-     * 2. Marque l'email comme vérifié dans Keycloak
-     * 3. Crée l'utilisateur dans notre DB et son workspace initial ; la personne se connecte ensuite
+     * Inscription, seconde étape : le code prouve l'adresse, et la personne qui le tape choisit le mot de passe et le nom
+     * du compte. Elle se connecte ensuite.
      */
     public VerifyOtpResponse verifyOtpAndCompleteRegistration(VerifyOtpRequest request) {
         log.info("Vérification OTP pour : {}", LogSafe.of(request.getEmail()));
 
-        // Vérifier le code OTP (les tentatives sont incrémentées automatiquement en cas d'échec)
-        OtpVerification otpVerification = otpService.verifyOtpAndGetDetails(request.getEmail(), request.getOtpCode());
+        otpService.verifyOtp(request.getEmail(), request.getOtpCode(), OtpType.EMAIL_VERIFICATION);
 
-        if (otpVerification == null) {
-            throw new RuntimeException("Invalid or expired verification code");
-        }
-
-        completeRegistration(request.getEmail());
+        // Un compte qu'une inscription peut remplacer laisse sa place : celui qui vient de prouver l'adresse repart d'un
+        // compte neuf.
+        requireFreeAddress(request.getEmail())
+            .ifPresent(unconfirmed -> keycloakService.deleteUser(unconfirmed.getId()));
+        createAccount(request.getEmail(), request.getPassword(), request.getFirstName(), request.getLastName());
 
         // Depuis la migration OIDC : plus d'auto-login (Keycloak ne peut émettre un token sans
         // mot de passe, absent à ce stade). Le compte est prêt ; le front redirige vers /login.
@@ -233,6 +182,8 @@ public class AuthService {
             );
 
             log.info("Authentification Keycloak réussie pour : {}", LogSafe.of(request.getEmail()));
+        } catch (KeycloakAuthService.AccountNotReady e) {
+            throw new BusinessException(whatIsMissing(keycloakService.getUserByEmail(request.getEmail())));
         } catch (RuntimeException e) {
             log.error("Échec d'authentification Keycloak pour {} : {}", LogSafe.of(request.getEmail()), LogSafe.of(e.getMessage()));
             throw new RuntimeException("Invalid email or password");
@@ -242,13 +193,14 @@ public class AuthService {
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(request.getEmail());
 
         if (!keycloakUser.isEmailVerified()) {
-            throw new RuntimeException("Please verify your email before signing in");
+            throw new BusinessException(whatIsMissing(keycloakUser));
         }
 
         // Récupérer ou créer l'utilisateur dans notre DB
         // Just-in-time provisioning : si l'utilisateur existe dans Keycloak mais pas dans notre DB,
         // on le crée automatiquement (cas des utilisateurs créés directement dans Keycloak)
-        User user = userRepository.findByKeycloakId(keycloakUser.getId())
+        User user = findOrReserve(keycloakUser.getEmail(),
+                () -> findAccount(keycloakUser.getId(), keycloakUser.getEmail()))
             .orElseGet(() -> {
                 log.info("Utilisateur {} trouvé dans Keycloak mais pas dans la DB. Création automatique...", 
                     keycloakUser.getEmail());
@@ -279,37 +231,22 @@ public class AuthService {
             twoFactorService.verifyOrThrow(user.getId(), totp);
         }
 
-        // Réponse = tokens Keycloak + profil DB
-        AuthResponse authResponse = buildAuthResponse(
-            user, kcToken, keycloakUser.getFirstName(), keycloakUser.getLastName());
-
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
-
         log.info("Connexion réussie pour : {}", LogSafe.of(request.getEmail()));
-        return authResponse;
+        return openSession(user, kcToken, keycloakUser.getFirstName(), keycloakUser.getLastName());
     }
 
     /**
-     * Renvoie un code OTP
+     * Renvoie un code d'inscription, à une adresse qui en a déjà reçu un.
      */
     public RegisterResponse resendOtp(String email) {
         log.info("Renvoi du code OTP pour : {}", LogSafe.of(email));
 
-        // Récupérer l'utilisateur depuis Keycloak
-        UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
-
-        if (keycloakUser.isEmailVerified()) {
-            throw new RuntimeException("This email is already verified");
+        requireFreeAddress(email);
+        if (!otpService.hasSent(email, OtpType.EMAIL_VERIFICATION)) {
+            throw new BusinessException("No sign-up is in progress for this address. Please sign up again.");
         }
 
-        // Générer et envoyer un nouveau code OTP
-        otpService.generateAndSendOtp(
-            email,
-            keycloakUser.getFirstName(),
-            OtpType.EMAIL_VERIFICATION,
-            null,
-            keycloakUser.getId()
-        );
+        otpService.generateAndSendOtp(email, null, OtpType.EMAIL_VERIFICATION, null, null);
 
         return RegisterResponse.builder()
             .message("A new verification code has been sent")
@@ -320,26 +257,84 @@ public class AuthService {
     }
 
     /**
-     * Compte prêt : adresse marquée vérifiée dans Keycloak, utilisateur et premier workspace créés, e-mail de
-     * bienvenue si un SMTP est configuré. La personne se connecte ensuite.
+     * Refuse l'adresse d'un compte. Rend, s'il y en a un, le compte Keycloak qu'une inscription peut remplacer
+     * ({@link #replaceable}) : une inscription d'une ancienne version, ou un compte préparé par un administrateur.
      */
-    private void completeRegistration(String email) {
-        UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
-        String keycloakId = keycloakUser.getId();
-        keycloakService.verifyEmail(keycloakId);
+    private Optional<UserRepresentation> requireFreeAddress(String email) {
+        if (userRepository.existsByEmail(email.toLowerCase(Locale.ROOT))) {
+            throw new RuntimeException("This email is already in use. Please sign in.");
+        }
+        if (!keycloakService.emailExists(email)) {
+            return Optional.empty();
+        }
+        UserRepresentation account = keycloakService.getUserByEmail(email);
+        if (!replaceable(account)) {
+            throw new RuntimeException(Boolean.TRUE.equals(account.isEmailVerified())
+                ? "This email is already verified. Please sign in."
+                : "This email is already in use. Please sign in.");
+        }
+        return Optional.of(account);
+    }
 
-        User user = User.builder()
+    /**
+     * Un compte Keycloak qu'une inscription peut remplacer : sans adresse confirmée, que personne n'a encore utilisé dans
+     * TaskForce, actif, et qui n'est pas relié à un annuaire. Désactiver un compte ou le relier à un annuaire est une
+     * décision d'administrateur : une inscription ne la défait pas.
+     */
+    private boolean replaceable(UserRepresentation account) {
+        return !Boolean.TRUE.equals(account.isEmailVerified())
+            && Boolean.TRUE.equals(account.isEnabled())
+            && account.getFederationLink() == null
+            && !userRepository.existsByKeycloakId(account.getId());
+    }
+
+    /** Ce qu'il reste à faire sur un compte qui n'est pas prêt. Ne se dit qu'à la personne qui a donné son mot de passe. */
+    private String whatIsMissing(UserRepresentation account) {
+        if (replaceable(account)) {
+            return "Your email address isn't confirmed yet. Sign up with this address to confirm it.";
+        }
+        if (emailService.isEnabled()) {
+            // « Mot de passe oublié » complète les noms et confirme l'adresse (resetPassword) : il finit le compte.
+            return "Your account needs one more step. Reset your password to finish setting it up.";
+        }
+        // Sans courrier, un administrateur finit le compte dans la console. Un mot de passe suffit à un compte qui a ses
+        // noms et une adresse confirmée ; sinon il lui faut aussi les régler (SELF_HOSTING.md).
+        boolean onlyThePassword = !blank(account.getFirstName()) && !blank(account.getLastName())
+            && Boolean.TRUE.equals(account.isEmailVerified());
+        return onlyThePassword
+            ? "Your account needs one more step. Ask an administrator to reset your password."
+            : "Your account needs one more step. Ask an administrator to finish setting up your account.";
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    /** Crée un compte prêt à servir, dans Keycloak puis dans TaskForce. */
+    private void createAccount(String email, String password, String firstName, String lastName) {
+        String keycloakId = keycloakService.createUser(email, password, firstName, lastName);
+        try {
+            openAccount(keycloakId, email, firstName, lastName);
+        } catch (RuntimeException e) {
+            // La transaction revient en arrière, et le code reçu reste valable : l'adresse doit être libre pour le retaper.
+            keycloakService.deleteUser(keycloakId);
+            throw e;
+        }
+    }
+
+    /** L'utilisateur dans TaskForce, son premier workspace, et l'e-mail de bienvenue si un SMTP est configuré. */
+    private void openAccount(String keycloakId, String email, String firstName, String lastName) {
+        User user = userRepository.save(User.builder()
             .keycloakId(keycloakId)
-            .email(email)
+            .email(email.toLowerCase(Locale.ROOT)) // comme dans les jetons de Keycloak
             .isActive(true)
-            .displayName(buildDisplayName(keycloakUser.getFirstName(), keycloakUser.getLastName()))
-            .build();
-        user = userRepository.save(user);
+            .displayName(buildDisplayName(firstName, lastName))
+            .build());
         log.info("Utilisateur créé dans la DB avec ID : {}", user.getId());
 
-        workspaceService.createWorkspace(user, keycloakUser.getFirstName());
+        workspaceService.createWorkspace(user, firstName);
         if (emailService.isEnabled()) {
-            emailService.sendWelcomeEmail(email, keycloakUser.getFirstName());
+            emailService.sendWelcomeEmail(email, firstName);
         }
     }
 
@@ -364,6 +359,9 @@ public class AuthService {
         }
 
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
+        if (replaceable(keycloakUser)) {
+            throw new RuntimeException("No account uses this email");
+        }
 
         // Générer et envoyer le code OTP pour reset password
         // L'email sera envoyé automatiquement avec le template reset-password
@@ -381,29 +379,48 @@ public class AuthService {
     /**
      * Réinitialisation du mot de passe avec code OTP
      * 1. Vérifie le code OTP
-     * 2. Change le mot de passe dans Keycloak
+     * 2. Complète un prénom ou un nom manquant, change le mot de passe dans Keycloak, confirme l'adresse et ferme les
+     *    sessions ouvertes, ordinateurs compris : le compte est alors prêt, comme le dit la connexion qui envoie ici
+     *    ({@link #whatIsMissing})
      * 3. Invalide tous les OTP en attente
      */
     public void resetPassword(String email, String otpCode, String newPassword) {
         log.info("Tentative de réinitialisation de mot de passe pour : {}", LogSafe.of(email));
 
-        // Vérifier le code OTP avec le type PASSWORD_RESET
-        boolean isValid = otpService.verifyOtpWithType(email, otpCode, OtpType.PASSWORD_RESET);
-
-        if (!isValid) {
-            throw new RuntimeException("Invalid or expired verification code");
-        }
+        otpService.verifyOtp(email, otpCode, OtpType.PASSWORD_RESET);
 
         // Récupérer l'utilisateur Keycloak
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
+        completeNames(keycloakUser, email);
 
         // Changer le mot de passe dans Keycloak
         keycloakService.updatePassword(keycloakUser.getId(), newPassword);
+        keycloakService.verifyEmail(keycloakUser.getId());
+        keycloakService.logoutUser(keycloakUser.getId());
+        userRepository.findByKeycloakId(keycloakUser.getId())
+            .ifPresent(user -> desktopSessionService.revokeAll(user.getId()));
 
         // Invalider tous les OTP en attente pour cet email
         otpService.invalidateAllPendingOtps(email);
 
         log.info("Mot de passe réinitialisé avec succès pour : {}", LogSafe.of(email));
+    }
+
+    /**
+     * Keycloak n'ouvre pas la session d'un compte sans prénom ou sans nom. Celui qui manque est complété : le prénom par
+     * le début de l'adresse, le nom par un tiret. La personne les change ensuite dans son profil.
+     */
+    private void completeNames(UserRepresentation account, String email) {
+        boolean noFirstName = blank(account.getFirstName());
+        boolean noLastName = blank(account.getLastName());
+        if (!noFirstName && !noLastName) {
+            return;
+        }
+        String address = account.getEmail() != null ? account.getEmail() : email;
+        String start = NOT_IN_A_NAME.matcher(address.substring(0, Math.max(address.indexOf('@'), 0))).replaceAll("").trim();
+        keycloakService.updateUserNames(account.getId(),
+            noFirstName ? (start.isEmpty() ? "-" : start) : null,
+            noLastName ? "-" : null);
     }
 
     /**
@@ -448,7 +465,29 @@ public class AuthService {
         }
     }
 
-    /** Construit la réponse d'authentification à partir des tokens Keycloak + du profil DB. */
+    /**
+     * Le compte que rend {@code search}. Vide, la personne entre pour la première fois, et l'adresse lui est réservée le
+     * temps de créer son compte : une inscription qui finit au même moment créerait le même.
+     */
+    private Optional<User> findOrReserve(String email, Supplier<Optional<User>> search) {
+        Optional<User> account = search.get();
+        if (account.isEmpty()) {
+            otpService.lockAddress(email);
+            account = search.get(); // peut-être créé juste avant la réservation
+        }
+        return account;
+    }
+
+    /**
+     * Le compte de cette identité Keycloak. Keycloak écrit l'adresse en minuscules dans ses jetons, et chaque requête
+     * retrouve la personne par cette adresse : un compte gardé avec des majuscules prend la même écriture.
+     */
+    private Optional<User> findAccount(String keycloakId, String email) {
+        Optional<User> account = userRepository.findByKeycloakId(keycloakId);
+        account.filter(user -> user.getEmail().equalsIgnoreCase(email)).ifPresent(user -> user.setEmail(email));
+        return account;
+    }
+
     /**
      * Finalise une connexion via un fournisseur externe (GitHub, Google).
      *
@@ -456,11 +495,10 @@ public class AuthService {
      * profil. Keycloak a déjà authentifié la personne ; il reste à faire exister son compte
      * <b>chez nous</b>.</p>
      *
-     * <h3>Création au premier passage, workspace compris</h3>
-     * Contrairement au repli de {@link #login}, on crée aussi le <b>workspace initial</b>, comme le
-     * fait l'inscription classique. Sans lui, quelqu'un arrivant par GitHub atterrirait dans une
-     * application sans espace de travail : rien à ouvrir, rien à faire. Une identité vérifiée ailleurs
-     * ne dispense pas de lui donner un point de départ.
+     * <h3>Création au premier passage</h3>
+     * Comme pour {@link #login}, un compte que TaskForce ne connaît pas est créé ici, et son espace de travail à
+     * l'ouverture de la session ({@link #openSession}). Il n'a pas de mot de passe : celui que Keycloak gardait, posé
+     * avant que la personne n'entre pour la première fois, est retiré. Elle en choisit un par « mot de passe oublié ».
      *
      * <h3>Résolution par adresse, et pourquoi</h3>
      * On cherche l'utilisateur par son <b>adresse</b>, pas par son identifiant Keycloak : quelqu'un
@@ -501,17 +539,19 @@ public class AuthService {
                 + "Verify it at the provider, then try again.");
         }
 
-        boolean creation = userRepository.findByEmail(email).isEmpty();
-
-        User user = userRepository.findByEmail(email).orElseGet(() -> {
+        Optional<User> known = findOrReserve(email,
+            () -> userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email)));
+        User user = known.orElseGet(() -> {
             log.info("Première connexion externe pour {} : création du compte local", email);
-            return userRepository.save(User.builder()
+            User created = userRepository.save(User.builder()
                 .keycloakId(keycloakId)
                 .email(email)
                 .isActive(true)
                 .displayName(buildDisplayName(firstName, lastName))
                 .avatarUrl(picture)
                 .build());
+            keycloakService.removePassword(keycloakId);
+            return created;
         });
 
         if (!user.getIsActive()) {
@@ -525,10 +565,6 @@ public class AuthService {
                 && picture != null && !picture.isBlank()) {
             user.setAvatarUrl(picture);
             userRepository.save(user);
-        }
-
-        if (creation) {
-            workspaceService.createWorkspace(user, firstName);
         }
 
         KeycloakTokenResponse kcToken = KeycloakTokenResponse.builder()
@@ -551,10 +587,8 @@ public class AuthService {
             return AuthResponse.builder().twoFactorRequired(true).twoFactorChallenge(challenge).build();
         }
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion externe réussie pour : {}", email);
-
-        return buildAuthResponse(user, kcToken, firstName, lastName);
+        return openSession(user, kcToken, firstName, lastName);
     }
 
     /**
@@ -582,9 +616,8 @@ public class AuthService {
             .refreshExpiresIn(pending.refreshExpiresIn())
             .build();
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion externe réussie après 2FA pour : {}", user.getEmail());
-        return buildAuthResponse(user, kcToken, pending.firstName(), pending.lastName());
+        return openSession(user, kcToken, pending.firstName(), pending.lastName());
     }
 
     /**
@@ -618,9 +651,8 @@ public class AuthService {
             log.warn("Nom du compte {} illisible après une passkey : {}", user.getId(), e.getMessage());
         }
 
-        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
         log.info("Connexion par passkey réussie pour l'utilisateur {}", user.getId());
-        return buildAuthResponse(user, kcToken, firstName, lastName);
+        return openSession(user, kcToken, firstName, lastName);
     }
 
     private static String str(Object value) {
@@ -634,6 +666,17 @@ public class AuthService {
         return null;
     }
 
+    /**
+     * La personne est entrée, de quelque façon que ce soit : sa session, et un espace de travail si elle n'en a aucun
+     * (un compte préparé dans Keycloak, un dernier espace supprimé).
+     */
+    private AuthResponse openSession(User user, KeycloakTokenResponse kcToken, String firstName, String lastName) {
+        workspaceService.ensureWorkspace(user, firstName);
+        auditService.record(null, user.getId(), AuditService.USER_LOGIN);
+        return buildAuthResponse(user, kcToken, firstName, lastName);
+    }
+
+    /** Construit la réponse d'authentification à partir des tokens Keycloak + du profil DB. */
     private AuthResponse buildAuthResponse(User user, KeycloakTokenResponse kcToken,
                                            String firstName, String lastName) {
         LocalDateTime purgeAt = user.getDeletionScheduledAt() == null

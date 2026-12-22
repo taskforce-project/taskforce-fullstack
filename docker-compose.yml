@@ -128,6 +128,8 @@ services:
       CORS_ALLOWED_ORIGINS: ${TF_APP_URL:-http://localhost:3000}
       # Session cookie. Browsers drop secure cookies over plain http (localhost aside): false for http on a network.
       AUTH_REFRESH_COOKIE_SECURE: ${AUTH_REFRESH_COOKIE_SECURE:-true}
+      # Behind a reverse proxy: the header in which it writes each person's address (SELF_HOSTING.md). Empty: no proxy.
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-}
       # AI: Ollama on this machine by default (qwen3:8b and bge-m3, see SELF_HOSTING.md), any OpenAI-compatible API
       # or Anthropic's API. The API talks to the provider itself.
       AI_PROVIDER: ${AI_PROVIDER:-}
