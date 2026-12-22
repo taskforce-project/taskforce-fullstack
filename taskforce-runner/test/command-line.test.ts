@@ -271,9 +271,11 @@ describe("une ligne de commande : ce que ses mots désignent", () => {
     }
     const from = (command: string): string => decideAll(defaults, toolFacts("Bash", { command }, dots)).effect;
     // Le lien mène à la copie : le disque remonte au-dessus d'elle, puis y revient par son nom, ou en sort. Assez de `..` mènent
-    // à la racine, d'où le chemin entier de la copie y revient.
-    const { root: top } = parse(dots);
-    const whole = dots.slice(top.length).split(/[\\/]/).join("/");
+    // à la racine, d'où le chemin entier de la copie y revient, par les dossiers que le disque garde (sous Windows, un nom court
+    // comme `RUNNER~1` au-dessus de la copie se demande).
+    const real = realpathSync.native(dots);
+    const { root: top } = parse(real);
+    const whole = real.slice(top.length).split(/[\\/]/).join("/");
     const climb = `cat src/deep/top/${"../".repeat(whole.split("/").length + 5)}${whole}/a.txt`;
     assert.deepEqual(["cat src/deep/top/../copy/a.txt", "cat src/deep/top/../other/a.txt", "cat src/deep/top/none/../../a.txt", climb, "ls src/deep/top/.."].map(from),
       ["allow", "ask", "ask", "allow", "ask"]);
