@@ -69,6 +69,23 @@ describe("the words of the desktop license", () => {
       + "ran. Set it to the right time, or, if it is right, restart TaskForce while online.")
   })
 
+  it("says the end of the plan when the grace ends with it, instead of promising to keep it", () => {
+    const keeps = "Everything you made stays here, readable and exportable, and what you do on your own stays free."
+    // Hors ligne depuis plus de 30 jours juste avant la fin : le backend local plafonne la grâce à la fin de l'offre.
+    const capped = { ...TEAM, plan: "GRANTED" as const, state: "GRACE" as const, endsAt: "2026-12-25T10:00:00",
+      graceUntil: "2026-12-25T10:00:00" }
+    expect(noticeText(t, capped)).toBe("Your team plan ends on 25 December 2026.")
+    expect(noticeText(t, { ...capped, plan: "TRIAL" })).toBe("Your team trial ends on 25 December 2026.")
+    expect(cardLines(t, capped)).toEqual(["Analytical Engines, up to 5 people. You are a member.",
+      "Ends on 25 December 2026.", keeps])
+    // Toujours un avertissement : l'offre n'a pas pu être vérifiée.
+    expect(noticeTone(capped)).toBe("warning")
+    // Une grâce qui finit avant l'offre demande toujours de se connecter.
+    const before = { ...capped, endsAt: "2027-03-31T10:00:00" }
+    expect(noticeText(t, before)).toMatch(/Connect to the internet before 25 December 2026 to keep it\.$/)
+    expect(validityLine(t, before)).toBe(noticeText(t, before))
+  })
+
   it("says the plan ended only on its end date, and the date; offline too long before that", () => {
     const ended = { ...TEAM, state: "EXPIRED" as const, endsAt: "2027-03-31T00:00:00" }
     const day = licenseDay("2027-03-31T00:00:00")

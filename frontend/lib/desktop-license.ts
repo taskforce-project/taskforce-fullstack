@@ -51,6 +51,20 @@ export function organizationLine(t: Texts, status: LicenseStatus): string | null
     .replace("{role}", role)
 }
 
+/**
+ * La grâce finit avec l'offre : la fin de l'offre tombe avant la fin de ses 14 jours, et le backend local la plafonne
+ * à cette date. Se connecter ne garderait alors l'offre que jusqu'à ce même jour.
+ */
+function graceEndsWithPlan(status: LicenseStatus): boolean {
+  if (status.state !== "GRACE" || !status.endsAt || !status.graceUntil) return false
+  return parseServerDate(status.graceUntil).getTime() >= parseServerDate(status.endsAt).getTime()
+}
+
+/** La fin prévue de l'offre, ou de l'essai, avec sa date. */
+function endingLine(t: Texts, status: LicenseStatus): string {
+  return (status.plan === "TRIAL" ? t.endingTrial : t.ending).replace("{date}", licenseDay(status.endsAt))
+}
+
 /** Ce que la carte dit de l'échéance, état par état. */
 export function validityLine(t: Texts, status: LicenseStatus): string {
   switch (status.state) {
@@ -61,7 +75,10 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
     case "ENDING":
       return t.endsOn.replace("{date}", licenseDay(status.endsAt))
     case "GRACE":
-      return t.grace.replace("{date}", licenseDay(status.graceUntil))
+      // Plafonnée par la fin de l'offre, la grâce ne promet pas de la garder : la carte dit la fin.
+      return graceEndsWithPlan(status)
+        ? t.endsOn.replace("{date}", licenseDay(status.endsAt))
+        : t.grace.replace("{date}", licenseDay(status.graceUntil))
     case "LAPSED":
       return t.lapsed
     case "EXPIRED":
@@ -147,8 +164,9 @@ export function keepsLine(t: Texts, status: LicenseStatus | null): string | null
 export function noticeText(t: Texts, status: LicenseStatus | null): string | null {
   switch (status?.state) {
     case "ENDING":
-      return (status.plan === "TRIAL" ? t.endingTrial : t.ending).replace("{date}", licenseDay(status.endsAt))
+      return endingLine(t, status)
     case "GRACE":
+      return graceEndsWithPlan(status) ? endingLine(t, status) : validityLine(t, status)
     case "LAPSED":
     case "EXPIRED":
     case "LEFT":
