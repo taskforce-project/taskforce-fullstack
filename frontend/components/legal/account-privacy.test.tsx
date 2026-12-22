@@ -49,6 +49,9 @@ describe("AccountPrivacy", () => {
 
     expect(screen.getAllByText("Your team")).toHaveLength(2)
     expect(said()).toContain("kept until 90 days after its plan ends")
+    // Comme le guide du service : l'héritier, un admin d'abord, et l'équipe sans personne d'autre qui part avec le compte.
+    expect(said()).toContain("a team you own goes to its oldest member, an admin first")
+    expect(said()).toContain("a team with nobody else in it is erased with your account")
     expect(said()).toContain("signed again each time it asks, and not kept on our server")
   })
 
