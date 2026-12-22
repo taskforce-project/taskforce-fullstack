@@ -290,32 +290,18 @@ docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec keycloak \
   /opt/keycloak/bin/kcadm.sh delete users/<id> -r taskforce-prod --config /tmp/kcadm.config
 ```
 
-### Accounts with a password and a Google or GitHub link
+### Accounts brought from another instance
 
-If you bring accounts here, list also the ones that have both:
+Accounts brought here from another instance come without a password: leave out each account's `credentials` in the
+export, for example with `jq 'del(.users[].credentials)'`. Each person chooses a password with "Forgot password?" on
+the sign-in page, at their first sign-in here.
 
-```bash
-docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec postgres psql -U postgres -d keycloak_prod -c \
-  "select u.id, u.username, string_agg(distinct f.identity_provider, ', ') as providers
-     from user_entity u join realm r on r.id = u.realm_id join federated_identity f on f.user_id = u.id
-    where r.name = 'taskforce-prod'
-      and exists (select 1 from credential c where c.user_id = u.id and c.type = 'password')
-    group by u.id, u.username order by u.username"
-```
-
-For each one, before the person uses the service here, look with them at what the account holds in TaskForce: its
-passkeys, its access tokens and its two-factor authentication. With the address of the list:
+If the service's database is brought too, it comes without passkeys or tokens:
 
 ```bash
 docker compose -f docker-compose.cloud.yml --env-file .env.cloud exec postgres psql -U postgres -d taskforce -c \
-  "select u.email,
-          (select count(*) from user_credentials c where c.user_entity_user_id = u.passkey_handle) as passkeys,
-          (select count(*) from personal_access_tokens t where t.user_id = u.id and t.revoked_at is null) as tokens,
-          coalesce((select f.enabled from user_two_factor f where f.user_id = u.id), false) as two_factor
-     from users u where u.email = '<address>'"
+  "delete from user_credentials; delete from personal_access_tokens; delete from desktop_sessions"
 ```
-
-Then ask them to choose a new password, with "Forgot password?" on the sign-in page.
 
 ### The website
 
