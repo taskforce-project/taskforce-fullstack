@@ -1,5 +1,5 @@
 import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto";
-import { chmodSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { SessionEndedError } from "./account";
@@ -37,6 +37,14 @@ export function sessionHash(sessionToken: string): string {
 }
 
 export const licenseFile = (dataDir: string): string => join(dataDir, LICENSE_FILE);
+
+/**
+ * La licence que le service ne rend plus, gardée à côté comme trace (`DesktopLicenseService.ENDED_FILE`) : l'app dit
+ * que l'offre est finie, à sa date, ou que la personne n'est plus dans une offre d'équipe sur ce poste.
+ */
+export const ENDED_LICENSE_FILE = "license-ended.json";
+
+export const endedLicenseFile = (file: string): string => join(dirname(file), ENDED_LICENSE_FILE);
 
 /** Le type DSSE des licences (`LicenseEnvelope.PAYLOAD_TYPE`). */
 const PAYLOAD_TYPE = "application/vnd.taskforce.license+json";
@@ -121,14 +129,15 @@ export function opensWith(envelope: unknown, keys: string): boolean {
 export type LicenseOutcome = "stored" | "removed" | "refused" | "unreachable";
 
 /**
- * Range la licence que le service vient de rendre, ou l'efface quand il n'en rend pas. Une licence qui ne s'ouvre pas
+ * Range la licence que le service vient de rendre. Quand il n'en rend pas, celle que le poste avait devient la trace de
+ * l'offre finie (elle remplace une trace plus ancienne, et une licence neuve l'efface). Une licence qui ne s'ouvre pas
  * avec les clés de l'app ne remplace pas celle qui est rangée : un service réglé avec une autre clé ne retire pas une
  * offre en cours. Écriture atomique : un fichier à moitié écrit ne s'ouvrirait pas. Seule la personne le lit (hors
  * Windows, qui n'a pas ces droits).
  */
 export function storeLicense(file: string, license: unknown, keys: string): LicenseOutcome {
   if (license === null || license === undefined) {
-    removeLicense(file);
+    if (existsSync(file)) renameSync(file, endedLicenseFile(file));
     return "removed";
   }
   if (!opensWith(license, keys)) return "refused";
@@ -137,12 +146,14 @@ export function storeLicense(file: string, license: unknown, keys: string): Lice
   writeFileSync(tmp, JSON.stringify(license), { mode: 0o600 });
   if (process.platform !== "win32") chmodSync(tmp, 0o600);
   renameSync(tmp, file);
+  rmSync(endedLicenseFile(file), { force: true });
   return "stored";
 }
 
-/** Le compte se détache du profil : sa licence, liée à la session de ce poste, ne vaut plus et s'efface. */
+/** Le compte se détache du profil : sa licence et sa trace, liées à la session de ce poste, ne valent plus et s'effacent. */
 export function removeLicense(file: string): void {
   rmSync(file, { force: true });
+  rmSync(endedLicenseFile(file), { force: true });
 }
 
 /**

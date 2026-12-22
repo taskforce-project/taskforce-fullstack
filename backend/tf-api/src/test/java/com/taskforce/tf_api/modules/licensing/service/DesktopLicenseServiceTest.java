@@ -55,6 +55,12 @@ class DesktopLicenseServiceTest {
         Files.writeString(file, LicenseEnvelope.sign(license.toJson(), signer.getPrivate(), signer.getPublic()).toString());
     }
 
+    /** La trace que la coque garde quand le service ne rend plus la licence qu'il rendait. */
+    private void writeEnded(License license, KeyPair signer) throws Exception {
+        Files.writeString(dir.resolve(DesktopLicenseService.ENDED_FILE),
+            LicenseEnvelope.sign(license.toJson(), signer.getPrivate(), signer.getPublic()).toString());
+    }
+
     private String appKeys() {
         return Base64.getEncoder().encodeToString(service.getPublic().getEncoded());
     }
@@ -198,6 +204,39 @@ class DesktopLicenseServiceTest {
         Assumptions.assumeTrue(Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class),
             "a file system without POSIX permissions (Windows)");
         assertThat(PosixFilePermissions.toString(Files.getPosixFilePermissions(seen))).isEqualTo("rw-------");
+    }
+
+    @Test
+    @DisplayName("une offre que le service ne rend plus : finie à sa date de fin, sinon la personne n'y est plus, sans autre raison")
+    void a_plan_the_service_no_longer_returns_is_told() throws Exception {
+        writeEnded(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), at("2027-06-30T00:00:00Z"), DEVICE), service);
+
+        LicenseStatusResponse left = statusAt("2027-03-02T10:00:00Z");
+        assertThat(left.state()).isEqualTo(LicenseState.LEFT);
+        assertThat(left.organization()).isEqualTo("Analytical Engines");
+        assertThat(left.endsAt()).isEqualTo(LocalDateTime.of(2027, 6, 30, 0, 0));
+        LicenseStatusResponse ended = statusAt("2027-06-30T00:00:00Z");
+        assertThat(ended.state()).isEqualTo(LicenseState.EXPIRED);
+        assertThat(ended.plan()).isEqualTo("TEAM");
+
+        // Une offre sans fin, que le service ne rend plus : la personne n'y est plus.
+        writeEnded(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE), service);
+        assertThat(statusAt("2028-01-01T10:00:00Z").state()).isEqualTo(LicenseState.LEFT);
+
+        // Une licence rangée passe avant la trace.
+        write(license(at("2027-04-01T10:00:00Z"), at("2027-05-01T10:00:00Z"), null, DEVICE), service);
+        assertThat(statusAt("2027-04-02T10:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("la trace s'ouvre comme la licence : signée d'une autre clé, ou pour un autre poste, elle ne dit rien")
+    void the_trace_opens_as_the_license_does() throws Exception {
+        KeyPair other = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
+        writeEnded(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE), other);
+        assertThat(statusAt("2027-04-02T10:00:00Z")).isEqualTo(LicenseStatusResponse.free());
+
+        writeEnded(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, "ffff"), service);
+        assertThat(statusAt("2027-04-02T10:00:00Z")).isEqualTo(LicenseStatusResponse.free());
     }
 
     @Test

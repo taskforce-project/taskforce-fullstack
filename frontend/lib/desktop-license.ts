@@ -19,7 +19,7 @@ export function licenseDay(value: string | null): string {
 
 /** Le nom de l'offre : gratuit sans licence, sinon l'essai, l'équipe offerte ou l'équipe. */
 export function planName(t: Texts, status: LicenseStatus): string {
-  if (status.state === "FREE") return t.free
+  if (status.state === "FREE" || status.state === "LEFT") return t.free
   if (status.plan === "TRIAL") return t.trial
   if (status.plan === "GRANTED") return t.granted
   return t.team
@@ -27,7 +27,7 @@ export function planName(t: Texts, status: LicenseStatus): string {
 
 /** L'équipe, ses sièges et le rôle de la personne ; rien sans licence. */
 export function organizationLine(t: Texts, status: LicenseStatus): string | null {
-  if (status.state === "FREE" || !status.organization || !status.role) return null
+  if (status.state === "FREE" || status.state === "LEFT" || !status.organization || !status.role) return null
   const role = status.role === "OWNER" ? t.owner : status.role === "ADMIN" ? t.admin : t.member
   const seats = !status.seats || status.seats === 1 ? t.seat : t.seats.replace("{count}", String(status.seats))
   return t.organization
@@ -51,6 +51,8 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
       return t.lapsed
     case "EXPIRED":
       return (status.plan === "TRIAL" ? t.endedTrial : t.ended).replace("{date}", licenseDay(status.endsAt))
+    case "LEFT":
+      return t.left
     case "CLOCK":
       return t.clock
   }
@@ -67,6 +69,7 @@ export function noticeText(t: Texts, status: LicenseStatus | null): string | nul
     case "GRACE":
     case "LAPSED":
     case "EXPIRED":
+    case "LEFT":
     case "CLOCK":
       return validityLine(t, status)
     default:

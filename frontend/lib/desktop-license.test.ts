@@ -68,6 +68,13 @@ describe("the words of the desktop license", () => {
     expect(validityLine(t, lapsed)).not.toMatch(/ended/)
   })
 
+  it("says the person is no longer in a team plan when the service stopped giving one, without a reason", () => {
+    const left = { ...TEAM, state: "LEFT" as const, endsAt: "2027-06-30T00:00:00" }
+    expect(planName(t, left)).toBe("Free")
+    expect(organizationLine(t, left)).toBeNull()
+    expect(noticeText(t, left)).toBe("You're no longer in a team plan on this computer.")
+  })
+
   it("says nothing of a date it doesn't have", () => {
     expect(licenseDay(null)).toBe("")
     expect(licenseDay("not a date")).toBe("")

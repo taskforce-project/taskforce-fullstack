@@ -7,6 +7,7 @@ import { after, before, describe, it } from "node:test";
 
 import { SessionEndedError } from "../src/account";
 import {
+  endedLicenseFile,
   licenseFile,
   licenseKeys,
   opensWith,
@@ -85,7 +86,7 @@ describe("the license of this computer", () => {
     assert.equal(opensWith(null, keys), false);
   });
 
-  it("is kept in the profile's folder, and removed when the account has no active team", () => {
+  it("is kept in the profile's folder, and kept aside as a trace when the account has no active team any more", () => {
     const license = signed(service, { v: 1, plan: "TRIAL" });
 
     assert.equal(storeLicense(file, license, service.publicKey), "stored");
@@ -94,11 +95,26 @@ describe("the license of this computer", () => {
     // Seule la personne le lit, hors Windows (qui n'a pas ces droits).
     if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o777, 0o600);
 
+    // Le service ne la rend plus : elle devient la trace de l'offre, que le backend local lit pour le dire.
+    const ended = endedLicenseFile(file);
     assert.equal(storeLicense(file, null, service.publicKey), "removed");
     assert.equal(existsSync(file), false);
+    assert.deepEqual(JSON.parse(readFileSync(ended, "utf8")), license);
+    // Une seconde réponse vide ne touche pas à la trace.
     assert.equal(storeLicense(file, null, service.publicKey), "removed");
+    assert.deepEqual(JSON.parse(readFileSync(ended, "utf8")), license);
+
+    // Une licence neuve efface la trace.
+    assert.equal(storeLicense(file, signed(service, { v: 1, plan: "TEAM" }), service.publicKey), "stored");
+    assert.equal(existsSync(ended), false);
+
+    // Le compte se détache : la licence et sa trace s'effacent.
+    storeLicense(file, null, service.publicKey);
+    writeFileSync(file, JSON.stringify(license));
+    assert.equal(existsSync(ended), true);
     removeLicense(file);
     assert.equal(existsSync(file), false);
+    assert.equal(existsSync(ended), false);
   });
 
   it("is not replaced by an answer that does not open with the app's keys", () => {

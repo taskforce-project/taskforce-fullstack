@@ -50,6 +50,11 @@ import lombok.extern.slf4j.Slf4j;
  * vue se note à côté de la licence, et repart de l'heure du service à chaque licence neuve, qu'une horloge en retard
  * précède encore.</p>
  *
+ * <p>Quand le service cesse de rendre la licence qu'il rendait, la coque garde celle d'avant à côté, comme trace
+ * ({@link #ENDED_FILE}) : l'app dit alors que l'offre est finie, à sa date, ou que la personne n'est plus dans une offre
+ * d'équipe sur ce poste, au lieu de passer à l'usage seul sans un mot. La trace s'ouvre comme la licence, avec les mêmes
+ * clés et pour la même session.</p>
+ *
  * <p>Ce que la licence ouvre, c'est le service qui le fait (relayer un accord, publier une page) ; elle n'en est que le
  * reflet hors ligne. Sans licence, rien ne manque à l'usage seul.</p>
  */
@@ -62,6 +67,8 @@ public class DesktopLicenseService {
     static final Duration NOTICE = Duration.ofDays(14);
     static final Duration CLOCK_SLACK = Duration.ofDays(1);
     static final String SEEN_FILE = "license-seen.json";
+    /** La licence que le service ne rend plus, gardée par la coque (desktop/src/license.ts). */
+    static final String ENDED_FILE = "license-ended.json";
     /** Une licence tient en moins d'un kilo-octet : un fichier plus gros que cela n'en est pas une, et ne se lit pas. */
     static final long MAX_FILE_SIZE = 64 * 1024;
     private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
@@ -91,9 +98,11 @@ public class DesktopLicenseService {
 
     /** Ce que vaut la licence du poste, à cet instant. */
     public LicenseStatusResponse status() {
-        Optional<License> license = read();
-        if (license.isEmpty() || sessionHash.isEmpty() || !license.get().device().equalsIgnoreCase(sessionHash)) {
-            return LicenseStatusResponse.free();
+        Optional<License> license = read(file).filter(this::ofThisSession);
+        if (license.isEmpty()) {
+            return read(endedFile()).filter(this::ofThisSession)
+                .map(ended -> response(ended(ended, clock.instant())))
+                .orElseGet(LicenseStatusResponse::free);
         }
         Instant now = clock.instant();
         Instant lastSeen = lastSeen(license.get());
@@ -102,6 +111,17 @@ public class DesktopLicenseService {
             remember(license.get(), lastSeen.isAfter(now) ? lastSeen : now);
         }
         return response(view);
+    }
+
+    /** La licence a été signée pour la session de ce poste : copiée d'un autre, elle ne vaut pas. */
+    private boolean ofThisSession(License license) {
+        return !sessionHash.isEmpty() && license.device().equalsIgnoreCase(sessionHash);
+    }
+
+    /** La trace d'une offre que le service ne rend plus : finie à sa date de fin, sinon la personne n'y est plus. */
+    static View ended(License license, Instant now) {
+        boolean over = license.endsAt() != null && !now.isBefore(license.endsAt());
+        return new View(over ? LicenseState.EXPIRED : LicenseState.LEFT, license, null);
     }
 
     /** L'état d'une licence de ce poste, et la fin de la grâce quand elle court. */
@@ -147,8 +167,8 @@ public class DesktopLicenseService {
         return instant == null ? null : LocalDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
-    /** La licence du fichier, si elle s'ouvre avec une clé que l'app connaît et que l'app la comprend. */
-    private Optional<License> read() {
+    /** La licence d'un fichier, si elle s'ouvre avec une clé que l'app connaît et que l'app la comprend. */
+    private Optional<License> read(Path file) {
         if (file == null || trusted.isEmpty() || !Files.isRegularFile(file)) {
             return Optional.empty();
         }
@@ -214,6 +234,10 @@ public class DesktopLicenseService {
 
     private Path seenFile() {
         return file == null ? null : file.resolveSibling(SEEN_FILE);
+    }
+
+    private Path endedFile() {
+        return file == null ? null : file.resolveSibling(ENDED_FILE);
     }
 
     /**
