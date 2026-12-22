@@ -25,6 +25,8 @@
 # ===========================
 docker-compose.override.yml
 .dockerignore
+# The front's, kept with the code: its image is built without the env files of a computer.
+!frontend/.dockerignore
 
 # ===========================
 # Nginx & SSL
