@@ -1,0 +1,69 @@
+import { readFileSync } from "node:fs"
+import path from "node:path"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+
+import PrivacyPolicyPage from "@/app/privacy-policy/page"
+import { AccountPrivacy } from "./account-privacy"
+
+const said = () => document.body.textContent ?? ""
+
+/** La politique du service en ligne dit ce que fait le service, et rien d'un service qui ne tourne plus. */
+describe("AccountPrivacy", () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it("is the policy of the service TaskForce runs: the account, not the work", () => {
+    render(<PrivacyPolicyPage />)
+
+    expect(screen.getByRole("heading", { level: 1, name: "Privacy Policy" })).toBeInTheDocument()
+    expect(said()).toContain("they stay on your computer, in TaskForce Desktop")
+    expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.slice(0, 2)))
+      .toEqual(["1.", "2.", "3.", "4.", "5.", "6.", "7.", "8.", "9.", "10"])
+  })
+
+  it("names the companies the service runs on, and none of the former web app's", () => {
+    render(<AccountPrivacy />)
+
+    for (const company of ["Oracle", "Cloudflare", "Brevo", "GitHub", "Google"]) expect(said()).toContain(company)
+    expect(said()).not.toMatch(/Metz|OVH|Groq|MinIO|PostHog/)
+  })
+
+  it("says what Cloudflare sees: the tunnel ends the encrypted connection there", () => {
+    render(<AccountPrivacy />)
+
+    expect(screen.getByText(/including what you type to sign in/)).toHaveTextContent(/your IP address.*decrypts the request/)
+  })
+
+  it("gives every duration of the service's guide", () => {
+    const guide = readFileSync(path.resolve(__dirname, "../../../ops/cloud/README.md"), "utf8")
+    const table = guide.split("## What it keeps about people, and for how long")[1].split("\n## ")[0]
+    const durations = [...new Set(table.match(/\b\d+ (?:days|minutes|MB|latest)\b/g))]
+    expect(durations.length).toBeGreaterThan(5)
+    render(<AccountPrivacy />)
+
+    for (const duration of durations) expect(said()).toContain(duration)
+  })
+
+  it("leads to the account page, to the project and to the authority", () => {
+    render(<AccountPrivacy />)
+
+    expect(screen.getByRole("link", { name: "your account page" })).toHaveAttribute("href", "/account")
+    for (const contact of screen.getAllByRole("link", { name: "contact@taskforce-project.fr" })) {
+      expect(contact).toHaveAttribute("href", "mailto:contact@taskforce-project.fr")
+    }
+    expect(screen.getByRole("link", { name: "cnil.fr" })).toHaveAttribute("href", "https://www.cnil.fr")
+    expect(said()).not.toMatch(/[{}]/)
+  })
+
+  it("promises no analytics, unless the build has some: then with consent only", () => {
+    const { unmount } = render(<AccountPrivacy />)
+    expect(said()).toContain("These pages carry no analytics")
+    unmount()
+
+    vi.stubEnv("NEXT_PUBLIC_POSTHOG_KEY", "phc_test")
+    render(<AccountPrivacy />)
+    expect(said()).not.toContain("These pages carry no analytics")
+    expect(said()).toContain("off by default, set only after you opt in")
+    expect(screen.getByText("PostHog (EU Cloud)")).toBeInTheDocument()
+  })
+})

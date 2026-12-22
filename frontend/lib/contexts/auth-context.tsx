@@ -9,6 +9,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode } from
 import { useRouter, usePathname } from "next/navigation";
 import { authService, type AuthResponse } from "../api/auth-service";
 import { useUserStore } from "../store/user-store";
+import { ACCOUNT_ONLY } from "../account-only";
 import { desktopBridge, IS_DESKTOP } from "../desktop";
 import type { AuthUser, LoginCredentials } from "../auth";
 import { afterSignInPath } from "../auth/desktop-handoff";
@@ -97,7 +98,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const path = pathname ?? globalThis.location.pathname;
 
     // `/account` : la page du compte, que l'app desktop ouvre pour un compte qui n'a pas d'espace de travail en ligne.
-    if (user.onboardingCompleted === false && !path.startsWith("/onboarding") && !path.startsWith("/auth")
+    // Le build du service en ligne n'a pas d'onboarding : le travail vit dans l'app desktop (lib/account-only.ts).
+    if (!ACCOUNT_ONLY && user.onboardingCompleted === false && !path.startsWith("/onboarding") && !path.startsWith("/auth")
       && !path.startsWith("/account")) {
       router.replace("/onboarding");
       return;

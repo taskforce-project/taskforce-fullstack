@@ -6,10 +6,10 @@ import type { Approval, Ruling } from "../src/api.js";
 import { ApprovalServer, binding, type ApprovalApi } from "../src/approvals.js";
 import { exitFacts, judgeExit } from "../src/exits.js";
 import {
-  decide, decideAll, floorClass, secretIn, type Decision, type Facts, type Rule, type RulesBundle,
+  decide, decideAll, floorClass, maskSecrets, secretIn, type Decision, type Facts, type Rule, type RulesBundle,
 } from "../src/harness/engine/rules-engine.js";
 import { Exposure } from "../src/harness/exposure.js";
-import { carriesSecret, toolFacts } from "../src/harness/facts.js";
+import { carriesSecret, inputCarriesSecret, toolFacts } from "../src/harness/facts.js";
 
 // Les règles par couches et le socle (R157), rejoués contre le moteur du serveur compilé en JavaScript : les mêmes cas
 // que HarnessLayersContractTest en Java. Mêmes règles, mêmes faits, même décision, des deux côtés.
@@ -27,10 +27,12 @@ interface LayerCases {
   cases: LayerCase[];
   floorClasses: Array<{ facts: Facts; class: string | null }>;
   secrets: Array<{ text?: string; parts?: string[]; secret: boolean }>;
+  masks: Array<{ text?: string; parts?: string[]; masked: string }>;
+  arguments: Array<{ label: string; text?: string; parts?: string[]; secret: boolean }>;
 }
 
 // Un échantillon qui porte un secret est écrit en morceaux, mis bout à bout ici, pour qu'aucun scanner ne le prenne pour un vrai.
-const sampleOf = (c: LayerCases["secrets"][number]): string => c.parts?.join("") ?? c.text ?? "";
+const sampleOf = (c: { text?: string; parts?: string[] }): string => c.parts?.join("") ?? c.text ?? "";
 
 const defaults = contract<RulesBundle>("rules/default.rules.json");
 const layerCases = contract<LayerCases>("rules/layer-cases.json");
@@ -57,6 +59,25 @@ describe("contrat des règles par couches : les cas partagés, comme le serveur"
   for (const c of layerCases.secrets) {
     const text = sampleOf(c);
     it(`« ${text.slice(0, 40)} » ${c.secret ? "porte" : "ne porte pas"} un secret`, () => assert.equal(secretIn(text), c.secret));
+  }
+
+  // Un texte qui part en entier : chaque secret retenu, le reste tel quel, comme le serveur (HarnessLayersContractTest).
+  for (const c of layerCases.masks) {
+    const text = sampleOf(c);
+    it(`« ${text.slice(0, 40).replace(/\n/g, " ")} » se garde sans ses secrets`, () => {
+      assert.equal(maskSecrets(text), c.masked);
+      assert.equal(secretIn(maskSecrets(text)), false);
+    });
+  }
+
+  // Les arguments d'un appel, écrits en JSON : leurs noms et leurs valeurs, comme le serveur (ArgumentSecrets).
+  for (const c of layerCases.arguments) {
+    it(`les arguments d'un appel, ${c.label} : ${c.secret ? "un secret" : "aucun secret"}`, () => {
+      const args = JSON.parse(sampleOf(c)) as Record<string, unknown>;
+      assert.equal(inputCarriesSecret(args), c.secret);
+      assert.equal(carriesSecret("mcp__acme__send", args), c.secret);
+      assert.equal(toolFacts("mcp__acme__send", args, WORK).every((f) => f.secret === "true"), c.secret);
+    });
   }
 
   it("une règle du socle rendue par le moteur est un objet complet, sans conditions", () => {

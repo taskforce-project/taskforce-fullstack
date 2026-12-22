@@ -64,12 +64,12 @@ public class McpActionService {
         Map<String, Object> arguments = args == null ? Map.of() : args;
         UUID record = records.open(ctx, "Action console: " + tool.originalName(), Map.of("via", "console"));
         append(record, "action.requested", CortexRecordService.Actor.person(userId),
-            Map.of("tool", tool.name(), "arguments", CortexRecordService.shorten(json(arguments))));
+            Map.of("tool", tool.name(), "arguments", CortexRecordService.keptArguments(json(arguments))));
         RulesBundle bundle = gate.rulesFor(ctx);
         // Le geste de la personne elle-même : le socle refuse encore un secret dans ses arguments (R157).
         CortexGate.Verdict verdict = gate.judge(bundle, gate.personFacts(tool, json(arguments)));
         append(record, "action.decided", CortexRecordService.Actor.rule(verdict.ruleId()),
-            Map.of("effect", verdict.effect(), "facts", verdict.facts()));
+            Map.of("effect", verdict.effect(), "facts", CortexRecordService.keptFacts(verdict.facts())));
         if (verdict.denied()) {
             result(record, tool.name(), "refused", verdict.reason());
             return new ActionResult(toolRef, "refused", null, verdict.reason());
@@ -87,7 +87,7 @@ public class McpActionService {
             }
             append(record, "human.decision", CortexRecordService.Actor.person(userId),
                 Map.of("tool", tool.name(), "decision", "approved",
-                    "arguments", CortexRecordService.shorten(json(arguments))));
+                    "arguments", CortexRecordService.keptArguments(json(arguments))));
         }
         String output;
         try {

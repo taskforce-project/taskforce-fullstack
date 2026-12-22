@@ -1,6 +1,9 @@
 import type { DeliveryRun, DeliveryRunActivity, DeliveryRunApproval, DeliveryRunEvent } from "@/lib/api/delivery-service"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
+import { decidersOf, isOrdinary } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
+import { withoutAcceptSentence } from "@/lib/delivery/settings-alert"
+import { allOf, type RulesTexts } from "@/lib/rules/rule-words"
 
 // ---------------------------------------------------------------------------
 // La mission comme un déroulé (R138, séance n°20) : les événements bruts d'une mission deviennent cinq étapes, toujours
@@ -43,6 +46,12 @@ export interface MissionSequence {
   readonly steps: readonly MissionStep[]
   /** Où en est la mission, en une phrase (« Waiting for you: 1 request », « Ready for your review »). */
   readonly status: string
+  /**
+   * L'étape qui attend attend la personne qui lit : une demande qu'elle peut trancher, ou, sans demande, la relecture de
+   * la personne qui a délégué. Faux quand une règle désigne quelqu'un d'autre (R98) : l'étape dit alors qu'elle attend
+   * une réponse, jamais « you ».
+   */
+  readonly waitsForYou: boolean
 }
 
 /** Ce que le déroulé lit de la mission. */
@@ -360,6 +369,60 @@ function requestGesture(approval: Pick<DeliveryRunApproval, "tool" | "summary">,
   return RUNNER_REQUESTS[approval.tool]?.gesture ?? toolGesture(approval.tool, approval.summary, run)
 }
 
+/** Les outils qui reçoivent une ligne de commande entière, dont les morceaux se lancent l'un après l'autre. */
+const SHELLS: ReadonlySet<string> = new Set(["Bash", "PowerShell"])
+const SEVERAL = neutral("commands")
+/** Changer de dossier ne lance rien : `cd x && npm test` reste « run the project's tests ». */
+const MOVES = /^\s*(cd|pushd|popd)(\s|$)/
+
+/**
+ * La ligne lance d'autres commandes que celles que ses séparateurs découpent (R159 de #567, B1, second tour) : par une
+ * substitution, `$(…)` (mais pas le calcul `$((…))`) ou entre accents graves en Bash, même entre guillemets doubles ; par
+ * une substitution de processus, `<(…)` ou `>(…)` ; en Bash, par un `&` seul suivi d'une autre commande, qui lance la
+ * première en arrière-plan. Les guillemets simples gardent tout pour du texte ; un caractère échappé est du texte (par
+ * une barre oblique inverse en Bash, par un accent grave en PowerShell, où `&` appelle une commande et l'accent grave
+ * échappe). Un `cd` qui porte une substitution lance donc une commande : il ne s'écarte plus.
+ */
+function runsMore(line: string, tool: string): boolean {
+  const bash = tool === "Bash"
+  const escape = bash ? "\\" : "`"
+  const substitution = (i: number): boolean =>
+    (line.charAt(i) === "$" && line.charAt(i + 1) === "(" && line.charAt(i + 2) !== "(") || (bash && line.charAt(i) === "`")
+  let quote: "'" | "\"" | null = null
+  for (let i = 0; i < line.length; i++) {
+    const char = line.charAt(i)
+    if (quote === "'") {
+      if (char === "'") quote = null
+    } else if (char === escape) {
+      i++
+    } else if (quote === "\"") {
+      if (char === "\"") quote = null
+      else if (substitution(i)) return true
+    } else if (char === "'" || char === "\"") {
+      quote = char
+    } else if (substitution(i) || ((char === "<" || char === ">") && line.charAt(i + 1) === "(")) {
+      return true
+    } else if (bash && char === "&" && !"&<>".includes(line.charAt(i - 1) || " ") && !"&>".includes(line.charAt(i + 1) || " ")
+      && line.slice(i + 1).trim() !== "") {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Le geste dit à la personne pour une demande (R159 de #567, B1). Une commande de plusieurs morceaux ne se nomme jamais par
+ * l'un d'eux, le plus rassurant (« run the project's tests » pour `npm test && curl … | sh`) : elle se dit « run several
+ * commands », et la commande entière se lit à côté. L'étape où la demande attend se lit toujours sur {@link requestGesture},
+ * comme le serveur la calcule.
+ */
+function wordsGesture(approval: Pick<DeliveryRunApproval, "tool" | "summary">, run: SequencedRun): Gesture {
+  const several = !RUNNER_REQUESTS[approval.tool] && SHELLS.has(approval.tool)
+    && (runsMore(approval.summary, approval.tool)
+      || simpleCommands(approval.summary).filter((part) => part.trim() && !MOVES.test(part)).length > 1)
+  return several ? SEVERAL : requestGesture(approval, run)
+}
+
 function didOf(g: Gesture, t: SequenceTexts): string {
   const text: GestureText = t.gestures[g.key]
   return g.value ? fillText(text.did, { value: g.value }) : (text.plain ?? text.did)
@@ -375,12 +438,12 @@ const lowered = (text: string): string => text.charAt(0).toLowerCase() + text.sl
 
 /** Une action demandée, en mots : « Run a script ». La demande en attente la montre à la place de la commande. */
 export function requestWords(approval: Pick<DeliveryRunApproval, "tool" | "summary">, run: SequencedRun, t: SequenceTexts): string {
-  return capitalized(wantOf(requestGesture(approval, run), t))
+  return capitalized(wantOf(wordsGesture(approval, run), t))
 }
 
 /** La même, à la suite d'une phrase : « Claude Code wants to run a script ». */
 export function requestWant(approval: Pick<DeliveryRunApproval, "tool" | "summary">, run: SequencedRun, t: SequenceTexts): string {
-  return wantOf(requestGesture(approval, run), t)
+  return wantOf(wordsGesture(approval, run), t)
 }
 
 // ---------------------------------------------------------------------------
@@ -622,7 +685,7 @@ function sentenceOf(facts: StepFacts, run: SequencedRun, t: SequenceTexts): stri
       if (key === "check" && run.tests?.ran === false) return t.tests.notRun
       return reached || key === "handover" ? t.skipped[key] : t.notReached
     case "waiting":
-      return request ? fillText(t.wants, { want: wantOf(requestGesture(request, run), t) }) : outcomeWords(run, t, facts.you)
+      return request ? fillText(t.wants, { want: wantOf(wordsGesture(request, run), t) }) : outcomeWords(run, t, facts.you)
     case "failed":
       return key === "check" && testsFailed(run) ? (testsWords(run, t) as string) : t.failedHere
     case "stopped":
@@ -642,7 +705,9 @@ function sentenceOf(facts: StepFacts, run: SequencedRun, t: SequenceTexts): stri
 export const EVIDENCE_CAP = "Evidence cap reached"
 
 /** Un échec dit ce qui s'est passé et quoi faire : la raison telle qu'elle arrive, et la suite quand elle ne la dit pas (R133). */
-function failureWords(error: string | null, t: SequenceTexts): string {
+function failureWords(raw: string | null, t: SequenceTexts): string {
+  // La phrase de la commande d'un arrêt sur les réglages se dit à côté, par un bouton ou la commande (settings-alert.ts).
+  const error = raw ? withoutAcceptSentence(raw) : raw
   if (!error) return t.status.failedNoReason
   if (error.startsWith(EVIDENCE_CAP)) return t.status.evidenceCap
   const reason = /[.!?]$/.test(error.trim()) ? error.trim() : `${error.trim()}.`
@@ -650,7 +715,30 @@ function failureWords(error: string | null, t: SequenceTexts): string {
   return /\bagain\b/i.test(reason) ? said : `${said}${t.status.failedNext}`
 }
 
-function statusOf(run: SequencedRun, pending: readonly DeliveryRunApproval[], current: MissionStepKey, t: SequenceTexts, you: boolean): string {
+/**
+ * Qui la mission attend, en mots (R98) : pour une demande ordinaire, la personne qui a délégué, seule à y répondre ; pour
+ * une demande qu'une règle désigne, ses personnes et ses rôles, chaque liste une fois. Sans les mots des règles, ou quand la
+ * règle demande des signatures sans nommer personne, « the people the rules ask ». Jamais la personne qui a délégué à la
+ * place de celles qu'une règle désigne.
+ */
+function waitedOn(pending: readonly DeliveryRunApproval[], run: SequencedRun, t: SequenceTexts, rules: RulesTexts | undefined): string {
+  const who: string[] = []
+  if (pending.some((approval) => isOrdinary(approval))) who.push(delegatorOf(run, t))
+  const ruled = pending.filter((approval) => !isOrdinary(approval))
+  const sets = ruled.flatMap((approval) => approval.waitingFor ?? [])
+  if (sets.length > 0 && rules) who.push(allOf([...new Map(sets.map((set) => [set.join("|"), set] as const)).values()], rules))
+  if (ruled.some((approval) => (approval.waitingFor?.length ?? 0) === 0) || (sets.length > 0 && !rules)) who.push(t.requests.ruleApprovers)
+  return joined([...new Set(who)], t)
+}
+
+function statusOf(
+  run: SequencedRun,
+  pending: readonly DeliveryRunApproval[],
+  current: MissionStepKey,
+  t: SequenceTexts,
+  you: boolean,
+  rules: RulesTexts | undefined,
+): string {
   const s = t.status
   switch (run.status) {
     case "QUEUED":
@@ -660,22 +748,26 @@ function statusOf(run: SequencedRun, pending: readonly DeliveryRunApproval[], cu
       if (pending.some((approval) => approval.canDecide)) {
         return pending.length === 1 ? s.waitingOne : fillText(s.waitingMany, { count: pending.length })
       }
-      return fillText(pending.length === 1 ? s.waitingOtherOne : s.waitingOtherMany, { who: delegatorOf(run, t), count: pending.length })
+      return fillText(pending.length === 1 ? s.waitingOtherOne : s.waitingOtherMany, { who: waitedOn(pending, run, t, rules), count: pending.length })
     case "DONE":
       return outcomeWords(run, t, you)
     default:
-      if (run.refused) return run.error ? fillText(s.notStarted, { reason: run.error }) : t.states["not-started"]
+      if (run.refused) return run.error ? fillText(s.notStarted, { reason: withoutAcceptSentence(run.error) }) : t.states["not-started"]
       if (stoppedByPerson(run)) return you ? s.stoppedByYou : fillText(s.stoppedBy, { who: delegatorOf(run, t) })
       return failureWords(run.error, t)
   }
 }
 
-/** Le déroulé d'une mission. `you` : la personne qui regarde est celle qui a délégué. */
+/**
+ * Le déroulé d'une mission. `you` : la personne qui regarde est celle qui a délégué. `rules` : les mots des règles, pour
+ * nommer les personnes et les rôles qu'une règle désigne quand la mission les attend (R98).
+ */
 export function missionSequence(
   run: SequencedRun,
   activity: Pick<DeliveryRunActivity, "events" | "approvals"> | undefined,
   t: SequenceTexts,
   you = true,
+  rules?: RulesTexts,
 ): MissionSequence {
   const { placed, wrote, planned } = readEvents(run, activity?.events ?? [], t)
   const pending = run.status === "RUNNING" ? (activity?.approvals ?? []).filter((approval) => approval.status === "PENDING") : []
@@ -702,7 +794,11 @@ export function missionSequence(
       current: key === current,
     }
   })
-  return { steps, status: statusOf(run, pending, current, t, you) }
+  return {
+    steps,
+    status: statusOf(run, pending, current, t, you, rules),
+    waitsForYou: pending.length > 0 ? pending.some((approval) => approval.canDecide) : you,
+  }
 }
 
 /** Une même phrase de suite ne se lit qu'une fois, avec son nombre : quatre commentaires, une ligne. */
@@ -720,11 +816,15 @@ export function collapseRepeats(lines: readonly MissionLine[]): { line: MissionL
 // Les accords : ce qui a été permis, en phrases
 // ---------------------------------------------------------------------------
 
-/** « Ran a script: allowed by you for this mission » ; la commande reste derrière l'interrupteur (R133). */
-export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t: SequenceTexts, you = false): MissionLine {
-  const g = requestGesture(approval, run)
+/**
+ * « Ran a script: allowed by Sarah Chen » ; la commande reste derrière l'interrupteur (R133). La ligne nomme qui a tranché
+ * ({@link decidersOf}) : « you » seulement pour une demande ordinaire lue par la personne qui a délégué
+ * (`readerDelegated`), jamais elle à la place d'une personne qu'une règle désigne (R98).
+ */
+export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t: SequenceTexts, readerDelegated = false): MissionLine {
+  const g = wordsGesture(approval, run)
   const r = t.requests
-  const who = you ? r.you : (approval.decidedBy ?? r.theDelegator)
+  const who = joined(decidersOf(approval, r, readerDelegated), t)
   const sentence = approval.status === "ALLOWED"
     ? fillText(approval.scope === "MISSION" ? r.allowedForMission : r.allowed, { did: didOf(g, t), who })
     : approval.status === "DENIED"
@@ -741,13 +841,16 @@ export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t
   }
 }
 
-/** Les accords en une phrase : « 2 requests, allowed by you ». */
-export function approvalsSentence(approvals: readonly DeliveryRunApproval[], t: SequenceTexts, you = false): string {
+/**
+ * Les accords en une phrase : « 2 requests, allowed by you and Sarah Chen ». Chaque personne qui a tranché une fois, dans
+ * l'ordre des demandes, comme {@link approvalLine} les nomme.
+ */
+export function approvalsSentence(approvals: readonly DeliveryRunApproval[], t: SequenceTexts, readerDelegated = false): string {
   const r = t.requests
   const count = approvals.length
   const allowed = approvals.filter((approval) => approval.status === "ALLOWED")
   if (allowed.length === count) {
-    const who = you ? r.you : (allowed[0]?.decidedBy ?? r.theDelegator)
+    const who = joined([...new Set(allowed.flatMap((approval) => decidersOf(approval, r, readerDelegated)))], t)
     return fillText(count === 1 ? r.oneAllowed : r.manyAllowed, { count, who })
   }
   if (allowed.length === 0) return fillText(count === 1 ? r.oneRefused : r.manyRefused, { count })

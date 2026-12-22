@@ -16,6 +16,7 @@ import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.shared.config.CorsConfig;
 import com.taskforce.tf_api.shared.config.RateLimitConfig;
+import com.taskforce.tf_api.shared.security.ClientAddress;
 import com.taskforce.tf_api.shared.security.JwtIdentityResolver;
 import com.taskforce.tf_api.shared.security.SecurityConfig;
 
@@ -32,11 +33,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * dans les chaînes de sécurité, ce 429 partait sans {@code Access-Control-Allow-Origin} : le navigateur
  * le bloquait, et l'app affichait « Couldn't reach the server » au lieu de « trop de requêtes ». Le test
  * charge les vrais enregistrements de filtres ({@link CorsConfig}, {@link RateLimitConfig}) ; MockMvc
- * les applique dans l'ordre du conteneur de servlets. Une IP par cas (en-tête {@code X-Real-IP}) : le
- * contexte, donc le compteur, est partagé entre les tests.</p>
+ * les applique dans l'ordre du conteneur de servlets. Une IP par cas : le contexte, donc le compteur, est partagé
+ * entre les tests.</p>
  */
 @WebMvcTest(ClientLogController.class)
-@Import({SecurityConfig.class, JwtIdentityResolver.class, CorsConfig.class, RateLimitConfig.class})
+@Import({SecurityConfig.class, JwtIdentityResolver.class, CorsConfig.class, RateLimitConfig.class, ClientAddress.class})
 @ActiveProfiles("test")
 @DisplayName("Sécurité - 429 du limiteur lisible en cross-origin (PC-053)")
 class RateLimitCorsWebMvcTest {
@@ -59,10 +60,10 @@ class RateLimitCorsWebMvcTest {
     })
     void rate_limited_response_carries_cors_headers(String path, int quota, String clientIp) throws Exception {
         for (int i = 0; i < quota; i++) {
-            mockMvc.perform(get(path).header("Origin", ALLOWED_ORIGIN).header("X-Real-IP", clientIp));
+            mockMvc.perform(get(path).header("Origin", ALLOWED_ORIGIN).remoteAddress(clientIp));
         }
 
-        mockMvc.perform(get(path).header("Origin", ALLOWED_ORIGIN).header("X-Real-IP", clientIp))
+        mockMvc.perform(get(path).header("Origin", ALLOWED_ORIGIN).remoteAddress(clientIp))
             .andExpect(status().isTooManyRequests())
             .andExpect(header().string("Access-Control-Allow-Origin", ALLOWED_ORIGIN))
             .andExpect(header().string("Access-Control-Allow-Credentials", "true"))
@@ -76,7 +77,7 @@ class RateLimitCorsWebMvcTest {
     void unknown_origin_is_still_refused() throws Exception {
         mockMvc.perform(get("/api/workspaces/acme/projects")
                 .header("Origin", "https://evil.example")
-                .header("X-Real-IP", "203.0.113.12"))
+                .remoteAddress("203.0.113.12"))
             .andExpect(status().isForbidden())
             .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
     }
@@ -88,7 +89,7 @@ class RateLimitCorsWebMvcTest {
                 .header("Origin", ALLOWED_ORIGIN)
                 .header("Access-Control-Request-Method", "GET")
                 .header("Access-Control-Request-Headers", "Authorization")
-                .header("X-Real-IP", "203.0.113.13"))
+                .remoteAddress("203.0.113.13"))
             .andExpect(status().isOk())
             .andExpect(header().string("Access-Control-Allow-Origin", ALLOWED_ORIGIN));
     }

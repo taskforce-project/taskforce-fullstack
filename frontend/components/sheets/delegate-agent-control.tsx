@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { Activity } from "lucide-react"
 
 import { MissionStepIcon } from "@/components/delivery/mission-steps"
+import { SettingsAlert } from "@/components/delivery/settings-alert"
 import { PaneLink } from "@/components/layout/pane-link"
 import { WorkDot } from "@/components/layout/work-dot"
 import { PendingApproval } from "@/components/sheets/pending-approval"
@@ -27,6 +28,7 @@ export function DelegateAgentControl({
   goal,
 }: Readonly<{ workspaceSlug: string; projectId: number; issueId: number; goal?: string }>) {
   const texts = usePreferencesStore((s) => s.t.missionSequence)
+  const rulesTexts = usePreferencesStore((s) => s.t.rules)
   const workView = usePreferencesStore((s) => s.t.window.workView)
   const { openMission } = usePaneNavigation()
   const run = useDeliveryStore((s) => s.runs[issueId])
@@ -61,7 +63,7 @@ export function DelegateAgentControl({
   if (!run) return null
 
   const you = isMine(run, viewerId)
-  const sequence = missionSequence(run, activity, texts, you)
+  const sequence = missionSequence(run, activity, texts, you, rulesTexts)
   const current = sequence.steps.find((step) => step.current)
   const pending = running ? (activity?.approvals ?? []).filter((approval) => approval.status === "PENDING") : []
 
@@ -94,6 +96,7 @@ export function DelegateAgentControl({
       {pending.map((approval) => (
         <PendingApproval key={approval.id} slug={workspaceSlug} runId={run.id} approval={approval} goal={goal} run={run} compact />
       ))}
+      <SettingsAlert run={run} compact />
     </div>
   )
 }

@@ -3,6 +3,7 @@ package com.taskforce.tf_api.shared.exception;
 import com.taskforce.tf_api.shared.dto.ErrorResponse;
 import com.taskforce.tf_api.shared.util.LogSafe;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.ws.rs.ProcessingException;
 import jakarta.ws.rs.WebApplicationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -36,6 +37,10 @@ import java.util.Map;
 @Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    /** Ce que la personne lit quand Keycloak refuse un appel, ou n'y répond pas. */
+    public static final String IDENTITY_SERVICE_DOWN = "The identity service is unavailable. Please try again later.";
+    public static final String UNEXPECTED_ERROR = "An unexpected error occurred. Please try again later.";
 
     /**
      * Gère les exceptions de ressource non trouvée (404)
@@ -411,12 +416,13 @@ public class GlobalExceptionHandler {
 
     /**
      * Échec d'un appel au fournisseur d'identité (Keycloak) via son client JAX-RS — le seul client
-     * {@code jakarta.ws.rs} de l'app (API d'administration : comptes, mots de passe, profils). Sans ce
-     * handler, cela remontait en <b>500 « erreur inattendue »</b> ; on renvoie un <b>502</b> clair.
+     * {@code jakarta.ws.rs} de l'app (API d'administration : comptes, mots de passe, profils) : il refuse, ou ne répond
+     * pas (KeycloakConfig.httpClient). Sans ce handler, cela remontait en <b>500 « erreur inattendue »</b> ; on renvoie
+     * un <b>502</b> clair.
      */
-    @ExceptionHandler(WebApplicationException.class)
+    @ExceptionHandler({WebApplicationException.class, ProcessingException.class})
     public ResponseEntity<ErrorResponse> handleIdentityProviderError(
-            WebApplicationException ex,
+            RuntimeException ex,
             HttpServletRequest request) {
 
         log.error("Échec d'un appel au fournisseur d'identité (Keycloak) sur {} : {}",
@@ -425,7 +431,7 @@ public class GlobalExceptionHandler {
         ErrorResponse error = ErrorResponse.of(
                 HttpStatus.BAD_GATEWAY.value(),
                 "Bad Gateway",
-                "The identity service is unavailable. Please try again later.",
+                IDENTITY_SERVICE_DOWN,
                 request.getRequestURI()
         );
 
@@ -445,7 +451,7 @@ public class GlobalExceptionHandler {
         ErrorResponse error = ErrorResponse.of(
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),
                 "Internal Server Error",
-                "An unexpected error occurred. Please try again later.",
+                UNEXPECTED_ERROR,
                 request.getRequestURI()
         );
 

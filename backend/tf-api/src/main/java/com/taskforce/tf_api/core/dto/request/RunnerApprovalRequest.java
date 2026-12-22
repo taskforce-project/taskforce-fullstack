@@ -12,7 +12,8 @@ import jakarta.validation.constraints.Size;
  * Demande de validation ouverte par le runner local (OSS-5.4).
  *
  * @param tool    outil (« Bash », « WebFetch ») ou geste du runner (« git push »)
- * @param summary ce que l'action ferait (commande, fichier, adresse) ; tronqué à 2000 caractères au stockage
+ * @param summary ce que l'action ferait (commande, fichier, adresse), en entier : la demande le garde et le montre tel
+ *                quel, jusqu'à 4000 caractères ; au-delà, la demande est refusée
  * @param askedBy {@code agent} (défaut) pour une action de l'agent, {@code runner} quand TaskForce demande lui-même
  *                (décision J4 : chaque demande dit qui la pose)
  * @param action  l'action que les règles ont jugée ({@code web.search}, {@code shell}...), pour la dire en mots (R78)

@@ -1,7 +1,8 @@
-import { existsSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 import type { Claim } from "./api.js";
+import { withoutTaskforce } from "./child-env.js";
 import type { RepoConfig } from "./config.js";
 import { run, runOrThrow } from "./proc.js";
 
@@ -90,6 +91,58 @@ export function ghCredentialArgs(repo: RepoConfig): string[] {
 }
 
 /**
+ * `.lfsconfig`, à la racine du dépôt, donne l'adresse où Git LFS envoie les fichiers et celle d'où il les prend. Quand la
+ * mission l'a changé, le runner ne la suit pas : la personne relit ce fichier et pousse la branche elle-même.
+ */
+export class LfsConfigChangedError extends Error {
+  constructor({ path, branch }: Pick<Worktree, "path" | "branch">) {
+    super("Nothing was pushed: this task changes .lfsconfig, the file that says where Git LFS sends your files. "
+      + `Read it in ${path}, then push the branch yourself from that folder: git lfs push origin ${branch}, then git push -u origin ${branch}.`);
+  }
+}
+
+/** Le `.lfsconfig` d'un commit, tel que `git ls-tree` le rend : vide s'il n'y est pas, null si le commit n'existe pas. */
+async function lfsConfigIn(dir: string, commit: string): Promise<string | null> {
+  const root = await run("git", ["-C", dir, "ls-tree", "--full-tree", commit]);
+  // Sans la casse : sous Windows et macOS, Git LFS ouvre aussi `.LFSCONFIG`.
+  return root.code === 0 ? root.stdout.split("\n").filter((entry) => /\t\.lfsconfig$/i.test(entry)).join("\n") : null;
+}
+
+/** Le dossier d'une mission a-t-il un autre `.lfsconfig` qu'au départ ? Git LFS le lit là, sinon dans l'index, sinon dans le commit. */
+async function lfsConfigChanged(dir: string, baseSha: string): Promise<boolean> {
+  const at = async (commit: string): Promise<string | null> => {
+    const blob = await run("git", ["-C", dir, "cat-file", "blob", `${commit}:.lfsconfig`]);
+    return blob.code === 0 ? blob.stdout : null;
+  };
+  const file = join(dir, ".lfsconfig");
+  const now = existsSync(file) ? readFileSync(file, "utf8") : await at("") ?? await at("HEAD");
+  const lines = (text: string | null): string => (text ?? "").replace(/\r\n/g, "\n");
+  return lines(now) !== lines(await at(baseSha));
+}
+
+/** Git sans le téléchargement des fichiers LFS : le dossier en garde les pointeurs. */
+function withoutLfsDownload(): NodeJS.ProcessEnv {
+  return { ...withoutTaskforce(process.env), GIT_LFS_SKIP_SMUDGE: "1" };
+}
+
+/**
+ * Les fichiers LFS de la branche, envoyés avant elle : les hooks sont coupés, celui de Git LFS aussi. Sans Git LFS, rien de
+ * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé.
+ */
+async function pushLfsFiles(worktree: Worktree, repo: RepoConfig): Promise<void> {
+  // Le fichier `.git` d'un worktree nomme `<.git du clone>/worktrees/<nom>` ; Git LFS range ses fichiers dans `<.git du clone>/lfs`,
+  // ou dans le dossier que `lfs.storage` nomme.
+  const gitDir = readFileSync(join(worktree.path, ".git"), "utf8").replace(/^gitdir:/, "").trim();
+  if (!existsSync(resolve(worktree.path, gitDir, "..", "..", "lfs"))
+    && (await run("git", ["-C", worktree.path, "config", "--get", "lfs.storage"])).code !== 0) return;
+  if ((await run("git", ["lfs", "version"])).code !== 0) return;
+  if (await lfsConfigChanged(worktree.path, worktree.baseSha)) throw new LfsConfigChangedError(worktree);
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", worktree.branch], {
+    timeoutMs: 5 * 60_000,
+  });
+}
+
+/**
  * Prépare un worktree isolé sur une branche neuve, tirée de `origin/<base>` à jour. Le checkout de
  * l'utilisateur n'est jamais modifié : ni sa branche courante, ni ses fichiers en cours.
  */
@@ -124,7 +177,7 @@ export function worktreeDir(home: string, runId: number): string {
 }
 
 /** Rend le worktree sur la branche demandée, ou lève {@link BranchGoneError}. Rend aussi s'il vient d'être créé. */
-async function openBranch(repo: RepoConfig, dir: string, branch: string): Promise<boolean> {
+async function openBranch(repo: RepoConfig, dir: string, branch: string, baseSha: string): Promise<boolean> {
   if (existsSync(join(dir, ".git"))) {
     const current = await run("git", ["-C", dir, "branch", "--show-current"]);
     if (current.code === 0 && current.stdout.trim() === branch) return false;
@@ -132,15 +185,15 @@ async function openBranch(repo: RepoConfig, dir: string, branch: string): Promis
   }
   // Une entrée d'un dossier supprimé à la main bloquerait `worktree add`.
   await run("git", ["-C", repo.path, "worktree", "prune"]);
-  const local = await run("git", ["-C", repo.path, "show-ref", "--verify", "--quiet", `refs/heads/${branch}`]);
-  // Sans --force : une branche locale en avance (jamais poussée) garde son travail, le fetch la laisse.
-  const fetched = await run("git", [...ghCredentialArgs(repo), "-C", repo.path, "fetch", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { timeoutMs: 5 * 60_000 });
-  if (local.code !== 0 && fetched.code !== 0) {
-    throw new BranchGoneError(`The branch ${branch} is neither on this computer nor on GitHub any more.`);
-  }
+  // Sans --force : une branche locale en avance (jamais poussée) garde son travail, le fetch la laisse. Qu'il échoue ne dit
+  // rien d'elle : la lire ensuite dit si elle existe encore, et quel `.lfsconfig` elle porte.
+  await run("git", [...ghCredentialArgs(repo), "-C", repo.path, "fetch", "origin", `refs/heads/${branch}:refs/heads/${branch}`], { timeoutMs: 5 * 60_000 });
+  const lfsConfig = await lfsConfigIn(repo.path, `refs/heads/${branch}`);
+  if (lfsConfig === null) throw new BranchGoneError(`The branch ${branch} is neither on this computer nor on GitHub any more.`);
+  const asBefore = lfsConfig === "" || lfsConfig === await lfsConfigIn(repo.path, baseSha);
   mkdirSync(join(dir, ".."), { recursive: true });
   rmSync(dir, { recursive: true, force: true });
-  await runOrThrow("git", ["-C", repo.path, "worktree", "add", dir, branch]);
+  await runOrThrow("git", ["-C", repo.path, "worktree", "add", dir, branch], asBefore ? {} : { env: withoutLfsDownload() });
   return true;
 }
 
@@ -152,7 +205,7 @@ export async function reopenWorktree(repo: RepoConfig, worktreeRun: number, bran
   if (!isMissionBranch(branch)) throw new Error(`Not a mission branch: ${String(branch).slice(0, 80)}`);
   if (!isCommitSha(baseSha)) throw new Error("The mission has no known starting point.");
   const dir = worktreeDir(home, worktreeRun);
-  await openBranch(repo, dir, branch);
+  await openBranch(repo, dir, branch, baseSha);
   return { path: dir, branch, base: baseSha, baseSha };
 }
 
@@ -174,18 +227,19 @@ export interface RevertOutcome {
 
 /**
  * Remet un fichier dans son état d'avant la mission (R139), sur la branche de la mission, et rien d'autre : un commit qui
- * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient. `--no-verify` :
- * un retour à l'état d'avant n'a rien à faire valider, et un dossier rouvert n'a pas les dépendances des hooks du dépôt.
+ * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient.
  */
 export async function revertFile(dir: string, baseSha: string, path: string): Promise<RevertOutcome> {
   if (!isSafeRepoPath(path)) throw new Error("This file can't be put back: its path is not one of the repository.");
   if (!isCommitSha(baseSha)) throw new Error("The mission has no known starting point.");
   const existedBefore = (await run("git", ["-C", dir, "ls-tree", "--name-only", baseSha, "--", path])).stdout.trim() !== "";
-  if (existedBefore) await runOrThrow("git", ["-C", dir, "checkout", baseSha, "--", path]);
-  else await runOrThrow("git", ["-C", dir, "rm", "-f", "--ignore-unmatch", "--", path]);
+  if (existedBefore) {
+    const otherLfsConfig = existsSync(join(dir, ".lfsconfig")) && await lfsConfigChanged(dir, baseSha);
+    await runOrThrow("git", ["-C", dir, "checkout", baseSha, "--", path], otherLfsConfig ? { env: withoutLfsDownload() } : {});
+  } else await runOrThrow("git", ["-C", dir, "rm", "-f", "--ignore-unmatch", "--", path]);
   const unchanged = await run("git", ["-C", dir, "diff", "--cached", "--quiet", "HEAD", "--", path]);
   if (unchanged.code === 0) return { commit: null };
-  await runOrThrow("git", ["-C", dir, "commit", "--no-verify", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
+  await runOrThrow("git", ["-C", dir, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
   // La garantie du geste, vérifiée sur ce qui vient d'être écrit : ce commit ne touche que ce fichier (R139).
   const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--name-only", "--no-renames", "--format=", "HEAD"])).split(/\r?\n/).filter(Boolean);
   if (touched.length !== 1 || touched[0] !== path) {
@@ -201,11 +255,14 @@ export async function branchIsPushed(worktree: Pick<Worktree, "path" | "branch">
   return out.code === 0 && out.stdout.trim() !== "";
 }
 
-/** Commandes `setup` de la configuration (ex. `["npm", "ci"]`), lancées dans le worktree avant l'agent. */
+/**
+ * Commandes `setup` de la configuration (ex. `["npm", "ci"]`), lancées dans le worktree avant l'agent. Leur usage de git
+ * est l'affaire du projet : il garde ses hooks.
+ */
 export async function runSetup(worktree: Worktree, commands: string[][]): Promise<void> {
   for (const [file, ...args] of commands) {
     if (!file) continue;
-    const result = await run(file, args, { cwd: worktree.path, timeoutMs: 15 * 60_000 });
+    const result = await run(file, args, { cwd: worktree.path, timeoutMs: 15 * 60_000, keepGitHooks: true });
     if (result.code !== 0) {
       throw new Error(`Setup command failed ("${[file, ...args].join(" ")}", code ${result.code})`);
     }
@@ -226,9 +283,12 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim): Promise
   return Number.parseInt(count, 10) || 0;
 }
 
+/** Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le faire. */
 export async function pushBranch(worktree: Worktree, repo: RepoConfig): Promise<void> {
-  // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter.
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "-u", "origin", worktree.branch], {
+  await pushLfsFiles(worktree, repo);
+  // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter. Elle seule part : pas celle d'un
+  // dépôt imbriqué, même si la personne a réglé `push.recurseSubmodules` ou `submodule.recurse`.
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", "origin", worktree.branch], {
     timeoutMs: 5 * 60_000,
   });
 }

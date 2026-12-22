@@ -78,7 +78,7 @@ describe("C1 : une demande d'accord ne part jamais sur un fait coupé", () => {
       const out = await hook(server, padded);
       assert.equal(out.permissionDecision, "deny");
       assert.match(out.permissionDecisionReason ?? "", /too long for TaskForce to have it approved/);
-      assert.match(out.permissionDecisionReason ?? "", /Split it into shorter commands/);
+      assert.match(out.permissionDecisionReason ?? "", /Split it into shorter actions/);
       assert.equal(asked.length, 0, "no approval request leaves the runner");
     } finally {
       await server.stop();

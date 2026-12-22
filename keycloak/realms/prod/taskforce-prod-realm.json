@@ -4,7 +4,7 @@
   "displayName": "Taskforce Production",
   "loginTheme": "taskforce",
   "displayNameHtml": "<div class=\"kc-logo-text\"><span>Taskforce</span></div>",
-  "accessTokenLifespan": 1800,
+  "accessTokenLifespan": 300,
   "accessTokenLifespanForImplicitFlow": 600,
   "ssoSessionIdleTimeout": 28800,
   "ssoSessionMaxLifespan": 86400,
@@ -23,7 +23,7 @@
   "verifyEmail": true,
   "loginWithEmailAllowed": true,
   "duplicateEmailsAllowed": false,
-  "resetPasswordAllowed": true,
+  "resetPasswordAllowed": false,
   "editUsernameAllowed": false,
   "bruteForceProtected": true,
   "permanentLockout": false,
@@ -114,7 +114,6 @@
       "publicClient": false,
       "protocol": "openid-connect",
       "attributes": {
-        "access.token.lifespan": "1800",
         "client.secret.creation.time": "0"
       },
       "fullScopeAllowed": true,
@@ -162,24 +161,18 @@
           }
         }
       ]
-    },
+    }
+  ],
+  "users": [
     {
-      "clientId": "taskforce-web",
-      "name": "Taskforce Web",
-      "description": "Frontend web application",
+      "username": "service-account-taskforce-api",
       "enabled": true,
-      "publicClient": true,
-      "redirectUris": [
-        "${FRONTEND_URL}/*"
-      ],
-      "webOrigins": [
-        "${FRONTEND_URL}"
-      ],
-      "standardFlowEnabled": true,
-      "implicitFlowEnabled": false,
-      "directAccessGrantsEnabled": false,
-      "protocol": "openid-connect",
-      "fullScopeAllowed": true
+      "serviceAccountClientId": "taskforce-api",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users"
+        ]
+      }
     }
   ],
   "internationalizationEnabled": true,
@@ -200,9 +193,8 @@
     "password": "${MAIL_PASSWORD}"
   },
   "eventsEnabled": true,
-  "eventsListeners": [
-    "jboss-logging"
-  ],
+  "eventsExpiration": 2592000,
+  "eventsListeners": [],
   "enabledEventTypes": [
     "LOGIN",
     "LOGIN_ERROR",
@@ -213,5 +205,8 @@
     "UPDATE_PASSWORD"
   ],
   "adminEventsEnabled": true,
-  "adminEventsDetailsEnabled": true
+  "adminEventsDetailsEnabled": false,
+  "attributes": {
+    "adminEventsExpiration": "2592000"
+  }
 }

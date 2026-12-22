@@ -47,29 +47,94 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
   refusal. A person can still allow tools in advance on their own computer (`agent.extraAllowedTools`): for those
   tools, what the rules ask for goes to Claude Code's own permissions; a rule that denies blocks them anyway.
 - An approval for the mission (R46) covers each part of the command that asked: a later command passes without asking
-  only when every part of it that asks is already covered.
+  only when every part of it that asks is already covered. A part is known by its program, as the command names it. A
+  line the gate does not read exactly is covered as a whole: the same line, from the same folder.
 - Changes to TaskForce have a cap per mission (R110): the gate counts the calls of the TaskForce tools mapped to
   `issue.update`, `issue.create` and `comment.create` that the rules allow, and past `agent.maxTaskForceChanges` (30 by
   default) each one is asked like a rule that asks, with the number of changes already made as its reason. An approval
   for the mission lifts the cap until the mission ends.
 - Both hooks use `onFailure: "block"`: if the runner does not answer, the action is blocked instead of let through.
   Claude Code 2.1.295 is the first version with it, according to its changelog, and the runner checks the version
-  before each mission.
+  before each mission (2.1.312 or later since 25/11/2026).
+- Claude Code starts with `--setting-sources ""`: neither the settings of the cloned repository nor the person's own
+  settings, skills, agents and plugins are loaded. Only the runner's settings (`--settings`) and the settings an
+  organization manages apply. Checked against Claude Code 2.1.312, with a subscription sign-in.
+- It also starts with `--disable-slash-commands`: no skill and no command, those that ship with Claude Code included. A
+  file mention (`@path`) in the brief or in a correction stays text (`CLAUDE_CODE_DISABLE_FILE_MENTIONS`): the agent
+  opens the file with its tools, through the gate. A mission starts without the notes Claude Code keeps from one session
+  to the next (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`). Checked against Claude Code 2.1.312.
+- The session settings also keep the hooks on: `disableAllHooks: false`, the address and the variable of the runner's
+  HTTP hooks in `allowedHttpHookUrls` and `httpHookAllowedEnvVars`, and neither safe mode nor bare mode. They do not
+  change once the session runs (checked against Claude Code 2.1.312).
+- A third hook, `ConfigChange` on `user_settings`, holds back any change to the person's settings during the mission.
+  The runner stops the mission when the change touches hooks, permissions, the environment or the commands Claude Code
+  runs (`taskforce-runner/src/guard.ts`); it checks the same keys, and on Windows Claude Code's registry policy, before
+  the agent, after it, and after the project's tests (`taskforce-runner/src/checkpoints.ts`). Such an alert holds: the
+  next mission does not start while what it saw change is still there, unless the person accepts the change
+  (`npm run accept-settings`). The runner keeps the names of the changed keys and a fingerprint of what they were
+  worth, never the values. A change made between two missions blocks nothing, since missions start without the
+  person's settings.
+- Every tool call read in the `stream-json` output must have reached `PreToolUse` (same `tool_use_id`) before its
+  result: otherwise the runner stops Claude Code and the run fails, with the runner's decision in the evidence record.
+  Claude Code's own refusals before the hook (an input it rejects, an unknown tool, a tool's own check) do not count,
+  since the tool did not run.
 - The facts come from the tool call (`taskforce-runner/src/harness/facts.ts`):
-  - files: `file.read`, `file.search`, `file.write`, with the path relative to the copy, links followed;
-  - commands: split on `&&`, `||`, `;`, `|`, `&` and new lines outside quotes, each part judged alone, the strictest
-    decision wins; `git commit` is `git.commit`, any other command is `shell`; `cd` changes the folder the next parts
-    are read from, and after a `cd` that cannot be bounded no part is bounded;
+  - files: `file.read`, `file.search`, `file.write`, with the path the tool uses, relative to the copy, links followed.
+    It is read as Claude Code reads it (`taskforce-runner/src/harness/tool-path.ts`): from the folder Claude Code is in,
+    which the hook gives (`cwd`) and which a search without a path reads, blanks around it dropped, `~` for the home
+    folder. When Read does not find a Mac screenshot, it tries the other space before `AM.png` or `PM.png`: both names
+    are judged;
+  - commands: a line is read as the person's shell reads it, bash or zsh, with the options Claude Code takes over from
+    that shell, and as it reaches that shell (`taskforce-runner/src/harness/command-line.ts`). What is read is a list:
+    words made of plain characters, `'...'` and `"..."`, glued pieces being one word; `&&`, `||`, `;`, `|` and new
+    lines between commands; `2>&1`. Each command is judged alone and the strictest decision wins; `git commit` is
+    `git.commit`, any other command is `shell`.
+    The line starts from `cwd`, and a command is judged from every folder it may run in: what `&&` joins to a `cd` runs
+    where it leads, what follows another separator may run in either folder, since the `cd` may have failed. On
+    Windows, a path in a command is judged in each way its programs may read it, those of Git Bash and the others;
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web: `web.search` and `web.fetch`;
-  - internal tools of the agent (`TodoWrite`, `Task`, `ToolSearch`...): no facts, allowed. The actions of a subagent
-    go through the hook themselves.
-- What cannot be bounded can be denied or asked by a rule, never allowed. That covers a path outside the copy or
-  inside `.git` (a hook written there would run at the next commit), a search pattern that leaves the copy, and a
-  command with a substitution, a variable or another expansion of the shell, a redirection to a file, `--output`, or an
-  argument naming a path outside the copy (a link of the repository included, or a value attached to a short option)
-  (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere). The commit message form that Claude Code uses
-  (`"$(cat <<'EOF' ... EOF)"`, quoted delimiter) is plain text and is read as such.
+  - internal tools of the agent (`TodoWrite`, `ToolSearch`...) and a subagent of the session (`Agent`, `Task`): no
+    facts, allowed. The actions of a subagent go through the hook themselves. With `isolation`, a subagent works in
+    another folder or on another computer: the call is asked, and an approval for the mission covers that isolation
+    only;
+  - a call that carries a secret of a recognized form, in what it would send or in a text of its facts (a path
+    included): each text of its facts that carries the secret withheld before the gate judges
+    (`[TaskForce withheld this text: it carries a secret]`), and `secret` in each of its facts; the floor refuses it,
+    and no text, fact or digest the runner reports of it carries the secret. A call whose path carries a secret is
+    refused. A search whose pattern carries one still runs, since it stays on the machine, without a digest of its
+    input: no digest is kept of an input that carries a secret anywhere.
+- What cannot be bounded can be denied or asked by a rule, never allowed. That covers:
+  - a path outside the copy, judged without being read: a path that does not start with the copy, a network path
+    included, and a link of the copy that leads out of it, which is read but not followed;
+  - a path the system cannot follow to its end;
+  - a path in a `.git` folder, at any depth and in any case (a hook written there would run at the next commit);
+  - a name that may not be read as written: on Windows, one that ends with a dot or a space or holds a colon; anywhere,
+    one that holds an invisible character;
+  - a file tool without a path, and a search pattern that leaves the copy;
+  - a command line with any form that is not in the list above: a substitution, a variable or another expansion of the
+    shell, a redirection to a file, a comment, a command in the background, a word after the program written
+    `name=value` outside quotes, `name+=value` and `name[...]=value` included (with `set -k`, bash makes it a variable the
+    program receives); and a line that may not reach the shell as written;
+  - a line too long to judge in a moment, or one that would make the gate look for too many names on the disk: the time
+    to judge a line follows its size;
+  - a command that starts outside the copy, or after a `cd` that cannot be followed: without a written folder, outside
+    the copy, through a link, or to a folder that is not there;
+  - `--output`, and a pattern that the name of a file could turn into an option, `..` or `.git`: at the start of a word
+    (`*.ts`; `src/*.ts` is read), in the name of an option, in a name that starts with a dot. Any other pattern is judged
+    by the names it may stand for, hidden ones included: one that covers a `.git` or a link out of the copy, or that has
+    too many names to read, is not bounded;
+  - an option that makes a program enter the links it meets (`grep -R`, `diff -r`, `ls -L`), or choose by itself files
+    the line does not name, abbreviated or not. A folder given to `diff` is judged by the files it holds;
+  - a command with an argument naming a path outside the copy, a link of the repository included, or a value attached to a
+    short option (`npm test --prefix ../elsewhere`, `--outDir=../../x`: an allowed name doing its work elsewhere); on
+    Windows, also a path that its programs and those of Git Bash do not read the same way (`/name`, `D:name`);
+  - a `git` command run in a folder of the copy that holds a `HEAD`, or below one: the repository git would find there
+    may not be the copy's.
+
+  The form that Claude Code uses for a commit message (`"$(cat <<'EOF' ... EOF)"`, quoted delimiter) is read as the text
+  it holds: the message of a `git commit` (`-m`, `--message`) names no file, and anywhere else that text is an argument
+  like any other.
 - Not described yet, so always asked: the `PowerShell` tool, and any tool this list does not name.
 - The default table denies the agent the scripts of the repository (`npm`, `yarn` or `pnpm` test and run, R32): while
   the computer is not isolated (S3), they run whatever the agent wrote. The runner runs the project's declared test

@@ -229,16 +229,17 @@ describe('SignupForm - Step 1: Information Form', () => {
 
       // `challengeToken` s'ajoute à la charge stockée : le jeton de vérification humaine est émis au
       // chargement de cette étape mais consommé à l'étape 2, il doit donc transiter par la session.
-      // Vide ici, la requête de défi n'étant pas simulée dans ce test.
-      await waitFor(() => {
-        expect(mockSetRegisterData).toHaveBeenCalledWith({
-          firstName: 'John',
-          lastName: 'Doe',
-          email: 'test@example.com',
-          password: 'StrongP@ssw0rd!',
-          challengeToken: '',
-          turnstileToken: '',
-        });
+      // Vide ici, la requête de défi n'étant pas simulée dans ce test. L'inscription qui repart d'ici n'attend plus le
+      // code d'une précédente : sinon la page suivante en redemanderait un pour une inscription peut-être effacée.
+      await waitFor(() => expect(mockSetRegisterData).toHaveBeenCalled());
+      expect(mockSetRegisterData.mock.calls[0][0]).toStrictEqual({
+        firstName: 'John',
+        lastName: 'Doe',
+        email: 'test@example.com',
+        password: 'StrongP@ssw0rd!',
+        challengeToken: '',
+        turnstileToken: '',
+        codeSentTo: undefined,
       });
 
       // Le message « Informations enregistrées · Passez à l'étape suivante » a été retiré : la

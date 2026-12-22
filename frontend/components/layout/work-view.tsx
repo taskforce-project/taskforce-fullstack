@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { MissionChanges } from "@/components/delivery/mission-changes"
 import { MissionFiles } from "@/components/delivery/mission-files"
 import { MissionDetailLine, MissionSteps } from "@/components/delivery/mission-steps"
+import { SettingsAlert } from "@/components/delivery/settings-alert"
 import { PaneLink } from "@/components/layout/pane-link"
 import { WorkDot } from "@/components/layout/work-dot"
 import { MissionResultCard } from "@/components/sheets/mission-result-card"
@@ -174,6 +175,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
   const t = usePreferencesStore((s) => s.t.workView)
   const missions = usePreferencesStore((s) => s.t.missions)
   const sequenceTexts = usePreferencesStore((s) => s.t.missionSequence)
+  const rulesTexts = usePreferencesStore((s) => s.t.rules)
   const listed = useDeliveryStore((s) => s.workspaceRuns.find((r) => r.id === runId))
   const latest = useDeliveryStore((s) => (listed ? s.runs[listed.issueId] : undefined))
   const activity = useDeliveryStore((s) => s.activity[runId])
@@ -244,7 +246,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
   const approvals = activity?.approvals ?? NO_APPROVALS
   const proof = proofOf(evidence)
   const you = isMine(run, viewerId)
-  const sequence = missionSequence(run, activity, sequenceTexts, you)
+  const sequence = missionSequence(run, activity, sequenceTexts, you, rulesTexts)
   const pull = pullRequestOf(run.resultUrl)
   const minutes = workMinutes(run) ?? elapsedMinutes(run.claimedAt ?? run.createdAt, now)
   const agent = missionAgentName(run, missions.agent)
@@ -290,6 +292,8 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
           <WorkDot state={runState(run)} />
           <span className="min-w-0 break-words">{sequence.status}</span>
         </p>
+        {/* Arrêtée, ou pas partie, sur les réglages de Claude Code : comment accepter un changement qu'on a fait soi-même. */}
+        <SettingsAlert run={run} />
         {/* La carte de résultat a son propre lien : un seul à l'écran. */}
         {pull && !judged && (
           <a href={pull.url} target="_blank" rel="noopener noreferrer"
@@ -307,7 +311,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
         <MissionSteps
           steps={sequence.steps}
           showCommands={showCommands}
-          waitingLabel={you ? undefined : sequenceTexts.states.waitingOther}
+          waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther}
           waiting={pending.length > 0 ? (
             <div className="flex flex-col gap-2">
               {pending.map((approval) => (

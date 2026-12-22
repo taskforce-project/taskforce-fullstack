@@ -4,14 +4,15 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { usePreferencesStore } from "@/lib/store/preferences-store";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authService } from "@/lib/api/auth-service";
+import { useAuth } from "@/lib/contexts/auth-context";
 import { ArrowLeft, Loader2 } from "lucide-react";
 
-type FormState = "request" | "otp-sent";
+type FormState = "request" | "otp-sent" | "done";
 
 /**
  * Réinitialisation du mot de passe, en deux temps sur la même page.
@@ -19,6 +20,9 @@ type FormState = "request" | "otp-sent";
  * Le passage « demande du code » → « saisie du code » se fait sans changer de route : c'est une
  * seule intention, l'adresse saisie reste en mémoire, et un aller-retour de navigation ferait
  * perdre le contexte pour rien.
+ *
+ * La confirmation reste affichée jusqu'à « Sign in » : elle dit ce que le nouveau mot de passe ferme, et ce qui marche
+ * encore.
  */
 export function ForgotPasswordForm({
   className,
@@ -26,10 +30,17 @@ export function ForgotPasswordForm({
 }: React.ComponentProps<"div">) {
   const router = useRouter();
   const { t } = usePreferencesStore();
+  const { isAuthenticated, logout } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [email, setEmail] = useState("");
   const [formState, setFormState] = useState<FormState>("request");
   const [formData, setFormData] = useState({ otpCode: "", password: "", confirmPassword: "" });
+  const doneTitle = useRef<HTMLHeadingElement>(null);
+
+  // Le formulaire part avec le bouton qui avait le focus : le titre de la confirmation le reprend.
+  useEffect(() => {
+    if (formState === "done") doneTitle.current?.focus();
+  }, [formState]);
 
   const handleRequestReset = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -63,8 +74,7 @@ export function ForgotPasswordForm({
     setIsLoading(true);
     try {
       await authService.resetPassword(email, formData.otpCode, formData.password);
-      toast.success(t.auth.ui.resetSuccessTitle, { description: t.auth.ui.resetSuccessDesc });
-      router.push("/auth/login");
+      setFormState("done");
     } catch (error) {
       toast.error(t.common.error, { description: error instanceof Error ? error.message : t.auth.ui.resetError });
     } finally {
@@ -83,6 +93,23 @@ export function ForgotPasswordForm({
       setIsLoading(false);
     }
   };
+
+  const goToSignIn = () => {
+    // Venue des réglages, la personne est encore connectée dans cet onglet, et sa session vient d'être fermée aussi.
+    if (isAuthenticated) void logout();
+    else router.push("/auth/login");
+  };
+
+  if (formState === "done") {
+    return (
+      <div className={cn("auth-panel", className)} {...props}>
+        <h1 ref={doneTitle} tabIndex={-1} className="auth-title outline-none">{t.auth.ui.resetSuccessTitle}</h1>
+        <p className="auth-subtitle">{t.auth.ui.resetSuccessDesc}</p>
+        <p className="auth-subtitle">{t.auth.ui.resetPasskeysStay}</p>
+        <Button type="button" onClick={goToSignIn} className="auth-submit mt-6">{t.auth.ui.signIn}</Button>
+      </div>
+    );
+  }
 
   return (
     <div className={cn("auth-panel", className)} {...props}>

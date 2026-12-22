@@ -229,6 +229,12 @@ export interface Approval {
   expiresAt: string;
   /** Portée d'un accord : `ONCE`, ou `MISSION` pour le reste de la mission (R46) ; absente tant qu'on n'a pas répondu. */
   scope?: "ONCE" | "MISSION" | null;
+  /**
+   * Ce que la demande a gardé du texte de l'action, en unités UTF-16 (R159 de #567, M3) ; absent d'un serveur plus ancien.
+   */
+  summaryLength?: number | null;
+  /** Le runner l'a refusée lui-même : TaskForce n'a gardé qu'une partie de l'action, la personne ne l'aurait pas lue entière. */
+  cut?: boolean;
 }
 
 /** Ce que les règles ont jugé d'une action demandée, pour que TaskForce la dise en mots (R78, séance n°13). */

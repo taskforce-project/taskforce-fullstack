@@ -24,6 +24,9 @@ vi.mock('@/lib/api/auth-service', () => ({
   },
 }));
 
+const auth = vi.hoisted(() => ({ isAuthenticated: false, logout: vi.fn() }));
+vi.mock('@/lib/contexts/auth-context', () => ({ useAuth: () => auth }));
+
 // Real French constants (importActual avoids the vi.mock hoisting trap) - every French toast/label
 // asserted here is byte-identical to the constants, so the suite stays green and drift-proof.
 vi.mock('@/lib/store/preferences-store', async () => {
@@ -43,6 +46,7 @@ describe('ForgotPasswordForm', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(useRouter).mockReturnValue(mockRouter as unknown as ReturnType<typeof useRouter>);
+    auth.isAuthenticated = false;
   });
 
   describe('Request Reset Form', () => {
@@ -229,11 +233,32 @@ describe('ForgotPasswordForm', () => {
           '123456',
           'NewPass@2024!'
         );
-        expect(toast.success).toHaveBeenCalledWith('Password reset', {
-          description: 'You can now sign in',
-        });
-        expect(mockRouter.push).toHaveBeenCalledWith('/auth/login');
       });
+
+      // Ce que le nouveau mot de passe ferme, et ce qu'il laisse : la personne le lit avant de repartir.
+      const title = await screen.findByRole('heading', { name: 'Password reset' });
+      expect(title).toHaveFocus();
+      expect(screen.getByText(/other devices and TaskForce Desktop ask you to sign in again/i)).toBeInTheDocument();
+      expect(screen.getByText(/passkeys.*still work.*security settings/i)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/New password/i)).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+      expect(mockRouter.push).toHaveBeenCalledWith('/auth/login');
+      expect(auth.logout).not.toHaveBeenCalled();
+    });
+
+    it('signs this tab out when the person came from the settings: its session is closed too', async () => {
+      auth.isAuthenticated = true;
+      vi.mocked(authService.authService.resetPassword).mockResolvedValue({ message: 'Password reset' });
+      fireEvent.change(screen.getByLabelText(/Verification code/i), { target: { value: '123456' } });
+      fireEvent.change(screen.getByLabelText(/New password/i), { target: { value: 'NewPass@2024!' } });
+      fireEvent.change(screen.getByLabelText(/Confirm password/i), { target: { value: 'NewPass@2024!' } });
+      fireEvent.click(screen.getByRole('button', { name: /Reset password/i }));
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign in' }));
+
+      expect(auth.logout).toHaveBeenCalled();
+      expect(mockRouter.push).not.toHaveBeenCalled();
     });
 
     it('should handle reset password error', async () => {

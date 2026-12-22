@@ -160,6 +160,33 @@ describes). The repository's settings are not read: the runner launches Claude C
 cannot read is listed rather than guessed (`providerUnread`): the Windows registry policy or macOS managed preferences,
 and the settings Anthropic's server pushes; any of them may name another provider.
 
+No secret leaves, not even into the record. Each text of a tool call's facts that carries a secret of a recognized
+form, a path included, is replaced by `[TaskForce withheld this text: it carries a secret]` before the gate judges the
+call, and so is any text the runner relays about the agent's work (the call as the timeline and the decision show it,
+an error, what the agent writes), read whole before it is cut. Such a call, like a call that would send a secret, says
+so in each of its facts (the floor's `secret` fact), and the floor refuses it on those facts, so whoever judges the
+decision again with what the record keeps finds the same refusal: a call whose path carries a secret is refused. A
+search whose pattern carries one still runs, since it stays on the machine, without a digest of its input: the record
+keeps no digest of a call's input that carries a secret anywhere, nor of what a write would have left. The verifier
+admits the mark only in a refusal whose marked facts say `secret: "true"`, by
+`floor-no-secret` or by a rule that refused first (a refusal keeps its rule, and the first part of a compound command
+wins between two). Anywhere else, or on a fact that is not a text, the decision counts as different, even when the
+record says the runner decided it alone. A text equal to the mark is held as withheld. A text that leaves whole, the agent's final summary
+(the result of the mission and the pull request), the end of the tests' output, the failure message of a run (the
+result, the issue, the notification) and the brief the record keeps next to its chain (the agent receives it as
+written), keeps what it says: only each secret is replaced by `[TaskForce withheld a secret here]`, a token to the end of
+its characters, a private key from its first line to its last, two secrets that touch or overlap each to its own end,
+before the text is cut. The engine does it (`SecretScan.mask`, `maskSecrets` in the runner), and
+the cases `masks` of `rules/layer-cases.json` hold both sides together. A secret is recognized by its form, the same in
+the server and in the runner, as written, once the `%XX` escapes of the text are decoded, once or twice, or once its
+JSON escapes are read (`\n`, `\t`, `\u000a`...): a token is one when no ASCII letter, digit or underscore comes right
+before it (nor right after, for an AWS key), whatever else does, an accented letter or an ideogram included. A word (a
+run without blanks) that carries a secret only once decoded or read, an address or a text written in JSON most often,
+is masked whole. The server, like the runner, reads the arguments of a tool call one text at a time, their names as
+their values, and the server also reads them whole; the cases `arguments` of `rules/layer-cases.json` hold both sides
+together. A secret encoded otherwise (base64), cut into pieces, or glued to an ASCII letter, a digit or an underscore is
+not seen.
+
 ### Gaps and the cap
 
 The runner numbers its events (`n`: 1, 2, 3...) and sends a batch again until it gets through. The server keeps the
@@ -186,6 +213,9 @@ mission). The verifier does not judge those again: its first line counts them, "
 judges". Any other `cap:` is judged again with the bundle, like every decision. So a verifier older than the runner that
 wrote a record fails on a `cap:` it does not know: that is the price of judging every other decision again. A runner
 that adds one adds it to the verifier (`RUNNER_CAPS`, in the runner and in the app's copy) and to the verification page.
+
+An action the runner could not judge (an error, or an input too long to be read) is refused, and the record keeps that
+refusal as a decision without a rule or facts: the verifier counts it, "without its facts", and does not judge it again.
 
 When the bundle asks a person about an action that this person already allowed for the whole mission, the runner allows
 it without asking again, and writes the decision as `allowed for this mission (<scope>)`, effect `allow`, without its

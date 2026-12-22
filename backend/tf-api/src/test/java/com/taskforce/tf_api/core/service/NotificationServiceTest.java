@@ -382,6 +382,20 @@ class NotificationServiceTest {
         }
 
         @Test
+        @DisplayName("R159 de #567, L9 : la notification coupe la commande à 200 unités, jamais au milieu d'un caractère")
+        void cuts_the_command_between_two_characters() {
+            when(notificationRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+            // Le 200e caractère du texte est la première moitié d'un émoji : la coupe la laisse de côté.
+            String summary = "a".repeat(199) + "🚀" + "b";
+
+            service.notifyAgentApproval(issue(null, null), user(40L, "ada"), "Bash", summary);
+
+            org.mockito.ArgumentCaptor<Notification> saved = org.mockito.ArgumentCaptor.forClass(Notification.class);
+            verify(notificationRepository).save(saved.capture());
+            assertThat(saved.getValue().getBody()).isEqualTo("a".repeat(199) + "…");
+        }
+
+        @Test
         @DisplayName("sans personne à prévenir (compte supprimé) : rien")
         void skips_without_delegator() {
             service.notifyAgentApproval(issue(null, null), null, "Bash", "x");

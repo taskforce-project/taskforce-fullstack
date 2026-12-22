@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -342,7 +342,7 @@ describe("la conversation avec l'agent (R140)", () => {
 
 describe("reprendre une session de Claude Code", () => {
   const config = (): RunnerConfig => ({
-    ...parseRunnerConfigFile({}), apiUrl: "http://x/api", clientId: "tf-runner-test", clientSecret: "s", home: "/tmp/tf",
+    ...parseRunnerConfigFile({}), apiUrl: "http://x/api", clientId: "tf-runner-test", clientSecret: "s", home: "/tmp/tf", gateHome: "/tmp/tf-gate",
   });
 
   it("le brief passe par l'entrée, la session n'est demandée que sur une reprise", () => {
@@ -545,6 +545,29 @@ describe("remettre un fichier comme avant (R139), sur un vrai dépôt", () => {
     }
   });
 
+  it("un git trop ancien pour les réglages du runner : rien ne bouge, et la phrase dit laquelle il faut", async () => {
+    const { wt, home, repo, root, cleanup } = await mission();
+    const before = process.env.PATH;
+    try {
+      const head = git(wt.path, "rev-parse", "HEAD");
+      const bin = join(root, "bin");
+      mkdirSync(bin);
+      writeFileSync(join(bin, "git.cmd"), "@echo git version 2.30.1\r\n");
+      writeFileSync(join(bin, "git"), "#!/bin/sh\necho git version 2.30.1\n");
+      chmodSync(join(bin, "git"), 0o755);
+      process.env.PATH = bin;
+      const result = await executeRevert(cfg(home), command(wt.branch, wt.baseSha), { repoFor: async () => repo, visibilityOf: async () => "private" });
+      process.env.PATH = before;
+      assert.deepEqual([result.ok, result.trace], [false, undefined]);
+      assert.match(result.message, /git 2\.31 or later is needed on your computer/);
+      assert.equal(git(wt.path, "rev-parse", "HEAD"), head);
+      assert.equal(readFileSync(join(wt.path, "a.txt"), "utf8"), "one\nTWO\nthree\nfour\n");
+    } finally {
+      process.env.PATH = before;
+      cleanup();
+    }
+  });
+
   it("un paquet de règles qui ne tient pas : rien ne bouge", async () => {
     const { wt, home, repo, cleanup } = await mission();
     try {
@@ -642,8 +665,11 @@ describe("les ordres de TaskForce", () => {
     const live = new LiveMissions();
     const told: string[] = [];
     live.attach(7, (text) => { told.push(text); return true; });
-    assert.equal(executeCorrection(live, order(1)).ok, true);
-    assert.match(told[0] ?? "", /A correction from the person who delegated this task, while you work: use tabs/);
+    // La phrase du runner vient devant : un message qui commence par `/login` serait lu par Claude Code, pas par l'agent.
+    for (const text of ["use tabs", "/login should redirect to the home page"]) {
+      assert.equal(executeCorrection(live, order(1, "CORRECTION", text)).ok, true);
+      assert.equal(told.pop(), `A correction from the person who delegated this task, while you work: ${text}`);
+    }
   });
 
   it("l'agent a fini : la correction le dit", () => {

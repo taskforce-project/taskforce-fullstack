@@ -50,11 +50,22 @@ public class KeycloakAuthService {
     private String clientSecret;
 
     /**
+     * Le mot de passe est le bon, mais Keycloak attend encore une étape (adresse à confirmer, par exemple) : il ne le dit
+     * qu'après avoir vérifié le mot de passe.
+     */
+    public static class AccountNotReady extends RuntimeException {
+        public AccountNotReady() {
+            super("Account is not fully set up");
+        }
+    }
+
+    /**
      * Authentifie un utilisateur via Keycloak et récupère les tokens OAuth2
      *
      * @param email Email de l'utilisateur
      * @param password Mot de passe de l'utilisateur
      * @return TokenResponse contenant les tokens OAuth2
+     * @throws AccountNotReady  si le mot de passe est le bon mais que le compte n'est pas prêt
      * @throws RuntimeException si l'authentification échoue
      */
     public KeycloakTokenResponse authenticate(String email, String password) {
@@ -102,8 +113,12 @@ public class KeycloakAuthService {
             throw new RuntimeException("Invalid email or password");
 
         } catch (HttpClientErrorException e) {
+            if (e.getResponseBodyAsString().contains("Account is not fully set up")) {
+                log.warn("Compte pas encore prêt pour : {}", LogSafe.of(email));
+                throw new AccountNotReady();
+            }
             log.error("Erreur HTTP lors de l'authentification : {}", e.getMessage());
-            throw new RuntimeException("Authentication error: " + e.getMessage());
+            throw new RuntimeException("Authentication error");
 
         } catch (Exception e) {
             log.error("Erreur lors de l'authentification Keycloak : {}", e.getMessage());

@@ -1,7 +1,9 @@
 package com.taskforce.tf_api.core.service;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,7 +16,6 @@ import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
 import com.taskforce.tf_api.shared.security.TotpService;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -26,7 +27,6 @@ import lombok.extern.slf4j.Slf4j;
  * si {@link #isEnabled} — imposé côté backend, seul chemin d'authentification (client confidentiel).</p>
  */
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class TwoFactorService {
 
@@ -35,6 +35,19 @@ public class TwoFactorService {
     private final UserRepository userRepository;
     private final UserTwoFactorRepository repository;
     private final TotpService totp;
+    private final Clock clock;
+
+    @Autowired
+    public TwoFactorService(UserRepository userRepository, UserTwoFactorRepository repository, TotpService totp) {
+        this(userRepository, repository, totp, Clock.systemUTC());
+    }
+
+    TwoFactorService(UserRepository userRepository, UserTwoFactorRepository repository, TotpService totp, Clock clock) {
+        this.userRepository = userRepository;
+        this.repository = repository;
+        this.totp = totp;
+        this.clock = clock;
+    }
 
     /**
      * Démarre l'activation : (ré)génère un secret EN ATTENTE et renvoie le QR/URI à scanner. Refusé quand le 2FA est
@@ -92,31 +105,31 @@ public class TwoFactorService {
     }
 
     /**
-     * Anti-brute-force sur la vérification TOTP : au-delà de {@link #MAX_TOTP_FAILS} codes erronés
-     * dans {@link #TOTP_WINDOW_MS}, on bloque l'utilisateur le temps de la fenêtre. En mémoire — la
-     * prod tourne sur une seule instance backend (à porter sur Redis si on scale horizontalement).
+     * Anti-brute-force sur la vérification TOTP, la même limite qu'un code reçu par e-mail : au-delà de
+     * {@link #MAX_TOTP_TRIES} codes erronés dans {@link #TOTP_WINDOW_MS}, on bloque l'utilisateur le temps de la fenêtre.
+     * En mémoire : la prod tourne sur une seule instance backend (à porter sur Redis si on scale horizontalement).
      */
-    private static final int MAX_TOTP_FAILS = 6;
-    private static final long TOTP_WINDOW_MS = 2 * 60 * 1000L;
-    private final java.util.Map<Long, long[]> totpFails = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int MAX_TOTP_TRIES = 5;
+    private static final long TOTP_WINDOW_MS = 15 * 60 * 1000L;
+    private final java.util.Map<Long, long[]> totpTries = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Au login : exige un code valide contre le secret actif. Lève {@link BusinessException} sinon. */
     @Transactional(readOnly = true)
     public void verifyOrThrow(Long userId, String code) {
-        long now = System.currentTimeMillis();
-        long[] f = totpFails.get(userId);
-        if (f != null && f[0] >= MAX_TOTP_FAILS && (now - f[1]) < TOTP_WINDOW_MS) {
-            throw new BusinessException("Too many wrong codes. Wait a minute and try again");
+        // Compté avant la comparaison : des codes envoyés ensemble ne passent pas la limite.
+        long now = clock.millis();
+        long[] tries = totpTries.compute(userId, (k, v) ->
+            (v == null || (now - v[1]) >= TOTP_WINDOW_MS) ? new long[]{1, now} : new long[]{v[0] + 1, v[1]});
+        if (tries[0] > MAX_TOTP_TRIES) {
+            throw new BusinessException("Too many wrong codes. Wait 15 minutes and try again");
         }
         UserTwoFactor row = repository.findByUserId(userId)
             .filter(UserTwoFactor::isEnabled)
             .orElseThrow(() -> new BusinessException("Two-factor authentication is not set up"));
         if (!totp.verify(row.getSecret(), code)) {
-            totpFails.compute(userId, (k, v) ->
-                (v == null || (now - v[1]) >= TOTP_WINDOW_MS) ? new long[]{1, now} : new long[]{v[0] + 1, v[1]});
             throw new BusinessException("Invalid authentication code");
         }
-        totpFails.remove(userId); // succès → on oublie les échecs
+        totpTries.remove(userId); // succès → on oublie les échecs
     }
 
     /**

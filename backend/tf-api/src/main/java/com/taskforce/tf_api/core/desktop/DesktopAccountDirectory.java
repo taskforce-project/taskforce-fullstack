@@ -61,6 +61,11 @@ public class DesktopAccountDirectory implements KeycloakService {
     }
 
     @Override
+    public void removePassword(String keycloakId) {
+        throw new BusinessException(MANAGED_ON_ACCOUNT);
+    }
+
+    @Override
     public void setUserEnabled(String keycloakId, boolean enabled) {
         throw new BusinessException(MANAGED_ON_ACCOUNT);
     }

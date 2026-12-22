@@ -45,6 +45,10 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Maven
+        if: matrix.language == 'java-kotlin'
+        uses: ./.github/actions/maven-wrapper
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:

@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useState } from "react"
 import {
   Trash2,
   AlertTriangle,
@@ -17,6 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -31,7 +32,8 @@ interface DeleteConfirmDialogProps {
   readonly variant?: "danger" | "warning"
   /**
    * Garde-fou : si fourni, l'utilisateur DOIT saisir exactement ce texte (ex. son email, le nom du
-   * workspace) pour activer le bouton de suppression. Anti-suppression accidentelle (RGPD-02).
+   * workspace) pour activer le bouton de suppression. Anti-suppression accidentelle (RGPD-02). Le libellé le montre ; le
+   * champ n'a qu'un texte indicatif neutre.
    */
   readonly confirmText?: string
   /** Libellé au-dessus du champ de saisie (défaut générique). Nœud React : accepte du texte enrichi
@@ -64,6 +66,7 @@ export function DeleteConfirmDialog({
 }: DeleteConfirmDialogProps) {
   const [uncontrolledOpen, setUncontrolledOpen] = useState(false)
   const [typed, setTyped] = useState("")
+  const fieldId = useId()
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
   const setOpen = (next: boolean) => {
@@ -115,13 +118,14 @@ export function DeleteConfirmDialog({
 
         {gated && (
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs text-muted-foreground">
+            <label htmlFor={fieldId} className="text-xs text-muted-foreground">
               {confirmTextLabel ?? <>To confirm, type <span className="font-medium text-foreground">{confirmText}</span></>}
             </label>
             <Input
+              id={fieldId}
               value={typed}
               onChange={(e) => setTyped(e.target.value)}
-              placeholder={confirmText}
+              placeholder={CONSTANTS_EN.deleteConfirm.placeholder}
               autoComplete="off"
               autoFocus
               onKeyDown={(e) => { if (e.key === "Enter") handleConfirm() }}
