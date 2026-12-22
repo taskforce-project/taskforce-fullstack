@@ -188,6 +188,25 @@ describe("the license of the desktop app on screen", () => {
     expect(container.querySelector("[data-slot='skeleton']")).toBeNull()
   })
 
+  it("reads the plan again at once when the person asks, after a read that failed", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    getLicenseStatus.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ...BASE, state: "ACTIVE" })
+    const user = userEvent.setup()
+
+    render(<DesktopPlanCard />)
+
+    // Le remède est là, sans quitter la fenêtre : elle ne relit pas la licence tant que la personne y reste.
+    const again = await screen.findByRole("button", { name: "Try again" })
+    expect(screen.getByText(/^TaskForce couldn't read your plan just now\./)).toBeInTheDocument()
+    expect(screen.queryByText(/come back to the window/)).not.toBeInTheDocument()
+    expect(again).toHaveClass("text-ink-blue")
+    await user.click(again)
+    expect(await screen.findByText("Team")).toBeInTheDocument()
+    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+    // Le bouton parti, le focus va à l'offre, pas à la page entière.
+    expect(document.activeElement).toBe(screen.getByText("Team").parentElement)
+  })
+
   it("shows a free plan for a person on her own", async () => {
     const { DesktopPlanCard, getLicenseStatus } = await load()
     getLicenseStatus.mockResolvedValue({ state: "FREE", plan: null, organization: null, role: null, seats: null,
