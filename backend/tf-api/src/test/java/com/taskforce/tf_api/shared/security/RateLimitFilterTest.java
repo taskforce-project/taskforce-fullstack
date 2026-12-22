@@ -197,6 +197,26 @@ class RateLimitFilterTest {
     }
 
     @Test
+    @DisplayName("la licence de l'app de bureau a son quota : la relecture de la session n'en prend rien, et l'inverse")
+    void the_license_has_its_own_quota() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            filter.doFilter(req("/api/auth/desktop/session", null, null, "8.8.4.4"), new MockHttpServletResponse(), mock(FilterChain.class));
+        }
+        var session = new MockHttpServletResponse();
+        filter.doFilter(req("/api/auth/desktop/session", null, null, "8.8.4.4"), session, mock(FilterChain.class));
+        assertThat(session.getStatus()).isEqualTo(429);
+
+        FilterChain licenseChain = mock(FilterChain.class);
+        for (int i = 0; i < 20; i++) {
+            filter.doFilter(req("/api/auth/desktop/license", null, null, "8.8.4.4"), new MockHttpServletResponse(), licenseChain);
+        }
+        verify(licenseChain, times(20)).doFilter(any(), any());
+        var license = new MockHttpServletResponse();
+        filter.doFilter(req("/api/auth/desktop/license", null, null, "8.8.4.4"), license, mock(FilterChain.class));
+        assertThat(license.getStatus()).isEqualTo(429);
+    }
+
+    @Test
     @DisplayName("un dépassement n'appelle jamais la chaîne de filtres (requête stoppée net)")
     void blocked_request_does_not_call_chain() throws Exception {
         for (int i = 0; i < 10; i++) {
