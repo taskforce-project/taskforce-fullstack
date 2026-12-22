@@ -6,7 +6,7 @@
 CREATE TABLE organizations (
     id          BIGSERIAL    PRIMARY KEY,
     uuid        UUID         NOT NULL UNIQUE,
-    name        VARCHAR(120) NOT NULL,
+    name        VARCHAR(120) NOT NULL CHECK (btrim(name) <> ''),
     -- TRIAL (l'essai), GRANTED (attribuée à la main : le pilote), TEAM (payée).
     plan        VARCHAR(16)  NOT NULL CHECK (plan IN ('TRIAL', 'GRANTED', 'TEAM')),
     seats       INTEGER      NOT NULL CHECK (seats > 0),

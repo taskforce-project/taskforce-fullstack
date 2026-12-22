@@ -122,6 +122,13 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
     }
 
     @Test
+    @DisplayName("la base refuse une organisation sans nom : la licence et l'app le montrent")
+    void the_database_refuses_no_name() {
+        assertThatThrownBy(() -> jdbc.update("UPDATE organizations SET name = '  ' WHERE id = ?", engines.getId()))
+            .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
     @DisplayName("la base refuse une organisation sans siège")
     void the_database_refuses_no_seat() {
         assertThatThrownBy(() -> jdbc.update("UPDATE organizations SET seats = 0 WHERE id = ?", engines.getId()))
