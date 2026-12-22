@@ -136,6 +136,19 @@ if ENV_FILE="$WORK/env" bash "$ROOT/ops/cloud/license-key.sh" > /dev/null 2>&1; 
 else
   expect "a second key is refused, the first one stays" "$SIGNING_KEY" "$(sed -n 's/^TF_LICENSE_SIGNING_KEY=//p' "$WORK/env")"
 fi
+# Stopped while it writes the settings (here, awk fails): the file it was writing, which holds the key, goes too.
+mkdir -p "$WORK/failing"
+printf '#!/bin/sh\nexit 1\n' > "$WORK/failing/awk"
+chmod +x "$WORK/failing/awk"
+printf 'DB_USER=taskforce\n' > "$WORK/half.env"
+if ENV_FILE="$WORK/half.env" PATH="$WORK/failing:$PATH" bash "$ROOT/ops/cloud/license-key.sh" > /dev/null 2>&1; then
+  wrong "a key was drawn without its settings written"
+else
+  expect "a key that could not be written leaves nothing behind" "0 0" \
+    "$(find "$WORK" -maxdepth 1 -name 'half.env.license-key.*' | wc -l | tr -d ' ') $(grep -c '^TF_LICENSE_SIGNING_KEY=' "$WORK/half.env" || true)"
+fi
+expect "git ignores the next key's settings, and the files the script writes" 3 \
+  "$(git -C "$ROOT" check-ignore .env.cloud.next .env.cloud.license-key.42 .env.cloud.next.license-key.42 | wc -l | tr -d ' ')"
 
 echo "--- the logs' size"
 # Eight spaces: a service's own setting, not the shared block they all take it from.

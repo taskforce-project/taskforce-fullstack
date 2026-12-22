@@ -29,6 +29,8 @@ key_id="sha256:$(printf '%s' "$public_key" | base64 -d | sha256sum | cut -d' ' -
 # its environment, not its arguments, which any process of the machine can read; the file is replaced in one move.
 umask 077
 next_file="$ENV_FILE.license-key.$$"
+# Whatever stops the script, the file it was writing goes: it holds the private key.
+trap 'rm -f "$next_file"' EXIT
 LICENSE_KEY="$private_key" awk '
   /^TF_LICENSE_SIGNING_KEY=/ { print "TF_LICENSE_SIGNING_KEY=" ENVIRON["LICENSE_KEY"]; written = 1; next }
   { print }
