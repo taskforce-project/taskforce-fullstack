@@ -118,7 +118,7 @@ public class KeycloakAuthService {
                 throw new AccountNotReady();
             }
             log.error("Erreur HTTP lors de l'authentification : {}", e.getMessage());
-            throw new RuntimeException("Authentication error: " + e.getMessage());
+            throw new RuntimeException("Authentication error");
 
         } catch (Exception e) {
             log.error("Erreur lors de l'authentification Keycloak : {}", e.getMessage());

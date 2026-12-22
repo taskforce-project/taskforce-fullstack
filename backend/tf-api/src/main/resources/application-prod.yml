@@ -98,6 +98,8 @@ app:
   frontend-url: ${FRONTEND_URL}
   # Base publique du BACKEND (callbacks OAuth). Souvent = APP_URL (même domaine derrière nginx).
   api-url: ${APP_API_URL:${APP_URL}}
+  # L'en-tête où le proxy placé devant l'API écrit l'adresse IP de chaque personne (ClientAddress). Vide : pas de proxy.
+  client-ip-header: ${CLIENT_IP_HEADER:}
 
 # ── Blocs ajoutés le 18/08/2026 (1er déploiement VM) : absents du profil prod alors que le code les
 #    lit (MailConfig / MinioConfig) → le backend ne DÉMARRAIT PAS sans eux.

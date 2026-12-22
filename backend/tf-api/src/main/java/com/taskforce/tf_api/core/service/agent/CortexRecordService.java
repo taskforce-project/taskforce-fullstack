@@ -92,6 +92,12 @@ public class CortexRecordService {
         return id;
     }
 
+    /** Efface ces dossiers et leurs événements. Un cas de la banque d'évaluations tiré de l'un d'eux garde sa copie. */
+    @Transactional
+    public void delete(Collection<UUID> recordIds) {
+        records.deleteAllByIdInBatch(recordIds); // cascade DB → événements
+    }
+
     /** Ajoute un événement à la suite du dossier et rend son empreinte ; vide quand le dossier est plein. */
     @Transactional
     public Optional<String> append(UUID recordId, String type, Actor actor, Map<String, ?> data) {

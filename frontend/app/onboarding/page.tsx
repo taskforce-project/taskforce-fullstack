@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { notFound } from "next/navigation";
 import { Sparkles, X, Plus, ArrowLeft, ArrowRight, Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getAvatarUrl } from "@/lib/utils/avatar";
+import { ACCOUNT_ONLY } from "@/lib/account-only";
 import { IS_DESKTOP } from "@/lib/desktop";
 
 /**
@@ -61,6 +63,12 @@ function deriveIdentifier(name: string): string {
 }
 
 export default function OnboardingPage() {
+  // Le build du service en ligne n'a pas d'onboarding : le travail vit dans l'app desktop (lib/account-only.ts).
+  if (ACCOUNT_ONLY) notFound();
+  return <OnboardingWizard />;
+}
+
+function OnboardingWizard() {
   useRequireAuth(); // renvoie vers /auth/login si la session est absente
   const { user, isLoading } = useAuth();
   const finishOnboarding = useUserStore((s) => s.finishOnboarding);

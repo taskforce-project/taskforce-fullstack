@@ -11,10 +11,8 @@ import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
 import org.keycloak.representations.idm.CredentialRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import jakarta.ws.rs.core.Response;
 import java.util.Collections;
@@ -46,20 +44,12 @@ class KeycloakAdminServiceTest {
     @Mock
     private Response response;
 
-    @InjectMocks
     private KeycloakAdminService keycloakService;
 
     @BeforeEach
     void setup() {
-        // Configuration des propriétés
-        ReflectionTestUtils.setField(keycloakService, "serverUrl", "http://localhost:8180");
-        ReflectionTestUtils.setField(keycloakService, "realm", "taskforce");
-        ReflectionTestUtils.setField(keycloakService, "adminUsername", "admin");
-        ReflectionTestUtils.setField(keycloakService, "adminPassword", "admin");
-        ReflectionTestUtils.setField(keycloakService, "adminClientId", "admin-cli");
-        
-        // Injection manuelle du realmResource mocké
-        ReflectionTestUtils.setField(keycloakService, "realmResource", realmResource);
+        when(keycloak.realm("taskforce")).thenReturn(realmResource);
+        keycloakService = new KeycloakAdminService(keycloak, "taskforce");
     }
 
     @Nested
@@ -115,7 +105,7 @@ class KeycloakAdminServiceTest {
         }
 
         @Test
-        @DisplayName("devrait lancer exception si création échoue")
+        @DisplayName("une création qui échoue le dit sans la réponse de Keycloak")
         void createUser_withError_shouldThrowException() {
             // Given
             when(realmResource.users()).thenReturn(usersResource);
@@ -128,7 +118,7 @@ class KeycloakAdminServiceTest {
                     keycloakService.createUser("test@example.com", "pass", "John", "Doe")
             )
                     .isInstanceOf(RuntimeException.class)
-                    .hasMessageContaining("Error creating the user");
+                    .hasMessage("The account couldn't be created. Please try again later.");
 
             verify(response).close();
         }

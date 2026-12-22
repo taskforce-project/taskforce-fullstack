@@ -2,6 +2,7 @@ package com.taskforce.tf_api.core.service;
 
 import org.keycloak.representations.idm.UserRepresentation;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import java.util.Map;
 
@@ -42,6 +43,7 @@ import lombok.extern.slf4j.Slf4j;
  * Orchestre Keycloak, OTP, et la création d'utilisateur
  */
 @Service
+@Profile("!desktop")
 @RequiredArgsConstructor
 @Slf4j
 @Transactional(noRollbackFor = OtpService.InvalidCode.class) // un code refusé reste compté
@@ -57,6 +59,7 @@ public class AuthService {
     private final HumanChallengeService humanChallengeService;
     private final TwoFactorService twoFactorService;
     private final OAuthTwoFactorChallenge oauthTwoFactorChallenge;
+    private final DesktopSessionService desktopSessionService;
 
     /** Ce que Keycloak refuse dans un prénom ou un nom. */
     private static final Pattern NOT_IN_A_NAME = Pattern.compile("[<>&\"$%!#?§,;:*~/\\\\|^=\\[\\]{}()\\p{Cntrl}]");
@@ -377,7 +380,8 @@ public class AuthService {
      * Réinitialisation du mot de passe avec code OTP
      * 1. Vérifie le code OTP
      * 2. Complète un prénom ou un nom manquant, change le mot de passe dans Keycloak, confirme l'adresse et ferme les
-     *    sessions ouvertes : le compte est alors prêt, comme le dit la connexion qui envoie ici ({@link #whatIsMissing})
+     *    sessions ouvertes, ordinateurs compris : le compte est alors prêt, comme le dit la connexion qui envoie ici
+     *    ({@link #whatIsMissing})
      * 3. Invalide tous les OTP en attente
      */
     public void resetPassword(String email, String otpCode, String newPassword) {
@@ -393,6 +397,8 @@ public class AuthService {
         keycloakService.updatePassword(keycloakUser.getId(), newPassword);
         keycloakService.verifyEmail(keycloakUser.getId());
         keycloakService.logoutUser(keycloakUser.getId());
+        userRepository.findByKeycloakId(keycloakUser.getId())
+            .ifPresent(user -> desktopSessionService.revokeAll(user.getId()));
 
         // Invalider tous les OTP en attente pour cet email
         otpService.invalidateAllPendingOtps(email);

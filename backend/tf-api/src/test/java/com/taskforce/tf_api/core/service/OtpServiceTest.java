@@ -111,6 +111,71 @@ class OtpServiceTest {
             verify(emailService, never()).sendOtpEmail(any(), any(), any());
         }
 
+        /** Les heures d'envoi que la base rend : il y a tant de secondes, de la plus récente à la plus ancienne. */
+        private List<LocalDateTime> sentSecondsAgo(LocalDateTime now, long... secondsAgo) {
+            return java.util.Arrays.stream(secondsAgo).sorted().mapToObj(now::minusSeconds).toList();
+        }
+
+        @ParameterizedTest(name = "le plus ancien des dix codes a {0} secondes : dans {1}")
+        @CsvSource({"73800, 4 hours", "84630, 30 minutes"})
+        @DisplayName("après dix codes en un jour, dit quand demander le suivant, même si l'heure n'est pas pleine")
+        void generateAndSendOtp_afterTenCodesInADay_saysWhenToAskAgain(long oldest, String wait) {
+            String email = "test@example.com";
+            LocalDateTime now = LocalDateTime.now();
+            when(otpRepository.findSendingTimes(eq(email), any(LocalDateTime.class)))
+                    .thenReturn(sentSecondsAgo(now, 7200, 10800, 14400, 18000, 21600, 25200, 28800, 32400, 36000, oldest));
+
+            assertThatThrownBy(() -> otpService.generateAndSendOtp(
+                    email, "Test", OtpType.EMAIL_VERIFICATION, null, "keycloak-123"))
+                    .hasMessage("Too many codes were asked for this address. Try again in " + wait + ".");
+
+            verify(otpRepository, never()).save(any());
+            verify(emailService, never()).sendOtpEmail(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("l'heure et le jour pleins : l'attente dite est la plus longue des deux")
+        void generateAndSendOtp_hourAndDayFull_saysTheLongerWait() {
+            String email = "test@example.com";
+            LocalDateTime now = LocalDateTime.now();
+            when(otpRepository.findSendingTimes(eq(email), any(LocalDateTime.class)))
+                    .thenReturn(sentSecondsAgo(now, 60, 120, 180, 240, 300, 360, 420, 480, 540, 600));
+
+            assertThatThrownBy(() -> otpService.generateAndSendOtp(
+                    email, "Test", OtpType.PASSWORD_RESET, null, "keycloak-123"))
+                    .hasMessage("Too many codes were asked for this address. Try again in 24 hours.");
+
+            verify(emailService, never()).sendResetPasswordEmail(any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("neuf codes dans la journée, dont moins de cinq dans l'heure : le dixième part")
+        void generateAndSendOtp_nineCodesInADay_sendsTheTenth() {
+            String email = "test@example.com";
+            LocalDateTime now = LocalDateTime.now();
+            when(otpRepository.findSendingTimes(eq(email), any(LocalDateTime.class)))
+                    .thenReturn(sentSecondsAgo(now, 600, 1200, 1800, 2400, 7200, 10800, 14400, 18000, 85800));
+            when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
+
+            otpService.generateAndSendOtp(email, "Test", OtpType.EMAIL_VERIFICATION, null, "keycloak-123");
+
+            verify(emailService).sendOtpEmail(eq(email), anyString(), eq("Test"));
+        }
+
+        @Test
+        @DisplayName("les codes comptés sont ceux des dernières vingt-quatre heures")
+        void generateAndSendOtp_countsTheLastDay() {
+            String email = "test@example.com";
+            when(otpRepository.save(any(OtpVerification.class))).thenAnswer(i -> i.getArgument(0));
+            LocalDateTime before = LocalDateTime.now();
+
+            otpService.generateAndSendOtp(email, "Test", OtpType.EMAIL_VERIFICATION, null, "keycloak-123");
+
+            org.mockito.ArgumentCaptor<LocalDateTime> since = org.mockito.ArgumentCaptor.forClass(LocalDateTime.class);
+            verify(otpRepository).findSendingTimes(eq(email), since.capture());
+            assertThat(since.getValue()).isBetween(before.minusDays(1), LocalDateTime.now().minusDays(1));
+        }
+
         @Test
         @DisplayName("devrait définir expiration à 15 minutes")
         void generateAndSendOtp_shouldSetExpirationTo15Minutes() {

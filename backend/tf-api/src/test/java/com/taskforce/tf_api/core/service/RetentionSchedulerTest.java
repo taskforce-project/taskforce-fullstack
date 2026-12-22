@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.taskforce.tf_api.core.repository.DesktopSessionRepository;
 import com.taskforce.tf_api.core.repository.McpOAuthStateRepository;
 import com.taskforce.tf_api.core.repository.OAuthStateRepository;
 import com.taskforce.tf_api.core.repository.WebhookDeliveryRepository;
@@ -46,6 +47,7 @@ class RetentionSchedulerTest {
     @Mock private McpOAuthStateRepository       mcpOauthStateRepository;
     @Mock private WorkspaceMcpService           workspaceMcp;
     @Mock private WebhookDeliveryRepository     webhookDeliveryRepository;
+    @Mock private DesktopSessionRepository      desktopSessionRepository;
 
     @InjectMocks private RetentionScheduler scheduler;
 
@@ -72,6 +74,7 @@ class RetentionSchedulerTest {
         verify(invitationRepository).deleteStaleInvitations(any());
         verify(workspaceMcp).purgeConnectionsWithoutServer();
         verify(webhookDeliveryRepository).deleteFinishedBefore(any());
+        verify(desktopSessionRepository).deleteClosed(any());
     }
 
     /**
@@ -80,7 +83,7 @@ class RetentionSchedulerTest {
      * ce job que le lendemain, en repartant du même échec).
      */
     @ParameterizedTest(name = "un échec sur « {0} » n''empêche pas les autres purges")
-    @ValueSource(strings = {"otp", "oauth", "mcp-oauth", "invitations", "credentials", "webhooks"})
+    @ValueSource(strings = {"otp", "oauth", "mcp-oauth", "invitations", "credentials", "webhooks", "sessions"})
     @DisplayName("isole l'échec d'une purge")
     void isolatesFailures(String failing) {
         withGracePeriod();
@@ -93,6 +96,7 @@ class RetentionSchedulerTest {
             case "invitations" -> when(invitationRepository.deleteStaleInvitations(any())).thenThrow(boom);
             case "credentials" -> when(workspaceMcp.purgeConnectionsWithoutServer()).thenThrow(boom);
             case "webhooks"    -> when(webhookDeliveryRepository.deleteFinishedBefore(any())).thenThrow(boom);
+            case "sessions"    -> when(desktopSessionRepository.deleteClosed(any())).thenThrow(boom);
             default            -> throw new IllegalArgumentException(failing);
         }
 

@@ -160,6 +160,9 @@ services:
       # CORS
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
 
+      # L'en-tête où nginx écrit l'adresse IP de chaque personne (nginx.conf.example), pour la limite de requêtes.
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-X-Real-IP}
+
       # IA : la passerelle de modèles du backend joint elle-même le fournisseur (Ollama, toute API compatible
       # OpenAI, l'API d'Anthropic). Mêmes variables que l'ancien ai-service, qu'un .env.prod existant garde
       # telles quelles ; son AI_SERVICE_TOKEN ne sert plus. Le modèle tourne ailleurs (machine dédiée, service

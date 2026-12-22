@@ -56,8 +56,12 @@ const TURNSTILE_ORIGIN = "https://challenges.cloudflare.com";
 // static.cloudflareinsights.com) sur les pages passant par le tunnel, et le beacon POSTe les mesures
 // RUM vers cloudflareinsights.com. Sans ces deux origines dans la CSP, le script est bloqué et une
 // erreur apparaît en console de production - alors qu'aucun code applicatif ne charge ce script.
-const CF_BEACON_SCRIPT = "https://static.cloudflareinsights.com";
-const CF_BEACON_CONNECT = "https://cloudflareinsights.com";
+//
+// Pas sur les pages du compte (`NEXT_PUBLIC_ACCOUNT_ONLY=true`, lib/account-only.ts) : leur politique de confidentialité dit
+// qu'elles ne portent aucune mesure d'audience (accountPrivacy, lib/constants_en.ts). Le script injecté y reste bloqué.
+const ACCOUNT_ONLY = process.env.NEXT_PUBLIC_ACCOUNT_ONLY === "true";
+const CF_BEACON_SCRIPT = ACCOUNT_ONLY ? "" : "https://static.cloudflareinsights.com";
+const CF_BEACON_CONNECT = ACCOUNT_ONLY ? "" : "https://cloudflareinsights.com";
 
 // Avatars des fournisseurs de connexion externe (photo de profil GitHub / Google). Quand une
 // personne se connecte par GitHub ou Google, `completeOAuthLogin` (backend) enregistre l'URL de sa

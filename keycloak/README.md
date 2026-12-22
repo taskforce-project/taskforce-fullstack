@@ -7,8 +7,9 @@ Ce dossier contient la configuration Keycloak pour les différents environnement
 ```
 keycloak/
 ├── realms/
-│   ├── taskforce-dev-realm.json    # Configuration développement
-│   └── taskforce-prod-realm.json   # Configuration production
+│   ├── dev/        # Configuration développement
+│   ├── prod/       # Le service en ligne (ops/cloud/README.md)
+│   └── selfhost/   # Une instance auto-hébergée
 └── README.md
 ```
 
@@ -32,7 +33,6 @@ keycloak/
 **Clients configurés :**
 - `taskforce-api` : Backend API (confidential)
   - Client Secret: `dev-secret-change-in-production`
-- `taskforce-web` : Frontend web (public)
 
 **Configuration de sécurité :**
 - SSL requis: None (pour localhost)
@@ -45,15 +45,16 @@ keycloak/
 **Clients configurés :**
 - `taskforce-api` : Backend API (confidential)
   - Client Secret: À configurer via variables d'environnement
-- `taskforce-web` : Frontend web (public)
+  - Son compte de service gère les comptes des personnes (`manage-users`), et rien d'autre du royaume
 
 **Configuration de sécurité :**
 - SSL requis: External
-- Inscription désactivée
+- Inscription désactivée dans Keycloak : elle passe par l'API
 - Vérification email activée
-- Token lifetime: 30min
+- Token lifetime: 5min
 - Protection brute force renforcée
 - Révocation des refresh tokens
+- Événements (connexions, changements de compte) gardés 30 jours
 
 ## Import dans Keycloak
 

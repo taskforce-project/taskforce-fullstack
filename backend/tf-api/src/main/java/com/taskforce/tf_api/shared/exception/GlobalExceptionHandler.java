@@ -40,6 +40,7 @@ public class GlobalExceptionHandler {
 
     /** Ce que la personne lit quand Keycloak refuse un appel, ou n'y répond pas. */
     public static final String IDENTITY_SERVICE_DOWN = "The identity service is unavailable. Please try again later.";
+    public static final String UNEXPECTED_ERROR = "An unexpected error occurred. Please try again later.";
 
     /**
      * Gère les exceptions de ressource non trouvée (404)
@@ -450,7 +451,7 @@ public class GlobalExceptionHandler {
         ErrorResponse error = ErrorResponse.of(
                 HttpStatus.INTERNAL_SERVER_ERROR.value(),
                 "Internal Server Error",
-                "An unexpected error occurred. Please try again later.",
+                UNEXPECTED_ERROR,
                 request.getRequestURI()
         );
 

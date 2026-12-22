@@ -50,7 +50,8 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>La session est un jeton {@value #PREFIX} de 256 bits, gardé chiffré par l'app ; seule son empreinte SHA-256 est
  * stockée. Elle sert à relire le compte au lancement de l'app, se prolonge à chaque usage ({@link #SESSION_TTL}) et se
- * révoque à la déconnexion de l'app ou depuis les réglages de la webapp.</p>
+ * révoque à la déconnexion de l'app, depuis les réglages de la webapp, ou quand la personne choisit un nouveau mot de
+ * passe.</p>
  *
  * <p>Les codes vivent deux minutes, en mémoire, et ne servent qu'une fois : l'API tourne sur une seule instance (comme
  * les autres défis de connexion). À porter en base si elle passe à plusieurs instances.</p>
@@ -215,6 +216,17 @@ public class DesktopSessionService {
         session.setRevokedAt(LocalDateTime.now(clock));
         sessionRepository.save(session);
         log.info("Session de l'app desktop {} fermée par l'utilisateur {}", sessionId, userId);
+    }
+
+    /** Ferme tous les ordinateurs de la personne, l'accord que l'app n'a pas encore échangé compris : son mot de passe a changé. */
+    @Transactional
+    public void revokeAll(Long userId) {
+        pendingCodes.values().removeIf(pending -> pending.userId().equals(userId));
+        LocalDateTime now = LocalDateTime.now(clock);
+        List<DesktopSession> open = sessionRepository.findByUserIdAndRevokedAtIsNullOrderByCreatedAtDesc(userId);
+        open.forEach(session -> session.setRevokedAt(now));
+        sessionRepository.saveAll(open);
+        log.info("{} session(s) de l'app desktop fermée(s) : mot de passe changé par l'utilisateur {}", open.size(), userId);
     }
 
     private Optional<DesktopSession> valid(String token) {

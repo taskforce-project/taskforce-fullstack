@@ -1,0 +1,84 @@
+name: Cloud - Images
+
+# The images of the online service (docker-compose.cloud.yml, ops/cloud/README.md): the backend, and the frontend built
+# with only the account pages (NEXT_PUBLIC_ACCOUNT_ONLY). Built natively on GitHub's ARM runner, free for a public
+# repository, for Oracle's Ampere machine. Each commit of main has its images, under its own tag: the server runs the tag
+# written in its settings (TF_CLOUD_TAG), with the files of the same commit. The run's summary gives that line. No secret
+# but the job's own token.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: cloud-images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  images:
+    name: ${{ matrix.image }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: cloud-backend
+            context: ./backend/tf-api
+            args: ''
+          - image: cloud-frontend
+            context: ./frontend
+            # Figées au build : le bundle du navigateur les contient.
+            args: |
+              NEXT_PUBLIC_ACCOUNT_ONLY=true
+              NEXT_PUBLIC_BASE_DOMAIN=taskforce-project.fr
+              NEXT_PUBLIC_API_URL=https://api.taskforce-project.fr
+              NEXT_PUBLIC_API_URL_SSR=http://backend:8080
+              NEXT_PUBLIC_SITE_URL=https://taskforce-project.fr
+              NEXT_PUBLIC_AUTH_SOCIAL_READY=${{ vars.CLOUD_AUTH_SOCIAL_READY }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/arm64
+          push: true
+          build-args: ${{ matrix.args }}
+          tags: ghcr.io/${{ github.repository }}/${{ matrix.image }}:${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  version:
+    name: The version to write on the server
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Give the commit of the images
+        run: |
+          {
+            echo "Both images are ready. To run them (ops/cloud/README.md, step 9):"
+            echo
+            echo '```bash'
+            echo "COMMIT=$GITHUB_SHA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
