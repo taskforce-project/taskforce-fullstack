@@ -251,6 +251,12 @@ about_them() {
   keycloak_db "select (select count(*) from event_entity where user_id = '$KNOWN') + (select count(*) from admin_event_entity where resource_path like 'users/$KNOWN%')"
 }
 if [ "$(about_them)" -gt 0 ]; then ok "its recent events still know the deleted person"; else wrong "no event of the person to erase"; fi
+# The sign-in tried before the code: there was no account yet, and Keycloak keeps the address typed without one.
+tried_before() {
+  keycloak_db "select count(*) from event_entity as e where e.user_id is null and e::text ilike '%lovelace%'
+    and e.realm_id = (select id from realm where name = 'taskforce-prod')"
+}
+if [ "$(tried_before)" -gt 0 ]; then ok "and the sign-in tried before the account"; else wrong "no sign-in tried before the account"; fi
 # The backend signs them in without giving their address: Keycloak only has it when the browser goes through its pages,
 # for GitHub and Google.
 expect "without the IP address of someone who signs in with a password" 0 \
@@ -262,6 +268,7 @@ daily() { ENV_FILE="$WORK/env" BACKUP_DIR="$WORK/backups" KEEP=2 bash "$ROOT/ops
 dumps() { find "$1" -name 'taskforce-cluster-*' | wc -l | tr -d ' '; }
 if daily 2> /dev/null; then wrong "it accepted to work without a public key"; else expect "no public key: no dump" 0 "$(dumps "$WORK/backups")"; fi
 expect "but its events no longer know them" 0 "$(about_them)"
+expect "nor the sign-in tried before the account" 0 "$(tried_before)"
 expect "and nothing in the databases names them any more" 0 \
   "$(docker exec "$POSTGRES" pg_dumpall -U postgres | grep -ciE 'lovelace|203\.0\.113\.[78]' || true)"
 age-keygen -o "$WORK/private.key" 2> /dev/null

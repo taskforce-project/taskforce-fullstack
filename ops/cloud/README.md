@@ -29,7 +29,7 @@ know: `app.taskforce-project.fr` (account pages), `api.taskforce-project.fr` and
 | The account: name, e-mail address, password (hashed by Keycloak), two-step verification, passkeys | PostgreSQL | Until the person deletes the account, then 30 days |
 | The connected computers: their name, their system, the dates they signed in and were last opened | PostgreSQL | Until the night after the person signs them out, chooses a new password, or leaves the app unopened for 90 days |
 | The codes sent by e-mail, with the address: all there is of a sign-up that was not finished | PostgreSQL | 7 days; a code works for 15 minutes |
-| Sign-ins and sign-in failures, with the e-mail address typed, and what the service did for each account. The person's IP address only for a sign-in with GitHub or Google, which goes through Keycloak's pages | Keycloak's events, in PostgreSQL | 30 days, or until the night after the account is deleted |
+| Sign-ins and sign-in failures, with the e-mail address typed, and what the service did for each account. The person's IP address only for a sign-in with GitHub or Google, which goes through Keycloak's pages | Keycloak's events, in PostgreSQL | 30 days, or until the night after the account is deleted. A sign-in tried with an address that has no account: until the next night |
 | The dates of sign-ins, data exports and deletion requests, without an IP address | PostgreSQL | No end date; once the account is erased, they carry a number that names nobody |
 | The containers' logs: no e-mail address and no IP address | Docker, on the machine | The latest 30 MB of each container |
 | The encrypted backups of all of the above | The machine | The 14 latest, one a day |
@@ -326,9 +326,9 @@ request, with their dates.
 ## 7. Backups, outside the machine
 
 Oracle can take the machine back, or close the account: a backup that only lives on it is not one. Each night, the daily
-job (`ops/cloud/backup.sh`) makes Keycloak forget the events of the deleted accounts, dumps both databases, encrypts the
-dump on the way, keeps the 14 latest on the machine, sends the new one to each place you chose, and erases there the
-ones older than 35 days.
+job (`ops/cloud/backup.sh`) makes Keycloak forget the events of the deleted accounts and the sign-ins tried with an
+address that has no account, dumps both databases, encrypts the dump on the way, keeps the 14 latest on the machine,
+sends the new one to each place you chose, and erases there the ones older than 35 days.
 
 ### The key
 

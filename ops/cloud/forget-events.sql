@@ -8,6 +8,12 @@ DELETE FROM event_entity AS e
  WHERE e.user_id IS NOT NULL
    AND NOT EXISTS (SELECT 1 FROM user_entity AS u WHERE u.id = e.user_id);
 
+-- A sign-in tried with an address that has no account, before the account exists or once it is gone: Keycloak keeps the
+-- address typed, with no account to tie it to. Only in the service's realm, and not the administration events.
+DELETE FROM event_entity AS e
+ WHERE e.user_id IS NULL
+   AND e.realm_id = (SELECT r.id FROM realm AS r WHERE r.name = 'taskforce-prod');
+
 -- resource_path: users/<the person's id>, then what was done to them.
 DELETE FROM admin_event_entity AS a
  WHERE a.resource_path LIKE 'users/%'

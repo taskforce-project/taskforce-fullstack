@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The online service's daily job (ops/cloud/README.md, step 7). In this order:
-#   1. Keycloak's events of the people who deleted their account are erased (forget-events.sql): the dump does not hold
-#      them.
+#   1. Keycloak's events of the people who deleted their account, and the sign-ins tried with an address that has no
+#      account, are erased (forget-events.sql): the dump does not hold them.
 #   2. The whole PostgreSQL cluster, the service's database and Keycloak's, is dumped and encrypted on the way (age), for
 #      the public keys of TF_BACKUP_PUBLIC_KEYS. Nothing is written in clear, and the private key, which alone opens a
 #      dump, is not on this machine. The 14 latest dumps stay here.
