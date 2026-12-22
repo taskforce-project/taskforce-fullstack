@@ -513,7 +513,34 @@ function DesktopAppSection() {
   )
 }
 
+/** Le compte dans les réglages : son adresse, puis son effacement (la page du compte les montre à part). */
 function AccountPanel() {
+  return (
+    <div className="flex flex-col gap-4">
+      <AccountInfo />
+      <AccountDeletion />
+    </div>
+  )
+}
+
+/** L'adresse du compte, qui ne change pas. */
+export function AccountInfo() {
+  const { user } = useAuth()
+  const t = usePreferencesStore((s) => s.t.accountPage)
+
+  return (
+    <SectionCard title="Account info" description="Manage your login and account preferences.">
+      <div className="flex flex-col gap-5">
+        <FormField label="Email" hint={t.emailHint}>
+          <StyledInput type="email" aria-label="Email" value={user?.email ?? ""} readOnly />
+        </FormField>
+      </div>
+    </SectionCard>
+  )
+}
+
+/** L'effacement du compte (RGPD art. 17), planifié ou immédiat. La page du compte le met en dernier, après l'export. */
+export function AccountDeletion() {
   const { user, refreshUser, logout } = useAuth()
   // Au service en ligne, le compte seul : aucun espace à supprimer ni à transmettre avec lui.
   const t = usePreferencesStore((s) => s.t.accountPage)
@@ -592,142 +619,132 @@ function AccountPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <SectionCard title="Account info" description="Manage your login and account preferences.">
-        <div className="flex flex-col gap-5">
-          <FormField label="Email" hint={t.emailHint}>
-            <StyledInput type="email" aria-label="Email" value={user?.email ?? ""} readOnly />
-          </FormField>
-        </div>
-      </SectionCard>
-
-      <Zone
-        variant="danger"
-        title={scheduled ? "Account deletion scheduled" : "Delete account"}
-        description={
-          scheduled
-            ? "Your account is scheduled for deletion. You can restore it during the grace period."
-            : "Choose how to delete your account: schedule with a 30-day grace period, or delete immediately."
-        }
-      >
-        {scheduled ? (
-          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground">
-              Scheduled for deletion
-              {purgeLabel ? <> on <span className="font-medium text-foreground">{purgeLabel}</span></> : null}.{" "}
-              {ACCOUNT_ONLY ? t.restoreBefore : "Restore it before then to keep your workspaces and access."}
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleRestore}
-              disabled={restoring}
-              className="h-8 shrink-0 gap-2 border-shape-yellow/50 text-xs"
-            >
-              {restoring ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}
-              Restore account
-            </Button>
-          </div>
-        ) : (
-        <div className="flex flex-col gap-4">
-          <RadioGroup
-            value={mode}
-            onValueChange={(v) => setMode(v === "immediate" ? "immediate" : "schedule")}
-            className="flex flex-col gap-2"
+    <Zone
+      variant="danger"
+      title={scheduled ? "Account deletion scheduled" : "Delete account"}
+      description={
+        scheduled
+          ? "Your account is scheduled for deletion. You can restore it during the grace period."
+          : "Choose how to delete your account: schedule with a 30-day grace period, or delete immediately."
+      }
+    >
+      {scheduled ? (
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground">
+            Scheduled for deletion
+            {purgeLabel ? <> on <span className="font-medium text-foreground">{purgeLabel}</span></> : null}.{" "}
+            {ACCOUNT_ONLY ? t.restoreBefore : "Restore it before then to keep your workspaces and access."}
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleRestore}
+            disabled={restoring}
+            className="h-8 shrink-0 gap-2 border-shape-yellow/50 text-xs"
           >
-            <label
-              htmlFor="del-schedule"
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-                mode === "schedule" ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"
-              )}
-            >
-              <RadioGroupItem value="schedule" id="del-schedule" className="mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  Schedule deletion <span className="text-xs font-normal text-muted-foreground">(recommended)</span>
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Your account stays restorable for a <span className="font-medium text-foreground">30-day grace period</span>.{" "}
-                  {ACCOUNT_ONLY
-                    ? t.scheduleAfter
-                    : "After that, solo workspaces are deleted and shared ones you own are handed over to their longest-standing member."}
-                </p>
-              </div>
-            </label>
-
-            <label
-              htmlFor="del-immediate"
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-                mode === "immediate" ? "border-destructive bg-destructive/5" : "border-border hover:bg-muted/40"
-              )}
-            >
-              <RadioGroupItem value="immediate" id="del-immediate" className="mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-foreground">Delete immediately</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">Permanent and irreversible</span>, with no grace period.{" "}
-                  {ACCOUNT_ONLY
-                    ? t.immediateErases
-                    : "Your data is erased right now (GDPR Art. 17). Shared workspaces you own are still handed over so their work isn't lost."}
-                </p>
-              </div>
-            </label>
-          </RadioGroup>
-
-          {/* Confirmation façon GitHub : il faut ressaisir son email, quel que soit le mode. */}
-          <div className="flex justify-end">
-            <DeleteConfirmDialog
-              title={immediate ? "Delete your account permanently?" : "Schedule account deletion?"}
-              description={
-                immediate
-                  ? "This permanently deletes your account right now. It cannot be undone."
-                  : "Your account will be scheduled for deletion after a 30-day grace period. You can restore it anytime before then."
-              }
-              details={
-                immediate ? (
-                  <ul className="list-disc space-y-1 pl-4">
-                    <li>Your account and personal data are <span className="font-medium text-foreground">erased immediately</span>, with no grace period.</li>
-                    {ACCOUNT_ONLY ? <li>{t.immediateSignsOut}</li> : (
-                      <>
-                        <li>Your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted now</span>.</li>
-                        <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
-                      </>
-                    )}
-                    <li>You will be signed out. <span className="font-medium text-foreground">This cannot be undone.</span></li>
-                  </ul>
-                ) : (
-                  <ul className="list-disc space-y-1 pl-4">
-                    <li>Your access stays active during a <span className="font-medium text-foreground">30-day grace period</span> - you can restore the account until then.</li>
-                    {ACCOUNT_ONLY ? <li>{t.scheduleSignsOut}</li> : (
-                      <>
-                        <li>After that, your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted</span>.</li>
-                        <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
-                      </>
-                    )}
-                  </ul>
-                )
-              }
-              confirmLabel={immediate ? "Delete permanently" : "Schedule deletion"}
-              confirmText={user?.email ?? ""}
-              confirmTextLabel={
-                <>
-                  To confirm, type your email{" "}
-                  <span className="font-medium text-foreground">{user?.email}</span>
-                </>
-              }
-              onConfirm={immediate ? handleDeleteImmediate : handleDelete}
-            >
-              <Button variant="destructive" size="sm" className="h-8 shrink-0 text-xs" disabled={deleting}>
-                {immediate ? "Delete immediately" : "Schedule deletion"}
-              </Button>
-            </DeleteConfirmDialog>
-          </div>
+            {restoring ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}
+            Restore account
+          </Button>
         </div>
-        )}
-      </Zone>
-    </div>
+      ) : (
+      <div className="flex flex-col gap-4">
+        <RadioGroup
+          value={mode}
+          onValueChange={(v) => setMode(v === "immediate" ? "immediate" : "schedule")}
+          className="flex flex-col gap-2"
+        >
+          <label
+            htmlFor="del-schedule"
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+              mode === "schedule" ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"
+            )}
+          >
+            <RadioGroupItem value="schedule" id="del-schedule" className="mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                Schedule deletion <span className="text-xs font-normal text-muted-foreground">(recommended)</span>
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Your account stays restorable for a <span className="font-medium text-foreground">30-day grace period</span>.{" "}
+                {ACCOUNT_ONLY
+                  ? t.scheduleAfter
+                  : "After that, solo workspaces are deleted and shared ones you own are handed over to their longest-standing member."}
+              </p>
+            </div>
+          </label>
+
+          <label
+            htmlFor="del-immediate"
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+              mode === "immediate" ? "border-destructive bg-destructive/5" : "border-border hover:bg-muted/40"
+            )}
+          >
+            <RadioGroupItem value="immediate" id="del-immediate" className="mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-foreground">Delete immediately</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Permanent and irreversible</span>, with no grace period.{" "}
+                {ACCOUNT_ONLY
+                  ? t.immediateErases
+                  : "Your data is erased right now (GDPR Art. 17). Shared workspaces you own are still handed over so their work isn't lost."}
+              </p>
+            </div>
+          </label>
+        </RadioGroup>
+
+        {/* Confirmation façon GitHub : il faut ressaisir son email, quel que soit le mode. */}
+        <div className="flex justify-end">
+          <DeleteConfirmDialog
+            title={immediate ? "Delete your account permanently?" : "Schedule account deletion?"}
+            description={
+              immediate
+                ? "This permanently deletes your account right now. It cannot be undone."
+                : "Your account will be scheduled for deletion after a 30-day grace period. You can restore it anytime before then."
+            }
+            details={
+              immediate ? (
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>Your account and personal data are <span className="font-medium text-foreground">erased immediately</span>, with no grace period.</li>
+                  {ACCOUNT_ONLY ? <li>{t.immediateSignsOut}</li> : (
+                    <>
+                      <li>Your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted now</span>.</li>
+                      <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
+                    </>
+                  )}
+                  <li>You will be signed out. <span className="font-medium text-foreground">This cannot be undone.</span></li>
+                </ul>
+              ) : (
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>Your access stays active during a <span className="font-medium text-foreground">30-day grace period</span> - you can restore the account until then.</li>
+                  {ACCOUNT_ONLY ? <li>{t.scheduleSignsOut}</li> : (
+                    <>
+                      <li>After that, your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted</span>.</li>
+                      <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
+                    </>
+                  )}
+                </ul>
+              )
+            }
+            confirmLabel={immediate ? "Delete permanently" : "Schedule deletion"}
+            confirmText={user?.email ?? ""}
+            confirmTextLabel={
+              <>
+                To confirm, type your email{" "}
+                <span className="font-medium text-foreground">{user?.email}</span>
+              </>
+            }
+            onConfirm={immediate ? handleDeleteImmediate : handleDelete}
+          >
+            <Button variant="destructive" size="sm" className="h-8 shrink-0 text-xs" disabled={deleting}>
+              {immediate ? "Delete immediately" : "Schedule deletion"}
+            </Button>
+          </DeleteConfirmDialog>
+        </div>
+      </div>
+      )}
+    </Zone>
   )
 }
 

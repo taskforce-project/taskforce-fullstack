@@ -1,6 +1,6 @@
 "use client"
 
-import { SECTIONS, SettingsPanels } from "@/app/(protected)/[workspace]/settings/page"
+import { AccountDeletion, AccountInfo, SECTIONS, SettingsPanels } from "@/app/(protected)/[workspace]/settings/page"
 import { DataExport } from "@/components/settings/data-export"
 import { ACCOUNT_ONLY } from "@/lib/account-only"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
@@ -10,9 +10,9 @@ const sectionLabel = (key: string) => SECTIONS.find((section) => section.key ===
 
 /**
  * Compte TaskForce, hors de tout espace de travail : adresse, mot de passe, double authentification, passkeys, ordinateurs
- * connectés à l'app desktop, et ses données. L'app desktop ouvre cette page (« Manage account online ») : un compte créé
- * depuis l'app n'a pas d'espace de travail en ligne, et n'a pas à passer par l'onboarding de la webapp pour la voir. Le
- * service en ligne n'a que cette page (lib/account-only.ts).
+ * connectés à l'app desktop, ses données, puis son effacement, en dernier. L'app desktop ouvre cette page (« Manage
+ * account online ») : un compte créé depuis l'app n'a pas d'espace de travail en ligne, et n'a pas à passer par
+ * l'onboarding de la webapp pour la voir. Le service en ligne n'a que cette page (lib/account-only.ts).
  */
 export default function AccountPage() {
   const t = usePreferencesStore((s) => s.t.accountPage)
@@ -26,15 +26,18 @@ export default function AccountPage() {
       {/* Un titre de niveau 2 par section, pour les lecteurs d'écran : les blocs des réglages ont des titres de niveau 3. */}
       <section aria-labelledby="account-section" className="flex flex-col gap-4">
         <h2 id="account-section" className="sr-only">{sectionLabel("account")}</h2>
-        <SettingsPanels active="account" />
+        <AccountInfo />
       </section>
       <section aria-labelledby="security-section" className="flex flex-col gap-4">
         <h2 id="security-section" className="sr-only">{sectionLabel("security")}</h2>
         <SettingsPanels active="security" />
       </section>
-      <section aria-labelledby="data-section" className="rounded-xl border border-border bg-card p-5">
+      <section aria-labelledby="data-section" className="flex flex-col gap-4">
         <h2 id="data-section" className="sr-only">{t.yourData}</h2>
-        <DataExport description={t.exportHolds} />
+        <div className="rounded-xl border border-border bg-card p-5">
+          <DataExport description={t.exportHolds} />
+        </div>
+        <AccountDeletion />
       </section>
     </div>
   )

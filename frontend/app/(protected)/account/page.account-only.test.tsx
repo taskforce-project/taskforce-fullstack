@@ -73,6 +73,15 @@ describe("the account page of the online service", () => {
     expect(field).toHaveAttribute("placeholder", "Type it here")
   })
 
+  it("puts the deletion last, after the export of the data", async () => {
+    render(<AccountPage />)
+    await screen.findByRole("button", { name: "Enable 2FA" })
+
+    const data = screen.getByRole("region", { name: "Your data" })
+    expect(within(data).getByRole("heading", { name: "Delete account" })).toBeInTheDocument()
+    expect(screen.getAllByRole("heading").at(-1)).toHaveTextContent("Delete account")
+  })
+
   it("offers to keep an account whose deletion is scheduled", () => {
     auth.user.scheduledPurgeAt = "2027-01-14T10:00:00"
     render(<AccountPage />)
