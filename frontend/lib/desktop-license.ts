@@ -119,8 +119,9 @@ export function noticeKey(status: LicenseStatus, now: Date): string | null {
 }
 
 /**
- * Ce qui reste quand l'offre finit, ou risque de finir : tout ce que la personne a fait, lisible et exportable, et
- * l'usage seul, gratuit. Rien n'est dit de ce qui s'arrête : aucune fonction ne lit encore la licence.
+ * Ce qui reste quand l'offre finit, ou risque de finir (l'horloge comprise, qui la suspend) : tout ce que la personne a
+ * fait, lisible et exportable, et l'usage seul, gratuit. Rien n'est dit de ce qui s'arrête : aucune fonction ne lit
+ * encore la licence.
  */
 export function keepsLine(t: Texts, status: LicenseStatus | null): string | null {
   switch (status?.state) {
@@ -131,6 +132,7 @@ export function keepsLine(t: Texts, status: LicenseStatus | null): string | null
     case "LAPSED":
     case "EXPIRED":
     case "LEFT":
+    case "CLOCK":
       return t.keeps
     default:
       return null

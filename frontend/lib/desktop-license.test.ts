@@ -63,9 +63,10 @@ describe("the words of the desktop license", () => {
       + `Connect to the internet before ${licenseDay("2027-04-14T10:00:00")} to keep it.`)
     // Rien qui fasse croire à un impayé : c'est le réseau qui a manqué.
     expect(noticeText(t, grace)).not.toMatch(/pay|renew/i)
-    // Le remède vrai dans les deux cas : l'horloge restée en retard, ou remise à l'heure après avoir avancé.
-    expect(noticeText(t, { ...TEAM, state: "CLOCK" })).toBe("Your computer's clock is behind the last time TaskForce saw. "
-      + "If the clock is wrong, set it to the right time. If it is right, connect to the internet and open TaskForce again.")
+    // Deux phrases, et le remède vrai dans les deux cas : l'horloge en retard se remet à l'heure ; juste (elle avait
+    // avancé), une licence neuve du service la remet d'accord, et la coque en demande une à chaque lancement en ligne.
+    expect(noticeText(t, { ...TEAM, state: "CLOCK" })).toBe("Your computer's clock is earlier than the last time TaskForce "
+      + "ran. Set it to the right time, or, if it is right, restart TaskForce while online.")
   })
 
   it("says the plan ended only on its end date, and the date; offline too long before that", () => {
@@ -114,13 +115,14 @@ describe("the words of the desktop license", () => {
 
   it("says what stays when the plan ends or may end, and only then", () => {
     const keeps = "Everything you made stays here, readable and exportable, and what you do on your own stays free."
-    for (const state of ["ENDING", "GRACE", "LAPSED", "EXPIRED", "LEFT"] as const) {
+    for (const state of ["ENDING", "GRACE", "LAPSED", "EXPIRED", "LEFT", "CLOCK"] as const) {
       expect(keepsLine(t, { ...TEAM, state, endsAt: "2027-03-31T00:00:00" })).toBe(keeps)
     }
+    // L'horloge aussi, comme tout avertissement : le travail est là.
+    expect(keepsLine(t, { ...TEAM, state: "CLOCK" })).toBe(keeps)
     expect(keepsLine(t, { ...TEAM, endsAt: "2027-03-31T00:00:00" })).toBe(keeps)
     expect(keepsLine(t, TEAM)).toBeNull()
     expect(keepsLine(t, FREE)).toBeNull()
-    expect(keepsLine(t, { ...TEAM, state: "CLOCK" })).toBeNull()
     expect(keepsLine(t, null)).toBeNull()
     // Pas de « never blocked » : une règle d'équipe qui exige une autre personne bloquera l'action après la fin.
     expect(keeps).not.toMatch(/never|block/i)
