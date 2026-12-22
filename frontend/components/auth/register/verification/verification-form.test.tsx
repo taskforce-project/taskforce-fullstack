@@ -9,6 +9,8 @@ import { authService } from '@/lib/api';
 const mockPush = vi.fn();
 const mockGetRegisterData = vi.fn();
 const mockClearRegisterData = vi.fn();
+const mockSetRegisterData = vi.fn();
+const mockRefreshUser = vi.fn();
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -36,7 +38,7 @@ vi.mock('@/lib/store/preferences-store', async () => {
 
 vi.mock('@/lib/auth/register-storage', () => ({
   getRegisterData: () => mockGetRegisterData(),
-  setRegisterData: vi.fn(),
+  setRegisterData: (data: unknown) => mockSetRegisterData(data),
   clearRegisterData: () => mockClearRegisterData(),
 }));
 
@@ -66,7 +68,7 @@ vi.mock('@/lib/contexts/auth-context', () => ({
     isLoading: false,
     login: vi.fn(),
     logout: vi.fn(),
-    refreshUser: vi.fn(),
+    refreshUser: mockRefreshUser,
   })),
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
@@ -228,6 +230,8 @@ describe('OTPForm - Step 2: Verification', () => {
           description: 'Check your inbox',
         })
       );
+      // La page de connexion s'en sert, si la personne y va avant de taper son code, et cette page si elle se rouvre.
+      expect(mockSetRegisterData).toHaveBeenCalledWith({ codeSentTo: 'test@example.com', codeSentAt: expect.any(Number) });
     });
 
     it('should call register API only once (prevent double call in StrictMode)', async () => {
@@ -236,6 +240,51 @@ describe('OTPForm - Step 2: Verification', () => {
       await waitFor(() => {
         expect(authService.register).toHaveBeenCalledTimes(1);
       });
+    });
+
+    it.each([
+      ['more than 15 minutes ago', () => Date.now() - 16 * 60 * 1000],
+      ['at a time this tab did not note', () => undefined],
+    ])('asks for another code, not another sign-up, when the page is opened again and its code left %s', async (_case, sentAt) => {
+      mockGetRegisterData.mockReturnValue({ ...mockRegisterData, codeSentTo: 'test@example.com', codeSentAt: sentAt() });
+      vi.mocked(authService.resendOtp).mockResolvedValue({ message: 'A new verification code has been sent' });
+
+      render(<OTPForm />);
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Verification code sent', { description: 'Check your inbox' }));
+      expect(authService.resendOtp).toHaveBeenCalledWith('test@example.com');
+      expect(authService.register).not.toHaveBeenCalled();
+      expect(mockSetRegisterData).toHaveBeenCalledWith({ codeSentAt: expect.any(Number) });
+    });
+
+    // Le téléphone recharge l'onglet au retour des e-mails : un nouveau code remplacerait celui qui vient d'arriver.
+    it('keeps the code that left less than 15 minutes ago, and "Resend code" still sends one', async () => {
+      const user = userEvent.setup();
+      mockGetRegisterData.mockReturnValue({
+        ...mockRegisterData, codeSentTo: 'test@example.com', codeSentAt: Date.now() - 14 * 60 * 1000,
+      });
+      vi.mocked(authService.resendOtp).mockResolvedValue({ message: 'A new verification code has been sent' });
+
+      render(<OTPForm />);
+
+      await waitFor(() => expect(screen.getByText('Code sent to test@example.com')).toBeInTheDocument());
+      expect(authService.resendOtp).not.toHaveBeenCalled();
+      expect(authService.register).not.toHaveBeenCalled();
+      expect(toast.success).not.toHaveBeenCalled();
+
+      await user.click(screen.getByRole('button', { name: /resend code/i }));
+
+      await waitFor(() => expect(authService.resendOtp).toHaveBeenCalledWith('test@example.com'));
+      expect(mockSetRegisterData).toHaveBeenCalledWith({ codeSentTo: 'test@example.com', codeSentAt: expect.any(Number) });
+    });
+
+    it('signs up again when the address has changed since the last code', async () => {
+      mockGetRegisterData.mockReturnValue({ ...mockRegisterData, codeSentTo: 'another@example.com' });
+
+      render(<OTPForm />);
+
+      await waitFor(() => expect(authService.register).toHaveBeenCalledWith(mockRegisterData));
+      expect(authService.resendOtp).not.toHaveBeenCalled();
     });
 
     it('should handle registration error gracefully', async () => {
@@ -256,6 +305,7 @@ describe('OTPForm - Step 2: Verification', () => {
 
       // Should NOT redirect - user can still enter OTP
       expect(mockPush).not.toHaveBeenCalled();
+      expect(mockSetRegisterData).not.toHaveBeenCalled();
     });
   });
 
@@ -371,14 +421,16 @@ describe('OTPForm - Step 2: Verification', () => {
       const verifyButton = screen.getByRole('button', { name: /^verify$/i });
       await user.click(verifyButton);
 
+      // Le compte est créé avec ce que la personne a saisi dans cet onglet.
       await waitFor(() => {
-        expect(authService.verifyOtp).toHaveBeenCalledWith('test@example.com', '123456');
+        expect(authService.verifyOtp).toHaveBeenCalledWith({ ...mockRegisterData, otpCode: '123456' });
       });
 
       expect(mockClearRegisterData).toHaveBeenCalled();
 
-      // Vérifier que le toast a été appelé avec au moins un message
-      expect(toast.success).toHaveBeenCalled();
+      // Personne n'est encore connecté : demander le profil rechargerait la page, et le message serait perdu.
+      expect(toast.success).toHaveBeenLastCalledWith('Account verified successfully!', { description: 'Sign in to access your workspace.' });
+      expect(mockRefreshUser).not.toHaveBeenCalled();
 
       // Migration OIDC : plus d'auto-login post-inscription → redirection vers /auth/login.
       expect(mockPush).toHaveBeenCalledWith('/auth/login');
@@ -413,6 +465,22 @@ describe('OTPForm - Step 2: Verification', () => {
 
       // Should not redirect or clear data on error
       expect(mockPush).not.toHaveBeenCalledWith('/auth/login');
+    });
+
+    it('sends the next code as typed after a refusal', async () => {
+      const user = userEvent.setup();
+      vi.mocked(authService.verifyOtp).mockRejectedValueOnce(new Error('Invalid OTP code'));
+      render(<OTPForm />);
+      const code = await screen.findByLabelText(/verification code/i);
+      const verify = screen.getByRole('button', { name: /^verify$/i });
+      await user.type(code, '999999');
+      await user.click(verify);
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+
+      await user.type(code, '123456');
+      await user.click(verify);
+
+      expect(authService.verifyOtp).toHaveBeenLastCalledWith(expect.objectContaining({ otpCode: '123456' }));
     });
   });
 
