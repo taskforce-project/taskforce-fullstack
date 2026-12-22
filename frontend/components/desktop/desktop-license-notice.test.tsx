@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 vi.mock("@/lib/api/license-service", () => ({ getLicenseStatus: vi.fn() }))
@@ -92,8 +92,10 @@ describe("the license of the desktop app on screen", () => {
     vi.setSystemTime(new Date("2027-03-24T10:00:00Z"))
     const second = await load()
     second.getLicenseStatus.mockResolvedValue(ending)
+    const { useLicenseStore } = await import("@/lib/store/license-store")
     const quiet = render(<second.DesktopLicenseNotice />)
-    await vi.waitFor(() => expect(second.getLicenseStatus).toHaveBeenCalled())
+    // La licence lue et rendue : le bandeau se serait montré à ce moment-là.
+    await waitFor(() => expect(useLicenseStore.getState().status).toEqual(ending))
     expect(screen.queryByText(/Your team plan ends on/)).not.toBeInTheDocument()
     quiet.unmount()
 
