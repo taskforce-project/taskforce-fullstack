@@ -23,7 +23,7 @@ export function DesktopPlanCard() {
   const organization = organizationLine(t, status)
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-sm font-medium text-foreground">{planName(t, status)}</p>
+      <p className="text-sm text-foreground">{planName(t, status)}</p>
       {organization && <p className="text-sm text-muted-foreground">{organization}</p>}
       <p className="text-sm text-muted-foreground">{validityLine(t, status)}</p>
     </div>

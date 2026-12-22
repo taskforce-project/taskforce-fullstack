@@ -50,7 +50,9 @@ describe("the license of the desktop app on screen", () => {
     render(<DesktopPlanCard />)
 
     expect(await screen.findByText("Team")).toBeInTheDocument()
-    expect(screen.getByText("Analytical Engines, 5 seats. You are the owner.")).toBeInTheDocument()
+    expect(screen.getByText("Analytical Engines, up to 5 people. You are the owner.")).toBeInTheDocument()
+    // Le nom de l'offre en poids normal : le titre de la carte est au-dessus.
+    expect(screen.getByText("Team")).not.toHaveClass("font-medium")
     expect(screen.getByText("Renewed online every day TaskForce is open.")).toBeInTheDocument()
   })
 
@@ -62,6 +64,6 @@ describe("the license of the desktop app on screen", () => {
     render(<DesktopPlanCard />)
 
     expect(await screen.findByText("Free")).toBeInTheDocument()
-    expect(screen.getByText("Everything you do on your own is free, on this computer.")).toBeInTheDocument()
+    expect(screen.getByText("Everything you do on your own is free.")).toBeInTheDocument()
   })
 })

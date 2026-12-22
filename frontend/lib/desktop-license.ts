@@ -8,13 +8,13 @@ import { parseServerDate } from "./utils/server-date"
 
 type Texts = typeof CONSTANTS_EN.desktopLicense
 
-/** Une date de l'API, dite pour la personne ; vide sans date. */
+/** Une date de l'API, dite pour la personne en anglais britannique, comme les règles (« 31 March 2027 ») ; vide sans date. */
 export function licenseDay(value: string | null): string {
   if (!value) return ""
   const date = parseServerDate(value)
   return Number.isNaN(date.getTime())
     ? ""
-    : date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
+    : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
 }
 
 /** Le nom de l'offre : gratuit sans licence, sinon l'essai, l'équipe offerte ou l'équipe. */
@@ -25,14 +25,14 @@ export function planName(t: Texts, status: LicenseStatus): string {
   return t.team
 }
 
-/** L'équipe, ses sièges et le rôle de la personne ; rien sans licence. */
+/** L'équipe, combien de personnes elle peut compter, et le rôle de la personne ; rien sans licence. */
 export function organizationLine(t: Texts, status: LicenseStatus): string | null {
   if (status.state === "FREE" || status.state === "LEFT" || !status.organization || !status.role) return null
   const role = status.role === "OWNER" ? t.owner : status.role === "ADMIN" ? t.admin : t.member
-  const seats = !status.seats || status.seats === 1 ? t.seat : t.seats.replace("{count}", String(status.seats))
+  const people = !status.seats || status.seats === 1 ? t.person : t.people.replace("{count}", String(status.seats))
   return t.organization
     .replace("{organization}", status.organization)
-    .replace("{seats}", seats)
+    .replace("{people}", people)
     .replace("{role}", role)
 }
 

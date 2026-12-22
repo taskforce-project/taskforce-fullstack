@@ -14,19 +14,19 @@ describe("the words of the desktop license", () => {
   it("says the plan is free without a license, and why that is enough", () => {
     expect(planName(t, FREE)).toBe("Free")
     expect(organizationLine(t, FREE)).toBeNull()
-    expect(validityLine(t, FREE)).toBe("Everything you do on your own is free, on this computer.")
+    expect(validityLine(t, FREE)).toBe("Everything you do on your own is free.")
     expect(noticeText(t, FREE)).toBeNull()
     expect(noticeText(t, null)).toBeNull()
   })
 
-  it("names the plan, the team, its seats and the person's role", () => {
+  it("names the plan, the team, how many people it can have and the person's role", () => {
     expect(planName(t, TEAM)).toBe("Team")
     expect(planName(t, { ...TEAM, plan: "TRIAL" })).toBe("Team trial")
-    expect(planName(t, { ...TEAM, plan: "GRANTED" })).toBe("Team, offered")
-    expect(organizationLine(t, TEAM)).toBe("Analytical Engines, 5 seats. You are a member.")
-    expect(organizationLine(t, { ...TEAM, role: "OWNER" })).toBe("Analytical Engines, 5 seats. You are the owner.")
-    expect(organizationLine(t, { ...TEAM, role: "ADMIN", seats: 1 })).toBe("Analytical Engines, 1 seat. You are an admin.")
-    expect(organizationLine(t, { ...TEAM, seats: null })).toBe("Analytical Engines, 1 seat. You are a member.")
+    expect(planName(t, { ...TEAM, plan: "GRANTED" })).toBe("Team (complimentary)")
+    expect(organizationLine(t, TEAM)).toBe("Analytical Engines, up to 5 people. You are a member.")
+    expect(organizationLine(t, { ...TEAM, role: "OWNER" })).toBe("Analytical Engines, up to 5 people. You are the owner.")
+    expect(organizationLine(t, { ...TEAM, role: "ADMIN", seats: 1 })).toBe("Analytical Engines, 1 person. You are an admin.")
+    expect(organizationLine(t, { ...TEAM, seats: null })).toBe("Analytical Engines, 1 person. You are a member.")
   })
 
   it("says when an active plan ends, or that it renews online", () => {
@@ -39,7 +39,8 @@ describe("the words of the desktop license", () => {
   it("warns before the end of the plan, two weeks ahead", () => {
     const ending = { ...TEAM, state: "ENDING" as const, endsAt: "2027-03-31T00:00:00" }
     const day = licenseDay("2027-03-31T00:00:00")
-    expect(day).toMatch(/2027/)
+    // En anglais britannique quel que soit le système, comme les règles.
+    expect(day).toBe("31 March 2027")
     expect(validityLine(t, ending)).toBe(`Ends on ${day}.`)
     expect(noticeText(t, ending)).toBe(`Your team plan ends on ${day}. Your work stays on this computer.`)
     expect(noticeText(t, { ...ending, plan: "TRIAL" })).toBe(`Your team trial ends on ${day}. Your work stays on this computer.`)

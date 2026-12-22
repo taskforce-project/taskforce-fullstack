@@ -387,7 +387,7 @@ function ProfilePanel() {
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
   const t = usePreferencesStore((s) => s.t.desktopAccount)
-  const planTitle = usePreferencesStore((s) => s.t.desktopLicense.title)
+  const plan = usePreferencesStore((s) => s.t.desktopLicense)
   const account = useDesktopAccountStore((s) => s.account)
   const profiles = useDesktopAccountStore((s) => s.profiles)
   const load = useDesktopAccountStore((s) => s.load)
@@ -438,7 +438,7 @@ function DesktopAccountPanel() {
         </SectionCard>
       )}
       {/* L'offre du poste : gratuite pour une personne seule, l'équipe sinon (le CEO, 06/12/2026). */}
-      <SectionCard title={planTitle}>
+      <SectionCard title={plan.title} description={plan.description}>
         <DesktopPlanCard />
       </SectionCard>
       <DesktopAppSection />
