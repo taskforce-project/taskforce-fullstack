@@ -95,6 +95,16 @@ describe("the words of the desktop license", () => {
     expect(cardLines(t, FREE)).toEqual(["Everything you do on your own is free."])
   })
 
+  it("shows a plan lost offline as Free, without the team in the present tense", () => {
+    const lapsed = { ...TEAM, state: "LAPSED" as const, endsAt: "2027-06-30T00:00:00" }
+    const keeps = "Everything you made stays here, readable and exportable, and what you do on your own stays free."
+    // Le titre dit ce que la personne a maintenant ; la ligne suivante nomme l'offre d'équipe et le remède.
+    expect(planName(t, lapsed)).toBe("Free")
+    expect(organizationLine(t, lapsed)).toBeNull()
+    expect(cardLines(t, lapsed)).toEqual([
+      "TaskForce has been offline too long to keep your team plan. Connect to the internet to get it back.", keeps])
+  })
+
   it("says the person is no longer in a team plan when the service stopped giving one, without a reason", () => {
     const left = { ...TEAM, state: "LEFT" as const, endsAt: "2027-06-30T00:00:00" }
     expect(planName(t, left)).toBe("Free")

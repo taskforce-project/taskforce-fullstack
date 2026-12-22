@@ -17,9 +17,14 @@ export function licenseDay(value: string | null): string {
     : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
 }
 
-/** Le nom de l'offre : gratuit sans licence et après l'offre, sinon l'essai, l'équipe offerte ou l'équipe. */
+/**
+ * Le nom de l'offre : gratuit sans licence, après l'offre, et quand elle s'est perdue hors ligne (ce que la personne a
+ * maintenant) ; sinon l'essai, l'équipe offerte ou l'équipe.
+ */
 export function planName(t: Texts, status: LicenseStatus): string {
-  if (status.state === "FREE" || status.state === "LEFT" || status.state === "EXPIRED") return t.free
+  if (status.state === "FREE" || status.state === "LEFT" || status.state === "LAPSED" || status.state === "EXPIRED") {
+    return t.free
+  }
   if (status.plan === "TRIAL") return t.trial
   if (status.plan === "GRANTED") return t.granted
   return t.team
@@ -27,10 +32,11 @@ export function planName(t: Texts, status: LicenseStatus): string {
 
 /**
  * L'équipe, combien de personnes elle peut compter, et le rôle de la personne ; après la fin, au passé, avec la date ;
- * rien sans licence.
+ * rien sans licence, ni quand l'offre s'est perdue hors ligne : la ligne de l'échéance nomme l'offre d'équipe.
  */
 export function organizationLine(t: Texts, status: LicenseStatus): string | null {
-  if (status.state === "FREE" || status.state === "LEFT" || !status.organization || !status.role) return null
+  if (status.state === "FREE" || status.state === "LEFT" || status.state === "LAPSED") return null
+  if (!status.organization || !status.role) return null
   const role = status.role === "OWNER" ? t.owner : status.role === "ADMIN" ? t.admin : t.member
   if (status.state === "EXPIRED") {
     return (status.plan === "TRIAL" ? t.organizationEndedTrial : t.organizationEnded)
