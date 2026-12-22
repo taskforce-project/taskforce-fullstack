@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const auth = vi.hoisted(() => ({
@@ -61,6 +61,16 @@ describe("the account page of the online service", () => {
 
     expect(screen.getByRole("dialog")).toHaveTextContent("Your projects stay on them")
     expect(said()).not.toMatch(ELSEWHERE)
+  })
+
+  it("names the address to type above the field, and shows only a neutral hint in it", async () => {
+    const user = userEvent.setup()
+    render(<AccountPage />)
+
+    await user.click(screen.getByRole("button", { name: "Schedule deletion" }))
+
+    const field = within(screen.getByRole("dialog")).getByRole("textbox", { name: "To confirm, type your email ada@example.com" })
+    expect(field).toHaveAttribute("placeholder", "Type it here")
   })
 
   it("offers to keep an account whose deletion is scheduled", () => {

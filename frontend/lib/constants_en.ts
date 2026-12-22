@@ -356,6 +356,12 @@ export const CONSTANTS_EN = {
     failed: "Export failed. Try again or contact contact@taskforce-project.fr.",
   },
 
+  // The confirmation of a deletion (components/dialogs/delete-confirm-dialog.tsx): the label above the field gives the
+  // text to type, the field only a neutral hint.
+  deleteConfirm: {
+    placeholder: "Type it here",
+  },
+
   // The privacy policy of the online service (components/legal/account-privacy.tsx). Every fact is what the code and
   // docker-compose.cloud.yml do: it changes with them. "What it keeps about people", in ops/cloud/README.md, gives the
   // same facts to the person who installs the service: change them together.
