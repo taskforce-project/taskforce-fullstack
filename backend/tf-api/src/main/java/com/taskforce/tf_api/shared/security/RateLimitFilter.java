@@ -54,7 +54,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final Duration WINDOW = Duration.ofMinutes(1);
 
-    // Mode local (mono-instance) — buckets en mémoire, un par profil et par adresse.
+    // Mode local (mono-instance) : buckets en mémoire, un par profil et par adresse.
     private final Map<RateProfile, Map<String, Bucket>> localBuckets = new EnumMap<>(RateProfile.class);
     private final TimeMeter clock;
     private final AtomicLong lastCleaning;
@@ -98,7 +98,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             // `refillIntervally` rend tous les jetons d'un coup en fin de fenêtre : l'attente réelle
             // va de 0 à 60 s. Sans Retry-After, le client ne peut que deviner — et réessayer trop tôt.
             long waitSeconds = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
-            log.warn("Rate limit dépassé — ip={} path={} profile={} retryAfter={}s", LogSafe.of(ip), LogSafe.of(path), profile, waitSeconds);
+            log.warn("Rate limit dépassé : ip={} path={} profile={} retryAfter={}s", LogSafe.of(ip), LogSafe.of(path), profile, waitSeconds);
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", String.valueOf(waitSeconds));
             response.setHeader("X-RateLimit-Remaining", "0");

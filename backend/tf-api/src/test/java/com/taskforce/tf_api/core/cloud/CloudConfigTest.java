@@ -14,7 +14,7 @@ import org.springframework.core.io.ClassPathResource;
  * Le branchement du filtre des routes (R159 sur #569, M1) : dans le profil {@code cloud}, il passe devant tous les autres
  * filtres, sur toutes les adresses ; hors de ce profil, il n'existe pas.
  */
-@DisplayName("CloudConfig — le filtre des routes est branché dans le profil cloud, et seulement là")
+@DisplayName("CloudConfig : le filtre des routes est branché dans le profil cloud, et seulement là")
 class CloudConfigTest {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()

@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-@DisplayName("CloudRoutes — ce que le service en ligne sert, et rien d'autre")
+@DisplayName("CloudRoutes : ce que le service en ligne sert, et rien d'autre")
 class CloudRoutesTest {
 
     @ParameterizedTest(name = "{0} {1} est servie")

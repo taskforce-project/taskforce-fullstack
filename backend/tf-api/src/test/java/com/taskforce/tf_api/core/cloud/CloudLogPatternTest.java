@@ -22,7 +22,7 @@ import ch.qos.logback.core.util.OptionHelper;
  * Le journal du service en ligne ne désigne personne (R159 sur #569, M2) : le motif de {@code application-cloud.yml},
  * appliqué par Logback comme au démarrage, sur les lignes que le backend et ses bibliothèques écrivent.
  */
-@DisplayName("Profil cloud — ni adresse e-mail ni adresse IP d'une personne dans le journal")
+@DisplayName("Profil cloud : ni adresse e-mail ni adresse IP d'une personne dans le journal")
 class CloudLogPatternTest {
 
     private final LoggerContext context = new LoggerContext();
@@ -81,9 +81,9 @@ class CloudLogPatternTest {
     @Test
     @DisplayName("l'adresse IP d'un client s'écrit [ip]")
     void the_address_of_a_client_is_not_written() {
-        assertThat(written("Rate limit dépassé — ip={} path={} profile={} retryAfter={}s", null, "203.0.113.7", "/api/auth/login", "AUTH_STRICT", 42))
+        assertThat(written("Rate limit dépassé : ip={} path={} profile={} retryAfter={}s", null, "203.0.113.7", "/api/auth/login", "AUTH_STRICT", 42))
             .contains("ip=[ip] path=/api/auth/login profile=AUTH_STRICT retryAfter=42s");
-        assertThat(written("Rate limit dépassé — ip={} path={}", null, "2001:db8::7", "/api/auth/login"))
+        assertThat(written("Rate limit dépassé : ip={} path={}", null, "2001:db8::7", "/api/auth/login"))
             .contains("ip=[ip] path=/api/auth/login").doesNotContain("2001");
     }
 

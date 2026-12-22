@@ -39,7 +39,7 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * <p>Sans contexte Spring : le contexte complet ne démarre pas dans les essais (Keycloak, SMTP), et ce test doit voir
  * tous les contrôleurs, ceux qu'un profil coupe compris : fermés en ligne, ils le restent s'ils reviennent.</p>
  */
-@DisplayName("CloudRoutes — chaque route des contrôleurs, ouverte en ligne seulement si la liste la nomme")
+@DisplayName("CloudRoutes : chaque route des contrôleurs, ouverte en ligne seulement si la liste la nomme")
 class CloudRoutesMappingTest {
 
     /** Une route d'un contrôleur : sa méthode HTTP et son motif, tels que Spring MVC les enregistre. */

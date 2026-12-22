@@ -10,7 +10,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @ExtendWith(OutputCaptureExtension.class)
-@DisplayName("ClientAddress — l'adresse de la connexion, ou celle qu'écrit le proxy nommé par un réglage")
+@DisplayName("ClientAddress : l'adresse de la connexion, ou celle qu'écrit le proxy nommé par un réglage")
 class ClientAddressTest {
 
     private static final String CONNECTION = "10.0.0.1";

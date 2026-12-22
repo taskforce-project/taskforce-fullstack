@@ -39,7 +39,7 @@ import lombok.extern.slf4j.Slf4j;
  *       secret client DCR (chiffrés) ; jusqu'au lot 6, rien ne les purgeait.</li>
  *   <li><b>Invitations sans suite</b> — l'e-mail d'une personne qui n'est jamais devenue
  *       utilisatrice ; c'est la donnée la plus exposée des trois.</li>
- *   <li><b>Sessions fermées de l'app desktop</b> — révoquées par la personne, ou échues.</li>
+ *   <li><b>Sessions fermées de l'app desktop</b> : révoquées par la personne, ou échues.</li>
  * </ul>
  * Les <b>envois de webhook</b> terminés (livrés ou abandonnés) sont gardés 30 jours pour l'historique de l'écran
  * des webhooks : leur corps reprend le contenu des issues et des commentaires.

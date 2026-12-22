@@ -22,7 +22,7 @@ import org.springframework.mock.env.MockEnvironment;
 import com.sun.net.httpserver.HttpServer;
 
 /** Le compte qui administre Keycloak, vu de Keycloak : le royaume où il se connecte, et avec quoi. */
-@DisplayName("KeycloakConfig — le compte qui gère les personnes")
+@DisplayName("KeycloakConfig : le compte qui gère les personnes")
 class KeycloakConfigTest {
 
     /** Les réglages comme au démarrage : application.yml, puis les fichiers des profils actifs. */

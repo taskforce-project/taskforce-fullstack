@@ -10,7 +10,7 @@ import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-@DisplayName("CloudRouteFilter — une route fermée répond 404 avant tout le reste")
+@DisplayName("CloudRouteFilter : une route fermée répond 404 avant tout le reste")
 class CloudRouteFilterTest {
 
     private final CloudRouteFilter filter = new CloudRouteFilter();
