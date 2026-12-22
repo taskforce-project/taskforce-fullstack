@@ -62,6 +62,8 @@ public class DesktopLicenseService {
     static final Duration NOTICE = Duration.ofDays(14);
     static final Duration CLOCK_SLACK = Duration.ofDays(1);
     static final String SEEN_FILE = "license-seen.json";
+    /** Une licence tient en moins d'un kilo-octet : un fichier plus gros que cela n'en est pas une, et ne se lit pas. */
+    static final long MAX_FILE_SIZE = 64 * 1024;
     private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -151,6 +153,10 @@ public class DesktopLicenseService {
             return Optional.empty();
         }
         try {
+            if (Files.size(file) > MAX_FILE_SIZE) {
+                log.warn("The license file is too large to be a license: it is ignored");
+                return Optional.empty();
+            }
             JsonNode envelope = JSON.readTree(Files.readString(file, StandardCharsets.UTF_8));
             LicenseEnvelope.Opened opened = LicenseEnvelope.open(envelope, trusted);
             if (!opened.valid()) {

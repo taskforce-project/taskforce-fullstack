@@ -198,6 +198,19 @@ class DesktopLicenseServiceTest {
     }
 
     @Test
+    @DisplayName("un fichier trop gros pour être une licence ne se lit pas, même signé : l'usage seul")
+    void a_file_too_large_is_not_read() throws Exception {
+        String envelope = LicenseEnvelope.sign(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE)
+            .toJson(), service.getPrivate(), service.getPublic()).toString();
+        Files.writeString(file, envelope + " ".repeat((int) DesktopLicenseService.MAX_FILE_SIZE));
+
+        assertThat(statusAt("2027-03-02T10:00:00Z").state()).isEqualTo(LicenseState.FREE);
+
+        Files.writeString(file, envelope + " ".repeat(1000));
+        assertThat(statusAt("2027-03-02T10:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);
+    }
+
+    @Test
     @DisplayName("une clé publique illisible est écartée, les autres servent")
     void an_unreadable_public_key_is_left_out() {
         assertThat(DesktopLicenseService.keys("not-base64!!, " + appKeys())).hasSize(1);
