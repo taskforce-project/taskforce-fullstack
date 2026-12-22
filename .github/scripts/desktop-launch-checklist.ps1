@@ -1,7 +1,8 @@
 # The checks of the desktop launch checklist (.github/workflows/desktop-launch-checklist.yml). One call, one step: it ends
 # with one line in the job summary saying in plain English what was proved, or it fails the job and says why.
 #
-# No test door, no account, no credential: the app stops at its sign-in window, and what needs an account is left out.
+# No test door, no account, no credential: the app stops at its first window (the sign-in page, or from 1.16.0 the
+# welcome page, where a name would start without an account), and what needs an account or a profile is left out.
 
 [CmdletBinding()]
 param(
@@ -47,6 +48,10 @@ $FingerprintFile = Join-Path $Work 'database-fingerprint'
 New-Item -ItemType Directory -Force -Path $Evidence, $Installers | Out-Null
 
 $SignInTitle = 'Sign in to TaskForce'
+# From 1.16.0 the app opens without an account: its first window is the welcome page, the same file as the sign-in page,
+# with a name to start with and the Sign in button below it (desktop/src/main.ts, welcomeWindow).
+$WelcomeTitle = 'Welcome to TaskForce'
+$WelcomeFrom = [version] '1.16.0'
 $DebugPort = 9333
 $DbPort = 55432
 $DbUser = 'taskforce'
@@ -85,6 +90,9 @@ JSON.stringify({
   title: document.title,
   button: (() => { const b = document.getElementById("signin"); return !!b && b.offsetParent !== null && !b.disabled; })(),
   bridge: typeof (window.taskforceSignIn && window.taskforceSignIn.signIn),
+  name: (() => { const n = document.getElementById("name"); return !!n && n.offsetParent !== null && !n.disabled; })(),
+  start: typeof (window.taskforceSignIn && window.taskforceSignIn.start),
+  earlier: (() => { const e = document.getElementById("earlier"); return !!e && !e.hidden; })(),
 })
 '@
 
@@ -238,8 +246,23 @@ function Get-StartLines([string] $Version) {
   @(Select-String -LiteralPath $LogFile -SimpleMatch "INFO TaskForce $Version starting (" | ForEach-Object Line)
 }
 
-function Get-SignInWindow {
-  Get-Process -Name TaskForce -ErrorAction SilentlyContinue | Where-Object MainWindowTitle -EQ $SignInTitle | Select-Object -First 1
+# The title of the first window of a version.
+function Get-FirstTitle([string] $Version) {
+  if ([version] $Version -ge $WelcomeFrom) { $WelcomeTitle } else { $SignInTitle }
+}
+
+function Get-FirstWindow {
+  Get-Process -Name TaskForce -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -in $SignInTitle, $WelcomeTitle } |
+    Select-Object -First 1
+}
+
+# What the first page of a version showed, for the summary.
+function Get-FirstPageText([string] $Version) {
+  if ([version] $Version -ge $WelcomeFrom) {
+    "its welcome page loaded from the app's own files, its name field and its Sign in button usable"
+  } else {
+    "its sign-in page loaded from the app's own files and its Sign in button usable"
+  }
 }
 
 # Runs a script in a page of the app, through the debugging port every Electron build offers.
@@ -265,7 +288,8 @@ function Invoke-InPage([string] $WebSocketUrl, [string] $Expression) {
   }
 }
 
-# The state of the sign-in page, once it is loaded from the app's own files; nothing until then.
+# The state of the first page (the sign-in page, or from 1.16.0 the welcome page: the same file), once it is loaded
+# from the app's own files; nothing until then.
 function Read-SignInPage {
   try {
     $targets = @(Invoke-RestMethod -Uri "http://127.0.0.1:$DebugPort/json/list" -TimeoutSec 5 | ForEach-Object { $_ })
@@ -302,8 +326,8 @@ function Save-Screenshot([string] $Name) {
 
 # Sends the window the message of its close button: with no account, the app quits with it (desktop/src/main.ts).
 function Close-App {
-  $window = Get-SignInWindow
-  if (-not $window) { throw 'TaskForce has no sign-in window to close' }
+  $window = Get-FirstWindow
+  if (-not $window) { throw 'TaskForce has no first window to close' }
   if (-not $window.CloseMainWindow()) { throw 'TaskForce did not accept the request to close its window' }
   Wait-For 'TaskForce to close' 60 { -not (Get-Process -Name TaskForce -ErrorAction SilentlyContinue) } | Out-Null
 }
@@ -318,8 +342,12 @@ function Confirm-NoCrash {
   if ($errors) { throw "The app's log reports an error: $($errors[0])" }
 }
 
-# Starts the installed app, follows it up to its sign-in window, closes it. Returns the line of its log that says so.
-function Test-Start([string] $Version, [string] $Shot) {
+# Starts the installed app, follows it up to its first window, closes it. Returns the line of its log that says so.
+# -EarlierWork: the welcome page must say that the work of an earlier version is found by signing in, as it does after
+# an update from a version before 1.16.0, whose folders have no profile. Not -Earlier: PowerShell names ignore case,
+# and $earlier below counts the start lines.
+function Test-Start([string] $Version, [string] $Shot, [switch] $EarlierWork) {
+  $title = Get-FirstTitle $Version
   $earlier = @(Get-StartLines $Version).Count
   $app = Start-Process -FilePath $AppExe -ArgumentList "--remote-debugging-port=$DebugPort" -PassThru
   $null = $app.Handle # Without it, the exit code cannot be read afterwards.
@@ -328,13 +356,20 @@ function Test-Start([string] $Version, [string] $Shot) {
     $lines = @(Get-StartLines $Version)
     if ($lines.Count -gt $earlier) { $lines[-1] }
   }
-  Wait-For 'the window "Sign in to TaskForce"' 120 { Get-SignInWindow } | Out-Null
+  Wait-For "the window `"$title`"" 120 { Get-FirstWindow } | Out-Null
   Start-Sleep -Seconds 3
   Save-Screenshot $Shot
-  $page = Wait-For 'the sign-in page to load from the app''s own files' 60 { Read-SignInPage }
-  if ($page.title -ne $SignInTitle) { throw "The page in the window is titled '$($page.title)'" }
-  if (-not $page.button) { throw 'The sign-in page shows no usable Sign in button' }
-  if ($page.bridge -ne 'function') { throw 'The sign-in page has no bridge to the app: its preload script did not run' }
+  $page = Wait-For 'the first page to load from the app''s own files' 60 { Read-SignInPage }
+  if ($page.title -ne $title) { throw "The page in the window is titled '$($page.title)', expected '$title'" }
+  if (-not $page.button) { throw 'The first page shows no usable Sign in button' }
+  if ($page.bridge -ne 'function') { throw 'The first page has no bridge to the app: its preload script did not run' }
+  if ([version] $Version -ge $WelcomeFrom) {
+    if (-not $page.name) { throw 'The welcome page shows no usable name field' }
+    if ($page.start -ne 'function') { throw 'The welcome page cannot start without an account: its bridge has no start' }
+    if ($EarlierWork -and -not $page.earlier) {
+      throw 'The welcome page does not say that the work of the earlier version is found by signing in'
+    }
+  }
   $page | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $Evidence "$Shot.json")
 
   Close-App
@@ -594,7 +629,7 @@ switch ($Step) {
   'first-start' {
     Invoke-Check 'First start' {
       $line = Test-Start $From "1-sign-in-$From"
-      "TaskForce $From started and wrote '$line' in its log, opened the window '$SignInTitle' with its sign-in page loaded from the app's own files and its Sign in button usable, then closed with exit code 0 and no crash report."
+      "TaskForce $From started and wrote '$line' in its log, opened the window '$(Get-FirstTitle $From)' with $(Get-FirstPageText $From), then closed with exit code 0 and no crash report."
     }
   }
 
@@ -640,12 +675,14 @@ switch ($Step) {
 
       # With --force-run the installer opens the app again by itself.
       Wait-For "the installer to open TaskForce $To again" 120 { @(Get-StartLines $To).Count -gt 0 } | Out-Null
-      Wait-For 'the window "Sign in to TaskForce" after the update' 120 { Get-SignInWindow } | Out-Null
+      Wait-For "the window `"$(Get-FirstTitle $To)`" after the update" 120 { Get-FirstWindow } | Out-Null
       Close-App
       Confirm-NoCrash
 
       # Started once more by hand, to read the page in its window.
-      $line = Test-Start $To "2-sign-in-$To"
+      # An update that crosses 1.16.0 leaves the folders of an account and no profile: the welcome page says so.
+      $crosses = [version] $From -lt $WelcomeFrom -and [version] $To -ge $WelcomeFrom
+      $line = Test-Start $To "2-sign-in-$To" -EarlierWork:$crosses
 
       $after = Get-Listing $UserData
       Save-Listing $after 'user-data-after-update.csv'
@@ -666,7 +703,7 @@ switch ($Step) {
 
       $profileFiles = @($before | Where-Object { $_ -notin $theirs -and $_.Path -notlike 'logs\*' })
       $kept = @($profileFiles | Where-Object { $now.ContainsKey($_.Path) })
-      "The installer of $To, run with the arguments the app gives it, replaced $From silently (exit code 0, $seconds s) and the installed files now say $To. It opened the app again by itself, and '$line' reached the same sign-in window. The user data came through: the marker and the $($theirs.Count - 1) files of the database folder are identical to the byte, the log keeps every line of the first run, and $($kept.Count) of the $($profileFiles.Count) files of the window's browser profile are still there."
+      "The installer of $To, run with the arguments the app gives it, replaced $From silently (exit code 0, $seconds s) and the installed files now say $To. It opened the app again by itself, and '$line' reached its first window, '$(Get-FirstTitle $To)', with $(Get-FirstPageText $To)$(if ($crosses) { ', and it says that the work of the earlier version is found by signing in' }). The user data came through: the marker and the $($theirs.Count - 1) files of the database folder are identical to the byte, the log keeps every line of the first run, and $($kept.Count) of the $($profileFiles.Count) files of the window's browser profile are still there."
     }
   }
 
@@ -731,7 +768,8 @@ switch ($Step) {
       $javaSays = @(& $java --version)
       if ($LASTEXITCODE -ne 0) { throw 'The installed Java did not run' }
       $interface = Test-Interface
-      "The installed Java runs ($($javaSays[0])) and $interface. That is as far as a run without an account goes: the backend serves a signed-in person, and this run has none, so it is not started."
+      $why = if ([version] $To -ge $WelcomeFrom) { 'it types no name, so no profile opens and the backend is not started' } else { 'the backend serves a signed-in person, and this run has none, so it is not started' }
+      "The installed Java runs ($($javaSays[0])) and $interface. That is as far as this run goes: $why."
     }
   }
 
@@ -749,12 +787,12 @@ switch ($Step) {
         try {
           Confirm-PostgresWithoutRuntime (Join-Path $Resources 'postgres')
         } catch {
-          throw "With the Visual C++ runtime hidden, as on a computer that never installed it, the app and its Java still start, but $($_.Exception.Message) On such a computer the app would stop right after sign-in, when it creates its database. $(if ([version] $To -lt $RuntimeBroughtFrom) { "The next step shows the fix of $RuntimeBroughtFrom on these same files." })"
+          throw "With the Visual C++ runtime hidden, as on a computer that never installed it, the app and its Java still start, but $($_.Exception.Message) On such a computer the app would stop right after its first window, when it creates its database. $(if ([version] $To -lt $RuntimeBroughtFrom) { "The next step shows the fix of $RuntimeBroughtFrom on these same files." })"
         }
       } finally {
         Restore-VisualCppRuntime $hidden
       }
-      "With the Visual C++ runtime hidden, as on a computer that never installed it, the app reaches its sign-in window, its Java runs, the six tools of its PostgreSQL load, initdb creates a cluster, and PostgreSQL starts and loads pgvector and uuid-ossp: the program brings what it needs."
+      "With the Visual C++ runtime hidden, as on a computer that never installed it, the app reaches its first window, its Java runs, the six tools of its PostgreSQL load, initdb creates a cluster, and PostgreSQL starts and loads pgvector and uuid-ossp: the program brings what it needs."
     }
   }
 
