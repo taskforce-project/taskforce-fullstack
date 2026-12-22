@@ -150,6 +150,11 @@ expect "it cannot give itself another role" refused "$(keycloak_as_backend add-r
   --uusername service-account-taskforce-api --cclientid realm-management --rolename realm-admin)"
 expect "it cannot read the master realm" refused "$(keycloak_as_backend get users -r master)"
 
+echo "--- Keycloak's own pages"
+# The service resets a password with a code sent by e-mail: the realm serves no reset page of its own.
+expect "Keycloak's own password reset is off" 400 "$(docker exec "$BACKEND" curl -s -o /dev/null -w '%{http_code}' \
+  'http://keycloak:8080/realms/taskforce-prod/login-actions/reset-credentials?client_id=taskforce-api')"
+
 echo "--- a person signs up, signs in and deletes their account"
 FIRST_PASSWORD="$(draw)"
 PASSWORD="$(draw)"
