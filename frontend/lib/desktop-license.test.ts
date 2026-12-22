@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { CONSTANTS_EN } from "./constants_en"
 import type { LicenseStatus } from "./api/license-service"
 import {
+  cardLines,
   keepsLine,
   licenseDay,
   noticeKey,
@@ -76,6 +77,22 @@ describe("the words of the desktop license", () => {
     expect(noticeText(t, lapsed)).toBe(
       "TaskForce has been offline too long to keep your team plan. Connect to the internet to get it back.")
     expect(validityLine(t, lapsed)).not.toMatch(/ended/)
+  })
+
+  it("shows an ended plan as Free, with the team in the past tense and its end date", () => {
+    const ended = { ...TEAM, state: "EXPIRED" as const, endsAt: "2027-03-31T00:00:00" }
+    const keeps = "Everything you made stays here, readable and exportable, and what you do on your own stays free."
+    expect(planName(t, ended)).toBe("Free")
+    expect(organizationLine(t, ended)).toBe("Your team plan with Analytical Engines ended on 31 March 2027. You were a member.")
+    expect(organizationLine(t, { ...ended, plan: "TRIAL", role: "OWNER" }))
+      .toBe("Your team trial with Analytical Engines ended on 31 March 2027. You were the owner.")
+    // La date une fois : la ligne de l'équipe la porte, l'échéance ne la redit pas.
+    expect(cardLines(t, ended)).toEqual(["Your team plan with Analytical Engines ended on 31 March 2027. You were a member.", keeps])
+    expect(cardLines(t, { ...ended, organization: null })).toEqual(["Your team plan ended on 31 March 2027.", keeps])
+    // Avant la fin, la carte dit l'équipe au présent, puis l'échéance.
+    expect(cardLines(t, { ...TEAM, endsAt: "2027-03-31T00:00:00" }))
+      .toEqual(["Analytical Engines, up to 5 people. You are a member.", "Ends on 31 March 2027.", keeps])
+    expect(cardLines(t, FREE)).toEqual(["Everything you do on your own is free."])
   })
 
   it("says the person is no longer in a team plan when the service stopped giving one, without a reason", () => {

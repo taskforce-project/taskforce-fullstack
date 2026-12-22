@@ -491,6 +491,8 @@ export const CONSTANTS_EN = {
     granted: "Team (complimentary)",
     team: "Team",
     organization: "{organization}, {people}. You are {role}.",
+    organizationEnded: "Your team plan with {organization} ended on {date}. You were {role}.",
+    organizationEndedTrial: "Your team trial with {organization} ended on {date}. You were {role}.",
     person: "1 person",
     people: "up to {count} people",
     owner: "the owner",

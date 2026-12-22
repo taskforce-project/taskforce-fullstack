@@ -17,18 +17,27 @@ export function licenseDay(value: string | null): string {
     : date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
 }
 
-/** Le nom de l'offre : gratuit sans licence, sinon l'essai, l'équipe offerte ou l'équipe. */
+/** Le nom de l'offre : gratuit sans licence et après l'offre, sinon l'essai, l'équipe offerte ou l'équipe. */
 export function planName(t: Texts, status: LicenseStatus): string {
-  if (status.state === "FREE" || status.state === "LEFT") return t.free
+  if (status.state === "FREE" || status.state === "LEFT" || status.state === "EXPIRED") return t.free
   if (status.plan === "TRIAL") return t.trial
   if (status.plan === "GRANTED") return t.granted
   return t.team
 }
 
-/** L'équipe, combien de personnes elle peut compter, et le rôle de la personne ; rien sans licence. */
+/**
+ * L'équipe, combien de personnes elle peut compter, et le rôle de la personne ; après la fin, au passé, avec la date ;
+ * rien sans licence.
+ */
 export function organizationLine(t: Texts, status: LicenseStatus): string | null {
   if (status.state === "FREE" || status.state === "LEFT" || !status.organization || !status.role) return null
   const role = status.role === "OWNER" ? t.owner : status.role === "ADMIN" ? t.admin : t.member
+  if (status.state === "EXPIRED") {
+    return (status.plan === "TRIAL" ? t.organizationEndedTrial : t.organizationEnded)
+      .replace("{organization}", status.organization)
+      .replace("{date}", licenseDay(status.endsAt))
+      .replace("{role}", role)
+  }
   const people = !status.seats || status.seats === 1 ? t.person : t.people.replace("{count}", String(status.seats))
   return t.organization
     .replace("{organization}", status.organization)
@@ -56,6 +65,16 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
     case "CLOCK":
       return t.clock
   }
+}
+
+/**
+ * Les lignes de la carte, sous le nom de l'offre : l'équipe, l'échéance, puis ce qui reste. Après la fin, la ligne de
+ * l'équipe porte la date : l'échéance ne la redit pas.
+ */
+export function cardLines(t: Texts, status: LicenseStatus): string[] {
+  const organization = organizationLine(t, status)
+  const validity = status.state === "EXPIRED" && organization ? null : validityLine(t, status)
+  return [organization, validity, keepsLine(t, status)].filter((line): line is string => line !== null)
 }
 
 /**

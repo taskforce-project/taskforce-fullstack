@@ -151,6 +151,18 @@ describe("the license of the desktop app on screen", () => {
     expect(screen.getByText(/Everything you made stays here, readable and exportable/)).toBeInTheDocument()
   })
 
+  it("shows an ended plan as Free, the team in the past tense with its date", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    getLicenseStatus.mockResolvedValue({ ...BASE, state: "EXPIRED", endsAt: "2027-03-31T00:00:00" })
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Free")).toBeInTheDocument()
+    expect(screen.getByText("Your team plan with Analytical Engines ended on 31 March 2027. You were the owner.")).toBeInTheDocument()
+    expect(screen.queryByText("Team")).not.toBeInTheDocument()
+    expect(screen.queryByText(/You are/)).not.toBeInTheDocument()
+  })
+
   it("shows a free plan for a person on her own", async () => {
     const { DesktopPlanCard, getLicenseStatus } = await load()
     getLicenseStatus.mockResolvedValue({ state: "FREE", plan: null, organization: null, role: null, seats: null,
