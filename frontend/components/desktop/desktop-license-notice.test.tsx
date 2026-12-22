@@ -84,6 +84,18 @@ describe("the license of the desktop app on screen", () => {
     expect(grace.container.querySelector("[data-tone]")).toHaveAttribute("data-tone", "warning")
   })
 
+  it("writes the link to the plan in the blue made for text, readable on both backgrounds of the notice", async () => {
+    const { DesktopLicenseNotice, getLicenseStatus } = await load()
+    getLicenseStatus.mockResolvedValue({ ...BASE, state: "ENDING", endsAt: "2027-03-31T00:00:00" })
+
+    render(<DesktopLicenseNotice />)
+
+    // Le bleu primaire manque de contraste sur le fond du bandeau ; l'encre bleue en a assez, en clair et en sombre.
+    const link = await screen.findByRole("button", { name: "See your plan" })
+    expect(link).toHaveClass("text-ink-blue")
+    expect(link).not.toHaveClass("text-primary")
+  })
+
   it("does not come back once closed, from one launch to the next, until the last three days", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     vi.setSystemTime(new Date("2027-03-20T10:00:00Z"))
