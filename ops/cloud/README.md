@@ -158,6 +158,22 @@ the Cloudflare dashboard, on the domain: SSL/TLS, Edge Certificates.
 Both apply to every name of the domain that goes through Cloudflare: turn them on once each of them answers in HTTPS.
 A browser that has seen HSTS then refuses HTTP on that name for 12 months.
 
+### The forwarded headers
+
+Keycloak reads the visitor's address and the name asked for from the `X-Forwarded-*` headers (`KC_PROXY_HEADERS` in
+`docker-compose.cloud.yml`). This rule leaves in them what Cloudflare sees. In the dashboard, on the domain: Rules,
+Overview, Create rule, Request Header Transform Rule.
+
+| Setting | Value |
+| --- | --- |
+| Rule name | `forwarded headers` |
+| When incoming requests match | Custom filter expression: Field `Hostname`, operator `is in`, the three names. As an expression: `http.host in {"app.taskforce-project.fr" "api.taskforce-project.fr" "auth.taskforce-project.fr"}` |
+| Modify request header | `Remove`, header name `X-Forwarded-Host`. Then Set new header: `Remove`, header name `X-Forwarded-For` |
+
+Then Deploy. Cloudflare puts `X-Forwarded-For` back with the visitor's address alone
+([its documentation](https://developers.cloudflare.com/rules/transform/request-header-modification/)), and Keycloak
+takes the name from the request. The rule is one of the 10 of the free plan.
+
 ### The rate limit on `auth.`
 
 Keycloak's sign-in pages and its token endpoint are where passwords get tried. After 5 failures, Keycloak makes the
