@@ -33,6 +33,20 @@ describe("the license of the desktop app on screen", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument()
   })
 
+  it("says at the top of the window what stays when the plan ends, and leads to the plan", async () => {
+    const { DesktopLicenseNotice, getLicenseStatus } = await load()
+    const { useSettingsStore } = await import("@/lib/store/settings-store")
+    getLicenseStatus.mockResolvedValue({ ...BASE, state: "ENDING", endsAt: "2027-03-31T00:00:00" })
+    const user = userEvent.setup()
+
+    render(<DesktopLicenseNotice />)
+
+    expect(await screen.findByText("Your team plan ends on 31 March 2027.")).toBeInTheDocument()
+    expect(screen.getByText(/Everything you made stays here, readable and exportable/)).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "See your plan" }))
+    expect(useSettingsStore.getState()).toMatchObject({ open: true, section: "account" })
+  })
+
   it("says nothing at the top of the window while the plan is fine, or free", async () => {
     const { DesktopLicenseNotice, getLicenseStatus } = await load()
     getLicenseStatus.mockResolvedValue({ ...BASE, state: "ACTIVE" })
@@ -54,6 +68,16 @@ describe("the license of the desktop app on screen", () => {
     // Le nom de l'offre en poids normal : le titre de la carte est au-dessus.
     expect(screen.getByText("Team")).not.toHaveClass("font-medium")
     expect(screen.getByText("Renewed online every day TaskForce is open.")).toBeInTheDocument()
+  })
+
+  it("says under the end of the plan what stays", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    getLicenseStatus.mockResolvedValue({ ...BASE, plan: "GRANTED", state: "ACTIVE", endsAt: "2027-03-31T00:00:00" })
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Ends on 31 March 2027.")).toBeInTheDocument()
+    expect(screen.getByText(/Everything you made stays here, readable and exportable/)).toBeInTheDocument()
   })
 
   it("shows a free plan for a person on her own", async () => {

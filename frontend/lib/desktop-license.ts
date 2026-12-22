@@ -59,6 +59,25 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
 }
 
 /**
+ * Ce qui reste quand l'offre finit, ou risque de finir : tout ce que la personne a fait, lisible et exportable, et
+ * l'usage seul, gratuit. Rien n'est dit de ce qui s'arrête : aucune fonction ne lit encore la licence.
+ */
+export function keepsLine(t: Texts, status: LicenseStatus | null): string | null {
+  switch (status?.state) {
+    case "ACTIVE":
+      return status.endsAt ? t.keeps : null
+    case "ENDING":
+    case "GRACE":
+    case "LAPSED":
+    case "EXPIRED":
+    case "LEFT":
+      return t.keeps
+    default:
+      return null
+  }
+}
+
+/**
  * Le bandeau du haut de la fenêtre : seulement quand l'offre finit bientôt, attend le réseau, s'est perdue hors ligne, est
  * finie, ou l'horloge recule.
  */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { CONSTANTS_EN } from "./constants_en"
 import type { LicenseStatus } from "./api/license-service"
-import { licenseDay, noticeText, organizationLine, planName, validityLine } from "./desktop-license"
+import { keepsLine, licenseDay, noticeText, organizationLine, planName, validityLine } from "./desktop-license"
 
 const t = CONSTANTS_EN.desktopLicense
 const FREE: LicenseStatus = { state: "FREE", plan: null, organization: null, role: null, seats: null, expiresAt: null,
@@ -42,8 +42,8 @@ describe("the words of the desktop license", () => {
     // En anglais britannique quel que soit le système, comme les règles.
     expect(day).toBe("31 March 2027")
     expect(validityLine(t, ending)).toBe(`Ends on ${day}.`)
-    expect(noticeText(t, ending)).toBe(`Your team plan ends on ${day}. Your work stays on this computer.`)
-    expect(noticeText(t, { ...ending, plan: "TRIAL" })).toBe(`Your team trial ends on ${day}. Your work stays on this computer.`)
+    expect(noticeText(t, ending)).toBe(`Your team plan ends on ${day}.`)
+    expect(noticeText(t, { ...ending, plan: "TRIAL" })).toBe(`Your team trial ends on ${day}.`)
   })
 
   it("asks to go online during the grace, and says when the clock is behind", () => {
@@ -74,6 +74,20 @@ describe("the words of the desktop license", () => {
     expect(planName(t, left)).toBe("Free")
     expect(organizationLine(t, left)).toBeNull()
     expect(noticeText(t, left)).toBe("You're no longer in a team plan on this computer.")
+  })
+
+  it("says what stays when the plan ends or may end, and only then", () => {
+    const keeps = "Everything you made stays here, readable and exportable, and what you do on your own stays free."
+    for (const state of ["ENDING", "GRACE", "LAPSED", "EXPIRED", "LEFT"] as const) {
+      expect(keepsLine(t, { ...TEAM, state, endsAt: "2027-03-31T00:00:00" })).toBe(keeps)
+    }
+    expect(keepsLine(t, { ...TEAM, endsAt: "2027-03-31T00:00:00" })).toBe(keeps)
+    expect(keepsLine(t, TEAM)).toBeNull()
+    expect(keepsLine(t, FREE)).toBeNull()
+    expect(keepsLine(t, { ...TEAM, state: "CLOCK" })).toBeNull()
+    expect(keepsLine(t, null)).toBeNull()
+    // Pas de « never blocked » : une règle d'équipe qui exige une autre personne bloquera l'action après la fin.
+    expect(keeps).not.toMatch(/never|block/i)
   })
 
   it("says nothing of a date it doesn't have", () => {
