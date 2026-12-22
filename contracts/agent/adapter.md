@@ -112,8 +112,9 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     one that holds an invisible character;
   - a file tool without a path, and a search pattern that leaves the copy;
   - a command line with any form that is not in the list above: a substitution, a variable or another expansion of the
-    shell, a redirection to a file, a comment, a command in the background; and a line that may not reach the shell as
-    written;
+    shell, a redirection to a file, a comment, a command in the background, a word after the program written
+    `name=value` outside quotes, `name+=value` and `name[...]=value` included (with `set -k`, bash makes it a variable the
+    program receives); and a line that may not reach the shell as written;
   - a line too long to judge in a moment, or one that would make the gate look for too many names on the disk: the time
     to judge a line follows its size;
   - a command that starts outside the copy, or after a `cd` that cannot be followed: without a written folder, outside
