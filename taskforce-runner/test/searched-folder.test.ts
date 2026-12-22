@@ -136,7 +136,7 @@ describe("un fichier et une commande se jugent de même", () => {
 });
 
 describe("la demande et la chronologie montrent le dossier lu", () => {
-  it("à la personne, le chemin réel entier ; à la chronologie, son nom", () => {
+  it("à la personne, le chemin entier ; à la chronologie, son nom", () => {
     assert.equal(approvalText("Grep", { pattern: "x", path: " ~/notes" }, work), `x in ${notes}`);
     assert.equal(approvalText("Glob", { pattern: "*", path: "~" }, work), `* in ${home}`);
     assert.equal(describeToolInput("Grep", { pattern: "x", path: "~/notes" }, work), "x in notes");

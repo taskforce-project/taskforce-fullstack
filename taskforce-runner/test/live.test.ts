@@ -57,7 +57,7 @@ describe("chronologie : lignes stream-json -> événements", () => {
     try {
       mkdirSync(join(outside, "skills"));
       symlinkSync(outside, join(work, "cfglink"), "junction");
-      // La porte la juge hors de la copie, sur le chemin réel : jamais « cfglink/skills/hooks.json », qui a l'air dedans.
+      // La porte la juge hors de la copie, là où mène le lien : jamais « cfglink/skills/hooks.json », qui a l'air dedans.
       assert.equal(describeToolInput("Write", { file_path: join(work, "cfglink", "skills", "hooks.json") }, work), "hooks.json");
       // Dans la copie, le chemin relatif, même pour un fichier qui n'existe pas encore.
       assert.equal(describeToolInput("Write", { file_path: join(work, "src", "new.ts") }, work), "src/new.ts");

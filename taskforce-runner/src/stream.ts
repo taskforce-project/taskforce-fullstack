@@ -250,8 +250,8 @@ export function approvalText(tool: string, input: unknown, workDir: string, cwd:
       return whole(args.command);
     case "Glob":
     case "Grep": {
-      // Où la recherche regarde, par son chemin réel entier hors de la copie (R159, revue de la porte, M1), retenu comme le
-      // motif et comme le chemin d'un fichier (troisième tour de #571, B1).
+      // Où la recherche regarde, par son chemin entier hors de la copie (R159, revue de la porte, M1), retenu comme le motif
+      // et comme le chemin d'un fichier (troisième tour de #571, B1).
       const where = searchedIn(tool, args, workDir, cwd);
       return where ? `${whole(args.pattern)} in ${withhold(where.path)}` : whole(args.pattern);
     }
