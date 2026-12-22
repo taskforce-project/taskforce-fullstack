@@ -50,6 +50,11 @@ describe("useLicenseStore", () => {
 
     expect(await store.getState().load()).toBeNull()
     expect(store.getState().status).toBeNull()
+    // La carte le dit, d'une ligne, et le dit plus dès qu'une lecture réussit.
+    expect(store.getState().failed).toBe(true)
+    getLicenseStatus.mockResolvedValue(ACTIVE)
+    await store.getState().load()
+    expect(store.getState().failed).toBe(false)
   })
 
   it("reads the license again when the shell has renewed it, and when the window comes back", async () => {

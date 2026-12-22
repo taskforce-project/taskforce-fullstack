@@ -485,6 +485,7 @@ export const CONSTANTS_EN = {
   desktopLicense: {
     title: "Plan",
     description: "What TaskForce gives you on this computer, and until when.",
+    unreadable: "TaskForce couldn't read your plan just now. It tries again when you come back to the window.",
     free: "Free",
     freeHint: "Everything you do on your own is free.",
     trial: "Team trial",

@@ -13,6 +13,8 @@ import { desktopBridge, IS_DESKTOP } from "../desktop"
 interface LicenseStore {
   /** La licence du poste ; `null` tant qu'elle n'est pas lue. */
   status: LicenseStatus | null
+  /** La dernière lecture a échoué (le backend local n'a pas répondu) ; une lecture réussie l'efface. */
+  failed: boolean
   /** Le bandeau sans échéance (l'offre perdue hors ligne, l'horloge) a été fermé pour cette session de l'app. */
   noticeDismissed: boolean
   /** Les bandeaux fermés, retenus d'un lancement à l'autre par leur clé (`noticeKey`) : l'état, sa date, la phase. */
@@ -33,6 +35,7 @@ const MAX_DISMISSED = 20
 
 export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
   status: null,
+  failed: false,
   noticeDismissed: false,
   dismissed: [],
 
@@ -40,9 +43,10 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
     if (!IS_DESKTOP) return null
     try {
       const status = await getLicenseStatus()
-      set({ status })
+      set({ status, failed: false })
       return status
     } catch {
+      set({ failed: true })
       return null
     }
   },

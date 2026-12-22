@@ -163,6 +163,19 @@ describe("the license of the desktop app on screen", () => {
     expect(screen.queryByText(/You are/)).not.toBeInTheDocument()
   })
 
+  it("shows ghost lines while it reads the plan, and one quiet line if it cannot", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    let fail: (error: Error) => void = () => {}
+    getLicenseStatus.mockReturnValue(new Promise((_, reject) => { fail = reject }))
+
+    const { container } = render(<DesktopPlanCard />)
+
+    expect(container.querySelectorAll("[data-slot='skeleton']")).toHaveLength(2)
+    fail(new Error("offline"))
+    expect(await screen.findByText(/TaskForce couldn't read your plan just now/)).toBeInTheDocument()
+    expect(container.querySelector("[data-slot='skeleton']")).toBeNull()
+  })
+
   it("shows a free plan for a person on her own", async () => {
     const { DesktopPlanCard, getLicenseStatus } = await load()
     getLicenseStatus.mockResolvedValue({ state: "FREE", plan: null, organization: null, role: null, seats: null,
