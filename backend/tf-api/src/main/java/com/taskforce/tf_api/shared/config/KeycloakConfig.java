@@ -13,6 +13,7 @@ import org.keycloak.admin.client.KeycloakBuilder;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -26,6 +27,9 @@ public class KeycloakConfig {
     /** Le royaume de l'administrateur de Keycloak. */
     private static final String MASTER = "master";
 
+    /** Le mot de passe de l'administrateur nommé : lu seulement quand il y en a un. */
+    private static final String ADMIN_PASSWORD = "keycloak.admin.password";
+
     /**
      * Sans administrateur nommé ({@code keycloak.admin.username} vide, le profil {@code cloud}) : le compte de service du
      * client du backend, dans le royaume des comptes. Son seul rôle, {@code manage-users}
@@ -33,7 +37,8 @@ public class KeycloakConfig {
      * ses clients, ni {@code master}.
      *
      * <p>Sinon, l'administrateur de Keycloak : une instance auto-hébergée s'en sert aussi pour créer les clients des
-     * runners ({@code RunnerProvisioningService}).</p>
+     * runners ({@code RunnerProvisioningService}). Son mot de passe ({@code keycloak.admin.password}) n'est lu que
+     * dans ce cas : le profil {@code cloud} n'en donne aucun, pas même vide.</p>
      *
      * <p>Rien ne joint Keycloak avant le premier appel.</p>
      */
@@ -44,7 +49,7 @@ public class KeycloakConfig {
         @Value("${keycloak.client-id}") String clientId,
         @Value("${keycloak.client-secret}") String clientSecret,
         @Value("${keycloak.admin.username}") String adminUsername,
-        @Value("${keycloak.admin.password}") String adminPassword,
+        Environment environment,
         @Value("${keycloak.admin.client-id:admin-cli}") String adminClientId
     ) {
         KeycloakBuilder keycloak = KeycloakBuilder.builder().serverUrl(serverUrl).resteasyClient(httpClient());
@@ -60,7 +65,7 @@ public class KeycloakConfig {
         return keycloak.realm(MASTER)
             .clientId(adminClientId)
             .username(adminUsername)
-            .password(adminPassword)
+            .password(environment.getRequiredProperty(ADMIN_PASSWORD))
             .build();
     }
 

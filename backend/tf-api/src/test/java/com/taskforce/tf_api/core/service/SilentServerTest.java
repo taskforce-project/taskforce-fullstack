@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.keycloak.admin.client.Keycloak;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.taskforce.tf_api.shared.config.KeycloakConfig;
@@ -67,7 +68,8 @@ class SilentServerTest {
     /** Le client du bean : avec un administrateur nommé, ou, sans nom, avec le compte de service du backend. */
     private static KeycloakAdminService keycloakAt(ServerSocket server, String adminUsername) {
         Keycloak client = new KeycloakConfig().keycloakAdminClient("http://127.0.0.1:" + server.getLocalPort(), "taskforce",
-            "taskforce-api", "the-secret", adminUsername, adminUsername.isEmpty() ? "" : "admin", "admin-cli");
+            "taskforce-api", "the-secret", adminUsername,
+            new MockEnvironment().withProperty("keycloak.admin.password", "admin"), "admin-cli");
         return new KeycloakAdminService(client, "taskforce");
     }
 }

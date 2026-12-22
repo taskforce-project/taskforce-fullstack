@@ -28,11 +28,10 @@ ratelimit:
     enabled: false
 
 # Le backend gère les comptes avec le compte de service de son client, dans leur royaume seulement (KeycloakConfig) :
-# l'administrateur de Keycloak ne lui est pas donné.
+# l'administrateur de Keycloak ne lui est pas donné, ni son mot de passe, que KeycloakConfig ne lit qu'avec un nom.
 keycloak:
   admin:
     username: ""
-    password: ""
 
 app:
   # L'e-mail de bienvenue mène à l'app desktop : en ligne, rien d'autre que le compte (EmailService).

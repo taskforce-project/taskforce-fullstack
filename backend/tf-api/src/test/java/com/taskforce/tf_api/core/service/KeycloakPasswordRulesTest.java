@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.keycloak.admin.client.Keycloak;
+import org.springframework.mock.env.MockEnvironment;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -42,7 +43,7 @@ class KeycloakPasswordRulesTest {
         keycloak.createContext("/admin/realms/taskforce/users", exchange -> answer(exchange, status, body));
         keycloak.start();
         client = new KeycloakConfig().keycloakAdminClient("http://127.0.0.1:" + keycloak.getAddress().getPort(),
-            "taskforce", "taskforce-api", "the-secret", "", "", "admin-cli");
+            "taskforce", "taskforce-api", "the-secret", "", new MockEnvironment(), "admin-cli");
         service = new KeycloakAdminService(client, "taskforce");
     }
 
