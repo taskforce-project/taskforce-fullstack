@@ -145,6 +145,19 @@ On your computer, delete `~/.cloudflared/<ID>.json` and `~/.cloudflared/cert.pem
 first runs the tunnel, the second creates and deletes tunnels and DNS records of the domain. `cloudflared tunnel login`
 gives a new certificate when you need one.
 
+### HTTPS only
+
+Behind the tunnel, the services see HTTP: Cloudflare sends visitors to HTTPS and tells their browser to stay there. In
+the Cloudflare dashboard, on the domain: SSL/TLS, Edge Certificates.
+
+| Setting | Value |
+| --- | --- |
+| Always Use HTTPS | On |
+| HTTP Strict Transport Security (HSTS) | Enable HSTS, then: Max Age Header `12 months`, Apply HSTS policy to subdomains `Off`, Preload `Off`, No-Sniff Header `Off` |
+
+Both apply to every name of the domain that goes through Cloudflare: turn them on once each of them answers in HTTPS.
+A browser that has seen HSTS then refuses HTTP on that name for 12 months.
+
 ### The rate limit on `auth.`
 
 Keycloak's sign-in pages and its token endpoint are where passwords get tried. After 5 failures, Keycloak makes the
