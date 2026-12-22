@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
@@ -46,11 +46,11 @@ async function requestsFor(tool: string, input: (outside: string) => Record<stri
 }
 
 describe("N6 : une demande d'accord ne montre pas un jeton", () => {
-  // La demande dit aussi où la recherche regarde, par son chemin réel entier hors de la copie (#571).
+  // La demande dit aussi où la recherche regarde, par son chemin entier hors de la copie (#571).
   it("un Grep hors de la copie dont le motif est un jeton : demandé, sans le jeton", async () => {
     let where = "";
     const summaries = await requestsFor("Grep", (outside) => {
-      where = realpathSync.native(outside);
+      where = outside;
       return { pattern: TOKEN, path: outside };
     });
     assert.deepEqual(summaries, [`${WITHHELD} in ${where}`]);
@@ -59,7 +59,7 @@ describe("N6 : une demande d'accord ne montre pas un jeton", () => {
   it("un Glob hors de la copie dont le motif porte un jeton : demandé, sans le jeton", async () => {
     let where = "";
     const summaries = await requestsFor("Glob", (outside) => {
-      where = realpathSync.native(outside);
+      where = outside;
       return { pattern: `**/${TOKEN}*`, path: outside };
     });
     assert.deepEqual(summaries, [`${WITHHELD} in ${where}`]);
