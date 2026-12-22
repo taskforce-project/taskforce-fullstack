@@ -1,7 +1,7 @@
 import { create } from "zustand"
 
 import { getLicenseStatus, type LicenseStatus } from "../api/license-service"
-import { IS_DESKTOP } from "../desktop"
+import { desktopBridge, IS_DESKTOP } from "../desktop"
 
 // ---------------------------------------------------------------------------
 // Store de la licence de l'app desktop (le CEO, 06/12/2026 : gratuit pour une personne seule, payant pour une équipe).
@@ -16,10 +16,15 @@ interface LicenseStore {
   noticeDismissed: boolean
 
   load: () => Promise<LicenseStatus | null>
+  /**
+   * Relit la licence quand elle a pu changer : la coque l'a relue en ligne, ou la fenêtre revient au premier plan (une
+   * date a pu passer, l'horloge a pu être remise à l'heure). Rend de quoi arrêter.
+   */
+  watch: () => () => void
   dismissNotice: () => void
 }
 
-export const useLicenseStore = create<LicenseStore>((set) => ({
+export const useLicenseStore = create<LicenseStore>((set, get) => ({
   status: null,
   noticeDismissed: false,
 
@@ -31,6 +36,22 @@ export const useLicenseStore = create<LicenseStore>((set) => ({
       return status
     } catch {
       return null
+    }
+  },
+
+  watch: () => {
+    if (!IS_DESKTOP) return () => {}
+    const reload = () => void get().load()
+    const visible = () => {
+      if (document.visibilityState === "visible") reload()
+    }
+    window.addEventListener("focus", reload)
+    document.addEventListener("visibilitychange", visible)
+    const stopShell = desktopBridge()?.onLicenseChanged?.(reload)
+    return () => {
+      window.removeEventListener("focus", reload)
+      document.removeEventListener("visibilitychange", visible)
+      stopShell?.()
     }
   },
 

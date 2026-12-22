@@ -32,13 +32,14 @@ This folder holds the Electron shell. The app itself is the rest of the reposito
   their account as on the web, then lets the app in. The app gets a one-time code back on 127.0.0.1 (PKCE), exchanges
   it for its own session and keeps it encrypted by the system keychain; no Keycloak page is shown. Signing in from
   Settings restarts the app on the linked profile, so that the backend gets the account's identity.
-- **Team license.** The app is free for a person on their own; a team pays. At each start online, the shell asks the
-  account service for the license of the account's team, signed for this computer's session, and keeps it in the
-  profile's folder (`src/license.ts`); without an active team, the file is removed. The local backend opens it with the
-  public keys the app carries (`PRODUCTION_LICENSE_KEYS`; `TF_DESKTOP_LICENSE_KEYS` replaces them in a development build
-  only, never in the installed app), without network: 30 days at most between two starts online, then 14 days of
-  grace with a notice; a plan with an end (a trial, an offered plan) is announced two weeks before and has no grace. A
-  license copied to another computer does not open.
+- **Team license.** The app is free for a person on their own; a team pays. At each start online, then once a day
+  while it runs, as soon as the network comes back and when the computer wakes up (`src/renewal.ts`), the shell asks
+  the account service for the license of the account's team, signed for this computer's session, and keeps it in the
+  profile's folder (`src/license.ts`); without an active team, the file is removed, and the interface reads the plan
+  again. The local backend opens it with the public keys the app carries (`PRODUCTION_LICENSE_KEYS`;
+  `TF_DESKTOP_LICENSE_KEYS` replaces them in a development build only, never in the installed app), without network:
+  30 days at most without being renewed online, then 14 days of grace with a notice; a plan with an end (a trial, an
+  offered plan) is announced two weeks before and has no grace. A license copied to another computer does not open.
 - **Local stack.** At each start the shell starts the profile's database, the backend and the interface, then a local
   proxy that gives the interface and the API one origin on 127.0.0.1. A launch token drawn at each start is the only
   way into the API; the window gets it through the preload bridge.

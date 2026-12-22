@@ -30,7 +30,7 @@ describe("the words of the desktop license", () => {
   })
 
   it("says when an active plan ends, or that it renews online", () => {
-    expect(validityLine(t, TEAM)).toBe("Renewed online each time TaskForce starts.")
+    expect(validityLine(t, TEAM)).toBe("Renewed online every day TaskForce is open.")
     const offered = { ...TEAM, plan: "GRANTED" as const, endsAt: "2027-03-31T00:00:00" }
     expect(validityLine(t, offered)).toBe(`Ends on ${licenseDay("2027-03-31T00:00:00")}.`)
     expect(noticeText(t, offered)).toBeNull()
@@ -48,7 +48,10 @@ describe("the words of the desktop license", () => {
   it("asks to go online during the grace, and says when the clock is behind", () => {
     const grace = { ...TEAM, state: "GRACE" as const, graceUntil: "2027-04-14T10:00:00" }
     expect(noticeText(t, grace)).toBe(
-      `TaskForce couldn't renew your team plan. Connect to the internet before ${licenseDay("2027-04-14T10:00:00")} to keep it.`)
+      "TaskForce couldn't check your team plan while offline. "
+      + `Connect to the internet before ${licenseDay("2027-04-14T10:00:00")} to keep it.`)
+    // Rien qui fasse croire à un impayé : c'est le réseau qui a manqué.
+    expect(noticeText(t, grace)).not.toMatch(/pay|renew/i)
     expect(noticeText(t, { ...TEAM, state: "CLOCK" })).toBe(t.clock)
   })
 

@@ -68,6 +68,14 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
       ipcRenderer.removeListener("desktop:navigate", listener);
     };
   },
+  // La licence relue par la coque (chaque jour, au retour du réseau, au réveil du poste) : l'interface relit son état.
+  onLicenseChanged: (callback: () => void): (() => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("desktop:license-changed", listener);
+    return () => {
+      ipcRenderer.removeListener("desktop:license-changed", listener);
+    };
+  },
   // Le haut de la fenêtre est dessiné par l'interface : les boutons du système prennent les couleurs de son thème.
   setTitleBarTheme: (dark: boolean, height?: number): void => ipcRenderer.send("desktop:title-bar-theme", { dark, height }),
   // IA : fournisseur choisi et état ; la clé d'API part vers le trousseau et ne revient jamais à la page.

@@ -471,7 +471,8 @@ repository, after its checks, never because their publisher released something.
 
 The desktop app is free for a person on their own; a team pays. The service signs the license of each member of a
 team with a key drawn here, which never leaves the machine. The desktop app only opens the licenses of the public keys
-it carries, without network, for 30 days at most between two starts online, then 14 days of grace with a notice.
+it carries, without network, for 30 days at most without being renewed online, then 14 days of grace with a notice.
+The app renews it once a day while it runs online.
 
 **The license key, once.** On the server, from the repository:
 
@@ -510,10 +511,10 @@ bash ops/cloud/grant-license.sh add bob@example.com ada@example.com             
 bash ops/cloud/grant-license.sh show
 ```
 
-Each app gets its license at its next start online. Settings, Account shows the plan; two weeks before the end of a
-trial or of an offered plan, a notice at the top of the window says so, and the work stays on the computer after it.
-A team is erased 90 days after the end of its plan. A person whose account is erased leaves their team, and a team they
-own goes to its oldest member, an admin first.
+Each app gets the change within a day while it runs online, or at its next start. Settings, Account shows the plan;
+two weeks before the end of a trial or of an offered plan, a notice at the top of the window says so, and the work
+stays on the computer after it. A team is erased 90 days after the end of its plan. A person whose account is erased
+leaves their team, and a team they own goes to its oldest member, an admin first.
 
 ## If Oracle is not an option
 

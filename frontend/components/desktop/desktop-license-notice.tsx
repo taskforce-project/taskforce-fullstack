@@ -18,11 +18,14 @@ export function DesktopLicenseNotice() {
   const status = useLicenseStore((s) => s.status)
   const dismissed = useLicenseStore((s) => s.noticeDismissed)
   const load = useLicenseStore((s) => s.load)
+  const watch = useLicenseStore((s) => s.watch)
   const dismiss = useLicenseStore((s) => s.dismissNotice)
 
+  // Lue au lancement, puis relue quand la coque l'a renouvelée ou que la fenêtre revient : le bandeau suit l'offre.
   useEffect(() => {
     void load()
-  }, [load])
+    return watch()
+  }, [load, watch])
 
   const text = noticeText(t, status)
   if (!text || dismissed) return null

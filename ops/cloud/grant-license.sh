@@ -6,7 +6,8 @@
 #   bash ops/cloud/grant-license.sh add <member email> <owner email> [MEMBER|ADMIN]
 #   bash ops/cloud/grant-license.sh remove <member email>
 #   bash ops/cloud/grant-license.sh show
-# The desktop apps get the change at their next start online: the license is signed again at each one.
+# The desktop apps get the change within a day while they run online, or at their next start: the license is signed
+# again at each renewal.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

@@ -28,7 +28,7 @@ describe("the license of the desktop app on screen", () => {
 
     render(<DesktopLicenseNotice />)
 
-    expect(await screen.findByRole("status")).toHaveTextContent("TaskForce couldn't renew your team plan.")
+    expect(await screen.findByRole("status")).toHaveTextContent("TaskForce couldn't check your team plan while offline.")
     await user.click(screen.getByRole("button", { name: "Dismiss" }))
     expect(screen.queryByRole("status")).not.toBeInTheDocument()
   })
@@ -51,7 +51,7 @@ describe("the license of the desktop app on screen", () => {
 
     expect(await screen.findByText("Team")).toBeInTheDocument()
     expect(screen.getByText("Analytical Engines, 5 seats. You are the owner.")).toBeInTheDocument()
-    expect(screen.getByText("Renewed online each time TaskForce starts.")).toBeInTheDocument()
+    expect(screen.getByText("Renewed online every day TaskForce is open.")).toBeInTheDocument()
   })
 
   it("shows a free plan for a person on her own", async () => {

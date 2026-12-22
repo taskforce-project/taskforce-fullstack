@@ -1,4 +1,17 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, Notification, screen, session, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  net,
+  Notification,
+  powerMonitor,
+  screen,
+  session,
+  shell,
+} from "electron";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
@@ -17,7 +30,7 @@ import { aiEnvironment, keySlot, parseAiInput, type AiState } from "./ai";
 import { BACKUPS } from "./backup";
 import { connectMcp, disconnectMcp, isPersonalToken, isWorkspaceSlug, mcpConnection } from "./claude";
 import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoFullName, listRepos } from "./github";
-import { licenseFile, licenseKeys, removeLicense, renewLicense } from "./license";
+import { licenseFile, licenseKeys, removeLicense, renewLicense, type LicenseOutcome } from "./license";
 import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
 import { appLogDir, earlierAccountWork, fromStore, profileDataDir, storeDataDir } from "./paths";
@@ -33,6 +46,7 @@ import {
   type Profile,
   type SignInAnswer,
 } from "./profiles";
+import { LicenseRenewal, type RenewalOutcome } from "./renewal";
 import { runnerScript } from "./runner";
 import { acceptRunnerSettings, gateHome, registerRunnerGate, runnerHome } from "./runner-gate";
 import { settings, type Account } from "./settings";
@@ -82,6 +96,8 @@ import {
 
 let stack: Stack | null = null;
 let mainWindow: BrowserWindow | null = null;
+/** Le renouvellement de la licence tant que l'app tourne, avec un compte connecté (cf. renewal.ts). */
+let renewal: LicenseRenewal | null = null;
 /** L'écran de la coque ouvert, s'il y en a un : démarrage, mise à jour, déconnexion, ou leur échec. */
 let screenWin: BrowserWindow | null = null;
 let quitting = false;
@@ -172,13 +188,17 @@ async function main(): Promise<void> {
       account = undefined;
     } else {
       account = settings.account() ?? account;
+      refreshed = Promise.resolve(state);
     }
   } else if (account) {
     refreshed = refreshAccount(profile, account);
   }
   settings.touch(profile.id);
   if (!(await openApp(profile, account, welcome, first, place))) return;
-  if ((await refreshed) === "ended") sessionEnded();
+  const outcome = await refreshed;
+  if (outcome === "ended") sessionEnded();
+  else if (account) startRenewal(profile, outcome === "valid" ? "renewed" : "offline");
+  powerMonitor.on("resume", () => void renewal?.wake());
   startUpdater();
   prepareVoiceInBackground();
 }
@@ -200,6 +220,7 @@ function initialPlace(): Point | null {
 /**
  * Relit le compte en ligne et prolonge sa session ; hors ligne, l'app continue avec le compte connu. `ended` : la
  * session a été fermée en ligne (page du compte, expirée, compte désactivé), le compte se détache du profil.
+ * `offline` aussi quand le compte a répondu mais pas la route de la licence : son renouvellement est à refaire.
  */
 async function refreshAccount(profile: Profile, account: Account): Promise<"valid" | "ended" | "offline"> {
   const sessionToken = settings.secret(profile.id, "sessionToken");
@@ -207,8 +228,7 @@ async function refreshAccount(profile: Profile, account: Account): Promise<"vali
   try {
     const fresh = await refresh(sessionToken);
     if (fresh.subject === account.subject) settings.setAccount(fresh);
-    await updateLicense(profile.id, sessionToken);
-    return "valid";
+    return (await updateLicense(profile.id, sessionToken)) === "unreachable" ? "offline" : "valid";
   } catch (error) {
     if (error instanceof SessionEndedError) return "ended";
     log.warn(`Session not refreshed (offline): ${(error as Error).message}`);
@@ -221,10 +241,31 @@ async function refreshAccount(profile: Profile, account: Account): Promise<"vali
  * avec les clés de l'app, ou effacée quand le compte n'est dans aucune équipe active. Hors ligne, ou le service
  * indisponible, la licence gardée reste : elle vaut 30 jours, puis la grâce.
  */
-async function updateLicense(profileId: string, sessionToken: string): Promise<void> {
-  await renewLicense(licenseFile(profileDataDir(profileId)), () => license(sessionToken), licenseKeys(process.env, app.isPackaged), (message) =>
+async function updateLicense(profileId: string, sessionToken: string): Promise<LicenseOutcome> {
+  const keys = licenseKeys(process.env, app.isPackaged);
+  return renewLicense(licenseFile(profileDataDir(profileId)), () => license(sessionToken), keys, (message) =>
     log.warn(message),
   );
+}
+
+/**
+ * La licence relue chaque jour tant que l'app tourne, au retour du réseau et au réveil du poste (conception §2.4),
+ * avec le compte : l'interface relit ce qu'elle vaut après chaque relecture. Une session fermée en ligne détache le
+ * compte et arrête le renouvellement.
+ */
+function startRenewal(profile: Profile, first: RenewalOutcome): void {
+  renewal?.stop();
+  renewal = new LicenseRenewal(async () => {
+    const account = settings.account();
+    if (!account) return "ended";
+    const state = await refreshAccount(profile, account);
+    if (state === "ended") sessionEnded();
+    if (state !== "offline" && mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send("desktop:license-changed");
+    }
+    return state === "valid" ? "renewed" : state;
+  }, () => net.isOnline());
+  renewal.start(first);
 }
 
 /** Le compte se détache du profil : sa licence, liée à la session de ce poste, ne vaut plus et s'efface. */
