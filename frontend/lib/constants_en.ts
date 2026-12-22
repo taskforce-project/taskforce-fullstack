@@ -368,7 +368,7 @@ export const CONSTANTS_EN = {
   accountPrivacy: {
     back: "Back",
     title: "Privacy Policy",
-    updated: "Last updated: December 15, 2026",
+    updated: "Last updated: December 22, 2026",
     scope: "This policy covers your TaskForce account and the pages where you manage it. Your projects, issues, notes and files are not part of it: they stay on your computer, in TaskForce Desktop.",
     controllerTitle: "1. Data controller",
     controller: "TaskForce (“we”, “us”) is the data controller for all personal data processed through this service. For any privacy-related inquiry, contact us at {contact}.",
@@ -377,6 +377,7 @@ export const CONSTANTS_EN = {
       { term: "Account data", text: "first name, last name and email address, and your profile photo's address if you sign in with GitHub or Google." },
       { term: "Sign-in data", text: "your password, kept only as a hash; two-step verification, if you turn it on; for each passkey, its public key, its name and the dates it was added and last used." },
       { term: "Connected computers", text: "for each computer signed in to TaskForce Desktop, its name, its system and the dates it signed in and was last opened." },
+      { term: "Your team", text: "if your team has a plan: its name, its plan, its number of seats and when the plan ends, and each member with their role. The license that TaskForce Desktop keeps for your team on your computer is signed again each time it asks, and not kept on our server." },
       { term: "Sign-in log", text: "the date and the result of each sign-in and each failed attempt, with the email address typed; your IP address too, if you sign in with GitHub or Google." },
       { term: "Codes sent by email", text: "the code and the address it went to, including for a sign-up that was never finished." },
       { term: "Errors", text: "when one of these pages fails while you are signed in, your browser sends us the error and the page it happened on, for our server logs." },
@@ -410,6 +411,7 @@ export const CONSTANTS_EN = {
     retention: [
       { term: "Your account", text: "kept until you delete it. You can then restore it for 30 days before it is erased, or have it erased at once." },
       { term: "Connected computers", text: "kept until you sign them out, choose a new password, or leave the app unopened for 90 days. They are erased the following night." },
+      { term: "Your team", text: "kept until 90 days after its plan ends. When your account is erased, you leave your team, and a team you own goes to its oldest member." },
       { term: "Codes sent by email", text: "a code works for 15 minutes. It is erased after 7 days, with the address it went to." },
       { term: "Sign-in log", text: "kept for 30 days, or until the night after your account is erased. A sign-in tried with an email address that has no account is erased the following night." },
       { term: "Dates of your sign-ins, data exports and deletion requests", text: "kept without an end date and without an IP address. Once your account is erased, they carry a number that names nobody." },

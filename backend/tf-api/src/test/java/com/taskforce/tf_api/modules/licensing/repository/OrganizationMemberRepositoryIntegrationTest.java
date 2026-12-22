@@ -32,6 +32,7 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
     @Autowired private UserRepository users;
     @Autowired private TestEntityManager entities;
     @Autowired private OrganizationMemberRepository members;
+    @Autowired private OrganizationRepository organizations;
     @Autowired private JdbcTemplate jdbc;
 
     private User ada;
@@ -68,6 +69,24 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
         assertThatThrownBy(() -> members.saveAndFlush(
             OrganizationMember.builder().organization(other).user(ada).role(OrganizationRole.MEMBER).build()))
             .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("une organisation dont l'offre a fini avant l'instant donné s'efface avec ses membres, pas les autres")
+    void the_ended_organizations_go_with_their_members() {
+        Organization ended = entities.persistFlushFind(Organization.builder().uuid(UUID.randomUUID()).name("Ended").owner(ada)
+            .plan(OrganizationPlan.TRIAL).seats(2).paidUntil(LocalDateTime.of(2026, 9, 1, 0, 0)).build());
+        User bob = users.save(User.builder().keycloakId("kc-bob-ended").email("bob-ended@it.dev").displayName("Bob").isActive(true).build());
+        members.saveAndFlush(OrganizationMember.builder().organization(ended).user(bob).role(OrganizationRole.MEMBER).build());
+        members.saveAndFlush(OrganizationMember.builder().organization(engines).user(ada).role(OrganizationRole.OWNER).build());
+        entities.clear();
+
+        assertThat(organizations.deleteEndedBefore(LocalDateTime.of(2026, 9, 23, 3, 30))).isOne();
+
+        assertThat(organizations.findById(ended.getId())).isEmpty();
+        assertThat(members.findWithOrganizationByUserId(bob.getId())).isEmpty();
+        assertThat(organizations.findById(engines.getId())).isPresent();
+        assertThat(members.findWithOrganizationByUserId(ada.getId())).isPresent();
     }
 
     @Test

@@ -159,6 +159,24 @@ public class GdprService {
             },
             userId));
 
+        // L'équipe de la personne sur le service en ligne (modules/licensing), qui fait la licence de son app desktop : son
+        // nom, son offre, ses sièges, sa fin, et le rôle de la personne. Pas les autres membres : ce sont leurs données.
+        List<Map<String, Object>> team = jdbcTemplate.query(
+            "SELECT o.name, o.plan, o.seats, o.paid_until, m.role, m.created_at FROM organization_members m "
+                + "JOIN organizations o ON o.id = m.organization_id WHERE m.user_id = ?",
+            (rs, n) -> {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("name", rs.getString("name"));
+                row.put("plan", rs.getString("plan"));
+                row.put("seats", rs.getInt("seats"));
+                row.put("until", date(rs, "paid_until"));
+                row.put("role", rs.getString("role"));
+                row.put("joinedAt", date(rs, "created_at"));
+                return row;
+            },
+            userId);
+        export.put("team", team.isEmpty() ? null : team.getFirst());
+
         List<LocalDateTime> turnedOn = jdbcTemplate.query(
             "SELECT confirmed_at FROM user_two_factor WHERE user_id = ? AND enabled",
             (rs, n) -> date(rs, "confirmed_at"), userId);
@@ -299,6 +317,23 @@ public class GdprService {
         jdbcTemplate.update("DELETE FROM user_credentials WHERE user_entity_user_id = "
             + "(SELECT passkey_handle FROM users WHERE id = ?)", userId);
         jdbcTemplate.update("DELETE FROM desktop_sessions WHERE user_id = ?", userId);
+        // L'équipe de la personne (modules/licensing) : elle la quitte. Celle qu'elle possède passe à son membre le plus
+        // ancien, un admin d'abord, comme un espace de travail ; sans autre membre, elle s'efface.
+        for (Long teamId : jdbcTemplate.queryForList("SELECT id FROM organizations WHERE owner_id = ?", Long.class, userId)) {
+            Long heir = jdbcTemplate.query(
+                "SELECT user_id FROM organization_members WHERE organization_id = ? AND user_id <> ? "
+                    + "ORDER BY role = 'ADMIN' DESC, created_at ASC, id ASC LIMIT 1",
+                rs -> rs.next() ? rs.getLong(1) : null, teamId, userId);
+            if (heir != null) {
+                jdbcTemplate.update("UPDATE organizations SET owner_id = ?, updated_at = now() AT TIME ZONE 'UTC' WHERE id = ?",
+                    heir, teamId);
+                jdbcTemplate.update("UPDATE organization_members SET role = 'OWNER', updated_at = now() AT TIME ZONE 'UTC' "
+                    + "WHERE organization_id = ? AND user_id = ?", teamId, heir);
+            } else {
+                jdbcTemplate.update("DELETE FROM organizations WHERE id = ?", teamId); // seule : la cascade prend son membre
+            }
+        }
+        jdbcTemplate.update("DELETE FROM organization_members WHERE user_id = ?", userId);
         jdbcTemplate.update("DELETE FROM otp_verification WHERE user_id = ? OR email = ?", userId, u.getEmail());
         // Invitations REÇUES : la colonne `email` de workspace_invitations garde l'email de l'utilisateur
         // (PII non couverte par l'anonymisation du row). On l'efface tant que u.getEmail() est réel. Les FK

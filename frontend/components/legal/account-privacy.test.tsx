@@ -44,6 +44,14 @@ describe("AccountPrivacy", () => {
     for (const duration of durations) expect(said()).toContain(duration)
   })
 
+  it("says what it keeps of a team, until when, and that the license stays on the computer", () => {
+    render(<AccountPrivacy />)
+
+    expect(screen.getAllByText("Your team")).toHaveLength(2)
+    expect(said()).toContain("kept until 90 days after its plan ends")
+    expect(said()).toContain("signed again each time it asks, and not kept on our server")
+  })
+
   it("leads to the account page, to the project and to the authority", () => {
     render(<AccountPrivacy />)
 
