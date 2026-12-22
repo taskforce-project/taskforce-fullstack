@@ -132,6 +132,18 @@ class DesktopLicenseServiceTest {
     }
 
     @Test
+    @DisplayName("une offre qui finit le 10/04, licence relue le 01/03 : la grâce s'arrête le 10/04, avec l'offre")
+    void the_grace_stops_with_the_offer() throws Exception {
+        write(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), at("2027-04-10T00:00:00Z"), DEVICE), service);
+
+        LicenseStatusResponse grace = statusAt("2027-04-05T10:00:00Z");
+        assertThat(grace.state()).isEqualTo(LicenseState.GRACE);
+        assertThat(grace.graceUntil()).isEqualTo(LocalDateTime.of(2027, 4, 10, 0, 0));
+        assertThat(statusAt("2027-04-10T00:00:00Z").state()).isEqualTo(LicenseState.EXPIRED);
+        assertThat(statusAt("2027-04-12T10:00:00Z").state()).isEqualTo(LicenseState.EXPIRED);
+    }
+
+    @Test
     @DisplayName("une horloge reculée de plus d'un jour sous la dernière heure vue demande de repasser en ligne")
     void a_clock_set_back_asks_to_go_online() throws Exception {
         write(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE), service);

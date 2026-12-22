@@ -39,8 +39,8 @@ import lombok.extern.slf4j.Slf4j;
  * l'ouvre avec les clés publiques que l'app porte ({@code TF_DESKTOP_LICENSE_KEYS}), sans réseau, et dit à l'interface
  * ce qu'elle vaut (le CEO, 06/12/2026 : gratuit pour une personne seule, payant pour une équipe).
  *
- * <p>La licence vaut 30 jours sans être renouvelée, puis {@link #GRACE} de grâce avec un bandeau ; l'offre qui a une fin
- * (un essai, une attribution à la main) est annoncée {@link #NOTICE} avant, et ne laisse pas de grâce. Une horloge qui
+ * <p>La licence vaut 30 jours sans être renouvelée, puis {@link #GRACE} de grâce avec un bandeau, jamais au-delà de la
+ * fin de l'offre ; l'offre qui a une fin (un essai, une attribution à la main) est annoncée {@link #NOTICE} avant. Une horloge qui
  * recule de plus de {@link #CLOCK_SLACK} sous la dernière heure vue demande de la remettre à l'heure : la dernière heure
  * vue se note à côté de la licence, et repart de l'heure du service à chaque licence neuve, qu'une horloge en retard
  * précède encore.</p>
@@ -103,7 +103,7 @@ public class DesktopLicenseService {
     /**
      * L'état d'une licence de ce poste à {@code now}, la dernière heure vue étant {@code lastSeen} :
      * l'horloge reculée d'abord ; puis la licence qui vaut, annoncée {@link #NOTICE} avant la fin de l'offre ; puis la grâce,
-     * si la licence n'a pas été renouvelée alors que l'offre continue ; sinon la fin.
+     * si la licence n'a pas été renouvelée alors que l'offre continue, jusqu'à la fin de l'offre au plus tard ; sinon la fin.
      */
     static View evaluate(License license, Instant now, Instant lastSeen) {
         if (now.isBefore(lastSeen.minus(CLOCK_SLACK))) {
@@ -115,6 +115,9 @@ public class DesktopLicenseService {
         }
         boolean ended = license.endsAt() != null && !license.expiresAt().isBefore(license.endsAt());
         Instant graceUntil = license.expiresAt().plus(GRACE);
+        if (license.endsAt() != null && license.endsAt().isBefore(graceUntil)) {
+            graceUntil = license.endsAt();
+        }
         if (!ended && now.isBefore(graceUntil)) {
             return new View(LicenseState.GRACE, license, graceUntil);
         }
