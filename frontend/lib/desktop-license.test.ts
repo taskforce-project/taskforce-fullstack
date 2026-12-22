@@ -110,7 +110,12 @@ describe("the words of the desktop license", () => {
     const left = { ...TEAM, state: "LEFT" as const, endsAt: "2027-06-30T00:00:00" }
     expect(planName(t, left)).toBe("Free")
     expect(organizationLine(t, left)).toBeNull()
-    expect(noticeText(t, left)).toBe("You're no longer in a team plan on this computer.")
+    // Avant la fin prévue, c'est une surprise : la personne sait à qui demander.
+    expect(noticeText(t, left))
+      .toBe("You're no longer in a team plan on this computer. If you didn't expect this, ask your team's owner.")
+    expect(validityLine(t, { ...left, role: "ADMIN" })).toMatch(/ask your team's owner\.$/)
+    // Le propriétaire n'a personne à qui demander.
+    expect(noticeText(t, { ...left, role: "OWNER" })).toBe("You're no longer in a team plan on this computer.")
   })
 
   it("says what stays when the plan ends or may end, and only then", () => {

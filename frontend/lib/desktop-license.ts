@@ -67,7 +67,8 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
     case "EXPIRED":
       return (status.plan === "TRIAL" ? t.endedTrial : t.ended).replace("{date}", licenseDay(status.endsAt))
     case "LEFT":
-      return t.left
+      // Une surprise, avant la fin prévue : à qui demander, sauf pour le propriétaire, qui n'a personne au-dessus.
+      return status.role === "OWNER" ? t.left : `${t.left} ${t.leftAsk}`
     case "CLOCK":
       return t.clock
   }

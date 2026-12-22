@@ -510,6 +510,7 @@ export const CONSTANTS_EN = {
     endedTrial: "Your team trial ended on {date}.",
     ended: "Your team plan ended on {date}.",
     left: "You're no longer in a team plan on this computer.",
+    leftAsk: "If you didn't expect this, ask your team's owner.",
     clock: "Your computer's clock is earlier than the last time TaskForce ran. "
       + "Set it to the right time, or, if it is right, restart TaskForce while online.",
     dismiss: "Dismiss",
