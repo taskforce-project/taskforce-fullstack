@@ -19,6 +19,7 @@ import { useSettingsStore } from "@/lib/store/settings-store"
  *
  * La zone annoncée (`role="status"`) est toujours là, vide tant qu'il n'y a rien à dire : un lecteur d'écran annonce
  * ce qui s'y écrit ensuite. Les boutons sont à côté, hors de la zone. Fermé, le bandeau rend le focus au contenu.
+ * « See your plan » ouvre Réglages > Account sur la carte de l'offre, qui défile dans la vue et prend le focus.
  */
 export function DesktopLicenseNotice() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -69,7 +70,7 @@ export function DesktopLicenseNotice() {
       </div>
       {shown && (
         <div className="flex shrink-0 items-center gap-1">
-          <Button size="sm" variant="link" className="h-7 px-1 text-ink-blue" onClick={() => openSettings("account")}>
+          <Button size="sm" variant="link" className="h-7 px-1 text-ink-blue" onClick={() => openSettings("account", "plan")}>
             {t.seePlan}
           </Button>
           <Button size="icon" variant="ghost" className="size-7" title={t.dismiss} aria-label={t.dismiss} onClick={close}>

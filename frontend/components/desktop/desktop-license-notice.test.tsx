@@ -66,7 +66,8 @@ describe("the license of the desktop app on screen", () => {
     expect(await screen.findByText("Your team plan ends on 31 March 2027.")).toBeInTheDocument()
     expect(screen.getByText(/Everything you made stays here, readable and exportable/)).toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "See your plan" }))
-    expect(useSettingsStore.getState()).toMatchObject({ open: true, section: "account" })
+    // Sur la carte de l'offre, pas en haut des réglages.
+    expect(useSettingsStore.getState()).toMatchObject({ open: true, section: "account", focus: "plan" })
   })
 
   it("tells the planned end as information, and the grace as a warning", async () => {
