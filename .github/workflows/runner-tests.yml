@@ -83,7 +83,7 @@ jobs:
           fi
 
   # Un Mac a son zsh, un bash resté en 3.2, et lit d'un coup un chemin bien moins long : la lecture d'une commande et d'un chemin
-  # s'y vérifie aussi.
+  # s'y vérifie aussi, et un chemin hors de la copie, ses chemins du réseau (`/net`) compris, s'y juge sans être lu.
   mac-shells:
     name: Read commands as a Mac's shells do
     runs-on: macos-latest
@@ -108,6 +108,6 @@ jobs:
         run: npm ci
 
       - name: Check the reading, compare it with bash and zsh
-        run: npx tsx --test test/command-line.test.ts test/tool-path.test.ts test/searched-folder.test.ts test/git-folder.test.ts
+        run: npx tsx --test test/command-line.test.ts test/tool-path.test.ts test/searched-folder.test.ts test/git-folder.test.ts test/outside-paths.test.ts
         env:
           DRAWS: '20000'
