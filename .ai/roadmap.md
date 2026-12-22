@@ -10,6 +10,12 @@
 >
 > Sources : les notes de conception du Brain OS (`taskforce-docs`) ; les anciennes notes de `.ai/` (QA, problèmes connus, cartes du code, plan P0) ont été retirées au lot 8 du plan open source et restent dans l'historique git.
 
+> **▶ MAJ 22/12/2026 - Le site vitrine passe à vite 8.3.8 et 7.3.8, qui corrigent CVE-2026-140097.** `[landing]` branche `fix/landing-vite`
+> - **Pourquoi** : Trivy échoue sur chaque PR, sur `dev` et sur la planification de `main`. La faille est critique, et les deux copies de `vite` du site l'ont (`landing-page/package-lock.json`).
+> - **Changé** : `vite` passe de 8.3.5 à 8.3.8 à la racine, et de 7.3.7 à 7.3.8 sous `@astrojs/react`. Rien d'autre ne bouge dans le verrou. Les deux versions sont sorties les 9 et 11 novembre.
+> - **Vérifié** : `npm run lint` et `npm run build` (12 pages).
+> - **Suite** : la PR Dependabot #583, qui ne monte que la copie de la racine, n'a plus d'objet.
+
 > **▶ MAJ 22/12/2026 - Inscription, suite de la relecture de #581 : un compte ouvert par GitHub ou Google part sans mot de passe, un nom ne se vide plus, une inscription en attente ne dure qu'une heure.** `[backend]` `[frontend]` PR [#581](https://github.com/taskforce-project/taskforce-fullstack/pull/581)
 > - **Pourquoi** : la relecture R159 de #581 a demandé ces changements avant que la PR parte, avec la version 1.19.0 et avant #569. Un commit par sujet.
 > - **Un compte, une fois** : la première connexion, par mot de passe ou par GitHub ou Google, crée le compte TaskForce qui manque sous le même verrou de l'adresse que l'inscription (`OtpService.lockAddress`) : une connexion qui arrive pendant une création ne fait pas un second compte, elle est invitée à réessayer. À toute connexion, l'espace de travail est créé s'il manque (`WorkspaceService`), et le texte « No workspace yet » dit de se reconnecter pour en avoir un.
