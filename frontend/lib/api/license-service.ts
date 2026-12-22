@@ -9,10 +9,12 @@ import { DESKTOP_LICENSE_ROUTES } from "../config/api-routes"
 /**
  * - `FREE` : aucune licence pour ce compte sur ce poste ;
  * - `ACTIVE` : elle vaut ; `ENDING` : elle vaut, et l'offre finit dans moins de 14 jours ;
- * - `GRACE` : non renouvelée faute de réseau, 14 jours de grâce ; `EXPIRED` : elle ne vaut plus ;
+ * - `GRACE` : non renouvelée faute de réseau, 14 jours de grâce, jamais au-delà de la fin de l'offre ;
+ * - `LAPSED` : la grâce passée, l'offre court encore : l'app a été hors ligne trop longtemps, se connecter la fait revenir ;
+ * - `EXPIRED` : l'offre est finie, sa date de fin (`endsAt`) passée ;
  * - `CLOCK` : l'horloge du poste recule sous la dernière heure vue, il faut repasser en ligne.
  */
-export type LicenseState = "FREE" | "ACTIVE" | "ENDING" | "GRACE" | "EXPIRED" | "CLOCK"
+export type LicenseState = "FREE" | "ACTIVE" | "ENDING" | "GRACE" | "LAPSED" | "EXPIRED" | "CLOCK"
 
 /** L'offre d'une équipe : l'essai, l'attribution à la main (le pilote), l'abonnement. */
 export type LicensePlan = "TRIAL" | "GRANTED" | "TEAM"

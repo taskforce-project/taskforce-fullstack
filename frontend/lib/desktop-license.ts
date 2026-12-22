@@ -47,19 +47,25 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
       return t.endsOn.replace("{date}", licenseDay(status.endsAt))
     case "GRACE":
       return t.grace.replace("{date}", licenseDay(status.graceUntil))
+    case "LAPSED":
+      return t.lapsed
     case "EXPIRED":
-      return t.expired
+      return (status.plan === "TRIAL" ? t.endedTrial : t.ended).replace("{date}", licenseDay(status.endsAt))
     case "CLOCK":
       return t.clock
   }
 }
 
-/** Le bandeau du haut de la fenêtre : seulement quand l'offre finit bientôt, attend le réseau, est finie, ou l'horloge recule. */
+/**
+ * Le bandeau du haut de la fenêtre : seulement quand l'offre finit bientôt, attend le réseau, s'est perdue hors ligne, est
+ * finie, ou l'horloge recule.
+ */
 export function noticeText(t: Texts, status: LicenseStatus | null): string | null {
   switch (status?.state) {
     case "ENDING":
       return (status.plan === "TRIAL" ? t.endingTrial : t.ending).replace("{date}", licenseDay(status.endsAt))
     case "GRACE":
+    case "LAPSED":
     case "EXPIRED":
     case "CLOCK":
       return validityLine(t, status)

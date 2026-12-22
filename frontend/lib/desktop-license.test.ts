@@ -45,12 +45,22 @@ describe("the words of the desktop license", () => {
     expect(noticeText(t, { ...ending, plan: "TRIAL" })).toBe(`Your team trial ends on ${day}. Your work stays on this computer.`)
   })
 
-  it("asks to go online during the grace, says when the plan ended, and when the clock is behind", () => {
+  it("asks to go online during the grace, and says when the clock is behind", () => {
     const grace = { ...TEAM, state: "GRACE" as const, graceUntil: "2027-04-14T10:00:00" }
     expect(noticeText(t, grace)).toBe(
       `TaskForce couldn't renew your team plan. Connect to the internet before ${licenseDay("2027-04-14T10:00:00")} to keep it.`)
-    expect(noticeText(t, { ...TEAM, state: "EXPIRED" })).toBe(t.expired)
     expect(noticeText(t, { ...TEAM, state: "CLOCK" })).toBe(t.clock)
+  })
+
+  it("says the plan ended only on its end date, and the date; offline too long before that", () => {
+    const ended = { ...TEAM, state: "EXPIRED" as const, endsAt: "2027-03-31T00:00:00" }
+    const day = licenseDay("2027-03-31T00:00:00")
+    expect(noticeText(t, ended)).toBe(`Your team plan ended on ${day}.`)
+    expect(noticeText(t, { ...ended, plan: "TRIAL" })).toBe(`Your team trial ended on ${day}.`)
+    const lapsed = { ...TEAM, state: "LAPSED" as const, endsAt: "2027-06-30T00:00:00" }
+    expect(noticeText(t, lapsed)).toBe(
+      "TaskForce has been offline too long to keep your team plan. Connect to the internet to get it back.")
+    expect(validityLine(t, lapsed)).not.toMatch(/ended/)
   })
 
   it("says nothing of a date it doesn't have", () => {

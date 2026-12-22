@@ -108,7 +108,7 @@ class DesktopLicenseServiceTest {
     }
 
     @Test
-    @DisplayName("hors ligne depuis le 01/03 : l'équipe jusqu'au 31/03, puis la grâce jusqu'au 14/04 avec le bandeau, puis plus rien")
+    @DisplayName("hors ligne depuis le 01/03 : l'équipe jusqu'au 31/03, la grâce jusqu'au 14/04, puis hors ligne trop longtemps")
     void offline_the_license_then_its_grace() throws Exception {
         write(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE), service);
 
@@ -116,7 +116,21 @@ class DesktopLicenseServiceTest {
         LicenseStatusResponse grace = statusAt("2027-04-10T10:00:00Z");
         assertThat(grace.state()).isEqualTo(LicenseState.GRACE);
         assertThat(grace.graceUntil()).isEqualTo(LocalDateTime.of(2027, 4, 14, 10, 0));
-        assertThat(statusAt("2027-04-14T10:00:00Z").state()).isEqualTo(LicenseState.EXPIRED);
+        assertThat(statusAt("2027-04-14T10:00:00Z").state()).isEqualTo(LicenseState.LAPSED);
+    }
+
+    @Test
+    @DisplayName("une offre qui court jusqu'au 30/06, licence relue le 01/03 : hors ligne trop longtemps après la grâce, "
+        + "et finie le 30/06 seulement")
+    void a_plan_not_ended_is_not_told_ended() throws Exception {
+        write(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), at("2027-06-30T00:00:00Z"), DEVICE), service);
+
+        assertThat(statusAt("2027-04-10T10:00:00Z").state()).isEqualTo(LicenseState.GRACE);
+        LicenseStatusResponse lapsed = statusAt("2027-04-20T10:00:00Z");
+        assertThat(lapsed.state()).isEqualTo(LicenseState.LAPSED);
+        assertThat(lapsed.endsAt()).isEqualTo(LocalDateTime.of(2027, 6, 30, 0, 0));
+        assertThat(statusAt("2027-06-29T23:00:00Z").state()).isEqualTo(LicenseState.LAPSED);
+        assertThat(statusAt("2027-06-30T00:00:00Z").state()).isEqualTo(LicenseState.EXPIRED);
     }
 
     @Test
@@ -160,7 +174,7 @@ class DesktopLicenseServiceTest {
     @DisplayName("une licence neuve repart de l'heure du service : une horloge qui a trop avancé un jour ne bloque pas la suite")
     void a_new_license_starts_from_the_service_time() throws Exception {
         write(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE), service);
-        assertThat(statusAt("2030-01-01T10:00:00Z").state()).isEqualTo(LicenseState.EXPIRED);
+        assertThat(statusAt("2030-01-01T10:00:00Z").state()).isEqualTo(LicenseState.LAPSED);
 
         write(license(at("2027-03-05T10:00:00Z"), at("2027-04-04T10:00:00Z"), null, DEVICE), service);
         assertThat(statusAt("2027-03-05T11:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);

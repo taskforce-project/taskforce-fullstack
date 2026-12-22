@@ -40,7 +40,8 @@ import lombok.extern.slf4j.Slf4j;
  * ce qu'elle vaut (le CEO, 06/12/2026 : gratuit pour une personne seule, payant pour une équipe).
  *
  * <p>La licence vaut 30 jours sans être renouvelée, puis {@link #GRACE} de grâce avec un bandeau, jamais au-delà de la
- * fin de l'offre ; l'offre qui a une fin (un essai, une attribution à la main) est annoncée {@link #NOTICE} avant. Une horloge qui
+ * fin de l'offre ; l'offre qui a une fin (un essai, une attribution à la main) est annoncée {@link #NOTICE} avant. La
+ * licence non relue après sa grâce ne dit pas que l'offre est finie : elle l'est seulement à sa date de fin. Une horloge qui
  * recule de plus de {@link #CLOCK_SLACK} sous la dernière heure vue demande de la remettre à l'heure : la dernière heure
  * vue se note à côté de la licence, et repart de l'heure du service à chaque licence neuve, qu'une horloge en retard
  * précède encore.</p>
@@ -103,25 +104,30 @@ public class DesktopLicenseService {
     /**
      * L'état d'une licence de ce poste à {@code now}, la dernière heure vue étant {@code lastSeen} :
      * l'horloge reculée d'abord ; puis la licence qui vaut, annoncée {@link #NOTICE} avant la fin de l'offre ; puis la grâce,
-     * si la licence n'a pas été renouvelée alors que l'offre continue, jusqu'à la fin de l'offre au plus tard ; sinon la fin.
+     * si la licence n'a pas été renouvelée alors que l'offre continue, jusqu'à la fin de l'offre au plus tard. L'offre est
+     * finie à sa date de fin, et seulement alors ; la licence ni renouvelée ni dans sa grâce, l'offre courant encore, dit
+     * que l'app a été hors ligne trop longtemps.
      */
     static View evaluate(License license, Instant now, Instant lastSeen) {
         if (now.isBefore(lastSeen.minus(CLOCK_SLACK))) {
             return new View(LicenseState.CLOCK, license, null);
         }
+        Instant ends = license.endsAt();
+        if (ends != null && !now.isBefore(ends)) {
+            return new View(LicenseState.EXPIRED, license, null);
+        }
         if (now.isBefore(license.expiresAt())) {
-            boolean ending = license.endsAt() != null && !now.isBefore(license.endsAt().minus(NOTICE));
+            boolean ending = ends != null && !now.isBefore(ends.minus(NOTICE));
             return new View(ending ? LicenseState.ENDING : LicenseState.ACTIVE, license, null);
         }
-        boolean ended = license.endsAt() != null && !license.expiresAt().isBefore(license.endsAt());
         Instant graceUntil = license.expiresAt().plus(GRACE);
-        if (license.endsAt() != null && license.endsAt().isBefore(graceUntil)) {
-            graceUntil = license.endsAt();
+        if (ends != null && ends.isBefore(graceUntil)) {
+            graceUntil = ends;
         }
-        if (!ended && now.isBefore(graceUntil)) {
+        if (now.isBefore(graceUntil)) {
             return new View(LicenseState.GRACE, license, graceUntil);
         }
-        return new View(LicenseState.EXPIRED, license, null);
+        return new View(LicenseState.LAPSED, license, null);
     }
 
     private static LicenseStatusResponse response(View view) {
