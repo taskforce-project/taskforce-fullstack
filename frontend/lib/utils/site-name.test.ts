@@ -2,7 +2,7 @@ import { domainToUnicode } from "node:url"
 
 import { describe, expect, it } from "vitest"
 
-import { asciiHostOf, browserAddress, decodePunycode, hostWritten, mixesAlphabets, readableAddress, unicodeHost } from "./site-name"
+import { asciiHostOf, browserAddress, decodePunycode, hostWritten, mixesAlphabets, readableAddress, readsBack, unicodeHost } from "./site-name"
 
 /**
  * Le nom d'un site tel qu'une personne le lit, et la forme ASCII que l'espace garde (R161 de #570, second tour). Les lettres
@@ -42,6 +42,23 @@ describe("unicodeHost", () => {
     expect(unicodeHost("xn--abc!.com")).toBe("xn--abc!.com")
     expect(unicodeHost("xn--.com")).toBe("xn--.com")
   })
+
+  it("leaves an xn-- label the web doesn't read as it is: xn--a decodes to a control character (R159 of #595)", () => {
+    expect(unicodeHost("xn--a.com")).toBe("xn--a.com")
+    expect(unicodeHost("docs.xn--abc-.com")).toBe("docs.xn--abc-.com")
+  })
+})
+
+describe("readsBack", () => {
+  it("reads back an xn-- label the web reads, and no other (R159 of #595)", () => {
+    expect(readsBack("xn--bcher-kva")).toBe(true)
+    expect(readsBack("XN--BCHER-KVA")).toBe(true)
+    expect(readsBack("xn--80ak6aa92e")).toBe(true)
+    expect(readsBack("xn--a")).toBe(false)
+    expect(readsBack("xn--abc-")).toBe(false)
+    expect(readsBack("xn--")).toBe(false)
+    expect(readsBack("xn--abc!")).toBe(false)
+  })
 })
 
 describe("readableAddress", () => {
@@ -53,6 +70,8 @@ describe("readableAddress", () => {
 
   it("leaves an address whose name already reads as it is", () => {
     expect(readableAddress("https://docs.spring.io/spring-boot/")).toEqual({ readable: "https://docs.spring.io/spring-boot/", ascii: null })
+    // Un nom que le web ne lit pas reste tel qu'écrit, sans ligne « In ASCII » (R159 de #595).
+    expect(readableAddress("https://xn--a.com/")).toEqual({ readable: "https://xn--a.com/", ascii: null })
     expect(readableAddress("not an address")).toEqual({ readable: "not an address", ascii: null })
   })
 })

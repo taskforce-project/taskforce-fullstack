@@ -3,6 +3,7 @@ package com.taskforce.tf_api.core.service.delivery;
 import java.net.IDN;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.text.Normalizer;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -223,6 +224,13 @@ public class MissionSources {
             return "A source can't carry a user name or a password.";
         }
         String host = uri.getHost().toLowerCase(Locale.ROOT);
+        // Une étiquette xn-- qui ne se décode pas en un nom que le web lit (xn--a) : le navigateur et le runner refusent ce nom,
+        // l'espace le gardait, et la liste le montrait décodé, un caractère de contrôle en tête (R159 de #595).
+        String unreadable = unreadableLabel(host);
+        if (unreadable != null) {
+            return "This site's name has \u201c" + unreadable + "\u201d, which doesn't decode to a name the web can use: check how it "
+                + "is written.";
+        }
         String bare = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
         String last = bare.substring(bare.lastIndexOf('.') + 1);
         if (NUMERIC.matcher(last).matches() && !ipv4(bare)) {
@@ -437,6 +445,150 @@ public class MissionSources {
         StringBuilder out = new StringBuilder();
         for (byte b : Character.toString(c).getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
             out.append('%').append(String.format(Locale.ROOT, "%02X", b & 0xff));
+        }
+        return out.toString();
+    }
+
+    /**
+     * La première étiquette {@code xn--} de ce nom que le web ne lit pas ; null quand chacune se lit. Une étiquette se lit quand
+     * elle se décode (RFC 3492) en un nom hors ASCII, qui se réencode à l'identique, en NFC, sans caractère de contrôle, de
+     * format (hors les deux liants), privé, de substitution, d'espace, ni non-caractère (R159 de #595). L'IDN de Java ne décode
+     * pas une étiquette ASCII : {@code xn--a}, qui se décode en U+0080, passait. Un caractère qu'Unicode n'avait pas encore
+     * donné à Java ne compte pas ici : le navigateur peut le connaître. Le nom est en minuscules.
+     */
+    static String unreadableLabel(String host) {
+        for (String label : host.split("\\.", -1)) {
+            if (!label.startsWith("xn--")) continue;
+            String encoded = label.substring(4);
+            String decoded = punycodeDecode(encoded);
+            if (decoded == null || decoded.chars().allMatch(c -> c < 0x80) || !encoded.equals(punycodeEncode(decoded))
+                || !Normalizer.isNormalized(decoded, Normalizer.Form.NFC) || decoded.codePoints().anyMatch(MissionSources::unfit)) {
+                return label;
+            }
+        }
+        return null;
+    }
+
+    /** Un caractère qu'aucun nom de site ne tient : de contrôle, de format hors les deux liants, privé, de substitution, d'espace, ou un non-caractère. */
+    private static boolean unfit(int c) {
+        int type = Character.getType(c);
+        boolean format = type == Character.FORMAT && c != 0x200C && c != 0x200D;
+        boolean noncharacter = (c >= 0xFDD0 && c <= 0xFDEF) || (c & 0xFFFE) == 0xFFFE;
+        return type == Character.CONTROL || format || type == Character.PRIVATE_USE || type == Character.SURROGATE
+            || type == Character.SPACE_SEPARATOR || type == Character.LINE_SEPARATOR || type == Character.PARAGRAPH_SEPARATOR
+            || noncharacter;
+    }
+
+    private static final int BASE = 36;
+    private static final int T_MIN = 1;
+    private static final int T_MAX = 26;
+    private static final int SKEW = 38;
+    private static final int DAMP = 700;
+    private static final int INITIAL_BIAS = 72;
+    private static final int INITIAL_N = 128;
+
+    private static int adapt(int delta, int points, boolean first) {
+        int d = first ? delta / DAMP : delta / 2;
+        d += d / points;
+        int k = 0;
+        while (d > ((BASE - T_MIN) * T_MAX) / 2) {
+            d /= BASE - T_MIN;
+            k += BASE;
+        }
+        return k + (BASE - T_MIN + 1) * d / (d + SKEW);
+    }
+
+    private static int digitOf(char c) {
+        if (c >= '0' && c <= '9') return c - '0' + 26;
+        if (c >= 'a' && c <= 'z') return c - 'a';
+        if (c >= 'A' && c <= 'Z') return c - 'A';
+        return BASE;
+    }
+
+    private static char digitChar(int digit) {
+        return (char) (digit < 26 ? 'a' + digit : '0' + digit - 26);
+    }
+
+    /** Une étiquette Punycode (RFC 3492), sans son {@code xn--}, en Unicode ; null quand elle ne se décode pas. */
+    static String punycodeDecode(String input) {
+        int basic = Math.max(input.lastIndexOf('-'), 0);
+        List<Integer> output = new ArrayList<>();
+        for (int j = 0; j < basic; j++) {
+            char c = input.charAt(j);
+            if (c >= 0x80) return null;
+            output.add((int) c);
+        }
+        int n = INITIAL_N;
+        int i = 0;
+        int bias = INITIAL_BIAS;
+        for (int at = basic > 0 ? basic + 1 : 0; at < input.length(); ) {
+            int old = i;
+            int w = 1;
+            for (int k = BASE; ; k += BASE) {
+                if (at >= input.length()) return null;
+                int digit = digitOf(input.charAt(at++));
+                if (digit >= BASE || digit > (Integer.MAX_VALUE - i) / w) return null;
+                i += digit * w;
+                int t = k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias;
+                if (digit < t) break;
+                if (w > Integer.MAX_VALUE / (BASE - t)) return null;
+                w *= BASE - t;
+            }
+            int points = output.size() + 1;
+            bias = adapt(i - old, points, old == 0);
+            if (i / points > Integer.MAX_VALUE - n) return null;
+            n += i / points;
+            i %= points;
+            if (n > 0x10FFFF || (n >= 0xD800 && n <= 0xDFFF)) return null;
+            output.add(i++, n);
+        }
+        StringBuilder decoded = new StringBuilder();
+        output.forEach(decoded::appendCodePoint);
+        return decoded.toString();
+    }
+
+    /** Un nom en Punycode (RFC 3492), sans {@code xn--}, ses chiffres en minuscules ; null quand il déborde. */
+    static String punycodeEncode(String input) {
+        int[] points = input.codePoints().toArray();
+        StringBuilder out = new StringBuilder();
+        for (int c : points) {
+            if (c < 0x80) out.append((char) c);
+        }
+        int b = out.length();
+        int h = b;
+        if (b > 0) out.append('-');
+        int n = INITIAL_N;
+        int delta = 0;
+        int bias = INITIAL_BIAS;
+        while (h < points.length) {
+            int m = Integer.MAX_VALUE;
+            for (int c : points) {
+                if (c >= n && c < m) m = c;
+            }
+            if ((long) (m - n) * (h + 1) > Integer.MAX_VALUE - delta) return null;
+            delta += (m - n) * (h + 1);
+            n = m;
+            for (int c : points) {
+                if (c < n) {
+                    if (delta == Integer.MAX_VALUE) return null;
+                    delta++;
+                }
+                if (c == n) {
+                    int q = delta;
+                    for (int k = BASE; ; k += BASE) {
+                        int t = k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias;
+                        if (q < t) break;
+                        out.append(digitChar(t + (q - t) % (BASE - t)));
+                        q = (q - t) / (BASE - t);
+                    }
+                    out.append(digitChar(q));
+                    bias = adapt(delta, h + 1, h == b);
+                    delta = 0;
+                    h++;
+                }
+            }
+            delta++;
+            n++;
         }
         return out.toString();
     }

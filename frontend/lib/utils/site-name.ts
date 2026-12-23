@@ -71,12 +71,25 @@ export function decodePunycode(input: string): string | null {
   return String.fromCodePoint(...output)
 }
 
-/** Le nom d'un site en Unicode : chaque étiquette `xn--` décodée, les autres, et celle qui ne se décode pas, telles quelles. */
+/**
+ * Une étiquette `xn--` que le web lit : elle se décode en un nom hors ASCII, et l'URL standard la relit à l'identique.
+ * `xn--a` se décode en un caractère de contrôle, que le navigateur et le runner refusent (R159 de #595).
+ */
+export function readsBack(label: string): boolean {
+  const decoded = decodePunycode(label.slice(4))
+  if (decoded === null || !/[^\x00-\x7f]/.test(decoded)) return false
+  try {
+    return new URL(`https://${label}/`).hostname === label.toLowerCase()
+  } catch {
+    return false
+  }
+}
+
+/** Le nom d'un site en Unicode : chaque étiquette `xn--` que le web lit décodée, les autres telles quelles (R159 de #595). */
 export function unicodeHost(host: string): string {
   return host.split(".").map((label) => {
-    if (!/^xn--/i.test(label)) return label
-    const decoded = decodePunycode(label.slice(4))
-    return decoded === null || decoded === "" ? label : decoded
+    if (!/^xn--/i.test(label) || !readsBack(label)) return label
+    return decodePunycode(label.slice(4)) ?? label
   }).join(".")
 }
 

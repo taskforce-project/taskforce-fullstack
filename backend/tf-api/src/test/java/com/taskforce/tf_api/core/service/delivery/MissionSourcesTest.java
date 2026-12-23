@@ -198,6 +198,29 @@ class MissionSourcesTest {
     }
 
     @Test
+    @DisplayName("une étiquette xn-- qui ne se décode pas en un nom que le web lit se refuse, comme le navigateur le fait (R159 de #595)")
+    void an_xn_label_that_does_not_decode_to_a_name_is_refused() {
+        // xn--a se décode en U+0080, un caractère de contrôle ; xn--ab en U+0081 puis U+0080 ; xn--zz ne se décode pas.
+        assertThat(MissionSources.refusal("https://xn--a.com/")).isEqualTo("This site's name has \u201cxn--a\u201d, which doesn't "
+            + "decode to a name the web can use: check how it is written.");
+        assertThat(MissionSources.refusal("https://docs.xn--ab.example.com/")).contains("\u201cxn--ab\u201d, which doesn't decode");
+        assertThat(MissionSources.refusal("https://xn--zz.com/")).contains("\u201cxn--zz\u201d, which doesn't decode");
+        // Une étiquette finie par un tiret (xn--abc-, en « abc » tout en ASCII ; xn--, en rien) est refusée avant, par l'IDN.
+        assertThat(MissionSources.refusal("https://docs.xn--abc-.com/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
+        assertThat(MissionSources.refusal("https://xn--.com/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
+        assertThat(MissionSources.refusal("https://XN--A.com/")).contains("\u201cxn--a\u201d");
+        // Une étiquette qui se décode en un nom, et se réencode à l'identique, passe, en majuscules ou non ; la forme ASCII que lit
+        // le navigateur pour « straße.de » aussi.
+        assertThat(MissionSources.refusal("https://xn--bcher-kva.de/")).isNull();
+        assertThat(MissionSources.refusal("https://XN--BCHER-KVA.de/")).isNull();
+        assertThat(MissionSources.refusal("https://xn--strae-oqa.de/")).isNull();
+        assertThat(MissionSources.refusal("https://xn--80ak6aa92e.com/")).isNull();
+        assertThat(MissionSources.punycodeDecode("bcher-kva")).isEqualTo("b\u00fccher");
+        assertThat(MissionSources.punycodeEncode("b\u00fccher")).isEqualTo("bcher-kva");
+        assertThat(MissionSources.punycodeDecode("abc!")).isNull();
+    }
+
+    @Test
     @DisplayName("U+1806, que l'IDN de Java ôte au milieu d'un nom et que le navigateur garde, se lit comme deux sites (R159 de #595)")
     void the_mongolian_todo_soft_hyphen_reads_as_two_sites() {
         // Au milieu d'un nom, l'IDN de Java l'ôtait, et l'espace gardait docs.example.com ; le navigateur lit docs.xn--example-sl3b.com.

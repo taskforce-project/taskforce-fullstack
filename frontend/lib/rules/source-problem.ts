@@ -1,4 +1,5 @@
 import { fill, type RulesTexts } from "@/lib/rules/rule-words"
+import { hostWritten, readsBack } from "@/lib/utils/site-name"
 
 // ---------------------------------------------------------------------------
 // Pourquoi une adresse ne peut pas être une source, dit avant tout envoi, dans les mots du serveur (MissionSources) : sans
@@ -68,5 +69,8 @@ export function sourceProblem(address: string, w: RulesTexts["sources"]): string
   if (port !== null && (value.length > 5 || Number(value) > 65535)) {
     return fill(w.portTooHigh, { port: port.length > 20 ? `${port.slice(0, 20)}…` : port })
   }
+  // Une étiquette xn-- que le web ne lit pas (`xn--a`) : le serveur la refuse aussi (R159 de #595).
+  const unread = (hostWritten(address) ?? "").split(".").find((label) => /^xn--/i.test(label) && !readsBack(label))
+  if (unread !== undefined) return fill(w.notReadBack, { label: unread })
   return null
 }

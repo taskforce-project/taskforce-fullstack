@@ -15,6 +15,15 @@ describe("sourceProblem", () => {
     expect(sourceProblem("docs.example.com/a b", w)).toBe(w.noScheme)
   })
 
+  it("refuses an xn-- label that doesn't decode to a name the web can use, as the server does (R159 of #595)", () => {
+    expect(sourceProblem("https://xn--a.com/", w)).toBe("This site's name has “xn--a”, which doesn't decode to a name the web can "
+      + "use: check how it is written.")
+    expect(sourceProblem("https://ada@docs.XN--AB.com:8443/", w)).toContain("“XN--AB”, which doesn't decode")
+    expect(sourceProblem("https://docs.xn--abc-.com/", w)).toContain("“xn--abc-”, which doesn't decode")
+    expect(sourceProblem("https://xn--bcher-kva.de/katalog/", w)).toBeNull()
+    expect(sourceProblem("https://b\u00fccher.de/", w)).toBeNull()
+  })
+
   it("names a character an address can't hold, after what, and what is written in its place, as the server does", () => {
     expect(sourceProblem("https://docs.example.com/release notes/", w)).toBe("This address has a space after "
       + "“https://docs.example.com/release”, which a web address can't hold as it is: write %20 in its place, or copy the "

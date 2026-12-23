@@ -981,6 +981,8 @@ export const CONSTANTS_EN = {
         invisible: "an invisible character ({code})",
         otherSpace: "a space ({code})",
       },
+      // An xn-- label that doesn't decode to a name the web can use, as xn--a (R159 of #595). The server says the same.
+      notReadBack: "This site's name has “{label}”, which doesn't decode to a name the web can use: check how it is written.",
       // A port above 65535, which the URL standard doesn't read (R161 of #570, second round, N6). The server says the same.
       portTooHigh: "A port is a number up to 65535, and this address has {port}: check it, or copy the address from your browser's address bar.",
       noteLabel: "Why it's here (optional)",
