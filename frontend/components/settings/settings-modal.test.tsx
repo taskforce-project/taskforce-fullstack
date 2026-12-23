@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -76,5 +77,59 @@ describe("SettingsModal, closed", () => {
     await user.keyboard("{Escape}")
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
     expect(trigger).toHaveFocus()
+  })
+
+  /** Comme la palette de recherche : son champ ouvre les réglages, puis elle se ferme et le champ quitte la page. */
+  function Palette() {
+    const [open, setOpen] = useState(true)
+    if (!open) return null
+    return (
+      <input
+        aria-label="Search"
+        onKeyDown={(event) => {
+          if (event.key !== "Enter") return
+          useSettingsStore.getState().openSettings("account")
+          setOpen(false)
+        }}
+      />
+    )
+  }
+
+  it("gives it to the composer when what opened it has left the page, as the search palette does", async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <textarea id="command-bar-input" aria-label="Message" />
+        <Palette />
+        <SettingsModal />
+      </>,
+    )
+
+    await user.click(screen.getByRole("textbox", { name: "Search" }))
+    await user.keyboard("{Enter}")
+    await screen.findByRole("dialog")
+    expect(screen.queryByRole("textbox", { name: "Search" })).toBeNull()
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus()
+  })
+
+  it("gives it to the composer when nothing had the focus to give back", async () => {
+    const user = userEvent.setup()
+    render(
+      <>
+        <textarea id="command-bar-input" aria-label="Message" />
+        <SettingsModal />
+      </>,
+    )
+
+    useSettingsStore.getState().openSettings("account")
+    expect(useSettingsStore.getState().opener).toBeNull()
+    await screen.findByRole("dialog")
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus()
   })
 })

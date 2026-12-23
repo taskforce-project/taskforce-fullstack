@@ -3,7 +3,7 @@
  * (sidebar, popover Cortex, menu utilisateur) sans navigation de page. La section active est
  * conservée pour les deep-links / réouvertures sur la bonne section. Un lien peut aussi viser une carte de la section
  * (cf. `useSettingsFocus`) : elle défile dans la vue et son titre prend le focus. Fermé, le modal rend le focus à ce
- * qui l'a ouvert (cf. {@link openerOf}).
+ * qui l'a ouvert (cf. {@link openerOf}), ou au compositeur si cela a quitté la page (cf. `SettingsModal`).
  */
 import { create } from "zustand"
 

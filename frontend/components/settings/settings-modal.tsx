@@ -31,12 +31,15 @@ export function SettingsModal() {
       <DialogContent
         className="max-w-5xl sm:max-w-5xl w-[94vw] h-[84vh] gap-0 overflow-hidden p-0 sm:rounded-2xl"
         // Le modal s'ouvre par le store, sans bouton de Radix à qui rendre le focus : il revient à ce qui l'a ouvert, au
-        // lieu de tomber sur la page entière.
+        // lieu de tomber sur la page entière. Si ce qui l'a ouvert est parti avec ce qui le montrait (la palette de
+        // recherche, le menu de l'anneau d'utilisation, l'action d'un toast), ou si rien ne l'a ouvert, il va au
+        // compositeur, d'où l'on repart.
         onCloseAutoFocus={(event) => {
           const opener = useSettingsStore.getState().opener
-          if (!opener?.isConnected) return
+          const target = opener?.isConnected ? opener : document.getElementById("command-bar-input")
+          if (!target) return
           event.preventDefault()
-          opener.focus()
+          target.focus()
         }}
       >
         <DialogTitle className="sr-only">{t.settings.title}</DialogTitle>
