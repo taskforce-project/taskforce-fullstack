@@ -514,10 +514,12 @@ const switching: RestartScreen = { prepare: prepareUpdate, relaunch: () => relau
 /**
  * « Sign out », une déconnexion à la fois (cf. sign-out.ts) : l'écran de la coque le dit avant les attentes. Le compte se
  * détache avant le redémarrage : l'app rouverte, par la relance ou par l'installeur d'une mise à jour prête (cf.
- * `restartApp`), rouvre le même travail, sans compte. La licence s'efface après la relecture en cours.
+ * `restartApp`), rouvre le même travail, sans compte. La licence s'efface après la relecture en cours. Un échec
+ * ensuite se dit dans l'écran, avec ses actions : « Try again » reprend la déconnexion (`signout`, cf. `screen:act`),
+ * et l'écran repasse à « Signing out », même si la pile s'est déjà arrêtée.
  */
 const signOut = signOutOnce({
-  show: () => (stack
+  show: () => (stack || currentScreen()
     ? screenOver(mainWindow, SCREENS.signingOut).catch((error: Error) => log.warn(`Sign-out screen failed: ${error.message}`))
     : Promise.resolve()),
   stopRenewal,
@@ -533,6 +535,11 @@ const signOut = signOutOnce({
     log.info("Signed out");
   },
   restart: () => restartApp(restart),
+  failed: (error) => {
+    log.error(`Sign-out failed: ${error.stack ?? error.message}`);
+    const current = currentScreen();
+    if (current) showScreen(current, SCREENS.signOutFailed(error.message));
+  },
 });
 
 /**
@@ -776,7 +783,8 @@ function registerIpc(): void {
       settings.continueWithoutAccount();
       log.info("Continuing without the account: its address belongs to another person of this work");
       await relaunchApp(null);
-    } else await relaunchApp(null);
+    } else if (action === "signout") await signOut().catch(() => undefined);
+    else await relaunchApp(null);
   });
   ipcMain.handle("desktop:open-logs", () => shell.openPath(appLogDir()));
   // Le dossier où TaskForce range ce qu'il écrit (séance n°22, R156) : choisi par la personne, dans la boîte du système.

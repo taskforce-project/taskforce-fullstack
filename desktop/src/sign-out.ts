@@ -2,7 +2,8 @@
  * La déconnexion de l'app (« Sign out », dans les réglages ou le menu du compte), cf. `desktop:sign-out` dans main.ts.
  * Elle attend la révocation de la session en ligne puis la relecture en cours de la licence : jusqu'à 40 secondes sur un
  * réseau lent. L'écran de la coque dit donc « Signing out » tout de suite, à la place de la fenêtre, avant ces attentes.
- * Un second clic pendant ce temps rejoint la déconnexion en cours : il n'en lance pas une autre.
+ * Un second clic pendant ce temps rejoint la déconnexion en cours : il n'en lance pas une autre. Une étape qui échoue
+ * ensuite trouve la fenêtre déjà fermée : l'écran dit l'échec, avec de quoi reprendre ou quitter.
  */
 
 /** Ce que la déconnexion fait, dans cet ordre ; main.ts les donne. */
@@ -17,6 +18,8 @@ export interface SignOutSteps {
   forget(): void;
   /** Redémarre l'app : par la mise à jour prête, sinon par une relance. */
   restart(): Promise<void>;
+  /** Une étape après l'écran a échoué : l'écran le dit, avec ses actions, à la place de la fenêtre déjà fermée. */
+  failed(error: Error): void;
 }
 
 /** La déconnexion, une à la fois : un appel pendant qu'une autre court rend la même promesse. */
@@ -33,8 +36,13 @@ export function signOutOnce(steps: SignOutSteps): () => Promise<void> {
 async function signOut(steps: SignOutSteps): Promise<void> {
   const renewing = steps.stopRenewal();
   await steps.show();
-  await steps.revoke();
-  await renewing;
-  steps.forget();
-  await steps.restart();
+  try {
+    await steps.revoke();
+    await renewing;
+    steps.forget();
+    await steps.restart();
+  } catch (error) {
+    steps.failed(error as Error);
+    throw error;
+  }
 }

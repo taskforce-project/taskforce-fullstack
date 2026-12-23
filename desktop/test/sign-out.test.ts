@@ -15,7 +15,7 @@ function pending() {
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** Les étapes de la déconnexion, qui notent ce qu'elles font ; la relecture et la révocation attendent l'essai. */
-function steps(restart: () => Promise<void> = async () => {}) {
+function steps(restart: () => Promise<void> = async () => {}, forget: () => void = () => {}) {
   const done: string[] = [];
   const read = pending();
   const revocation = pending();
@@ -29,11 +29,15 @@ function steps(restart: () => Promise<void> = async () => {}) {
       done.push("revoke");
       return revocation.promise;
     },
-    forget: () => void done.push("forget"),
+    forget: () => {
+      done.push("forget");
+      forget();
+    },
     restart: () => {
       done.push("restart");
       return restart();
     },
+    failed: (error) => void done.push(`failed: ${error.message}`),
   };
   return { done, read, revocation, given };
 }
@@ -69,6 +73,40 @@ describe("signing out", () => {
     read.resolve();
     await Promise.all([first, second]);
     assert.deepEqual(done, ["stop renewal", "show", "revoke", "forget", "restart"]);
+  });
+
+  // L'écran a pris la place de la fenêtre, déjà fermée : sans lui, plus rien ne restait à appuyer.
+  const refused = () => {
+    throw new Error("EPERM: operation not permitted");
+  };
+  const relaunchFailed = async () => {
+    throw new Error("relaunch failed");
+  };
+  for (const [label, failing, expected] of [
+    ["erasing the license or the account", () => steps(async () => {}, refused),
+      ["stop renewal", "show", "revoke", "forget", "failed: EPERM: operation not permitted"]],
+    ["restarting the app", () => steps(relaunchFailed),
+      ["stop renewal", "show", "revoke", "forget", "restart", "failed: relaunch failed"]],
+  ] as const) {
+    it(`says on its screen that it failed when ${label} fails, with what to do`, async () => {
+      const { done, read, revocation, given } = failing();
+      revocation.resolve();
+      read.resolve();
+
+      await assert.rejects(signOutOnce(given)());
+
+      assert.deepEqual(done, expected);
+    });
+  }
+
+  it("says nothing of a failure when it signs out", async () => {
+    const { done, read, revocation, given } = steps();
+    revocation.resolve();
+    read.resolve();
+
+    await signOutOnce(given)();
+
+    assert.equal(done.some((step) => step.startsWith("failed")), false);
   });
 
   it("after a sign-out that failed, the next press signs out again", async () => {

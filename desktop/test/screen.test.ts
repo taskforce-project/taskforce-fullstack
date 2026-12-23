@@ -60,6 +60,14 @@ describe("what a screen says, passed to the page through its address", () => {
     assert.equal(params.get("detail"), "Database did not start: exit code 1 & more");
   });
 
+  it("says a sign-out that failed once the window had closed, with Try again to sign out again", () => {
+    const params = read(SCREENS.signOutFailed("EPERM: operation not permitted"));
+    assert.equal(params.get("step"), "TaskForce could not sign out");
+    assert.equal(params.get("actions"), "quit,logs,signout");
+    assert.equal(params.get("detail"), "EPERM: operation not permitted");
+    assert.match(/const LABELS = \{([^}]+)\}/.exec(page("splash.html"))?.[1] ?? "", /\bsignout: "Try again"/);
+  });
+
   it("lets a person whose account's address is taken continue without the account (R159, M4)", () => {
     const params = read(SCREENS.addressTaken("ada@example.com"));
     assert.equal(params.get("step"), "Your address is already used");
@@ -81,7 +89,7 @@ describe("what a screen says, passed to the page through its address", () => {
 
   it("knows only the actions the page can show", () => {
     const labels = /const LABELS = \{([^}]+)\}/.exec(page("splash.html"))?.[1] ?? "";
-    for (const action of ["quit", "logs", "retry", "detach"]) {
+    for (const action of ["quit", "logs", "retry", "detach", "signout"]) {
       assert.equal(isScreenAction(action), true);
       assert.match(labels, new RegExp(`\\b${action}:`));
     }
@@ -101,6 +109,7 @@ describe("what a screen says, passed to the page through its address", () => {
       SCREENS.signingIn,
       SCREENS.switching,
       SCREENS.startFailed(""),
+      SCREENS.signOutFailed(""),
       SCREENS.addressTaken("ada@example.com"),
     ].map((state) => state.step);
     for (const step of steps) assert.ok(step.length <= 32, `too long for one line: ${step}`);
