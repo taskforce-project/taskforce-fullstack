@@ -62,4 +62,10 @@ public interface StripeGateway {
 
     /** Arrête l'abonnement tout de suite, sans prorata : plus aucun paiement ne part. */
     void cancelNow(String subscriptionId);
+
+    /**
+     * Efface le client chez Stripe, sans retour : ses cartes, et ses abonnements qui couraient s'arrêtent tout de suite.
+     * Rien si Stripe ne le connaît pas, ou plus.
+     */
+    void deleteCustomer(String customerId);
 }

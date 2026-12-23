@@ -32,3 +32,20 @@ CREATE TABLE stripe_checkouts (
     session_id  VARCHAR(255) NOT NULL,
     opened_at   TIMESTAMP    NOT NULL
 );
+
+-- Ce qui reste à effacer chez Stripe après la purge d'un compte (GdprService, ErasedPayerSubscriptions) : le client
+-- Stripe de la propriétaire d'une équipe, avec sa carte et son adresse, et l'abonnement qu'il payait. Écrit dans la
+-- transaction de la purge, repris jusqu'à ce que Stripe l'ait fait, puis effacé. Sans autre donnée de la personne que ces
+-- identifiants ; tant que la ligne est là, l'abonnement ne se relie à aucune équipe.
+CREATE TABLE stripe_erasures (
+    id                     BIGSERIAL    PRIMARY KEY,
+    stripe_customer_id     VARCHAR(255),
+    stripe_subscription_id VARCHAR(255),
+    -- Les tentatives manquées, et la dernière : au-delà d'une journée, chaque échec est une erreur au journal.
+    attempts               INTEGER      NOT NULL DEFAULT 0,
+    created_at             TIMESTAMP    NOT NULL,
+    tried_at               TIMESTAMP,
+    CONSTRAINT stripe_erasures_something CHECK (stripe_customer_id IS NOT NULL OR stripe_subscription_id IS NOT NULL)
+);
+
+CREATE INDEX idx_stripe_erasures_subscription ON stripe_erasures(stripe_subscription_id);

@@ -1,11 +1,12 @@
 package com.taskforce.tf_api.core.event;
 
 /**
- * Le compte de la personne qui payait l'abonnement d'une équipe a été effacé (purge RGPD) : l'abonnement, sa carte et son
- * adresse chez Stripe, s'arrête. Publié dans la transaction de la purge ; le paiement des équipes (modules/billing)
- * l'arrête chez Stripe après le commit.
+ * Le compte de la propriétaire d'une équipe qui payait par Stripe a été effacé (purge RGPD) : son client Stripe, sa
+ * carte et son adresse, et l'abonnement qu'il payait, sont à effacer chez Stripe. La purge l'écrit dans sa transaction
+ * ({@code stripe_erasures}, V141) et publie cet événement ; le paiement des équipes (modules/billing) l'efface chez Stripe
+ * après le commit, puis le reprend tant que Stripe ne l'a pas fait.
  *
- * @param stripeSubscriptionId l'abonnement à arrêter
+ * @param erasureId la ligne de {@code stripe_erasures} à effacer chez Stripe
  */
-public record PayerErasedEvent(String stripeSubscriptionId) {
+public record PayerErasedEvent(long erasureId) {
 }

@@ -365,9 +365,11 @@ public class GdprService {
      * elle s'efface. La personne part d'abord : une équipe n'a qu'un OWNER (V138).
      *
      * <p>L'abonnement Stripe d'une équipe est celui de sa propriétaire, qui seule le paie : sa carte, son adresse chez
-     * Stripe. Ses identifiants s'effacent de l'équipe, et l'abonnement qui court s'arrête chez Stripe après le commit
-     * ({@link PayerErasedEvent}). L'équipe passée à un héritier garde la période payée, sans renouvellement : l'avis de
-     * fin vient, et la nouvelle propriétaire paie à son tour pour continuer.</p>
+     * Stripe. Ses identifiants s'effacent de l'équipe, et son client Stripe (avec l'abonnement qui court) est à effacer
+     * chez Stripe : une ligne de {@code stripe_erasures}, écrite ici, dans la transaction de la purge, que le paiement
+     * des équipes efface chez Stripe après le commit et reprend jusqu'au succès ({@link PayerErasedEvent}). L'équipe
+     * passée à un héritier garde la période payée, sans renouvellement : l'avis de fin vient, et la nouvelle propriétaire
+     * paie à son tour pour continuer.</p>
      *
      * <p>L'équipe se verrouille avant, et le rôle se relit après : deux membres qui s'effacent en même temps passent l'un
      * après l'autre, et le second voit ce que le premier a changé. Sinon l'héritier qui s'efface pendant qu'on lui passe
@@ -386,6 +388,8 @@ public class GdprService {
         if (!"OWNER".equals(role)) {
             return;
         }
+        String customer = jdbcTemplate.query("SELECT stripe_customer_id FROM organizations WHERE id = ?",
+            rs -> rs.next() ? rs.getString(1) : null, team);
         String subscription = jdbcTemplate.query("SELECT stripe_subscription_id FROM organizations WHERE id = ? "
                 + "AND subscription_status IN ('active', 'trialing', 'past_due', 'unpaid')",
             rs -> rs.next() ? rs.getString(1) : null, team);
@@ -402,8 +406,11 @@ public class GdprService {
         } else {
             jdbcTemplate.update("DELETE FROM organizations WHERE id = ?", team);
         }
-        if (subscription != null) {
-            events.publishEvent(new PayerErasedEvent(subscription));
+        if (customer != null || subscription != null) {
+            Long erasure = jdbcTemplate.queryForObject("INSERT INTO stripe_erasures (stripe_customer_id, "
+                + "stripe_subscription_id, created_at) VALUES (?, ?, now() AT TIME ZONE 'UTC') RETURNING id", Long.class,
+                customer, subscription);
+            events.publishEvent(new PayerErasedEvent(erasure));
         }
     }
 

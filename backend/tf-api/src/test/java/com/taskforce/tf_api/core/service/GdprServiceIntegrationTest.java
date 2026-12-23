@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.core.service;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -276,7 +277,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     @DisplayName("purgeAccount de la propriétaire d'une équipe qui paie : ses identifiants Stripe s'effacent, la période payée "
-        + "reste sans renouvellement, et l'abonnement est à arrêter chez Stripe")
+        + "reste sans renouvellement, et son client Stripe est à effacer chez Stripe, avec l'abonnement qui courait")
     void purge_of_the_payer_stops_the_subscription() {
         User admin = person("heir");
         Long shared = team("Paying", user, "OWNER", admin, "ADMIN");
@@ -306,9 +307,14 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(left("organizations", "id", solo)).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT stripe_customer_id FROM organizations WHERE id = ?", String.class,
             over)).isNull();
-        // Les abonnements qui couraient, et eux seuls : celui qui était arrêté ne l'est pas une seconde fois.
-        assertThat(events.stream(PayerErasedEvent.class).map(PayerErasedEvent::stripeSubscriptionId))
-            .containsExactlyInAnyOrder("sub_shared", "sub_solo");
+        // Chaque client Stripe, sa carte et son adresse, est à effacer chez Stripe, dans la transaction de la purge : avec
+        // l'abonnement qui courait, et lui seul (celui qui était arrêté ne l'est pas une seconde fois).
+        List<Map<String, Object>> erasures = jdbcTemplate.queryForList("SELECT id, stripe_customer_id, stripe_subscription_id "
+            + "FROM stripe_erasures WHERE stripe_customer_id LIKE 'cus_sub_%' ORDER BY id");
+        assertThat(erasures).extracting(row -> row.get("stripe_customer_id") + " " + row.get("stripe_subscription_id"))
+            .containsExactlyInAnyOrder("cus_sub_shared sub_shared", "cus_sub_solo sub_solo", "cus_sub_over null");
+        assertThat(events.stream(PayerErasedEvent.class).map(PayerErasedEvent::erasureId))
+            .containsExactlyInAnyOrderElementsOf(erasures.stream().map(row -> ((Number) row.get("id")).longValue()).toList());
     }
 
     @Test
@@ -325,6 +331,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbcTemplate.queryForObject("SELECT stripe_subscription_id FROM organizations WHERE id = ?", String.class,
             shared)).isEqualTo("sub_owner");
         assertThat(events.stream(PayerErasedEvent.class)).isEmpty();
+        assertThat(left("stripe_erasures", "stripe_customer_id", "cus_sub_owner")).isZero();
     }
 
     @Test

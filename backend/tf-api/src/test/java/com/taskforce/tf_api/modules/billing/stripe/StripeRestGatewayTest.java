@@ -203,6 +203,26 @@ class StripeRestGatewayTest {
     }
 
     @Test
+    @DisplayName("effacer un client : DELETE ; un client que Stripe ne connaît plus est déjà effacé")
+    void a_customer_is_deleted() {
+        stripe.expect(requestTo("https://api.stripe.com/v1/customers/cus_1"))
+            .andExpect(method(HttpMethod.DELETE))
+            .andExpect(header("Authorization", "Bearer " + key))
+            .andRespond(withSuccess("{\"id\":\"cus_1\",\"object\":\"customer\",\"deleted\":true}",
+                MediaType.APPLICATION_JSON));
+        stripe.expect(requestTo("https://api.stripe.com/v1/customers/cus_gone"))
+            .andExpect(method(HttpMethod.DELETE))
+            .andRespond(withResourceNotFound());
+
+        gateway().deleteCustomer("cus_1");
+        gateway().deleteCustomer("cus_gone");
+
+        stripe.verify();
+        assertThatThrownBy(() -> gateway().deleteCustomer("cus_1/../subscriptions"))
+            .hasMessageContaining("Not a Stripe identifier");
+    }
+
+    @Test
     @DisplayName("une page de paiement relue : son état, et l'abonnement qu'elle a créé, écrit tel quel ou développé")
     void a_checkout_is_read() {
         stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions/cs_1"))

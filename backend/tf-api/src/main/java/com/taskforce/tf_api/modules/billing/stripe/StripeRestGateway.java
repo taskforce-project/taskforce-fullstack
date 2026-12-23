@@ -155,6 +155,12 @@ public class StripeRestGateway implements StripeGateway {
         call(HttpMethod.DELETE, "/subscriptions/" + requireId(subscriptionId), null, "cancel a subscription");
     }
 
+    /** « Deleting customers removes all credit card details » (docs.stripe.com/api/customers/delete). */
+    @Override
+    public void deleteCustomer(String customerId) {
+        call(HttpMethod.DELETE, "/customers/" + requireId(customerId), null, "delete a customer");
+    }
+
     private static String requireId(String id) {
         if (id == null || !ID.matcher(id).matches()) {
             throw new StripeApiException("Not a Stripe identifier");

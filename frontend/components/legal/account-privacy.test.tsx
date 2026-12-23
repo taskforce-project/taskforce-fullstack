@@ -61,7 +61,9 @@ describe("AccountPrivacy", () => {
     expect(said()).toContain("its Stripe customer and subscription identifiers, the subscription's status and its next renewal")
     expect(said()).toContain("your card, your billing address and your VAT number stay with Stripe, and we never see them")
     expect(screen.getByText("Stripe").closest("dd, li, p, div")).toHaveTextContent(/the owner's email address.*the team's name and its number of seats/)
-    expect(said()).toContain("its Stripe identifiers are erased with your account, and its subscription is cancelled at Stripe")
+    expect(said()).toContain("its Stripe identifiers are erased with your account, and your customer record is deleted at Stripe")
+    expect(said()).toContain("Stripe removes your card details and stops the subscription at once")
+    expect(said()).toContain("Until Stripe has done it, we keep only those identifiers, and try again every hour")
     expect(said()).toContain("kept for 30 days: their identifier, their type and the date, not their content")
   })
 
