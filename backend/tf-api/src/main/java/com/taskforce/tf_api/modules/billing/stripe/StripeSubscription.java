@@ -15,8 +15,8 @@ import com.fasterxml.jackson.databind.JsonNode;
  * @param periodEnd   sa fin : le prochain renouvellement, si l'abonnement se renouvelle
  * @param cancelAt    la fin prévue d'un abonnement résilié, s'il en a une
  * @param endedAt     la fin d'un abonnement arrêté
- * @param metadata    ce que le Checkout y a écrit : l'équipe ({@link #ORGANIZATION}), ou la personne et le nom de l'équipe
- *                    à créer ({@link #OWNER}, {@link #TEAM})
+ * @param metadata    ce que le Checkout y a écrit : la personne qui paie ({@link #OWNER}), et l'équipe
+ *                    ({@link #ORGANIZATION}) ou le nom de l'équipe à créer ({@link #TEAM})
  * @param interval    la période de son prix, au mois ou à l'année ; vide si Stripe en dit une autre
  */
 public record StripeSubscription(
@@ -44,7 +44,7 @@ public record StripeSubscription(
 
     /** L'équipe qui paie, quand elle existait au Checkout : son identifiant public. */
     public static final String ORGANIZATION = "tf_organization";
-    /** La personne qui crée son équipe en payant : l'identifiant de son compte. */
+    /** La personne qui paie, propriétaire de l'équipe ou qui la crée en payant : l'identifiant de son compte. */
     public static final String OWNER = "tf_owner";
     /** Le nom de l'équipe à créer. */
     public static final String TEAM = "tf_team";

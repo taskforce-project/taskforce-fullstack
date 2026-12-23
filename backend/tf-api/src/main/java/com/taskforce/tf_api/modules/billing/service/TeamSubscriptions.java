@@ -30,9 +30,11 @@ import lombok.extern.slf4j.Slf4j;
  * (un essai, une offre donnée, une équipe finie qui reprend), ou la personne qui la crée en payant, et son nom. Un
  * abonnement qui n'est pas celui d'une équipe (un autre produit du même compte Stripe) ne touche à rien.
  *
- * <p>Une équipe paie par un seul abonnement. Un abonnement payé depuis un Checkout du service, qu'aucune équipe ne peut
- * prendre (un second pour la même équipe, la personne devenue simple membre d'une autre, un compte effacé depuis),
- * s'arrête tout de suite chez Stripe : sinon il prélèverait chaque période pour rien. Le journal dit de rembourser son
+ * <p>Une équipe paie par un seul abonnement, celui de sa propriétaire. Un abonnement payé depuis un Checkout du service,
+ * qu'aucune équipe ne peut prendre (un second pour la même équipe, payé par une personne qui n'en est pas ou plus la
+ * propriétaire, ou devenue simple membre d'une autre, un compte effacé depuis), s'arrête tout de suite chez Stripe :
+ * sinon il prélèverait chaque période pour rien, ou pour l'équipe d'une autre. Payé par un compte effacé, c'est son
+ * client Stripe qui s'efface, avec la carte et l'adresse que la page lui a données. Le journal dit de rembourser son
  * premier paiement dans le tableau de bord de Stripe.</p>
  *
  * <p>L'équipe se lit verrouillée : la purge de sa propriétaire, qui la verrouille aussi, passe avant ou après, jamais au
@@ -70,6 +72,13 @@ public class TeamSubscriptions {
         team = team.or(() -> paying.flatMap(t -> named(subscription)))
             .or(() -> paying.flatMap(t -> created(subscription, t)));
         if (team.isEmpty()) {
+            if (paying.isPresent() && fromCheckout(subscription) && paidByErased(subscription)) {
+                stripe.deleteCustomer(subscription.customerId());
+                log.error("Stripe subscription {} was paid by an erased account, and no team can take it: its customer is "
+                    + "now deleted at Stripe, with the subscription. Refund its first payment in the Stripe dashboard",
+                    subscription.id());
+                return false;
+            }
             if (paying.isPresent() && fromCheckout(subscription)) {
                 stripe.cancelNow(subscription.id());
                 log.error("Stripe subscription {} was paid, but no team can take it: it is now cancelled at Stripe. Refund "
@@ -109,6 +118,13 @@ public class TeamSubscriptions {
         }
     }
 
+    /** Payé par un compte effacé depuis : la page lui a créé, ou lui a servi, un client Stripe à effacer. */
+    private boolean paidByErased(StripeSubscription subscription) {
+        String owner = subscription.meta(StripeSubscription.OWNER);
+        return owner != null && !owner.isBlank() && subscription.customerId() != null
+            && users.findByKeycloakId(owner).filter(User::isPurged).isPresent();
+    }
+
     /** L'équipe que le Checkout a nommée, si elle peut prendre cet abonnement. */
     private Optional<Organization> named(StripeSubscription subscription) {
         String uuid = subscription.meta(StripeSubscription.ORGANIZATION);
@@ -116,7 +132,9 @@ public class TeamSubscriptions {
             return Optional.empty();
         }
         try {
-            return organizations.lockByUuid(UUID.fromString(uuid)).filter(team -> free(team, subscription));
+            return organizations.lockByUuid(UUID.fromString(uuid))
+                .filter(team -> paidByOwner(team, subscription))
+                .filter(team -> free(team, subscription));
         } catch (IllegalArgumentException e) {
             log.warn("Stripe subscription {} names a team that is not one: {}", subscription.id(), uuid);
             return Optional.empty();
@@ -124,12 +142,37 @@ public class TeamSubscriptions {
     }
 
     /**
+     * La personne qui a ouvert la page en est encore la propriétaire à l'arrivée de l'abonnement : seule la propriétaire
+     * paie, et une page payée après qu'elle a perdu l'équipe (son compte effacé, l'équipe passée à une autre) ne fait pas
+     * payer sa carte pour celle-ci. L'équipe est verrouillée : la purge, qui la verrouille aussi, est passée ou attend.
+     * Sans personne sur l'abonnement (fait à la main dans le tableau de bord de Stripe), l'équipe nommée le prend.
+     */
+    private boolean paidByOwner(Organization team, StripeSubscription subscription) {
+        String owner = subscription.meta(StripeSubscription.OWNER);
+        if (owner == null || owner.isBlank()) {
+            return true;
+        }
+        boolean owns = users.findByKeycloakId(owner)
+            .filter(user -> Boolean.TRUE.equals(user.getIsActive()) && !user.isPurged())
+            .flatMap(user -> members.findWithOrganizationByUserId(user.getId()))
+            .filter(member -> member.getRole() == OrganizationRole.OWNER
+                && member.getOrganization().getId().equals(team.getId()))
+            .isPresent();
+        if (!owns) {
+            log.warn("Stripe subscription {} was paid for team {} by someone who is not, or no longer, its owner",
+                subscription.id(), team.getUuid());
+        }
+        return owns;
+    }
+
+    /**
      * L'équipe de la personne qui a payé sans en avoir : créée à son nom, elle en est la propriétaire. Si elle a une équipe
-     * depuis, qu'elle gère et qui ne paie pas déjà, l'abonnement va à celle-ci.
+     * depuis, qu'elle gère et qui ne paie pas déjà, l'abonnement va à celle-ci. Une page qui nommait une équipe ne vient
+     * jamais ici : sans elle, l'abonnement n'a pas d'équipe.
      */
     private Optional<Organization> created(StripeSubscription subscription, SubscriptionTerms terms) {
         String owner = subscription.meta(StripeSubscription.OWNER);
-        if (owner == null) {
+        if (owner == null || subscription.meta(StripeSubscription.ORGANIZATION) != null) {
             return Optional.empty();
         }
         Optional<User> person = users.findByKeycloakId(owner)

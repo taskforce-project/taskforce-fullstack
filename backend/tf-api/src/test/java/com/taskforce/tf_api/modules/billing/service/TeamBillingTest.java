@@ -105,7 +105,9 @@ class TeamBillingTest {
         StripeGateway.CheckoutRequest request = sent();
         assertThat(request.priceId()).isEqualTo("price_year");
         assertThat(request.seats()).isEqualTo(3);
-        assertThat(request.metadata()).containsExactly(java.util.Map.entry(StripeSubscription.ORGANIZATION, TEAM.toString()));
+        // L'équipe, et la personne qui paie : l'abonnement ne va à l'équipe que si elle en est encore la propriétaire.
+        assertThat(request.metadata()).containsExactly(java.util.Map.entry(StripeSubscription.ORGANIZATION, TEAM.toString()),
+            java.util.Map.entry(StripeSubscription.OWNER, "kc-ada"));
         assertThat(request.clientReferenceId()).isEqualTo(TEAM.toString());
         assertThat(request.customerId()).isNull();
         assertThat(request.customerEmail()).isEqualTo("ada@example.org");

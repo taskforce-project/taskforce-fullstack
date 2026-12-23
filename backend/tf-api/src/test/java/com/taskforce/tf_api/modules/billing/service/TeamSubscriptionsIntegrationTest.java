@@ -296,10 +296,66 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(reread(other).getStripeSubscriptionId()).isNull();
         assertThat(organizations.count()).isEqualTo(before);
-        // Payés depuis un Checkout du service, sans équipe pour les prendre : arrêtés chez Stripe.
+        // Payés depuis un Checkout du service, sans équipe pour les prendre : arrêtés chez Stripe. Celui du compte purgé
+        // s'arrête avec son client, qui s'efface : la carte et l'adresse que la page lui a données ne restent pas.
         verify(stripe).cancelNow("sub_member");
-        verify(stripe).cancelNow("sub_gone");
+        verify(stripe).deleteCustomer("cus_sub_gone");
+        verify(stripe, never()).cancelNow("sub_gone");
         verify(stripe).cancelNow("sub_nobody");
+        verify(stripe, never()).deleteCustomer("cus_sub_nobody");
+    }
+
+    @Test
+    @DisplayName("l'équipe nommée prend l'abonnement que sa propriétaire a payé, pas celui d'une personne qui ne l'est pas, ou "
+        + "plus ; et la page d'une équipe ne crée pas d'équipe à la place")
+    void the_named_team_takes_only_what_its_owner_paid() {
+        Organization owned = team("Owned", OrganizationPlan.TRIAL, null, null);
+        join(owned, ada, OrganizationRole.OWNER);
+        User bob = users.save(User.builder().keycloakId("kc-bob-bill").email("bob-bill@it.dev").displayName("Bob")
+            .isActive(true).build());
+        Organization bobs = team("Bob's", OrganizationPlan.TRIAL, null, null);
+        join(bobs, bob, OrganizationRole.OWNER);
+        User carol = users.save(User.builder().keycloakId("kc-carol-bill").email("carol-bill@it.dev").displayName("Carol")
+            .isActive(true).build());
+        long before = organizations.count();
+
+        assertThat(teams.apply(subscription("sub_by_owner", "active", 2, Map.of(StripeSubscription.ORGANIZATION,
+            owned.getUuid().toString(), StripeSubscription.OWNER, ada.getKeycloakId())), NOW)).isTrue();
+        // Ada paie la page de l'équipe de Bob, et Carol, sans équipe, celle d'une équipe qu'elle n'a plus.
+        assertThat(teams.apply(subscription("sub_not_owner", "active", 2, Map.of(StripeSubscription.ORGANIZATION,
+            bobs.getUuid().toString(), StripeSubscription.OWNER, ada.getKeycloakId())), NOW)).isFalse();
+        assertThat(teams.apply(subscription("sub_no_longer", "active", 2, Map.of(StripeSubscription.ORGANIZATION,
+            bobs.getUuid().toString(), StripeSubscription.OWNER, carol.getKeycloakId())), NOW)).isFalse();
+
+        assertThat(reread(owned).getStripeSubscriptionId()).isEqualTo("sub_by_owner");
+        assertThat(reread(bobs).getStripeSubscriptionId()).isNull();
+        assertThat(organizations.count()).isEqualTo(before);
+        verify(stripe).cancelNow("sub_not_owner");
+        verify(stripe).cancelNow("sub_no_longer");
+        verify(stripe, never()).cancelNow("sub_by_owner");
+        verify(stripe, never()).deleteCustomer(anyString());
+    }
+
+    @Test
+    @DisplayName("la page d'une équipe payée après l'effacement de sa propriétaire : l'héritière ne la prend pas, et le client "
+        + "que la page a créé s'efface chez Stripe, avec l'abonnement")
+    void a_page_paid_after_the_purge_goes_to_no_heir() {
+        Organization handed = team("Handed over", OrganizationPlan.TRIAL, null, null);
+        User heir = users.save(User.builder().keycloakId("kc-heir-bill").email("heir-bill@it.dev").displayName("Heir")
+            .isActive(true).build());
+        join(handed, heir, OrganizationRole.OWNER);
+        User erased = users.save(User.builder().keycloakId("kc-erased-bill").email(User.purgedEmail(99_002L))
+            .displayName("Deleted").isActive(false).build());
+
+        assertThat(teams.apply(subscription("sub_after_purge", "active", 2, Map.of(StripeSubscription.ORGANIZATION,
+            handed.getUuid().toString(), StripeSubscription.OWNER, erased.getKeycloakId())), NOW)).isFalse();
+
+        Organization after = reread(handed);
+        assertThat(after.getStripeSubscriptionId()).isNull();
+        assertThat(after.getStripeCustomerId()).isNull();
+        assertThat(after.getPlan()).isEqualTo(OrganizationPlan.TRIAL);
+        verify(stripe).deleteCustomer("cus_sub_after_purge");
+        verify(stripe, never()).cancelNow(anyString());
     }
 
     @Test

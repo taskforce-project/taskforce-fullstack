@@ -155,6 +155,9 @@ public class TeamBilling {
                     "The team has " + people + " people: choose " + people + " seats or more.");
             }
             metadata.put(StripeSubscription.ORGANIZATION, team.getUuid().toString());
+            // La personne qui paie, aussi pour une équipe qui existe : l'abonnement ne va à l'équipe que si elle en est
+            // encore la propriétaire à son arrivée (TeamSubscriptions).
+            metadata.put(StripeSubscription.OWNER, person.getKeycloakId());
             customer = team.getStripeCustomerId();
             reference = team.getUuid().toString();
         } else {
