@@ -30,6 +30,14 @@ export function SettingsModal() {
     <Dialog open={open} onOpenChange={(o) => { if (!o) closeSettings() }}>
       <DialogContent
         className="max-w-5xl sm:max-w-5xl w-[94vw] h-[84vh] gap-0 overflow-hidden p-0 sm:rounded-2xl"
+        // Le modal s'ouvre par le store, sans bouton de Radix à qui rendre le focus : il revient à ce qui l'a ouvert, au
+        // lieu de tomber sur la page entière.
+        onCloseAutoFocus={(event) => {
+          const opener = useSettingsStore.getState().opener
+          if (!opener?.isConnected) return
+          event.preventDefault()
+          opener.focus()
+        }}
       >
         <DialogTitle className="sr-only">{t.settings.title}</DialogTitle>
         {/* min-w-0 : DialogContent est en display:grid ; sans lui, ce grid-item flex gonfle à la
