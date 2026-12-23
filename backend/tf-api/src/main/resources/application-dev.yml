@@ -226,7 +226,7 @@ licensing:
   signing-key-file: ${TF_LICENSE_SIGNING_KEY_FILE:}
 
 # Le paiement des équipes par Stripe (modules/billing) : tout vient de l'environnement, rien n'est dans le dépôt. En
-# développement, des clés du mode test de Stripe, dans le .env du poste (ops/cloud/README.md, « Stripe en mode test »).
+# développement, des clés du mode test de Stripe, dans le .env.dev du poste (ops/cloud/README.md, « 11. Stripe in test mode »).
 # Sans clé ou sans prix, le paiement n'est pas proposé ; sans secret de webhook, les webhooks sont refusés. La TVA
 # automatique et la collecte du numéro de TVA restent éteintes tant que le statut fiscal du vendeur ne les demande pas.
 billing:

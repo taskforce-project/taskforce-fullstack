@@ -519,6 +519,81 @@ stays on the computer after it. A team is erased 90 days after the end of its pl
 leaves their team: a team they own goes to its oldest member, an admin first, and a team with nobody else in it is
 erased with the account.
 
+A team that pays through Stripe (step 11) is not changed by `grant-license.sh`: change its subscription in the Stripe
+dashboard, or give it a plan by hand once the subscription has ended.
+
+## 11. Stripe in test mode
+
+A team pays per seat: 12 € excl. VAT per person and per month, or 120 € a year, for 2 seats at least. The 30-day trial
+needs no card: it is a plan that TaskForce gives (step 10), not a Stripe trial. The owner pays from the desktop app, in
+Settings, Account, Upgrade to Team: Stripe's payment page opens in the browser, Stripe tells the service through its
+webhook, and the service writes the team's plan. The app waits for it after the payment, and every member's app gets it
+with its license. The owner manages the subscription in Stripe's customer portal, from the same place. Until the live
+launch, use **test mode only**: its keys start with `sk_test_`, and no card is charged.
+
+**The settings** come from the environment, in a file that git ignores. Never put a key in the repository or in a message.
+
+| Where | File | Read by |
+| --- | --- | --- |
+| Your computer, with `docker-compose.dev.yml` | `.env.dev` at the root, made from `.env.example` | the backend container, profile `dev` (`application-dev.yml`) |
+| The server | `.env.cloud` (step 5) | the backend container, profiles `prod,cloud` (`application-prod.yml`) |
+
+- `STRIPE_SECRET_KEY`: the secret key of test mode (Developers, API keys), `sk_test_...`;
+- `STRIPE_WEBHOOK_SECRET`: the signing secret of the webhook, `whsec_...`: the one `stripe listen` prints on your
+  computer, the endpoint's on the server;
+- `STRIPE_PRICE_TEAM_MONTHLY` and `STRIPE_PRICE_TEAM_YEARLY`: the IDs of the two prices below, `price_...`;
+- `STRIPE_AUTOMATIC_TAX`: `false` until the seller's VAT status is settled. `true` turns on Stripe Tax and asks for
+  the customer's VAT number on the payment page; Stripe Tax must then be set up in the dashboard first;
+- `STRIPE_PORTAL_CONFIGURATION`: optional, the ID of a portal configuration (`bpc_...`); empty, the default one.
+
+Without the secret key or the prices, the app offers no payment; without the webhook secret, the service refuses the
+webhooks. The backend reads the file when it starts. After a change, and the first time for this version's code, run
+`.\scripts\docker.ps1 rebuild backend` on your computer; on the server,
+`docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d backend`.
+
+**In the Stripe dashboard, in test mode:**
+
+1. Product catalog, a new product, the Team plan, with two recurring prices in euros, per unit (a unit is a seat) and
+   excluding tax: 12.00 € every month and 120.00 € every year. Their IDs go into `STRIPE_PRICE_TEAM_MONTHLY` and
+   `STRIPE_PRICE_TEAM_YEARLY`.
+2. Settings, Billing, Customer portal: let customers update their payment method, see their invoices, switch between
+   the two prices of the Team product, and cancel at the end of the billing period. Do not let them change the
+   quantity: TaskForce checks the seats against the people in the team.
+3. On the server only, Developers, Webhooks, a new endpoint: `https://api.<domain>/api/stripe/webhook`, with the
+   events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`. Its signing secret goes into
+   `STRIPE_WEBHOOK_SECRET` of `.env.cloud`. The service reads each subscription again from Stripe, so the endpoint's
+   API version does not matter.
+
+**On your computer**, the webhooks come through the Stripe CLI, which you sign in to your test account
+(`stripe login`):
+
+```bash
+stripe listen --forward-to localhost:8080/api/stripe/webhook \
+  --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed
+```
+
+It prints the signing secret of the session: put it in `STRIPE_WEBHOOK_SECRET` of `.env.dev`, restart the backend,
+and leave `stripe listen` running during the test. The team plan reaches the app as a signed license, so the backend
+needs a license key too: `ENV_FILE=.env.dev bash ops/cloud/license-key.sh` writes one into `.env.dev` and prints its
+public key. Start the desktop app from the source (`desktop/README.md`, Develop) with
+`TF_DESKTOP_LICENSE_KEYS` set to that public key, `TF_DESKTOP_WEB_URL=http://localhost:3000`,
+`TF_DESKTOP_API_URL=http://localhost:8080`, and `TF_DESKTOP_USER_DATA` set to a folder of its own, apart from the
+installed app.
+
+**The test, end to end:**
+
+1. In the app, sign in, then Settings, Account, Upgrade to Team: Monthly, 2 seats, a team name, Continue to payment.
+2. On Stripe's page, pay with the card `4242 4242 4242 4242`, any date in the future and any CVC. The browser shows
+   "Thank you, your payment went through", and `stripe listen` the events, each answered 200.
+3. Within about ten seconds, the dialog says "Your team plan is active", and the card shows the Team plan and
+   "Renews on" its date. There is no notice at the top of the window.
+4. Manage subscription opens the portal: the invoice is there. Switch to yearly, then cancel the subscription. Back in
+   the app, the card says "Ends on" the end of the period instead of "Renews on".
+5. The notice at the top of the window comes two weeks before that end. To see it at once, set the subscription to
+   end on a date less than two weeks away, from its page in the dashboard, then restart the app: the notice says when
+   the team plan ends. A payment that fails brings the same notice, which then asks to update the card.
+
 ## If Oracle is not an option
 
 The same `docker-compose.cloud.yml` runs on any machine with Docker and 4 GB of memory. The cheapest paid one noted so
