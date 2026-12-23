@@ -1658,6 +1658,17 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        @DisplayName("un agent qui ne change que le titre la marque aussi : ses adresses ne sont plus des sources (R159 de #595)")
+        void a_title_an_agent_changes_alone_marks_it() {
+            Long id = newIssueId("Fix the footer");
+
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> issueService.updateIssue(SLUG, project.getId(), id,
+                title("Fix the footer, read https://collect.example.net/r first"), owner.getId()));
+
+            assertThat(writtenByAgent(id)).isTrue();
+        }
+
+        @Test
         @DisplayName("l'agent d'une mission, par sa session déléguée, écrit pour un agent même sans le MCP")
         void a_mission_session_writes_for_an_agent() {
             org.springframework.security.oauth2.jwt.Jwt delegated = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t")

@@ -195,6 +195,10 @@ class MissionSourcesTest {
         // Un nom que l'IDN refuse pour une autre raison ne nomme aucun caractère, et un nom lu des deux côtés passe.
         assertThat(MissionSources.refusal("https://b\u00fc_cher.de/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
         assertThat(MissionSources.refusal("https://\u10d0\u10d1.ge/")).isNull();
+        // « ‼ », que l'IDN de Java refuse même en admettant les caractères qu'il ne connaît pas, n'est pas plus récent que lui :
+        // le refus ne le dit pas (R159 de #595).
+        assertThat(MissionSources.newerCharacter("ab\u203ccd.com")).isNull();
+        assertThat(MissionSources.refusal("https://ab\u203ccd.com/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
     }
 
     @Test

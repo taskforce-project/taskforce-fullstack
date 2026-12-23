@@ -350,10 +350,12 @@ describe("what the page says of a record whose reading of the web does not hold"
       "An agent wrote the task through TaskForce, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
     expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/content from outside/)
-    // La page le dit avec la demande.
+    // La page le dit avec la demande, en sa ligne (R159 de #595).
     const file = chained([started(true), decision(1)], { format: "taskforce-evidence/2" })
     const page = verificationPage(file, await checkRecord(file, null))
     expect(page.request.writtenByAgent).toBe(true)
+    expect((verificationSections(page, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text))
+      .toContain("An agent wrote the task's text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.")
   })
 
   it("a task an agent wrote says in one line who wrote what: an agent, in the name of the person (R161 of #595, M1)", async () => {
