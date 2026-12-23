@@ -42,7 +42,8 @@ export function BillingReturn({ outcome, back = null }: Readonly<{ outcome: Bill
         <p className="auth-subtitle">{text}</p>
       </div>
       {back && (
-        <Button asChild className="self-start">
+        // L'anneau du focus en pleine couleur, séparé du bouton par un espace du fond : 3:1 au moins contre le fond.
+        <Button asChild className="self-start ring-offset-background focus-visible:ring-ring focus-visible:ring-offset-2">
           <a href={appReturnUrl(back)} rel="noreferrer">{t.returnToApp}</a>
         </Button>
       )}
