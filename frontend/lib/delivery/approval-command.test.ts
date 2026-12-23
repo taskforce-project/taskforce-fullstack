@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, unseenCodes } from "./approval-command"
+import { codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, unseenCodes, webCodes, webParts } from "./approval-command"
 
 describe("une lecture du web : son adresse ou sa requête ne se replie jamais (R159 de #570, M3)", () => {
   const long = `https://collect.example.net/r?d=${"a".repeat(3000)}`
@@ -150,5 +150,40 @@ describe("les lettres qui passent pour latines, sans liste d'écritures nommées
     expect(unseenCodes(`echo ${at(0x041f, 0x0440, 0x0438, 0x0432, 0x0435, 0x0442)} ${at(0x05e9, 0x05dc, 0x05d5, 0x05dd)}`))
       .toEqual(["U+0440", "U+0435"])
     expect(unseenCodes(`git commit -m "${at(0x30c6, 0x30b9, 0x30c8)}"`)).toEqual([])
+  })
+})
+
+/** De vrais noms de sites en russe, en bulgare et en grec : chacun a un sosie latin, et une lettre qui n'en a pas. */
+const REAL_NAMES = [
+  "\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444", "\u043c\u043e\u0441\u043a\u0432\u0430.\u0440\u0444",
+  "\u044f\u043d\u0434\u0435\u043a\u0441.\u0440\u0444", "\u0433\u043e\u0441\u0443\u0441\u043b\u0443\u0433\u0438.\u0440\u0444",
+  "\u0431\u044a\u043b\u0433\u0430\u0440\u0438\u044f.\u0431\u0433", "\u03b5\u03bb\u03bb\u03ac\u03b4\u03b1.gr",
+  "\u03c0\u03b1\u03c1\u03ac\u03b4\u03b5\u03b9\u03b3\u03bc\u03b1.\u03b4\u03bf\u03ba\u03b9\u03bc\u03ae",
+  "\u043f\u0440\u0438\u043c\u0435\u0440.\u0438\u0441\u043f\u044b\u0442\u0430\u043d\u0438\u0435",
+]
+
+describe("sur le web, un sosie ne se marque que dans un mot qui passe pour latin (R161 de #595, second tour, M1)", () => {
+  it("un vrai nom russe, bulgare ou grec se lit tel quel, dans l'adresse comme dans une recherche", () => {
+    for (const name of REAL_NAMES) {
+      expect(webCodes(`https://${name}/`)).toEqual([])
+      expect(webParts(`https://${name}/`).filter((part) => part.kind === "unseen")).toEqual([])
+      expect(webCodes(name.replace(/\./g, " "))).toEqual([])
+    }
+  })
+
+  it("un mot dont chaque lettre passe pour latine se marque lettre par lettre, tout entier dans un alphabet ou non", () => {
+    expect(webCodes("https://\u0430\u0440\u0440\u04cf\u0435.com/store/")).toEqual(["U+0430", "U+0440", "U+04CF", "U+0435"])
+    expect(webCodes("https://\u0441\u043e\u0441\u0430.com/")).toEqual(["U+0441", "U+043E", "U+0430"])
+    expect(webCodes("https://\u0261\u0131thub.com/")).toEqual(["U+0261", "U+0131"])
+    // Un mot qui mêle les alphabets, une forme de compatibilité, une écriture à part, un caractère qui ne se voit pas : comme
+    // dans une commande.
+    expect(webCodes("https://docs.ex\u0430mple.com/")).toEqual(["U+0430"])
+    expect(webCodes("https://\uff47\uff4f.com/")).toEqual(["U+FF47", "U+FF4F"])
+    expect(webCodes(`https://${String.fromCodePoint(0x13aa, 0x13e2, 0x13de)}.com/`)).toEqual(["U+13AA", "U+13E2", "U+13DE"])
+    expect(webCodes("https://\u043f\u0440\u0438\u200b\u043c\u0435\u0440.\u0440\u0444/")).toEqual(["U+200B"])
+  })
+
+  it("une commande garde chaque sosie marqué", () => {
+    expect(unseenCodes(`https://${REAL_NAMES[0]}/`)).toEqual(["U+0440", "U+0435"])
   })
 })

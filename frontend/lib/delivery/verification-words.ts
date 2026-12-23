@@ -1,5 +1,5 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
-import { unseenCodes } from "@/lib/delivery/approval-command"
+import { webCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
@@ -723,7 +723,7 @@ function outcomeOf(r: PageRead): "done" | "failed" | "refused" | "unanswered" {
  */
 function marked(line: Line, r: PageRead, shown: string, t: Texts): Line[] {
   if (r.withheld) return [line]
-  const codes = unseenCodes(r.what)
+  const codes = webCodes(r.what)
   const said: Line[] = codes.length > 0 ? [{ text: fillText(t.read.marked, { codes: codes.join(", ") }), tone: "muted" }] : []
   return [{ ...line, marked: shown }, ...said]
 }

@@ -962,7 +962,8 @@ export const CONSTANTS_EN = {
       ascii: "In ASCII: {host}",
       marked: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
       // Said before the add, and kept in the toast after it, when the name mixes alphabets or has a character the list marks:
-      // a look-alike in one alphabet, like xn--80ak6aa92e.com, all in Cyrillic, is warned of too (R161 of #595, F4).
+      // a look-alike in one alphabet, like xn--80ak6aa92e.com, all in Cyrillic, is warned of too (R161 of #595, F4), but only
+      // when each letter of the word passes for a Latin one: a real Russian, Bulgarian or Greek name is not (second round, M1).
       lookalike: "This site's name mixes alphabets, or has characters that pass for Latin letters or don't show, as a look-alike of another site does: check it is the site you mean.",
       addedLookalike: "Source added. Its name mixes alphabets, or has characters that pass for Latin letters or don't show: check it is the site you mean.",
       urlLabel: "Address",

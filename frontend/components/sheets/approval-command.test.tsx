@@ -87,4 +87,16 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
     expect(screen.getByText("U+202E")).toHaveClass("whitespace-nowrap")
     expect(screen.getByText("Characters that don't show on screen, or that pass for Latin letters, are marked with their code: U+202E, U+200B.")).toBeInTheDocument()
   })
+
+  it("l'adresse d'une lecture du web se marque comme sur la page de vérification : un vrai nom russe, non ; une commande, si (R161 de #595, second tour, M1)", () => {
+    const real = "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/"
+    const { container, unmount } = render(<ApprovalCommand tool="WebFetch" text={real} open whole />)
+
+    expect(container.querySelector("pre code")?.textContent).toBe(real)
+    expect(screen.queryByText(/are marked with their code/)).toBeNull()
+    unmount()
+
+    render(<ApprovalCommand tool="Bash" text={`curl ${real}`} open />)
+    expect(screen.getByText(/are marked with their code: U\+0440, U\+0435\.$/)).toBeInTheDocument()
+  })
 })

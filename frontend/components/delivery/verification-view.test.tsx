@@ -122,6 +122,23 @@ describe("VerificationView", () => {
     expect(within(read).getByText(/are marked with their code: U\+0456\.$/)).toBeInTheDocument()
   })
 
+  it("R161 de #595, second tour, M1 : un vrai nom russe lu sur le web se montre tel quel, sans puce", async () => {
+    const real = "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/"
+    show(chained([
+      { type: "mission.started", data: { mission: 42, workspace: "acme", sources: [{ url: real, from: "task" }] } },
+      { type: "action.decided", actor: { kind: "rule", id: "fetch-web" }, data: { kind: "decision", tool: "WebFetch", effect: "allow",
+        facts: [{ tool: "WebFetch", actor: "agent", action: "web.fetch", url: real, host: "xn--e1afmkfd.xn--p1ai", source: "provided" }] } },
+      { type: "action.result", actor: { kind: "agent", id: "claude-code" }, data: { kind: "read", tool: "WebFetch", text: real,
+        action: "web.fetch", url: real, source: "provided", ok: true, status: 200, bytes: 100 } },
+    ], { format: "taskforce-evidence/2" }), null)
+    await screen.findByText(/^Checked in this app on/)
+
+    const read = screen.getByRole("region", { name: t.sections.read })
+    fireEvent.click(within(read).getByRole("button", { name: `Show the details of ${t.sections.read}` }))
+    expect(within(read).getByText(real).parentElement).toHaveTextContent(`Read ${real}`)
+    expect(within(read).queryByText(/^U\+/)).toBeNull()
+  })
+
   it("R161 M1 : une phrase d'abord ; chaque rubrique montre sa première ligne, le détail à un clic", async () => {
     show(example())
     await screen.findByText(/^Checked in this app on/)

@@ -38,13 +38,17 @@ const LOOKALIKES: ReadonlySet<number> = new Set([
   0x0131, 0x01c0, 0x0251, 0x0261, 0x0269, 0x1d04, 0x1d0f, 0x1d1c, 0x1d20, 0x1d21, 0x1d22, 0xa731,
 ])
 
+/** Une lettre de la liste des sosies : d'une autre écriture, ou latine hors ASCII, elle se lit comme une lettre ASCII. */
+function twin(char: string): boolean {
+  return LOOKALIKES.has(char.codePointAt(0) ?? 0)
+}
+
 /**
- * Un caractère hors ASCII qui se fait passer pour une lettre ou un chiffre latin : un sosie d'une autre écriture, ou une
- * forme de compatibilité (pleine chasse, lettre mathématique, `ℓ`) que NFKC ramène à de l'ASCII.
+ * Une forme de compatibilité (pleine chasse, lettre mathématique, `ℓ`) que NFKC ramène à une lettre ou un chiffre ASCII :
+ * aucune langue ne s'écrit ainsi.
  */
-function lookalike(char: string): boolean {
-  const code = char.codePointAt(0) ?? 0
-  return code > 0x7f && (LOOKALIKES.has(code) || /^[A-Za-z0-9]+$/.test(char.normalize("NFKC")))
+function compatible(char: string): boolean {
+  return (char.codePointAt(0) ?? 0) > 0x7f && /^[A-Za-z0-9]+$/.test(char.normalize("NFKC"))
 }
 
 /**
@@ -62,28 +66,49 @@ const WORD = /[\p{L}\p{M}\p{N}]/u
 const LATIN = /\p{Script_Extensions=Latin}/u
 const ASCII_LETTER = /[A-Za-z]/
 
-/** Un caractère que l'écran ne montre pas pour ce qu'il est : invisible, sosie d'une lettre latine, ou d'une écriture à part. */
-function unseen(char: string): boolean {
+/** Une lettre d'une écriture que l'UAX #31 ne recommande pas. */
+function apart(char: string): boolean {
+  return LETTER.test(char) && !RECOMMENDED.test(char)
+}
+
+/**
+ * Un caractère que l'écran ne montre pas pour ce qu'il est : invisible, forme de compatibilité, lettre d'une écriture à
+ * part ; et, sauf sur le web (voir {@link markedAt}), sosie d'une lettre latine.
+ */
+function unseen(char: string, web: boolean): boolean {
   return char !== "\n" && char !== "\t" && char !== " "
-    && (UNSEEN.test(char) || lookalike(char) || (LETTER.test(char) && !RECOMMENDED.test(char)))
+    && (UNSEEN.test(char) || compatible(char) || apart(char) || (!web && twin(char)))
+}
+
+/** Une lettre qui passe pour une lettre latine : ASCII, sosie, forme de compatibilité, ou d'une écriture à part. */
+function passesForLatin(char: string): boolean {
+  return !LETTER.test(char) || ASCII_LETTER.test(char) || twin(char) || compatible(char) || apart(char)
 }
 
 /**
  * Les caractères à marquer, par leur rang : ceux qui ne se voient pas pour ce qu'ils sont, et, dans un mot qui a des
  * lettres latines, chaque lettre d'une autre écriture : « кubectl » mêle un к cyrillique à des lettres latines, et le
  * mélange trompe même quand la lettre n'est sur aucune liste de sosies (UTS #39, détection des écritures mêlées).
+ *
+ * `web` : ce qui part pour le web, une adresse ou une recherche. Un sosie n'y trompe que dans un mot dont chaque lettre
+ * passe pour latine, qui se lit alors comme un nom latin (UTS #39, sosie d'une écriture entière) : un vrai nom russe, bulgare
+ * ou grec a presque toujours un sosie, mais aussi une lettre qui n'en a pas, et ne se marque pas (R161 de #595, second tour,
+ * M1).
  */
-function markedAt(chars: readonly string[]): Set<number> {
+function markedAt(chars: readonly string[], web = false): Set<number> {
   const marked = new Set<number>()
   let word: number[] = []
   const close = (): void => {
     if (word.some((i) => ASCII_LETTER.test(chars[i] ?? ""))) {
       for (const i of word) if (LETTER.test(chars[i] ?? "") && !LATIN.test(chars[i] ?? "")) marked.add(i)
     }
+    if (web && word.every((i) => passesForLatin(chars[i] ?? ""))) {
+      for (const i of word) if (twin(chars[i] ?? "")) marked.add(i)
+    }
     word = []
   }
   chars.forEach((char, i) => {
-    if (unseen(char)) marked.add(i)
+    if (unseen(char, web)) marked.add(i)
     if (WORD.test(char)) word.push(i)
     else close()
   })
@@ -105,8 +130,17 @@ export function codeOf(char: string): string {
 
 /** La commande en morceaux, caractère par caractère : jamais au milieu d'une paire de substitution. */
 export function commandParts(text: string): CommandPart[] {
+  return partsOf(text, false)
+}
+
+/** Une adresse ou une recherche du web en morceaux, comme une commande, ses sosies jugés mot par mot ({@link markedAt}). */
+export function webParts(text: string): CommandPart[] {
+  return partsOf(text, true)
+}
+
+function partsOf(text: string, web: boolean): CommandPart[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars)
+  const marked = markedAt(chars, web)
   const parts: CommandPart[] = []
   let start = 0
   let run = ""
@@ -126,8 +160,17 @@ export function commandParts(text: string): CommandPart[] {
 
 /** Les codes des caractères marqués, chacun une fois, dans l'ordre où ils viennent. */
 export function unseenCodes(text: string): string[] {
+  return codesOf(text, false)
+}
+
+/** Les codes des caractères marqués d'une adresse ou d'une recherche du web ({@link webParts}). */
+export function webCodes(text: string): string[] {
+  return codesOf(text, true)
+}
+
+function codesOf(text: string, web: boolean): string[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars)
+  const marked = markedAt(chars, web)
   return [...new Set(chars.filter((_, i) => marked.has(i)).map(codeOf))]
 }
 
