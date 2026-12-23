@@ -26,6 +26,7 @@ import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.agent.Question;
 import com.taskforce.tf_api.core.service.agent.QuestionNeeded;
 import com.taskforce.tf_api.core.service.agent.tools.IssueFields;
+import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.shared.exception.BusinessException;
 
 /**
@@ -208,14 +209,16 @@ public class ProjectGestures {
     public IssueGestures.Gesture create(String slug, Long userId, JsonNode args) {
         List<Question> asked = questions(slug, args);
         if (!asked.isEmpty()) throw new QuestionNeeded(asked);
+        // La clé qu'écrit l'agent a la forme de toutes les clés : le refus la lui dit, avant que rien ne se crée.
+        String identifier = text(optionalString(args, "identifier", 10)).toUpperCase(Locale.ROOT);
+        if (!identifier.isEmpty() && !Project.isKey(identifier)) throw new McpArgs.InvalidArgumentException(Project.KEY_FORM);
         Wanted wanted = wanted(args);
         String name = wanted.name();
         Repository repository = repository(slug, wanted, null);
 
         CreateProjectRequest request = new CreateProjectRequest();
         request.setName(name);
-        String identifier = text(optionalString(args, "identifier", 10));
-        request.setIdentifier(identifier.isEmpty() ? identifier(name) : identifier.toUpperCase(Locale.ROOT));
+        request.setIdentifier(identifier.isEmpty() ? identifier(name) : identifier);
         String description = text(optionalString(args, "description", 1000));
         if (!description.isEmpty()) request.setDescription(description);
         ProjectResponse project = projectService.createProject(slug, userId, request);

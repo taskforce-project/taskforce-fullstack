@@ -2,6 +2,7 @@ package com.taskforce.tf_api.core.service;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -219,7 +220,12 @@ public class ProjectService {
         // — c'est LUI, pas le nom, qui doit être unique. Le NOM reste libre : deux projets « demo » dans
         // un même workspace sont permis, avec des préfixes distincts. Plutôt que d'échouer sur collision,
         // on suffixe automatiquement (comme le slug de workspace) : DEMO → DEMO2 → DEMO3.
-        String identifier = uniqueIdentifier(workspace.getId(), request.getIdentifier().toUpperCase());
+        // La forme de la clé, pour chaque chemin : l'API la valide déjà, un agent par le MCP non (R159 de #598).
+        String wanted = request.getIdentifier() == null ? null : request.getIdentifier().toUpperCase(Locale.ROOT);
+        if (!Project.isKey(wanted)) {
+            throw new BusinessException(Project.KEY_FORM);
+        }
+        String identifier = uniqueIdentifier(workspace.getId(), wanted);
 
         Project project = Project.builder()
             .workspace(workspace)
