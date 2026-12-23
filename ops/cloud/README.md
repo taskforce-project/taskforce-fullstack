@@ -31,7 +31,8 @@ service only.
 | --- | --- | --- |
 | The account: name, e-mail address, password (hashed by Keycloak), two-step verification, passkeys | PostgreSQL | Until the person deletes the account, then 30 days |
 | The connected computers: their name, their system, the dates they signed in and were last opened | PostgreSQL | Until the night after the person signs them out, chooses a new password, or leaves the app unopened for 90 days |
-| A team with a plan: its name, its plan, its seats and the end of the plan, each member and their role. Not the licenses, signed again at each request | PostgreSQL | Until the night after 90 days past the end of its plan. A person leaves it when their account is erased; a team they own goes to its oldest member, an admin first, and a team with nobody else in it is erased with the account |
+| A team with a plan: its name, its plan, its seats and the end of the plan, each member and their role; for a team that pays through Stripe, its Stripe customer and subscription, the subscription's status and its next renewal. Not the licenses, signed again at each request | PostgreSQL | Until the night after 90 days past the end of its plan. A person leaves it when their account is erased; a team they own goes to its oldest member, an admin first, and a team with nobody else in it is erased with the account. The owner's erasure takes the team's Stripe identifiers with it and cancels the subscription at Stripe |
+| The Stripe events the service handled: their identifier, type and date, not their content | PostgreSQL | 30 days |
 | The codes sent by e-mail, with the address: all there is of a sign-up that was not finished | PostgreSQL | 7 days; a code works for 15 minutes |
 | Sign-ins and sign-in failures, with the e-mail address typed, and what the service did for each account. The person's IP address only for a sign-in with GitHub or Google, which goes through Keycloak's pages | Keycloak's events, in PostgreSQL | 30 days, or until the night after the account is deleted. A sign-in tried with an address that has no account: until the next night |
 | The dates of sign-ins, data exports and deletion requests, without an IP address | PostgreSQL | No end date; once the account is erased, they carry a number that names nobody |
@@ -40,8 +41,9 @@ service only.
 | | Each remote of step 7 | 35 days |
 
 The `Cloud - Service check` workflow tries these lines on a real service: `ops/cloud/check-service.sh`. The privacy
-policy (`frontend/lib/constants_en.ts`, `accountPrivacy`) says the same to the people, and names Oracle, Cloudflare and
-Brevo: change them together.
+policy (`frontend/lib/constants_en.ts`, `accountPrivacy`) says the same to the people, and names Oracle, Cloudflare,
+Brevo and Stripe: change them together. The card, the billing address, the VAT number and the invoices of a team that
+pays stay with Stripe (step 11): they never reach the service.
 
 ## Oracle's free tier, as read on 06/12/2026
 
