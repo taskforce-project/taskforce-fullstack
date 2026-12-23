@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterAll, describe, expect, it, vi } from "vitest"
 import { render, screen } from "@testing-library/react"
 
 /**
@@ -9,21 +9,17 @@ vi.mock("@/lib/contexts/auth-context", () => ({ useAuth: () => ({ user: null, lo
 // L'offre se lit sans fin : la carte reste sur ses lignes fantômes, seul son titre compte ici.
 vi.mock("@/lib/api/license-service", () => ({ getLicenseStatus: vi.fn(() => new Promise(() => {})) }))
 
-/** Build desktop : le drapeau est figé au chargement, la page est rechargée avec lui. */
-async function desktopPanels() {
-  vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
-  vi.resetModules()
-  return (await import("./page")).SettingsPanels
-}
+// Build desktop : le drapeau est figé au chargement, la page se charge après lui. Une fois, à la lecture du fichier,
+// comme `client.desktop.test.ts` : la page est grosse, et son chargement ne compte pas dans le temps de l'essai.
+vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
+const { SettingsPanels } = await import("./page")
 
 describe("Settings, Account in the desktop app", () => {
-  afterEach(() => {
+  afterAll(() => {
     vi.unstubAllEnvs()
   })
 
-  it("lets the title of the plan take the focus, its ring around the title only", async () => {
-    const SettingsPanels = await desktopPanels()
-
+  it("lets the title of the plan take the focus, its ring around the title only", () => {
     render(<SettingsPanels active="account" />)
 
     const title = screen.getByRole("heading", { name: "Plan" })
