@@ -118,6 +118,58 @@ export type DesktopAiSaveResult = { ok: true; view: DesktopAiView } | { ok: fals
 /** Réponse d'une action de la coque : la valeur, ou le message à montrer. */
 export type DesktopResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
+/** La période d'un abonnement d'équipe : chaque mois, ou chaque année. */
+export type DesktopBillingInterval = "MONTH" | "YEAR";
+
+/**
+ * Ce que coûte un siège de l'offre Équipe, tel que Stripe le facture (cf. `desktop/src/account.ts`, `billingPrices`) :
+ * la devise (ISO 4217, en minuscules), le prix d'un siège par mois et par an dans la plus petite unité de la devise (des
+ * centimes), et la TVA : ajoutée, comprise, ou `null` quand l'app n'en sait rien.
+ */
+export interface DesktopBillingPrices {
+  currency: string;
+  monthly: number;
+  yearly: number;
+  vat: "ADDED" | "INCLUDED" | null;
+}
+
+/** Les prix que la coque rend, s'ils en ont la forme ; sinon `null`, comme sans prix. */
+export function readBillingPrices(value: unknown): DesktopBillingPrices | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { currency, monthly, yearly, vat } = value as Record<string, unknown>;
+  const amount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+  if (typeof currency !== "string" || !/^[a-z]{3}$/.test(currency) || !amount(monthly) || !amount(yearly)) return null;
+  if (vat !== null && vat !== "ADDED" && vat !== "INCLUDED") return null;
+  return { currency, monthly, yearly, vat };
+}
+
+/**
+ * Ce que l'app demande pour payer son équipe (cf. `desktop/src/account.ts`, `readCheckoutChoice`) : la période, les
+ * sièges (2 à 9999), et le nom de l'équipe à créer quand la personne n'en a pas.
+ */
+export interface DesktopCheckoutChoice {
+  interval: DesktopBillingInterval;
+  seats: number;
+  team?: string;
+}
+
+/**
+ * Ce que la coque rend d'une page de Stripe demandée. Refusée, la raison que le service nomme, quand il en nomme une :
+ * `PAYMENT_PENDING` dit que la page précédente est payée et que son abonnement n'est pas encore arrivé.
+ */
+export type DesktopBillingResult = { ok: true } | { ok: false; error: string; refusal?: string };
+
+/**
+ * Ce que la coque a pu faire de la relecture de la licence en ligne : relue, hors ligne (ou le service muet), refusée
+ * pour trop de demandes (plus tard, la licence gardée reste), ou la session fermée.
+ */
+export type DesktopLicenseRefresh = "renewed" | "offline" | "limited" | "ended";
+
+/** La réponse de la coque, lue : ce qu'elle ne dit pas (une coque d'avant) compte comme hors ligne. */
+export function readLicenseRefresh(value: unknown): DesktopLicenseRefresh {
+  return value === "renewed" || value === "limited" || value === "ended" ? value : "offline";
+}
+
 /**
  * Outils de la personne pour les tâches de Claude Code (cf. `desktop/src/tools.ts`). `claude.signedIn` vaut `null`
  * quand la version installée ne sait pas le dire.
@@ -203,6 +255,18 @@ export interface DesktopBridge {
   openProfile?(profileId: string): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Ouvre le compte TaskForce en ligne (mot de passe, double authentification, suppression) dans le navigateur. */
   openAccountPage(): Promise<void>;
+  /**
+   * Payer l'équipe : la page de paiement de Stripe, ou son portail client, s'ouvre dans le navigateur, avec la session de
+   * l'ordinateur ; la licence se relit à la demande pendant que le paiement arrive au service. Absent d'une coque plus
+   * ancienne.
+   */
+  readonly billing?: {
+    checkout(choice: DesktopCheckoutChoice): Promise<DesktopBillingResult>;
+    portal(): Promise<DesktopBillingResult>;
+    refreshLicense(): Promise<unknown>;
+    /** Ce que coûte un siège, lu par la coque au service ; absent d'une coque plus ancienne. */
+    prices?(): Promise<unknown>;
+  };
   checkForUpdates(): Promise<DesktopUpdateCheck>;
   /** Mise à jour de l'app : son état, reçu à chaque changement, et le redémarrage sur la version téléchargée. */
   readonly updater?: {
@@ -234,6 +298,8 @@ export interface DesktopBridge {
    * l'écoute. Absent d'une coque d'avant le renouvellement quotidien.
    */
   onLicenseChanged?(callback: () => void): () => void;
+  /** Le bouton « Return to TaskForce » d'une page de Stripe a ramené la fenêtre : l'interface relit l'offre. */
+  onBillingReturn?(callback: () => void): () => void;
   /**
    * Boutons du système (réduire, agrandir, fermer), posés sur la barre du haut de l'interface : couleurs du thème, et
    * hauteur de cette barre depuis le haut de la fenêtre.

@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+
+import type { LicenseStatus } from "@/lib/api/license-service"
+
+vi.mock("@/lib/api/license-service", () => ({ getLicenseStatus: vi.fn() }))
+
+const FREE: LicenseStatus = { state: "FREE", plan: null, organization: null, role: null, seats: null, expiresAt: null,
+  endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
+const PAID: LicenseStatus = { state: "ACTIVE", plan: "TEAM", organization: "Analytical Engines", role: "OWNER", seats: 5,
+  expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null, renewsAt: "2027-01-31T00:00:00", paymentFailed: false }
+const TRIAL: LicenseStatus = { ...PAID, plan: "TRIAL", endsAt: "2027-01-20T00:00:00", renewsAt: null }
+
+function installBridge() {
+  const billing = {
+    checkout: vi.fn().mockResolvedValue({ ok: true }),
+    portal: vi.fn().mockResolvedValue({ ok: true }),
+    refreshLicense: vi.fn().mockResolvedValue(undefined),
+  }
+  ;(window as Window & { taskforceDesktop?: unknown }).taskforceDesktop = { billing }
+  return billing
+}
+
+/** La carte, sa licence lue du backend local (simulé) et le compte du moment, connecté ou non. */
+async function load(status: LicenseStatus, signedIn = true) {
+  vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
+  vi.resetModules()
+  const service = await import("@/lib/api/license-service")
+  vi.mocked(service.getLicenseStatus).mockResolvedValue(status)
+  const { DesktopPlanCard } = await import("./desktop-plan-card")
+  const { useDesktopAccountStore } = await import("@/lib/store/desktop-account-store")
+  useDesktopAccountStore.setState({ account: { signedIn, email: signedIn ? "ada@example.com" : "" } })
+  const { useLicenseStore } = await import("@/lib/store/license-store")
+  return { DesktopPlanCard, useLicenseStore, getLicenseStatus: vi.mocked(service.getLicenseStatus) }
+}
+
+describe("DesktopPlanCard: paying for the team, and managing what it pays", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    delete (window as Window & { taskforceDesktop?: unknown }).taskforceDesktop
+  })
+
+  it("offers the team plan to a signed-in person without a team", async () => {
+    installBridge()
+    const { DesktopPlanCard } = await load(FREE)
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByRole("button", { name: "Upgrade to Team" })).toBeInTheDocument()
+  })
+
+  it("offers nothing to pay without an account: the session pays", async () => {
+    installBridge()
+    const { DesktopPlanCard } = await load(FREE, false)
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Free")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+  })
+
+  it("lets the owner of a paid team open the customer portal, says the renewal, and says why the portal did not open", async () => {
+    const billing = installBridge()
+    const { DesktopPlanCard } = await load(PAID)
+    const user = userEvent.setup()
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Renews on 31 January 2027.")).toBeInTheDocument()
+    // Où résilier, et que Stripe s'ouvre dans le navigateur, se lit avant d'y aller, et avec le bouton.
+    expect(screen.getByRole("button", { name: "Manage subscription" })).toHaveAccessibleDescription(
+      "Change the card or the billing period, get invoices, or cancel. Opens Stripe in your browser.")
+    await user.click(screen.getByRole("button", { name: "Manage subscription" }))
+    expect(billing.portal).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+    billing.portal.mockResolvedValue({ ok: false, error: "TaskForce couldn't reach your account. Check your connection and try again." })
+    await user.click(screen.getByRole("button", { name: "Manage subscription" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("TaskForce couldn't reach your account.")
+  })
+
+  it("keeps the open dialog when the payment arrives, then hands the focus to the new plan", async () => {
+    installBridge()
+    const { DesktopPlanCard, useLicenseStore, getLicenseStatus } = await load(TRIAL)
+    const user = userEvent.setup()
+    render(<DesktopPlanCard />)
+    await user.click(await screen.findByRole("button", { name: "Upgrade to Team" }))
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    expect(await screen.findByRole("heading", { name: "Finish paying in your browser" })).toBeInTheDocument()
+
+    // La relecture de l'attente trouve l'équipe payée : la carte propose de gérer l'abonnement, le dialogue le dit.
+    getLicenseStatus.mockResolvedValue(PAID)
+    await useLicenseStore.getState().checkPayment()
+
+    expect(await screen.findByRole("heading", { name: "Your team plan is active" })).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Close" }))
+    expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Manage subscription" })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText("Team").parentElement).toHaveFocus())
+    expect(useLicenseStore.getState().payment).toBe("idle")
+  })
+
+  it("reads the plan online on its own while on screen after the portal opened, and stops once it leaves", async () => {
+    const billing = installBridge()
+    const { DesktopPlanCard, useLicenseStore } = await load(PAID)
+    const { PAYMENT_POLL_MS } = await import("@/lib/store/license-store")
+    const { unmount } = render(<DesktopPlanCard />)
+    expect(await screen.findByText("Renews on 31 January 2027.")).toBeInTheDocument()
+
+    vi.useFakeTimers()
+    await act(() => useLicenseStore.getState().openPortal())
+    await act(() => vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    await act(() => vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+
+    unmount()
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS * 4)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+  })
+
+  it("checks the plan online on demand, and says it is up to date, or why it could not be checked", async () => {
+    const billing = installBridge()
+    billing.refreshLicense.mockResolvedValue("renewed")
+    const { DesktopPlanCard, getLicenseStatus } = await load({ ...PAID, role: "MEMBER" })
+    const user = userEvent.setup()
+    render(<DesktopPlanCard />)
+    const button = await screen.findByRole("button", { name: "Check for changes" })
+    const line = screen.getByRole("status")
+    expect(line).toBeEmptyDOMElement()
+
+    await user.click(button)
+    expect(line).toHaveTextContent("Checking…")
+    expect(button).toHaveAttribute("aria-disabled", "true")
+    // Une seconde demande pendant la première ne relit pas deux fois.
+    await user.click(button)
+    expect(await screen.findByText("Your plan is up to date.")).toBe(line)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+    expect(button).not.toHaveAttribute("aria-disabled")
+    expect(button).toHaveFocus()
+
+    billing.refreshLicense.mockResolvedValue("offline")
+    await user.click(button)
+    expect(await screen.findByText("TaskForce couldn't reach the service. Try again in a moment.")).toBe(line)
+    // Trop de demandes (deux postes derrière la même adresse) : attendre une minute.
+    billing.refreshLicense.mockResolvedValue("limited")
+    await user.click(button)
+    expect(await screen.findByText("TaskForce checked too often. Try again in a minute.")).toBe(line)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("offers no check without an account: nothing to read online", async () => {
+    installBridge()
+    const { DesktopPlanCard } = await load(FREE, false)
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Free")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Check for changes" })).not.toBeInTheDocument()
+  })
+
+  it("tells an admin or a member that the owner manages the plan, without a button", async () => {
+    installBridge()
+    const { DesktopPlanCard } = await load({ ...PAID, role: "MEMBER" })
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Your team's owner manages its plan and its payment.")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Manage subscription" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+  })
+})

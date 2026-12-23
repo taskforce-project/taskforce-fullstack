@@ -1,6 +1,7 @@
 package com.taskforce.tf_api.modules.licensing.domain;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 import java.util.UUID;
 
 import com.taskforce.tf_api.shared.audit.AuditableEntity;
@@ -56,8 +57,57 @@ public class Organization extends AuditableEntity {
     @Column(name = "paid_until", nullable = false)
     private LocalDateTime paidUntil;
 
+    /** Le client Stripe de l'équipe, quand elle a payé par Stripe : celui que le portail ouvre (V141). */
+    @Column(name = "stripe_customer_id")
+    private String stripeCustomerId;
+
+    /** L'abonnement Stripe de l'équipe, un seul à la fois (V141). */
+    @Column(name = "stripe_subscription_id")
+    private String stripeSubscriptionId;
+
+    /** Le statut de cet abonnement, tel que Stripe l'écrit ({@code active}, {@code past_due}, {@code canceled}...). */
+    @Column(name = "subscription_status", length = 24)
+    private String subscriptionStatus;
+
+    /** La période de cet abonnement, d'après son prix : {@code MONTH} ou {@code YEAR} (V141). */
+    @Column(name = "subscription_interval", length = 5)
+    private String subscriptionInterval;
+
+    /**
+     * Le prochain renouvellement (UTC), quand l'abonnement se renouvelle : la licence n'a alors pas de fin. Vide quand il
+     * est résilié, quand un paiement a échoué, et sans abonnement.
+     */
+    @Column(name = "renews_at")
+    private LocalDateTime renewsAt;
+
+    /** Les statuts d'un abonnement qui court encore : l'équipe le paie, ou Stripe relance un paiement qui a échoué. */
+    private static final Set<String> RUNNING = Set.of("active", "trialing", "past_due", "unpaid");
+
+    /** Les statuts d'un abonnement dont un paiement a échoué : Stripe relance, l'app prévient. */
+    private static final Set<String> PAYMENT_FAILED = Set.of("past_due", "unpaid");
+
     /** L'organisation est active à cet instant (UTC). */
     public boolean activeAt(LocalDateTime now) {
         return now.isBefore(paidUntil);
+    }
+
+    /** L'équipe a un abonnement Stripe qui court : un second Checkout la ferait payer deux fois. */
+    public boolean hasRunningSubscription() {
+        return stripeSubscriptionId != null && running(subscriptionStatus);
+    }
+
+    /** Un abonnement dans ce statut court encore : il prélève, ou Stripe relance un paiement qui a échoué. */
+    public static boolean running(String subscriptionStatus) {
+        return subscriptionStatus != null && RUNNING.contains(subscriptionStatus);
+    }
+
+    /** L'abonnement se renouvelle : la licence n'a pas de fin, l'app dit quand il se renouvelle. */
+    public boolean renews() {
+        return renewsAt != null;
+    }
+
+    /** Un paiement de l'abonnement a échoué, et Stripe le relance : la licence a une fin, que l'app annonce. */
+    public boolean paymentFailed() {
+        return subscriptionStatus != null && PAYMENT_FAILED.contains(subscriptionStatus);
     }
 }

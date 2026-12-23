@@ -17,6 +17,24 @@ const bridge = {
   checkForUpdates: vi.fn(),
 };
 
+describe("seat prices from the shell", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("passes on prices of the right shape only", async () => {
+    const { readBillingPrices } = await loadDesktop("true");
+    const prices = { currency: "eur", monthly: 1200, yearly: 12000, vat: "ADDED" };
+
+    expect(readBillingPrices(prices)).toEqual(prices);
+    expect(readBillingPrices({ ...prices, vat: null })).toEqual({ ...prices, vat: null });
+    for (const odd of [
+      null, undefined, "prices", { ...prices, vat: undefined }, { ...prices, vat: "SOMETIMES" }, { ...prices, currency: "EUR" },
+      { ...prices, monthly: 0 }, { ...prices, yearly: 1.5 }, { ...prices, monthly: "1200" }, { ...prices, currency: 978 },
+    ]) {
+      expect(readBillingPrices(odd), JSON.stringify(odd)).toBeNull();
+    }
+  });
+});
+
 describe("desktop bridge", () => {
   afterEach(() => {
     vi.unstubAllEnvs();

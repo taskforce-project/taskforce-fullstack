@@ -1,11 +1,16 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 
+import { Loader2 } from "lucide-react"
+
+import { DesktopUpgradeDialog } from "@/components/desktop/desktop-upgrade-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { billingAction, ownerManagesLine } from "@/lib/desktop-billing"
 import { cardLines, planName } from "@/lib/desktop-license"
-import { useLicenseStore } from "@/lib/store/license-store"
+import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
+import { useLicenseStore, type PlanCheck } from "@/lib/store/license-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 
 /**
@@ -25,13 +30,29 @@ export const SHOW_READING_MS = 600
  * tomber sur la page entière ; un focus mis ailleurs entre-temps y reste. Elle vient alors dans la vue : plus haute que
  * la ligne qu'elle remplace, elle peut finir sous le bord des réglages. Sa marge de défilement garde son anneau de focus
  * entier dans la vue.
+ *
+ * Avec un compte connecté, la carte propose de payer l'équipe (Stripe, dans le navigateur) à qui le peut : la
+ * propriétaire, ou la personne sans équipe ; à la propriétaire d'une équipe payée, de gérer son abonnement (cf.
+ * `billingAction`). Un admin ou un membre lit que la propriétaire s'en occupe. Dans le quart d'heure qui suit l'ouverture
+ * du portail, la carte à l'écran relit l'offre en ligne d'elle-même (cf. `viewPlan`). Avec un compte connecté, « Check for
+ * changes » la relit tout de suite, et dit dans sa zone annoncée qu'elle cherche, puis que l'offre est à jour, que le
+ * service n'a pas répondu, ou qu'il demande d'attendre une minute.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
   const status = useLicenseStore((s) => s.status)
   const failed = useLicenseStore((s) => s.failed)
   const load = useLicenseStore((s) => s.load)
+  const openPortal = useLicenseStore((s) => s.openPortal)
+  const opening = useLicenseStore((s) => s.opening)
+  const billingError = useLicenseStore((s) => s.billingError)
+  const viewPlan = useLicenseStore((s) => s.viewPlan)
+  const checkPlan = useLicenseStore((s) => s.checkPlan)
+  // La relecture demandée par « Check for changes » : en cours, puis ce qu'elle a donné.
+  const [check, setCheck] = useState<"checking" | PlanCheck | null>(null)
+  const signedIn = useDesktopAccountStore((s) => s.account?.signedIn === true)
   const plan = useRef<HTMLDivElement>(null)
+  const manageHint = useId()
   // Le focus était sur « Try again » quand la ligne a disparu : l'offre qui la remplace le prend.
   const focusWasOnRetry = useRef(false)
   // React détache la ref du bouton avant de l'ôter de la page : le focus y est encore, ou non.
@@ -48,6 +69,11 @@ export function DesktopPlanCard() {
     void load()
   }, [load])
 
+  useEffect(() => {
+    viewPlan(true)
+    return () => viewPlan(false)
+  }, [viewPlan])
+
   useLayoutEffect(() => {
     if (!status || !focusWasOnRetry.current) return
     focusWasOnRetry.current = false
@@ -62,6 +88,14 @@ export function DesktopPlanCard() {
     const read = await load()
     if (read === null) await shown
     setRetry(read === null ? "failed" : null)
+  }
+
+  const checkNow = async () => {
+    if (check === "checking") return
+    setCheck("checking")
+    const shown = new Promise((resolve) => setTimeout(resolve, SHOW_READING_MS))
+    const [found] = await Promise.all([checkPlan(), shown])
+    setCheck(found)
   }
 
   if (!status && failed) {
@@ -90,16 +124,66 @@ export function DesktopPlanCard() {
       </div>
     )
   }
+  const action = signedIn ? billingAction(status) : null
+  const ownerManages = ownerManagesLine(t, status)
+  // Le paiement arrivé remplace le bouton du dialogue par « Manage subscription » : fermé, le dialogue rend le focus à
+  // l'offre, qui dit la nouvelle.
+  const focusPlan = () => {
+    plan.current?.focus({ preventScroll: true })
+    plan.current?.scrollIntoView({ block: "nearest" })
+  }
   return (
-    <div
-      ref={plan}
-      tabIndex={-1}
-      className="flex scroll-m-1 flex-col gap-1 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
-    >
-      <p className="text-sm text-foreground">{planName(t, status)}</p>
-      {cardLines(t, status).map((line) => (
-        <p key={line} className="text-sm text-muted-foreground">{line}</p>
-      ))}
+    <div className="flex flex-col gap-3">
+      <div
+        ref={plan}
+        tabIndex={-1}
+        className="flex scroll-m-1 flex-col gap-1 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      >
+        <p className="text-sm text-foreground">{planName(t, status)}</p>
+        {cardLines(t, status).map((line) => (
+          <p key={line} className="text-sm text-muted-foreground">{line}</p>
+        ))}
+        {ownerManages && <p className="text-sm text-muted-foreground">{ownerManages}</p>}
+      </div>
+      {signedIn && (
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+          <Button
+            variant="link"
+            className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
+            aria-disabled={check === "checking" || undefined}
+            onClick={() => void checkNow()}
+          >
+            {t.checkPlan}
+          </Button>
+          <span role="status">
+            {check === "checking" ? t.checking
+              : check === "current" ? t.planCurrent
+              : check === "unreachable" ? t.planUnreachable
+              : check === "limited" ? t.planLimited
+              : null}
+          </span>
+        </p>
+      )}
+      {signedIn && <DesktopUpgradeDialog status={status} offered={action === "subscribe"} returnFocus={focusPlan} />}
+      {action === "manage" && (
+        <div className="flex flex-col gap-1.5">
+          <Button
+            size="sm"
+            variant="outline"
+            className="self-start"
+            aria-disabled={opening || undefined}
+            aria-describedby={manageHint}
+            onClick={() => {
+              if (!opening) void openPortal()
+            }}
+          >
+            {opening ? (<><Loader2 className="size-4 animate-spin" aria-hidden />{t.opening}</>) : t.manage}
+          </Button>
+          {/* Ce que le portail permet, résilier compris, et qu'il s'ouvre dans le navigateur : avant d'y aller. */}
+          <p id={manageHint} className="text-xs text-muted-foreground">{t.manageHint}</p>
+          {billingError && <p role="alert" className="text-sm text-destructive">{billingError}</p>}
+        </div>
+      )}
     </div>
   )
 }

@@ -442,6 +442,16 @@ describe('AuthContext', () => {
       await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith('/onboarding'));
     });
 
+    it("leaves Stripe's return page in place, after a payment made from the desktop app", async () => {
+      vi.stubGlobal('location', { pathname: '/billing/done' });
+      vi.mocked(authService.authService.getCurrentUser).mockReturnValue({ ...mockUser, onboardingCompleted: false });
+
+      const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider });
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(mockRouter.replace).not.toHaveBeenCalled();
+    });
+
     it("depuis /auth/login, route vers l'app quand l'onboarding est fait", async () => {
       vi.stubGlobal('location', { pathname: '/auth/login' });
       vi.mocked(authService.authService.getCurrentUser).mockReturnValue({ ...mockUser, onboardingCompleted: true });

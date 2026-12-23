@@ -133,7 +133,9 @@ public class SecurityConfig {
         "/api/mcp/oauth/callback",
         // Nos documents de métadonnées client (CIMD) : le serveur d'autorisation d'un éditeur les lit (TF-J2-12).
         "/api/mcp/oauth/client.json",
-        "/api/mcp/oauth/desktop-client.json"
+        "/api/mcp/oauth/desktop-client.json",
+        // Les webhooks de Stripe : aucun jeton possible, la signature du corps (STRIPE_WEBHOOK_SECRET) les authentifie.
+        "/api/stripe/webhook"
     };
 
     // CSP stricte pour une API REST (pas de HTML servi — aucune ressource active autorisée)

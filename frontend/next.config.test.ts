@@ -23,3 +23,22 @@ describe("the Content-Security-Policy", () => {
     expect(policy).toMatch(/script-src [^;]*https:\/\/challenges\.cloudflare\.com/)
   })
 })
+
+/** Les pages que l'app desktop n'a pas : un lien resté vers elles ramène à l'app. */
+describe("the pages of the online service only", () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  async function redirected(): Promise<string[]> {
+    vi.resetModules()
+    const { default: config } = await import("./next.config")
+    return ((await config.redirects?.()) ?? []).map(({ source }) => source)
+  }
+
+  it("sends the desktop app back home from Stripe's return pages, and serves them online", async () => {
+    vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
+    expect(await redirected()).toContain("/billing/:path*")
+
+    vi.stubEnv("NEXT_PUBLIC_DESKTOP", "false")
+    expect(await redirected()).not.toContain("/billing/:path*")
+  })
+})

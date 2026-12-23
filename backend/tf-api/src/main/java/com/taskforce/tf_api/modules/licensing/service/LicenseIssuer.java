@@ -78,7 +78,14 @@ public class LicenseIssuer {
         return sessions.userOf(sessionToken)
             .flatMap(users::findById)
             .map(user -> issue(user, sessionToken).map(DesktopLicenseResponse::of)
-                .orElseGet(() -> new DesktopLicenseResponse(null)));
+                .orElseGet(() -> new DesktopLicenseResponse(null, ended(user))));
+    }
+
+    /** La fin de l'offre finie de l'équipe de la personne, si elle y est encore : l'app la dit finie à cette date. */
+    private String ended(User user) {
+        return members.findWithOrganizationByUserId(user.getId())
+            .map(member -> member.getOrganization().getPaidUntil().toInstant(ZoneOffset.UTC).toString())
+            .orElse(null);
     }
 
     /** La licence signée d'une personne pour le poste de cette session, si son organisation est active. */
@@ -92,16 +99,21 @@ public class LicenseIssuer {
     }
 
     /**
-     * Ce que dit la licence : l'offre a une fin (l'essai, l'attribution à la main), la licence ne la dépasse pas et
-     * l'app prévient avant. L'abonnement qui se renouvelle (lot Stripe) n'en aura pas.
+     * Ce que dit la licence : l'offre a une fin (l'essai, l'attribution à la main, l'abonnement résilié ou impayé), la
+     * licence ne la dépasse pas et l'app prévient avant. L'abonnement qui se renouvelle n'a pas de fin : sa licence dit son
+     * renouvellement, et l'app ne prévient de rien. Elle vaut alors {@link #VALIDITY}, même au-delà de la période payée :
+     * l'app la renouvelle chaque jour, et le service n'en rend plus une fois la période et sa marge passées sans paiement.
      */
     static License license(User user, OrganizationMember member, String sessionToken, Instant now) {
         Organization organization = member.getOrganization();
-        Instant ends = organization.getPaidUntil().toInstant(ZoneOffset.UTC);
         Instant renewBy = now.plus(VALIDITY);
+        Instant ends = organization.renews() ? null : organization.getPaidUntil().toInstant(ZoneOffset.UTC);
+        Instant renews = organization.renews() ? organization.getRenewsAt().toInstant(ZoneOffset.UTC) : null;
         return new License(user.getKeycloakId(), organization.getUuid(), organization.getName(),
             member.getRole(), organization.getPlan(), organization.getSeats(), now,
-            renewBy.isBefore(ends) ? renewBy : ends, ends, device(sessionToken));
+            ends == null || renewBy.isBefore(ends) ? renewBy : ends, ends, device(sessionToken), renews,
+            organization.paymentFailed(),
+            organization.hasRunningSubscription() ? organization.getSubscriptionInterval() : null);
     }
 
     /** L'empreinte de la session du poste, en hexadécimal : la coque la calcule de même ({@code desktop/src/license.ts}). */

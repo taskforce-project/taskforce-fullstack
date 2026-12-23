@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.core.service;
 
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -9,8 +10,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 import com.taskforce.tf_api.core.enums.WorkspaceRole;
+import com.taskforce.tf_api.core.event.PayerErasedEvent;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.model.WorkspaceMember;
@@ -36,6 +40,7 @@ import static org.mockito.Mockito.verify;
  */
 @DisplayName("GdprService (intégration Postgres)")
 @Import(GdprService.class)
+@RecordApplicationEvents
 class GdprServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Autowired private GdprService gdprService;
@@ -44,6 +49,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
     @Autowired private EntityManager entityManager;
     @Autowired private WorkspaceRepository workspaceRepository;
     @Autowired private WorkspaceMemberRepository workspaceMemberRepository;
+    @Autowired private ApplicationEvents events;
 
     @MockitoBean private KeycloakService keycloakService;
     @MockitoBean private AuditService auditService;
@@ -155,7 +161,8 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("purgeAccount efface ce qui ouvrait le compte : passkeys, ordinateurs connectés, codes envoyés à l'adresse")
+    @DisplayName("purgeAccount efface ce qui ouvrait le compte : passkeys, ordinateurs connectés, codes envoyés à l'adresse, "
+        + "dernière page de paiement")
     void purge_erases_what_opened_the_account() {
         User other = userRepository.save(User.builder()
             .keycloakId("kc-other").email("other@it.dev").displayName("Other").jobTitle("Designer").isActive(true).build());
@@ -167,6 +174,8 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
                 + "backup_state, label) VALUES (?, ?, 'k'::bytea, false, false, 'Phone')", "cred-" + person.getId(), handle);
             jdbcTemplate.update("INSERT INTO desktop_sessions (user_id, name, token_hash, expires_at, created_at, updated_at) "
                 + "VALUES (?, 'Windows', ?, now(), now(), now())", person.getId(), "hash-" + person.getId());
+            jdbcTemplate.update("INSERT INTO stripe_checkouts (user_id, session_id, opened_at) VALUES (?, ?, now())",
+                person.getId(), "cs_" + person.getId());
             jdbcTemplate.update("INSERT INTO otp_verification (id, otp_code, otp_type, otp_status, email, attempts, max_attempts, "
                 + "expires_at, created_at) VALUES (gen_random_uuid(), '123456', 'PASSWORD_RESET', 'EXPIRED', ?, 0, 5, now(), now())",
                 person.getEmail());
@@ -178,6 +187,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(left("user_credentials", "user_entity_user_id", "handle-" + user.getId())).isZero();
         assertThat(left("desktop_sessions", "user_id", user.getId())).isZero();
+        assertThat(left("stripe_checkouts", "user_id", user.getId())).isZero();
         assertThat(left("otp_verification", "email", "gdpr@it.dev")).isZero();
         assertThat(jdbcTemplate.queryForMap("SELECT job_title, passkey_handle FROM users WHERE id = ?", user.getId()))
             .containsEntry("job_title", null)
@@ -185,6 +195,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         // Les autres gardent tout.
         assertThat(left("user_credentials", "user_entity_user_id", "handle-" + other.getId())).isOne();
         assertThat(left("desktop_sessions", "user_id", other.getId())).isOne();
+        assertThat(left("stripe_checkouts", "user_id", other.getId())).isOne();
         assertThat(left("otp_verification", "email", "other@it.dev")).isOne();
     }
 
@@ -255,6 +266,97 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         // Une autre équipe ne bouge pas.
         assertThat(left("organizations", "id", other)).isOne();
         assertThat(left("organization_members", "user_id", owner.getId())).isOne();
+    }
+
+    /** L'abonnement Stripe d'une équipe, tel que les webhooks l'ont écrit (V141). */
+    private void pays(Long team, String subscription, String status, String renewsAt, String paidUntil) {
+        jdbcTemplate.update("UPDATE organizations SET plan = 'TEAM', stripe_customer_id = ?, stripe_subscription_id = ?, "
+            + "subscription_status = ?, subscription_interval = 'MONTH', renews_at = CAST(? AS timestamp), "
+            + "paid_until = CAST(? AS timestamp) WHERE id = ?",
+            "cus_" + subscription, subscription, status, renewsAt, paidUntil, team);
+    }
+
+    @Test
+    @DisplayName("purgeAccount de la propriétaire d'une équipe qui paie : ses identifiants Stripe s'effacent, la période payée "
+        + "reste sans renouvellement, et son client Stripe est à effacer chez Stripe, avec l'abonnement qui courait")
+    void purge_of_the_payer_stops_the_subscription() {
+        User admin = person("heir");
+        Long shared = team("Paying", user, "OWNER", admin, "ADMIN");
+        pays(shared, "sub_shared", "active", "2027-01-31 00:00:00", "2027-02-07 00:00:00");
+        User alone = person("alone-payer");
+        Long solo = team("Solo payer", alone, "OWNER");
+        pays(solo, "sub_solo", "past_due", null, "2027-01-15 00:00:00");
+        User ended = person("ended-payer");
+        Long over = team("Over", ended, "OWNER", person("ended-heir"), "MEMBER");
+        pays(over, "sub_over", "canceled", null, "2026-11-30 00:00:00");
+        entityManager.clear();
+
+        gdprService.deleteMyAccountImmediately(user.getId());
+        gdprService.deleteMyAccountImmediately(alone.getId());
+        gdprService.deleteMyAccountImmediately(ended.getId());
+        entityManager.flush();
+
+        Map<String, Object> handed = jdbcTemplate.queryForMap("SELECT plan, paid_until, renews_at, stripe_customer_id, "
+            + "stripe_subscription_id, subscription_status, subscription_interval FROM organizations WHERE id = ?", shared);
+        assertThat(handed.get("plan")).isEqualTo("TEAM");
+        // La période payée, jusqu'à son renouvellement qui n'aura pas lieu, sans la marge d'un webhook en retard.
+        assertThat(handed.get("paid_until")).hasToString("2027-01-31 00:00:00.0");
+        assertThat(handed.get("renews_at")).isNull();
+        assertThat(handed.get("stripe_customer_id")).isNull();
+        assertThat(handed.get("stripe_subscription_id")).isNull();
+        assertThat(handed.get("subscription_status")).isNull();
+        assertThat(handed.get("subscription_interval")).isNull();
+        assertThat(left("organizations", "id", solo)).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT stripe_customer_id FROM organizations WHERE id = ?", String.class,
+            over)).isNull();
+        // Chaque client Stripe, sa carte et son adresse, est à effacer chez Stripe, dans la transaction de la purge : avec
+        // l'abonnement qui courait, et lui seul (celui qui était arrêté ne l'est pas une seconde fois).
+        List<Map<String, Object>> erasures = jdbcTemplate.queryForList("SELECT id, stripe_customer_id, stripe_subscription_id "
+            + "FROM stripe_erasures WHERE stripe_customer_id LIKE 'cus_sub_%' ORDER BY id");
+        assertThat(erasures).extracting(row -> row.get("stripe_customer_id") + " " + row.get("stripe_subscription_id"))
+            .containsExactlyInAnyOrder("cus_sub_shared sub_shared", "cus_sub_solo sub_solo", "cus_sub_over null");
+        assertThat(events.stream(PayerErasedEvent.class).map(PayerErasedEvent::erasureId))
+            .containsExactlyInAnyOrderElementsOf(erasures.stream().map(row -> ((Number) row.get("id")).longValue()).toList());
+    }
+
+    @Test
+    @DisplayName("purgeAccount d'un admin d'une équipe qui paie : l'abonnement de la propriétaire continue")
+    void purge_of_an_admin_keeps_the_subscription() {
+        User owner = person("paying-owner");
+        Long shared = team("Paying", owner, "OWNER", user, "ADMIN");
+        pays(shared, "sub_owner", "active", "2027-01-31 00:00:00", "2027-02-07 00:00:00");
+        entityManager.clear();
+
+        gdprService.deleteMyAccountImmediately(user.getId());
+        entityManager.flush();
+
+        assertThat(jdbcTemplate.queryForObject("SELECT stripe_subscription_id FROM organizations WHERE id = ?", String.class,
+            shared)).isEqualTo("sub_owner");
+        assertThat(events.stream(PayerErasedEvent.class)).isEmpty();
+        assertThat(left("stripe_erasures", "stripe_customer_id", "cus_sub_owner")).isZero();
+    }
+
+    @Test
+    @DisplayName("exportMyData rend à la propriétaire ce que le service garde de Stripe, et à un membre seulement l'équipe")
+    void export_holds_the_renewal() {
+        User member = person("export-member");
+        Long team = team("Renewing", user, "OWNER", member, "MEMBER");
+        pays(team, "sub_export", "active", "2027-01-31 00:00:00", "2027-02-07 00:00:00");
+        entityManager.clear();
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> exported = (Map<String, Object>) gdprService.exportMyData(user.getId()).get("team");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> theirs = (Map<String, Object>) gdprService.exportMyData(member.getId()).get("team");
+
+        // Ce que la politique de confidentialité dit garder : les identifiants Stripe et le statut de l'abonnement.
+        assertThat(exported).containsEntry("renewsAt", java.time.LocalDateTime.of(2027, 1, 31, 0, 0))
+            .containsEntry("stripeCustomerId", "cus_sub_export")
+            .containsEntry("stripeSubscriptionId", "sub_export")
+            .containsEntry("subscriptionStatus", "active");
+        // Ce sont les données de paiement de la propriétaire : pas celles d'un membre.
+        assertThat(theirs).containsEntry("role", "MEMBER")
+            .doesNotContainKeys("stripeCustomerId", "stripeSubscriptionId", "subscriptionStatus");
     }
 
     private int left(String table, String column, Object value) {

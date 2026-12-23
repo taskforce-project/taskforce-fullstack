@@ -109,6 +109,7 @@ the Store version. Variables read by a development build:
 | `TF_DESKTOP_WEB_URL` | web app whose sign-in page the app opens, for example `http://localhost:3000` |
 | `TF_DESKTOP_API_URL` | API of that web app, for example `http://localhost:8080` |
 | `TF_DESKTOP_USER_DATA` | settings and data folder, to keep test accounts apart from the installed app |
+| `TF_DESKTOP_LICENSE_KEYS` | public keys of the licenses the app opens, separated by commas, in place of the production ones |
 | `TF_DESKTOP_SIGNIN_IN_LOG=1` | writes the sign-in page to the log instead of opening the default browser |
 | `TF_DESKTOP_RESOURCES` | resources folder, when not `desktop/resources` |
 

@@ -1,0 +1,114 @@
+import { strict as assert } from "node:assert";
+import { request } from "node:http";
+import { afterEach, describe, it } from "node:test";
+
+import { BillingReturn, RETURN_PATH, RETURN_PORTS } from "../src/billing-return";
+import { freePort } from "../src/net";
+
+/** Une demande au retour, comme le navigateur la ferait, ou autrement : la méthode, le chemin, l'en-tête Host. */
+function ask(port: number, path: string, method = "GET", host = `127.0.0.1:${port}`): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request({ host: "127.0.0.1", port, method, path, headers: { host } }, (res) => {
+      let body = "";
+      res.on("data", (chunk) => (body += chunk));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+}
+
+/** Deux ports libres de la machine, à la place de ceux de l'app : un essai ne prend pas ceux d'une app qui tourne. */
+async function ports(): Promise<number[]> {
+  const first = await freePort();
+  let second = await freePort();
+  while (second === first) second = await freePort();
+  return [first, second];
+}
+
+/** Les retours ouverts par un essai, fermés après lui même s'il échoue : un port resté ouvert tiendrait l'essai en vie. */
+const opened: BillingReturn[] = [];
+function made(back: BillingReturn): BillingReturn {
+  opened.push(back);
+  return back;
+}
+
+describe("the way back from a Stripe page", () => {
+  afterEach(async () => {
+    await Promise.all(opened.splice(0).map((back) => back.close()));
+  });
+
+  it("listens on the ports the service accepts, apart from the sign-in and tool ones", () => {
+    assert.deepEqual(RETURN_PORTS, [47820, 47821, 47822, 47823]);
+  });
+
+  it("brings the app back for a GET on the exact path, with its Host and its key, as often as followed", async () => {
+    let returns = 0;
+    const back = made(new BillingReturn(() => returns++, await ports()));
+    const way = await back.open();
+    assert.ok(way);
+    assert.match(way.key, /^[A-Za-z0-9_-]{43}$/);
+
+    const page = await ask(way.port, `${RETURN_PATH}?key=${way.key}`);
+    assert.equal(page.status, 200);
+    assert.match(page.body, /You're back in TaskForce/);
+    assert.doesNotMatch(page.body, new RegExp(way.key));
+    // La clé quitte aussi la barre d'adresse de cette page-ci.
+    assert.match(page.body, /history\.replaceState\(null, "", location\.pathname\)/);
+    assert.equal(returns, 1);
+    // Le même lien sert encore pendant l'heure ; l'interface garde son écart entre deux relectures.
+    assert.equal((await ask(way.port, `${RETURN_PATH}?key=${way.key}`)).status, 200);
+    assert.equal(returns, 2);
+  });
+
+  it("answers anything else with a 404, and does nothing", async () => {
+    let returns = 0;
+    const back = made(new BillingReturn(() => returns++, await ports()));
+    const way = await back.open();
+    assert.ok(way);
+    const other = way.key.slice(0, -1) + (way.key.endsWith("A") ? "B" : "A");
+
+    const refused = [
+      await ask(way.port, `${RETURN_PATH}?key=${other}`),
+      await ask(way.port, `${RETURN_PATH}?key=${way.key.slice(1)}`),
+      await ask(way.port, RETURN_PATH),
+      await ask(way.port, `${RETURN_PATH}/?key=${way.key}`),
+      await ask(way.port, `/billing/RETURN?key=${way.key}`),
+      await ask(way.port, `${RETURN_PATH}?key=${way.key}`, "POST"),
+      await ask(way.port, `${RETURN_PATH}?key=${way.key}`, "HEAD"),
+      // Une page qui ferait passer une autre adresse pour la boucle locale (DNS rebinding), ou un autre nom de la machine.
+      await ask(way.port, `${RETURN_PATH}?key=${way.key}`, "GET", `evil.example:${way.port}`),
+      await ask(way.port, `${RETURN_PATH}?key=${way.key}`, "GET", `localhost:${way.port}`),
+      await ask(way.port, `${RETURN_PATH}?key=${way.key}`, "GET", "127.0.0.1"),
+    ];
+
+    assert.deepEqual(refused.map((answer) => answer.status), refused.map(() => 404));
+    assert.equal(returns, 0);
+  });
+
+  it("stops at the next page, and after its time: the old key no longer brings anything back", async () => {
+    let returns = 0;
+    const free = await ports();
+    const back = made(new BillingReturn(() => returns++, free, 200));
+    const first = await back.open();
+    assert.ok(first);
+    const second = await back.open();
+    assert.ok(second);
+    assert.notEqual(second.key, first.key);
+
+    assert.equal((await ask(second.port, `${RETURN_PATH}?key=${first.key}`)).status, 404);
+    assert.equal(returns, 0);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await assert.rejects(ask(second.port, `${RETURN_PATH}?key=${second.key}`));
+    assert.equal(returns, 0);
+  });
+
+  it("opens no way back when its ports are all taken: the page opens without the button", async () => {
+    const [port] = await ports();
+    const holder = made(new BillingReturn(() => undefined, [port]));
+    assert.ok(await holder.open());
+
+    const back = made(new BillingReturn(() => undefined, [port]));
+    assert.equal(await back.open(), null);
+  });
+});

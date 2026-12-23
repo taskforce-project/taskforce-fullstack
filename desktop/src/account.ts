@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { hostname } from "node:os";
 
+import type { AppReturn } from "./billing-return";
 import type { Account } from "./settings";
 
 /**
@@ -38,6 +39,33 @@ export interface SignInResult {
 
 /** La session n'est plus valable (fermée depuis les réglages de la webapp, expirée, compte désactivé). */
 export class SessionEndedError extends Error {}
+
+/**
+ * Le service refuse pour trop de demandes (429) : plus tard. La session et la licence gardées ne bougent pas. Sa limite
+ * se compte par adresse IP : des postes derrière la même adresse la partagent.
+ */
+export class RateLimitedError extends Error {}
+
+/**
+ * Un refus du service, avec sa raison quand il la nomme (`data.refusal`, un nom en capitales) : l'interface y répond,
+ * par exemple en attendant un paiement déjà fait plutôt qu'en le proposant de nouveau.
+ */
+export class ServiceRefusal extends Error {
+  readonly refusal: string | undefined;
+
+  constructor(message: string, refusal: string | undefined) {
+    super(message);
+    this.refusal = refusal;
+  }
+}
+
+/** La raison d'un refus, si la réponse en nomme une. */
+function refusalOf(payload: unknown): string | undefined {
+  if (typeof payload !== "object" || payload === null || !("data" in payload)) return undefined;
+  const data = payload.data;
+  if (typeof data !== "object" || data === null || !("refusal" in data)) return undefined;
+  return typeof data.refusal === "string" && /^[A-Z_]{1,40}$/.test(data.refusal) ? data.refusal : undefined;
+}
 
 const base64url = (buffer: Buffer): string => buffer.toString("base64url");
 
@@ -92,7 +120,11 @@ async function api<T>(path: string, body: Record<string, unknown>, timeoutMs = A
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as { message?: string } | null;
     if (response.status === 401) throw new SessionEndedError(payload?.message || "The session ended: sign in again");
-    throw new Error(payload?.message || `The TaskForce account service answered ${response.status}`);
+    if (response.status === 429) throw new RateLimitedError("The TaskForce account service asked to wait (429)");
+    throw new ServiceRefusal(
+      payload?.message || `The TaskForce account service answered ${response.status}`,
+      refusalOf(payload),
+    );
   }
   if (response.status === 204) return undefined as T;
   let payload: { data?: T } | null;
@@ -194,18 +226,134 @@ export async function refresh(sessionToken: string): Promise<Account> {
   return readAccount(session?.account);
 }
 
+/** Ce que le service répond pour la licence : elle, ou `null` ; et, sans elle, quand l'offre de l'équipe a fini. */
+export interface LicenseAnswer {
+  license: unknown;
+  /** Un instant ISO-8601 en UTC : l'équipe a fini son offre à cette date, et la personne y est encore. */
+  ended: string | null;
+}
+
 /**
  * La licence de l'équipe du compte, signée par le service pour la session du poste (cf. license.ts) ; `null` quand le
- * compte n'est dans aucune équipe active, ce que le service dit par `"license": null`. Une réponse sans ce champ (vide,
- * `{}`, un 204) est un échec, comme le service injoignable : elle ne dit pas que le compte a quitté son équipe.
- * {@link SessionEndedError} si la session est fermée.
+ * compte n'est dans aucune équipe active, ce que le service dit par `"license": null`, avec la fin de son offre quand
+ * elle a fini (`ended`). Une réponse sans ce champ (vide, `{}`, un 204) est un échec, comme le service injoignable : elle
+ * ne dit pas que le compte a quitté son équipe. {@link SessionEndedError} si la session est fermée.
  */
-export async function license(sessionToken: string, timeoutMs = ANSWER_TIMEOUT_MS): Promise<unknown> {
+export async function license(sessionToken: string, timeoutMs = ANSWER_TIMEOUT_MS): Promise<LicenseAnswer> {
   const response = await api<unknown>("/api/auth/desktop/license", { token: sessionToken }, timeoutMs);
   if (response === null || typeof response !== "object" || !("license" in response)) {
     throw new Error("The TaskForce account service answered without a license");
   }
-  return response.license;
+  const ended = "ended" in response && typeof response.ended === "string" ? response.ended : null;
+  return { license: response.license, ended };
+}
+
+/** La période d'un abonnement d'équipe : chaque mois, ou chaque année ; ses prix sont ceux de Stripe (`billingPrices`). */
+export type BillingInterval = "MONTH" | "YEAR";
+
+/** Ce que l'app demande pour payer son équipe : la période, les sièges, et le nom de l'équipe à créer s'il n'y en a pas. */
+export interface CheckoutChoice {
+  interval: BillingInterval;
+  seats: number;
+  team?: string;
+}
+
+/** Les sièges d'une équipe, comme le service les accepte (`DesktopCheckoutRequest`). */
+export const MIN_SEATS = 2;
+export const MAX_SEATS = 9999;
+const MAX_TEAM_NAME = 120;
+
+/** Le choix envoyé par l'interface, vérifié avant de partir vers le service ; `null` s'il ne tient pas. */
+export function readCheckoutChoice(value: unknown): CheckoutChoice | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { interval, seats, team } = value as Record<string, unknown>;
+  if (interval !== "MONTH" && interval !== "YEAR") return null;
+  if (typeof seats !== "number" || !Number.isInteger(seats) || seats < MIN_SEATS || seats > MAX_SEATS) return null;
+  if (team !== undefined && (typeof team !== "string" || team.length > MAX_TEAM_NAME)) return null;
+  return { interval, seats, ...(typeof team === "string" && team.trim() ? { team: team.trim() } : {}) };
+}
+
+/**
+ * Les pages de Stripe que l'app ouvre dans le navigateur : la page de paiement (Checkout) et le portail client. Rien
+ * d'autre ne s'ouvre d'une réponse du service : une adresse en https, sur l'un de ces deux domaines.
+ */
+const STRIPE_PAGES = ["checkout.stripe.com", "billing.stripe.com"];
+
+export function stripePage(value: unknown): string {
+  if (typeof value === "object" && value !== null && "url" in value && typeof value.url === "string") {
+    try {
+      const url = new URL(value.url);
+      if (url.protocol === "https:" && STRIPE_PAGES.includes(url.hostname) && !url.username && !url.password) {
+        return url.toString();
+      }
+    } catch {
+      // Une adresse illisible n'est pas une page de Stripe.
+    }
+  }
+  throw new Error("The TaskForce account service answered without a Stripe page");
+}
+
+/**
+ * La page de paiement de l'équipe du compte, à ouvrir dans le navigateur. La licence de l'équipe ne vient pas de cette
+ * page : le service la rend une fois le paiement reçu de Stripe, et l'app la relit. Avec `back`, les pages où Stripe
+ * renvoie le navigateur proposent de revenir à l'app (cf. billing-return.ts). {@link SessionEndedError} si la session
+ * est fermée.
+ */
+export async function checkout(sessionToken: string, choice: CheckoutChoice, back: AppReturn | null = null): Promise<string> {
+  return stripePage(await api<unknown>("/api/auth/desktop/billing/checkout", {
+    token: sessionToken,
+    interval: choice.interval,
+    seats: choice.seats,
+    ...(choice.team ? { team: choice.team } : {}),
+    ...returnFields(back),
+  }));
+}
+
+/**
+ * Ce que coûte un siège de l'offre Équipe, tel que Stripe le facture (`TeamPrices` du service) : la devise (ISO 4217, en
+ * minuscules), le prix par mois et par an dans la plus petite unité de la devise, et la TVA, ajoutée, comprise, ou rien
+ * quand Stripe n'en applique pas ou que les prix ne le disent pas.
+ */
+export interface BillingPrices {
+  currency: string;
+  monthly: number;
+  yearly: number;
+  vat: "ADDED" | "INCLUDED" | null;
+}
+
+/** Les prix d'une réponse du service, s'ils en ont la forme ; rien d'autre ne passe à l'interface. */
+export function readPrices(value: unknown): BillingPrices | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { currency, monthly, yearly, vat } = value as Record<string, unknown>;
+  const amount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+  if (typeof currency !== "string" || !/^[a-z]{3}$/.test(currency) || !amount(monthly) || !amount(yearly)) return null;
+  if (vat !== undefined && vat !== null && vat !== "ADDED" && vat !== "INCLUDED") return null;
+  return { currency, monthly, yearly, vat: vat ?? null };
+}
+
+/**
+ * Les prix d'un siège, demandés au service sans session : ils ne sont à personne. `null` quand il ne les a pas (Stripe
+ * pas encore réglé, ou pas lu), ou qu'il ne répond pas : l'interface dit alors que Stripe montrera le montant.
+ */
+export async function billingPrices(timeoutMs = ANSWER_TIMEOUT_MS): Promise<BillingPrices | null> {
+  try {
+    const response = await fetch(`${API_URL}/api/auth/desktop/billing/prices`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as { data?: unknown } | null;
+    return readPrices(payload?.data);
+  } catch {
+    return null;
+  }
+}
+
+/** Le portail client de Stripe pour l'équipe du compte : la carte, les factures, la période, la résiliation. */
+export async function billingPortal(sessionToken: string, back: AppReturn | null = null): Promise<string> {
+  return stripePage(await api<unknown>("/api/auth/desktop/billing/portal", { token: sessionToken, ...returnFields(back) }));
+}
+
+/** Le chemin de retour vers l'app, tel que le service l'attend ; rien sans lui. */
+function returnFields(back: AppReturn | null): Record<string, unknown> {
+  return back ? { returnPort: back.port, returnKey: back.key } : {};
 }
 
 /** Ferme la session côté compte ; sans réseau, l'app oublie quand même la session locale. */
@@ -215,6 +363,26 @@ export async function revoke(sessionToken: string): Promise<void> {
 
 /** Page du compte dans la webapp : adresse, mot de passe, double authentification, passkeys, ordinateurs connectés. */
 export const accountPageUrl = (): string => `${WEB_URL}/account`;
+
+/** La page de Stripe demandée : le paiement, ou le portail client, que la personne appelle son abonnement. */
+export type BillingPage = "checkout" | "portal";
+
+/**
+ * Échec d'une page de Stripe dit pour la personne, avec le nom de la page qu'elle a demandée. Les refus du service sont
+ * déjà des phrases pour elle (le nombre de sièges, l'équipe qui paie déjà, la seule propriétaire qui paie) ; le reste,
+ * technique, reste dans le journal de l'app.
+ */
+export function billingError(message: string, page: BillingPage = "checkout"): string {
+  if (/fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|timed? ?out|aborted/i.test(message)) {
+    return "TaskForce couldn't reach your account. Check your connection and try again.";
+  }
+  if (/answered \d{3}|answered without|could not be read/i.test(message)) {
+    return page === "portal"
+      ? "The subscription page didn't open. Try again in a moment."
+      : "The payment page didn't open. Try again in a moment.";
+  }
+  return message;
+}
 
 /** Échec de connexion dit pour la personne ; le message technique reste dans le journal de l'app. */
 export function signInError(message: string): string {

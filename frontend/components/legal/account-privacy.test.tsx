@@ -24,8 +24,16 @@ describe("AccountPrivacy", () => {
   it("names the companies the service runs on, and none of the former web app's", () => {
     render(<AccountPrivacy />)
 
-    for (const company of ["Oracle", "Cloudflare", "Brevo", "GitHub", "Google"]) expect(said()).toContain(company)
+    for (const company of ["Oracle", "Cloudflare", "Brevo", "Stripe", "GitHub", "Google"]) expect(said()).toContain(company)
     expect(said()).not.toMatch(/Metz|OVH|Groq|MinIO|PostHog/)
+  })
+
+  it("says where Stripe is, as the other companies say where they keep the data", () => {
+    render(<AccountPrivacy />)
+    const stripe = screen.getByText("Stripe").closest("dd, li, p, div")
+    expect(stripe).toHaveTextContent(/Its companies for Europe are in Ireland/)
+    expect(stripe).toHaveTextContent(/the United States and India among other countries/)
+    expect(stripe).toHaveTextContent(/EU-US Data Privacy Framework and the European Commission's standard contractual clauses/)
   })
 
   it("says what Cloudflare sees: the tunnel ends the encrypted connection there", () => {
@@ -53,6 +61,18 @@ describe("AccountPrivacy", () => {
     expect(said()).toContain("a team you own goes to its oldest member, an admin first")
     expect(said()).toContain("a team with nobody else in it is erased with your account")
     expect(said()).toContain("signed again each time it asks, and not kept on our server")
+  })
+
+  it("says what a team that pays keeps here, what stays with Stripe, and what erasing its owner does", () => {
+    render(<AccountPrivacy />)
+
+    expect(said()).toContain("its Stripe customer and subscription identifiers, the subscription's status and its next renewal")
+    expect(said()).toContain("your card stays with Stripe, and so do your billing address and your VAT number when Stripe asks for them, and we never see them")
+    expect(screen.getByText("Stripe").closest("dd, li, p, div")).toHaveTextContent(/the owner's email address.*the team's name and its number of seats/)
+    expect(said()).toContain("its Stripe identifiers are erased with your account, and your customer record is deleted at Stripe")
+    expect(said()).toContain("Stripe removes your card details and stops the subscription at once")
+    expect(said()).toContain("Until Stripe has done it, we keep only those identifiers, and try again every hour")
+    expect(said()).toContain("kept for 30 days: their identifier, their type and the date, not their content")
   })
 
   it("leads to the account page, to the project and to the authority", () => {

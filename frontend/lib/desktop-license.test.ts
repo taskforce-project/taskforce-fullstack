@@ -16,9 +16,9 @@ import {
 
 const t = CONSTANTS_EN.desktopLicense
 const FREE: LicenseStatus = { state: "FREE", plan: null, organization: null, role: null, seats: null, expiresAt: null,
-  endsAt: null, graceUntil: null }
+  endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
 const TEAM: LicenseStatus = { state: "ACTIVE", plan: "TEAM", organization: "Analytical Engines", role: "MEMBER", seats: 5,
-  expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null }
+  expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
 
 describe("the words of the desktop license", () => {
   it("says the plan is free without a license, and why that is enough", () => {
@@ -44,6 +44,55 @@ describe("the words of the desktop license", () => {
     const offered = { ...TEAM, plan: "GRANTED" as const, endsAt: "2027-03-31T00:00:00" }
     expect(validityLine(t, offered)).toBe(`Ends on ${licenseDay("2027-03-31T00:00:00")}.`)
     expect(noticeText(t, offered)).toBeNull()
+  })
+
+  it("says when a subscription renews, with no end and no notice", () => {
+    const renewing = { ...TEAM, renewsAt: "2027-01-31T00:00:00" }
+
+    expect(validityLine(t, renewing)).toBe(`Renews on ${licenseDay("2027-01-31T00:00:00")}.`)
+    // La licence dit la période de l'abonnement : la carte dit à quel rythme il se renouvelle.
+    expect(validityLine(t, { ...renewing, interval: "MONTH" })).toBe("Renews monthly on 31 January 2027.")
+    expect(validityLine(t, { ...renewing, interval: "YEAR" })).toBe("Renews yearly on 31 January 2027.")
+    expect(validityLine(t, { ...renewing, interval: null })).toBe("Renews on 31 January 2027.")
+    expect(cardLines(t, renewing)).toEqual(["Analytical Engines, up to 5 people. You are a member.", "Renews on 31 January 2027."])
+    expect(noticeText(t, renewing)).toBeNull()
+    expect(keepsLine(t, renewing)).toBeNull()
+  })
+
+  it("says a failed payment, the end it brings and what avoids it, on the card and in the notice", () => {
+    const failed = { ...TEAM, state: "ENDING" as const, endsAt: "2027-01-14T00:00:00", paymentFailed: true }
+    const line = "The last payment for your team plan didn't go through. The plan ends on 14 January 2027 unless your team's owner updates the card."
+
+    expect(validityLine(t, failed)).toBe(line)
+    expect(noticeText(t, failed)).toBe(line)
+    expect(validityLine(t, { ...failed, state: "ACTIVE" })).toBe(line)
+    expect(noticeText(t, { ...failed, state: "GRACE", graceUntil: "2027-01-20T00:00:00" })).toBe(line)
+    // L'avis de fin ne vient que d'un abonnement résilié ou d'un paiement échoué : rien sans fin.
+    expect(validityLine(t, { ...failed, state: "ACTIVE", endsAt: null, renewsAt: "2027-01-31T00:00:00" }))
+      .toBe("Renews on 31 January 2027.")
+  })
+
+  it("tells the owner where to update the card, and the others who does it", () => {
+    const failed = { ...TEAM, state: "ENDING" as const, endsAt: "2027-01-14T00:00:00", paymentFailed: true }
+    const owner = "The last payment for your team plan didn't go through. Update the card in Manage subscription before 14 January 2027 to keep the plan."
+    const others = "The last payment for your team plan didn't go through. The plan ends on 14 January 2027 unless your team's owner updates the card."
+
+    expect(noticeText(t, { ...failed, role: "OWNER" })).toBe(owner)
+    expect(validityLine(t, { ...failed, role: "OWNER", state: "ACTIVE" })).toBe(owner)
+    expect(noticeText(t, { ...failed, role: "ADMIN" })).toBe(others)
+    expect(noticeText(t, { ...failed, role: "MEMBER" })).toBe(others)
+  })
+
+  it("warns about a failed payment: the team is lost if nobody acts", () => {
+    const failed = { ...TEAM, state: "ENDING" as const, endsAt: "2027-01-14T00:00:00", paymentFailed: true }
+
+    expect(noticeTone(failed)).toBe("warning")
+    expect(noticeTone({ ...failed, role: "OWNER" })).toBe("warning")
+    // La grâce qui finit avec l'offre est une information, sauf quand c'est un paiement échoué qui fait cette fin.
+    expect(noticeTone({ ...failed, state: "GRACE", graceUntil: "2027-01-20T00:00:00" })).toBe("warning")
+    expect(noticeTone({ ...failed, paymentFailed: false })).toBe("info")
+    // L'offre finie ne demande plus rien.
+    expect(noticeTone({ ...failed, state: "EXPIRED" })).toBe("info")
   })
 
   it("warns before the end of the plan, two weeks ahead", () => {
