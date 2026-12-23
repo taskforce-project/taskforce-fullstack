@@ -116,7 +116,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(screen.getByRole("button", { name: "Continue to payment" })).toBeInTheDocument()
   })
 
-  it("says when the paid plan has arrived, and starts again from the choice once closed", async () => {
+  it("says when the paid plan has arrived, without an empty line, and starts again from the choice once closed", async () => {
     installBridge()
     const { DesktopUpgradeDialog, useLicenseStore } = await load()
     const user = userEvent.setup()
@@ -128,6 +128,8 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
 
     expect(screen.getByRole("heading", { name: "Your team plan is active" })).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Your team plan is active" }).closest("[aria-live]")).toHaveAttribute("aria-live", "polite")
+    // Rien ne reste à attendre : la ligne d'attente, vide, laisserait un blanc sous le texte.
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Close" }))
 
     expect(useLicenseStore.getState().payment).toBe("idle")

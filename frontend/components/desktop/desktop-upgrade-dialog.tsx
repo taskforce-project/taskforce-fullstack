@@ -214,11 +214,13 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
                 {payment === "received" ? t.received : payment === "late" ? t.late : t.waiting}
               </DialogDescription>
             </DialogHeader>
-            <p role="status" className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground">
-              {payment === "waiting" || (payment === "late" && checking) ? (
-                <><Loader2 className="size-4 animate-spin" aria-hidden />{payment === "late" ? t.checking : t.waitingStatus}</>
-              ) : payment === "late" && checked ? t.notYet : null}
-            </p>
+            {payment !== "received" && (
+              <p role="status" className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground">
+                {payment === "waiting" || (payment === "late" && checking) ? (
+                  <><Loader2 className="size-4 animate-spin" aria-hidden />{payment === "late" ? t.checking : t.waitingStatus}</>
+                ) : payment === "late" && checked ? t.notYet : null}
+              </p>
+            )}
             <DialogFooter>
               {payment === "late" && (
                 <Button type="button" variant="outline" size="sm" aria-disabled={checking || undefined}
