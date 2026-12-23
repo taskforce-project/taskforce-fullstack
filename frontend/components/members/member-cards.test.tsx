@@ -13,7 +13,7 @@ describe("MemberSkillsCard and MemberAvailabilityCard", () => {
     useAvailabilityStore.setState({ leavesByUser: {}, fetchLeaves: vi.fn(() => new Promise<never>(() => {})) })
   })
 
-  it("title themselves at the second level by default, as in Settings under their section", () => {
+  it("title themselves at the second level by default", () => {
     render(<><MemberSkillsCard slug="acme" userId={12} canEdit /><MemberAvailabilityCard slug="acme" userId={12} canEdit /></>)
 
     expect(screen.getByRole("heading", { level: 2, name: /^Skills/ })).toBeInTheDocument()

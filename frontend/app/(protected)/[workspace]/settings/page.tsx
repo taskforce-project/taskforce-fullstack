@@ -1961,15 +1961,16 @@ export function SettingsNav({
 }
 
 /** Compétences + disponibilité de SON propre profil (mêmes cartes que la fiche membre). Rendu à
- *  l'intérieur de « Profile » (plus une section de menu séparée) - retour user « tout dans profil ». */
+ *  l'intérieur de « Profile » (plus une section de menu séparée) - retour user « tout dans profil ». Leurs titres sont
+ *  au rang des cartes de la section (h3), sous son titre (h2). */
 function CompetencesPanel() {
   const { user } = useAuth()
   const slug = useWorkspaceStore((s) => s.activeWorkspace?.slug ?? "")
   if (!user || !slug || !Number.isFinite(Number(user.id))) return null
   return (
     <div className="flex flex-col gap-6">
-      <MemberSkillsCard slug={slug} userId={Number(user.id)} canEdit />
-      <MemberAvailabilityCard slug={slug} userId={Number(user.id)} canEdit />
+      <MemberSkillsCard slug={slug} userId={Number(user.id)} canEdit headingLevel={3} />
+      <MemberAvailabilityCard slug={slug} userId={Number(user.id)} canEdit headingLevel={3} />
     </div>
   )
 }
