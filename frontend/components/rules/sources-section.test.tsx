@@ -90,7 +90,10 @@ describe("SourcesSection", () => {
     removeSource.mockResolvedValue(true)
     render(<SourcesSection slug="acme" t={t} />)
 
-    await userEvent.click(screen.getByRole("button", { name: "Remove https://docs.spring.io/spring-boot/ from the sources" }))
+    const cross = screen.getByRole("button", { name: "Remove https://docs.spring.io/spring-boot/ from the sources" })
+    // Son nom s'affiche au survol, comme celui de la croix d'une règle (R161 de #570, F1).
+    expect(cross).toHaveAttribute("title", "Remove https://docs.spring.io/spring-boot/ from the sources")
+    await userEvent.click(cross)
 
     await waitFor(() => expect(removeSource).toHaveBeenCalledWith("acme", 1))
     expect(toast.success).toHaveBeenCalledWith("Source removed.")

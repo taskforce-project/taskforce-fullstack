@@ -85,7 +85,8 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   </div>
                   {list.canEdit && (
                     <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" disabled={saving}
-                      aria-label={fill(w.remove, { url: source.url })} onClick={() => void remove(source.id)}>
+                      title={fill(w.remove, { url: source.url })} aria-label={fill(w.remove, { url: source.url })}
+                      onClick={() => void remove(source.id)}>
                       <X className="size-4" aria-hidden="true" />
                     </Button>
                   )}
