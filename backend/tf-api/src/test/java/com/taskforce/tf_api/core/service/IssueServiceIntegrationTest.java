@@ -1752,5 +1752,29 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             issueService.updateComment(SLUG, project.getId(), id, said, comment("The links point to the new site."), owner.getId());
             assertThat(commentMarks(id)).containsExactly(true);
         }
+
+        @Test
+        @DisplayName("une personne qui change le titre ou la description ne pose pas la marque : sa tâche garde ses sources")
+        void a_person_who_changes_the_text_leaves_no_mark() {
+            Long id = newIssueId("Fix the footer");
+
+            issueService.updateIssue(SLUG, project.getId(), id, title("Fix the footer links"), owner.getId());
+            assertThat(writtenByAgent(id)).isFalse();
+            UpdateIssueRequest description = new UpdateIssueRequest();
+            description.setDescription("Read https://docs.example.org/footer first.");
+            issueService.updateIssue(SLUG, project.getId(), id, description, owner.getId());
+            assertThat(writtenByAgent(id)).isFalse();
+        }
+
+        @Test
+        @DisplayName("une personne qui change un commentaire ne pose pas la marque : la mission de la tâche ne part pas avec")
+        void a_person_who_edits_a_comment_leaves_no_mark() {
+            Long id = newIssueId("Fix the footer");
+            Long said = issueService.addComment(SLUG, project.getId(), id, comment("The links point to the old site."),
+                owner.getId()).getId();
+            issueService.updateComment(SLUG, project.getId(), id, said, comment("The links point to the new site."), owner.getId());
+            assertThat(commentMarks(id)).containsExactly(false);
+            assertThat(issueRepository.findById(id).orElseThrow().commentedByAgent()).isFalse();
+        }
     }
 }
