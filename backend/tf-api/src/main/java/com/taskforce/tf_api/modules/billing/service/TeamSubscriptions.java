@@ -207,6 +207,11 @@ public class TeamSubscriptions {
         }
         team.setSubscriptionStatus(subscription.status());
         terms.ifPresent(t -> {
+            if (!t.paying() && team.getPlan() != OrganizationPlan.TEAM) {
+                // Une offre donnée à la main (grant-license.sh) depuis la fin de cet abonnement : un événement tardif de
+                // celui-ci, une relivraison ou une mise à jour de ses métadonnées, ne la raccourcit pas.
+                return;
+            }
             if (t.paying()) {
                 team.setPlan(OrganizationPlan.TEAM);
                 if (subscription.quantity() > 0) {

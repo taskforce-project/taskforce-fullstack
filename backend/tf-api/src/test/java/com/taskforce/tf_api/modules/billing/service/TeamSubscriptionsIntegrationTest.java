@@ -435,6 +435,24 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("un événement tardif d'un abonnement fini ne raccourcit pas l'offre donnée à la main depuis")
+    void a_late_event_of_an_ended_subscription_keeps_a_later_grant() {
+        // Arrêté le 10/03 ; le 11/03, l'offre est donnée à la main jusqu'au 09/06 ; la relivraison de l'arrêt arrive après.
+        Organization granted = team("Granted", OrganizationPlan.GRANTED, "sub_ended", "canceled");
+        granted.setPaidUntil(LocalDateTime.of(2026, 6, 9, 0, 0));
+        granted.setSeats(5);
+        entities.persistAndFlush(granted);
+
+        teams.apply(subscription("sub_ended", "canceled", 2, Map.of()), NOW);
+
+        Organization after = reread(granted);
+        assertThat(after.getPlan()).isEqualTo(OrganizationPlan.GRANTED);
+        assertThat(after.getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 6, 9, 0, 0));
+        assertThat(after.getSeats()).isEqualTo(5);
+        assertThat(after.getRenewsAt()).isNull();
+    }
+
+    @Test
     @DisplayName("une quantité absente ne met pas l'équipe à zéro siège")
     void no_quantity_keeps_the_seats() {
         Organization engines = team("Engines", OrganizationPlan.TEAM, "sub_qty", "active");
