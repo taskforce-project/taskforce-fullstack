@@ -82,6 +82,12 @@ public class TeamSubscriptions {
         }
         write(team.get(), subscription, terms);
         organizations.save(team.get());
+        long people = members.countByOrganizationId(team.get().getId());
+        if (paying.isPresent() && team.get().getSeats() < people) {
+            log.warn("Team {} has {} people for {} seats (subscription {}): its license gives fewer seats than people. Change "
+                + "the quantity of the subscription in the Stripe dashboard", team.get().getUuid(), people,
+                team.get().getSeats(), subscription.id());
+        }
         return true;
     }
 
@@ -146,7 +152,7 @@ public class TeamSubscriptions {
             .uuid(UUID.randomUUID())
             .name(name(subscription.meta(StripeSubscription.TEAM)))
             .plan(OrganizationPlan.TEAM)
-            .seats(Math.max(1, subscription.quantity()))
+            .seats(seats(subscription.quantity()))
             .paidUntil(terms.paidUntil())
             .build());
         members.save(OrganizationMember.builder().organization(team).user(person.get()).role(OrganizationRole.OWNER).build());
@@ -163,6 +169,14 @@ public class TeamSubscriptions {
         log.warn("Team {} already pays with another subscription: subscription {} is a second one", team.getUuid(),
             subscription.id());
         return false;
+    }
+
+    /**
+     * Les sièges d'une quantité Stripe : jamais moins que le minimum qu'on peut payer, même si la quantité a été baissée
+     * dans le tableau de bord de Stripe.
+     */
+    static int seats(int quantity) {
+        return Math.max(quantity, TeamBilling.MIN_SEATS);
     }
 
     /** Le nom donné au Checkout : un caractère au moins qui ne soit pas un blanc, 120 au plus (V138). */
@@ -196,7 +210,7 @@ public class TeamSubscriptions {
             if (t.paying()) {
                 team.setPlan(OrganizationPlan.TEAM);
                 if (subscription.quantity() > 0) {
-                    team.setSeats(subscription.quantity());
+                    team.setSeats(seats(subscription.quantity()));
                 }
             }
             LocalDateTime until = t.paidUntil();

@@ -20,9 +20,12 @@ import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -48,6 +51,7 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
  * l'unicité des identifiants de Stripe, et l'équipe que chaque abonnement trouve, ou qu'il crée.
  */
 @Import({TeamSubscriptions.class, ErasedPayerSubscriptions.class})
+@ExtendWith(OutputCaptureExtension.class)
 @DisplayName("TeamSubscriptions : l'abonnement et son équipe (intégration Postgres)")
 class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
 
@@ -397,6 +401,37 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
             .plan(OrganizationPlan.TEAM).seats(2).paidUntil(LocalDateTime.of(2026, 3, 31, 0, 0))
             .stripeSubscriptionId("sub_same").build()))
             .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("une quantité baissée dans le tableau de bord ne descend pas sous le minimum, et le journal dit qu'il manque des "
+        + "sièges")
+    void the_seats_never_go_below_the_minimum(CapturedOutput output) {
+        Organization engines = team("Engines", OrganizationPlan.TEAM, "sub_low", "active");
+        join(engines, ada, OrganizationRole.OWNER);
+        join(engines, users.save(User.builder().keycloakId("kc-bo-bill").email("bo-bill@it.dev").displayName("Bo")
+            .isActive(true).build()), OrganizationRole.MEMBER);
+        join(engines, users.save(User.builder().keycloakId("kc-cy-bill").email("cy-bill@it.dev").displayName("Cy")
+            .isActive(true).build()), OrganizationRole.MEMBER);
+
+        assertThat(teams.apply(subscription("sub_low", "active", 1, Map.of()), NOW)).isTrue();
+
+        assertThat(reread(engines).getSeats()).isEqualTo(TeamBilling.MIN_SEATS);
+        assertThat(output.getOut()).contains("has 3 people for 2 seats (subscription sub_low)");
+    }
+
+    @Test
+    @DisplayName("autant de sièges que de personnes : rien au journal")
+    void enough_seats_say_nothing(CapturedOutput output) {
+        Organization engines = team("Engines", OrganizationPlan.TEAM, "sub_enough", "active");
+        join(engines, ada, OrganizationRole.OWNER);
+        join(engines, users.save(User.builder().keycloakId("kc-di-bill").email("di-bill@it.dev").displayName("Di")
+            .isActive(true).build()), OrganizationRole.MEMBER);
+
+        assertThat(teams.apply(subscription("sub_enough", "active", 2, Map.of()), NOW)).isTrue();
+
+        assertThat(reread(engines).getSeats()).isEqualTo(2);
+        assertThat(output.getOut()).doesNotContain("people for");
     }
 
     @Test
