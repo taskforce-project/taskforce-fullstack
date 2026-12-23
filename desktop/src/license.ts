@@ -3,6 +3,7 @@ import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } f
 import { dirname, join } from "node:path";
 
 import { SessionEndedError } from "./account";
+import type { Account } from "./settings";
 
 /**
  * La licence d'une équipe, sur ce poste (le CEO, 06/12/2026 : l'app est gratuite pour une personne seule, une équipe
@@ -157,9 +158,9 @@ export function removeLicense(file: string): void {
 }
 
 /**
- * Relit la licence du compte en ligne (`ask`, la route du service, cf. account.ts) et la range. Hors ligne, ou le
- * service indisponible (un service sans clé répond 503), la licence rangée reste : elle vaut 30 jours, puis la grâce.
- * Seule une session fermée remonte, pour que la coque détache le compte.
+ * Relit la licence du compte en ligne (`ask`, la route du service, cf. account.ts) et la range. Hors ligne, le service
+ * indisponible (un service sans clé répond 503), ou une réponse illisible, la licence rangée reste : elle vaut 30 jours,
+ * puis la grâce. Seule une session fermée remonte, pour que la coque détache le compte.
  */
 export async function renewLicense(
   file: string,
@@ -178,4 +179,27 @@ export async function renewLicense(
   const outcome = storeLicense(file, license, keys);
   if (outcome === "refused") warn("License not renewed: the service's answer does not open with the app's keys");
   return outcome;
+}
+
+/**
+ * La relecture du compte et de sa licence, au lancement et à chaque renouvellement (`refreshAccount`, main.ts). `valid` :
+ * le compte a répondu, et la licence est rangée, refusée, ou mise de côté par la réponse du service. `offline` : le compte
+ * ou la licence n'ont pas répondu, ou pas lisiblement ; la licence gardée reste, et le renouvellement prend le chemin d'un
+ * échec (le retour du réseau, le réveil du poste, 15 minutes), pas l'attente d'un jour. `ended` : la session est fermée
+ * en ligne.
+ */
+export async function refreshWithLicense(
+  readAccount: () => Promise<Account>,
+  keepAccount: (account: Account) => void,
+  renew: () => Promise<LicenseOutcome>,
+  warn: (message: string) => void = () => {},
+): Promise<"valid" | "ended" | "offline"> {
+  try {
+    keepAccount(await readAccount());
+    return (await renew()) === "unreachable" ? "offline" : "valid";
+  } catch (error) {
+    if (error instanceof SessionEndedError) return "ended";
+    warn(`Session not refreshed (offline): ${(error as Error).message}`);
+    return "offline";
+  }
 }

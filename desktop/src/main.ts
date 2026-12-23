@@ -22,7 +22,6 @@ import {
   license,
   refresh,
   revoke,
-  SessionEndedError,
   signIn,
   signInError,
 } from "./account";
@@ -30,7 +29,7 @@ import { aiEnvironment, keySlot, parseAiInput, type AiState } from "./ai";
 import { BACKUPS } from "./backup";
 import { connectMcp, disconnectMcp, isPersonalToken, isWorkspaceSlug, mcpConnection } from "./claude";
 import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoFullName, listRepos } from "./github";
-import { licenseFile, licenseKeys, removeLicense, renewLicense, type LicenseOutcome } from "./license";
+import { licenseFile, licenseKeys, refreshWithLicense, removeLicense, renewLicense, type LicenseOutcome } from "./license";
 import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
 import { appLogDir, earlierAccountWork, fromStore, profileDataDir, storeDataDir } from "./paths";
@@ -225,15 +224,14 @@ function initialPlace(): Point | null {
 async function refreshAccount(profile: Profile, account: Account): Promise<"valid" | "ended" | "offline"> {
   const sessionToken = settings.secret(profile.id, "sessionToken");
   if (!sessionToken) return "ended";
-  try {
-    const fresh = await refresh(sessionToken);
-    if (fresh.subject === account.subject) settings.setAccount(fresh);
-    return (await updateLicense(profile.id, sessionToken)) === "unreachable" ? "offline" : "valid";
-  } catch (error) {
-    if (error instanceof SessionEndedError) return "ended";
-    log.warn(`Session not refreshed (offline): ${(error as Error).message}`);
-    return "offline";
-  }
+  return refreshWithLicense(
+    () => refresh(sessionToken),
+    (fresh) => {
+      if (fresh.subject === account.subject) settings.setAccount(fresh);
+    },
+    () => updateLicense(profile.id, sessionToken),
+    (message) => log.warn(message),
+  );
 }
 
 /**
