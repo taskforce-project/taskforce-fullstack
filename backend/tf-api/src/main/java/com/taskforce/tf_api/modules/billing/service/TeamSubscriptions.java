@@ -165,11 +165,15 @@ public class TeamSubscriptions {
     /** Les statuts d'un abonnement qui doit un paiement : tant qu'il n'en sort pas, la fin de l'offre ne s'éloigne plus. */
     private static final Set<String> OWING = Set.of("past_due", "unpaid");
 
+    private static boolean owing(String status) {
+        return status != null && OWING.contains(status);
+    }
+
     private static void write(Organization team, StripeSubscription subscription, Optional<SubscriptionTerms> terms) {
         // Stripe ouvre une nouvelle période même impayée : sa grâce partirait de son début, et chaque mois rendrait
         // quatorze jours sans paiement. Tant que l'abonnement doit un paiement, la fin la plus proche reste.
         boolean stillOwing = subscription.id().equals(team.getStripeSubscriptionId())
-            && OWING.contains(team.getSubscriptionStatus()) && OWING.contains(subscription.status());
+            && owing(team.getSubscriptionStatus()) && owing(subscription.status());
         LocalDateTime owedUntil = team.getPaidUntil();
         team.setStripeSubscriptionId(subscription.id());
         if (subscription.customerId() != null) {
