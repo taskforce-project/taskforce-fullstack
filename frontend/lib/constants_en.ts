@@ -2725,7 +2725,12 @@ export const CONSTANTS_EN = {
       fromGiven: "{count} from the sources people gave",
       fromFound: "{count} it found",
       nothing: "{agent} read nothing from the web.",
-      nothingDone: "{agent} tried to read the web, and read nothing.",
+      // What the agent tried and did not read, counted too: a failed reading left, a refused one did not (R161 of #570, F6).
+      nothingDone: "{agent} tried to read the web, and read nothing: {tried}.",
+      triedMore: "It tried {count} more: {tried}.",
+      triedFailed: "{count} failed",
+      triedRefused: "{count} refused",
+      triedUnanswered: "{count} with no answer in the record",
       older: "This record was written before TaskForce kept what the agent read.",
       decidedOnlyOne: "This record keeps 1 decision on reading the web, but not what was read: the runner that wrote it did not keep it.",
       decidedOnly: "This record keeps {count} decisions on reading the web, but not what was read: the runner that wrote it did not keep it.",

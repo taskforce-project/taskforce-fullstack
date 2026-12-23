@@ -83,7 +83,9 @@ describe("2. What the agent read (ADR-032)", () => {
   it("counts what was read, and where from: the sources people gave, recomputed from the mission's, or found", () => {
     const lines = sectionLines(webMission(), "read")
 
-    expect(lines[0]?.text).toBe("Claude Code searched the web once and read 2 pages: 1 from the sources people gave, 1 it found.")
+    // Ce qui a été essayé sans être lu se compte aussi : la page partie en échec, et les trois refusées (R161 de #570, F6).
+    expect(lines[0]?.text).toBe("Claude Code searched the web once and read 2 pages: 1 from the sources people gave, 1 it found. "
+      + "It tried 4 more: 1 failed, 3 refused.")
     expect(lines.at(-1)?.text).toMatch(/^The fingerprint is of the text the agent received from its reading tool, not of the page/)
     // Jamais un lien : une adresse refusée peut porter les données qu'elle voulait emporter.
     expect(lines.every((l) => l.link === undefined)).toBe(true)
@@ -204,6 +206,21 @@ describe("2. What the agent read (ADR-032)", () => {
     expect(lines.filter((l) => l.text.includes("every check passed"))).toHaveLength(1)
   })
 
+  it("a page a person allowed, that failed, is counted, and keeps where it came from and who allowed it (R161 of #570, F6)", () => {
+    const name = salted("Ada")
+    const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", sources: [] } },
+      { type: "note", at: AT, data: { kind: "person", person: ADA, name: name.ref } },
+      rule("floor-three-at-once", "ask", 1, { action: "web.fetch", url: "https://wiki.example/", host: "wiki.example", source: "found" }),
+      asked(9, 1), answer(9, "ALLOWED"),
+      read(1, { action: "web.fetch", url: "https://wiki.example/", source: "found", ok: false, status: 403, statusText: "Forbidden", received: received(10) })],
+    { format: "taskforce-evidence/2", texts: Object.fromEntries([name.entry]) })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+
+    expect(texts[0]).toBe("The agent tried to read the web, and read nothing: 1 failed.")
+    const failed = texts.indexOf("Tried to read https://wiki.example/, at 2026-12-06 10:42 UTC: the site answered 403.")
+    expect(texts.slice(failed + 1, failed + 4)).toEqual(["In the site's own words: “Forbidden”.", "Found by the agent.", "Asked first: Ada allowed it."])
+  })
+
   it("a reading whose request no one answered, or that expired, was not read", () => {
     const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", agent: { kind: "internal" }, sources: [] } },
       rule("floor-three-at-once", "ask", 1, { action: "web.fetch", url: "https://a.example/", host: "a.example", source: "found" }),
@@ -215,7 +232,7 @@ describe("2. What the agent read (ADR-032)", () => {
     { format: "taskforce-evidence/2" })
     const texts = sectionLines(file, "read").map((l) => l.text)
 
-    expect(texts[0]).toBe("Cortex tried to read the web, and read nothing.")
+    expect(texts[0]).toBe("Cortex tried to read the web, and read nothing: 1 refused, 1 with no answer in the record.")
     expect(texts).toContain("Asked before reading https://a.example/, at 2026-12-06 10:42 UTC: the record holds no answer, so it was not read.")
     expect(texts).toContain("Asked before reading https://b.example/, at 2026-12-06 10:42 UTC: no one answered in time, so it was not read.")
   })

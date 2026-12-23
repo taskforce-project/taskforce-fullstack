@@ -660,6 +660,29 @@ function readWhat(r: PageRead, t: Texts): { shown: string; whole: string | null 
   return { shown: r.action === "web.search" ? `“${shown}”` : shown, whole: chars.length > READ_SHOWN ? r.what : null }
 }
 
+/** D'où vient la page d'une lecture partie, et qui l'a accordée quand elle a été demandée. */
+function provenance(r: PageRead, t: Texts): Line[] {
+  const w = t.read
+  const lines: Line[] = []
+  if (r.source) {
+    lines.push({ text: r.source.kind === "task" ? w.givenInTask : r.source.kind === "workspace"
+      ? fillText(w.givenInWorkspace, { who: whoWords(r.source.by, t) }) : w.found, tone: r.source.kind === "found" ? undefined : "muted" })
+  }
+  if (r.decision?.kind === "asked") lines.push({ text: fillText(w.askedAllowed, { who: whoWords(r.decision.who, t) }) })
+  return lines
+}
+
+/**
+ * Ce qu'il est advenu d'une lecture, comme ses lignes le disent : refusée par les règles, ou demandée sans être accordée
+ * (refusée par une personne, ou faute de réponse à temps, ou sans réponse au dossier) ; sinon rendue, ou partie en échec.
+ */
+function outcomeOf(r: PageRead): "done" | "failed" | "refused" | "unanswered" {
+  const d = r.decision
+  if (d?.kind === "refused") return "refused"
+  if (d?.kind === "asked" && d.answer !== "ALLOWED") return d.answer === "DENIED" || d.answer === "EXPIRED" ? "refused" : "unanswered"
+  return r.ok ? "done" : "failed"
+}
+
 /** Les lignes d'une lecture : ce qui est parti, quand, d'où vient la page, ce que l'agent a reçu, et ce qui l'a jugée. */
 function readLines(r: PageRead, t: Texts): Line[] {
   const w = t.read
@@ -686,22 +709,20 @@ function readLines(r: PageRead, t: Texts): Line[] {
   }
   if (!r.ok) {
     // Le code se dit dans la phrase ; les mots qui l'accompagnent sont ceux du site, cités sur leur ligne, jamais dans la voix
-    // de TaskForce (R159 de #570, F5).
+    // de TaskForce (R159 de #570, F5). Partie quand même, la lecture garde d'où vient la page et qui l'a accordée (R161 de
+    // #570, F6).
     const status = !search && r.status !== null ? String(r.status) : null
     lines.push({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, code: status ?? "" }),
       tone: "warn", ...(whole ? { body: whole, bodyLabel: w.showWhole } : {}) })
     if (status && r.statusText) lines.push({ text: fillText(w.siteWords, { text: r.statusText }), tone: "muted" })
+    lines.push(...provenance(r, t))
     return lines
   }
   const results = r.results === null ? "" : r.results === 1 ? w.resultOne : fillText(w.results, { count: r.results })
   const size = r.bytes !== null ? fillText(w.size, { size: sizeWords(r.bytes) }) : ""
   lines.push({ text: search ? fillText(w.searched, { what: shown, results, date }) : fillText(w.read, { what: shown, size, date }),
     ...(whole ? { body: whole, bodyLabel: w.showWhole } : {}) })
-  if (r.source) {
-    lines.push({ text: r.source.kind === "task" ? w.givenInTask : r.source.kind === "workspace"
-      ? fillText(w.givenInWorkspace, { who: whoWords(r.source.by, t) }) : w.found, tone: r.source.kind === "found" ? undefined : "muted" })
-  }
-  if (d?.kind === "asked") lines.push({ text: fillText(w.askedAllowed, { who: whoWords(d.who, t) }) })
+  lines.push(...provenance(r, t))
   if (r.received) {
     lines.push({ text: fillText(w.received, { chars: r.received.chars === null ? "?" : r.received.chars.toLocaleString("en-US"),
       digest: short(r.received.sha256) }), tone: "muted" })
@@ -721,7 +742,11 @@ function reading(page: VerificationPage, t: Texts): Line[] {
       ? { text: r.decidedOnly === 1 ? w.decidedOnlyOne : fillText(w.decidedOnly, { count: r.decidedOnly }), tone: "warn" }
       : { text: fillText(w.nothing, { agent }) }]
   }
-  const done = r.reads.filter((x) => x.ok && (x.decision?.kind !== "asked" || x.decision.answer === "ALLOWED"))
+  const done = r.reads.filter((x) => outcomeOf(x) === "done")
+  // Ce qu'il a essayé sans le lire se compte aussi : une lecture en échec est partie, une refusée non (R161 de #570, F6).
+  const tried = ([["failed", w.triedFailed], ["refused", w.triedRefused], ["unanswered", w.triedUnanswered]] as const)
+    .map(([outcome, words]) => ({ count: r.reads.filter((x) => outcomeOf(x) === outcome).length, words }))
+    .filter(({ count }) => count > 0).map(({ count, words }) => fillText(words, { count })).join(", ")
   const searches = done.filter((x) => x.action === "web.search").length
   const pages = done.filter((x) => x.action === "web.fetch")
   const parts = [
@@ -734,8 +759,10 @@ function reading(page: VerificationPage, t: Texts): Line[] {
     ? [provided > 0 ? fillText(w.fromGiven, { count: provided }) : null, found > 0 ? fillText(w.fromFound, { count: found }) : null]
       .filter((part): part is string => part !== null).join(", ")
     : null
-  const head = parts.length === 0 ? fillText(w.nothingDone, { agent })
+  const more = r.reads.length - done.length
+  const head = parts.length === 0 ? fillText(w.nothingDone, { agent, tried })
     : fillText(from ? w.headFrom : w.head, { agent, what: parts.join(w.and), from: from ?? "" })
+      + (more > 0 ? ` ${fillText(w.triedMore, { count: more, tried })}` : "")
   const lines: Line[] = [{ text: head }]
   for (const read of r.reads) lines.push(...readLines(read, t))
   lines.push({ text: w.about, tone: "muted" })
