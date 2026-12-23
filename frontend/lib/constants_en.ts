@@ -927,6 +927,8 @@ export const CONSTANTS_EN = {
     email: "Email",
     // The camera on the profile picture, in Settings, Profile: it opens the file picker, as "Upload image" does.
     changePicture: "Change profile picture",
+    // The field beside it, for the address of a picture already online.
+    pictureUrl: "Profile picture URL",
     language: "Language",
     theme: "Theme",
     dangerZone: "Danger Zone",

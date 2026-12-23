@@ -68,4 +68,16 @@ describe("Settings, Profile: with the keyboard and a screen reader", () => {
     // Le bouton reste invisible au repos : le focus du clavier le montre, comme le survol de la souris.
     expect(camera).toHaveClass("opacity-0", "focus-visible:opacity-100", "focus-visible:ring-2");
   });
+
+  it("names each field by its label, not by the example it shows", () => {
+    render(<SettingsPanels active="profile" />);
+
+    // Le nom affiché montrait « Ada Lovelace » en exemple, que le lecteur d'écran prenait pour son nom ; l'adresse
+    // n'en avait aucun.
+    expect(screen.getByRole("textbox", { name: "First name" })).toHaveValue("Ada");
+    expect(screen.getByRole("textbox", { name: "Last name" })).toHaveValue("Lovelace");
+    expect(screen.getByRole("textbox", { name: "Display name" })).toHaveValue("Ada Lovelace");
+    expect(screen.getByRole("textbox", { name: "Email" })).toHaveValue("ada@example.com");
+    expect(screen.getByRole("textbox", { name: "Profile picture URL" })).toHaveValue("");
+  });
 });
