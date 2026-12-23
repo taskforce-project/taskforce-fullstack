@@ -125,10 +125,28 @@ class MissionSourcesTest {
         assertThat(MissionSources.sameAddress("https://b\u00fccher.de")).isEqualTo(MissionSources.sameAddress("https://xn--bcher-kva.de/"));
         assertThat(MissionSources.addresses(List.of("See https://b\u00fccher.de/katalog/."))).containsExactly("https://b\u00fccher.de/katalog/");
         // « ß » reste « ß » pour un navigateur, et devient « ss » pour une autre lecture : deux sites, l'adresse se refuse.
-        assertThat(MissionSources.refusal("https://fa\u00df.de/")).isEqualTo(MissionSources.NOT_ONE_SITE);
+        assertThat(MissionSources.refusal("https://fa\u00df.de/")).isEqualTo(MissionSources.twoReadings("fa\u00df.de"));
         assertThat(MissionSources.refusal("https://b\u00fc cher.de/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
         // Lu sous sa forme ASCII, un nom local reste local, et un nom d'utilisateur reste refusé.
         assertThat(MissionSources.refusal("http://\u24dbocalhost/")).contains("isn't on the public web");
         assertThat(MissionSources.refusal("https://\u00fc@example.com/")).contains("user name or a password");
+    }
+
+    @Test
+    @DisplayName("un nom qui se lit comme deux sites se refuse en mots qu'on suit : la lettre, ou le caractère invisible et sa place, puis quoi faire (R161 de #570, second tour, N1)")
+    void a_name_read_as_two_sites_says_which_letter_and_what_to_do() {
+        // fa\u00df.de : « faß.de » ; \u03bb\u03cc\u03b3\u03bf\u03c2 : « λόγος », qui finit par un sigma final.
+        assertThat(MissionSources.refusal("https://fa\u00df.de/")).isEqualTo("This site's name has \u201c\u00df\u201d: some programs read it as "
+            + "\u201css\u201d, others keep it, and each reading is a different site. Open the site in your browser, then copy its address "
+            + "from the address bar and paste it here.");
+        assertThat(MissionSources.refusal("https://\u03bb\u03cc\u03b3\u03bf\u03c2.gr/"))
+            .startsWith("This site's name has \u201c\u03c2\u201d: some programs read it as \u201c\u03c3\u201d, others keep it");
+        // Un caractère qui ne se voit pas se dit par sa place, dans le nom seul.
+        assertThat(MissionSources.refusal("https://ada@ab\u200dcd.com:8443/")).startsWith("This site's name has an invisible character "
+            + "between \u201cab\u201d and \u201ccd.com\u201d: some programs drop it, others keep it, and each reading is a different site.");
+        assertThat(MissionSources.refusal("https://\u200cab.com/")).contains("at the start of the name, before \u201cab.com\u201d");
+        assertThat(MissionSources.refusal("https://ab.com\u200d/")).contains("at the end of the name, after \u201cab.com\u201d");
+        // Jamais la forme ASCII à trouver soi-même : la barre d'adresse du navigateur la donne.
+        assertThat(MissionSources.refusal("https://stra\u00dfe.de/")).doesNotContain("xn--").endsWith(MissionSources.FROM_THE_BROWSER);
     }
 }

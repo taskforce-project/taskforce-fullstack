@@ -66,7 +66,11 @@ public class MissionSources {
      * « ß », ou devient « ss ») : un tel nom désigne deux sites.
      */
     private static final Pattern TWO_READINGS = Pattern.compile("[\u00df\u03c2\u200c\u200d]");
-    static final String NOT_ONE_SITE = "This site's name has a letter that can be read as two different sites: give its ASCII form, the one that starts with xn--.";
+    /**
+     * Ce que fait la personne d'un nom que TaskForce ne garde pas tel qu'écrit : le navigateur l'ouvre, et sa barre d'adresse
+     * le donne sous la forme qu'il a lue, en ASCII (R161 de #570, second tour, N1).
+     */
+    static final String FROM_THE_BROWSER = "Open the site in your browser, then copy its address from the address bar and paste it here.";
     static final String NOT_A_SITE_NAME = "This site's name isn't one the web can use: check how it is written.";
 
     private final WorkspaceSourceRepository workspaceSources;
@@ -160,7 +164,8 @@ public class MissionSources {
         String ascii = asciiHost(url);
         if (ascii == null) {
             Matcher site = AUTHORITY.matcher(url);
-            return site.matches() && TWO_READINGS.matcher(site.group(2)).find() ? NOT_ONE_SITE : NOT_A_SITE_NAME;
+            String twice = site.matches() ? twoReadings(hostIn(site.group(2))) : null;
+            return twice != null ? twice : NOT_A_SITE_NAME;
         }
         URI uri;
         try {
@@ -232,18 +237,49 @@ public class MissionSources {
         Matcher m = AUTHORITY.matcher(url);
         if (!m.matches() || m.group(2).chars().allMatch(c -> c < 0x80)) return url;
         String authority = m.group(2);
-        int at = authority.lastIndexOf('@');
-        String user = at < 0 ? "" : authority.substring(0, at + 1);
-        String site = authority.substring(at + 1);
-        int colon = site.lastIndexOf(':');
-        boolean port = colon >= 0 && site.substring(colon + 1).chars().allMatch(c -> c >= '0' && c <= '9');
-        String host = port ? site.substring(0, colon) : site;
+        String host = hostIn(authority);
         if (host.isEmpty() || TWO_READINGS.matcher(host).find()) return null;
+        int at = authority.lastIndexOf('@');
+        String user = authority.substring(0, at + 1);
+        String port = authority.substring(at + 1 + host.length());
         try {
-            return m.group(1) + user + IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES) + (port ? site.substring(colon) : "") + m.group(3);
+            return m.group(1) + user + IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES) + port + m.group(3);
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /** Le nom du site dans ce qui le donne : sans le nom d'utilisateur qui le précède, ni le port qui le suit. */
+    private static String hostIn(String authority) {
+        String site = authority.substring(authority.lastIndexOf('@') + 1);
+        int colon = site.lastIndexOf(':');
+        boolean port = colon >= 0 && site.substring(colon + 1).chars().allMatch(c -> c >= '0' && c <= '9');
+        return port ? site.substring(0, colon) : site;
+    }
+
+    /**
+     * Pourquoi ce nom se lit comme deux sites, en mots qu'on suit : la lettre et ce qu'en fait chaque lecture ; pour un
+     * caractère qui ne se voit pas, qu'il y en a un, et où ; puis ce qu'il faut faire (R161 de #570, second tour, N1). Null
+     * quand le nom n'a aucun de ces caractères.
+     */
+    static String twoReadings(String host) {
+        Matcher m = TWO_READINGS.matcher(host);
+        if (!m.find()) return null;
+        char letter = host.charAt(m.start());
+        String readings;
+        if (letter == '\u00df' || letter == '\u03c2') {
+            readings = "This site's name has \u201c" + letter + "\u201d: some programs read it as \u201c"
+                + (letter == '\u00df' ? "ss" : "\u03c3") + "\u201d, others keep it, and each reading is a different site.";
+        } else {
+            String before = host.substring(0, m.start());
+            String after = host.substring(m.end());
+            String where = before.isEmpty() ? "at the start of the name, before \u201c" + after + "\u201d"
+                : after.isEmpty() ? "at the end of the name, after \u201c" + before + "\u201d"
+                : "between \u201c" + before + "\u201d and \u201c" + after + "\u201d";
+            readings = "This site's name has an invisible character " + where
+                + ": some programs drop it, others keep it, and each reading is a different site.";
+        }
+        return readings + " " + FROM_THE_BROWSER;
     }
 
     /** Une IPv4 en quatre nombres décimaux, chacun écrit en entier. */
