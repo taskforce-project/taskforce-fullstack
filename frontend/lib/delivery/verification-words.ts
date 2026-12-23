@@ -429,7 +429,8 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     // Une reprise qui continue un contenu du dehors : la conversation qu'elle reprend, ce que sa chaîne a lu du web (B3).
     const reasons = v.webOutside as Record<string, string>
     const mission = web.followUp.of === null ? v.webFollowUpEarlier : fillText(v.webFollowUpMission, { run: web.followUp.of })
-    const outside = web.followUp.outside.map((reason) => reasons[reason] ?? reason).join(v.webOutsideAnd)
+    // Une raison d'un serveur plus récent se lit telle quelle, même un nom que tout objet porte (« constructor »).
+    const outside = web.followUp.outside.map((reason) => Object.hasOwn(reasons, reason) ? reasons[reason] : reason).join(v.webOutsideAnd)
     lines.push({ text: web.untrusted.length === 1
       ? fillText(v.webUntrustedFollowUpOne, { mission, outside, seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedFollowUp, { mission, outside, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),

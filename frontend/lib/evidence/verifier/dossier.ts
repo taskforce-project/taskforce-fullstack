@@ -1430,11 +1430,11 @@ function seqs(list: readonly number[]): string {
 
 /**
  * Ce qu'une reprise a en main du dehors dès son début, en mots (B3) : la conversation qu'elle reprend, ce que sa chaîne a lu
- * du web ; une raison d'un serveur plus récent, telle quelle.
+ * du web ; une raison d'un serveur plus récent, telle quelle, même un nom que tout objet porte (« constructor »).
  */
 function outsideWords(outside: readonly string[]): string {
   const words: Record<string, string> = { session: "the conversation it resumes", web: "what its chain read on the web" };
-  return outside.map((reason) => words[reason] ?? reason).join(" and ");
+  return outside.map((reason) => Object.hasOwn(words, reason) ? words[reason] : reason).join(" and ");
 }
 
 /** Ce que la vérification dit de la lecture du web (ADR-032) : rien quand le dossier n'en dit rien. */

@@ -363,6 +363,11 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(await alerts([started(["web"], null), decision(1)])).toContain(
       "The mission continues an earlier mission with what its chain read on the web in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
     expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    // Une raison que l'app ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object (survivant d'af13).
+    const unknown = await alerts([started(["mail", "constructor"]), decision(1)])
+    expect(unknown).toContain(
+      "The mission continues mission 41 with mail and constructor in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(unknown.join(" ")).not.toMatch(/native code/)
   })
 
   it("a record whose format and rules do not go together: an alert; a newer floor: a reserve", async () => {
