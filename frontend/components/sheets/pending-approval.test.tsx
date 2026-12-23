@@ -111,6 +111,9 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
       const { container } = show(approval({ tool: "WebFetch", action: "web.fetch", summary: page }));
       const address = container.querySelector("code");
       expect(address?.textContent).toBe(page);
+      // Sous un nom qui se lit, pas le nom interne de l'outil (R161 de #570, F4).
+      expect(screen.getByText("The address")).toBeInTheDocument();
+      expect(screen.queryByText("WebFetch")).toBeNull();
       expect(screen.queryByText("Show the command")).toBeNull();
       expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
       const allow = screen.getByRole("button", { name: "Allow for this mission" });
@@ -129,6 +132,8 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     it("une recherche montre sa requête de même ; un runner plus ancien, sans action, se reconnaît à son outil", () => {
       const { container } = show(approval({ tool: "WebSearch", action: null, summary: "electron-updater progress" }), { compact: true });
       expect(container.querySelector("code")?.textContent).toBe("electron-updater progress");
+      expect(screen.getByText("The search")).toBeInTheDocument();
+      expect(screen.queryByText("WebSearch")).toBeNull();
       expect(screen.queryByText("Show the command")).toBeNull();
     });
   });

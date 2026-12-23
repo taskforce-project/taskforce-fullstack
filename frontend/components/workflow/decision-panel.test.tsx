@@ -60,6 +60,8 @@ describe("DecisionPanel", () => {
       approval={approval(9, { tool: "WebFetch", action: "web.fetch", summary })} now={now} />)
 
     expect(container.querySelector("code")?.textContent).toBe(summary)
+    expect(screen.getByText("The address")).toBeInTheDocument()
+    expect(screen.queryByText("WebFetch")).toBeNull()
     expect(screen.queryByText("Show the command")).toBeNull()
     expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull()
     expect(screen.getByRole("button", { name: "Approve" })).toBeEnabled()

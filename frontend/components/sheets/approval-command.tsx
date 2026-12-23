@@ -72,7 +72,8 @@ function CommandBlock({ tool, text, onUnfold, whole = false }: Readonly<{ tool: 
  * de supprimé) : derrière « Show the command », l'outil puis la commande entière, en chasse fixe et à la ligne, repliée
  * après quelques lignes. `open` : l'interrupteur « Show commands » de la vue du travail est mis, le premier clic tombe.
  * `whole` : l'adresse ou la requête d'une lecture du web, tout ce que la personne a à juger, se montre toujours, entière
- * et dépliée (R159 de #570, M3).
+ * et dépliée (R159 de #570, M3), sous un nom qui se lit : « The address » ou « The search », pas le nom interne de l'outil,
+ * qui passerait sinon au premier plan (R161 de #570, F4).
  */
 export function ApprovalCommand({ tool, text, open = false, whole = false, onUnfold }: Readonly<{
   tool: string
@@ -82,7 +83,7 @@ export function ApprovalCommand({ tool, text, open = false, whole = false, onUnf
   onUnfold?: () => void
 }>) {
   const t = usePreferencesStore((s) => s.t.missions)
-  if (whole) return <CommandBlock tool={tool} text={text} whole />
+  if (whole) return <CommandBlock tool={tool === "WebSearch" ? t.commandQuery : t.commandAddress} text={text} whole />
   if (open) return <CommandBlock tool={tool} text={text} onUnfold={onUnfold} />
   return (
     <details className="min-w-0 text-[11px]">

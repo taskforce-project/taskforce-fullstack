@@ -3152,6 +3152,9 @@ export const CONSTANTS_EN = {
     noAnswerMeansNo: "No answer in {minutes} min means no. You will see that it was refused.",
     noAnswerSoon: "No answer in less than a minute means no. You will see that it was refused.",
     showCommand: "Show the command",
+    // Above the address or the query of a web read, shown whole in front: a name a person reads, not the tool's (R161 of #570, F4).
+    commandAddress: "The address",
+    commandQuery: "The search",
     // The command a request carries, whole (R133: the raw at two clicks, nothing removed), folded after a few lines.
     commandShowAll: "Show all: {lines} lines, {characters} characters",
     commandShowAllOneLine: "Show all: {characters} characters",

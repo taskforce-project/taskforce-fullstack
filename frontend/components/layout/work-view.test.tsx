@@ -170,12 +170,14 @@ describe("WorkView", () => {
     expect(within(card).getByRole("button", { name: "Allow for this mission" })).toBeInTheDocument()
     // L'adresse d'une page est tout ce que la personne a à juger : entière, sans l'interrupteur (R159 de #570, M3).
     expect(within(card).getByText("https://nodejs.org")).toBeVisible()
-    expect(within(card).getByText("WebFetch")).toBeVisible()
+    // Sous un nom qui se lit, pas le nom interne de l'outil (R161 de #570, F4).
+    expect(within(card).getByText("The address")).toBeVisible()
+    expect(within(card).queryByText("WebFetch")).toBeNull()
 
     fireEvent.click(screen.getByRole("switch", { name: "Show commands" }))
     const shown = within(region.getByRole("group", { name: "Claude Code wants to open a web page" }))
     expect(shown.getByText("https://nodejs.org")).toBeVisible()
-    expect(shown.getByText("WebFetch")).toBeVisible()
+    expect(shown.getByText("The address")).toBeVisible()
   })
 
   it("for a teammate, the wait is someone else's", () => {
