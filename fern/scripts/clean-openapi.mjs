@@ -160,6 +160,11 @@ const HIDE = new Set([
   // Ce que l'app desktop appelle elle-même pour ouvrir, relire et fermer sa session : son chemin, pas une API publique.
   // L'accord de la personne et ses sessions, eux, restent documentés (DesktopSessionController).
   "desktop-sign-in-controller",
+  // La licence de l'app desktop, pour la même raison : celle que l'app demande en relisant son compte, avec le jeton
+  // de sa session (DesktopLicenseController, POST /api/auth/desktop/license), et celle que son interface lit sur le
+  // poste (LicenseStatusController, GET /api/desktop/license, du profil desktop, dont la spec est coupée).
+  "desktop-license-controller",
+  "license-status-controller",
 ]);
 // Ce que lisent le navigateur et les serveurs d'autorisation, pas une API à appeler : le retour après le consentement
 // OAuth d'un serveur MCP (une redirection), et nos documents de métadonnées client (CIMD). La fin d'une connexion,
