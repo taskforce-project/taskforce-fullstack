@@ -273,6 +273,66 @@ class LocalRunnerServiceTest {
         assertThat(data.getValue()).containsEntry("followUpOf", 60L).containsEntry("comments", 1);
     }
 
+    /** Une reprise de 60, qui reprend 50 : la session de 60 donnée ou non, la chaîne des deux lue ou non. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private java.util.Map.Entry<RunnerClaimResponse.FollowUp, java.util.Map<String, Object>> followUpClaim(String session, boolean read) {
+        DeliveryRun first = run(50L, DeliveryRunStatus.DONE, "tf-runner-pierre", owner, LocalDateTime.now());
+        DeliveryRun second = run(60L, DeliveryRunStatus.DONE, "tf-runner-pierre", owner, LocalDateTime.now());
+        second.setParentRun(first);
+        second.setAgentSession(session);
+        DeliveryRun queued = run(100L, DeliveryRunStatus.QUEUED, null, owner, null);
+        queued.setParentRun(second);
+        queued.setBranch("tf/web-4-fix-r50");
+        when(userRepository.findByEmail(OWNER_EMAIL)).thenReturn(Optional.of(owner));
+        when(runRepository.findClaimable(eq("claude-code"), eq(DeliveryRunStatus.QUEUED), eq(7L), any())).thenReturn(List.of(queued));
+        when(visibilityGuard.canWrite(any(Project.class), eq(7L))).thenReturn(true);
+        when(runRepository.claim(eq(100L), eq("tf-runner-pierre"), anyString(), any(), any(), any())).thenReturn(1);
+        when(rulesService.bundleFor(any(), any())).thenReturn(RULES);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(queued));
+        when(evidenceService.readTheWeb(List.of(60L, 50L))).thenReturn(read);
+
+        RunnerClaimResponse.FollowUp followUp = service.claim(RUNNER).orElseThrow().followUp();
+        ArgumentCaptor<java.util.Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(java.util.Map.class);
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), data.capture(), eq(List.of()));
+        return java.util.Map.entry(followUp, data.getValue());
+    }
+
+    @Test
+    @DisplayName("claim : une reprise qui reprend la session de la mission d'avant a sa conversation en main, et le dossier le dit (R159 de #570, B3)")
+    void claim_of_a_follow_up_that_resumes_a_session() {
+        var claimed = followUpClaim("79b0a053-7a97-4bc5-9b64-628da46559e3", false);
+
+        assertThat(claimed.getKey().outside()).containsExactly("session");
+        assertThat(claimed.getValue()).containsEntry("outside", List.of("session"));
+    }
+
+    @Test
+    @DisplayName("claim : une reprise dont une mission de la chaîne a lu le web a cette lecture en main, avec ou sans session (B3)")
+    void claim_of_a_follow_up_whose_chain_read_the_web() {
+        var claimed = followUpClaim(null, true);
+
+        assertThat(claimed.getKey().outside()).containsExactly("web");
+        assertThat(claimed.getValue()).containsEntry("outside", List.of("web"));
+    }
+
+    @Test
+    @DisplayName("claim : les deux, la session et une lecture de la chaîne (B3)")
+    void claim_of_a_follow_up_with_both() {
+        var claimed = followUpClaim("79b0a053-7a97-4bc5-9b64-628da46559e3", true);
+
+        assertThat(claimed.getKey().outside()).containsExactly("session", "web");
+        assertThat(claimed.getValue()).containsEntry("outside", List.of("session", "web"));
+    }
+
+    @Test
+    @DisplayName("claim : une reprise sans session dont la chaîne n'a pas lu le web n'a rien du dehors en main (B3)")
+    void claim_of_a_follow_up_with_nothing_from_outside() {
+        var claimed = followUpClaim(" ", false);
+
+        assertThat(claimed.getKey().outside()).isEmpty();
+        assertThat(claimed.getValue()).containsEntry("outside", List.of());
+    }
+
     @Test
     @DisplayName("claim : une mission neuve n'a pas de reprise")
     void claim_of_a_new_mission_has_no_follow_up() {

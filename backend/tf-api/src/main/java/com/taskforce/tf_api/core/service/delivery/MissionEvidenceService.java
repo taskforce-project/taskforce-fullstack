@@ -996,6 +996,15 @@ public class MissionEvidenceService {
     }
 
     /**
+     * Une de ces missions a-t-elle lu le web (ADR-032) ? Son dossier garde une lecture à son résultat, quelle qu'en soit
+     * l'issue : une reprise de leur chaîne part avec ce contenu du dehors en main (R159 de #570, B3).
+     */
+    @Transactional(readOnly = true)
+    public boolean readTheWeb(Collection<Long> runIds) {
+        return !runIds.isEmpty() && repository.existsWebReadIn(runIds);
+    }
+
+    /**
      * Ce dossier vient-il d'avant la 1.18 (R159, second tour, N4) ? Sa chaîne nomme alors les personnes par leur courriel :
      * son {@code mission.started} n'a pas de {@code accountable}, ou il n'en a pas.
      */

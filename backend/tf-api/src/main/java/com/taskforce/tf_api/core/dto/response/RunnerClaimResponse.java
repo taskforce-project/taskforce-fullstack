@@ -74,6 +74,9 @@ public record RunnerClaimResponse(
      * @param sessionId      la session de l'agent à continuer, ou null
      * @param pullRequestUrl la pull request déjà ouverte, ou null
      * @param comments       les commentaires de la personne
+     * @param outside        le contenu du dehors que la reprise a déjà en main, comme son dossier le dit : {@code session},
+     *                       la conversation de la mission d'avant, qu'elle reprend ; {@code web}, une lecture du web d'une
+     *                       mission de sa chaîne. Non vide, le runner part avec {@code untrusted} (R158 ; R159 de #570, B3)
      */
     public record FollowUp(
         Long parentRunId,
@@ -82,7 +85,8 @@ public record RunnerClaimResponse(
         String base,
         String sessionId,
         String pullRequestUrl,
-        List<Comment> comments
+        List<Comment> comments,
+        List<String> outside
     ) {}
 
     /** Un commentaire sur une ligne : {@code side} vaut {@code new} ou {@code old}. */

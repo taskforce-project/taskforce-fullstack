@@ -1,6 +1,7 @@
 package com.taskforce.tf_api.core.repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,14 @@ public interface DeliveryRunEvidenceRepository extends JpaRepository<DeliveryRun
 
     /** Le premier événement de ce type du dossier : son {@code mission.started}. */
     Optional<DeliveryRunEvidence> findFirstByRunIdAndTypeOrderBySeqAsc(Long runId, String type);
+
+    /**
+     * Un de ces dossiers garde-t-il une lecture du web à son résultat (ADR-032), un {@code action.result} de genre
+     * {@code read}, quelle qu'en soit l'issue ? Ce qu'une reprise de leur chaîne a déjà en main du dehors (R159 de #570, B3).
+     */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM delivery_run_evidence e WHERE e.run_id IN (:runIds) "
+        + "AND e.type = 'action.result' AND CAST(e.data AS jsonb) ->> 'kind' = 'read')", nativeQuery = true)
+    boolean existsWebReadIn(@Param("runIds") Collection<Long> runIds);
 
     /**
      * Les dossiers d'avant la 1.18 dont la chaîne nomme ce courriel (R159, second tour, N4) : comme acteur, ou comme une

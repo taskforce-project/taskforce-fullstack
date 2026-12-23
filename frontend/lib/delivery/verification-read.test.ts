@@ -266,6 +266,25 @@ describe("what the page says of a record whose reading of the web does not hold"
       .not.toMatch(/content from outside/)
   })
 
+  it("a follow-up that starts with content from outside: every action of the agent carries it (R159 of #570, B3)", async () => {
+    const decision = (n: number) => rule("write-sandbox-files", "allow", n, { action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent" })
+    const started = (outside: string[], followUpOf: number | null = 41) => ({ type: "mission.started",
+      data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, importedFrom: null },
+        ...(followUpOf === null ? {} : { followUpOf }), comments: 1, outside } })
+    const alerts = async (events: Array<Record<string, unknown>>) => {
+      const file = chained(events, { format: "taskforce-evidence/2" })
+      return alertLines(verdictLines(verificationPage(file, await checkRecord(file, null)), t)).map((l) => l.text)
+    }
+
+    expect(await alerts([started(["session"]), decision(1)])).toContain(
+      "The mission continues mission 41 with the conversation it resumes in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(await alerts([started(["session", "web"]), decision(1), decision(2)])).toContain(
+      "The mission continues mission 41 with the conversation it resumes and what its chain read on the web in hand from its start, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+    expect(await alerts([started(["web"], null), decision(1)])).toContain(
+      "The mission continues an earlier mission with what its chain read on the web in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+  })
+
   it("a record whose format and rules do not go together: an alert; a newer floor: a reserve", async () => {
     const rules = (floor?: number): Record<string, unknown> => {
       const bundle = { format: "taskforce-rules/1", workspace: "acme", version: 1, rules: [], ...(floor ? { floor } : {}) } as unknown as RulesBundle

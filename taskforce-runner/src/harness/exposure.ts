@@ -1,3 +1,4 @@
+import type { FollowUp } from "../api.js";
 import type { Facts } from "./engine/rules-engine.js";
 
 /**
@@ -7,8 +8,9 @@ import type { Facts } from "./engine/rules-engine.js";
  * - `sensitive` : la mission travaille sur des données de l'entreprise, le code d'un dépôt privé (ou dont on ne sait pas
  *   s'il est public), les notes et issues d'un espace pour une tâche sans dépôt ;
  * - `untrusted` : la mission a pris un contenu venu de dehors, une page ou une recherche du web, dès que l'action qui le
- *   rapporte part, ou dès le début pour une issue importée d'un outil de l'entreprise, écrite par n'importe qui dans cet
- *   outil (R158 ; R159 de #570, B2) ; ensuite, ça ne s'efface pas.
+ *   rapporte part ; ou dès le début, pour une issue importée d'un outil de l'entreprise, écrite par n'importe qui dans cet
+ *   outil (R158 ; R159 de #570, B2), et pour une reprise qui continue la conversation de la mission d'avant, ou dont la
+ *   chaîne a lu le web (B3) ; ensuite, ça ne s'efface pas.
  *
  * Chaque action est celle d'un agent (`actor`) : Claude Code, ou TaskForce pour lui (pousser, ouvrir la pull request).
  */
@@ -21,11 +23,13 @@ export class Exposure {
 
   /**
    * Une mission sur ce dépôt : sensible sauf sur un dépôt public ; une tâche sans dépôt lit les données de l'espace. Une
-   * issue importée (`importedFrom`) part avec son contenu du dehors en main.
+   * issue importée (`importedFrom`) part avec son contenu du dehors en main, comme une reprise qui en continue un
+   * ({@link continuesOutside}).
    */
   static forMission(repoFullName: string | null | undefined, visibility: "public" | "private" | null,
-    importedFrom?: string | null): Exposure {
-    return new Exposure(!repoFullName || visibility !== "public", typeof importedFrom === "string" && importedFrom.length > 0);
+    importedFrom?: string | null, followUp?: Pick<FollowUp, "sessionId" | "outside"> | null): Exposure {
+    const imported = typeof importedFrom === "string" && importedFrom.length > 0;
+    return new Exposure(!repoFullName || visibility !== "public", imported || continuesOutside(followUp));
   }
 
   get untrusted(): boolean {
@@ -51,4 +55,15 @@ export class Exposure {
     const session = this.facts();
     return facts.map((f) => ({ ...f, ...session }));
   }
+}
+
+/**
+ * Une reprise part avec le contenu du dehors de ce qu'elle continue (R159 de #570, B3) : la conversation de la mission
+ * d'avant, qu'elle reprend par sa session, ou ce qu'une mission de sa chaîne a lu du web, comme le serveur le dit
+ * (`outside`). Un serveur d'avant ne dit rien de la chaîne : la session suffit alors.
+ */
+export function continuesOutside(followUp: Pick<FollowUp, "sessionId" | "outside"> | null | undefined): boolean {
+  if (!followUp) return false;
+  const resumes = typeof followUp.sessionId === "string" && followUp.sessionId.trim().length > 0;
+  return resumes || (Array.isArray(followUp.outside) && followUp.outside.length > 0);
 }

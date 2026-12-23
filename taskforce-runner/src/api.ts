@@ -103,6 +103,12 @@ export interface FollowUp {
   /** La pull request déjà ouverte : la reprise la met à jour au lieu d'en ouvrir une autre. */
   pullRequestUrl?: string | null;
   comments: FollowUpComment[];
+  /**
+   * Le contenu du dehors que la reprise a déjà en main, comme son dossier le dit (`mission.started.outside`) : `session`,
+   * la conversation de la mission d'avant, qu'elle reprend ; `web`, une lecture du web d'une mission de sa chaîne. Un
+   * serveur d'avant ne le donne pas (R159 de #570, B3).
+   */
+  outside?: string[] | null;
 }
 
 /** Un fichier de la mission (miroir de `RunnerChangesRequest.File` côté backend). */

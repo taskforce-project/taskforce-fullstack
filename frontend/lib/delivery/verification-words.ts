@@ -424,6 +424,15 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
       ? fillText(v.webUntrustedImportedOne, { tool: web.importedFrom, seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedImported, { tool: web.importedFrom, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
       tone: "warn", alert: true })
+  } else if (web.untrusted.length > 0 && web.followUp !== null) {
+    // Une reprise qui continue un contenu du dehors : la conversation qu'elle reprend, ce que sa chaîne a lu du web (B3).
+    const reasons = v.webOutside as Record<string, string>
+    const mission = web.followUp.of === null ? v.webFollowUpEarlier : fillText(v.webFollowUpMission, { run: web.followUp.of })
+    const outside = web.followUp.outside.map((reason) => reasons[reason] ?? reason).join(v.webOutsideAnd)
+    lines.push({ text: web.untrusted.length === 1
+      ? fillText(v.webUntrustedFollowUpOne, { mission, outside, seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrustedFollowUp, { mission, outside, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
+      tone: "warn", alert: true })
   } else if (web.untrusted.length > 0) {
     lines.push({ text: web.untrusted.length === 1 ? fillText(v.webUntrustedOne, { first: web.firstRead ?? "?", seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrusted, { first: web.firstRead ?? "?", count: web.untrusted.length, seqs: web.untrusted.join(", ") }), tone: "warn", alert: true })

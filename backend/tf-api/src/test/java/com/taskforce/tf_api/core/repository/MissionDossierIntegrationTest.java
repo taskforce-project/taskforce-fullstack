@@ -687,4 +687,28 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM mission_dossier_seals WHERE run_id = ?", Integer.class, runId)).isZero();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM mission_dossier_texts WHERE run_id = ?", Integer.class, runId)).isZero();
     }
+
+    @Test
+    @DisplayName("une reprise sait si sa chaîne a lu le web : un dossier garde une lecture à son résultat, quelle qu'en soit l'issue (R159 de #570, B3)")
+    void the_chain_of_a_follow_up_read_the_web() {
+        RulesBundle bundle = rules.bundleFor(workspace, new HarnessRulesService.Work(issue.getProject().getId(), null, ada.getId()));
+        evidence.open(run, bundle, "tf-runner-ada", Map.of());
+        evidence.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Read", "src/footer.tsx", "allow", "read-files", 1,
+            List.of(Map.of("action", "file.read", "tool", "Read", "path", "src/footer.tsx")), "sha256:" + "e".repeat(64), null,
+            null, null, null));
+        em.flush();
+        assertThat(evidence.readTheWeb(List.of(run.getId()))).isFalse();
+
+        String page = "https://docs.spring.io/spring-boot/";
+        evidence.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebFetch", page, null, null, 2, null,
+            "sha256:" + "f".repeat(64), null, null, null, null, new RunnerEventsRequest.WebRead("web.fetch", page, null, "found",
+                false, 404, "Not Found", null, null, null, null, null, null,
+                new RunnerEventsRequest.WebReadReceived("sha256:" + "a".repeat(64), 9, 9), null)));
+        em.flush();
+
+        assertThat(evidence.readTheWeb(List.of(run.getId()))).isTrue();
+        assertThat(evidence.readTheWeb(List.of(run.getId() + 1000, run.getId()))).isTrue();
+        assertThat(evidence.readTheWeb(List.of(run.getId() + 1000))).isFalse();
+        assertThat(evidence.readTheWeb(List.of())).isFalse();
+    }
 }
