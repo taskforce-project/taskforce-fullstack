@@ -289,6 +289,30 @@ describe("SourcesSection", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
+  it("the address as browsers read it is one button away, at the keyboard: it goes in the field, which keeps the focus (R161 of #595, second round, F2)", async () => {
+    const reason = "This site's name has \u201c\u00df\u201d: write its name in ASCII, as browsers read it (the form with xn--)."
+    addSource.mockImplementation(async () => {
+      useSourcesStore.setState({ error: reason, refusal: { reason, readOtherwise: true } })
+      return false
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://stra\u00dfe.de/guide/")
+    await userEvent.keyboard("{Enter}")
+    await screen.findByRole("alert")
+    await waitFor(() => expect(address).toHaveFocus())
+    await userEvent.tab()
+    const use = screen.getByRole("button", { name: "Use this address" })
+    expect(use).toHaveFocus()
+    await userEvent.keyboard("{Enter}")
+
+    expect(address).toHaveValue("https://xn--strae-oqa.de/guide/")
+    expect(address).toHaveFocus()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(addSource).toHaveBeenCalledTimes(1)
+  })
+
   it("a failure that isn't a refusal of the address is said in a toast, as before", async () => {
     addSource.mockImplementation(async () => {
       useSourcesStore.setState({ error: "Something went wrong", refusal: null })

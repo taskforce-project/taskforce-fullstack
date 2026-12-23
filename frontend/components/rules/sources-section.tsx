@@ -135,6 +135,17 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
     setFocusTo({ to: "address" })
   }
 
+  /**
+   * L'adresse telle que les navigateurs la lisent, mise dans le champ d'un geste, au clavier comme à la souris : le refus
+   * s'efface, le focus reste au champ, et il n'y a rien à retaper (R161 de #595, second tour, F2).
+   */
+  function takeAscii(address: string) {
+    setUrl(address)
+    setProblem(null)
+    setInAscii(null)
+    urlRef.current?.focus()
+  }
+
   async function remove(id: number) {
     const sources = list?.sources ?? []
     const at = sources.findIndex((source) => source.id === id)
@@ -214,7 +225,14 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   {problem !== null && (
                     <div ref={problemRef} id={problemId} role="alert" className="flex flex-col gap-0.5 text-xs">
                       <p className="font-medium text-ink-red">{problem}</p>
-                      {inAscii !== null && <p className="break-all text-foreground">{fill(w.browserAddress, { address: inAscii })}</p>}
+                      {inAscii !== null && (
+                        <>
+                          <p className="wrap-anywhere text-foreground">{fill(w.browserAddress, { address: inAscii })}</p>
+                          <Button type="button" variant="outline" size="sm" className="mt-1 self-start" onClick={() => takeAscii(inAscii)}>
+                            {w.useAddress}
+                          </Button>
+                        </>
+                      )}
                     </div>
                   )}
                   {lookalike && (
