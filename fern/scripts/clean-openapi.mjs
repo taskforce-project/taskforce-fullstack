@@ -168,6 +168,9 @@ const HIDE = new Set([
   // Les webhooks de Stripe (StripeWebhookController, POST /api/stripe/webhook) : Stripe seul les appelle, signés avec
   // le secret du point de réception. Rien à documenter pour un consommateur de l'API.
   "stripe-webhook-controller",
+  // Le paiement de l'équipe depuis l'app desktop (DesktopBillingController, POST /api/auth/desktop/billing/checkout et
+  // /portal), avec le jeton de sa session, comme la licence : le chemin de l'app, pas une API publique.
+  "desktop-billing-controller",
 ]);
 // Ce que lisent le navigateur et les serveurs d'autorisation, pas une API à appeler : le retour après le consentement
 // OAuth d'un serveur MCP (une redirection), et nos documents de métadonnées client (CIMD). La fin d'une connexion,

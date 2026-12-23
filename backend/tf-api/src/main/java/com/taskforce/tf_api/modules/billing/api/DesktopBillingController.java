@@ -1,0 +1,76 @@
+package com.taskforce.tf_api.modules.billing.api;
+
+import java.util.function.Supplier;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.taskforce.tf_api.core.dto.request.DesktopSessionTokenRequest;
+import com.taskforce.tf_api.modules.billing.dto.BillingPageResponse;
+import com.taskforce.tf_api.modules.billing.dto.DesktopCheckoutRequest;
+import com.taskforce.tf_api.modules.billing.service.TeamBilling;
+import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
+import com.taskforce.tf_api.shared.dto.ApiResponse;
+
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Le paiement de l'équipe depuis l'app desktop, avec le jeton de sa session dans le corps, comme la licence : la page de
+ * paiement de Stripe et son portail client, que l'app ouvre dans le navigateur.
+ */
+@Slf4j
+@RestController
+@Profile("!desktop")
+@RequestMapping("/api/auth/desktop/billing")
+@RequiredArgsConstructor
+public class DesktopBillingController {
+
+    private final TeamBilling billing;
+
+    /**
+     * POST /api/auth/desktop/billing/checkout : l'adresse de la page de paiement. 401 si la session ne vaut plus ; 403 si
+     * la personne n'est pas la propriétaire de son équipe ; 409 si l'équipe paie déjà, ou a moins de sièges que de
+     * personnes ; 503 si le service n'a pas ses réglages de Stripe ; 502 si Stripe refuse ou ne répond pas.
+     */
+    @PostMapping("/checkout")
+    public ResponseEntity<ApiResponse<BillingPageResponse>> checkout(@Valid @RequestBody DesktopCheckoutRequest request) {
+        return page(() -> billing.checkout(request.token(), request.interval(), request.seats(), request.team()));
+    }
+
+    /**
+     * POST /api/auth/desktop/billing/portal : l'adresse du portail client de l'équipe. 409 si elle n'a pas d'abonnement ;
+     * les autres réponses comme le paiement.
+     */
+    @PostMapping("/portal")
+    public ResponseEntity<ApiResponse<BillingPageResponse>> portal(@Valid @RequestBody DesktopSessionTokenRequest request) {
+        return page(() -> billing.portal(request.token()));
+    }
+
+    private ResponseEntity<ApiResponse<BillingPageResponse>> page(Supplier<String> url) {
+        try {
+            return ResponseEntity.ok(ApiResponse.success(new BillingPageResponse(url.get())));
+        } catch (TeamBilling.BillingRefusedException e) {
+            return ResponseEntity.status(status(e.refusal())).body(ApiResponse.error(e.getMessage()));
+        } catch (StripeApiException e) {
+            log.warn("Stripe could not open a billing page: {}", e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ApiResponse.error("Stripe is not answering: try again in a moment"));
+        }
+    }
+
+    static HttpStatus status(TeamBilling.Refusal refusal) {
+        return switch (refusal) {
+            case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+            case SESSION_ENDED -> HttpStatus.UNAUTHORIZED;
+            case NOT_OWNER -> HttpStatus.FORBIDDEN;
+            case ALREADY_PAYING, NO_SUBSCRIPTION, TOO_FEW_SEATS -> HttpStatus.CONFLICT;
+        };
+    }
+}

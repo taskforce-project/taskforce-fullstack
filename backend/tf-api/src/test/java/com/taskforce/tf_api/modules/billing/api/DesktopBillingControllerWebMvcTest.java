@@ -1,0 +1,128 @@
+package com.taskforce.tf_api.modules.billing.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+
+import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
+import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.modules.billing.service.TeamBilling;
+import com.taskforce.tf_api.modules.billing.stripe.BillingInterval;
+import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
+import com.taskforce.tf_api.shared.security.JwtIdentityResolver;
+import com.taskforce.tf_api.shared.security.SecurityConfig;
+
+/** Les routes du paiement telles que l'app desktop les appelle : sans jeton d'accès, la session dans le corps. */
+@WebMvcTest(DesktopBillingController.class)
+@Import({SecurityConfig.class, JwtIdentityResolver.class})
+@ActiveProfiles("test")
+@DisplayName("DesktopBillingController : la page de paiement et le portail de Stripe pour l'app (@WebMvcTest)")
+class DesktopBillingControllerWebMvcTest {
+
+    private static final String TOKEN = "tfa_" + "c".repeat(43);
+
+    @Autowired private MockMvc mockMvc;
+
+    @MockitoBean private TeamBilling billing;
+    @MockitoBean private UserRepository userRepository;                        // JwtIdentityResolver
+    @MockitoBean private WorkspaceRepository workspaceRepository;             // WorkspaceAccessInterceptor
+    @MockitoBean private WorkspaceMemberRepository workspaceMemberRepository; // WorkspaceAccessInterceptor
+
+    private ResultActions checkout(String body) throws Exception {
+        return mockMvc.perform(post("/api/auth/desktop/billing/checkout").contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    @Test
+    @DisplayName("la page de paiement : son adresse, sans jeton d'accès")
+    void the_checkout_page() throws Exception {
+        when(billing.checkout(TOKEN, BillingInterval.YEAR, 3, "Engines")).thenReturn("https://checkout.stripe.com/c/pay/cs_1");
+
+        checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"YEAR\",\"seats\":3,\"team\":\"Engines\"}")
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.url").value("https://checkout.stripe.com/c/pay/cs_1"));
+    }
+
+    @Test
+    @DisplayName("le portail : son adresse")
+    void the_portal_page() throws Exception {
+        when(billing.portal(TOKEN)).thenReturn("https://billing.stripe.com/p/session/1");
+
+        mockMvc.perform(post("/api/auth/desktop/billing/portal").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + TOKEN + "\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.url").value("https://billing.stripe.com/p/session/1"));
+    }
+
+    @Test
+    @DisplayName("moins de deux sièges, une période inconnue, ou pas de jeton : 400, sans rien demander")
+    void an_invalid_request_is_refused() throws Exception {
+        checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"MONTH\",\"seats\":1}").andExpect(status().isBadRequest());
+        checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"WEEK\",\"seats\":2}").andExpect(status().isBadRequest());
+        checkout("{\"interval\":\"MONTH\",\"seats\":2}").andExpect(status().isBadRequest());
+        checkout("{\"token\":\"" + TOKEN + "\",\"seats\":2}").andExpect(status().isBadRequest());
+        checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"MONTH\",\"seats\":2,\"team\":\"" + "x".repeat(121) + "\"}")
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(billing);
+    }
+
+    @ParameterizedTest
+    @EnumSource(TeamBilling.Refusal.class)
+    @DisplayName("chaque refus a son code, et sa raison pour l'app")
+    void each_refusal_has_its_status(TeamBilling.Refusal refusal) throws Exception {
+        when(billing.checkout(anyString(), any(), anyInt(), any()))
+            .thenThrow(new TeamBilling.BillingRefusedException(refusal, "the reason"));
+
+        String body = checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"MONTH\",\"seats\":2}")
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.message").value("the reason"))
+            .andReturn().getResponse().getStatus() + "";
+
+        assertThat(Integer.parseInt(body)).isEqualTo(DesktopBillingController.status(refusal).value());
+    }
+
+    @Test
+    @DisplayName("les codes : 503 sans réglages, 401 session finie, 403 pas propriétaire, 409 pour les autres")
+    void the_statuses() {
+        assertThat(DesktopBillingController.status(TeamBilling.Refusal.UNAVAILABLE)).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(DesktopBillingController.status(TeamBilling.Refusal.SESSION_ENDED)).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(DesktopBillingController.status(TeamBilling.Refusal.NOT_OWNER)).isEqualTo(HttpStatus.FORBIDDEN);
+        assertThat(DesktopBillingController.status(TeamBilling.Refusal.ALREADY_PAYING)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(DesktopBillingController.status(TeamBilling.Refusal.NO_SUBSCRIPTION)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(DesktopBillingController.status(TeamBilling.Refusal.TOO_FEW_SEATS)).isEqualTo(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("Stripe refuse ou ne répond pas : 502, sans le message de Stripe")
+    void stripe_down_answers_502() throws Exception {
+        when(billing.portal(TOKEN)).thenThrow(new StripeApiException("Stripe refused (500): internal detail"));
+
+        mockMvc.perform(post("/api/auth/desktop/billing/portal").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + TOKEN + "\"}"))
+            .andExpect(status().isBadGateway())
+            .andExpect(jsonPath("$.message").value("Stripe is not answering: try again in a moment"));
+        verify(billing).portal(TOKEN);
+    }
+}

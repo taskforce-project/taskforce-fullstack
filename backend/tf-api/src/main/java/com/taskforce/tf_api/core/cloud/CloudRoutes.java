@@ -53,6 +53,10 @@ public final class CloudRoutes {
         route(HttpMethod.POST, "/api/auth/desktop/session"),
         route(HttpMethod.POST, "/api/auth/desktop/revoke"),
         route(HttpMethod.POST, "/api/auth/desktop/license"),
+        // Le paiement de l'équipe depuis l'app desktop : le Checkout et le portail de Stripe (modules/billing), avec le
+        // jeton de la session dans le corps, comme la licence.
+        route(HttpMethod.POST, "/api/auth/desktop/billing/checkout"),
+        route(HttpMethod.POST, "/api/auth/desktop/billing/portal"),
         // Le compte : la personne, la double authentification, les passkeys, les ordinateurs connectés à l'app desktop.
         // Ni le profil (nom, avatar), ni l'onboarding : la page du compte ne les montre pas.
         route(HttpMethod.GET, "/api/users/me"),
