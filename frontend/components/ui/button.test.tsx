@@ -32,6 +32,13 @@ describe("Button", () => {
     render(<Button variant={variant}>Go</Button>)
     const classes = screen.getByRole("button", { name: "Go" }).className.split(/\s+/)
 
+    // Un anneau de 2 px, détaché du bouton par 2 px du fond, et un seul cadre : le bord ne change pas au focus.
+    expect(classes, "a ring 2 px wide").toContain("focus-visible:ring-2")
+    expect(classes.filter((c) => /^focus-visible:ring-\d/.test(c)), "one ring width").toEqual(["focus-visible:ring-2"])
+    expect(classes, "a gap of 2 px").toContain("focus-visible:ring-offset-2")
+    expect(classes.filter((c) => /^focus-visible:ring-offset-\d/.test(c)), "one gap").toEqual(["focus-visible:ring-offset-2"])
+    expect(classes.filter((c) => c.includes("focus-visible:border")), "no border of its own at the focus").toEqual([])
+
     // La dernière couleur d'anneau l'emporte, comme dans la feuille de Tailwind : celle de la variante.
     const rings = classes.filter((c) => /^focus-visible:ring-(?!offset-|\d|\[)/.test(c))
     const ring = rings.at(-1)?.replace("focus-visible:ring-", "")
