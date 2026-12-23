@@ -258,7 +258,8 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
                     variant="link"
                     onClick={handleResendCode}
                     disabled={isResending || countdown > 0}
-                    className="p-0 h-auto"
+                    // L'encre bleue, faite pour le texte : le bleu primaire manque de contraste sur le fond sombre.
+                    className="p-0 h-auto text-ink-blue"
                   >
                     {getResendButtonText()}
                   </Button>

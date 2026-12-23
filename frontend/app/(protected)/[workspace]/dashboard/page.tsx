@@ -93,7 +93,8 @@ export default function DashboardPage() {
       {/* Analytics - période globale + refresh global + grille de cartes persistées. */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold tracking-tight">Analytics</h2>
+          {/* À côté du héros (h3), sous le titre du volet (h2). */}
+          <h3 className="text-lg font-semibold tracking-tight">Analytics</h3>
           <div className="flex items-center gap-1.5">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

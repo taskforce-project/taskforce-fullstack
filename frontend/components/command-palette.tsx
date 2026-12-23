@@ -20,6 +20,7 @@ import { useCortexStore } from "@/lib/store/cortex-store"
 import { useCreateProjectStore } from "@/lib/store/create-project-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useProjectStore } from "@/lib/store/project-store"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 import { useSettingsStore } from "@/lib/store/settings-store"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 import { cn } from "@/lib/utils"
@@ -129,6 +130,7 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
   const { setTheme } = useTheme()
   const mod = useModKeyLabel()
   const search = usePaletteSearch(slug, open)
+  const focusReturn = useFocusReturn(open)
   const { typed, shown, issues, comments, notes, change } = search
 
   const root = useRef<HTMLDivElement>(null)
@@ -321,6 +323,8 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
       description={t.placeholder}
       showCloseButton={false}
       commandProps={{ ref: root, shouldFilter: false, loop: true, onKeyDown }}
+      // Ouverte au clavier ou par la barre, sans déclencheur : fermée, elle rend le focus à ce qui l'avait.
+      onCloseAutoFocus={focusReturn.onCloseAutoFocus}
       className="top-[12vh] translate-y-0 gap-0 rounded-xl shadow-2xl sm:max-w-[640px]"
     >
       <CommandInput

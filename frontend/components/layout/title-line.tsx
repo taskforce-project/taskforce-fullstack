@@ -82,9 +82,10 @@ export function TitleLine() {
       className={cn("flex h-11 shrink-0 items-center gap-1 border-b border-border px-2", IS_DESKTOP && "desktop-titlebar")}
     >
       <SidebarTrigger aria-label={t.toggleLeftBar} title={t.toggleLeftBar} className="text-muted-foreground" />
-      <span className="min-w-0 truncate px-1 text-[13px] font-medium text-foreground">
+      {/* Le titre de la fenêtre, celui de la conversation : le premier titre de la page pour les lecteurs d'écran. */}
+      <h1 className="min-w-0 truncate px-1 text-[13px] font-medium text-foreground">
         {conversation?.title ?? untitled}
-      </span>
+      </h1>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         {project && board && pathname !== board && (
           <button

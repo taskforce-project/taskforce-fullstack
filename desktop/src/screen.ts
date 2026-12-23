@@ -7,10 +7,13 @@
  * leurs échecs ont donc la fenêtre de la connexion, à la même place d'un écran à l'autre ; l'installeur dessine le même.
  */
 
-/** Une action d'un écran d'échec ; `detach` : continuer sans le compte (cf. `addressTaken`). */
-export type ScreenAction = "quit" | "logs" | "retry" | "detach";
+/**
+ * Une action d'un écran d'échec ; `detach` : continuer sans le compte (cf. `addressTaken`) ; `signout` : reprendre la
+ * déconnexion qui a échoué (cf. `signOutFailed`).
+ */
+export type ScreenAction = "quit" | "logs" | "retry" | "detach" | "signout";
 
-const ACTIONS: readonly ScreenAction[] = ["quit", "logs", "retry", "detach"];
+const ACTIONS: readonly ScreenAction[] = ["quit", "logs", "retry", "detach", "signout"];
 
 export function isScreenAction(value: unknown): value is ScreenAction {
   return typeof value === "string" && (ACTIONS as readonly string[]).includes(value);
@@ -52,6 +55,16 @@ export const SCREENS = {
     step: "TaskForce could not start",
     note: "Something stopped it while it was getting ready. Try again; if it happens again, the logs say what went wrong.",
     actions: ["quit", "logs", "retry"],
+    detail,
+  }),
+  /**
+   * Une déconnexion qui échoue une fois l'écran à la place de la fenêtre de l'app (l'effacement de la licence ou du
+   * compte, le redémarrage) : sans cet écran, plus rien ne restait à appuyer. « Try again » reprend la déconnexion.
+   */
+  signOutFailed: (detail: string): ScreenState => ({
+    step: "TaskForce could not sign out",
+    note: "Your work stays on this computer. Try again; if it happens again, the logs say what went wrong.",
+    actions: ["quit", "logs", "signout"],
     detail,
   }),
   /**

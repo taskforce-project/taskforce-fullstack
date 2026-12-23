@@ -171,9 +171,10 @@ export default function MemberProfilePage() {
             />
             <div className="mb-1">
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-semibold text-foreground">
+                {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
+                <h3 className="text-xl font-semibold tracking-tight text-foreground">
                   {member.displayName ?? member.email}
-                </h1>
+                </h3>
                 {isYou && <Badge variant="secondary" className="text-xs">You</Badge>}
               </div>
               <Badge variant="outline" className={cn("text-xs border mt-1 gap-1", role.badgeClass)}>
@@ -217,15 +218,16 @@ export default function MemberProfilePage() {
 
       <Separator />
 
+      {/* Les sections de la fiche sont sous le nom du membre (h3) : leurs titres sont des h4. */}
       {/* Skills profile - feeds Smart Assign (PROD-1.2) */}
-      <MemberSkillsCard slug={slug} userId={member.userId} canEdit={canEdit} />
+      <MemberSkillsCard slug={slug} userId={member.userId} canEdit={canEdit} headingLevel={4} />
 
       {/* Disponibilité - congés / indisponibilités (US-006) */}
-      <MemberAvailabilityCard slug={slug} userId={member.userId} canEdit={canEdit} />
+      <MemberAvailabilityCard slug={slug} userId={member.userId} canEdit={canEdit} headingLevel={4} />
 
       {/* Recent issues */}
       <section>
-        <h2 className="text-sm font-semibold text-foreground mb-3">Recent issues</h2>
+        <h4 className="text-sm font-semibold tracking-tight text-foreground mb-3">Recent issues</h4>
         <IssueList issues={recentIssues} loading={issuesLoading} slug={slug} />
       </section>
     </div>

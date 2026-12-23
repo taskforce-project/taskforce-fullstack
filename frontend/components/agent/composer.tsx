@@ -298,8 +298,9 @@ export function Composer({ variant, inputRef, onToggle }: Readonly<{
             }}
             placeholder={(!folded || open) && hasTurns ? t.barReply : t.barPlaceholder}
             aria-label={t.barPlaceholder}
-            role="combobox"
-            aria-expanded={listOpen}
+            // Une zone de texte ne prend pas le rôle de combobox : elle reste un champ, qui annonce la liste qu'elle
+            // ouvre (`@`, `/`), qu'elle commande tant qu'elle est ouverte, et l'option en vue.
+            aria-haspopup="listbox"
             aria-controls={listOpen ? listId : undefined}
             aria-autocomplete="list"
             aria-activedescendant={current ? optionDomId(listId, current) : undefined}

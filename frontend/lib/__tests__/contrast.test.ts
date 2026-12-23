@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 
-import { lowestContrast } from "./contrast"
+import { lowestContrast, tokenContrast } from "./contrast"
 
 /** Un texte dans ses parents, du plus haut au plus proche : `nest("bg-muted", "text-foreground")` rend le texte. */
 function nest(...classes: readonly string[]): HTMLElement {
@@ -42,5 +42,12 @@ describe("lowestContrast", () => {
 
   it("refuses to measure a text without a color", () => {
     expect(() => lowestContrast(nest("text-xs"), "light")).toThrow(/no text color/)
+  })
+
+  it("measures two theme colors written as CSS reads them, and refuses anything else", () => {
+    expect(tokenContrast("var(--primary)", "var(--background)", "dark")).toBeCloseTo(4.17, 1)
+    expect(tokenContrast(" var(--ink-blue) ", "var(--background)", "dark")).toBeCloseTo(9.84, 1)
+    expect(() => tokenContrast("#2f6bf6", "var(--background)", "light")).toThrow(/is not a var\(--token\)/)
+    expect(() => tokenContrast("", "var(--background)", "light")).toThrow(/is not a var\(--token\)/)
   })
 })

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useSyncExternalStore } from "react"
 
@@ -88,6 +88,18 @@ describe("the workflow's title line", () => {
     expect(onChange).toHaveBeenCalledWith(true)
     rerender(<LinksSwitch value onChange={onChange} />)
     expect(screen.getByRole("button", { name: "Show all links" })).toHaveAttribute("aria-pressed", "true")
+  })
+
+  it("the legend gives the focus back to what had it, « ? » opening it without a trigger", async () => {
+    render(<><button type="button">Board</button><LegendDialog /></>)
+    screen.getByRole("button", { name: "Board" }).focus()
+
+    act(() => useWorkflowViewStore.setState({ legendOpen: true }))
+    await screen.findByRole("dialog")
+    await userEvent.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Board" })).toHaveFocus())
   })
 
   it("the legend shows the states the view produces today, each with its mark, its word and its meaning", () => {

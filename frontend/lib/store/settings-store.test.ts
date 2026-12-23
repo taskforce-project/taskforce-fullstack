@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { act } from '@testing-library/react';
-import { useSettingsStore } from './settings-store';
+import { openerOf, useSettingsStore } from './settings-store';
 
 describe('settings-store', () => {
   beforeEach(() => {
     act(() => {
-      useSettingsStore.setState({ open: false, section: 'profile', focus: null });
+      useSettingsStore.setState({ open: false, section: 'profile', focus: null, opener: null });
     });
+    document.body.replaceChildren();
   });
 
   it('démarre fermé sur la section profil', () => {
@@ -70,6 +71,39 @@ describe('settings-store', () => {
       });
       expect(useSettingsStore.getState().focus).toBeNull();
     }
+  });
+
+  it('retient ce qui a ouvert le modal, et le garde quand un lien du modal change de section', () => {
+    const button = document.createElement('button');
+    const inside = document.createElement('button');
+    document.body.append(button, inside);
+
+    button.focus();
+    act(() => useSettingsStore.getState().openSettings('account'));
+    expect(useSettingsStore.getState().opener).toBe(button);
+
+    inside.focus();
+    act(() => useSettingsStore.getState().openSettings('ai'));
+    expect(useSettingsStore.getState().opener).toBe(button);
+  });
+
+  it('rend au bouton du menu ce qu’un élément du menu a ouvert, en remontant les sous-menus', () => {
+    document.body.innerHTML = `
+      <button id="trigger" aria-controls="outer">Menu</button>
+      <div role="menu" id="outer">
+        <div role="menuitem" id="sub-trigger" aria-controls="inner">Theme</div>
+        <div role="menu" id="inner"><div role="menuitem" id="item">Settings</div></div>
+      </div>
+      <div role="menu" id="loose"><div role="menuitem" id="lost">Alone</div></div>`;
+    const trigger = document.getElementById('trigger');
+
+    expect(openerOf(document.getElementById('item'))).toBe(trigger);
+    expect(openerOf(document.getElementById('sub-trigger'))).toBe(trigger);
+    expect(openerOf(trigger)).toBe(trigger);
+    // Un menu sans bouton qui le désigne, ou rien qui ait le focus : rien à qui rendre le focus.
+    expect(openerOf(document.getElementById('lost'))).toBeNull();
+    expect(openerOf(document.body)).toBeNull();
+    expect(openerOf(null)).toBeNull();
   });
 
   it('setSection change la section sans toucher à l’ouverture', () => {

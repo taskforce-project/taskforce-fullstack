@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+
+import type { LicenseStatus } from "@/lib/api/license-service"
 
 vi.mock("@/lib/api/license-service", () => ({ getLicenseStatus: vi.fn() }))
 
@@ -223,6 +225,53 @@ describe("the license of the desktop app on screen", () => {
     }
   })
 
+  it("gives the focus to the plan when a read elsewhere replaces Try again while it has the focus", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    const { useLicenseStore } = await import("@/lib/store/license-store")
+    getLicenseStatus.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ...BASE, state: "ACTIVE" })
+    Element.prototype.scrollIntoView = vi.fn()
+
+    try {
+      render(<DesktopPlanCard />)
+
+      const again = await screen.findByRole("button", { name: "Try again" })
+      again.focus()
+      // La coque signale une licence relue, ou la fenêtre revient au premier plan : la licence se relit sans le bouton.
+      await act(async () => {
+        await useLicenseStore.getState().load()
+      })
+      expect(await screen.findByText("Team")).toBeInTheDocument()
+      expect(document.activeElement).toBe(screen.getByText("Team").parentElement)
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
+  it("leaves the focus where the person put it while Try again was reading", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    let succeed: (status: LicenseStatus) => void = () => {}
+    getLicenseStatus
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockReturnValueOnce(new Promise<LicenseStatus>((resolve) => { succeed = resolve }))
+    const user = userEvent.setup()
+    Element.prototype.scrollIntoView = vi.fn()
+
+    try {
+      render(<><DesktopPlanCard /><button type="button">Elsewhere</button></>)
+
+      await user.click(await screen.findByRole("button", { name: "Try again" }))
+      const elsewhere = screen.getByRole("button", { name: "Elsewhere" })
+      await user.click(elsewhere)
+      await act(async () => succeed({ ...BASE, state: "ACTIVE" }))
+      expect(await screen.findByText("Team")).toBeInTheDocument()
+      // L'offre ne reprend pas le focus, ni ne fait défiler la vue.
+      expect(document.activeElement).toBe(elsewhere)
+      expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled()
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
   it("says while it reads the plan again, the button inactive meanwhile, and says it when it still cannot", async () => {
     const { DesktopPlanCard, getLicenseStatus } = await load()
     // La première lecture échoue, la deuxième attend que l'essai la fasse échouer, les suivantes échouent.
@@ -259,6 +308,30 @@ describe("the license of the desktop app on screen", () => {
     await user.click(again)
     await waitFor(() => expect(line).toHaveTextContent("TaskForce still couldn't read your plan."))
     expect(getLicenseStatus).toHaveBeenCalledTimes(3)
+  })
+
+  it("keeps « Trying again… » on screen a moment when the read fails at once, then says it still cannot", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    getLicenseStatus.mockRejectedValue(new Error("offline"))
+
+    render(<DesktopPlanCard />)
+
+    const again = await screen.findByRole("button", { name: "Try again" })
+    const line = screen.getByRole("status")
+    vi.useFakeTimers()
+    // À chaque essai, la lecture échoue aussitôt : la ligne dit la nouvelle lecture 600 ms, le bouton inactif, puis l'échec.
+    for (const reads of [2, 3]) {
+      fireEvent.click(again)
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(getLicenseStatus).toHaveBeenCalledTimes(reads)
+      expect(line).toHaveTextContent("Trying again…")
+      await act(() => vi.advanceTimersByTimeAsync(599))
+      expect(line).toHaveTextContent("Trying again…")
+      expect(again).toHaveAttribute("aria-disabled", "true")
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(line).toHaveTextContent("TaskForce still couldn't read your plan.")
+      expect(again).not.toHaveAttribute("aria-disabled")
+    }
   })
 
   it("shows a free plan for a person on her own", async () => {

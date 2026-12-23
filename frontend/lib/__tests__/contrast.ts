@@ -38,7 +38,11 @@ const COLORS = properties("@theme inline")
 /** La couleur Tailwind `name` dans un thème, si c'en est une : `ink-green`, puis `--ink-green`, puis `#2d6b45`. */
 function themeColor(name: string, theme: Theme): Rgb | null {
   const token = /^var\(--([\w-]+)\)$/.exec(COLORS.get(`color-${name}`) ?? "")?.[1]
-  if (token === undefined) return null
+  return token === undefined ? null : tokenColor(token, theme)
+}
+
+/** La couleur d'un token du thème : `--ink-green`, puis `#2d6b45`. */
+function tokenColor(token: string, theme: Theme): Rgb {
   const hex = /^#([0-9a-f]{6})$/i.exec(TOKENS[theme].get(token) ?? "")?.[1]
   if (hex === undefined) throw new Error(`--${token} is not a #rrggbb color in the ${theme} theme`)
   const value = Number.parseInt(hex, 16)
@@ -70,6 +74,19 @@ const luminance = (rgb: Rgb) => 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[
 function ratio(a: Rgb, b: Rgb): number {
   const [x, y] = [luminance(a), luminance(b)]
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
+}
+
+/**
+ * Le contraste de deux couleurs du thème écrites comme le CSS les lit, `var(--ink-green)` sur `var(--tint-green)` : celles
+ * qu'un composant passe en variables CSS (les toasts de sonner, par exemple), là où il n'y a pas de classe à lire.
+ */
+export function tokenContrast(text: string, background: string, theme: Theme): number {
+  const color = (value: string) => {
+    const token = /^var\(--([\w-]+)\)$/.exec(value.trim())?.[1]
+    if (token === undefined) throw new Error(`"${value}" is not a var(--token)`)
+    return tokenColor(token, theme)
+  }
+  return ratio(color(text), color(background))
 }
 
 /**

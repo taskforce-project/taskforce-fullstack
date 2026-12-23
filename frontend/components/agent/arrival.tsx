@@ -64,16 +64,17 @@ export function Arrival({ slug }: Readonly<{ slug: string }>) {
     composer()?.focus()
   }
 
+  // Ses titres sont du second niveau : le premier est le titre de la fenêtre, celui de la conversation.
   return (
     <div className="flex flex-col gap-4 pb-2">
       {waiting.length > 0 && (
         <section aria-labelledby={waitingId} className="flex flex-col gap-1">
-          <h3 id={waitingId} className="px-2 text-xs font-medium text-muted-foreground">{t.waiting}</h3>
+          <h2 id={waitingId} className="px-2 text-xs font-medium text-muted-foreground">{t.waiting}</h2>
           <WaitingRows slug={slug} items={waiting.slice(0, ARRIVAL_ROWS)} more={more} />
         </section>
       )}
       <section aria-labelledby={suggestionsId} className="flex flex-col gap-1.5">
-        <h3 id={suggestionsId} className="px-2 text-xs font-medium text-muted-foreground">{t.suggestions}</h3>
+        <h2 id={suggestionsId} className="px-2 text-xs font-medium text-muted-foreground">{t.suggestions}</h2>
         {suggestions.length > 0 ? (
           <div className="flex flex-wrap gap-1.5 px-1">
             {suggestions.map((s) => (

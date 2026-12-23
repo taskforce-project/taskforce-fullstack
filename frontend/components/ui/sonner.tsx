@@ -10,6 +10,22 @@ import {
 import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
+/** La teinte de l'app pour chaque toast de couleur (`richColors`). */
+const RICH_HUES = { success: "green", info: "blue", warning: "yellow", error: "red" } as const
+
+/**
+ * Les toasts de couleur prennent les paires de l'app, fond teinté et encre lisible (`--tint-*`, `--ink-*` dans
+ * globals.css), en clair comme en sombre. Celles de sonner restent sous les 4,5:1 de WCAG AA en clair, de 3,1:1 (alerte)
+ * à 4,35:1 (erreur, information).
+ */
+const RICH_COLORS = Object.fromEntries(
+  Object.entries(RICH_HUES).flatMap(([kind, hue]) => [
+    [`--${kind}-bg`, `var(--tint-${hue})`],
+    [`--${kind}-border`, `color-mix(in srgb, var(--ink-${hue}) 20%, var(--tint-${hue}))`],
+    [`--${kind}-text`, `var(--ink-${hue})`],
+  ]),
+)
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
 
@@ -33,6 +49,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-text": "var(--popover-foreground)",
           "--normal-border": "var(--border)",
           "--border-radius": "var(--radius)",
+          ...RICH_COLORS,
         } as React.CSSProperties
       }
       // `pointer-events-auto` sur CHAQUE toast : quand un sheet/dialog Radix modal est ouvert (ex.

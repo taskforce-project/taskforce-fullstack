@@ -38,6 +38,13 @@ describe("DashboardHero - palette inline", () => {
     })
   })
 
+  it("titles the dashboard one level under the pane's title, with no first-level heading of its own", () => {
+    render(<DashboardHero displayName="Ada" />)
+
+    expect(screen.getByRole("heading", { level: 3, name: "Pick up where you left off." })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
+  })
+
   it("Échap vide la recherche, ferme le menu et sort du champ", async () => {
     const user = userEvent.setup()
     render(<DashboardHero displayName="Ada" />)

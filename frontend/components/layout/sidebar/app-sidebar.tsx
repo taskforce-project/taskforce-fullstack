@@ -244,130 +244,133 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       className="overflow-x-hidden"
       {...props}
     >
-      {/* La marque, sur la hauteur de la ligne du haut ; dans l'app desktop, elle déplace la fenêtre. */}
-      <SidebarHeader className={cn("h-11 flex-row items-center gap-2 px-4 py-0", IS_DESKTOP && "desktop-drag")}>
-        <Image src={LOGO_SRC} alt="" width={144} height={94} className="h-4 w-auto dark:invert" />
-        <span className="text-[13px] font-semibold tracking-tight text-sidebar-foreground">TaskForce</span>
-      </SidebarHeader>
+      {/* La navigation de la fenêtre, un repère des lecteurs d'écran : rien de la barre ne reste en dehors. */}
+      <nav aria-label={t.sidebar} className="flex min-h-0 w-full flex-1 flex-col">
+        {/* La marque, sur la hauteur de la ligne du haut ; dans l'app desktop, elle déplace la fenêtre. */}
+        <SidebarHeader className={cn("h-11 flex-row items-center gap-2 px-4 py-0", IS_DESKTOP && "desktop-drag")}>
+          <Image src={LOGO_SRC} alt="" width={144} height={94} className="h-4 w-auto dark:invert" />
+          <span className="text-[13px] font-semibold tracking-tight text-sidebar-foreground">TaskForce</span>
+        </SidebarHeader>
 
-      <SidebarContent className="overflow-x-hidden">
-        <SidebarGroup>
-          <SidebarMenu>
-            <SidebarMenuItem>
-              <SidebarMenuButton onClick={startNew}>
-                <SquarePen />
-                <span>{t.newConversation}</span>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuButton onClick={() => { done(); setSearchOpen(true) }}>
-                <Search />
-                <span>{t.search}</span>
-              </SidebarMenuButton>
-              <Kbd className="pointer-events-none absolute right-1.5 top-1.5 hidden gap-0.5 md:inline-flex">
-                <span>{modKey}</span><span>K</span>
-              </Kbd>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-              <SidebarMenuButton asChild isActive={isAt("/inbox")}>
-                <Link href={href("/inbox")} onClick={done} title={mentionsName}>
-                  <Inbox />
-                  <span>{t.waitingForYou}</span>
-                </Link>
-              </SidebarMenuButton>
-              {/* Le nombre compte ce qui bloque un agent ou attend un jugement, jamais rouge ni animé ; une mention non lue
-                  est un point discret (R128). */}
-              {(waiting > 0 || mentions > 0) && (
-                <SidebarMenuBadge className="gap-1.5">
-                  {mentions > 0 && <span role="img" aria-label={mentionsName} className="size-1.5 rounded-full bg-muted-foreground/70" />}
-                  {waiting > 0 && waiting}
-                </SidebarMenuBadge>
-              )}
-            </SidebarMenuItem>
-          </SidebarMenu>
-        </SidebarGroup>
-
-        <SidebarGroup>
-          <SidebarGroupLabel asChild>
-            <Link href={href("/projects")} onClick={done}>{t.projects}</Link>
-          </SidebarGroupLabel>
-          <SidebarGroupAction onClick={() => openCreateProject()} aria-label={t.newProject} title={t.newProject}>
-            <Plus />
-          </SidebarGroupAction>
-          <SidebarMenu>
-            {shown.map((project) => {
-              const board = boardPath(slug, project.id)
-              const missions = live.filter((run) => run.projectId === project.id)
-              const talks = groups.byProject.get(project.id) ?? []
-              const key = `project-${project.id}`
-              return (
-                <SidebarMenuItem key={project.id}>
-                  <SidebarMenuButton asChild isActive={pathname === board || pathname.startsWith(`${board}/`)}>
-                    <Link href={board} onClick={done}>
-                      <ProjectIcon iconUrl={project.iconUrl} color={project.color} name={project.name} size={16} />
-                      <span>{project.name}</span>
-                    </Link>
-                  </SidebarMenuButton>
-                  {(missions.length > 0 || talks.length > 0) && (
-                    <SidebarMenuSub>
-                      {missions.map((run) => <MissionItem key={`run-${run.id}`} slug={slug} run={run} onPick={done} />)}
-                      {capped(talks, key, UNDER_PROJECT).map((conversation) => conversationItem(conversation, true))}
-                      {!expanded.has(key) && (
-                        <MoreItems count={talks.length - UNDER_PROJECT} onShow={() => showAll(key)} sub />
-                      )}
-                    </SidebarMenuSub>
-                  )}
-                </SidebarMenuItem>
-              )
-            })}
-          </SidebarMenu>
-        </SidebarGroup>
-
-        {groups.loose.length > 0 && (
+        <SidebarContent className="overflow-x-hidden">
           <SidebarGroup>
-            <SidebarGroupLabel>{t.conversations}</SidebarGroupLabel>
-            <SidebarMenu>
-              {capped(groups.loose, "loose", LOOSE).map((conversation) => conversationItem(conversation, false))}
-              {!expanded.has("loose") && (
-                <MoreItems count={groups.loose.length - LOOSE} onShow={() => showAll("loose")} sub={false} />
-              )}
-            </SidebarMenu>
-          </SidebarGroup>
-        )}
-
-        <SidebarGroup>
-          <Collapsible defaultOpen={inMore} className="group/more">
             <SidebarMenu>
               <SidebarMenuItem>
-                <CollapsibleTrigger asChild>
-                  <SidebarMenuButton className="text-muted-foreground">
-                    <ChevronRight className="transition-transform duration-150 ease-out group-data-[state=open]/more:rotate-90 motion-reduce:transition-none" />
-                    <span>{t.more}</span>
-                  </SidebarMenuButton>
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <SidebarMenuSub>
-                    {MORE.map((item) => (
-                      <SidebarMenuSubItem key={item.key}>
-                        <SidebarMenuSubButton asChild isActive={isAt(item.path)} size="sm">
-                          <Link href={href(item.path)} onClick={done}>
-                            <item.icon />
-                            <span>{t[item.key]}</span>
-                          </Link>
-                        </SidebarMenuSubButton>
-                      </SidebarMenuSubItem>
-                    ))}
-                  </SidebarMenuSub>
-                </CollapsibleContent>
+                <SidebarMenuButton onClick={startNew}>
+                  <SquarePen />
+                  <span>{t.newConversation}</span>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton onClick={() => { done(); setSearchOpen(true) }}>
+                  <Search />
+                  <span>{t.search}</span>
+                </SidebarMenuButton>
+                <Kbd className="pointer-events-none absolute right-1.5 top-1.5 hidden gap-0.5 md:inline-flex">
+                  <span>{modKey}</span><span>K</span>
+                </Kbd>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={isAt("/inbox")}>
+                  <Link href={href("/inbox")} onClick={done} title={mentionsName}>
+                    <Inbox />
+                    <span>{t.waitingForYou}</span>
+                  </Link>
+                </SidebarMenuButton>
+                {/* Le nombre compte ce qui bloque un agent ou attend un jugement, jamais rouge ni animé ; une mention non lue
+                    est un point discret (R128). */}
+                {(waiting > 0 || mentions > 0) && (
+                  <SidebarMenuBadge className="gap-1.5">
+                    {mentions > 0 && <span role="img" aria-label={mentionsName} className="size-1.5 rounded-full bg-muted-foreground/70" />}
+                    {waiting > 0 && waiting}
+                  </SidebarMenuBadge>
+                )}
               </SidebarMenuItem>
             </SidebarMenu>
-          </Collapsible>
-        </SidebarGroup>
-      </SidebarContent>
+          </SidebarGroup>
 
-      <SidebarFooter>
-        <NavUser />
-      </SidebarFooter>
+          <SidebarGroup>
+            <SidebarGroupLabel asChild>
+              <Link href={href("/projects")} onClick={done}>{t.projects}</Link>
+            </SidebarGroupLabel>
+            <SidebarGroupAction onClick={() => openCreateProject()} aria-label={t.newProject} title={t.newProject}>
+              <Plus />
+            </SidebarGroupAction>
+            <SidebarMenu>
+              {shown.map((project) => {
+                const board = boardPath(slug, project.id)
+                const missions = live.filter((run) => run.projectId === project.id)
+                const talks = groups.byProject.get(project.id) ?? []
+                const key = `project-${project.id}`
+                return (
+                  <SidebarMenuItem key={project.id}>
+                    <SidebarMenuButton asChild isActive={pathname === board || pathname.startsWith(`${board}/`)}>
+                      <Link href={board} onClick={done}>
+                        <ProjectIcon iconUrl={project.iconUrl} color={project.color} name={project.name} size={16} />
+                        <span>{project.name}</span>
+                      </Link>
+                    </SidebarMenuButton>
+                    {(missions.length > 0 || talks.length > 0) && (
+                      <SidebarMenuSub>
+                        {missions.map((run) => <MissionItem key={`run-${run.id}`} slug={slug} run={run} onPick={done} />)}
+                        {capped(talks, key, UNDER_PROJECT).map((conversation) => conversationItem(conversation, true))}
+                        {!expanded.has(key) && (
+                          <MoreItems count={talks.length - UNDER_PROJECT} onShow={() => showAll(key)} sub />
+                        )}
+                      </SidebarMenuSub>
+                    )}
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroup>
+
+          {groups.loose.length > 0 && (
+            <SidebarGroup>
+              <SidebarGroupLabel>{t.conversations}</SidebarGroupLabel>
+              <SidebarMenu>
+                {capped(groups.loose, "loose", LOOSE).map((conversation) => conversationItem(conversation, false))}
+                {!expanded.has("loose") && (
+                  <MoreItems count={groups.loose.length - LOOSE} onShow={() => showAll("loose")} sub={false} />
+                )}
+              </SidebarMenu>
+            </SidebarGroup>
+          )}
+
+          <SidebarGroup>
+            <Collapsible defaultOpen={inMore} className="group/more">
+              <SidebarMenu>
+                <SidebarMenuItem>
+                  <CollapsibleTrigger asChild>
+                    <SidebarMenuButton className="text-muted-foreground">
+                      <ChevronRight className="transition-transform duration-150 ease-out group-data-[state=open]/more:rotate-90 motion-reduce:transition-none" />
+                      <span>{t.more}</span>
+                    </SidebarMenuButton>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <SidebarMenuSub>
+                      {MORE.map((item) => (
+                        <SidebarMenuSubItem key={item.key}>
+                          <SidebarMenuSubButton asChild isActive={isAt(item.path)} size="sm">
+                            <Link href={href(item.path)} onClick={done}>
+                              <item.icon />
+                              <span>{t[item.key]}</span>
+                            </Link>
+                          </SidebarMenuSubButton>
+                        </SidebarMenuSubItem>
+                      ))}
+                    </SidebarMenuSub>
+                  </CollapsibleContent>
+                </SidebarMenuItem>
+              </SidebarMenu>
+            </Collapsible>
+          </SidebarGroup>
+        </SidebarContent>
+
+        <SidebarFooter>
+          <NavUser />
+        </SidebarFooter>
+      </nav>
 
       <SidebarRail />
     </Sidebar>

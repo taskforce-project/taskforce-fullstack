@@ -39,13 +39,16 @@ interface MemberAvailabilityCardProps {
   readonly userId: number
   /** L'utilisateur courant peut-il gérer les indisponibilités ? (soi-même ou ADMIN/OWNER) */
   readonly canEdit: boolean
+  /** Le niveau de son titre : 2 dans les réglages (par défaut), 4 sur la fiche d'un membre, sous son nom (h3). */
+  readonly headingLevel?: 2 | 3 | 4
 }
 
 /**
  * Carte de disponibilité d'un membre (US-006) : congés / indisponibilités.
  * Les heures/semaine déclarées vivent dans la carte Compétences (capacité).
  */
-export function MemberAvailabilityCard({ slug, userId, canEdit }: MemberAvailabilityCardProps) {
+export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2 }: MemberAvailabilityCardProps) {
+  const Heading = `h${headingLevel}` as const
   const { leavesByUser, fetchLeaves, addLeave, removeLeave } = useAvailabilityStore()
   const leaves = leavesByUser[userId]
 
@@ -108,11 +111,11 @@ export function MemberAvailabilityCard({ slug, userId, canEdit }: MemberAvailabi
   return (
     <section className="rounded-xl border border-border bg-card p-5">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <Heading className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
           <CalendarOff className="h-4 w-4 text-ink-yellow" />
           Availability
           <span className="text-xs font-normal text-muted-foreground">· leave &amp; unavailability</span>
-        </h2>
+        </Heading>
         {canEdit && !adding && !loading && (
           <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={() => setAdding(true)}>
             <Plus className="h-3.5 w-3.5" />

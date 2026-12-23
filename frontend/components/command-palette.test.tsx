@@ -1,3 +1,4 @@
+import { useState } from "react"
 import { describe, it, expect, vi, beforeEach } from "vitest"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -99,6 +100,15 @@ describe("CommandPalette", () => {
     await userEvent.click(screen.getByText(label))
 
     expect(push).toHaveBeenCalledWith(href, { scroll: false })
+  })
+
+  it("names its dialog, and leaves nothing on the page while it is closed", () => {
+    const { rerender } = render(<CommandPalette open={false} onOpenChange={vi.fn()} />)
+    expect(screen.queryByRole("heading")).toBeNull()
+    expect(document.body).toHaveTextContent(/^$/)
+
+    rerender(<CommandPalette open onOpenChange={vi.fn()} />)
+    expect(screen.getByRole("dialog", { name: "Search" })).toHaveAccessibleDescription("Search issues, projects, people, notes…")
   })
 
   it("is 640 px wide with a footer that tells its keys", () => {
@@ -299,6 +309,44 @@ describe("CommandPalette", () => {
     const dashboard = await screen.findByText("Dashboard")
     expect(within(dashboard.closest("[cmdk-group]") as HTMLElement).getByText("Screens")).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByText("Operations")).toBeNull())
+  })
+
+  /** La fenêtre : le compositeur, le bouton de la barre qui ouvre la palette, et la palette. */
+  function Window({ drawer = false }: Readonly<{ drawer?: boolean }>) {
+    const [open, setOpen] = useState(false)
+    return (
+      <>
+        <textarea id="command-bar-input" aria-label="Message" />
+        {/* Sur un téléphone, la barre de gauche est un tiroir, qui se ferme quand la palette s'ouvre. */}
+        {!(drawer && open) && <button type="button" onClick={() => setOpen(true)}>Search</button>}
+        <CommandPalette open={open} onOpenChange={setOpen} />
+      </>
+    )
+  }
+
+  it("gives the focus back to what had it when it closes alone", async () => {
+    const user = userEvent.setup()
+    render(<Window />)
+
+    await user.click(screen.getByRole("button", { name: "Search" }))
+    await screen.findByPlaceholderText(/Search issues/)
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Search" })).toHaveFocus())
+  })
+
+  it("gives it to the composer when what had it has left the page", async () => {
+    const user = userEvent.setup()
+    render(<Window drawer />)
+
+    await user.click(screen.getByRole("button", { name: "Search" }))
+    await screen.findByPlaceholderText(/Search issues/)
+    expect(screen.queryByRole("button", { name: "Search" })).toBeNull()
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus())
   })
 
   it("chooses the theme, and the guided tour is gone (R124)", async () => {
