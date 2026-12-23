@@ -263,19 +263,34 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("la personne a une équipe depuis, qu'elle gère sans abonnement : l'abonnement va à celle-ci")
+    @DisplayName("la personne a une équipe depuis, dont elle est la propriétaire, sans abonnement : l'abonnement va à celle-ci")
     void the_payer_team_since_takes_it() {
         Organization granted = team("Granted", OrganizationPlan.GRANTED, null, null);
-        join(granted, ada, OrganizationRole.ADMIN);
+        join(granted, ada, OrganizationRole.OWNER);
         long before = organizations.count();
 
-        assertThat(teams.apply(subscription("sub_admin", "active", 6,
+        assertThat(teams.apply(subscription("sub_owner_since", "active", 6,
             Map.of(StripeSubscription.OWNER, ada.getKeycloakId(), StripeSubscription.TEAM, "Another name")), NOW)).isTrue();
 
         Organization written = reread(granted);
-        assertThat(written.getStripeSubscriptionId()).isEqualTo("sub_admin");
+        assertThat(written.getStripeSubscriptionId()).isEqualTo("sub_owner_since");
         assertThat(written.getName()).isEqualTo("Granted");
         assertThat(organizations.count()).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("admin depuis de l'équipe d'une autre : seule la propriétaire paie, l'abonnement s'arrête chez Stripe")
+    void an_admin_does_not_pay_for_the_team() {
+        Organization others = team("Others", OrganizationPlan.GRANTED, null, null);
+        join(others, ada, OrganizationRole.ADMIN);
+        long before = organizations.count();
+
+        assertThat(teams.apply(subscription("sub_admin", "active", 6,
+            Map.of(StripeSubscription.OWNER, ada.getKeycloakId(), StripeSubscription.TEAM, "Another name")), NOW)).isFalse();
+
+        assertThat(reread(others).getStripeSubscriptionId()).isNull();
+        assertThat(organizations.count()).isEqualTo(before);
+        verify(stripe).cancelNow("sub_admin");
     }
 
     @Test

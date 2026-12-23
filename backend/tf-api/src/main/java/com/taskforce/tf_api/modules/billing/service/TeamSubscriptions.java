@@ -167,8 +167,9 @@ public class TeamSubscriptions {
 
     /**
      * L'équipe de la personne qui a payé sans en avoir : créée à son nom, elle en est la propriétaire. Si elle a une équipe
-     * depuis, qu'elle gère et qui ne paie pas déjà, l'abonnement va à celle-ci. Une page qui nommait une équipe ne vient
-     * jamais ici : sans elle, l'abonnement n'a pas d'équipe.
+     * depuis, dont elle est la propriétaire et qui ne paie pas déjà, l'abonnement va à celle-ci ; admin ou simple membre,
+     * il ne va nulle part : seule la propriétaire paie, et son effacement arrête ce qu'elle paie. Une page qui nommait une
+     * équipe ne vient jamais ici : sans elle, l'abonnement n'a pas d'équipe.
      */
     private Optional<Organization> created(StripeSubscription subscription, SubscriptionTerms terms) {
         String owner = subscription.meta(StripeSubscription.OWNER);
@@ -184,8 +185,8 @@ public class TeamSubscriptions {
         Optional<OrganizationMember> membership = members.findWithOrganizationByUserId(person.get().getId());
         if (membership.isPresent()) {
             Organization team = membership.get().getOrganization();
-            boolean manages = membership.get().getRole() != OrganizationRole.MEMBER;
-            if (manages && free(team, subscription)) {
+            boolean owns = membership.get().getRole() == OrganizationRole.OWNER;
+            if (owns && free(team, subscription)) {
                 return Optional.of(team);
             }
             log.warn("Stripe subscription {} was paid by someone whose team cannot take it", subscription.id());
