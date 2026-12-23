@@ -201,7 +201,8 @@ export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2
               <p className="text-sm text-muted-foreground">
                 No unavailability declared.
                 {canEdit && (
-                  <button onClick={() => setAdding(true)} className="ml-1 inline-flex items-center gap-1 text-primary hover:underline">
+                  // L'encre bleue des textes, comme « Add some » des compétences.
+                  <button onClick={() => setAdding(true)} className="ml-1 inline-flex items-center gap-1 text-ink-blue hover:underline">
                     <Plus className="h-3 w-3" /> Add one
                   </button>
                 )}
