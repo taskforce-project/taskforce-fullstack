@@ -481,7 +481,8 @@ export default function CycleDetailPage() {
 
       {/* Issues */}
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-foreground">Cycle issues</h2>
+        {/* Sous le nom du cycle (h3). */}
+        <h4 className="text-sm font-semibold tracking-tight text-foreground">Cycle issues</h4>
         <AddIssuesDialog
           slug={workspace}
           projectId={projectId}

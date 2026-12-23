@@ -31,4 +31,11 @@ describe("CycleDetailPage", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Sprint 12" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
   })
+
+  it("titles the cycle's issues under the cycle's name", () => {
+    render(<CycleDetailPage />)
+
+    expect(screen.getAllByRole("heading").map((h) => `${h.tagName.toLowerCase()} ${h.textContent?.trim()}`))
+      .toEqual(["h3 Sprint 12", "h4 Cycle issues"])
+  })
 })

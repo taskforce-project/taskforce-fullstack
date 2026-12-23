@@ -38,13 +38,16 @@ interface MemberSkillsCardProps {
   readonly userId: number
   /** L'utilisateur courant peut-il éditer ce profil ? (soi-même ou ADMIN/OWNER) */
   readonly canEdit: boolean
+  /** Le niveau de son titre : 2 dans les réglages (par défaut), 4 sur la fiche d'un membre, sous son nom (h3). */
+  readonly headingLevel?: 2 | 3 | 4
 }
 
 /**
  * Carte de compétences d'un membre - alimente le Smart Assign (PROD-1.2).
  * Les compétences saisies sont relues par SmartAssignService pour matcher les labels d'issue.
  */
-export function MemberSkillsCard({ slug, userId, canEdit }: MemberSkillsCardProps) {
+export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: MemberSkillsCardProps) {
+  const Heading = `h${headingLevel}` as const
   const { profilesByUser, fetchMemberSkills, saveMemberSkills } = useSkillStore()
   const profile = profilesByUser[userId]
 
@@ -136,11 +139,11 @@ export function MemberSkillsCard({ slug, userId, canEdit }: MemberSkillsCardProp
   return (
     <section className="rounded-xl border border-border bg-card p-5">
       <div className="flex items-center justify-between mb-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
+        <Heading className="flex items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
           <Sparkles className="h-4 w-4 text-primary" />
           Skills
           <span className="text-xs font-normal text-muted-foreground">· used by Smart Assign</span>
-        </h2>
+        </Heading>
         {canEdit && !editing && !loading && (
           <Button variant="ghost" size="sm" className="gap-1.5 text-muted-foreground" onClick={startEditing}>
             <Pencil className="h-3.5 w-3.5" />

@@ -218,15 +218,16 @@ export default function MemberProfilePage() {
 
       <Separator />
 
+      {/* Les sections de la fiche sont sous le nom du membre (h3) : leurs titres sont des h4. */}
       {/* Skills profile - feeds Smart Assign (PROD-1.2) */}
-      <MemberSkillsCard slug={slug} userId={member.userId} canEdit={canEdit} />
+      <MemberSkillsCard slug={slug} userId={member.userId} canEdit={canEdit} headingLevel={4} />
 
       {/* Disponibilité - congés / indisponibilités (US-006) */}
-      <MemberAvailabilityCard slug={slug} userId={member.userId} canEdit={canEdit} />
+      <MemberAvailabilityCard slug={slug} userId={member.userId} canEdit={canEdit} headingLevel={4} />
 
       {/* Recent issues */}
       <section>
-        <h2 className="text-sm font-semibold text-foreground mb-3">Recent issues</h2>
+        <h4 className="text-sm font-semibold tracking-tight text-foreground mb-3">Recent issues</h4>
         <IssueList issues={recentIssues} loading={issuesLoading} slug={slug} />
       </section>
     </div>
