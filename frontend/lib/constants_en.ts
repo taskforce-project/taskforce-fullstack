@@ -957,16 +957,40 @@ export const CONSTANTS_EN = {
       coversUnder: "This page and every page under it",
       coversPage: "This page only",
       limit: "Give only sites you trust: a site that shows what it receives, like a paste site or a page anyone can edit, would let an agent send your data out.",
-      inTask: "The web addresses written in a task are also sources, for that task only, exactly as written.",
+      // A task an agent wrote through TaskForce, or one imported from another tool, gives no source (ADR-032; R161 of #595, F6).
+      inTask: "The web addresses a person writes in a task are also sources, for that task only, exactly as written. A task an agent wrote, or one imported from another tool, gives none.",
       none: "No source yet.",
       count: "{count} of {max} sources",
       full: "Your workspace has {max} sources, the most it can have: remove one to add another.",
       addedBy: "Added by {who} on {date}",
       addedOn: "Added on {date}",
+      // The site's name as people read it, then the ASCII form the workspace keeps and compares (R161 of #570, second round).
+      ascii: "In ASCII: {host}",
+      marked: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
+      // Said before the add, and kept in the toast after it, when the name mixes alphabets or has a character the list marks:
+      // a look-alike in one alphabet, like xn--80ak6aa92e.com, all in Cyrillic, is warned of too (R161 of #595, F4).
+      lookalike: "This site's name mixes alphabets, or has characters that pass for Latin letters or don't show, as a look-alike of another site does: check it is the site you mean.",
+      addedLookalike: "Source added. Its name mixes alphabets, or has characters that pass for Latin letters or don't show: check it is the site you mean.",
       urlLabel: "Address",
       urlPlaceholder: "https://docs.example.com/",
       // Said by TaskForce, where the browser only said "Please enter a URL." (R161 of #570, F3).
       noScheme: "Start the address with https://, as in https://docs.example.com/.",
+      // Under the server's refusal of a name it doesn't read as browsers do: the address they read, to write instead (R161 of #595, M2).
+      browserAddress: "The address in ASCII, as browsers read it: {address}",
+      // A character an address can't hold as it is: which one, after what, and what is written in its place (R161 of #570,
+      // second round, N2). The server says the same.
+      unsafe: "This address has {what} after “{before}”, which a web address can't hold as it is: write {code} in its place, or copy the address from your browser's address bar.",
+      unsafeNames: {
+        space: "a space",
+        quote: "a double quote",
+        backslash: "a backslash",
+        invisible: "an invisible character ({code})",
+        otherSpace: "a space ({code})",
+      },
+      // An xn-- label that doesn't decode to a name the web can use, as xn--a (R159 of #595). The server says the same.
+      notReadBack: "This site's name has “{label}”, which doesn't decode to a name the web can use: check how it is written.",
+      // A port above 65535, which the URL standard doesn't read (R161 of #570, second round, N6). The server says the same.
+      portTooHigh: "A port is a number up to 65535, and this address has {port}: check it, or copy the address from your browser's address bar.",
       noteLabel: "Why it's here (optional)",
       notePlaceholder: "The framework we use",
       add: "Add the source",
@@ -2595,6 +2619,10 @@ export const CONSTANTS_EN = {
       webUntrusted: "After the agent read the web (event {first}), {count} actions do not carry what it read (events {seqs}): the floor could not have asked about them, so the record does not hold.",
       webUntrustedImportedOne: "The task was imported from {tool}, written there by anyone, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
       webUntrustedImported: "The task was imported from {tool}, written there by anyone, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
+      webUntrustedAgentOne: "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
+      webUntrustedAgent: "An agent wrote the task through TaskForce, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
+      webUntrustedCommentOne: "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
+      webUntrustedComment: "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
       webUntrustedFollowUpOne: "The mission continues {mission} with {outside} in hand from its start, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
       webUntrustedFollowUp: "The mission continues {mission} with {outside} in hand from its start, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
       webFollowUpMission: "mission {run}",
@@ -2748,6 +2776,10 @@ export const CONSTANTS_EN = {
       read: "Read {what}{size}, at {date}.",
       size: " ({size})",
       givenInTask: "Given in the task.",
+      // A task's address whose site name isn't in ASCII, as the web reads it: a look-alike shows here (R161 of #570, second round).
+      givenInTaskAscii: "Its site's name in ASCII, as the web reads it: {host}.",
+      // The address or query read, marked as on the card of a request and in the list of sources (R161 of #595, F2).
+      marked: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
       givenInWorkspace: "Given by {who}, in the workspace's sources.",
       found: "Found by the agent.",
       received: "What it received: {chars} characters, fingerprint {digest}.",
@@ -2794,6 +2826,12 @@ export const CONSTANTS_EN = {
         "follow-up": "A follow-up of mission {run}, after comments on its changes.",
       },
       imported: "The issue was imported from {source}.",
+      // An agent wrote the task's text through TaskForce's MCP server or a mission's session (ADR-032).
+      writtenByAgent: "An agent wrote the task's text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.",
+      // The same, in one line with the person in whose name the task was opened: never "Written by" her, then by an agent (R161 of #595, M1).
+      writtenByAgentFor: "The task was opened in the name of {who} on {date}, and an agent wrote all or part of its text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.",
+      // An agent wrote a comment on the task through TaskForce: the mission reads the thread with the task (ADR-032).
+      commentByAgent: "An agent wrote a comment on the task through TaskForce: the mission reads the comments with the task, so it started with content from outside in hand.",
       brief: "The brief given to the agent: {chars} characters (digest {digest}).",
     },
     changed: {

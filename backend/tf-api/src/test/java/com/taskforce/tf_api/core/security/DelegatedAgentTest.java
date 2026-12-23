@@ -128,6 +128,31 @@ class DelegatedAgentTest {
     }
 
     @Test
+    @DisplayName("un outil du serveur MCP, ou la session d'une mission, écrit pour un agent ; Cortex dans la conversation, non (ADR-032)")
+    void an_mcp_tool_or_a_mission_session_writes_for_an_agent() {
+        assertThat(DelegatedAgent.agentWrites()).isFalse();
+        // Pendant l'outil seulement, même imbriqué, et le geste de Cortex qu'il lui demande aussi.
+        assertThat(DelegatedAgent.throughMcp(() -> DelegatedAgent.throughMcp(DelegatedAgent::agentWrites)
+            && DelegatedAgent.actingAs("Cortex", DelegatedAgent::agentWrites) && DelegatedAgent.agentWrites())).isTrue();
+        assertThat(DelegatedAgent.agentWrites()).isFalse();
+        try {
+            DelegatedAgent.throughMcp(() -> { throw new IllegalStateException("boom"); });
+        } catch (IllegalStateException expected) {
+            // l'échec remonte tel quel
+        }
+        assertThat(DelegatedAgent.agentWrites()).isFalse();
+        // Cortex dans la conversation écrit pour la personne qui le lui demande ; l'agent à l'essai, pour lui.
+        assertThat(DelegatedAgent.actingAs("Cortex", DelegatedAgent::agentWrites)).isFalse();
+        assertThat(DelegatedAgent.actingAs("Cortex", () -> DelegatedAgent.forTrialAgent(DelegatedAgent::agentWrites))).isTrue();
+        assertThat(DelegatedAgent.agentWrites()).isFalse();
+        // L'agent d'une mission, par sa session déléguée, sans le MCP.
+        SecurityContextHolder.getContext().setAuthentication(token(person().claim(DeliverySessionFilter.RUN_CLAIM, 100L)));
+        assertThat(DelegatedAgent.agentWrites()).isTrue();
+        SecurityContextHolder.getContext().setAuthentication(token(person()));
+        assertThat(DelegatedAgent.agentWrites()).isFalse();
+    }
+
+    @Test
     @DisplayName("une action qui échoue ne laisse pas son modèle sur le fil")
     void a_failed_action_leaves_no_model_behind() {
         try {

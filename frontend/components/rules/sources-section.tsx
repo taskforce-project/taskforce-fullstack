@@ -6,12 +6,32 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { commandParts, UNSEEN_CHIP, unseenCodes } from "@/lib/delivery/approval-command"
 import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
+import { sourceProblem } from "@/lib/rules/source-problem"
 import { useSourcesStore } from "@/lib/store/sources-store"
+import { browserAddress, hostWritten, mixesAlphabets, readableAddress, unicodeHost } from "@/lib/utils/site-name"
 
-/** Où va le focus quand un ajout ou un retrait finit : le champ de l'adresse, la croix d'une source, ou la ligne du compte. */
+/**
+ * Où va le focus quand un ajout ou un retrait finit : le champ de l'adresse (ou, la liste pleine, la phrase qui dit pourquoi
+ * il n'y est plus), la croix d'une source, ou la ligne du compte.
+ */
 type FocusTarget = { to: "address" } | { to: "remove"; id: number } | { to: "count" }
+
+/**
+ * Une adresse au nom lisible, chaque lettre qui se fait passer pour une lettre latine, ou ne se voit pas, marquée par son
+ * code, comme sur la carte d'une demande (la même fonction) : rendue par React, jamais en HTML.
+ */
+function MarkedAddress({ text }: Readonly<{ text: string }>) {
+  return (
+    <>
+      {commandParts(text).map((part) => part.kind === "text"
+        ? <span key={part.at}>{part.text}</span>
+        : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
+    </>
+  )
+}
 
 /**
  * Les sources de l'espace (ADR-032), dans l'écran des règles et des sources : les adresses du web que les agents lisent sans
@@ -19,6 +39,11 @@ type FocusTarget = { to: "address" } | { to: "remove"; id: number } | { to: "cou
  * du vérificateur, le même que celui du runner (R159 de #570, M1) ; qui l'a donnée et quand. Un propriétaire ou un
  * administrateur en ajoute et en retire ; tout membre les lit. La limite se dit avant le champ de l'adresse, qu'elle décrit :
  * un site qui montre ce qu'il reçoit en ferait une sortie (R161 de #570, M1).
+ *
+ * <p>L'espace garde et compare le nom d'un site sous sa forme ASCII (`xn--bcher-kva.de`) : la liste le montre lisible
+ * (`bücher.de`), puis cette forme en gris. Un nom qui mêle des alphabets, comme un sosie d'un autre site, reçoit un
+ * avertissement à l'ajout, sans refus (R161 de #570, second tour), comme un nom dont la liste marquera une lettre : un sosie
+ * écrit dans un seul alphabet (R161 de #595, F4).</p>
  */
 export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTexts }>) {
   const w = t.sources
@@ -34,12 +59,22 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const noteId = useId()
   const limitId = useId()
   const problemId = useId()
+  const lookalikeId = useId()
   const [problem, setProblem] = useState<string | null>(null)
+  // Sous le refus d'un nom que le serveur ne lit pas comme un navigateur : l'adresse telle que le navigateur la lit (M2).
+  const [inAscii, setInAscii] = useState<string | null>(null)
   const urlRef = useRef<HTMLInputElement>(null)
   const countRef = useRef<HTMLParagraphElement>(null)
+  const fullRef = useRef<HTMLParagraphElement>(null)
+  const problemRef = useRef<HTMLDivElement>(null)
+  const lookalikeRef = useRef<HTMLParagraphElement>(null)
   const crosses = useRef(new Map<number, HTMLButtonElement>())
   const [focusTo, setFocusTo] = useState<FocusTarget | null>(null)
   const focused = useRef<FocusTarget | null>(null)
+  // Le nom tapé, jugé à mesure : il mêle des alphabets, comme un sosie d'un autre site (UTS #39), ou il a un caractère que la
+  // liste marquera, une lettre qui passe pour latine ou qui ne se voit pas, même tout entier dans un alphabet (R161 de #595, F4).
+  const typedHost = hostWritten(url)
+  const lookalike = typedHost !== null && (mixesAlphabets(typedHost) || unseenCodes(unicodeHost(typedHost)).length > 0)
 
   useEffect(() => {
     if (slug) void fetchSources(slug)
@@ -47,31 +82,53 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
 
   // Au clavier, le focus va où il sert une fois l'enregistrement fini : les boutons sont désactivés pendant, et un retrait
   // fait disparaître sa croix. Sans cela, il tombait sur le conteneur du dialogue (R161 de #570, F2). L'ajout qui remplit la
-  // liste ôte le formulaire : le focus va alors au compte.
+  // liste ôte le formulaire : le focus va alors à la phrase qui dit pourquoi (second tour, N5).
   useEffect(() => {
     if (focusTo === null || saving || focused.current === focusTo) return
     focused.current = focusTo
     const cross = focusTo.to === "remove" ? crosses.current.get(focusTo.id) : undefined
-    const target = (focusTo.to === "address" ? urlRef.current : cross) ?? countRef.current
+    const target = (focusTo.to === "address" ? urlRef.current ?? fullRef.current : cross) ?? countRef.current
     target?.focus()
   }, [focusTo, saving, list])
+
+  // Dans une fenêtre basse, le refus et l'avertissement tombaient sous le bord visible quand on arrive au champ au clavier :
+  // chacun se met en vue quand il paraît, une fois, sans faire défiler plus qu'il ne faut, et après le focus, qui sinon ne
+  // ramènerait que le champ (R161 de #595, F3).
+  useEffect(() => {
+    if (problem !== null) problemRef.current?.scrollIntoView({ block: "nearest" })
+  }, [problem])
+  useEffect(() => {
+    if (lookalike) lookalikeRef.current?.scrollIntoView({ block: "nearest" })
+  }, [lookalike])
 
   async function add(event: FormEvent) {
     event.preventDefault()
     if (!url.trim()) return
     // Sans son schéma, le navigateur ne disait que « Please enter a URL. » : TaskForce dit ce qui manque, avant tout envoi
-    // (R161 de #570, F3).
-    if (!/^https?:\/\//i.test(url.trim())) {
-      setProblem(w.noScheme)
+    // (R161 de #570, F3), comme le caractère qu'une adresse ne tient pas, et où (second tour, N2).
+    const refused = sourceProblem(url.trim(), w)
+    if (refused !== null) {
+      setProblem(refused)
+      setInAscii(null)
       setFocusTo({ to: "address" })
       return
     }
     if (await addSource(slug, url.trim(), note.trim() || null)) {
       setUrl("")
       setNote("")
-      toast.success(w.added)
+      // Gardée sans refus, la source dit encore qu'elle peut en imiter une autre : la liste la montre, ses lettres marquées.
+      if (lookalike) toast.warning(w.addedLookalike)
+      else toast.success(w.added)
     } else {
-      toast.error(useSourcesStore.getState().error ?? w.failed)
+      // Un refus du serveur reste sous le champ, comme ceux que l'app voit avant l'envoi, et non dans un toast qui passe
+      // (R161 de #595, M2) ; une panne se dit en toast.
+      const refusal = useSourcesStore.getState().refusal
+      if (refusal !== null) {
+        setProblem(refusal.reason)
+        setInAscii(refusal.readOtherwise ? browserAddress(url.trim()) : null)
+      } else {
+        toast.error(useSourcesStore.getState().error ?? w.failed)
+      }
     }
     setFocusTo({ to: "address" })
   }
@@ -90,6 +147,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   }
 
   const full = list !== null && list.sources.length >= list.max
+  const described = [problem === null ? null : problemId, lookalike ? lookalikeId : null, limitId].filter(Boolean).join(" ")
 
   return (
     <section aria-labelledby="rules-sources" className="flex flex-col gap-1.5">
@@ -110,10 +168,15 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
             <p className="py-1 text-sm text-muted-foreground">{w.none}</p>
           ) : (
             <ul className="flex flex-col divide-y divide-border/60">
-              {list.sources.map((source) => (
+              {list.sources.map((source) => {
+                const { readable, ascii } = readableAddress(source.url)
+                const codes = unseenCodes(readable)
+                return (
                 <li key={source.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="break-all font-mono text-[13px] text-foreground">{source.url}</span>
+                    <span className="break-all font-mono text-[13px] text-foreground"><MarkedAddress text={readable} /></span>
+                    {ascii !== null && <span className="break-all font-mono text-xs text-muted-foreground">{fill(w.ascii, { host: ascii })}</span>}
+                    {codes.length > 0 && <span className="text-xs text-ink-yellow">{fill(w.marked, { codes: codes.join(", ") })}</span>}
                     <span className="text-xs text-muted-foreground">{coversBelow(source.url) ? w.coversUnder : w.coversPage}</span>
                     {source.note && <span className="text-sm text-foreground">{source.note}</span>}
                     <span className="text-xs text-muted-foreground">
@@ -129,7 +192,8 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                     </Button>
                   )}
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
           <p ref={countRef} tabIndex={-1} className="text-xs text-muted-foreground">{fill(w.count, { count: list.sources.length, max: list.max })}</p>
@@ -138,14 +202,25 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
             {w.limit}
           </p>
           {list.canEdit ? (
-            full ? <p className="text-xs text-muted-foreground">{fill(w.full, { max: list.max })}</p> : (
+            full ? <p ref={fullRef} tabIndex={-1} className="text-xs text-muted-foreground">{fill(w.full, { max: list.max })}</p> : (
               <form noValidate onSubmit={(event) => void add(event)} className="flex flex-col gap-2 pt-1">
                 <div className="flex flex-col gap-1">
                   <label htmlFor={urlId} className="text-xs font-medium text-foreground">{w.urlLabel}</label>
                   <Input ref={urlRef} id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
-                    aria-invalid={problem !== null} aria-describedby={problem === null ? limitId : `${problemId} ${limitId}`}
-                    onChange={(event) => { setUrl(event.target.value); setProblem(null) }} />
-                  {problem !== null && <p id={problemId} role="alert" className="text-xs font-medium text-ink-red">{problem}</p>}
+                    aria-invalid={problem !== null} aria-describedby={described}
+                    onChange={(event) => { setUrl(event.target.value); setProblem(null); setInAscii(null) }} />
+                  {problem !== null && (
+                    <div ref={problemRef} id={problemId} role="alert" className="flex flex-col gap-0.5 text-xs">
+                      <p className="font-medium text-ink-red">{problem}</p>
+                      {inAscii !== null && <p className="break-all text-foreground">{fill(w.browserAddress, { address: inAscii })}</p>}
+                    </div>
+                  )}
+                  {lookalike && (
+                    <p ref={lookalikeRef} id={lookalikeId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
+                      {w.lookalike}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor={noteId} className="text-xs font-medium text-foreground">{w.noteLabel}</label>

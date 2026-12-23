@@ -132,6 +132,16 @@ describe("la page exportée avec son dossier", () => {
       + "<div class=\"print\"><p>file-10.ts</p><p>file-11.ts</p></div>")
   })
 
+  it("R161 de #595, F2 : l'adresse lue se marque comme à l'écran, chaque caractère trompeur par son code, et le reste échappé", () => {
+    const address = "https://g\u0456thub.com/<a>"
+    const sections: Section[] = [{ id: "read", title: "2. What the agent read", lines: [
+      { text: `Read ${address} (1 KB), at 2026-12-06 10:42 UTC.`, marked: address, body: address }] }]
+    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: [] }, sections, "{}")
+    expect(html).toContain('<p>Read https://g<span class="mark">U+0456</span>thub.com/&lt;a&gt; (1 KB), at 2026-12-06 10:42 UTC.</p>')
+    expect(html).toContain('<pre>https://g<span class="mark">U+0456</span>thub.com/&lt;a&gt;</pre>')
+    expect(html).toMatch(/\.mark\{[^}]*white-space:nowrap/)
+  })
+
   it("R161 O3 du troisième tour : repliés à l'écran, ouverts à l'impression par une copie réservée à @media print, sans script", async () => {
     const { html, page } = await exported()
     // Chaque dépliant de l'export est replié, et chacun a sa copie imprimée, juste après lui.

@@ -9,8 +9,9 @@ import type { Facts } from "./engine/rules-engine.js";
  *   s'il est public), les notes et issues d'un espace pour une tâche sans dépôt ;
  * - `untrusted` : la mission a pris un contenu venu de dehors, une page ou une recherche du web, dès que l'action qui le
  *   rapporte part ; ou dès le début, pour une issue importée d'un outil de l'entreprise, écrite par n'importe qui dans cet
- *   outil (R158 ; R159 de #570, B2), et pour une reprise qui continue la conversation de la mission d'avant, ou dont la
- *   chaîne a lu le web (B3) ; ensuite, ça ne s'efface pas.
+ *   outil (R158 ; R159 de #570, B2), pour une tâche dont un agent a écrit le texte ou un commentaire par TaskForce
+ *   (ADR-032), et pour une reprise qui continue la conversation de la mission d'avant, ou dont la chaîne a lu le web (B3) ;
+ *   ensuite, ça ne s'efface pas.
  *
  * Chaque action est celle d'un agent (`actor`) : Claude Code, ou TaskForce pour lui (pousser, ouvrir la pull request).
  */
@@ -23,13 +24,14 @@ export class Exposure {
 
   /**
    * Une mission sur ce dépôt : sensible sauf sur un dépôt public ; une tâche sans dépôt lit les données de l'espace. Une
-   * issue importée (`importedFrom`) part avec son contenu du dehors en main, comme une reprise qui en continue un
+   * issue importée (`importedFrom`), ou qui tient un texte qu'un agent a écrit par TaskForce, le sien ou un commentaire
+   * (`byAgent`, ADR-032), part avec son contenu du dehors en main, comme une reprise qui en continue un
    * ({@link continuesOutside}).
    */
   static forMission(repoFullName: string | null | undefined, visibility: "public" | "private" | null,
-    importedFrom?: string | null, followUp?: Pick<FollowUp, "sessionId" | "outside"> | null): Exposure {
+    importedFrom?: string | null, followUp?: Pick<FollowUp, "sessionId" | "outside"> | null, byAgent?: boolean): Exposure {
     const imported = typeof importedFrom === "string" && importedFrom.length > 0;
-    return new Exposure(!repoFullName || visibility !== "public", imported || continuesOutside(followUp));
+    return new Exposure(!repoFullName || visibility !== "public", imported || byAgent === true || continuesOutside(followUp));
   }
 
   get untrusted(): boolean {

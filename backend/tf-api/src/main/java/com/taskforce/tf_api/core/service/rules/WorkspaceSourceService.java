@@ -68,7 +68,10 @@ public class WorkspaceSourceService {
         String given = request.url() == null ? "" : request.url().strip();
         String refusal = MissionSources.refusal(given);
         if (refusal != null) {
-            throw new BusinessException(refusal);
+            // Un nom que TaskForce ne lit pas comme un navigateur : le code le dit, et l'app donne sous le refus l'adresse en ASCII
+            // telle que le navigateur la lit (R161 de #595, M2).
+            throw MissionSources.readOtherwise(given) ? new BusinessException(MissionSources.READ_OTHERWISE, refusal)
+                : new BusinessException(refusal);
         }
         String url = MissionSources.normalized(given);
         if (url == null) {

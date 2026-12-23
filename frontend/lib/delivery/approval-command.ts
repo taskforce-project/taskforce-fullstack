@@ -91,6 +91,13 @@ function markedAt(chars: readonly string[]): Set<number> {
   return marked
 }
 
+/**
+ * La puce d'un caractère marqué, partout où un texte se montre ainsi (la carte d'une demande, la liste des sources, la page
+ * de vérification) : elle ne se coupe jamais sur deux lignes, même dans une adresse qui passe à la ligne n'importe où (R161 de
+ * #595, F5).
+ */
+export const UNSEEN_CHIP = "mx-px whitespace-nowrap rounded-[2px] bg-tint-yellow px-0.5 text-ink-yellow"
+
 /** Le code d'un caractère : `U+202E`. */
 export function codeOf(char: string): string {
   return `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`

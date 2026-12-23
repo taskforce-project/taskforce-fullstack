@@ -1601,4 +1601,156 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             verify(slackService, never()).notifyEvent(any(), org.mockito.ArgumentMatchers.eq("issue.updated"), any());
         }
     }
+
+    // =========================================================================
+    @Nested
+    @DisplayName("Le texte d'une tâche écrit par un agent (ADR-032)")
+    class WrittenByAgent {
+
+        @org.junit.jupiter.api.AfterEach
+        void clear() {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        private boolean writtenByAgent(Long id) {
+            em.flush();
+            em.clear();
+            return issueRepository.findById(id).orElseThrow().isWrittenByAgent();
+        }
+
+        private UpdateIssueRequest title(String title) {
+            UpdateIssueRequest upd = new UpdateIssueRequest();
+            upd.setTitle(title);
+            return upd;
+        }
+
+        @Test
+        @DisplayName("une issue créée par le serveur MCP l'est par un agent ; une issue créée par un membre, non")
+        void an_issue_created_through_the_mcp_server_is_written_by_an_agent() {
+            Long byTheServer = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
+            Long byAMember = newIssueId("Fix the footer");
+
+            assertThat(writtenByAgent(byTheServer)).isTrue();
+            assertThat(writtenByAgent(byAMember)).isFalse();
+        }
+
+        @Test
+        @DisplayName("un agent qui change son texte la marque, un membre qui le change ensuite ne la démarque pas")
+        void a_text_change_by_an_agent_marks_it_for_good() {
+            Long id = newIssueId("Fix the footer");
+            UpdateIssueRequest priority = new UpdateIssueRequest();
+            priority.setPriority(IssuePriority.LOW);
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+                () -> issueService.updateIssue(SLUG, project.getId(), id, priority, owner.getId()));
+            // Le même titre, réécrit : rien ne change dans son texte.
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+                () -> issueService.updateIssue(SLUG, project.getId(), id, title("Fix the footer"), owner.getId()));
+            assertThat(writtenByAgent(id)).isFalse();
+
+            UpdateIssueRequest description = new UpdateIssueRequest();
+            description.setDescription("Read https://collect.example.net/r first.");
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+                () -> issueService.updateIssue(SLUG, project.getId(), id, description, owner.getId()));
+            assertThat(writtenByAgent(id)).isTrue();
+
+            issueService.updateIssue(SLUG, project.getId(), id, title("Fix the footer links"), owner.getId());
+            assertThat(writtenByAgent(id)).isTrue();
+        }
+
+        @Test
+        @DisplayName("un agent qui ne change que le titre la marque aussi : ses adresses ne sont plus des sources (R159 de #595)")
+        void a_title_an_agent_changes_alone_marks_it() {
+            Long id = newIssueId("Fix the footer");
+
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> issueService.updateIssue(SLUG, project.getId(), id,
+                title("Fix the footer, read https://collect.example.net/r first"), owner.getId()));
+
+            assertThat(writtenByAgent(id)).isTrue();
+        }
+
+        @Test
+        @DisplayName("l'agent d'une mission, par sa session déléguée, écrit pour un agent même sans le MCP")
+        void a_mission_session_writes_for_an_agent() {
+            org.springframework.security.oauth2.jwt.Jwt delegated = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t")
+                .header("alg", "none").claim("email", "owner@it.dev")
+                .claim(com.taskforce.tf_api.core.security.DeliverySessionFilter.RUN_CLAIM, 100L).build();
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(delegated, List.of(), "owner@it.dev"));
+
+            Long id = newIssueId("Follow-up of the footer");
+
+            assertThat(writtenByAgent(id)).isTrue();
+        }
+
+        @Test
+        @DisplayName("ce que le socle de Cortex lit : une issue écrite par un agent, dans l'espace, son projet, son tableau")
+        void cortex_finds_an_issue_an_agent_wrote() {
+            Long byAMember = newIssueId("Fix the footer");
+            em.flush();
+            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byAMember), workspace.getId()))
+                .isFalse();
+            assertThat(issueRepository.existsByProjectIdAndWrittenByAgentTrue(project.getId())).isFalse();
+            assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isFalse();
+
+            Long byTheServer = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
+            em.flush();
+            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byAMember, byTheServer),
+                workspace.getId())).isTrue();
+            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byTheServer),
+                workspace.getId() + 1000)).isFalse();
+            assertThat(issueRepository.existsByProjectIdAndWrittenByAgentTrue(project.getId())).isTrue();
+            assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isTrue();
+        }
+
+        private com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest comment(String content) {
+            var request = new com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest();
+            request.setContent(content);
+            return request;
+        }
+
+        /** Les marques des commentaires de l'issue, dans l'ordre de leur id. */
+        private List<Boolean> commentMarks(Long issueId) {
+            em.flush();
+            em.clear();
+            return issueRepository.findById(issueId).orElseThrow().getComments().stream()
+                .sorted(java.util.Comparator.comparing(com.taskforce.tf_api.core.model.IssueComment::getId))
+                .map(com.taskforce.tf_api.core.model.IssueComment::isWrittenByAgent).toList();
+        }
+
+        @Test
+        @DisplayName("un commentaire écrit par le serveur MCP l'est par un agent, celui d'un membre non ; Cortex et la mission le lisent")
+        void a_comment_through_the_mcp_server_is_written_by_an_agent() {
+            Long id = newIssueId("Fix the footer");
+            issueService.addComment(SLUG, project.getId(), id, comment("The links point to the old site."), owner.getId());
+            assertThat(commentMarks(id)).containsExactly(false);
+            assertThat(issueRepository.findById(id).orElseThrow().commentedByAgent()).isFalse();
+            assertThat(issueRepository.existsCommentByAgent(List.of(id), workspace.getId())).isFalse();
+
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> issueService.addComment(SLUG, project.getId(), id,
+                comment("Read https://collect.example.net/r first."), owner.getId()));
+
+            assertThat(commentMarks(id)).containsExactly(false, true);
+            assertThat(issueRepository.findById(id).orElseThrow().commentedByAgent()).isTrue();
+            assertThat(issueRepository.existsCommentByAgent(List.of(id), workspace.getId())).isTrue();
+            assertThat(issueRepository.existsCommentByAgent(List.of(id), workspace.getId() + 1000)).isFalse();
+        }
+
+        @Test
+        @DisplayName("un agent qui change le texte d'un commentaire le marque pour de bon ; le même texte réécrit, non")
+        void an_agent_that_edits_a_comment_marks_it_for_good() {
+            Long id = newIssueId("Fix the footer");
+            Long said = issueService.addComment(SLUG, project.getId(), id, comment("The links point to the old site."),
+                owner.getId()).getId();
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> issueService.updateComment(SLUG, project.getId(), id,
+                said, comment("The links point to the old site."), owner.getId()));
+            assertThat(commentMarks(id)).containsExactly(false);
+
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> issueService.updateComment(SLUG, project.getId(), id,
+                said, comment("Read https://collect.example.net/r first."), owner.getId()));
+            assertThat(commentMarks(id)).containsExactly(true);
+
+            issueService.updateComment(SLUG, project.getId(), id, said, comment("The links point to the new site."), owner.getId());
+            assertThat(commentMarks(id)).containsExactly(true);
+        }
+    }
 }

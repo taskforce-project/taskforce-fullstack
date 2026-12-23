@@ -79,6 +79,7 @@ class TrialAgentLoopTest {
     private TrialAgentLoop loop;
     private DeliveryRun run;
     private final AtomicReference<String> commentedVia = new AtomicReference<>();
+    private final AtomicReference<Boolean> commentedByAnAgent = new AtomicReference<>();
 
     @BeforeEach
     void mission() throws Exception {
@@ -113,6 +114,7 @@ class TrialAgentLoopTest {
         lenient().when(meter.metered(eq(1L), any())).thenAnswer(call -> ((AiMeter.AiCall<?>) call.getArgument(1)).call());
         lenient().when(issueService.addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L))).thenAnswer(call -> {
             commentedVia.set(DelegatedAgent.current().orElse(null));
+            commentedByAnAgent.set(DelegatedAgent.agentWrites());
             return IssueCommentResponse.builder().id(3L).build();
         });
     }
@@ -173,6 +175,8 @@ class TrialAgentLoopTest {
         verify(issueService).addComment(eq("acme"), eq(3L), eq(55L), comment.capture(), eq(7L));
         assertThat(comment.getValue().getContent()).isEqualTo("Three themes: export, speed, onboarding. The export comes first.");
         assertThat(commentedVia.get()).isEqualTo("Cortex · qwen3:8b");
+        // Un agent l'a écrit : il porte la marque d'un contenu du dehors (ADR-032).
+        assertThat(commentedByAnAgent.get()).isTrue();
         DeliveryPoll poll = finished();
         assertThat(poll.status()).isEqualTo(DeliveryRunStatus.DONE);
         assertThat(poll.summary()).isEqualTo("Cortex · qwen3:8b answered in a comment on TESTTA-4.");

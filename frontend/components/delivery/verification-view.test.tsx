@@ -14,7 +14,7 @@ vi.mock("@/lib/api/project-service", () => ({ saveBlob: saved.saveBlob }))
 import { VerificationView } from "./verification-view"
 import type { MissionEvidence } from "@/lib/api/delivery-service"
 import { CONSTANTS_EN } from "@/lib/constants_en"
-import { brokenChain, example, exampleKey, large, manyFiles, running, tamperedTitle } from "@/lib/delivery/__tests__/records"
+import { brokenChain, chained, example, exampleKey, large, manyFiles, running, tamperedTitle } from "@/lib/delivery/__tests__/records"
 import { useDeliveryStore } from "@/lib/store/delivery-store"
 
 /**
@@ -101,6 +101,25 @@ describe("VerificationView", () => {
     expect(await screen.findByText(t.verdict.textsOne)).toBeInTheDocument()
     expect(screen.getByText(/^The request's title was changed after the record was written/)).toBeInTheDocument()
     expect(document.body.textContent).not.toContain("Fix the header links")
+  })
+
+  it("R161 de #595, F2 : l'adresse lue marque la lettre qui passe pour latine, par la puce de la carte et de la liste", async () => {
+    const lookalike = "https://g\u0456thub.com/acme/app/"
+    show(chained([
+      { type: "mission.started", data: { mission: 42, workspace: "acme", sources: [{ url: lookalike, from: "task" }] } },
+      { type: "action.decided", actor: { kind: "rule", id: "fetch-web" }, data: { kind: "decision", tool: "WebFetch", effect: "allow",
+        facts: [{ tool: "WebFetch", actor: "agent", action: "web.fetch", url: lookalike, host: "xn--gthub-n2e.com", source: "provided" }] } },
+      { type: "action.result", actor: { kind: "agent", id: "claude-code" }, data: { kind: "read", tool: "WebFetch", text: lookalike,
+        action: "web.fetch", url: lookalike, source: "provided", ok: true, status: 200, bytes: 100 } },
+    ], { format: "taskforce-evidence/2" }), null)
+    await screen.findByText(/^Checked in this app on/)
+
+    const read = screen.getByRole("region", { name: t.sections.read })
+    fireEvent.click(within(read).getByRole("button", { name: `Show the details of ${t.sections.read}` }))
+    const chip = within(read).getByText("U+0456")
+    expect(chip).toHaveClass("whitespace-nowrap", "text-ink-yellow")
+    expect(chip.parentElement).toHaveTextContent("Read https://gU+0456thub.com/acme/app/")
+    expect(within(read).getByText(/are marked with their code: U\+0456\.$/)).toBeInTheDocument()
   })
 
   it("R161 M1 : une phrase d'abord ; chaque rubrique montre sa première ligne, le détail à un clic", async () => {

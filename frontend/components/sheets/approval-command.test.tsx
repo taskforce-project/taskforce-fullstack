@@ -83,6 +83,8 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
 
     expect(container.querySelector("pre code")?.textContent).toBe("ls U+202Etxt.shU+200B")
     expect(screen.getByText("U+202E")).toHaveClass("text-ink-yellow")
+    // Une puce ne se coupe jamais sur deux lignes, même dans une adresse qui passe à la ligne n'importe où (R161 de #595, F5).
+    expect(screen.getByText("U+202E")).toHaveClass("whitespace-nowrap")
     expect(screen.getByText("Characters that don't show on screen, or that pass for Latin letters, are marked with their code: U+202E, U+200B.")).toBeInTheDocument()
   })
 })
