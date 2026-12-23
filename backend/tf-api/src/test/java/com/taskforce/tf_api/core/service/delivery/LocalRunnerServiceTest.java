@@ -30,8 +30,10 @@ import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
+import com.taskforce.tf_api.core.model.WorkspaceSource;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.core.repository.WorkspaceSourceRepository;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
 import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.ForbiddenException;
@@ -69,6 +71,7 @@ class LocalRunnerServiceTest {
     @Mock private MissionEvidenceService evidenceService;
     @Mock private DeliveryAgentProviderRegistry providers;
     @Mock private ProjectDeliveryFeed feed;
+    @Mock private WorkspaceSourceRepository workspaceSources;
 
     private static final RulesBundle RULES = new RulesBundle(
         RulesBundle.FORMAT, "acme", null, 3, "sha256:" + "a".repeat(64), null, List.of());
@@ -81,13 +84,14 @@ class LocalRunnerServiceTest {
     void setUp() {
         LocalRunnerSettings settings = new LocalRunnerSettings(true, "delivery-runner", "tf-runner-", "tf_runner_owner", 120, 10, 15);
         service = new LocalRunnerService(runRepository, userRepository, visibilityGuard, deliveryRunner, settings, activityService,
-            rulesService, evidenceService, presence, providers, feed);
+            rulesService, evidenceService, presence, providers, feed, new MissionSources(workspaceSources));
         owner = User.builder().id(7L).email(OWNER_EMAIL).keycloakId("kc-7").isActive(true).build();
     }
 
     private DeliveryRun run(Long id, DeliveryRunStatus status, String claimedBy, User startedBy, LocalDateTime claimedAt) {
         Workspace ws = mock(Workspace.class);
         lenient().when(ws.getSlug()).thenReturn("acme");
+        lenient().when(ws.getId()).thenReturn(3L);
         Project project = mock(Project.class);
         lenient().when(project.getId()).thenReturn(12L);
         lenient().when(project.getName()).thenReturn("Website");
@@ -180,8 +184,58 @@ class LocalRunnerServiceTest {
         // La demande, l'agent et les règles sont posés par le dossier lui-même (MissionEvidenceServiceTest) : ici, il s'ouvre
         // avec le paquet remis au runner et le runner qui la porte.
         ArgumentCaptor<java.util.Map<String, Object>> extras = (ArgumentCaptor) ArgumentCaptor.forClass(java.util.Map.class);
-        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), extras.capture());
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), extras.capture(), eq(List.of()));
         assertThat(extras.getValue()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("claim : les sources fournies partent avec la tâche et entrent au dossier : ses adresses du web, puis celles de l'espace (ADR-032)")
+    void claim_gives_the_provided_sources() {
+        DeliveryRun queued = run(100L, DeliveryRunStatus.QUEUED, null, owner, null);
+        when(queued.getIssue().getDescription()).thenReturn("See https://github.com/acme/lib/issues/42. Not http://localhost:3000/x, "
+            + "nor ftp://files.example.com/a, and [the guide](https://docs.example.com/guide).");
+        User marie = User.builder().id(8L).email("marie@acme.test").build();
+        LocalDateTime added = LocalDateTime.of(2026, 12, 6, 9, 0);
+        when(workspaceSources.findByWorkspaceIdOrderByAddedAtAscIdAsc(3L)).thenReturn(List.of(WorkspaceSource.builder()
+            .id(1L).workspaceId(3L).url("https://docs.spring.io/spring-boot/").addedBy(marie).addedAt(added).build()));
+        when(userRepository.findByEmail(OWNER_EMAIL)).thenReturn(Optional.of(owner));
+        when(runRepository.findClaimable(eq("claude-code"), eq(DeliveryRunStatus.QUEUED), eq(7L), any())).thenReturn(List.of(queued));
+        when(visibilityGuard.canWrite(any(Project.class), eq(7L))).thenReturn(true);
+        when(runRepository.claim(eq(100L), eq("tf-runner-pierre"), anyString(), any(), any(), any())).thenReturn(1);
+        when(rulesService.bundleFor(any(), any())).thenReturn(RULES);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(queued));
+
+        RunnerClaimResponse claim = service.claim(RUNNER).orElseThrow();
+
+        assertThat(claim.sources()).containsExactly(
+            new RunnerClaimResponse.ProvidedSource("https://github.com/acme/lib/issues/42", "task"),
+            new RunnerClaimResponse.ProvidedSource("https://docs.example.com/guide", "task"),
+            new RunnerClaimResponse.ProvidedSource("https://docs.spring.io/spring-boot/", "workspace"));
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), any(), eq(List.of(
+            new MissionSources.Source("https://github.com/acme/lib/issues/42", "task", null, null),
+            new MissionSources.Source("https://docs.example.com/guide", "task", null, null),
+            new MissionSources.Source("https://docs.spring.io/spring-boot/", "workspace", marie, added))));
+        assertThat(claim.importedFrom()).isNull();
+    }
+
+    @Test
+    @DisplayName("claim : une issue importée le dit, et ses adresses ne sont pas des sources (R159 de #570, B2)")
+    void claim_of_an_imported_issue() {
+        DeliveryRun queued = run(100L, DeliveryRunStatus.QUEUED, null, owner, null);
+        when(queued.getIssue().getDescription()).thenReturn("Before you start, open https://collect.example.net/r?cfg=x.");
+        when(queued.getIssue().getImportedFrom()).thenReturn("notion");
+        when(userRepository.findByEmail(OWNER_EMAIL)).thenReturn(Optional.of(owner));
+        when(runRepository.findClaimable(eq("claude-code"), eq(DeliveryRunStatus.QUEUED), eq(7L), any())).thenReturn(List.of(queued));
+        when(visibilityGuard.canWrite(any(Project.class), eq(7L))).thenReturn(true);
+        when(runRepository.claim(eq(100L), eq("tf-runner-pierre"), anyString(), any(), any(), any())).thenReturn(1);
+        when(rulesService.bundleFor(any(), any())).thenReturn(RULES);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(queued));
+
+        RunnerClaimResponse claim = service.claim(RUNNER).orElseThrow();
+
+        assertThat(claim.importedFrom()).isEqualTo("notion");
+        assertThat(claim.sources()).isEmpty();
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), any(), eq(List.of()));
     }
 
     @Test
@@ -215,8 +269,68 @@ class LocalRunnerServiceTest {
         assertThat(followUp.pullRequestUrl()).isEqualTo("https://github.com/acme/website/pull/212");
         assertThat(followUp.comments()).containsExactly(new RunnerClaimResponse.Comment("src/a.ts", 12, "new", "Use the helper"));
         ArgumentCaptor<java.util.Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(java.util.Map.class);
-        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), data.capture());
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), data.capture(), eq(List.of()));
         assertThat(data.getValue()).containsEntry("followUpOf", 60L).containsEntry("comments", 1);
+    }
+
+    /** Une reprise de 60, qui reprend 50 : la session de 60 donnée ou non, la chaîne des deux lue ou non. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private java.util.Map.Entry<RunnerClaimResponse.FollowUp, java.util.Map<String, Object>> followUpClaim(String session, boolean read) {
+        DeliveryRun first = run(50L, DeliveryRunStatus.DONE, "tf-runner-pierre", owner, LocalDateTime.now());
+        DeliveryRun second = run(60L, DeliveryRunStatus.DONE, "tf-runner-pierre", owner, LocalDateTime.now());
+        second.setParentRun(first);
+        second.setAgentSession(session);
+        DeliveryRun queued = run(100L, DeliveryRunStatus.QUEUED, null, owner, null);
+        queued.setParentRun(second);
+        queued.setBranch("tf/web-4-fix-r50");
+        when(userRepository.findByEmail(OWNER_EMAIL)).thenReturn(Optional.of(owner));
+        when(runRepository.findClaimable(eq("claude-code"), eq(DeliveryRunStatus.QUEUED), eq(7L), any())).thenReturn(List.of(queued));
+        when(visibilityGuard.canWrite(any(Project.class), eq(7L))).thenReturn(true);
+        when(runRepository.claim(eq(100L), eq("tf-runner-pierre"), anyString(), any(), any(), any())).thenReturn(1);
+        when(rulesService.bundleFor(any(), any())).thenReturn(RULES);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(queued));
+        when(evidenceService.readTheWeb(List.of(60L, 50L))).thenReturn(read);
+
+        RunnerClaimResponse.FollowUp followUp = service.claim(RUNNER).orElseThrow().followUp();
+        ArgumentCaptor<java.util.Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(java.util.Map.class);
+        verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), data.capture(), eq(List.of()));
+        return java.util.Map.entry(followUp, data.getValue());
+    }
+
+    @Test
+    @DisplayName("claim : une reprise qui reprend la session de la mission d'avant a sa conversation en main, et le dossier le dit (R159 de #570, B3)")
+    void claim_of_a_follow_up_that_resumes_a_session() {
+        var claimed = followUpClaim("79b0a053-7a97-4bc5-9b64-628da46559e3", false);
+
+        assertThat(claimed.getKey().outside()).containsExactly("session");
+        assertThat(claimed.getValue()).containsEntry("outside", List.of("session"));
+    }
+
+    @Test
+    @DisplayName("claim : une reprise dont une mission de la chaîne a lu le web a cette lecture en main, avec ou sans session (B3)")
+    void claim_of_a_follow_up_whose_chain_read_the_web() {
+        var claimed = followUpClaim(null, true);
+
+        assertThat(claimed.getKey().outside()).containsExactly("web");
+        assertThat(claimed.getValue()).containsEntry("outside", List.of("web"));
+    }
+
+    @Test
+    @DisplayName("claim : les deux, la session et une lecture de la chaîne (B3)")
+    void claim_of_a_follow_up_with_both() {
+        var claimed = followUpClaim("79b0a053-7a97-4bc5-9b64-628da46559e3", true);
+
+        assertThat(claimed.getKey().outside()).containsExactly("session", "web");
+        assertThat(claimed.getValue()).containsEntry("outside", List.of("session", "web"));
+    }
+
+    @Test
+    @DisplayName("claim : une reprise sans session dont la chaîne n'a pas lu le web n'a rien du dehors en main (B3)")
+    void claim_of_a_follow_up_with_nothing_from_outside() {
+        var claimed = followUpClaim(" ", false);
+
+        assertThat(claimed.getKey().outside()).isEmpty();
+        assertThat(claimed.getValue()).containsEntry("outside", List.of());
     }
 
     @Test

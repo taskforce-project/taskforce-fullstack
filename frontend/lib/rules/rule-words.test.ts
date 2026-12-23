@@ -38,6 +38,20 @@ describe("rule-words: a rule said back in words", () => {
     expect(ruleSentence({ when: null, effect: "deny" }, t)).toBe("Never lets anyone do anything.")
   })
 
+  it("a rule on the web says the site and where the page comes from (ADR-032)", () => {
+    expect(ruleSentence({ when: { action: "web.fetch", host: "{pastebin.com,*.pastebin.com}" }, effect: "deny" }, t))
+      .toBe("Never lets anyone open a web page on a site matching “{pastebin.com,*.pastebin.com}”.")
+    expect(ruleSentence({ when: { action: "web.fetch", host: "pastebin.com" }, effect: "deny" }, t))
+      .toBe("Never lets anyone open a web page on pastebin.com.")
+    expect(ruleSentence({ when: { action: "web.fetch", source: "found" }, effect: "deny" }, t))
+      .toBe("Never lets anyone open a web page that no one gave as a source.")
+    expect(whereOf({ source: "provided" }, t)).toBe(" that a person gave as a source")
+    expect(factsSentence({ action: "web.fetch", host: "docs.example.com", source: "provided" }, t))
+      .toBe("An agent opens a web page on docs.example.com that a person gave as a source")
+    expect(factsSentence({ action: "web.fetch", host: "blog.example.net", source: "found" }, t))
+      .toBe("An agent opens a web page on blog.example.net that no one gave as a source")
+  })
+
   it("says where a rule applies from its patterns, and quotes what doesn't say simply", () => {
     expect(whereOf({ path: "src/billing/**" }, t)).toBe(" under src/billing/")
     expect(whereOf({ path: "README.md" }, t)).toBe(" at README.md")

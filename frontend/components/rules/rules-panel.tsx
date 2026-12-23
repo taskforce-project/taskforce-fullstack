@@ -13,6 +13,7 @@ import { useWorkspaceStore } from "@/lib/store/workspace-store"
 import { AddRuleDialog } from "./add-rule-dialog"
 import { RuleRow } from "./rule-row"
 import { RuleTester } from "./rule-tester"
+import { SourcesSection } from "./sources-section"
 
 /** Une couche à montrer : celle du serveur, ou une couche encore vide où la personne peut écrire. */
 interface Group {
@@ -51,9 +52,10 @@ function groupsOf(overview: RulesOverview, t: RulesTexts, projectId?: number): G
 }
 
 /**
- * Settings > Rules et Project settings > Rules (R157) : les règles en phrases, par couche, avec qui a écrit chacune et
- * quand ; au-dessus, ce que TaskForce garantit toujours ; « Add a rule » ; « What would happen? » ; la table de TaskForce
- * et l'histoire des versions, repliées. Jamais le format des règles en premier : il est à deux clics.
+ * Settings > Rules and sources et Project settings > Rules (R157) : les règles en phrases, par couche, avec qui a écrit
+ * chacune et quand ; au-dessus, ce que TaskForce garantit toujours ; « Add a rule » ; pour l'espace, ses sources (ADR-032) ;
+ * « What would happen? » ; la table de TaskForce et l'histoire des versions, repliées. Jamais le format des règles en
+ * premier : il est à deux clics.
  */
 export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: number; slug?: string }>) {
   const t = usePreferencesStore((s) => s.t.rules)
@@ -95,7 +97,7 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h3 className="text-sm font-semibold text-foreground">{t.title}</h3>
+        <h3 className="text-sm font-semibold text-foreground">{projectId !== undefined ? t.title : t.titleWithSources}</h3>
         <p className="mt-0.5 text-xs text-muted-foreground">{projectId !== undefined ? t.projectIntro : t.intro}</p>
       </div>
 
@@ -133,6 +135,8 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
           <p className="text-xs text-muted-foreground">{projectId !== undefined ? t.readOnlyProject : t.readOnly}</p>
         )}
       </div>
+
+      {projectId === undefined && <SourcesSection slug={slug} t={t} />}
 
       <section aria-labelledby="rules-tester" className="flex flex-col gap-1.5">
         <h4 id="rules-tester" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.tester.title}</h4>

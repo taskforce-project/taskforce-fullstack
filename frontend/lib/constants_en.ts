@@ -1,5 +1,16 @@
 // English translations for TaskForce AI
 
+/**
+ * TaskForce's floor, in words: the rules screen lists it, and the approval card and the verification page name a floor
+ * rule by its sentence, never by its id (R161 of #570, F5).
+ */
+const FLOOR_WORDS = {
+  "floor-no-secret": "A secret never leaves TaskForce: an action that carries one doesn't run.",
+  "floor-no-agent-rules": "No agent changes the rules: only a person who may change them does.",
+  "floor-irreversible": "An action that can't be undone never runs without a person's decision.",
+  "floor-three-at-once": "After reading content from outside, with your company's data at hand, nothing is written or sent out without a person's decision, not even the reading of a page no one gave as a source.",
+}
+
 export const CONSTANTS_EN = {
   // Common
   common: {
@@ -927,18 +938,45 @@ export const CONSTANTS_EN = {
   // rule loosens. Sentences are built here from the rule's parts: no rule format, no id on screen (R133).
   rules: {
     settingsLabel: "Rules",
+    // Workspace settings: the workspace's rules, and its sources (ADR-032).
+    settingsLabelWorkspace: "Rules and sources",
     title: "Rules",
-    intro: "TaskForce judges every action, by a person or an agent, with these rules. The rules you add can only make TaskForce stricter.",
+    titleWithSources: "Rules and sources",
+    // The workspace's sources (ADR-032): web pages the agents read without asking.
+    sources: {
+      title: "Sources",
+      intro: "The agents read these pages without asking, even after reading something else on the web. An address that ends with / also covers the pages under it; any other address is that page only. Any other page an agent finds waits for a person's approval when the mission works on your company's data.",
+      // What a source covers, judged on its address as kept, as the runner and the verifier judge it (R159 of #570, M1).
+      coversUnder: "This page and every page under it",
+      coversPage: "This page only",
+      limit: "Give only sites you trust: a site that shows what it receives, like a paste site or a page anyone can edit, would let an agent send your data out.",
+      inTask: "The web addresses written in a task are also sources, for that task only, exactly as written.",
+      none: "No source yet.",
+      count: "{count} of {max} sources",
+      full: "Your workspace has {max} sources, the most it can have: remove one to add another.",
+      addedBy: "Added by {who} on {date}",
+      addedOn: "Added on {date}",
+      urlLabel: "Address",
+      urlPlaceholder: "https://docs.example.com/",
+      // Said by TaskForce, where the browser only said "Please enter a URL." (R161 of #570, F3).
+      noScheme: "Start the address with https://, as in https://docs.example.com/.",
+      noteLabel: "Why it's here (optional)",
+      notePlaceholder: "The framework we use",
+      add: "Add the source",
+      added: "Source added.",
+      remove: "Remove {url} from the sources",
+      removed: "Source removed.",
+      readOnly: "Only an owner or admin of the workspace changes the sources.",
+      loadFailed: "Couldn't load the sources. Check your connection, then try again.",
+      failed: "Couldn't change the sources. Try again.",
+    },
+    // The workspace's screen holds its sources too: they loosen what the rules ask, so the header says it (R161 of #570, M1).
+    intro: "TaskForce judges every action, by a person or an agent, with these rules. The rules you add can only make TaskForce stricter. Sources are the exception: agents read them without asking.",
     projectIntro: "This project's rules add to your workspace's rules. They can only make TaskForce stricter.",
     loadFailed: "Couldn't load the rules. Check your connection, then try again.",
     retry: "Try again",
     floorTitle: "Always, whatever the rules",
-    floor: {
-      "floor-no-secret": "A secret never leaves TaskForce: an action that carries one doesn't run.",
-      "floor-no-agent-rules": "No agent changes the rules: only a person who may change them does.",
-      "floor-irreversible": "An action that can't be undone never runs without a person's decision.",
-      "floor-three-at-once": "After reading content from outside, with your company's data at hand, nothing is written or sent out without a person's decision.",
-    },
+    floor: FLOOR_WORDS,
     floorRecorded: "Every action, by a person or an agent, is judged by these rules and kept in the record.",
     defaultsTitle: "TaskForce's rules",
     defaultsShow: "Show TaskForce's {count} rules",
@@ -1038,6 +1076,10 @@ export const CONSTANTS_EN = {
       tool: " through {tool}",
       over: " when the {field} is above {value}",
       argument: " ({name}: {value})",
+      host: " on {host}",
+      hostMatching: " on a site matching “{pattern}”",
+      provided: " that a person gave as a source",
+      found: " that no one gave as a source",
     },
     who: {
       owner: "the workspace's owner",
@@ -1122,6 +1164,8 @@ export const CONSTANTS_EN = {
       tool: "the tool",
       sensitivity: "how sensitive the data is",
       over: "an amount",
+      host: "the site",
+      source: "where the page comes from",
     },
     // "What would happen?"
     tester: {
@@ -2529,6 +2573,31 @@ export const CONSTANTS_EN = {
       link: "Checked in this app on {date}: its chain breaks at event {event}, so nothing below can be trusted.",
       root: "Checked in this app on {date}: events were removed from the end of this record after it was written, so nothing below can be trusted.",
       unreadable: "Checked in this app on {date}: this file is not a record this app can check, so nothing below can be trusted.",
+      newer: "Checked in this app on {date}: this record is in a newer format than this app reads, so nothing below was checked. Open it with a newer TaskForce.",
+      webFormat: "This file says it is a record of the format {format}, and its rules were issued for floor {floor}: the two do not go together, so the file was changed after it was written.",
+      webNewerFloor: "Its rules were issued for a newer floor of TaskForce ({floor}): this app does not judge its decisions again. Open it with a newer TaskForce.",
+      webHost: "Event {seq} says a page is on {recorded}, and its address gives {expected}: the record does not hold.",
+      webSource: "Event {seq} says a page was {recorded}, and the mission's sources make it {expected}: the record does not hold.",
+      webSources: {
+        provided: "given by a person",
+        found: "found by the agent",
+        none: "neither, as TaskForce gave the mission no sources",
+      },
+      webUntrustedOne: "After the agent read the web (event {first}), an action does not carry what it read (event {seq}): the floor could not have asked about it, so the record does not hold.",
+      webUntrusted: "After the agent read the web (event {first}), {count} actions do not carry what it read (events {seqs}): the floor could not have asked about them, so the record does not hold.",
+      webUntrustedImportedOne: "The task was imported from {tool}, written there by anyone, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
+      webUntrustedImported: "The task was imported from {tool}, written there by anyone, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
+      webUntrustedFollowUpOne: "The mission continues {mission} with {outside} in hand from its start, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
+      webUntrustedFollowUp: "The mission continues {mission} with {outside} in hand from its start, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
+      webFollowUpMission: "mission {run}",
+      webFollowUpEarlier: "an earlier mission",
+      webOutside: {
+        session: "the conversation it resumes",
+        web: "what its chain read on the web",
+      },
+      webOutsideAnd: " and ",
+      webUnjudgedOne: "A reading of the web has no decision in this record that judged it (event {seq}): a gap in the record can explain it.",
+      webUnjudged: "{count} readings of the web have no decision in this record that judged them (events {seqs}): a gap in the record can explain it.",
       header: "Its header was changed after it was written: {fields}.",
       texts: "{count} texts kept beside the chain were changed after it was written; each says so where it shows.",
       textsOne: "1 text kept beside the chain was changed after it was written; it says so where it shows.",
@@ -2634,13 +2703,72 @@ export const CONSTANTS_EN = {
     },
     sections: {
       request: "1. The change request",
-      changed: "2. What changed",
-      classification: "3. Rules and classification",
-      checks: "4. Checks",
-      notChecked: "5. Not checked",
-      decisions: "6. Approvals and decisions",
-      model: "7. The AI model",
+      read: "2. What the agent read",
+      changed: "3. What changed",
+      classification: "4. Rules and classification",
+      checks: "5. Checks",
+      notChecked: "6. Not checked",
+      decisions: "7. Approvals and decisions",
+      model: "8. The AI model",
       record: "The record itself",
+    },
+    // 2. What the agent read on the web (ADR-032): addresses are shown as text, never as links.
+    read: {
+      head: "{agent} {what}.",
+      headFrom: "{agent} {what}: {from}.",
+      theAgent: "The agent",
+      searchedOnce: "searched the web once",
+      searchedTimes: "searched the web {count} times",
+      readOne: "read 1 page",
+      readMany: "read {count} pages",
+      and: " and ",
+      fromGiven: "{count} from the sources people gave",
+      fromFound: "{count} it found",
+      nothing: "{agent} read nothing from the web.",
+      // What the agent tried and did not read, counted too: a failed reading left, a refused one did not (R161 of #570, F6).
+      nothingDone: "{agent} tried to read the web, and read nothing: {tried}.",
+      triedMore: "It tried {count} more: {tried}.",
+      triedFailed: "{count} failed",
+      triedRefused: "{count} refused",
+      triedUnanswered: "{count} with no answer in the record",
+      older: "This record was written before TaskForce kept what the agent read.",
+      decidedOnlyOne: "This record keeps 1 decision on reading the web, but not what was read: the runner that wrote it did not keep it.",
+      decidedOnly: "This record keeps {count} decisions on reading the web, but not what was read: the runner that wrote it did not keep it.",
+      searched: "Searched for {what}{results}, at {date}.",
+      resultOne: ", 1 result",
+      results: ", {count} results",
+      read: "Read {what}{size}, at {date}.",
+      size: " ({size})",
+      givenInTask: "Given in the task.",
+      givenInWorkspace: "Given by {who}, in the workspace's sources.",
+      found: "Found by the agent.",
+      received: "What it received: {chars} characters, fingerprint {digest}.",
+      askedAllowed: "Asked first: {who} allowed it.",
+      askedPage: "Asked before reading {what}, at {date}: {answer}",
+      askedSearch: "Asked before searching for {what}, at {date}: {answer}",
+      askedRefused: "{who} refused it, so it was not read.",
+      askedExpired: "no one answered in time, so it was not read.",
+      askedUnanswered: "the record holds no answer, so it was not read.",
+      pageRefused: "Not read: {what}, at {date}. {reason}",
+      searchRefused: "Not searched: {what}, at {date}. {reason}",
+      notReadSecret: "The address carried a secret, so it never left this computer. TaskForce kept no copy of it.",
+      notSearchedSecret: "The query carried a secret, so it never left this computer. TaskForce kept no copy of it.",
+      notReadTooLong: "The address is longer than the {max} characters TaskForce keeps, so it never left this computer.",
+      notSearchedTooLong: "The query is longer than the {max} characters TaskForce keeps, so it never left this computer.",
+      notReadRule: "The rules refused it: {reason}.",
+      notSearchedRule: "The rules refused it: {reason}.",
+      ruleId: "the rule {id}",
+      pageFailedStatus: "Tried to read {what}, at {date}: the site answered {code}.",
+      // The words that came with the code are the site's, quoted on their own line (R159 of #570, F5).
+      siteWords: "In the site's own words: “{text}”.",
+      pageFailed: "Tried to read {what}, at {date}: it failed.",
+      searchFailed: "Tried to search for {what}, at {date}: it failed.",
+      withheldAddress: "an address that carried a secret",
+      withheldQuery: "a query that carried a secret",
+      showWhole: "Show the whole address",
+      // A search sends a query, not an address (R161 of #570, F7).
+      showWholeQuery: "Show the whole query",
+      about: "The fingerprint is of the text the agent received from its reading tool, not of the page: a page changes, and the same address can give other text tomorrow. Addresses are shown as text, never as links.",
     },
     request: {
       issue: "Issue {issue}",
@@ -2755,6 +2883,7 @@ export const CONSTANTS_EN = {
       summary: "The agent's summary is its own account: TaskForce did not check it.",
       noReviewer: "No reviewer other than the person who decides read the change: TaskForce does not run an independent reviewer yet.",
       ciNotRead: "TaskForce does not read the pull request's own checks: look at them on GitHub.",
+      webContent: "What the agent read on the web is not checked: TaskForce keeps where it came from and its fingerprint, not whether it is true.",
       nothingChecked: "Nothing in this mission was checked.",
       none: "The record names nothing that was left unchecked.",
     },
@@ -2800,6 +2929,9 @@ export const CONSTANTS_EN = {
       },
       rule: "Under the rule “{reason}” ({id}).",
       ruleId: "Under the rule {id}.",
+      // A rule of TaskForce's floor, named by its sentence (R161 of #570, F5).
+      ruleFloor: "Under a rule TaskForce always applies: “{reason}”",
+      floor: FLOOR_WORDS,
       exact: "The exact request the agent made has the digest {input}.",
       written: "The content to be written has the digest {written}.",
       scope: {
@@ -3033,9 +3165,14 @@ export const CONSTANTS_EN = {
     allowForMission: "Allow for this mission",
     forMissionHint: "Requests of the same kind won't be asked again until the mission ends.",
     onceHint: "Your workspace's rules ask each time: this approval counts for this request only.",
+    // A rule of TaskForce's floor asks, not one of the workspace (R161 of #570, F5).
+    onceHintFloor: "TaskForce always asks for this: this approval counts for this request only.",
     noAnswerMeansNo: "No answer in {minutes} min means no. You will see that it was refused.",
     noAnswerSoon: "No answer in less than a minute means no. You will see that it was refused.",
     showCommand: "Show the command",
+    // Above the address or the query of a web read, shown whole in front: a name a person reads, not the tool's (R161 of #570, F4).
+    commandAddress: "The address",
+    commandQuery: "The search",
     // The command a request carries, whole (R133: the raw at two clicks, nothing removed), folded after a few lines.
     commandShowAll: "Show all: {lines} lines, {characters} characters",
     commandShowAllOneLine: "Show all: {characters} characters",

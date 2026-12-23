@@ -374,8 +374,11 @@ public class RulesService {
 
     // ------------------------------------------------------------------------------------------------- écrire
 
-    /** Un changement de règles est un geste de la personne : le moteur le juge, avec le socle, avant qu'il entre. */
-    private void judgeChange(Workspace ws, Long userId) {
+    /**
+     * Un changement de règles est un geste de la personne : le moteur le juge, avec le socle, avant qu'il entre. Un changement
+     * des sources de l'espace aussi ({@link WorkspaceSourceService}) : elles changent ce que l'agent lit sans demander.
+     */
+    void judgeChange(Workspace ws, Long userId) {
         RulesBundle bundle = rulesService.bundleFor(ws, new Work(null, null, userId));
         RulesEngine.Decision decision = RulesEngine.decide(bundle, Map.of("action", "harness.change", "actor", "person"));
         if (!RulesEngine.ALLOW.equals(decision.effect())) {

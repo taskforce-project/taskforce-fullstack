@@ -30,9 +30,16 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 public final class EvidenceSeal {
 
     public static final String FORMAT = "taskforce-evidence/1";
+    /**
+     * Le format d'un dossier dont la mission a été jugée par le socle 2 (ADR-032) : la lecture du web y est permise, sous les
+     * deux gardes du socle, et chaque lecture y est gardée. Les champs sont ceux du premier, avec ce que l'étape 1 ajoute. Un
+     * vérificateur d'avant ne le lit pas (« Not a TaskForce evidence file ») plutôt que de rejuger ses décisions avec le socle
+     * qu'il connaît, qui demandait toute lecture du web : il ne le dit jamais bon à tort.
+     */
+    public static final String FORMAT_2 = "taskforce-evidence/2";
     public static final String PAYLOAD_TYPE = "application/vnd.in-toto+json";
     public static final String STATEMENT_TYPE = "https://in-toto.io/Statement/v1";
-    public static final String PREDICATE_TYPE = "https://taskforce-project.fr/contracts/taskforce-evidence/1";
+    public static final String PREDICATE_TYPE = predicateType(FORMAT);
     public static final String ALGORITHM = "ed25519";
     /** La clé privée est sur la même machine que l'agent, ou rien ne dit le contraire. */
     public static final String SAME_MACHINE = "same-machine";
@@ -42,6 +49,16 @@ public final class EvidenceSeal {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     private EvidenceSeal() {
+    }
+
+    /** Le type du prédicat d'un sceau : l'adresse du contrat de son format. */
+    public static String predicateType(String format) {
+        return "https://taskforce-project.fr/contracts/" + format;
+    }
+
+    /** Le format d'un dossier selon le socle qui a jugé sa mission : le second à partir du socle 2 (ADR-032). */
+    public static String formatOf(int floor) {
+        return floor >= 2 ? FORMAT_2 : FORMAT;
     }
 
     /**
@@ -67,15 +84,24 @@ public final class EvidenceSeal {
      * ne porte pas le champ : son énoncé ne change pas.
      */
     public static ObjectNode statement(JsonNode header, String root, int seq, String sealedAt, Key key, boolean late) {
+        return statement(FORMAT, header, root, seq, sealedAt, key, late);
+    }
+
+    /**
+     * L'énoncé du sceau d'un dossier de ce format : son type de prédicat et le champ {@code format} du prédicat le nomment,
+     * tous deux signés. La tête de la chaîne, son sujet, n'en dépend pas : le témoin la note de même (ADR-032).
+     */
+    public static ObjectNode statement(String format, JsonNode header, String root, int seq, String sealedAt, Key key,
+                                       boolean late) {
         ObjectNode statement = JsonNodeFactory.instance.objectNode();
         statement.put("_type", STATEMENT_TYPE);
         ArrayNode subject = statement.putArray("subject");
         ObjectNode chain = subject.addObject();
         chain.put("name", "taskforce-mission-" + header.path("id").asText("unknown"));
         chain.putObject("digest").put("sha256", root.startsWith("sha256:") ? root.substring("sha256:".length()) : root);
-        statement.put("predicateType", PREDICATE_TYPE);
+        statement.put("predicateType", predicateType(format));
         ObjectNode predicate = statement.putObject("predicate");
-        predicate.put("format", FORMAT);
+        predicate.put("format", format);
         predicate.set("mission", header.deepCopy());
         predicate.put("root", root);
         predicate.put("seq", seq);
@@ -146,8 +172,13 @@ public final class EvidenceSeal {
             }
             JsonNode parsed = JSON.readTree(payload);
             if (!(parsed instanceof ObjectNode statement) || !STATEMENT_TYPE.equals(statement.path("_type").asText())
-                || !PREDICATE_TYPE.equals(statement.path("predicateType").asText())) {
+                || !(predicateType(FORMAT).equals(statement.path("predicateType").asText())
+                    || predicateType(FORMAT_2).equals(statement.path("predicateType").asText()))) {
                 return new Opened(false, "The envelope does not hold a TaskForce evidence statement.", null, null);
+            }
+            // Le format que le prédicat nomme est celui de son type : l'un ne se change pas sans l'autre.
+            if (!predicateType(statement.path("predicate").path("format").asText("")).equals(statement.path("predicateType").asText())) {
+                return new Opened(false, "The seal's format is not the one its type names.", statement, null);
             }
             JsonNode key = statement.path("predicate").path("key");
             if (!ALGORITHM.equals(key.path("algorithm").asText())) {

@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+import * as service from "../api/sources-service"
+import { useSourcesStore } from "./sources-store"
+
+vi.mock("../api/sources-service", () => ({
+  addSource: vi.fn(),
+  getSources: vi.fn(),
+  removeSource: vi.fn(),
+}))
+
+vi.mock("../api/client", () => ({
+  getErrorMessage: (err: unknown) => (err instanceof Error ? err.message : "Something went wrong"),
+}))
+
+const LIST = {
+  sources: [{ id: 1, url: "https://docs.spring.io/spring-boot/", note: null, addedBy: "Marie Martin", addedAt: "2026-12-06T09:00:00" }],
+  canEdit: true,
+  max: 100,
+}
+
+describe("useSourcesStore", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useSourcesStore.setState({ sources: null, slug: null, loadFailed: false, saving: false, error: null })
+  })
+
+  it("reads the sources of a workspace", async () => {
+    vi.mocked(service.getSources).mockResolvedValue(LIST)
+
+    expect(await useSourcesStore.getState().fetchSources("acme")).toEqual(LIST)
+    expect(useSourcesStore.getState()).toMatchObject({ sources: LIST, slug: "acme", loadFailed: false })
+  })
+
+  it("reading the same workspace again keeps its list on screen until the new one comes", async () => {
+    useSourcesStore.setState({ sources: LIST, slug: "acme" })
+    let shown: unknown = null
+    vi.mocked(service.getSources).mockImplementation(async () => {
+      shown = useSourcesStore.getState().sources
+      return { ...LIST, sources: [] }
+    })
+
+    await useSourcesStore.getState().fetchSources("acme")
+
+    expect(shown).toEqual(LIST)
+    expect(useSourcesStore.getState().sources?.sources).toEqual([])
+  })
+
+  it("says when the sources couldn't be read, and forgets another workspace's", async () => {
+    useSourcesStore.setState({ sources: LIST, slug: "other" })
+    vi.mocked(service.getSources).mockRejectedValue(new Error("offline"))
+
+    expect(await useSourcesStore.getState().fetchSources("acme")).toBeNull()
+    expect(useSourcesStore.getState()).toMatchObject({ sources: null, slug: "acme", loadFailed: true, error: "offline" })
+  })
+
+  it("adds a source and keeps the list the server gives back", async () => {
+    vi.mocked(service.addSource).mockResolvedValue(LIST)
+
+    expect(await useSourcesStore.getState().addSource("acme", "https://docs.spring.io/spring-boot/", null)).toBe(true)
+    expect(service.addSource).toHaveBeenCalledWith("acme", "https://docs.spring.io/spring-boot/", null)
+    expect(useSourcesStore.getState()).toMatchObject({ sources: LIST, saving: false, error: null })
+  })
+
+  it("a refused source returns false, with the server's reason", async () => {
+    vi.mocked(service.addSource).mockRejectedValue(new Error("This address isn't on the public web."))
+
+    expect(await useSourcesStore.getState().addSource("acme", "http://localhost:3000/", null)).toBe(false)
+    expect(useSourcesStore.getState()).toMatchObject({ saving: false, error: "This address isn't on the public web." })
+  })
+
+  it("removes a source, or says why it couldn't", async () => {
+    vi.mocked(service.removeSource).mockResolvedValueOnce({ ...LIST, sources: [] })
+    expect(await useSourcesStore.getState().removeSource("acme", 1)).toBe(true)
+    expect(useSourcesStore.getState().sources?.sources).toEqual([])
+
+    vi.mocked(service.removeSource).mockRejectedValueOnce(new Error("gone"))
+    expect(await useSourcesStore.getState().removeSource("acme", 1)).toBe(false)
+    expect(useSourcesStore.getState().error).toBe("gone")
+  })
+})

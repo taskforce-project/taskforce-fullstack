@@ -1,0 +1,258 @@
+package com.taskforce.tf_api.core.service.delivery;
+
+import java.net.IDN;
+import java.net.URI;
+import java.net.URISyntaxException;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.taskforce.tf_api.core.harness.rules.LocalHost;
+import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.model.User;
+import com.taskforce.tf_api.core.model.WorkspaceSource;
+import com.taskforce.tf_api.core.repository.WorkspaceSourceRepository;
+
+import lombok.RequiredArgsConstructor;
+
+/**
+ * Les sources fournies d'une mission (ADR-032) : les adresses du web que donne la tâche (son titre, sa description, les
+ * commentaires d'une reprise), puis les sources de l'espace. Le runner les reçoit avec la mission : une page dont l'adresse
+ * en est une est « fournie », et le socle ne la demande pas, même après une lecture du web. Le dossier les garde dans
+ * {@code mission.started}, d'où le vérificateur recalcule chaque page « fournie ».
+ *
+ * <p>Une adresse de la tâche ne vaut que lue à l'identique : la tâche a pu être écrite au-dehors (une issue importée), et une
+ * adresse qui couvrirait ce qui est sous elle laisserait de la place pour des données. Le runner et le vérificateur comparent
+ * les adresses avec l'URL standard (WHATWG) ; le serveur ne fait que les trouver dans le texte, et écarter ce qui n'est pas
+ * une adresse du web public.</p>
+ */
+@Component
+@RequiredArgsConstructor
+public class MissionSources {
+
+    /** Une adresse écrite dans la tâche. */
+    public static final String TASK = "task";
+    /** Une source de l'espace. */
+    public static final String WORKSPACE = "workspace";
+    /** Ce qu'une mission emporte d'adresses de sa tâche, au plus. */
+    static final int MAX_TASK = 20;
+    /** Ce qu'un espace garde de sources, au plus. */
+    public static final int MAX_WORKSPACE = 100;
+    /** La longueur d'une adresse, au plus : celle de sa colonne. */
+    public static final int MAX_URL = 2048;
+
+    /** Une adresse du web dans un texte : jusqu'à un blanc, un guillemet, un chevron ou un crochet. */
+    private static final Pattern ADDRESS = Pattern.compile("https?://[^\\s<>\"'`\\\\^{}|\\[\\]]+", Pattern.CASE_INSENSITIVE);
+    /** Ce qui ferme une phrase après une adresse, et n'en fait pas partie. */
+    private static final String TRAILING = ".,;:!?*_~";
+    /** Un dernier nombre que l'URL standard lit comme une IPv4 : en décimal, ou en hexadécimal. */
+    private static final Pattern NUMERIC = Pattern.compile("^(0x[0-9a-f]*|[0-9]+)$");
+    /** Un nombre d'une IPv4 écrite en entier : sans zéro devant, d'au plus 255. */
+    private static final Pattern BYTE = Pattern.compile("^(0|25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]?)$");
+    /** Un segment de chemin « . » ou « .. », écrit aussi en {@code %2e} : l'URL standard le résout. */
+    private static final Pattern DOT_SEGMENT = Pattern.compile("^(\\.|%2[eE]){1,2}$");
+    /** Le début d'une adresse : son schéma, puis ce qui nomme le site, jusqu'au chemin. */
+    private static final Pattern AUTHORITY = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]*://)([^/?#]*)(.*)$", Pattern.DOTALL);
+    /**
+     * Les lettres qu'un navigateur et une autre lecture des noms de domaine ne changent pas de la même façon (« ß » reste
+     * « ß », ou devient « ss ») : un tel nom désigne deux sites.
+     */
+    private static final Pattern TWO_READINGS = Pattern.compile("[\u00df\u03c2\u200c\u200d]");
+    static final String NOT_ONE_SITE = "This site's name has a letter that can be read as two different sites: give its ASCII form, the one that starts with xn--.";
+    static final String NOT_A_SITE_NAME = "This site's name isn't one the web can use: check how it is written.";
+
+    private final WorkspaceSourceRepository workspaceSources;
+
+    /**
+     * Une source telle qu'elle part avec la mission.
+     *
+     * @param url  l'adresse, telle qu'elle a été écrite ou donnée
+     * @param from {@link #TASK} ou {@link #WORKSPACE}
+     * @param by   pour une source de l'espace, qui l'a donnée ; null sinon, ou quand cette personne n'existe plus
+     * @param at   pour une source de l'espace, quand ; null sinon
+     */
+    public record Source(String url, String from, User by, LocalDateTime at) {
+    }
+
+    /**
+     * Les sources d'une mission : les adresses de sa tâche, puis celles de son espace. Une issue importée d'un outil de
+     * l'entreprise a été écrite par n'importe qui dans cet outil, un contenu du dehors (R158) : ni son titre ni sa
+     * description ne donnent de source, et le runner part avec le contenu de dehors en main (R159 de #570, B2). Les
+     * commentaires d'une reprise, écrits dans TaskForce par la personne qui reprend, en donnent toujours.
+     */
+    @Transactional(readOnly = true)
+    public List<Source> of(Issue issue, Long workspaceId, List<String> comments) {
+        List<String> texts = new ArrayList<>();
+        if (issue.getImportedFrom() == null) {
+            texts.add(issue.getTitle());
+            texts.add(issue.getDescription());
+        }
+        if (comments != null) texts.addAll(comments);
+        List<Source> sources = new ArrayList<>();
+        for (String url : addresses(texts)) {
+            sources.add(new Source(url, TASK, null, null));
+        }
+        for (WorkspaceSource source : workspaceSources.findByWorkspaceIdOrderByAddedAtAscIdAsc(workspaceId)) {
+            if (sources.size() >= MAX_TASK + MAX_WORKSPACE) break;
+            sources.add(new Source(source.getUrl(), WORKSPACE, source.getAddedBy(), source.getAddedAt()));
+        }
+        return sources;
+    }
+
+    /** Les adresses du web public écrites dans ces textes, chacune une fois, {@link #MAX_TASK} au plus. */
+    static List<String> addresses(List<String> texts) {
+        Set<String> found = new LinkedHashSet<>();
+        for (String text : texts) {
+            if (text == null || text.isBlank()) continue;
+            Matcher m = ADDRESS.matcher(text);
+            while (m.find() && found.size() < MAX_TASK) {
+                String url = trimmed(m.group());
+                if (refusal(url) == null) found.add(url);
+            }
+        }
+        return List.copyOf(found);
+    }
+
+    /** L'adresse sans ce qui ferme la phrase autour d'elle : un point final, une parenthèse ouverte avant elle. */
+    private static String trimmed(String url) {
+        String u = url;
+        while (!u.isEmpty()) {
+            char c = u.charAt(u.length() - 1);
+            if (TRAILING.indexOf(c) >= 0 || (c == ')' && count(u, '(') < count(u, ')'))) {
+                u = u.substring(0, u.length() - 1);
+            } else {
+                break;
+            }
+        }
+        return u;
+    }
+
+    private static int count(String text, char c) {
+        int n = 0;
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) == c) n++;
+        }
+        return n;
+    }
+
+    /**
+     * Pourquoi cette adresse ne peut pas être une source, en mots pour la personne qui la donne, ou null si elle le peut :
+     * une adresse {@code http(s)} du web public, sans nom ni mot de passe, d'au plus {@link #MAX_URL} caractères. Un hôte
+     * écrit en nombres ne passe qu'en IPv4 de quatre nombres : l'URL standard lit {@code 0x7f.1} comme 127.0.0.1.
+     */
+    public static String refusal(String url) {
+        if (url == null || url.isBlank()) {
+            return "Give the address of a web page.";
+        }
+        if (url.length() > MAX_URL) {
+            return "A source is 2,048 characters at most.";
+        }
+        // Un nom de site hors ASCII (« bücher.de ») se lit sous sa forme ASCII (« xn--bcher-kva.de ») : l'URL standard
+        // n'en donne pas l'hôte autrement (R161 de #570, F3).
+        String ascii = asciiHost(url);
+        if (ascii == null) {
+            Matcher site = AUTHORITY.matcher(url);
+            return site.matches() && TWO_READINGS.matcher(site.group(2)).find() ? NOT_ONE_SITE : NOT_A_SITE_NAME;
+        }
+        URI uri;
+        try {
+            uri = new URI(ascii);
+        } catch (URISyntaxException e) {
+            return "This isn't a web address: give one that starts with https://.";
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if ((!scheme.equals("https") && !scheme.equals("http")) || uri.getHost() == null || uri.getHost().isEmpty()) {
+            return "This isn't a web address: give one that starts with https://.";
+        }
+        if (uri.getRawUserInfo() != null) {
+            return "A source can't carry a user name or a password.";
+        }
+        String host = uri.getHost().toLowerCase(Locale.ROOT);
+        String bare = host.endsWith(".") ? host.substring(0, host.length() - 1) : host;
+        String last = bare.substring(bare.lastIndexOf('.') + 1);
+        if (NUMERIC.matcher(last).matches() && !ipv4(bare)) {
+            return "Write the site's name, or its IP address as four numbers.";
+        }
+        if (LocalHost.is(host)) {
+            return "This address isn't on the public web (it is on a local or private network): it can't be a source.";
+        }
+        return null;
+    }
+
+    /**
+     * Une source de l'espace telle que l'espace la garde, et telle que l'écran et le dossier la montrent : le schéma et
+     * l'hôte en minuscules, sans le port par défaut ni l'ancre, un caractère hors ASCII écrit en {@code %XX}. Son chemin
+     * reste tel qu'il a été donné : sa fin dit si la source couvre ce qui est sous elle (« / »), et le runner comme le
+     * vérificateur en jugent sur ce texte (R159 de #570, M1). Null quand le chemin a un segment « . » ou « .. » : l'URL
+     * standard le résout, et le texte ne dirait plus ce que la source couvre. Pour une adresse que {@link #refusal} admet.
+     */
+    public static String normalized(String url) {
+        return normalized(url, false);
+    }
+
+    /**
+     * Ce qui fait de deux sources une seule adresse : leur forme gardée, le chemin vide d'un site devenant « / ».
+     * {@code https://x.com} et {@code https://x.com/} sont la même adresse, l'une sans ce qui est sous elle : l'espace n'en
+     * garde qu'une (R159 de #570, F7). Une adresse que {@link #normalized} ne garde pas se compare telle quelle.
+     */
+    public static String sameAddress(String url) {
+        String address = refusal(url) == null ? normalized(url, true) : null;
+        return address == null ? url : address;
+    }
+
+    private static String normalized(String url, boolean siteAsSlash) {
+        URI uri = URI.create(asciiHost(url.strip()));
+        String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+        for (String segment : path.split("/", -1)) {
+            if (DOT_SEGMENT.matcher(segment).matches()) return null;
+        }
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        StringBuilder address = new StringBuilder(scheme).append("://").append(uri.getHost().toLowerCase(Locale.ROOT));
+        if (port != -1 && port != ("https".equals(scheme) ? 443 : 80)) address.append(':').append(port);
+        address.append(path.isEmpty() && siteAsSlash ? "/" : path);
+        if (uri.getRawQuery() != null) address.append('?').append(uri.getRawQuery());
+        return URI.create(address.toString()).toASCIIString();
+    }
+
+    /**
+     * L'adresse, son nom de site écrit sous sa forme ASCII quand il ne l'est pas (`IDN`) : c'est elle que l'espace garde
+     * et montre, et elle se compare telle quelle à l'adresse d'une page, que le runner et le vérificateur lisent avec l'URL
+     * standard. Null quand le nom ne s'écrit pas ainsi, ou se lit comme deux sites. Une adresse ASCII reste telle quelle.
+     */
+    private static String asciiHost(String url) {
+        Matcher m = AUTHORITY.matcher(url);
+        if (!m.matches() || m.group(2).chars().allMatch(c -> c < 0x80)) return url;
+        String authority = m.group(2);
+        int at = authority.lastIndexOf('@');
+        String user = at < 0 ? "" : authority.substring(0, at + 1);
+        String site = authority.substring(at + 1);
+        int colon = site.lastIndexOf(':');
+        boolean port = colon >= 0 && site.substring(colon + 1).chars().allMatch(c -> c >= '0' && c <= '9');
+        String host = port ? site.substring(0, colon) : site;
+        if (host.isEmpty() || TWO_READINGS.matcher(host).find()) return null;
+        try {
+            return m.group(1) + user + IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES) + (port ? site.substring(colon) : "") + m.group(3);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    /** Une IPv4 en quatre nombres décimaux, chacun écrit en entier. */
+    private static boolean ipv4(String host) {
+        String[] parts = host.split("\\.", -1);
+        if (parts.length != 4) return false;
+        for (String part : parts) {
+            if (!BYTE.matcher(part).matches()) return false;
+        }
+        return true;
+    }
+}

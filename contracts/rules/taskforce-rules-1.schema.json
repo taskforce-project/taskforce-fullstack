@@ -46,6 +46,11 @@
       "type": "string",
       "format": "date-time"
     },
+    "floor": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The floor of TaskForce the bundle is issued for (ADR-032): the engine judges with that floor, after every layer. Absent, the first floor, before the exception to R1 for reading the web. A runner or a verifier whose engine knows an older floor refuses the bundle rather than judge it with guards that are no longer its own."
+    },
     "layers": {
       "type": "array",
       "description": "The company layers the bundle carries, with the version and digest of each, for the record.",
@@ -178,6 +183,17 @@
             "person"
           ],
           "description": "Who acts: an agent (Claude Code, Cortex, any agent) or a person in their own name. A missing actor is an agent."
+        },
+        "host": {
+          "type": "string",
+          "description": "Glob on the host of a web page the agent reads (web.fetch), lowercase, as the URL standard gives it: docs.example.com, *.example.com."
+        },
+        "source": {
+          "enum": [
+            "provided",
+            "found"
+          ],
+          "description": "For a web page (web.fetch): provided when a person gave its address (in the task, or in the workspace's sources), found when the agent found it."
         },
         "over": {
           "type": "object",

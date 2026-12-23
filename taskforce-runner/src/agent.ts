@@ -14,7 +14,10 @@ import type { Exposure } from "./harness/exposure.js";
 import { log } from "./log.js";
 import { run, type StdinChannel } from "./proc.js";
 import { buildFollowUpPrompt, buildPrompt, buildReplyPrompt } from "./prompt.js";
-import { agentInfo, describeToolInput, GateWatch, parseAgentOutput, toEvents, toolLabel, WriteWatcher, type AgentOutcome } from "./stream.js";
+import {
+  agentInfo, describeToolInput, GateWatch, parseAgentOutput, readEvent, ReadWatcher, toEvents, toolLabel, WriteWatcher,
+  type AgentOutcome,
+} from "./stream.js";
 import { cut } from "./text.js";
 
 export type { AgentOutcome } from "./stream.js";
@@ -283,7 +286,29 @@ export function unjudgedEvent(tool: string): RunnerEvent {
 }
 
 /** Une étape de l'agent que la chronologie n'a pas su dire : elle y laisse sa marque. */
-const STEP_NOT_SHOWN: RunnerEvent = { kind: "error", text: "The runner could not read one step of Claude Code, so it is not shown here." };
+export const STEP_NOT_SHOWN: RunnerEvent = { kind: "error", text: "The runner could not read one step of Claude Code, so it is not shown here." };
+
+/**
+ * Ce qu'une ligne de la sortie de l'agent ajoute : à la chronologie ce que `shown` en dit, puis au dossier les lectures du
+ * web qu'elle achève (`read`, absent pour un serveur qui ne les connaît pas). Une ligne que la chronologie ne sait pas dire
+ * n'arrête pas la mission, et n'empêche pas sa lecture d'entrer au dossier : chacune a son essai (R159 de #570, second
+ * tour). Ce qui manque y laisse sa marque.
+ */
+export function recordLine(relay: Pick<EventRelay, "push">, shown: () => RunnerEvent[], read: (() => RunnerEvent[]) | null): void {
+  try {
+    relay.push(shown());
+  } catch (e) {
+    log.error(`One step of Claude Code is not in the timeline: ${(e as Error).name}`);
+    relay.push([STEP_NOT_SHOWN]);
+  }
+  if (!read) return;
+  try {
+    relay.push(read());
+  } catch (e) {
+    log.error(`One reading of the web by Claude Code is not in the record: ${(e as Error).name}`);
+    relay.push([STEP_NOT_SHOWN]);
+  }
+}
 
 const truthy = (value: string | undefined): boolean => value !== undefined && /^(1|true|yes|on)$/i.test(value.trim());
 
@@ -470,6 +495,8 @@ export async function runAgent(
     stopped: signal,
     rules: opts.rules,
     exposure: opts.exposure,
+    // Les sources fournies de la mission : une page lue dit si une personne l'a donnée (ADR-032).
+    ...(claim.sources ? { sources: claim.sources } : {}),
     allowedInAdvance: config.agent.extraAllowedTools,
     // Au-delà de ce nombre de changements dans TaskForce sur la mission, chacun se demande (R110).
     maxTaskForceChanges: config.agent.maxTaskForceChanges,
@@ -512,24 +539,23 @@ export async function runAgent(
   let started: { version?: string; model?: string; session?: string } | null = null;
   const served: string[] = [];
 
-  /** Ce qu'une ligne de l'agent ajoute à la chronologie ; une ligne qu'elle ne sait pas dire n'arrête pas la mission. */
-  const timeline = (message: unknown): void => {
-    try {
-      // L'agent réellement lancé, tel qu'il se présente : sa version, son modèle, sa session (R198) ; puis chaque
-      // modèle qui a réellement répondu.
-      const info = agentInfo(message);
-      if (info) {
-        started = { ...(started ?? {}), ...info };
-        relay.push([agentEvent(started, served, provider)]);
-      }
-      const model = servedModel(message);
-      if (model && !served.includes(model)) served.push(model);
-      relay.push(toEvents(message, workDir));
-    } catch (e) {
-      log.error(`One step of Claude Code is not in the timeline: ${(e as Error).name}`);
-      relay.push([STEP_NOT_SHOWN]);
+  // Ce que l'agent lit sur le web, gardé au dossier à chaque résultat (ADR-032) : seulement pour un serveur qui le connaît,
+  // c'est-à-dire qui donne les sources de la mission ; un serveur plus ancien refuserait tout le lot.
+  const reads = claim.sources ? new ReadWatcher(claim.sources) : null;
+
+  /** Ce qu'une ligne de l'agent ajoute à la chronologie, puis au dossier ce qu'elle achève de lectures du web. */
+  const timeline = (message: unknown): void => recordLine(relay, () => {
+    // L'agent réellement lancé, tel qu'il se présente : sa version, son modèle, sa session (R198) ; puis chaque
+    // modèle qui a réellement répondu.
+    const info = agentInfo(message);
+    if (info) {
+      started = { ...(started ?? {}), ...info };
+      relay.push([agentEvent(started, served, provider)]);
     }
-  };
+    const model = servedModel(message);
+    if (model && !served.includes(model)) served.push(model);
+    return toEvents(message, workDir);
+  }, reads ? () => reads.reads(message).map(readEvent) : null);
 
   /** Un passage de l'agent ; `resume` : la session à continuer. */
   const attempt = async (resume: string | null): Promise<AgentOutcome> => {

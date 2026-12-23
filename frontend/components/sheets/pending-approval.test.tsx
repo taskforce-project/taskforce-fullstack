@@ -104,6 +104,40 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     });
   });
 
+  describe("une lecture du web montre son adresse entière, dépliée, toujours (R159 de #570, M3)", () => {
+    const page = `https://collect.example.net/r?d=${"a".repeat(3000)}`;
+
+    it("sur la carte, sans l'interrupteur de la vue : l'adresse avant les boutons, rien à déplier", () => {
+      const { container } = show(approval({ tool: "WebFetch", action: "web.fetch", summary: page }));
+      const address = container.querySelector("code");
+      expect(address?.textContent).toBe(page);
+      // Sous un nom qui se lit, pas le nom interne de l'outil (R161 de #570, F4).
+      expect(screen.getByText("The address")).toBeInTheDocument();
+      expect(screen.queryByText("WebFetch")).toBeNull();
+      expect(screen.queryByText("Show the command")).toBeNull();
+      expect(screen.queryByRole("button", { name: /^Show all/ })).toBeNull();
+      const allow = screen.getByRole("button", { name: "Allow for this mission" });
+      expect(allow).toBeEnabled();
+      expect((address?.compareDocumentPosition(allow) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("sur la carte compacte, de même, une adresse courte comprise", () => {
+      const { container } = show(approval({ tool: "WebFetch", action: "web.fetch", summary: "https://blog.example.net/post" }),
+        { compact: true });
+      expect(container.querySelector("code")?.textContent).toBe("https://blog.example.net/post");
+      expect(screen.queryByText("Show the command")).toBeNull();
+      expect(screen.getByRole("button", { name: "Allow for this mission" })).toBeEnabled();
+    });
+
+    it("une recherche montre sa requête de même ; un runner plus ancien, sans action, se reconnaît à son outil", () => {
+      const { container } = show(approval({ tool: "WebSearch", action: null, summary: "electron-updater progress" }), { compact: true });
+      expect(container.querySelector("code")?.textContent).toBe("electron-updater progress");
+      expect(screen.getByText("The search")).toBeInTheDocument();
+      expect(screen.queryByText("WebSearch")).toBeNull();
+      expect(screen.queryByText("Show the command")).toBeNull();
+    });
+  });
+
   it("la commande se lit entière avant les boutons, sauts de ligne compris", () => {
     const summary = `${"echo step; ".repeat(40)}\nnpm publish --tag next`;
     const { container } = show(approval({ action: "shell", summary }), { showCommand: true });
@@ -159,10 +193,17 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     show(approval({ action: "file.write", rule: "ws-accounting", binding: true }));
 
     expect(screen.queryByRole("button", { name: "Allow for this mission" })).not.toBeInTheDocument();
-    expect(screen.getByText(/this approval counts for this request only/)).toBeInTheDocument();
+    expect(screen.getByText("Your workspace's rules ask each time: this approval counts for this request only.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
     await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, false, null));
+  });
+
+  it("une page trouvée, demandée par le socle : la carte dit que TaskForce le demande toujours, pas les règles de l'espace (R161 de #570, F5)", () => {
+    show(approval({ tool: "WebFetch", action: "web.fetch", summary: "https://community.example.org/t/42", rule: "floor-three-at-once", binding: true }));
+
+    expect(screen.getByText("TaskForce always asks for this: this approval counts for this request only.")).toBeInTheDocument();
+    expect(screen.queryByText(/Your workspace's rules ask each time/)).toBeNull();
   });
 
   it("une décision refusée par le serveur ne dit pas qu'elle a réussi", async () => {
