@@ -85,6 +85,11 @@ public class StripeSettings {
         return secretKey.startsWith("sk_live_") || secretKey.startsWith("rk_live_") ? "live" : "test";
     }
 
+    /** La clé est une clé réelle : les événements du mode test ne la concernent pas, ni l'inverse. */
+    public boolean liveMode() {
+        return "live".equals(mode());
+    }
+
     String secretKey() {
         return secretKey;
     }

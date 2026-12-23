@@ -127,6 +127,20 @@ class StripeWebhookControllerWebMvcTest {
     }
 
     @Test
+    @DisplayName("un événement de l'autre mode que la clé : 503, rien n'est traité, et Stripe le relivre")
+    void an_event_of_the_other_mode_answers_503() throws Exception {
+        String live = EVENT.replace("\"object\": \"event\",", "\"object\": \"event\", \"livemode\": true,");
+        assertThat(live).contains("livemode");
+
+        deliver(live, signature(live, SECRET)).andExpect(status().isServiceUnavailable());
+
+        verifyNoInteractions(webhooks);
+        when(webhooks.handle(any())).thenReturn(StripeWebhookService.Outcome.APPLIED);
+        String test = live.replace("true", "false");
+        deliver(test, signature(test, SECRET)).andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("Stripe ne répond pas à la relecture : 502, et Stripe relivre l'événement")
     void stripe_down_answers_502() throws Exception {
         when(webhooks.handle(any())).thenThrow(new StripeApiException("Stripe did not answer"));

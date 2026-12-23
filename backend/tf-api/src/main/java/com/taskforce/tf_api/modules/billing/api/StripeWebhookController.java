@@ -53,7 +53,8 @@ public class StripeWebhookController {
 
     /**
      * POST /api/stripe/webhook : 200 une fois l'événement traité, ou déjà traité ; 400 si sa signature ne se vérifie pas ;
-     * 503 sans secret de webhook ; 502 si Stripe n'a pas répondu à la relecture de l'abonnement (Stripe relivre).
+     * 503 sans secret de webhook, ou pour un événement d'un autre mode que la clé (réel ou test) ; 502 si Stripe n'a pas
+     * répondu à la relecture de l'abonnement. Hors 2xx, rien n'est noté, et Stripe relivre.
      */
     @PostMapping("/webhook")
     public ResponseEntity<ApiResponse<String>> receive(
@@ -76,6 +77,16 @@ public class StripeWebhookController {
         }
         if (event == null || !event.isObject()) {
             return ResponseEntity.badRequest().body(ApiResponse.error("This is not a Stripe event"));
+        }
+        // La clé choisit le mode des relectures : un événement de l'autre mode y serait inconnu. Refusé sans être noté, il
+        // revient une fois la clé et le secret du même mode.
+        JsonNode livemode = event.path("livemode");
+        if (livemode.isBoolean() && livemode.asBoolean() != settings.liveMode()) {
+            log.error("Stripe event {} is in {} mode, but STRIPE_SECRET_KEY is a {} key: set the key and the webhook secret "
+                + "of the same mode", event.path("id").asText(""), livemode.asBoolean() ? "live" : "test",
+                settings.liveMode() ? "live" : "test");
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponse.error("This event is not in the mode of the service's key"));
         }
         try {
             StripeWebhookService.Outcome outcome = webhooks.handle(event);
