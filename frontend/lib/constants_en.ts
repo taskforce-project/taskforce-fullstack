@@ -2604,6 +2604,8 @@ export const CONSTANTS_EN = {
       webUntrusted: "After the agent read the web (event {first}), {count} actions do not carry what it read (events {seqs}): the floor could not have asked about them, so the record does not hold.",
       webUntrustedImportedOne: "The task was imported from {tool}, written there by anyone, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
       webUntrustedImported: "The task was imported from {tool}, written there by anyone, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
+      webUntrustedAgentOne: "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
+      webUntrustedAgent: "An agent wrote the task through TaskForce, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
       webUntrustedFollowUpOne: "The mission continues {mission} with {outside} in hand from its start, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
       webUntrustedFollowUp: "The mission continues {mission} with {outside} in hand from its start, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
       webFollowUpMission: "mission {run}",
@@ -2805,6 +2807,8 @@ export const CONSTANTS_EN = {
         "follow-up": "A follow-up of mission {run}, after comments on its changes.",
       },
       imported: "The issue was imported from {source}.",
+      // An agent wrote the task's text through TaskForce's MCP server or a mission's session (ADR-032).
+      writtenByAgent: "An agent wrote the task's text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.",
       brief: "The brief given to the agent: {chars} characters (digest {digest}).",
     },
     changed: {

@@ -425,6 +425,12 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
       ? fillText(v.webUntrustedImportedOne, { tool: web.importedFrom, seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedImported, { tool: web.importedFrom, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
       tone: "warn", alert: true })
+  } else if (web.untrusted.length > 0 && web.writtenByAgent) {
+    // Une tâche dont un agent a écrit le texte par TaskForce : un contenu du dehors dès le début aussi (ADR-032).
+    lines.push({ text: web.untrusted.length === 1
+      ? fillText(v.webUntrustedAgentOne, { seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrustedAgent, { count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
+      tone: "warn", alert: true })
   } else if (web.untrusted.length > 0 && web.followUp !== null) {
     // Une reprise qui continue un contenu du dehors : la conversation qu'elle reprend, ce que sa chaîne a lu du web (B3).
     const reasons = v.webOutside as Record<string, string>
@@ -619,6 +625,7 @@ function request(page: VerificationPage, t: Texts): Line[] {
   else lines.push(textLine(r.description, "description", t) ?? { text: t.request.noDescription, tone: "muted" })
   if (r.writtenBy) lines.push({ text: fillText(t.request.writtenBy, { who: whoWords(r.writtenBy, t), date: when(r.writtenAt) }) })
   if (r.importedFrom) lines.push({ text: fillText(t.request.imported, { source: r.importedFrom }) })
+  if (r.writtenByAgent) lines.push({ text: t.request.writtenByAgent })
   if (r.delegatedBy) lines.push({ text: fillText(t.request.delegatedBy, { who: whoWords(r.delegatedBy, t), date: when(r.delegatedAt) }) })
   const origins = t.request.origin as Record<string, string>
   if (r.origin && origins[r.origin]) lines.push({ text: fillText(origins[r.origin], { run: r.originRun ?? "?" }) })

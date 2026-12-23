@@ -48,6 +48,12 @@ export interface Claim {
    * Un serveur plus ancien ne le dit pas.
    */
   importedFrom?: string | null;
+  /**
+   * Un agent a écrit le texte de la tâche par TaskForce, par son serveur MCP ou la session déléguée d'une mission : comme
+   * celui d'une issue importée, un contenu du dehors, que la mission a en main dès son début (ADR-032). Un serveur plus
+   * ancien ne le dit pas.
+   */
+  writtenByAgent?: boolean;
 }
 
 /**

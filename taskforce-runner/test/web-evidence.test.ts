@@ -94,7 +94,7 @@ describe("un dossier du second format, jugé par le socle 2 (ADR-032)", () => {
     assert.match(verdict.message, /\[--\] 2 readings of the web are kept with what left and the fingerprint of what came back: what a page says is not checked\./);
     const check = await checkDossier(record().file);
     assert.deepEqual({ ...check.web }, { formatMismatch: null, newerFloor: null, differ: [], firstRead: 2, importedFrom: null,
-      followUp: null, untrusted: [], unjudged: [], reads: 2 });
+      writtenByAgent: false, followUp: null, untrusted: [], unjudged: [], reads: 2 });
   });
 
   it("une page trouvée qui se dit fournie : les règles la rejugent pareil, la provenance non", async () => {

@@ -74,6 +74,8 @@ export interface PageRequest {
   readonly origin: string | null
   readonly originRun: number | null
   readonly importedFrom: string | null
+  /** Un agent a écrit le texte de la tâche par TaskForce (ADR-032). */
+  readonly writtenByAgent: boolean
   /** La personne qui répond de la mission : elle seule tranche son résultat. */
   readonly accountable: Who | null
   /** Le brief tel qu'il est parti à l'agent. */
@@ -593,6 +595,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     origin: str(origin.channel),
     originRun: num(origin.run),
     importedFrom: request ? str(request.importedFrom) : null,
+    writtenByAgent: request ? request.writtenByAgent === true : false,
     accountable: who(s.accountable),
     brief: isObj(brief) ? { text: textOf(brief), chars: num(brief.chars), sha256: str(brief.sha256) } : null,
   }

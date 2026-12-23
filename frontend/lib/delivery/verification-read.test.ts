@@ -329,6 +329,27 @@ describe("what the page says of a record whose reading of the web does not hold"
       .not.toMatch(/content from outside/)
   })
 
+  it("a task an agent wrote through TaskForce: every action of the agent carries it as content from outside (ADR-032)", async () => {
+    const decision = (n: number) => rule("write-sandbox-files", "allow", n, { action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent" })
+    const started = (writtenByAgent: unknown) => ({ type: "mission.started",
+      data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, importedFrom: null, writtenByAgent } } })
+    const alerts = async (events: Array<Record<string, unknown>>) => {
+      const file = chained(events, { format: "taskforce-evidence/2" })
+      return alertLines(verdictLines(verificationPage(file, await checkRecord(file, null)), t)).map((l) => l.text)
+    }
+
+    expect(await alerts([started(true), decision(1)])).toContain(
+      "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(await alerts([started(true), decision(1), decision(2)])).toContain(
+      "An agent wrote the task through TaskForce, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+    expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    // La page le dit avec la demande.
+    const file = chained([started(true), decision(1)], { format: "taskforce-evidence/2" })
+    const page = verificationPage(file, await checkRecord(file, null))
+    expect(page.request.writtenByAgent).toBe(true)
+  })
+
   it("a first reading a person allowed counts from its result, even a failed one; a refused one does not (R159 of #570, F9)", async () => {
     const write = { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
       data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent" }] } }
