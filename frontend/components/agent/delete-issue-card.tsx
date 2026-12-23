@@ -87,7 +87,7 @@ export function DeleteIssueCard({ slug, call, target }: Readonly<{ slug: string;
           </Button>
         </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-card-actions className="flex flex-wrap items-center gap-2">
           {target.archived ? (
             <span className="text-muted-foreground">{fillText(t.deleteAlreadyArchived, { key })}</span>
           ) : (

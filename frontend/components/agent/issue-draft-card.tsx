@@ -416,7 +416,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
         {state === "failed" && <p className="whitespace-pre-wrap break-words text-destructive">{output}</p>}
 
         {state !== "failed" && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-card-actions className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={create}
