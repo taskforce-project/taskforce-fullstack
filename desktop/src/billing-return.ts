@@ -27,12 +27,14 @@ export interface AppReturn {
   key: string;
 }
 
+/** La page du retour ; elle enlève la clé de la barre d'adresse, comme la page du service avant elle. */
 const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<script>history.replaceState(null, "", location.pathname)</script>
 <title>You're back in TaskForce</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#1c1b19;background:#fbfbfc;
 display:grid;place-items:center;height:100vh;margin:0}main{max-width:420px;text-align:center}h1{font-size:20px;
 margin:0 0 8px}p{color:#5c5a55;margin:0}@media (prefers-color-scheme:dark){body{color:#ecebe8;background:#0e1116}
-p{color:#9a978f}}</style></head><body><main><h1>You're back in TaskForce</h1><p>TaskForce is checking your plan. You
-can close this tab.</p></main></body></html>`;
+p{color:#9a978f}}</style></head><body><main><h1>You're back in TaskForce</h1>
+<p>TaskForce is checking your plan. You can close this tab.</p></main></body></html>`;
 
 /** Écoute sur le premier port libre de la liste ; `null` si tous sont pris. */
 function listen(server: Server, ports: readonly number[]): Promise<number | null> {

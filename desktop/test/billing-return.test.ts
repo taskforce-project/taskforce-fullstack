@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { request } from "node:http";
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 
 import { BillingReturn, RETURN_PATH, RETURN_PORTS } from "../src/billing-return";
 import { freePort } from "../src/net";
@@ -26,14 +26,25 @@ async function ports(): Promise<number[]> {
   return [first, second];
 }
 
+/** Les retours ouverts par un essai, fermés après lui même s'il échoue : un port resté ouvert tiendrait l'essai en vie. */
+const opened: BillingReturn[] = [];
+function made(back: BillingReturn): BillingReturn {
+  opened.push(back);
+  return back;
+}
+
 describe("the way back from a Stripe page", () => {
+  afterEach(async () => {
+    await Promise.all(opened.splice(0).map((back) => back.close()));
+  });
+
   it("listens on the ports the service accepts, apart from the sign-in and tool ones", () => {
     assert.deepEqual(RETURN_PORTS, [47820, 47821, 47822, 47823]);
   });
 
   it("brings the app back for a GET on the exact path, with its Host and its key, as often as followed", async () => {
     let returns = 0;
-    const back = new BillingReturn(() => returns++, await ports());
+    const back = made(new BillingReturn(() => returns++, await ports()));
     const way = await back.open();
     assert.ok(way);
     assert.match(way.key, /^[A-Za-z0-9_-]{43}$/);
@@ -42,16 +53,17 @@ describe("the way back from a Stripe page", () => {
     assert.equal(page.status, 200);
     assert.match(page.body, /You're back in TaskForce/);
     assert.doesNotMatch(page.body, new RegExp(way.key));
+    // La clé quitte aussi la barre d'adresse de cette page-ci.
+    assert.match(page.body, /history\.replaceState\(null, "", location\.pathname\)/);
     assert.equal(returns, 1);
     // Le même lien sert encore pendant l'heure ; l'interface garde son écart entre deux relectures.
     assert.equal((await ask(way.port, `${RETURN_PATH}?key=${way.key}`)).status, 200);
     assert.equal(returns, 2);
-    await back.close();
   });
 
   it("answers anything else with a 404, and does nothing", async () => {
     let returns = 0;
-    const back = new BillingReturn(() => returns++, await ports());
+    const back = made(new BillingReturn(() => returns++, await ports()));
     const way = await back.open();
     assert.ok(way);
     const other = way.key.slice(0, -1) + (way.key.endsWith("A") ? "B" : "A");
@@ -72,13 +84,12 @@ describe("the way back from a Stripe page", () => {
 
     assert.deepEqual(refused.map((answer) => answer.status), refused.map(() => 404));
     assert.equal(returns, 0);
-    await back.close();
   });
 
   it("stops at the next page, and after its time: the old key no longer brings anything back", async () => {
     let returns = 0;
     const free = await ports();
-    const back = new BillingReturn(() => returns++, free, 200);
+    const back = made(new BillingReturn(() => returns++, free, 200));
     const first = await back.open();
     assert.ok(first);
     const second = await back.open();
@@ -90,17 +101,14 @@ describe("the way back from a Stripe page", () => {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await assert.rejects(ask(second.port, `${RETURN_PATH}?key=${second.key}`));
     assert.equal(returns, 0);
-    await back.close();
   });
 
   it("opens no way back when its ports are all taken: the page opens without the button", async () => {
     const [port] = await ports();
-    const holder = new BillingReturn(() => undefined, [port]);
+    const holder = made(new BillingReturn(() => undefined, [port]));
     assert.ok(await holder.open());
 
-    const back = new BillingReturn(() => undefined, [port]);
+    const back = made(new BillingReturn(() => undefined, [port]));
     assert.equal(await back.open(), null);
-    await holder.close();
-    await back.close();
   });
 });
