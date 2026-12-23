@@ -67,8 +67,10 @@ public class StripeWebhookService {
     }
 
     /**
-     * Un événement vérifié. Une panne de Stripe à la relecture de l'abonnement lève, et la transaction s'annule : rien
-     * n'est noté, Stripe relivre l'événement.
+     * Un événement vérifié. Celui d'un abonnement ne se note qu'une fois l'abonnement relu et écrit : une panne de Stripe
+     * lève et la transaction s'annule, Stripe relivre ; un abonnement que Stripe ne connaît pas (une clé de l'autre mode,
+     * un autre compte) n'est pas noté non plus, et l'événement renvoyé depuis le tableau de bord, une fois la clé
+     * corrigée, se traite.
      */
     @Transactional
     public Outcome handle(JsonNode event) {
@@ -78,20 +80,27 @@ public class StripeWebhookService {
             throw new IllegalArgumentException("Not a Stripe event");
         }
         Optional<String> subscription = subscriptionOf(type, event.path("data").path("object"));
-        subscription.ifPresent(events::lock);
-        if (!events.firstTime(id, type, LocalDateTime.now(clock))) {
+        if (subscription.isEmpty()) {
+            if (!events.firstTime(id, type, LocalDateTime.now(clock))) {
+                log.debug("Stripe event {} ({}) already handled", id, type);
+                return Outcome.DUPLICATE;
+            }
+            return Outcome.IGNORED;
+        }
+        events.lock(subscription.get());
+        if (events.handled(id)) {
             log.debug("Stripe event {} ({}) already handled", id, type);
             return Outcome.DUPLICATE;
         }
-        if (subscription.isEmpty()) {
-            return Outcome.IGNORED;
-        }
         Optional<StripeSubscription> current = stripe.subscription(subscription.get());
         if (current.isEmpty()) {
-            log.warn("Stripe event {} ({}) is about subscription {}, which Stripe does not know", id, type, subscription.get());
+            log.warn("Stripe event {} ({}) is about subscription {}, which Stripe does not know: not noted, send it again "
+                + "once the key is the right one", id, type, subscription.get());
             return Outcome.IGNORED;
         }
-        return teams.apply(current.get(), clock.instant()) ? Outcome.APPLIED : Outcome.IGNORED;
+        boolean applied = teams.apply(current.get(), clock.instant());
+        events.firstTime(id, type, LocalDateTime.now(clock));
+        return applied ? Outcome.APPLIED : Outcome.IGNORED;
     }
 
     /**

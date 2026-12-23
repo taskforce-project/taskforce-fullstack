@@ -82,10 +82,8 @@ class StripeWebhookServiceTest {
     }
 
     @Test
-    @DisplayName("un événement d'abonnement : verrou, noté, relu chez Stripe, écrit sur l'équipe, dans cet ordre")
+    @DisplayName("un événement d'abonnement : verrou, pas encore noté, relu chez Stripe, écrit sur l'équipe, puis noté")
     void an_event_is_applied() throws Exception {
-        when(events.firstTime("evt_1", "customer.subscription.updated", LocalDateTime.of(2026, 3, 10, 12, 0)))
-            .thenReturn(true);
         when(stripe.subscription("sub_1")).thenReturn(Optional.of(ACTIVE));
         when(teams.apply(ACTIVE, NOW)).thenReturn(true);
 
@@ -95,18 +93,22 @@ class StripeWebhookServiceTest {
         assertThat(outcome).isEqualTo(StripeWebhookService.Outcome.APPLIED);
         InOrder order = inOrder(events, stripe, teams);
         order.verify(events).lock("sub_1");
-        order.verify(events).firstTime(anyString(), anyString(), any());
+        order.verify(events).handled("evt_1");
         order.verify(stripe).subscription("sub_1");
         // L'état relu chez Stripe, pas celui de l'événement, qui peut être plus vieux qu'un autre déjà traité.
         order.verify(teams).apply(ACTIVE, NOW);
+        order.verify(events).firstTime("evt_1", "customer.subscription.updated", LocalDateTime.of(2026, 3, 10, 12, 0));
     }
 
     @Test
     @DisplayName("un événement déjà traité ne fait rien de plus : ni relecture, ni écriture")
     void a_duplicate_does_nothing() throws Exception {
+        when(events.handled("evt_1")).thenReturn(true);
         when(events.firstTime(anyString(), anyString(), any())).thenReturn(false);
 
         assertThat(service.handle(event("invoice.paid", "{'object':'invoice','subscription':'sub_1'}")))
+            .isEqualTo(StripeWebhookService.Outcome.DUPLICATE);
+        assertThat(service.handle(event("customer.created", "{'id':'cus_1','object':'customer'}")))
             .isEqualTo(StripeWebhookService.Outcome.DUPLICATE);
         verifyNoInteractions(stripe, teams);
     }
@@ -132,7 +134,10 @@ class StripeWebhookServiceTest {
 
         assertThat(service.handle(event)).isEqualTo(StripeWebhookService.Outcome.IGNORED);
         verify(teams, never()).apply(any(), any());
+        // Inconnu : pas noté, pour qu'il se traite une fois renvoyé ; relu, l'abonnement d'un autre produit l'est.
+        verify(events, never()).firstTime(anyString(), anyString(), any());
         assertThat(service.handle(event)).isEqualTo(StripeWebhookService.Outcome.IGNORED);
+        verify(events).firstTime(anyString(), anyString(), any());
     }
 
     @Test
@@ -144,6 +149,7 @@ class StripeWebhookServiceTest {
         assertThatThrownBy(() -> service.handle(event("invoice.paid", "{'object':'invoice','subscription':'sub_1'}")))
             .isInstanceOf(StripeApiException.class);
         verifyNoInteractions(teams);
+        verify(events, never()).firstTime(anyString(), anyString(), any());
     }
 
     @Test

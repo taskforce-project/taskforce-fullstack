@@ -36,6 +36,15 @@ public class StripeEventLog {
             eventId, type, now) == 1;
     }
 
+    /**
+     * L'événement est déjà noté. Sous le verrou de son abonnement : une seconde livraison du même événement attend la
+     * transaction de la première, puis le voit noté.
+     */
+    public boolean handled(String eventId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM stripe_events WHERE id = ?)",
+            Boolean.class, eventId));
+    }
+
     /** Oublie les événements reçus avant cet instant : Stripe ne les relivrera plus. */
     public int forgetBefore(LocalDateTime before) {
         return jdbc.update("DELETE FROM stripe_events WHERE received_at < ?", before);
