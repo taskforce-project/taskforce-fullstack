@@ -84,6 +84,8 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
 
   const seatCount = readSeats(seats)
   const nameMissing = named && name.trim().length === 0
+  // L'attente finie, ou le paiement fait que Stripe n'a pas encore confirmé : la licence se relit à la demande.
+  const onDemand = payment === "late" || payment === "confirming"
 
   const onOpenChange = (next: boolean) => {
     // Un paiement reçu dont le dialogue était fermé ne se redit pas : rouvert plus tard, il repart du choix.
@@ -224,21 +226,23 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
             {/* La vue change sans que le focus bouge : son titre et son texte s'annoncent. */}
             <DialogHeader aria-live="polite" aria-atomic="true">
               <DialogTitle>
-                {payment === "received" ? t.receivedTitle : payment === "late" ? t.lateTitle : t.waitingTitle}
+                {payment === "received" ? t.receivedTitle : payment === "late" ? t.lateTitle
+                  : payment === "confirming" ? t.confirmingTitle : t.waitingTitle}
               </DialogTitle>
               <DialogDescription>
-                {payment === "received" ? (teamExisted ? t.receivedTeam : t.received) : payment === "late" ? t.late : t.waiting}
+                {payment === "received" ? (teamExisted ? t.receivedTeam : t.received) : payment === "late" ? t.late
+                  : payment === "confirming" ? t.confirming : t.waiting}
               </DialogDescription>
             </DialogHeader>
             {payment !== "received" && (
               <p role="status" className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground">
-                {payment === "waiting" || (payment === "late" && checking) ? (
-                  <><Loader2 className="size-4 animate-spin" aria-hidden />{payment === "late" ? t.checking : t.waitingStatus}</>
-                ) : payment === "late" && checked ? t.notYet : null}
+                {payment === "waiting" || (onDemand && checking) ? (
+                  <><Loader2 className="size-4 animate-spin" aria-hidden />{onDemand ? t.checking : t.waitingStatus}</>
+                ) : onDemand && checked ? t.notYet : null}
               </p>
             )}
             <DialogFooter>
-              {payment === "late" && (
+              {onDemand && (
                 <Button type="button" variant="outline" size="sm" aria-disabled={checking || undefined}
                   onClick={() => void checkAgain()}>
                   {t.checkAgain}

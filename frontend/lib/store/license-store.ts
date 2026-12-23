@@ -26,9 +26,10 @@ interface LicenseStore {
   billingError: string | null
   /**
    * Le paiement de l'équipe : attendu dans le navigateur (la licence se relit, cf. {@link PAYMENT_POLL_MS}), reçu (la
-   * licence de l'équipe payée est là), ou pas encore arrivé au bout de l'attente (cf. {@link PAYMENT_WAIT_MS}).
+   * licence de l'équipe payée est là), pas encore arrivé au bout de l'attente (cf. {@link PAYMENT_WAIT_MS}), ou fait
+   * mais pas encore confirmé : le service refuse une autre page tant qu'il n'a pas reçu l'abonnement de la précédente.
    */
-  payment: "idle" | "waiting" | "received" | "late"
+  payment: "idle" | "waiting" | "received" | "late" | "confirming"
   /** Relire la licence, une fois, pendant l'attente ou après elle. */
   checking: boolean
 
@@ -85,6 +86,9 @@ export const PAYMENT_POLL_MS = 30_000
 
 /** L'attente s'arrête au bout d'un quart d'heure : la licence payée vient de toute façon à la relecture du lendemain. */
 export const PAYMENT_WAIT_MS = 15 * 60_000
+
+/** Le refus du service quand la page de paiement précédente est payée, sans que son abonnement soit encore arrivé. */
+const PAYMENT_PENDING = "PAYMENT_PENDING"
 
 /** Le retour sur la fenêtre (le focus, puis la page visible) ne relit qu'une fois : pas deux relectures pour un retour. */
 export const PAYMENT_BACK_GAP_MS = 5_000
@@ -214,6 +218,12 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       if (get().opening) return false
       set({ opening: true, billingError: null })
       const result = await openPage(() => billing.checkout(choice), OPEN_FAILED)
+      if (!result.ok && result.refusal === PAYMENT_PENDING) {
+        // La page précédente est payée : une autre ferait payer deux fois. Le dialogue le dit, et relit à la demande.
+        stopPaymentTimer()
+        set({ opening: false, payment: "confirming" })
+        return false
+      }
       if (!result.ok) {
         set({ opening: false, billingError: result.error })
         return false

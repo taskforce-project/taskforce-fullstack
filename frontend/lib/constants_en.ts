@@ -566,6 +566,8 @@ export const CONSTANTS_EN = {
     lateTitle: "The payment hasn't arrived yet",
     late: "If you paid, your plan appears within a few minutes. If you closed the payment page, nothing was charged.",
     checkAgain: "Check again",
+    confirmingTitle: "Your payment went through",
+    confirming: "Stripe hasn't confirmed it to TaskForce yet. Your team plan appears as soon as it does, usually within a few minutes. You don't need to pay again.",
     checking: "Checking…",
     notYet: "Still nothing. Try again in a minute.",
     close: "Close",

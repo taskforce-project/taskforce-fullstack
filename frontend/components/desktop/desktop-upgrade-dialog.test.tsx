@@ -238,4 +238,24 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(await screen.findByRole("heading", { name: "Your team plan is active" })).toBeInTheDocument()
     expect(screen.queryByText("Still nothing. Try again in a minute.")).not.toBeInTheDocument()
   })
+
+  it("says a payment already made is being confirmed, and offers to check it, not to pay again", async () => {
+    const billing = installBridge()
+    billing.checkout.mockResolvedValue({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
+    const { DesktopUpgradeDialog, getLicenseStatus } = await load()
+    const user = userEvent.setup()
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+
+    expect(await screen.findByRole("heading", { name: "Your payment went through" })).toBeInTheDocument()
+    expect(screen.getByText(/You don't need to pay again/)).toBeInTheDocument()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Continue to payment" })).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Check again" }))
+    expect(await screen.findByText("Still nothing. Try again in a minute.")).toBeInTheDocument()
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+  })
 })

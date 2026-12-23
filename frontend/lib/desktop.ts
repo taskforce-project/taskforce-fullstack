@@ -132,7 +132,11 @@ export interface DesktopCheckoutChoice {
 }
 
 /** Une page de Stripe ouverte dans le navigateur, ou ce qui l'en a empêchée, dit pour la personne. */
-export type DesktopBillingResult = { ok: true } | { ok: false; error: string };
+/**
+ * Ce que la coque rend d'une page de Stripe demandée. Refusée, la raison que le service nomme, quand il en nomme une :
+ * `PAYMENT_PENDING` dit que la page précédente est payée et que son abonnement n'est pas encore arrivé.
+ */
+export type DesktopBillingResult = { ok: true } | { ok: false; error: string; refusal?: string };
 
 /**
  * Outils de la personne pour les tâches de Claude Code (cf. `desktop/src/tools.ts`). `claude.signedIn` vaut `null`

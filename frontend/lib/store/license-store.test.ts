@@ -162,7 +162,7 @@ describe("useLicenseStore", () => {
 })
 
 /** La coque simulée : la page de paiement et le portail s'ouvrent (ou non), la licence se relit à la demande. */
-function shellWithBilling(answer: { ok: true } | { ok: false; error: string } = { ok: true }) {
+function shellWithBilling(answer: { ok: true } | { ok: false; error: string; refusal?: string } = { ok: true }) {
   const billing = {
     checkout: vi.fn().mockResolvedValue(answer),
     portal: vi.fn().mockResolvedValue(answer),
@@ -272,6 +272,29 @@ describe("paying for the team from the desktop app", () => {
     billing.portal.mockRejectedValueOnce(new Error("no handler"))
     expect(await store.getState().openPortal()).toBe(false)
     expect(store.getState().billingError).toBe("The subscription page didn't open. Try again in a moment.")
+  })
+
+  it("waits for a payment already made instead of opening a second page, and reads it on demand", async () => {
+    vi.useFakeTimers()
+    const billing = shellWithBilling({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
+    const { store, getLicenseStatus } = await loadStore()
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    store.getState().viewPayment(true)
+
+    expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
+    expect(store.getState().payment).toBe("confirming")
+    expect(store.getState().billingError).toBeNull()
+    expect(store.getState().opening).toBe(false)
+    // Aucune relecture d'elle-même : le dialogue propose « Check again ».
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(billing.refreshLicense).not.toHaveBeenCalled()
+
+    expect(await store.getState().checkPayment()).toBe(false)
+    expect(store.getState().payment).toBe("confirming")
+    getLicenseStatus.mockResolvedValue(PAID)
+    expect(await store.getState().checkPayment()).toBe(true)
+    expect(store.getState().payment).toBe("received")
+    store.getState().viewPayment(false)
   })
 
   it("reads the license again on its own only while the dialog is open, every 30 seconds", async () => {
