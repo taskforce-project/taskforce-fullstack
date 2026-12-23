@@ -25,6 +25,7 @@ vi.mock("@/components/dialogs/create-project-modal", () => ({ CreateProjectModal
 vi.mock("@/components/invitations/pending-invitations-banner", () => ({ PendingInvitationsBanner: () => null }))
 vi.mock("@/components/account/account-deletion-banner", () => ({ AccountDeletionBanner: () => null }))
 vi.mock("@/components/desktop/desktop-update-toast", () => ({ DesktopUpdateToast: () => null }))
+vi.mock("@/components/desktop/desktop-license-notice", () => ({ DesktopLicenseNotice: () => null }))
 vi.mock("@/lib/hooks/use-notifications-sync", () => ({ useNotificationsSync: vi.fn() }))
 vi.mock("@/lib/hooks/use-missions-sync", () => ({ useMissionsSync: vi.fn() }))
 

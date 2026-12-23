@@ -44,6 +44,8 @@ export interface BackendOptions {
   runnerSecret: string;
   /** Adresse de retour des connexions aux outils, sur la boucle locale (cf. mcp-callback.ts). */
   mcpRedirectUri: string;
+  /** La licence du poste : son fichier, l'empreinte de la session et les clés que l'app croit (cf. license.ts). */
+  license: { file: string; sessionHash: string; keys: string };
 }
 
 /**
@@ -103,6 +105,9 @@ export class Backend {
       TF_DESKTOP_GITHUB_URL: options.github.url,
       TF_DESKTOP_GITHUB_TOKEN: options.github.token,
       TF_DESKTOP_RUNNER_SECRET: options.runnerSecret,
+      TF_DESKTOP_LICENSE_FILE: options.license.file,
+      TF_DESKTOP_SESSION_HASH: options.license.sessionHash,
+      TF_DESKTOP_LICENSE_KEYS: options.license.keys,
       ...connectorEnvironment(options.mcpRedirectUri),
     });
     const args = [

@@ -230,6 +230,11 @@ export interface DesktopBridge {
   /** Page demandée par la coque (clic sur une notification du système) ; rend de quoi arrêter l'écoute. */
   onNavigate(callback: (path: string) => void): () => void;
   /**
+   * La coque a relu la licence du poste (chaque jour, au retour du réseau, au réveil du poste) ; rend de quoi arrêter
+   * l'écoute. Absent d'une coque d'avant le renouvellement quotidien.
+   */
+  onLicenseChanged?(callback: () => void): () => void;
+  /**
    * Boutons du système (réduire, agrandir, fermer), posés sur la barre du haut de l'interface : couleurs du thème, et
    * hauteur de cette barre depuis le haut de la fenêtre.
    */

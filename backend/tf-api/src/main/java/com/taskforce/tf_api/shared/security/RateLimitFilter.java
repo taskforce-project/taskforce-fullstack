@@ -46,6 +46,7 @@ import com.taskforce.tf_api.shared.util.LogSafe;
  *  - /api/auth/desktop/token, /revoke → 10 req / 60 s  (code à usage unique de l'app de bureau)
  *  - /api/auth/refresh-token      → 20 req / 60 s  (clients silencieux fréquents)
  *  - /api/auth/desktop/session    → 20 req / 60 s  (l'app de bureau vérifie sa session)
+ *  - /api/auth/desktop/license    → 20 req / 60 s, à part (l'app de bureau relit sa licence avec sa session)
  *  - endpoints IA (smart-assign)  → 20 req / 60 s
  *  - autres endpoints             → 200 req / 60 s (protection DDoS léger)
  */
@@ -126,6 +127,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         AUTH_STRICT(10),   // login, register, mot de passe oublié, codes reçus par e-mail ou de l'application 2FA
         AUTH_REFRESH(20),  // refresh-token
         PASSKEY_CHALLENGE(30), // défi de connexion par passkey, à part : il ne réduit pas le quota de la connexion
+        LICENSE(20),       // licence de l'app de bureau, à part : elle ne réduit pas le quota de la relecture de session
         AI(20),            // smart-assign, assistant
         DEFAULT(200);
 
@@ -162,6 +164,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         if (path.startsWith("/api/auth/refresh-token") || path.startsWith("/api/auth/desktop/session")) {
             return RateProfile.AUTH_REFRESH;
+        }
+        // La licence se demande avec la session de l'app, juste après sa relecture (modules/licensing) : un quota à elle.
+        if (path.startsWith("/api/auth/desktop/license")) {
+            return RateProfile.LICENSE;
         }
         if (path.startsWith("/api/auth/passkey/options")) {
             return RateProfile.PASSKEY_CHALLENGE;

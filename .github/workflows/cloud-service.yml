@@ -21,6 +21,7 @@ on:
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/Keycloak*.java'
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/Otp*.java'
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/RetentionScheduler.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/modules/licensing/**'
       - 'backend/tf-api/src/main/java/com/taskforce/tf_api/shared/config/KeycloakConfig.java'
       - '.github/workflows/cloud-service.yml'
   push:

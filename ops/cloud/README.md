@@ -31,6 +31,7 @@ service only.
 | --- | --- | --- |
 | The account: name, e-mail address, password (hashed by Keycloak), two-step verification, passkeys | PostgreSQL | Until the person deletes the account, then 30 days |
 | The connected computers: their name, their system, the dates they signed in and were last opened | PostgreSQL | Until the night after the person signs them out, chooses a new password, or leaves the app unopened for 90 days |
+| A team with a plan: its name, its plan, its seats and the end of the plan, each member and their role. Not the licenses, signed again at each request | PostgreSQL | Until the night after 90 days past the end of its plan. A person leaves it when their account is erased; a team they own goes to its oldest member, an admin first, and a team with nobody else in it is erased with the account |
 | The codes sent by e-mail, with the address: all there is of a sign-up that was not finished | PostgreSQL | 7 days; a code works for 15 minutes |
 | Sign-ins and sign-in failures, with the e-mail address typed, and what the service did for each account. The person's IP address only for a sign-in with GitHub or Google, which goes through Keycloak's pages | Keycloak's events, in PostgreSQL | 30 days, or until the night after the account is deleted. A sign-in tried with an address that has no account: until the next night |
 | The dates of sign-ins, data exports and deletion requests, without an IP address | PostgreSQL | No end date; once the account is erased, they carry a number that names nobody |
@@ -221,7 +222,9 @@ The file says what each line is. The secrets are drawn on the machine, for examp
 - Cloudflare Turnstile's keys. Optional, but do it before you open the sign-up to everyone: each sign-up sends an
   e-mail, and without Turnstile a patient robot can use up Brevo's daily quota, which also stops the password resets;
 - optionally the GitHub and Google applications for "Sign in with GitHub or Google";
-- the public key and the places of the backups (step 7).
+- the public key and the places of the backups (step 7);
+- the key that signs the desktop app's team licenses (`TF_LICENSE_SIGNING_KEY`): `ops/cloud/license-key.sh` draws it
+  and writes this line (step 10). Empty, the service gives no license and every app stays on the free plan.
 
 **Keep a copy of `.env.cloud` in your password manager.** On a new machine, a backup only works with the same file:
 the encryption key reads the encrypted columns, and Keycloak's client secret is also inside the backup.
@@ -463,6 +466,58 @@ docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d
 
 PostgreSQL, Keycloak and `cloudflared` also have an exact version, in `docker-compose.cloud.yml`: they change with the
 repository, after its checks, never because their publisher released something.
+
+## 10. Team licenses
+
+The desktop app is free for a person on their own; a team pays. The service signs the license of each member of a
+team with a key drawn here, which never leaves the machine. The desktop app only opens the licenses of the public keys
+it carries, without network, for 30 days at most without being renewed online, then 14 days of grace with a notice.
+The app renews it once a day while it runs online.
+
+**The license key, once.** On the server, from the repository:
+
+```bash
+bash ops/cloud/license-key.sh
+docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d backend
+```
+
+The script draws the key with `openssl`, writes it into `.env.cloud` (`TF_LICENSE_SIGNING_KEY`) without printing it,
+and prints its public key. It refuses to replace a key that is already there. `docker-compose.cloud.yml` passes the
+backend this variable only: the backend can also read the key from a file (`TF_LICENSE_SIGNING_KEY_FILE`), but here
+the key is this line of `.env.cloud` and nothing else. Then:
+
+- update the copy of `.env.cloud` in your password manager: on a new machine, only the same key signs licenses that
+  the apps open;
+- put the public key in `desktop/src/license.ts` (`PRODUCTION_LICENSE_KEYS`) and publish a desktop version. Until
+  then, the apps open no license and stay on the free plan.
+
+**Change keys.** Draw the next key into a file of its own, so that the current one goes on signing:
+
+```bash
+touch .env.cloud.next
+ENV_FILE=.env.cloud.next bash ops/cloud/license-key.sh
+```
+
+Add the public key it prints to `PRODUCTION_LICENSE_KEYS`, after a comma, and publish a desktop version. Once the apps
+have updated, put the `TF_LICENSE_SIGNING_KEY` line of `.env.cloud.next` in `.env.cloud`, in place of the old one,
+restart the backend, update the copy in your password manager and delete `.env.cloud.next`. A later desktop version
+removes the old public key.
+
+**Give a team plan by hand**, before payments go online: a trial, or the plan offered to the pilot. A team has 2 seats
+at least, as every team plan, and a team of 2 seats may have only its owner for a while. Each person needs a TaskForce
+account, made in the desktop app or on `app.<domain>`. Then:
+
+```bash
+bash ops/cloud/grant-license.sh grant ada@example.com "Analytical Engines" TRIAL 2 30   # or GRANTED 3 90
+bash ops/cloud/grant-license.sh add bob@example.com ada@example.com                     # within the seats
+bash ops/cloud/grant-license.sh show
+```
+
+Each app gets the change within a day while it runs online, or at its next start. Settings, Account shows the plan;
+two weeks before the end of a trial or of an offered plan, a notice at the top of the window says so, and the work
+stays on the computer after it. A team is erased 90 days after the end of its plan. A person whose account is erased
+leaves their team: a team they own goes to its oldest member, an admin first, and a team with nobody else in it is
+erased with the account.
 
 ## If Oracle is not an option
 

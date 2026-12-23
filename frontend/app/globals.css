@@ -348,6 +348,9 @@
     border-radius: var(--radius-sm);
   }
 
+  /* Le contenu principal reçoit le focus quand un bandeau se ferme : la fenêtre entière ne s'encadre pas. */
+  main[tabindex="-1"]:focus-visible { outline: none; }
+
   /* Placeholder */
   ::placeholder { color: var(--label-tertiary); opacity: 1; }
 }

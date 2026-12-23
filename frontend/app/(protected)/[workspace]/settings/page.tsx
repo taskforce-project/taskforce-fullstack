@@ -43,6 +43,7 @@ import { DesktopSessionsCard } from "@/components/settings/desktop-sessions-card
 import { DataExport } from "@/components/settings/data-export"
 import { showUpdateState } from "@/components/desktop/desktop-update-toast"
 import { DesktopOtherWork } from "@/components/desktop/desktop-other-work"
+import { DesktopPlanCard } from "@/components/desktop/desktop-plan-card"
 import { DesktopSignInPrompt } from "@/components/desktop/desktop-sign-in-prompt"
 import { PasskeysCard } from "@/components/settings/passkeys-card"
 import { BrandLogo } from "@/components/ui/brand-logo"
@@ -68,6 +69,7 @@ import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
 import { ACCOUNT_ONLY } from "@/lib/account-only"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
+import { useSettingsFocus } from "@/lib/hooks/use-settings-focus"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 export type SettingsSection =
@@ -152,16 +154,33 @@ function FormField({ label, hint, children }: Readonly<{ label: string; hint?: s
 /**
  * Section de réglages « façon Claude » : plus de carte encadrée - juste un titre, une description et le
  * contenu directement, séparés par un filet discret entre sections (retour user : « pas de cards à
- * l'intérieur, juste le contenu direct à droite »). Le variant danger garde un titre rouge pour l'alerte.
+ * l'intérieur, juste le contenu direct à droite »). Le variant danger garde un titre rouge pour l'alerte. Une section
+ * qu'un lien peut viser (cf. `useSettingsFocus`) donne la section et son titre : le titre peut alors prendre le focus.
  */
-function SectionCard({ title, description, children, danger = false }: Readonly<{ title: string; description?: string; children: React.ReactNode; danger?: boolean }>) {
+function SectionCard({ title, description, children, danger = false, target }: Readonly<{
+  title: string
+  description?: string
+  children: React.ReactNode
+  danger?: boolean
+  target?: { section: React.Ref<HTMLElement>; heading: React.Ref<HTMLHeadingElement> }
+}>) {
   return (
-    <section className={cn(
+    <section ref={target?.section} className={cn(
       "border-b pb-6 last:border-b-0 last:pb-0",
       danger ? "border-destructive/25" : "border-border/60"
     )}>
       <div className="mb-4">
-        <h3 className={cn("text-sm font-semibold", danger ? "text-destructive" : "text-foreground")}>{title}</h3>
+        <h3
+          ref={target?.heading}
+          tabIndex={target ? -1 : undefined}
+          className={cn(
+            "text-sm font-semibold",
+            danger ? "text-destructive" : "text-foreground",
+            target && "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          )}
+        >
+          {title}
+        </h3>
         {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
       </div>
       {children}
@@ -386,15 +405,27 @@ function ProfilePanel() {
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
   const t = usePreferencesStore((s) => s.t.desktopAccount)
+  const plan = usePreferencesStore((s) => s.t.desktopLicense)
   const account = useDesktopAccountStore((s) => s.account)
   const profiles = useDesktopAccountStore((s) => s.profiles)
   const load = useDesktopAccountStore((s) => s.load)
   const loadProfiles = useDesktopAccountStore((s) => s.loadProfiles)
+  const planCard = useRef<HTMLElement>(null)
+  const planTitle = useRef<HTMLHeadingElement>(null)
+  // Le compte et les profils lus : les cartes au-dessus de l'offre ont leur taille, l'offre ne bouge plus.
+  const [settled, setSettled] = useState(false)
 
   useEffect(() => {
-    void load()
-    void loadProfiles()
+    let current = true
+    void Promise.allSettled([load(), loadProfiles()]).then(() => {
+      if (current) setSettled(true)
+    })
+    return () => {
+      current = false
+    }
   }, [load, loadProfiles])
+  // « See your plan », dans le bandeau de la licence, vise la carte de l'offre.
+  useSettingsFocus("plan", planCard, planTitle, settled)
 
   const workName = profiles?.current ? (
     <FormField label={t.workName} hint={t.workNameHint}>
@@ -435,6 +466,10 @@ function DesktopAccountPanel() {
           <DesktopOtherWork others={profiles.others} />
         </SectionCard>
       )}
+      {/* L'offre du poste : gratuite pour une personne seule, l'équipe sinon (le CEO, 06/12/2026). */}
+      <SectionCard title={plan.title} description={plan.description} target={{ section: planCard, heading: planTitle }}>
+        <DesktopPlanCard />
+      </SectionCard>
       <DesktopAppSection />
     </div>
   )

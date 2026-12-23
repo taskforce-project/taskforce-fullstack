@@ -47,10 +47,12 @@ public final class CloudRoutes {
         // La connexion par passkey.
         route(HttpMethod.POST, "/api/auth/passkey/options"),
         route(HttpMethod.POST, "/api/auth/passkey/login"),
-        // La session de l'app desktop : le jeton, sa relecture, sa révocation.
+        // La session de l'app desktop : le jeton, sa relecture, sa révocation, et la licence de l'équipe du compte, que
+        // l'app demande avec sa relecture (modules/licensing).
         route(HttpMethod.POST, "/api/auth/desktop/token"),
         route(HttpMethod.POST, "/api/auth/desktop/session"),
         route(HttpMethod.POST, "/api/auth/desktop/revoke"),
+        route(HttpMethod.POST, "/api/auth/desktop/license"),
         // Le compte : la personne, la double authentification, les passkeys, les ordinateurs connectés à l'app desktop.
         // Ni le profil (nom, avatar), ni l'onboarding : la page du compte ne les montre pas.
         route(HttpMethod.GET, "/api/users/me"),

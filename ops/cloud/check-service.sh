@@ -3,11 +3,12 @@
 # backend of docker-compose.cloud.yml, started with throwaway secrets in a compose project of their own:
 #   - each database opens to its own user only, and to the administrator from its container only;
 #   - the backend manages the accounts with its own account, which can do nothing else in Keycloak;
-#   - a person signs up, signs in, connects a computer, takes a copy of their data, chooses a new password, which signs the
-#     computer out, and deletes their account: neither their e-mail address nor their IP address is in the logs, and after
-#     the daily job nothing in the databases names them;
-#   - the address of an unfinished sign-up is erased after 7 days, Keycloak's events after 30, and every container's log
-#     has a maximum size;
+#   - a person signs up, signs in, connects a computer, gets the license of a team given by hand, signed for that
+#     computer with the key of ops/cloud/license-key.sh, takes a copy of their data, chooses a new password, which signs
+#     the computer out, and deletes their account, which erases their team: neither their e-mail address nor their IP
+#     address is in the logs, and after the daily job nothing in the databases names them;
+#   - the address of an unfinished sign-up is erased after 7 days, a team 90 days after the end of its plan, Keycloak's
+#     events after 30, and every container's log has a maximum size;
 #   - the daily dump is encrypted, the old ones are erased here and on the remotes, and a dump can be put back.
 # The CI runs it (.github/workflows/cloud-service.yml). By hand, from the root of the repository, with Docker, openssl,
 # age and rclone, on any machine but the server: bash ops/cloud/check-service.sh
@@ -118,6 +119,37 @@ api() {
 status_of() { tail -n 1 <<< "$1"; }
 field() { sed -n "s/.*\"$2\":\"\([^\"]*\)\".*/\1/p" <<< "$1" | head -n 1; }
 
+echo "--- the license key"
+# Drawn as on the server (ops/cloud/README.md, step 10), into this run's settings: a throwaway key.
+if ENV_FILE="$WORK/env" bash "$ROOT/ops/cloud/license-key.sh" > "$WORK/license-key.log" 2>&1; then
+  ok "the license key is drawn"
+else
+  wrong "the license key was not drawn: $(tail -n 1 "$WORK/license-key.log")"
+fi
+LICENSE_KEY_ID="$(sed -n 's/.*key id: //p' "$WORK/license-key.log")"
+LICENSE_PUBLIC_KEY="$(tail -n 1 "$WORK/license-key.log")"
+SIGNING_KEY="$(sed -n 's/^TF_LICENSE_SIGNING_KEY=//p' "$WORK/env")"
+expect "the private key is in the settings, and not printed" "1 0" \
+  "$(grep -c '^TF_LICENSE_SIGNING_KEY=.' "$WORK/env" || true) $(grep -cF "${SIGNING_KEY:-no key}" "$WORK/license-key.log" || true)"
+if ENV_FILE="$WORK/env" bash "$ROOT/ops/cloud/license-key.sh" > /dev/null 2>&1; then
+  wrong "it replaced a key that the apps trust"
+else
+  expect "a second key is refused, the first one stays" "$SIGNING_KEY" "$(sed -n 's/^TF_LICENSE_SIGNING_KEY=//p' "$WORK/env")"
+fi
+# Stopped while it writes the settings (here, awk fails): the file it was writing, which holds the key, goes too.
+mkdir -p "$WORK/failing"
+printf '#!/bin/sh\nexit 1\n' > "$WORK/failing/awk"
+chmod +x "$WORK/failing/awk"
+printf 'DB_USER=taskforce\n' > "$WORK/half.env"
+if ENV_FILE="$WORK/half.env" PATH="$WORK/failing:$PATH" bash "$ROOT/ops/cloud/license-key.sh" > /dev/null 2>&1; then
+  wrong "a key was drawn without its settings written"
+else
+  expect "a key that could not be written leaves nothing behind" "0 0" \
+    "$(find "$WORK" -maxdepth 1 -name 'half.env.license-key.*' | wc -l | tr -d ' ') $(grep -c '^TF_LICENSE_SIGNING_KEY=' "$WORK/half.env" || true)"
+fi
+expect "git ignores the next key's settings, and the files the script writes" 3 \
+  "$(git -C "$ROOT" check-ignore .env.cloud.next .env.cloud.license-key.42 .env.cloud.next.license-key.42 | wc -l | tr -d ' ')"
+
 echo "--- the logs' size"
 # Eight spaces: a service's own setting, not the shared block they all take it from.
 expect "every container's log is bounded" "$(compose config --services | wc -l | tr -d ' ')" \
@@ -197,9 +229,63 @@ OPENED="$(api POST /api/auth/desktop/token \
 expect "the desktop app opens its session" 200 "$(status_of "$OPENED")"
 computer() { status_of "$(api POST /api/auth/desktop/session -d "{\"token\":\"$(field "$OPENED" token)\"}")"; }
 expect "and reads the account with it" 200 "$(computer)"
+# The license of their team (ops/cloud/README.md, step 10): none without a team; with a plan given by hand, a license
+# signed for this computer with the key drawn above.
+license() { api POST /api/auth/desktop/license -d "{\"token\":\"$(field "$OPENED" token)\"}"; }
+NO_TEAM="$(license)"
+expect "without a team, the computer gets no license" "200 1" "$(status_of "$NO_TEAM") $(grep -c '"license":null' <<< "$NO_TEAM" || true)"
+grant() { ENV_FILE="$WORK/env" PG_CONTAINER="$POSTGRES" bash "$ROOT/ops/cloud/grant-license.sh" "$@"; }
+# refused <what the check says> <words of the refusal> <arguments of grant-license.sh>: no team is given.
+refused() {
+  local says="$1" words="$2"
+  shift 2
+  if grant "$@" > "$WORK/grant.log" 2>&1; then wrong "$says: it was given"; else
+    expect "$says" "1 0" "$(grep -c -- "$words" "$WORK/grant.log" || true) $(service_db "select count(*) from organizations")"
+  fi
+}
+refused "a team has 2 seats at least, a trial too" '2 or more' grant "$PERSON" "Analytical Engines" TRIAL 1 30
+refused "a team has a name" 'needs a name' grant "$PERSON" "  " TRIAL 2 30
+refused "a plan is given for a year at most, renewed by granting it again" 'run grant again' \
+  grant "$PERSON" "Analytical Engines" TRIAL 2 367
+refused "the seats are a number of a few digits" '9999 at most' grant "$PERSON" "Analytical Engines" TRIAL 99999999999999999999 30
+if grant grant "$PERSON" "Analytical Engines" TRIAL 2 30 > "$WORK/grant.log" 2>&1; then ok "a team plan is given by hand"; else
+  wrong "the team plan was not given: $(tail -n 1 "$WORK/grant.log")"
+fi
+# A person is in one team only: a member of a team is not given another one, and leaves the first with remove.
+service_db "insert into users (keycloak_id, email) values ('colleague', 'colleague@example.com')" > /dev/null
+grant add colleague@example.com "$PERSON" > "$WORK/grant.log" 2>&1 || wrong "the colleague did not join: $(tail -n 1 "$WORK/grant.log")"
+if grant grant colleague@example.com "Difference Engines" TRIAL 2 30 > "$WORK/grant.log" 2>&1; then
+  wrong "a member of a team was given another one"
+else
+  expect "a member of a team is not given another one, and is told which" "1 1" \
+    "$(grep -c 'in the team Analytical Engines' "$WORK/grant.log" || true) $(service_db "select count(*) from organizations")"
+fi
+grant remove colleague@example.com > /dev/null 2>&1 || wrong "the colleague did not leave the team"
+TEAM="$(license)"
+LICENSE_TYPE=application/vnd.taskforce.license+json
+expect "the computer gets its team's license" "200 $LICENSE_TYPE" "$(status_of "$TEAM") $(field "$TEAM" payloadType)"
+expect "signed with the license key" "$LICENSE_KEY_ID" "$(field "$TEAM" keyid)"
+field "$TEAM" payload | base64 -d > "$WORK/license.json"
+claim() { field "$(cat "$WORK/license.json")" "$1"; }
+expect "for this computer's session, and this team's plan" \
+  "$(printf %s "$(field "$OPENED" token)" | sha256sum | cut -d' ' -f1) TRIAL 2 Analytical Engines" \
+  "$(claim device) $(claim plan) $(sed -n 's/.*"seats":\([0-9]*\).*/\1/p' "$WORK/license.json") $(claim name)"
+# DSSE: the signature covers the type and the payload (EvidenceSeal.pae), in Ed25519, as the desktop app checks it.
+# OpenSSL reads an Ed25519 message whole, from a file: not from its standard input.
+{ printf 'DSSEv1 %d %s %d ' "${#LICENSE_TYPE}" "$LICENSE_TYPE" "$(wc -c < "$WORK/license.json" | tr -d ' ')"; cat "$WORK/license.json"; } \
+  > "$WORK/license.pae"
+field "$TEAM" sig | base64 -d > "$WORK/license.sig"
+printf %s "$LICENSE_PUBLIC_KEY" | base64 -d > "$WORK/license-public.der"
+if openssl pkeyutl -verify -pubin -keyform DER -inkey "$(native "$WORK/license-public.der")" -rawin \
+  -in "$(native "$WORK/license.pae")" -sigfile "$(native "$WORK/license.sig")" > /dev/null 2>&1; then
+  ok "its signature holds with the public key that the apps carry"
+else
+  wrong "its signature does not hold with the public key that the script printed"
+fi
 COPY="$(api GET /api/gdpr/export -H "Authorization: Bearer $TOKEN")"
 expect "the person's copy of their data has the computer" "Lovelace laptop" "$(grep -o 'Lovelace laptop' <<< "$COPY" | head -n 1)"
 expect "and no secret" 0 "$(grep -ciE 'tfa_|hash|secret' <<< "$COPY" || true)"
+expect "it has their team" "Analytical Engines" "$(grep -o 'Analytical Engines' <<< "$COPY" | head -n 1)"
 # The password forgotten, somewhere else.
 ADDRESS=203.0.113.8
 expect "a new password is asked for" 200 "$(status_of "$(api POST /api/auth/forgot-password -d "{\"email\":\"$PERSON\"}")")"
@@ -208,6 +294,7 @@ expect "and chosen with the code" 200 "$(status_of "$(api POST /api/auth/reset-p
   -d "{\"email\":\"$PERSON\",\"otpCode\":\"$(last_code)\",\"newPassword\":\"$PASSWORD\"}")")"
 expect "it signs in" 200 "$(status_of "$(sign_in "$PASSWORD")")"
 expect "the desktop app has to sign in again" 401 "$(computer)"
+expect "and gets no license until then" 401 "$(status_of "$(license)")"
 LAST=200
 for _ in $(seq 1 12); do LAST="$(status_of "$(sign_in wrong)")"; done
 expect "too many tries make them wait" 429 "$LAST"
@@ -222,6 +309,7 @@ for _ in $(seq 1 10); do
   sleep 1
 done
 expect "in Keycloak too" "${KNOWN:+0}" "$LEFT"
+expect "and their team, where they were alone" 0 "$(service_db "select count(*) from organizations where name = 'Analytical Engines'")"
 
 echo "--- the sign-ups left unfinished"
 service_db "insert into otp_verification (id, otp_code, otp_type, otp_status, email, attempts, max_attempts, expires_at, created_at)
@@ -233,6 +321,25 @@ for _ in $(seq 1 30); do
   sleep 2
 done
 expect "the address is erased after 7 days, not before" recent@example.com "$LEFT"
+
+echo "--- the teams whose plan ended"
+# Each with its owner, as grant-license.sh makes them; and one where nobody is left, whose plan has not ended.
+service_db "insert into users (keycloak_id, email) values ('owner-91', 'owner-91@example.com'), ('owner-89', 'owner-89@example.com')" > /dev/null
+service_db "with teams as (insert into organizations (uuid, name, plan, seats, paid_until, created_at, updated_at)
+  select gen_random_uuid(), name, 'TRIAL', 2, now() - age, now() - age, now() - age
+  from (values ('ended 91 days ago', interval '91 days'), ('ended 89 days ago', interval '89 days'),
+    ('nobody left', interval '-30 days')) as teams (name, age)
+  returning id, name)
+  insert into organization_members (organization_id, user_id, role, created_at, updated_at)
+  select teams.id, users.id, 'OWNER', now(), now() from teams
+  join users on users.email = 'owner-' || split_part(teams.name, ' ', 2) || '@example.com'" > /dev/null
+for _ in $(seq 1 30); do
+  LEFT="$(service_db "select string_agg(name, ',') from organizations where name like 'ended %'")"
+  [ "$LEFT" = 'ended 89 days ago' ] && break
+  sleep 2
+done
+expect "a team is erased 90 days after the end of its plan, not before" 'ended 89 days ago' "$LEFT"
+expect "and a team where nobody is left" 0 "$(service_db "select count(*) from organizations where name = 'nobody left'")"
 
 echo "--- what the logs say of them"
 for name in "$BACKEND" "$KEYCLOAK" "$POSTGRES"; do

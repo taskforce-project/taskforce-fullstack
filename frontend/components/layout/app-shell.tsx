@@ -16,6 +16,7 @@ import { CommandPalette } from "@/components/command-palette"
 import { SettingsModal } from "@/components/settings/settings-modal"
 import { CreateProjectModal } from "@/components/dialogs/create-project-modal"
 import { PendingInvitationsBanner } from "@/components/invitations/pending-invitations-banner"
+import { DesktopLicenseNotice } from "@/components/desktop/desktop-license-notice"
 import { DesktopUpdateToast } from "@/components/desktop/desktop-update-toast"
 import { useElementWidth } from "@/hooks/use-element-width"
 import { useMinWidth } from "@/hooks/use-min-width"
@@ -174,6 +175,8 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
         {!IS_DESKTOP && <PendingInvitationsBanner />}
         {/* Bandeau de restauration en haut, dans le flux : il pousse le contenu au lieu de le masquer. */}
         {!IS_DESKTOP && <AccountDeletionBanner />}
+        {/* La licence de l'équipe, dans l'app desktop : l'offre qui finit, la grâce, l'horloge qui recule. */}
+        {IS_DESKTOP && <DesktopLicenseNotice />}
         <div className="flex min-h-0 flex-1 overflow-hidden">
           {/* La place de la conversation et du volet, mesurée : la zone de droite n'en fait pas partie. */}
           <div ref={splitRef} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">

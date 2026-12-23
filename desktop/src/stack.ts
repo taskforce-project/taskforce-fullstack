@@ -8,6 +8,7 @@ import { downloadAccountAvatar } from "./avatar";
 import { Backend } from "./backend";
 import { Frontend } from "./frontend";
 import { GitHubRelay } from "./github-relay";
+import { licenseFile, licenseKeys, sessionHash } from "./license";
 import { log } from "./log";
 import { McpCallback } from "./mcp-callback";
 import { randomToken } from "./net";
@@ -60,6 +61,7 @@ function profileSecret(profileId: string, name: "databasePassword" | "encryption
 export async function startStack(profile: Profile, account: Account | undefined, onStep: (step: string) => void,
                                  onConnected: (path: string | null) => void = () => undefined): Promise<Stack> {
   const dataDir = profileDataDir(profile.id);
+  const sessionToken = account ? settings.secret(profile.id, "sessionToken") : undefined;
   const launchToken = randomToken("tfd_");
   const database = new EmbeddedPostgres(dataDir, profileSecret(profile.id, "databasePassword"));
   const backend = new Backend();
@@ -114,6 +116,12 @@ export async function startStack(profile: Profile, account: Account | undefined,
     await Promise.all([
       backend.start({
         identity: backendIdentity(profile, account),
+        // La licence n'a d'effet qu'avec la session du poste qui l'a reçue : sans compte connecté, aucune ne vaut.
+        license: {
+          file: licenseFile(dataDir),
+          sessionHash: sessionToken ? sessionHash(sessionToken) : "",
+          keys: licenseKeys(process.env, app.isPackaged),
+        },
         dataDir,
         database,
         databasePassword: profileSecret(profile.id, "databasePassword"),
