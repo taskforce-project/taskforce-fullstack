@@ -214,6 +214,12 @@ describe("processRun : la mission que TaskForce remet au runner", () => {
     assert.equal(decided(events, "WebFetch"), "allow/fetch-web untrusted=-");
   });
 
+  it("une issue importée d'un outil de l'entreprise : sa première action porte `untrusted`, et sa première page attend une personne (R159 de #570, F10)", { timeout: 90_000 }, async () => {
+    const events = await missionThatReadsTheWeb({ ...claim, title: "read-the-web", importedFrom: "notion" });
+    assert.equal(decided(events, "Write"), "allow/write-sandbox-files untrusted=true");
+    assert.equal(decided(events, "WebFetch"), "ask/floor-three-at-once untrusted=true");
+  });
+
   it("une reprise qui reprend sa session : sa première action porte `untrusted`, et sa première page attend une personne (R159 de #570, B3)", { timeout: 90_000 }, async () => {
     const followUp = { parentRunId: 6, worktreeRun: 6, branch: "tf/web-13-r6", base: "a".repeat(40), sessionId: "79b0a053-7a97-4bc5-9b64-628da46559e3",
       comments: [], outside: ["session"] };
