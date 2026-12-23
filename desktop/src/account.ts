@@ -39,6 +39,27 @@ export interface SignInResult {
 /** La session n'est plus valable (fermée depuis les réglages de la webapp, expirée, compte désactivé). */
 export class SessionEndedError extends Error {}
 
+/**
+ * Un refus du service, avec sa raison quand il la nomme (`data.refusal`, un nom en capitales) : l'interface y répond,
+ * par exemple en attendant un paiement déjà fait plutôt qu'en le proposant de nouveau.
+ */
+export class ServiceRefusal extends Error {
+  readonly refusal: string | undefined;
+
+  constructor(message: string, refusal: string | undefined) {
+    super(message);
+    this.refusal = refusal;
+  }
+}
+
+/** La raison d'un refus, si la réponse en nomme une. */
+function refusalOf(payload: unknown): string | undefined {
+  if (typeof payload !== "object" || payload === null || !("data" in payload)) return undefined;
+  const data = payload.data;
+  if (typeof data !== "object" || data === null || !("refusal" in data)) return undefined;
+  return typeof data.refusal === "string" && /^[A-Z_]{1,40}$/.test(data.refusal) ? data.refusal : undefined;
+}
+
 const base64url = (buffer: Buffer): string => buffer.toString("base64url");
 
 /** Vérificateur et défi PKCE (S256). */
@@ -92,7 +113,10 @@ async function api<T>(path: string, body: Record<string, unknown>, timeoutMs = A
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as { message?: string } | null;
     if (response.status === 401) throw new SessionEndedError(payload?.message || "The session ended: sign in again");
-    throw new Error(payload?.message || `The TaskForce account service answered ${response.status}`);
+    throw new ServiceRefusal(
+      payload?.message || `The TaskForce account service answered ${response.status}`,
+      refusalOf(payload),
+    );
   }
   if (response.status === 204) return undefined as T;
   let payload: { data?: T } | null;

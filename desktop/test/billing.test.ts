@@ -137,6 +137,18 @@ describe("the team's Stripe pages", () => {
     respond = () => ({ status: 409, body: { success: false, message: "This team pays already: manage its subscription" } });
     await assert.rejects(account.checkout("tfa_session", { interval: "MONTH", seats: 2 }), /pays already/);
 
+    // La raison nommée passe avec le refus ; une raison qui n'en a pas la forme ne passe pas.
+    respond = () => ({ status: 409, body: { success: false, message: "Your payment went through",
+      data: { url: null, refusal: "PAYMENT_PENDING" } } });
+    await assert.rejects(account.checkout("tfa_session", { interval: "MONTH", seats: 2 }),
+      (error: unknown) => error instanceof account.ServiceRefusal && error.refusal === "PAYMENT_PENDING"
+        && error.message === "Your payment went through");
+    for (const data of [null, "PAYMENT_PENDING", { refusal: 7 }, { refusal: "<script>" }, { refusal: "X".repeat(41) }]) {
+      respond = () => ({ status: 409, body: { message: "no", data } });
+      await assert.rejects(account.checkout("tfa_session", { interval: "MONTH", seats: 2 }),
+        (error: unknown) => error instanceof account.ServiceRefusal && error.refusal === undefined, JSON.stringify(data));
+    }
+
     respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
     await assert.rejects(account.billingPortal("tfa_session"), account.SessionEndedError);
   });

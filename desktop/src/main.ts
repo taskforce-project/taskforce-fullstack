@@ -27,6 +27,7 @@ import {
   readCheckoutChoice,
   refresh,
   revoke,
+  ServiceRefusal,
   SessionEndedError,
   signIn,
   signInError,
@@ -284,7 +285,7 @@ function startRenewal(profile: Profile, first?: RenewalOutcome): Promise<void> {
  * se dit par la relecture du compte, comme chaque jour : le compte se détache du poste.
  */
 async function openBillingPage(what: string, kind: BillingPage, page: (sessionToken: string) => Promise<string>): Promise<
-  { ok: true } | { ok: false; error: string }
+  { ok: true } | { ok: false; error: string; refusal?: string }
 > {
   const profile = stack?.profile ?? settings.profile();
   const sessionToken = profile && settings.account() ? settings.secret(profile.id, "sessionToken") : undefined;
@@ -296,7 +297,9 @@ async function openBillingPage(what: string, kind: BillingPage, page: (sessionTo
   } catch (error) {
     log.warn(`${what} failed: ${(error as Error).message}`);
     if (error instanceof SessionEndedError) void renewal?.wake();
-    return { ok: false, error: billingError((error as Error).message, kind) };
+    // La raison que le service nomme passe à l'interface : un paiement déjà fait s'y attend, au lieu de se refaire.
+    const refusal = error instanceof ServiceRefusal ? error.refusal : undefined;
+    return { ok: false, error: billingError((error as Error).message, kind), ...(refusal ? { refusal } : {}) };
   }
 }
 
