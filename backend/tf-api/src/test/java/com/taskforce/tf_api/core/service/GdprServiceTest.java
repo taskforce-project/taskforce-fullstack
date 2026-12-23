@@ -116,7 +116,10 @@ class GdprServiceTest {
             any(ResultSetExtractor.class), eq(1L), eq(30L))).thenReturn("OWNER");
         when(jdbcTemplate.query(org.mockito.ArgumentMatchers.contains("ORDER BY role = 'ADMIN' DESC"), any(ResultSetExtractor.class),
             eq(30L))).thenReturn(77L);
-        // Une équipe qui n'a jamais payé par Stripe : ni client ni abonnement, rien à effacer chez Stripe.
+        // Aucune page de paiement ouverte, et une équipe qui n'a jamais payé par Stripe : ni client ni abonnement, rien à
+        // fermer ni à effacer chez Stripe.
+        when(jdbcTemplate.query(org.mockito.ArgumentMatchers.startsWith("SELECT session_id FROM stripe_checkouts"),
+            any(ResultSetExtractor.class), eq(1L))).thenReturn(null);
         when(jdbcTemplate.query(org.mockito.ArgumentMatchers.startsWith("SELECT stripe_customer_id FROM organizations"),
             any(ResultSetExtractor.class), eq(30L))).thenReturn(null);
         when(jdbcTemplate.query(org.mockito.ArgumentMatchers.startsWith("SELECT stripe_subscription_id FROM organizations"),
