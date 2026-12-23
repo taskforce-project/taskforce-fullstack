@@ -33,6 +33,8 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const urlId = useId()
   const noteId = useId()
   const limitId = useId()
+  const problemId = useId()
+  const [problem, setProblem] = useState<string | null>(null)
   const urlRef = useRef<HTMLInputElement>(null)
   const countRef = useRef<HTMLParagraphElement>(null)
   const crosses = useRef(new Map<number, HTMLButtonElement>())
@@ -56,6 +58,13 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   async function add(event: FormEvent) {
     event.preventDefault()
     if (!url.trim()) return
+    // Sans son schéma, le navigateur ne disait que « Please enter a URL. » : TaskForce dit ce qui manque, avant tout envoi
+    // (R161 de #570, F3).
+    if (!/^https?:\/\//i.test(url.trim())) {
+      setProblem(w.noScheme)
+      setFocusTo({ to: "address" })
+      return
+    }
     if (await addSource(slug, url.trim(), note.trim() || null)) {
       setUrl("")
       setNote("")
@@ -129,11 +138,13 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
           </p>
           {list.canEdit ? (
             full ? <p className="text-xs text-muted-foreground">{fill(w.full, { max: list.max })}</p> : (
-              <form onSubmit={(event) => void add(event)} className="flex flex-col gap-2 pt-1">
+              <form noValidate onSubmit={(event) => void add(event)} className="flex flex-col gap-2 pt-1">
                 <div className="flex flex-col gap-1">
                   <label htmlFor={urlId} className="text-xs font-medium text-foreground">{w.urlLabel}</label>
                   <Input ref={urlRef} id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
-                    aria-describedby={limitId} onChange={(event) => setUrl(event.target.value)} />
+                    aria-invalid={problem !== null} aria-describedby={problem === null ? limitId : `${problemId} ${limitId}`}
+                    onChange={(event) => { setUrl(event.target.value); setProblem(null) }} />
+                  {problem !== null && <p id={problemId} role="alert" className="text-xs font-medium text-ink-red">{problem}</p>}
                 </div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor={noteId} className="text-xs font-medium text-foreground">{w.noteLabel}</label>

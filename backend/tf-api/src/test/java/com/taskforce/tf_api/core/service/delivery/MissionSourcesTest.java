@@ -115,4 +115,20 @@ class MissionSourcesTest {
         assertThat(MissionSources.sameAddress("https://docs.example.com/a/../b")).isEqualTo("https://docs.example.com/a/../b");
         assertThat(MissionSources.sameAddress("http://localhost/")).isEqualTo("http://localhost/");
     }
+
+    @Test
+    @DisplayName("un nom de site hors ASCII se lit sous sa forme ASCII, ou se refuse pour sa vraie raison (R161 de #570, F3)")
+    void a_site_name_out_of_ascii() {
+        // b\u00fccher.de : « bücher.de ».
+        assertThat(MissionSources.refusal("https://b\u00fccher.de/katalog/")).isNull();
+        assertThat(MissionSources.normalized("https://B\u00fccher.de/katalog/")).isEqualTo("https://xn--bcher-kva.de/katalog/");
+        assertThat(MissionSources.sameAddress("https://b\u00fccher.de")).isEqualTo(MissionSources.sameAddress("https://xn--bcher-kva.de/"));
+        assertThat(MissionSources.addresses(List.of("See https://b\u00fccher.de/katalog/."))).containsExactly("https://b\u00fccher.de/katalog/");
+        // « ß » reste « ß » pour un navigateur, et devient « ss » pour une autre lecture : deux sites, l'adresse se refuse.
+        assertThat(MissionSources.refusal("https://fa\u00df.de/")).isEqualTo(MissionSources.NOT_ONE_SITE);
+        assertThat(MissionSources.refusal("https://b\u00fc cher.de/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
+        // Lu sous sa forme ASCII, un nom local reste local, et un nom d'utilisateur reste refusé.
+        assertThat(MissionSources.refusal("http://\u24dbocalhost/")).contains("isn't on the public web");
+        assertThat(MissionSources.refusal("https://\u00fc@example.com/")).contains("user name or a password");
+    }
 }

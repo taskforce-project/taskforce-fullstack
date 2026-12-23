@@ -947,6 +947,8 @@ export const CONSTANTS_EN = {
       addedOn: "Added on {date}",
       urlLabel: "Address",
       urlPlaceholder: "https://docs.example.com/",
+      // Said by TaskForce, where the browser only said "Please enter a URL." (R161 of #570, F3).
+      noScheme: "Start the address with https://, as in https://docs.example.com/.",
       noteLabel: "Why it's here (optional)",
       notePlaceholder: "The framework we use",
       add: "Add the source",

@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.core.service.delivery;
 
+import java.net.IDN;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.time.LocalDateTime;
@@ -58,6 +59,15 @@ public class MissionSources {
     private static final Pattern BYTE = Pattern.compile("^(0|25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]?)$");
     /** Un segment de chemin « . » ou « .. », écrit aussi en {@code %2e} : l'URL standard le résout. */
     private static final Pattern DOT_SEGMENT = Pattern.compile("^(\\.|%2[eE]){1,2}$");
+    /** Le début d'une adresse : son schéma, puis ce qui nomme le site, jusqu'au chemin. */
+    private static final Pattern AUTHORITY = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]*://)([^/?#]*)(.*)$", Pattern.DOTALL);
+    /**
+     * Les lettres qu'un navigateur et une autre lecture des noms de domaine ne changent pas de la même façon (« ß » reste
+     * « ß », ou devient « ss ») : un tel nom désigne deux sites.
+     */
+    private static final Pattern TWO_READINGS = Pattern.compile("[\u00df\u03c2\u200c\u200d]");
+    static final String NOT_ONE_SITE = "This site's name has a letter that can be read as two different sites: give its ASCII form, the one that starts with xn--.";
+    static final String NOT_A_SITE_NAME = "This site's name isn't one the web can use: check how it is written.";
 
     private final WorkspaceSourceRepository workspaceSources;
 
@@ -145,9 +155,16 @@ public class MissionSources {
         if (url.length() > MAX_URL) {
             return "A source is 2,048 characters at most.";
         }
+        // Un nom de site hors ASCII (« bücher.de ») se lit sous sa forme ASCII (« xn--bcher-kva.de ») : l'URL standard
+        // n'en donne pas l'hôte autrement (R161 de #570, F3).
+        String ascii = asciiHost(url);
+        if (ascii == null) {
+            Matcher site = AUTHORITY.matcher(url);
+            return site.matches() && TWO_READINGS.matcher(site.group(2)).find() ? NOT_ONE_SITE : NOT_A_SITE_NAME;
+        }
         URI uri;
         try {
-            uri = new URI(url);
+            uri = new URI(ascii);
         } catch (URISyntaxException e) {
             return "This isn't a web address: give one that starts with https://.";
         }
@@ -192,7 +209,7 @@ public class MissionSources {
     }
 
     private static String normalized(String url, boolean siteAsSlash) {
-        URI uri = URI.create(url.strip());
+        URI uri = URI.create(asciiHost(url.strip()));
         String path = uri.getRawPath() == null ? "" : uri.getRawPath();
         for (String segment : path.split("/", -1)) {
             if (DOT_SEGMENT.matcher(segment).matches()) return null;
@@ -204,6 +221,29 @@ public class MissionSources {
         address.append(path.isEmpty() && siteAsSlash ? "/" : path);
         if (uri.getRawQuery() != null) address.append('?').append(uri.getRawQuery());
         return URI.create(address.toString()).toASCIIString();
+    }
+
+    /**
+     * L'adresse, son nom de site écrit sous sa forme ASCII quand il ne l'est pas (`IDN`) : c'est elle que l'espace garde
+     * et montre, et elle se compare telle quelle à l'adresse d'une page, que le runner et le vérificateur lisent avec l'URL
+     * standard. Null quand le nom ne s'écrit pas ainsi, ou se lit comme deux sites. Une adresse ASCII reste telle quelle.
+     */
+    private static String asciiHost(String url) {
+        Matcher m = AUTHORITY.matcher(url);
+        if (!m.matches() || m.group(2).chars().allMatch(c -> c < 0x80)) return url;
+        String authority = m.group(2);
+        int at = authority.lastIndexOf('@');
+        String user = at < 0 ? "" : authority.substring(0, at + 1);
+        String site = authority.substring(at + 1);
+        int colon = site.lastIndexOf(':');
+        boolean port = colon >= 0 && site.substring(colon + 1).chars().allMatch(c -> c >= '0' && c <= '9');
+        String host = port ? site.substring(0, colon) : site;
+        if (host.isEmpty() || TWO_READINGS.matcher(host).find()) return null;
+        try {
+            return m.group(1) + user + IDN.toASCII(host, IDN.USE_STD3_ASCII_RULES) + (port ? site.substring(colon) : "") + m.group(3);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     /** Une IPv4 en quatre nombres décimaux, chacun écrit en entier. */

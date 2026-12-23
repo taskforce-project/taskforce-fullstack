@@ -72,6 +72,27 @@ describe("SourcesSection", () => {
     expect(screen.getByLabelText("Address")).toHaveValue("")
   })
 
+  it("an address without https:// is refused by TaskForce, saying what is missing, before anything is sent (R161 of #570, F3)", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "docs.example.com/blog")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Start the address with https://, as in https://docs.example.com/.")
+    expect(address).toHaveAttribute("aria-invalid", "true")
+    expect(address).toHaveAccessibleDescription(/^Start the address with https:\/\//)
+    expect(address).toHaveValue("docs.example.com/blog")
+    expect(addSource).not.toHaveBeenCalled()
+    // Corrigée, l'adresse part, et le refus s'efface dès qu'on écrit.
+    addSource.mockResolvedValue(true)
+    await userEvent.clear(address)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    await userEvent.type(address, "https://docs.example.com/blog")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+    await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.example.com/blog", null))
+  })
+
   it("a refused source keeps what was typed, and says why", async () => {
     addSource.mockImplementation(async () => {
       useSourcesStore.setState({ error: "This address isn't on the public web (it is on a local or private network): it can't be a source." })
