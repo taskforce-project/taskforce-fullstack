@@ -193,19 +193,34 @@ describe("the license of the desktop app on screen", () => {
     const { DesktopPlanCard, getLicenseStatus } = await load()
     getLicenseStatus.mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ...BASE, state: "ACTIVE" })
     const user = userEvent.setup()
+    // jsdom ne fait pas défiler : on retient ce qui l'aurait été.
+    const scrolled: Element[] = []
+    Element.prototype.scrollIntoView = vi.fn(function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+      expect(options).toEqual({ block: "nearest" })
+      scrolled.push(this)
+    })
 
-    render(<DesktopPlanCard />)
+    try {
+      render(<DesktopPlanCard />)
 
-    // Le remède est là, sans quitter la fenêtre : elle ne relit pas la licence tant que la personne y reste.
-    const again = await screen.findByRole("button", { name: "Try again" })
-    expect(screen.getByText(/^TaskForce couldn't read your plan just now\./)).toBeInTheDocument()
-    expect(screen.queryByText(/come back to the window/)).not.toBeInTheDocument()
-    expect(again).toHaveClass("text-ink-blue")
-    await user.click(again)
-    expect(await screen.findByText("Team")).toBeInTheDocument()
-    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
-    // Le bouton parti, le focus va à l'offre, pas à la page entière.
-    expect(document.activeElement).toBe(screen.getByText("Team").parentElement)
+      // Le remède est là, sans quitter la fenêtre : elle ne relit pas la licence tant que la personne y reste.
+      const again = await screen.findByRole("button", { name: "Try again" })
+      expect(screen.getByText(/^TaskForce couldn't read your plan just now\./)).toBeInTheDocument()
+      expect(screen.queryByText(/come back to the window/)).not.toBeInTheDocument()
+      expect(again).toHaveClass("text-ink-blue")
+      expect(scrolled).toEqual([])
+      await user.click(again)
+      expect(await screen.findByText("Team")).toBeInTheDocument()
+      expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+      // Le bouton parti, le focus va à l'offre, pas à la page entière ; plus haute que la ligne, elle vient dans la vue,
+      // avec l'anneau de focus de l'app.
+      const plan = screen.getByText("Team").parentElement
+      expect(document.activeElement).toBe(plan)
+      expect(scrolled).toEqual([plan])
+      expect(plan).toHaveClass("outline-none", "focus-visible:ring-[3px]")
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
   })
 
   it("shows a free plan for a person on her own", async () => {
