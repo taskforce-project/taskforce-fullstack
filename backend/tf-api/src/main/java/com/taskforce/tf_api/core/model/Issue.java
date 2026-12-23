@@ -189,7 +189,7 @@ public class Issue {
     private List<IssueComment> comments = new ArrayList<>();
 
     /**
-     * Si un agent a écrit l'un de ses commentaires par TaskForce (V141, ADR-032) : sa mission lit le fil avec elle, un
+     * Si un agent a écrit l'un de ses commentaires par TaskForce (V140, ADR-032) : sa mission lit le fil avec elle, un
      * contenu du dehors qu'elle a en main dès son début.
      */
     public boolean commentedByAgent() {
