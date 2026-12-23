@@ -142,6 +142,33 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(returnFocus).not.toHaveBeenCalled()
   })
 
+  it("says who gets the plan once paid, and promises no one added to the team", async () => {
+    const billing = installBridge()
+    const { DesktopUpgradeDialog, useLicenseStore } = await load()
+    const user = userEvent.setup()
+    // Une équipe en essai, avec d'autres personnes : elles l'ont à leur prochain renouvellement.
+    const { unmount } = render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    expect(billing.checkout).toHaveBeenCalled()
+    act(() => useLicenseStore.setState({ payment: "received" }))
+    const paid = screen.getByRole("dialog", { name: "Your team plan is active" })
+    expect(paid).toHaveAccessibleDescription(
+      "The people already in your team get it the next time their TaskForce renews its plan online, once a day.")
+    unmount()
+
+    // Une équipe que le paiement crée : personne d'autre, et pas d'ajout promis.
+    act(() => useLicenseStore.setState({ payment: "idle" }))
+    render(<DesktopUpgradeDialog status={FREE} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    await user.type(screen.getByRole("textbox", { name: "Team name" }), "Engines")
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    act(() => useLicenseStore.setState({ payment: "received" }))
+    const created = screen.getByRole("dialog", { name: "Your team plan is active" })
+    expect(created).toHaveAccessibleDescription("It works on this computer now.")
+    expect(created).not.toHaveTextContent(/add|invite/i)
+  })
+
   it("does not say again a payment received while it was closed, and shows nothing once no longer offered", async () => {
     installBridge()
     const { DesktopUpgradeDialog, useLicenseStore } = await load()

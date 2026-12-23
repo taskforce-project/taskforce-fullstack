@@ -67,6 +67,9 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const [tried, setTried] = useState(false)
   // « Check again » n'a rien trouvé : la ligne le dit, sinon le bouton redevenu actif serait la seule réponse.
   const [checked, setChecked] = useState(false)
+  // L'équipe existait au paiement : ses autres personnes recevront l'offre à leur prochain renouvellement. Une équipe que
+  // le paiement crée n'a encore personne d'autre, et rien ne dit d'ajout : les invitations ne sont pas encore là.
+  const [teamExisted, setTeamExisted] = useState(false)
   const nameField = useRef<HTMLInputElement>(null)
   const seatsField = useRef<HTMLInputElement>(null)
 
@@ -99,6 +102,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
       return
     }
     if (opening) return
+    setTeamExisted(!named)
     await checkout({ interval: period, seats: seatCount, ...(named ? { team: name.trim() } : {}) })
   }
 
@@ -211,7 +215,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
                 {payment === "received" ? t.receivedTitle : payment === "late" ? t.lateTitle : t.waitingTitle}
               </DialogTitle>
               <DialogDescription>
-                {payment === "received" ? t.received : payment === "late" ? t.late : t.waiting}
+                {payment === "received" ? (teamExisted ? t.receivedTeam : t.received) : payment === "late" ? t.late : t.waiting}
               </DialogDescription>
             </DialogHeader>
             {payment !== "received" && (
