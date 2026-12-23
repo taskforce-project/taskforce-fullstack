@@ -20,6 +20,12 @@ describe("Button", () => {
     for (const theme of THEMES) expect(lowestContrast(button, theme), theme).toBeGreaterThanOrEqual(4.5)
   })
 
+  it("writes a link button in a blue that reads on the page and on a card, in light and dark", () => {
+    render(<Button variant="link">See your plan</Button>)
+    const link = screen.getByRole("button", { name: "See your plan" })
+    for (const theme of THEMES) expect(lowestContrast(link, theme), theme).toBeGreaterThanOrEqual(4.5)
+  })
+
   it.each<NonNullable<ComponentProps<typeof Button>["variant"]>>(
     ["default", "destructive", "dangerGhost", "outline", "secondary", "ghost", "link"],
   )("shows its keyboard focus with a solid ring at 3:1 at least on the page and on a card (%s)", (variant) => {

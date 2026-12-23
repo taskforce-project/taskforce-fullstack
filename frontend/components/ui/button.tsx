@@ -24,7 +24,8 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost:
           "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
+        // L'encre bleue des liens : 4,5:1 au moins sur la page et sur une carte, ce que le bleu du bouton plein n'a pas en sombre.
+        link: "text-ink-blue underline-offset-4 hover:underline",
       },
       size: {
         // Densité (20/09) : hauteurs tokenisées (globals.css `--control-height*`) : 28 / 32 / 36 au lieu
