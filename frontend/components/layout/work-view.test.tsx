@@ -159,7 +159,7 @@ describe("WorkView", () => {
     expect(screen.getByText("Claude Code · Opus 5, for Pierre · 4 min · Branch tf/web-28 · 2 commits")).toBeInTheDocument()
   })
 
-  it("what waits shows in its step and in the sentence of the header, the command behind the switch", () => {
+  it("what waits shows in its step and in the sentence of the header, a page's address before the switch", () => {
     useDeliveryStore.setState({ activity: { 100: { events: WORKING.events.slice(0, 2), approvals: [REQUEST] } } })
     render(<WorkView runId={100} />)
 
@@ -168,7 +168,9 @@ describe("WorkView", () => {
     expect(region.getByRole("button", { expanded: true })).toHaveTextContent("UnderstandWants to open nodejs.org")
     const card = region.getByRole("group", { name: "Claude Code wants to open a web page" })
     expect(within(card).getByRole("button", { name: "Allow for this mission" })).toBeInTheDocument()
-    expect(within(card).getByText("https://nodejs.org")).not.toBeVisible()
+    // L'adresse d'une page est tout ce que la personne a à juger : entière, sans l'interrupteur (R159 de #570, M3).
+    expect(within(card).getByText("https://nodejs.org")).toBeVisible()
+    expect(within(card).getByText("WebFetch")).toBeVisible()
 
     fireEvent.click(screen.getByRole("switch", { name: "Show commands" }))
     const shown = within(region.getByRole("group", { name: "Claude Code wants to open a web page" }))
