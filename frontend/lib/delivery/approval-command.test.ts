@@ -204,11 +204,10 @@ describe("deux listes, comme Chromium : la stricte partout, la large hors du dom
     expect(webCodes("https://\u0433\u043e\u0440\u0430.ru/")).toEqual(["U+0433", "U+043E", "U+0440", "U+0430"])
   })
 
-  it("un mot tout entier dans la liste large se marque sous un autre domaine, et dans une recherche, qui n'en a pas", () => {
+  it("un mot tout entier dans la liste large se marque sous un autre domaine", () => {
     expect(webCodes(`https://${OPENAI}.com/`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
     expect(webCodes(`https://${KARTA}.com/`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
     expect(webParts(`https://${KARTA}.com/`).filter((part) => part.kind === "unseen")).toHaveLength(5)
-    expect(webCodes(`${KARTA} moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
     expect(webCodes(`https://${OK_GREEK}.com/`)).toEqual(["U+03BF", "U+03BA"])
     // Arménien : « hay » (arménien) sous .com.
     expect(webCodes("https://\u0570\u0561\u0575.com/")).toEqual(["U+0570", "U+0561", "U+0575"])
@@ -232,6 +231,26 @@ describe("deux listes, comme Chromium : la stricte partout, la large hors du dom
     expect(webCodes("https://\u03ba\u043e\u0442.ru/")).toEqual(["U+03BA", "U+043E", "U+0442"])
     // Un chemin sous .com ne prend pas le domaine d'un mot de l'adresse.
     expect(webCodes(`https://example.com/${KARTA}.ru`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+
+  it("dans une recherche, un mot ne prend que la liste stricte, sauf s'il a la forme d'un nom de site : il se juge alors avec "
+    + "son domaine (décision de main sur #598)", () => {
+    // Un vrai mot russe cherché se lit tel quel, seul ou avec d'autres ; un mot tout entier dans la liste stricte se marque.
+    expect(webCodes(KARTA)).toEqual([])
+    expect(webCodes(`${KARTA} moscow`)).toEqual([])
+    expect(webCodes(`${VISA} login`)).toEqual(["U+0475", "U+0456", "U+0455", "U+0430"])
+    // Suivi d'un domaine connu, ou après site:, c'est un nom de site : la liste large vaut, hors du domaine de son écriture.
+    expect(webCodes(`${KARTA}.com moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`login ${OPENAI}.com/pricing`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
+    expect(webCodes(`moscow https://${KARTA}.com/x`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`price (${KARTA}.com), moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`price site:${KARTA}.com`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`price site:${KARTA}`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`price site:${KARTA}.ru`)).toEqual([])
+    expect(webCodes(`${KARTA}.ru moscow`)).toEqual([])
+    expect(webCodes(`${KARTA}.xn--p1ai moscow`)).toEqual([])
+    // Un point suivi d'autre chose qu'un domaine connu n'en fait pas un nom de site.
+    expect(webCodes(`${KARTA}.js moscow`)).toEqual([])
   })
 
   it("un mot qui a une lettre hors des deux listes se lit tel quel, partout", () => {

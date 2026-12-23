@@ -4,7 +4,7 @@
 // son code, pour que le texte lu soit celui qui part.
 // ---------------------------------------------------------------------------
 
-import { hostWritten, unicodeHost } from "../utils/site-name"
+import { encodePunycode, hostWritten, unicodeHost } from "../utils/site-name"
 
 /** Ce qui se lit avant « Show all » : quelques lignes, et au plus ce nombre de caractères. */
 export const FOLD_LINES = 4
@@ -135,6 +135,78 @@ function tldOf(text: string): string | null {
   return label ? unicodeHost(label).toLowerCase() : null
 }
 
+/**
+ * Les domaines de premier niveau qui font d'un mot d'une recherche un nom de site ({@link siteIn}) : les génériques
+ * courants, ceux des pays, et ceux que des pays écrivent dans leur écriture (Russie, Bulgarie, Serbie, Ukraine, Biélorussie,
+ * Kazakhstan, Macédoine du Nord, Mongolie, Grèce, Union européenne en grec, Arménie), en ASCII.
+ */
+const KNOWN_TLDS: ReadonlySet<string> = new Set([
+  ..."com net org info biz edu gov mil int app dev page blog shop store online site website tech cloud xyz top club live news pro name mobi asia tel travel jobs museum aero coop cat post".split(" "),
+  ...("ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg "
+    + "ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gd ge gf gg gh gi "
+    + "gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw "
+    + "ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng "
+    + "ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sk sl sm sn "
+    + "so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws "
+    + "ye yt za zm zw").split(" "),
+  "xn--p1ai", "xn--90ae", "xn--90a3ac", "xn--j1amh", "xn--90ais", "xn--80ao21a", "xn--d1alf", "xn--l1acc", "xn--qxam",
+  "xn--qxa6a", "xn--y9a3aq",
+])
+
+/** Un domaine de premier niveau de {@link KNOWN_TLDS}, écrit lisible ou en ASCII. */
+function knownTld(tld: string): boolean {
+  return KNOWN_TLDS.has(/^[\x00-\x7f]*$/.test(tld) ? tld : `xn--${encodePunycode(tld)}`)
+}
+
+/** Comment se juge un mot du web : comme un nom de site, avec son domaine (null : il n'en a pas), ou comme un mot cherché. */
+type Scope = { readonly site: true; readonly tld: string | null } | { readonly site: false }
+const SEARCHED: Scope = { site: false }
+
+/**
+ * Un mot d'une recherche qui a la forme d'un nom de site : `site:` puis un nom, ou un nom suivi d'un domaine connu
+ * (`exemple.com`, `exemple.ru/page`, une adresse entière). Il se juge comme un nom de site, avec son domaine ; null pour un
+ * autre mot.
+ */
+function siteIn(token: string): Scope | null {
+  const bare = token.replace(/^[("'\u00ab[{<]+|[)"'\u00bb\]}>.,;!?]+$/gu, "")
+  const named = /^site:/i.test(bare)
+  const rest = named ? bare.slice("site:".length) : bare
+  const host = (hostWritten(rest) ?? /^[^/?#@]*/u.exec(rest)?.[0] ?? "").replace(/:[0-9]*$/, "").replace(/\.+$/, "")
+  const labels = host.split(".")
+  const last = labels.length > 1 ? labels.at(-1) : undefined
+  const tld = last ? unicodeHost(last).toLowerCase() : null
+  if (named) return { site: true, tld }
+  return tld !== null && knownTld(tld) ? { site: true, tld } : null
+}
+
+/**
+ * Comment se juge chaque caractère d'un texte du web. Un texte qui est tout entier une adresse ou un nom de site se juge
+ * avec son domaine, quel qu'il soit : la liste des sources et une page lue n'en donnent pas d'autre. Dans une recherche, un
+ * mot qui a la forme d'un nom de site aussi ({@link siteIn}) ; les autres ne prennent que la liste stricte : un mot cherché
+ * n'est pas une adresse où l'on se fait tromper, et un vrai mot russe n'y est pas un sosie (décision de main sur #598).
+ */
+function scopesOf(text: string, chars: readonly string[]): (at: number) => Scope {
+  const whole = tldOf(text)
+  if (whole !== null) {
+    const site: Scope = { site: true, tld: whole }
+    return () => site
+  }
+  const scopes: Scope[] = []
+  let start = 0
+  const token = (end: number): void => {
+    const scope = siteIn(chars.slice(start, end).join("")) ?? SEARCHED
+    for (let i = start; i < end; i++) scopes[i] = scope
+  }
+  chars.forEach((char, i) => {
+    if (!/\s/u.test(char)) return
+    token(i)
+    scopes[i] = SEARCHED
+    start = i + 1
+  })
+  token(chars.length)
+  return (at) => scopes[at] ?? SEARCHED
+}
+
 /** Chaque lettre hors ASCII du mot est d'une écriture chez elle sous ce domaine. */
 function atHome(word: readonly string[], tld: string | null): boolean {
   if (tld === null) return false
@@ -154,10 +226,10 @@ function atHome(word: readonly string[], tld: string | null): boolean {
  * passe pour latine, qui se lit alors comme un nom latin (UTS #39, sosie d'une écriture entière) : un vrai nom russe, bulgare
  * ou grec a presque toujours un sosie, mais aussi une lettre qui n'en a pas, et ne se marque pas (R161 de #595, second tour,
  * M1). Deux listes, comme Chromium (R159 de #598, M1) : un mot tout entier dans la liste stricte se marque partout ; un mot
- * tout entier dans la liste large se marque aussi, sauf sous un domaine où son écriture est chez elle (`tld`, voir
- * {@link WHOLE_SCRIPT}). Une recherche n'a pas de domaine : la liste large y vaut toujours.
+ * tout entier dans la liste large se marque aussi, dans un nom de site, sauf sous un domaine où son écriture est chez elle
+ * (`scope`, voir {@link WHOLE_SCRIPT} et {@link scopesOf}) ; un mot cherché ne prend que la liste stricte.
  */
-function markedAt(chars: readonly string[], web = false, tld: string | null = null): Set<number> {
+function markedAt(chars: readonly string[], web = false, scope: (at: number) => Scope = () => SEARCHED): Set<number> {
   const marked = new Set<number>()
   let word: number[] = []
   const close = (): void => {
@@ -165,9 +237,10 @@ function markedAt(chars: readonly string[], web = false, tld: string | null = nu
     if (letters.some((char) => ASCII_LETTER.test(char))) {
       word.forEach((i, k) => { if (LETTER.test(letters[k] ?? "") && !LATIN.test(letters[k] ?? "")) marked.add(i) })
     }
+    const judged = word.length > 0 ? scope(word[0] ?? 0) : SEARCHED
     if (web) {
       const strict = letters.every((char) => passesForLatin(char, false))
-      const wide = !strict && letters.every((char) => passesForLatin(char, true)) && !atHome(letters, tld)
+      const wide = !strict && judged.site && letters.every((char) => passesForLatin(char, true)) && !atHome(letters, judged.tld)
       if (strict || wide) word.forEach((i, k) => { if (wideTwin(letters[k] ?? "")) marked.add(i) })
     }
     word = []
@@ -205,7 +278,7 @@ export function webParts(text: string): CommandPart[] {
 
 function partsOf(text: string, web: boolean): CommandPart[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars, web, web ? tldOf(text) : null)
+  const marked = markedAt(chars, web, web ? scopesOf(text, chars) : undefined)
   const parts: CommandPart[] = []
   let start = 0
   let run = ""
@@ -235,7 +308,7 @@ export function webCodes(text: string): string[] {
 
 function codesOf(text: string, web: boolean): string[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars, web, web ? tldOf(text) : null)
+  const marked = markedAt(chars, web, web ? scopesOf(text, chars) : undefined)
   return [...new Set(chars.filter((_, i) => marked.has(i)).map(codeOf))]
 }
 
