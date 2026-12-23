@@ -49,6 +49,7 @@ import { LicenseRenewal, type RenewalOutcome } from "./renewal";
 import { runnerScript } from "./runner";
 import { acceptRunnerSettings, gateHome, registerRunnerGate, runnerHome } from "./runner-gate";
 import { settings, type Account } from "./settings";
+import { signOutOnce } from "./sign-out";
 import { AddressTakenError } from "./backend";
 import { startStack, type Stack } from "./stack";
 import { toolsStatus } from "./tools";
@@ -511,6 +512,30 @@ const signingIn: RestartScreen = { prepare: prepareUpdate, relaunch: () => relau
 const switching: RestartScreen = { prepare: prepareUpdate, relaunch: () => relaunchApp(SCREENS.switching) };
 
 /**
+ * « Sign out », une déconnexion à la fois (cf. sign-out.ts) : l'écran de la coque le dit avant les attentes. Le compte se
+ * détache avant le redémarrage : l'app rouverte, par la relance ou par l'installeur d'une mise à jour prête (cf.
+ * `restartApp`), rouvre le même travail, sans compte. La licence s'efface après la relecture en cours.
+ */
+const signOut = signOutOnce({
+  show: () => (stack
+    ? screenOver(mainWindow, SCREENS.signingOut).catch((error: Error) => log.warn(`Sign-out screen failed: ${error.message}`))
+    : Promise.resolve()),
+  stopRenewal,
+  revoke: async () => {
+    const profile = stack?.profile ?? settings.profile();
+    if (!profile || !settings.account()) return;
+    const sessionToken = settings.secret(profile.id, "sessionToken");
+    if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
+  },
+  forget: () => {
+    forgetLicense((stack?.profile ?? settings.profile())?.id);
+    settings.unlinkAccount();
+    log.info("Signed out");
+  },
+  restart: () => restartApp(restart),
+});
+
+/**
  * Démarre la pile du profil derrière l'écran de la coque, puis ouvre la fenêtre de l'app. La fenêtre précédente
  * (accueil) laisse sa place à l'écran, qui s'ouvre à l'identique par-dessus : seule la droite change. `false` si la
  * pile n'a pas démarré : l'écran le dit, avec ses actions.
@@ -818,21 +843,7 @@ function registerIpc(): void {
     if (!isWorkspaceSlug(slug)) return { ok: false, error: "Unknown workspace" };
     return settle(disconnectMcp(slug));
   });
-  ipcMain.handle("desktop:sign-out", async () => {
-    const renewing = stopRenewal();
-    const profile = stack?.profile ?? settings.profile();
-    if (profile && settings.account()) {
-      const sessionToken = settings.secret(profile.id, "sessionToken");
-      if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
-    }
-    // Le compte se détache avant le redémarrage : l'app rouverte, par la relance ou par l'installeur d'une mise à jour
-    // prête (cf. `restartApp`), rouvre le même travail, sans compte. La licence s'efface après la relecture en cours.
-    await renewing;
-    forgetLicense(profile?.id);
-    settings.unlinkAccount();
-    log.info("Signed out");
-    await restartApp(restart);
-  });
+  ipcMain.handle("desktop:sign-out", () => signOut());
 }
 
 /** Notifications du système encore affichées. */
