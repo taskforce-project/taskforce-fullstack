@@ -2,6 +2,9 @@ package com.taskforce.tf_api.modules.billing.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -16,9 +19,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.modules.billing.stripe.StripeGateway;
 import com.taskforce.tf_api.modules.billing.stripe.StripeSubscription;
 import com.taskforce.tf_api.modules.licensing.domain.Organization;
 import com.taskforce.tf_api.modules.licensing.domain.OrganizationMember;
@@ -45,6 +50,8 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
     @Autowired private OrganizationMemberRepository members;
     @Autowired private UserRepository users;
     @Autowired private TestEntityManager entities;
+
+    @MockitoBean private StripeGateway stripe;
 
     private User ada;
 
@@ -121,6 +128,9 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
         assertThat(reread(paying).getSeats()).isEqualTo(2);
         assertThat(reread(ended).getStripeSubscriptionId()).isEqualTo("sub_again");
         assertThat(reread(ended).getSubscriptionStatus()).isEqualTo("active");
+        // Le second ne prélève plus : il s'arrête chez Stripe ; celui que l'équipe a pris court.
+        verify(stripe).cancelNow("sub_second");
+        verify(stripe, never()).cancelNow("sub_again");
     }
 
     @Test
@@ -190,6 +200,19 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(reread(other).getStripeSubscriptionId()).isNull();
         assertThat(organizations.count()).isEqualTo(before);
+        // Payés depuis un Checkout du service, sans équipe pour les prendre : arrêtés chez Stripe.
+        verify(stripe).cancelNow("sub_member");
+        verify(stripe).cancelNow("sub_gone");
+        verify(stripe).cancelNow("sub_nobody");
+    }
+
+    @Test
+    @DisplayName("l'équipe nommée au Checkout n'existe plus : son abonnement payé s'arrête chez Stripe")
+    void a_paid_subscription_for_a_team_that_is_gone() {
+        assertThat(teams.apply(subscription("sub_orphan", "active", 2,
+            Map.of(StripeSubscription.ORGANIZATION, UUID.randomUUID().toString())), NOW)).isFalse();
+
+        verify(stripe).cancelNow("sub_orphan");
     }
 
     @Test
@@ -203,6 +226,8 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
             Map.of(StripeSubscription.ORGANIZATION, "not-a-uuid")), NOW)).isFalse();
 
         assertThat(organizations.count()).isEqualTo(before);
+        // Ni un autre produit, ni un abonnement déjà arrêté, ni des métadonnées qu'aucun Checkout du service n'écrit.
+        verify(stripe, never()).cancelNow(anyString());
     }
 
     @Test
