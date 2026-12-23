@@ -131,6 +131,23 @@ describe("the renewal of the license while the app runs", () => {
     assert.equal(online.calls(), 2);
   });
 
+  it("tells what a wake-up gave, and waits after a refusal for too many requests as after one offline", async () => {
+    const time = fakeTime();
+    const busy = service("limited", "renewed");
+    const renewal = new LicenseRenewal(busy.renew, () => true, time.schedule);
+    renewal.start("renewed");
+
+    assert.equal(await renewal.wake(), "limited");
+    // Ni tout de suite, ni dans un jour : le chemin d'un échec, 15 minutes.
+    await time.advance(RETRY_MS - NETWORK_CHECK_MS);
+    assert.equal(busy.calls(), 1);
+    await time.advance(NETWORK_CHECK_MS);
+    assert.equal(busy.calls(), 2);
+    assert.equal(await renewal.wake(), "renewed");
+    await renewal.stop();
+    assert.equal(await renewal.wake(), "ended");
+  });
+
   it("takes a renewal that throws for one made offline", async () => {
     const time = fakeTime();
     let calls = 0;

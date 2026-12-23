@@ -40,6 +40,12 @@ export interface SignInResult {
 export class SessionEndedError extends Error {}
 
 /**
+ * Le service refuse pour trop de demandes (429) : plus tard. La session et la licence gardées ne bougent pas. Sa limite
+ * se compte par adresse IP : des postes derrière la même adresse la partagent.
+ */
+export class RateLimitedError extends Error {}
+
+/**
  * Un refus du service, avec sa raison quand il la nomme (`data.refusal`, un nom en capitales) : l'interface y répond,
  * par exemple en attendant un paiement déjà fait plutôt qu'en le proposant de nouveau.
  */
@@ -113,6 +119,7 @@ async function api<T>(path: string, body: Record<string, unknown>, timeoutMs = A
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as { message?: string } | null;
     if (response.status === 401) throw new SessionEndedError(payload?.message || "The session ended: sign in again");
+    if (response.status === 429) throw new RateLimitedError("The TaskForce account service asked to wait (429)");
     throw new ServiceRefusal(
       payload?.message || `The TaskForce account service answered ${response.status}`,
       refusalOf(payload),

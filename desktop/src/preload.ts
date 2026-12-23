@@ -44,7 +44,7 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
     checkout: (choice: { interval: "MONTH" | "YEAR"; seats: number; team?: string }): Promise<unknown> =>
       ipcRenderer.invoke("desktop:billing-checkout", choice),
     portal: (): Promise<unknown> => ipcRenderer.invoke("desktop:billing-portal"),
-    refreshLicense: (): Promise<void> => ipcRenderer.invoke("desktop:license-refresh"),
+    refreshLicense: (): Promise<unknown> => ipcRenderer.invoke("desktop:license-refresh"),
   },
   checkForUpdates: (): Promise<unknown> => ipcRenderer.invoke("desktop:check-updates"),
   // Mise à jour : son état (téléchargement, prête), reçu à chaque changement, et le redémarrage sur la nouvelle version.

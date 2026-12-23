@@ -236,7 +236,7 @@ function initialPlace(): Point | null {
  * session a été fermée en ligne (page du compte, expirée, compte désactivé), le compte se détache du profil.
  * `offline` aussi quand le compte a répondu mais pas la route de la licence : son renouvellement est à refaire.
  */
-async function refreshAccount(profile: Profile, account: Account): Promise<"valid" | "ended" | "offline"> {
+async function refreshAccount(profile: Profile, account: Account): Promise<"valid" | "ended" | "offline" | "limited"> {
   const sessionToken = settings.secret(profile.id, "sessionToken");
   if (!sessionToken) return "ended";
   return refreshWithLicense(
@@ -274,7 +274,8 @@ function startRenewal(profile: Profile, first?: RenewalOutcome): Promise<void> {
     if (!account) return "ended";
     const state = await refreshAccount(profile, account);
     if (state === "ended") sessionEnded();
-    if (state !== "offline") licenseChanged();
+    // Hors ligne, ou le service qui demande d'attendre : rien n'a changé, l'interface n'a rien à relire.
+    if (state !== "offline" && state !== "limited") licenseChanged();
     return state === "valid" ? "renewed" : state;
   }, () => net.isOnline());
   return renewal.start(first);
@@ -678,10 +679,9 @@ function registerIpc(): void {
     return openBillingPage("Checkout", "checkout", (sessionToken) => checkout(sessionToken, choice));
   });
   ipcMain.handle("desktop:billing-portal", () => openBillingPage("Billing portal", "portal", billingPortal));
-  // Relire la licence tout de suite, comme au réveil du poste : l'interface attend celle du paiement.
-  ipcMain.handle("desktop:license-refresh", async () => {
-    await renewal?.wake();
-  });
+  // Relire la licence tout de suite, comme au réveil du poste : l'interface attend celle du paiement, ou la personne a
+  // demandé si son offre a changé. Rend ce que la relecture a donné, que la carte de l'offre dit.
+  ipcMain.handle("desktop:license-refresh", async () => (renewal ? renewal.wake() : "offline"));
   // Le compte du profil ouvert, lu à l'instant : une session fermée en ligne l'a peut-être détaché depuis le lancement.
   ipcMain.handle("desktop:account", () => {
     const account = settings.account();

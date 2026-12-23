@@ -2,7 +2,7 @@ import { createHash, createPublicKey, verify, type KeyObject } from "node:crypto
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { SessionEndedError } from "./account";
+import { RateLimitedError, SessionEndedError } from "./account";
 import type { Account } from "./settings";
 
 /**
@@ -172,7 +172,8 @@ export async function renewLicense(
   try {
     license = await ask();
   } catch (error) {
-    if (error instanceof SessionEndedError) throw error;
+    // Ni l'un ni l'autre ne dit le compte hors ligne : la relecture du compte les rend tels quels.
+    if (error instanceof SessionEndedError || error instanceof RateLimitedError) throw error;
     warn(`License not renewed (offline): ${(error as Error).message}`);
     return "unreachable";
   }
@@ -185,7 +186,8 @@ export async function renewLicense(
  * La relecture du compte et de sa licence, au lancement et à chaque renouvellement (`refreshAccount`, main.ts). `valid` :
  * le compte a répondu, et la licence est rangée, refusée, ou mise de côté par la réponse du service. `offline` : le compte
  * ou la licence n'ont pas répondu, ou pas lisiblement ; la licence gardée reste, et le renouvellement prend le chemin d'un
- * échec (le retour du réseau, le réveil du poste, 15 minutes), pas l'attente d'un jour. `ended` : la session est fermée
+ * échec (le retour du réseau, le réveil du poste, 15 minutes), pas l'attente d'un jour. `limited` : le service a refusé
+ * pour trop de demandes, comme hors ligne, la session et la licence gardées comprises. `ended` : la session est fermée
  * en ligne.
  */
 export async function refreshWithLicense(
@@ -193,12 +195,16 @@ export async function refreshWithLicense(
   keepAccount: (account: Account) => void,
   renew: () => Promise<LicenseOutcome>,
   warn: (message: string) => void = () => {},
-): Promise<"valid" | "ended" | "offline"> {
+): Promise<"valid" | "ended" | "offline" | "limited"> {
   try {
     keepAccount(await readAccount());
     return (await renew()) === "unreachable" ? "offline" : "valid";
   } catch (error) {
     if (error instanceof SessionEndedError) return "ended";
+    if (error instanceof RateLimitedError) {
+      warn("Session or license not renewed: the service asked to wait, it will be read again later");
+      return "limited";
+    }
     warn(`Session not refreshed (offline): ${(error as Error).message}`);
     return "offline";
   }

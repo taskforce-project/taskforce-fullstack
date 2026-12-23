@@ -320,6 +320,18 @@ describe("a license answer that is not the service's", () => {
     });
   }
 
+  it("keeps the session and the license when the service asks to wait (429), and says it apart from offline", async () => {
+    const limited = raw(429, "application/json", '{"error":"Too Many Requests","retryAfterSeconds":30}');
+    const seen = await renewWith(limited);
+    assert.equal(seen.state, "limited");
+    assert.equal(seen.kept, '{"payload":"the license this computer has"}');
+    assert.equal(seen.trace, false);
+
+    respond = () => limited;
+    await assert.rejects(account.refresh("tfa_session"), account.RateLimitedError);
+    await assert.rejects(account.license("tfa_session"), account.RateLimitedError);
+  });
+
   it("puts the license aside on the service's own answer for an account without a team, and only on it", async () => {
     const seen = await renewWith(raw(200, "application/json", '{"success":true,"data":{"license":null}}'));
 
