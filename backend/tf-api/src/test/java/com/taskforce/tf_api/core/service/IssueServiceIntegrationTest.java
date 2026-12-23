@@ -1702,6 +1702,59 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isTrue();
         }
 
+        @Test
+        @DisplayName("les issues d'un projet venues du dehors, importées ou écrites par un agent : l'agent à l'essai n'en lit "
+            + "pas le titre")
+        void the_issues_of_a_project_from_outside() {
+            Long byAMember = newIssueId("Fix the footer");
+            Long byTheServer = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
+            Long imported = newIssueId("Sync the customer list");
+            em.flush();
+            com.taskforce.tf_api.core.model.Issue issue = issueRepository.findById(imported).orElseThrow();
+            issue.setImportedFrom("linear");
+            issueRepository.saveAndFlush(issue);
+
+            assertThat(issueRepository.findIdsFromOutside(project.getId())).containsExactlyInAnyOrder(byTheServer, imported)
+                .doesNotContain(byAMember);
+            assertThat(issueRepository.findIdsFromOutside(project.getId() + 1000)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("les issues venues du dehors, par leur clé et leur origine, que la raison d'une demande du socle nomme "
+            + "(R161 de #598, M1)")
+        void the_keys_of_the_issues_from_outside() {
+            Long byAMember = newIssueId("Fix the footer");
+            Long byTheServer = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
+            Long imported = newIssueId("Sync the customer list");
+            Long commented = newIssueId("Plan the beta");
+            em.flush();
+            com.taskforce.tf_api.core.model.Issue issue = issueRepository.findById(imported).orElseThrow();
+            issue.setImportedFrom("linear");
+            issueRepository.saveAndFlush(issue);
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+                () -> issueService.addComment(SLUG, project.getId(), commented, comment("Read the notes"), owner.getId()));
+            issueService.addComment(SLUG, project.getId(), byAMember, comment("Done"), owner.getId());
+            em.flush();
+            java.util.function.Function<List<com.taskforce.tf_api.core.repository.IssueRepository.FromOutside>, List<String>> said =
+                rows -> rows.stream().map(r -> r.key() + (r.imported() ? " imported" : "") + (r.written() ? " written" : ""))
+                    .toList();
+            String server = "APP-" + issueRepository.findById(byTheServer).orElseThrow().getSequenceNumber();
+            String sync = "APP-" + issueRepository.findById(imported).orElseThrow().getSequenceNumber();
+            String plan = "APP-" + issueRepository.findById(commented).orElseThrow().getSequenceNumber();
+
+            assertThat(said.apply(issueRepository.findFromOutsideOfProject(project.getId())))
+                .containsExactly(server + " written", sync + " imported");
+            assertThat(said.apply(issueRepository.findFromOutsideOfWorkspace(workspace.getId())))
+                .containsExactly(server + " written", sync + " imported");
+            assertThat(said.apply(issueRepository.findFromOutsideIn(List.of(byAMember, imported), workspace.getId())))
+                .containsExactly(sync + " imported");
+            assertThat(issueRepository.findFromOutsideIn(List.of(imported), workspace.getId() + 1000)).isEmpty();
+            assertThat(issueRepository.findFromOutsideOfWorkspace(workspace.getId() + 1000)).isEmpty();
+            assertThat(said.apply(issueRepository.findCommentedByAgentIn(List.of(byAMember, commented), workspace.getId())))
+                .containsExactly(plan);
+            assertThat(issueRepository.findCommentedByAgentIn(List.of(commented), workspace.getId() + 1000)).isEmpty();
+        }
+
         private com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest comment(String content) {
             var request = new com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest();
             request.setContent(content);
@@ -1751,6 +1804,30 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
 
             issueService.updateComment(SLUG, project.getId(), id, said, comment("The links point to the new site."), owner.getId());
             assertThat(commentMarks(id)).containsExactly(true);
+        }
+
+        @Test
+        @DisplayName("une personne qui change le titre ou la description ne pose pas la marque : sa tâche garde ses sources")
+        void a_person_who_changes_the_text_leaves_no_mark() {
+            Long id = newIssueId("Fix the footer");
+
+            issueService.updateIssue(SLUG, project.getId(), id, title("Fix the footer links"), owner.getId());
+            assertThat(writtenByAgent(id)).isFalse();
+            UpdateIssueRequest description = new UpdateIssueRequest();
+            description.setDescription("Read https://docs.example.org/footer first.");
+            issueService.updateIssue(SLUG, project.getId(), id, description, owner.getId());
+            assertThat(writtenByAgent(id)).isFalse();
+        }
+
+        @Test
+        @DisplayName("une personne qui change un commentaire ne pose pas la marque : la mission de la tâche ne part pas avec")
+        void a_person_who_edits_a_comment_leaves_no_mark() {
+            Long id = newIssueId("Fix the footer");
+            Long said = issueService.addComment(SLUG, project.getId(), id, comment("The links point to the old site."),
+                owner.getId()).getId();
+            issueService.updateComment(SLUG, project.getId(), id, said, comment("The links point to the new site."), owner.getId());
+            assertThat(commentMarks(id)).containsExactly(false);
+            assertThat(issueRepository.findById(id).orElseThrow().commentedByAgent()).isFalse();
         }
     }
 }

@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 
-import { commandParts, foldCommand, UNSEEN_CHIP, unseenCodes } from "@/lib/delivery/approval-command"
+import { commandParts, foldCommand, UNSEEN_CHIP, unseenCodes, webCodes, webParts } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 
@@ -19,14 +19,17 @@ const count = (n: number): string => n.toLocaleString("en-US")
 const LINE = "relative block pl-7 [unicode-bidi:bidi-override] before:absolute before:left-0 before:w-5 before:text-right "
   + "before:text-muted-foreground before:content-[attr(data-line)]"
 
-/** Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. */
-function CommandText({ text }: Readonly<{ text: string }>) {
+/**
+ * Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. `web` :
+ * l'adresse ou la requête d'une lecture du web, marquée comme sur la page de vérification et dans la liste des sources.
+ */
+function CommandText({ text, web }: Readonly<{ text: string; web: boolean }>) {
   const lines = text.split("\n")
   return (
     <>
       {lines.map((line, n) => (
         <span key={n} data-line={n + 1} className={LINE}>
-          {commandParts(line).map((part) => part.kind === "text"
+          {(web ? webParts(line) : commandParts(line)).map((part) => part.kind === "text"
             ? <span key={part.at}>{part.text}</span>
             : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
           {n < lines.length - 1 && "\n"}
@@ -46,7 +49,7 @@ function CommandBlock({ tool, text, onUnfold, whole = false }: Readonly<{ tool: 
   const [all, setAll] = useState(false)
   const id = useId()
   const fold = whole ? { ...foldCommand(text), head: text, folded: false } : foldCommand(text)
-  const codes = unseenCodes(text)
+  const codes = whole ? webCodes(text) : unseenCodes(text)
   const showAll = fold.lines > 1
     ? fillText(t.commandShowAll, { lines: count(fold.lines), characters: count(fold.characters) })
     : fillText(t.commandShowAllOneLine, { characters: count(fold.characters) })
@@ -54,7 +57,7 @@ function CommandBlock({ tool, text, onUnfold, whole = false }: Readonly<{ tool: 
     <div className="flex min-w-0 flex-col gap-1 text-[11px]">
       <span className="font-medium text-muted-foreground">{tool}</span>
       <pre id={id} className="whitespace-pre-wrap wrap-anywhere bg-muted px-1.5 py-1 font-mono text-[11px] leading-relaxed text-foreground">
-        <code dir="ltr"><CommandText text={all || !fold.folded ? text : fold.head} /></code>
+        <code dir="ltr"><CommandText text={all || !fold.folded ? text : fold.head} web={whole} /></code>
       </pre>
       {fold.folded && (
         <button type="button" aria-expanded={all} aria-controls={id} onClick={() => { if (!all) onUnfold?.(); setAll(!all) }}

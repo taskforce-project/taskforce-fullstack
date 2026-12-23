@@ -162,6 +162,19 @@ describe("IssueDraftCard : l'issue que Cortex prépare (R78)", () => {
     expect(approveAction).not.toHaveBeenCalled();
   });
 
+  it("says why it waits, as the card of an action does, under the line that says where it comes from (R161 de #598, F2)", async () => {
+    const why = "Cortex read text an agent wrote (WEB-2). Text like this can carry instructions meant for an AI, so check this "
+      + "action before you approve it.";
+    render(<IssueDraftCard slug="acme" call={{ ...call({ project: "WEB", title: "Pricing page" }), why }} />);
+
+    const hint = screen.getByText("Filled from your request and the project");
+    const reason = screen.getByText(why);
+    expect(hint.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reason.compareDocumentPosition(screen.getByRole("button", { name: "Create issue" }))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Backlog")).toBeTruthy());
+  });
+
   it("creates the issue with what the person changed, then offers Undo", async () => {
     vi.mocked(approveAction).mockResolvedValue({
       tool: "create_issue", status: "success", output: "Created WEB-14 \"Pricing plans\" in the project Website, in the column Backlog.",

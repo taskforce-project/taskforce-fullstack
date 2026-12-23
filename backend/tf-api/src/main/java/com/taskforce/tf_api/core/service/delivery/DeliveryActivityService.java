@@ -29,6 +29,7 @@ import com.taskforce.tf_api.core.model.DeliveryRunApproval;
 import com.taskforce.tf_api.core.model.DeliveryRunApprovalSignature;
 import com.taskforce.tf_api.core.model.DeliveryRunEvent;
 import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
@@ -453,23 +454,33 @@ public class DeliveryActivityService {
     /**
      * La raison qu'une demande donne à la personne : celle de sa règle. Le socle demande pour trois choses à la fois, dont un
      * contenu du dehors : quand la mission est partie avec lui en main, la tâche elle-même ou l'un de ses commentaires, sa
-     * phrase dit d'où il vient, au lieu d'une lecture du dehors qui n'a peut-être pas eu lieu (R161 de #595, F1). L'agent a
-     * pu lire le web ensuite : la phrase reste vraie. Le dossier ne garde que la règle, jamais cette phrase.
+     * phrase dit d'où il vient, au lieu d'une lecture du dehors qui n'a peut-être pas eu lieu (R161 de #595, F1), dans les
+     * mots de la carte de Cortex (R161 de #598, M1). L'agent a pu lire le web ensuite : la phrase reste vraie. Le dossier ne
+     * garde que la règle, jamais cette phrase.
      */
     private String reasonOf(DeliveryRun run, DeliveryRunApproval a) {
         if (!RulesFloor.THREE_AT_ONCE.id().equals(a.getRuleId())) return a.getRuleReason();
         MissionEvidenceService.AtStart start = evidenceService.atStart(run.getId());
-        List<String> whence = new ArrayList<>();
-        if (start.importedFrom() != null) {
-            whence.add("the task was imported from " + start.importedFrom() + ", where anyone may have written it");
-        }
-        if (start.writtenByAgent()) whence.add("an agent wrote all or part of the task's text through TaskForce");
-        if (start.commentByAgent()) whence.add("an agent wrote one of the task's comments through TaskForce");
-        if (whence.isEmpty()) return a.getRuleReason();
-        String last = whence.removeLast();
-        String said = whence.isEmpty() ? last : String.join(", ", whence) + ", and " + last;
-        return "This would act outside, with your company's data at hand and content from outside in hand since the mission "
-            + "started: " + said + ". A person decides.";
+        Issue task = run.getIssue();
+        String key = task.getSequenceNumber() == null ? null : task.getProject().getIdentifier() + "-" + task.getSequenceNumber();
+        String why = CortexGate.checkBefore("This mission's agent",
+            outsideSinceStart(key, start.importedFrom(), start.writtenByAgent(), start.commentByAgent()));
+        return why == null ? a.getRuleReason() : why;
+    }
+
+    /**
+     * Le contenu du dehors qu'une mission avait en main dès son départ (F1), par son origine, avec la clé de sa tâche : la
+     * tâche importée, son texte ou l'un de ses commentaires écrits par un agent. Vide quand la mission n'en avait pas : la
+     * raison de la règle vaut alors. L'agent à l'essai le dit aussi quand il s'arrête sans poster.
+     */
+    static Map<String, Set<String>> outsideSinceStart(String key, String importedFrom, boolean writtenByAgent,
+                                                      boolean commentByAgent) {
+        Map<String, Set<String>> whence = new LinkedHashMap<>();
+        Set<String> task = key == null ? Set.of() : Set.of(key);
+        if (importedFrom != null) whence.put(CortexGate.IMPORTED, task);
+        if (writtenByAgent) whence.put(CortexGate.WRITTEN_BY_AGENT, task);
+        if (commentByAgent) whence.put(CortexGate.COMMENT_BY_AGENT, task);
+        return whence;
     }
 
     /** Autorise une fois, ou refuse, une action de l'agent. */

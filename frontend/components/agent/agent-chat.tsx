@@ -130,6 +130,8 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
   return (
     <div className="my-2 flex flex-col gap-2 border border-shape-yellow/35 bg-shape-yellow/[0.06] p-2.5 text-xs">
       <ProposalSentence said={proposal(call.name, t, call.input)} />
+      {/* Pourquoi elle attend : la raison de la règle qui demande, ou d'où vient le contenu du dehors (R161 de #595, M2). */}
+      {call.why && <p className="whitespace-pre-wrap break-words text-muted-foreground">{call.why}</p>}
       {/* Où l'action écrit, avant le geste (R204) : TaskForce ou l'outil connecté, et l'outil demandé quand c'est ailleurs. */}
       <WriteTarget where={call.where} />
       {args.length > 0 && (
@@ -162,6 +164,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
       {state === "idle" || state === "running" ? (
         <button
           type="button"
+          data-card-actions
           onClick={run}
           disabled={state === "running"}
           className="flex h-7 w-fit items-center gap-1.5 bg-primary px-2.5 font-medium text-primary-foreground shadow-key transition-colors hover:bg-primary-hover disabled:opacity-60"
@@ -227,6 +230,9 @@ function ProposalSentence({ said }: Readonly<{ said: Proposal }>) {
 
 /** En deçà du bas du fil, la personne le lit encore (en pixels). */
 const BOTTOM_MARGIN = 32
+
+/** Sous les boutons d'une carte qui attend, la place de leur anneau de focus (en pixels). */
+const CARD_ACTIONS_MARGIN = 12
 
 const HEADER_BUTTON =
   "flex size-7 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
@@ -306,7 +312,17 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
     const ask = askRef.current
     const askTop = ask ? ask.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop : 0
     const fade = Number.parseFloat(getComputedStyle(el).paddingTop) || 0
-    const top = ask && el.scrollHeight - askTop > el.clientHeight - fade ? askTop - fade : el.scrollHeight
+    let top = ask && el.scrollHeight - askTop > el.clientHeight - fade ? askTop - fade : el.scrollHeight
+    // Une carte qui attend un geste arrive avec ses boutons en vue : le fil défile assez pour les montrer, quitte à passer
+    // le début de la demande sous le fondu (R161 de #598, F1). Seules comptent les cartes de l'échange en cours.
+    const actions = ask
+      ? [...el.querySelectorAll<HTMLElement>("[data-card-actions]")]
+        .filter((a) => ask.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1)
+      : undefined
+    if (actions) {
+      const below = actions.getBoundingClientRect().bottom - el.getBoundingClientRect().top + el.scrollTop + CARD_ACTIONS_MARGIN
+      if (below > top + el.clientHeight) top = below - el.clientHeight
+    }
     el.scrollTo?.({ top, behavior: reduceMotion ? "auto" : "smooth" })
   }, [turns, thinking, reduceMotion])
 

@@ -19634,6 +19634,9 @@
           },
           "where": {
             "$ref": "#/components/schemas/AssistantWhere"
+          },
+          "why": {
+            "type": "string"
           }
         }
       },

@@ -968,7 +968,8 @@ export const CONSTANTS_EN = {
       ascii: "In ASCII: {host}",
       marked: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
       // Said before the add, and kept in the toast after it, when the name mixes alphabets or has a character the list marks:
-      // a look-alike in one alphabet, like xn--80ak6aa92e.com, all in Cyrillic, is warned of too (R161 of #595, F4).
+      // a look-alike in one alphabet, like xn--80ak6aa92e.com, all in Cyrillic, is warned of too (R161 of #595, F4), but only
+      // when each letter of the word passes for a Latin one: a real Russian, Bulgarian or Greek name is not (second round, M1).
       lookalike: "This site's name mixes alphabets, or has characters that pass for Latin letters or don't show, as a look-alike of another site does: check it is the site you mean.",
       addedLookalike: "Source added. Its name mixes alphabets, or has characters that pass for Latin letters or don't show: check it is the site you mean.",
       urlLabel: "Address",
@@ -977,6 +978,8 @@ export const CONSTANTS_EN = {
       noScheme: "Start the address with https://, as in https://docs.example.com/.",
       // Under the server's refusal of a name it doesn't read as browsers do: the address they read, to write instead (R161 of #595, M2).
       browserAddress: "The address in ASCII, as browsers read it: {address}",
+      // Puts that address in the field, which keeps the focus: nothing to type again (R161 of #595, second round, F2).
+      useAddress: "Use this address",
       // A character an address can't hold as it is: which one, after what, and what is written in its place (R161 of #570,
       // second round, N2). The server says the same.
       unsafe: "This address has {what} after “{before}”, which a web address can't hold as it is: write {code} in its place, or copy the address from your browser's address bar.",

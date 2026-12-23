@@ -6,7 +6,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { commandParts, UNSEEN_CHIP, unseenCodes } from "@/lib/delivery/approval-command"
+import { UNSEEN_CHIP, webCodes, webParts } from "@/lib/delivery/approval-command"
 import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
 import { sourceProblem } from "@/lib/rules/source-problem"
@@ -21,12 +21,13 @@ type FocusTarget = { to: "address" } | { to: "remove"; id: number } | { to: "cou
 
 /**
  * Une adresse au nom lisible, chaque lettre qui se fait passer pour une lettre latine, ou ne se voit pas, marquée par son
- * code, comme sur la carte d'une demande (la même fonction) : rendue par React, jamais en HTML.
+ * code, comme sur la page de vérification et la carte d'une lecture du web (la même fonction) : rendue par React, jamais en
+ * HTML.
  */
 function MarkedAddress({ text }: Readonly<{ text: string }>) {
   return (
     <>
-      {commandParts(text).map((part) => part.kind === "text"
+      {webParts(text).map((part) => part.kind === "text"
         ? <span key={part.at}>{part.text}</span>
         : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
     </>
@@ -72,9 +73,10 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const [focusTo, setFocusTo] = useState<FocusTarget | null>(null)
   const focused = useRef<FocusTarget | null>(null)
   // Le nom tapé, jugé à mesure : il mêle des alphabets, comme un sosie d'un autre site (UTS #39), ou il a un caractère que la
-  // liste marquera, une lettre qui passe pour latine ou qui ne se voit pas, même tout entier dans un alphabet (R161 de #595, F4).
+  // liste marquera, une lettre qui ne se voit pas, ou un sosie dans un mot dont chaque lettre passe pour latine, même tout
+  // entier dans un alphabet (R161 de #595, F4) ; un vrai nom russe ou grec, non (second tour, M1).
   const typedHost = hostWritten(url)
-  const lookalike = typedHost !== null && (mixesAlphabets(typedHost) || unseenCodes(unicodeHost(typedHost)).length > 0)
+  const lookalike = typedHost !== null && (mixesAlphabets(typedHost) || webCodes(unicodeHost(typedHost)).length > 0)
 
   useEffect(() => {
     if (slug) void fetchSources(slug)
@@ -133,6 +135,17 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
     setFocusTo({ to: "address" })
   }
 
+  /**
+   * L'adresse telle que les navigateurs la lisent, mise dans le champ d'un geste, au clavier comme à la souris : le refus
+   * s'efface, le focus reste au champ, et il n'y a rien à retaper (R161 de #595, second tour, F2).
+   */
+  function takeAscii(address: string) {
+    setUrl(address)
+    setProblem(null)
+    setInAscii(null)
+    urlRef.current?.focus()
+  }
+
   async function remove(id: number) {
     const sources = list?.sources ?? []
     const at = sources.findIndex((source) => source.id === id)
@@ -170,7 +183,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
             <ul className="flex flex-col divide-y divide-border/60">
               {list.sources.map((source) => {
                 const { readable, ascii } = readableAddress(source.url)
-                const codes = unseenCodes(readable)
+                const codes = webCodes(readable)
                 return (
                 <li key={source.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="flex min-w-0 flex-col gap-0.5">
@@ -212,7 +225,14 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   {problem !== null && (
                     <div ref={problemRef} id={problemId} role="alert" className="flex flex-col gap-0.5 text-xs">
                       <p className="font-medium text-ink-red">{problem}</p>
-                      {inAscii !== null && <p className="break-all text-foreground">{fill(w.browserAddress, { address: inAscii })}</p>}
+                      {inAscii !== null && (
+                        <>
+                          <p className="wrap-anywhere text-foreground">{fill(w.browserAddress, { address: inAscii })}</p>
+                          <Button type="button" variant="outline" size="sm" className="mt-1 self-start" onClick={() => takeAscii(inAscii)}>
+                            {w.useAddress}
+                          </Button>
+                        </>
+                      )}
                     </div>
                   )}
                   {lookalike && (

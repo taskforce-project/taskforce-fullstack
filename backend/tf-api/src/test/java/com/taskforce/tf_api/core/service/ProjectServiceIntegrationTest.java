@@ -111,6 +111,36 @@ class ProjectServiceIntegrationTest extends AbstractIntegrationTest {
             ProjectResponse second = projectService.createProject(SLUG, owner.getId(), req("Web 2", "WEB"));
             assertThat(second.getIdentifier()).isEqualTo("WEB2");
         }
+
+        /**
+         * La clé a la même forme quel que soit le chemin qui la crée (R159 de #598) : le service la contrôle comme l'API,
+         * pour un agent par le MCP comme pour l'import. La première a un E cyrillique (U+0415).
+         */
+        @org.junit.jupiter.params.ParameterizedTest(name = "« {0} » refusée")
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"W\u0415B", "WEB 2", "-WEB", "W", "WEBSITE-V12", "WEB_2", "W\u00c9B"})
+        void a_key_of_another_form_is_refused_whatever_the_path(String key) {
+            long before = projectRepository.count();
+
+            assertThatThrownBy(() -> projectService.createProject(SLUG, owner.getId(), req("Web", key)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage(Project.KEY_FORM);
+            assertThat(projectRepository.count()).isEqualTo(before);
+        }
+
+        @Test
+        @DisplayName("une clé en minuscules, avec un tiret, passe en capitales, même sur un serveur en turc (i, pas İ)")
+        void a_key_of_that_form_is_kept() {
+            java.util.Locale before = java.util.Locale.getDefault();
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("tr"));
+            try {
+                assertThat(projectService.createProject(SLUG, owner.getId(), req("Api", "api-v2")).getIdentifier())
+                    .isEqualTo("API-V2");
+                assertThat(projectService.createProject(SLUG, owner.getId(), req("Infra", "infra")).getIdentifier())
+                    .isEqualTo("INFRA");
+            } finally {
+                java.util.Locale.setDefault(before);
+            }
+        }
     }
 
     // =========================================================================

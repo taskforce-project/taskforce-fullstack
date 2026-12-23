@@ -298,6 +298,32 @@ class CortexMcpToolTest {
     }
 
     @Test
+    @DisplayName("ce que la phrase d'un geste tient du dehors arrive à Cortex avec elle")
+    void what_a_gesture_says_from_outside_reaches_cortex() {
+        when(gestures.mission(eq("acme"), eq(7L), any())).thenReturn(new IssueGestures.Gesture(
+            "The mission on TF-12 asks one thing.", Map.of("issueId", 5), List.of(), Map.of(), null,
+            java.util.Set.of(com.taskforce.tf_api.core.service.agent.CortexGate.MISSION_BY_AGENT)));
+
+        CortexGesture.Done done = ((CortexGesture) tool("get_mission")).perform(Map.of("issue", "TF-12"), ctx);
+
+        assertThat(done.outside()).containsExactly(com.taskforce.tf_api.core.service.agent.CortexGate.MISSION_BY_AGENT);
+    }
+
+    @Test
+    @DisplayName("ce que la carte d'un geste redit du dehors arrive aussi à Cortex : le titre d'une issue importée, sur la carte "
+        + "de sa suppression (R159 de #598, F2)")
+    void what_the_card_of_a_gesture_says_from_outside_reaches_cortex() {
+        when(gestures.preview(eq("delete_issue"), eq("acme"), eq(7L), any())).thenReturn(new IssueGestures.Gesture(
+            "Deleting TF-12 \"Fix the footer\" removes it for good.", Map.of("issueId", 5, "key", "TF-12"), List.of(), Map.of(),
+            null, java.util.Set.of(com.taskforce.tf_api.core.service.agent.CortexGate.IMPORTED)));
+
+        CortexGesture.Done card = ((CortexGesture) tool("delete_issue")).preview(Map.of("issue", "TF-12"), ctx);
+
+        assertThat(card.outside()).containsExactly(com.taskforce.tf_api.core.service.agent.CortexGate.IMPORTED);
+        assertThat(card.target()).containsEntry("key", "TF-12");
+    }
+
+    @Test
     @DisplayName("le registre de Cortex ajoute les gestes à ses outils, qui gardent la priorité sur un nom partagé")
     void the_registry_adds_the_gestures_after_cortex_tools() {
         AgentTool own = mock(AgentTool.class);

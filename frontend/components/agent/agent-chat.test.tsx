@@ -94,6 +94,17 @@ describe("AgentChat : le fil", () => {
     expect(await screen.findByText("Done. Delegated SOLO-151.")).toBeInTheDocument()
   })
 
+  it("la carte d'une action qu'une règle demande dit pourquoi, sous ce qu'elle fera (R161 de #595, second tour, M2)", () => {
+    const why = "Cortex read text an agent wrote (WEB-2). Text like this can carry instructions meant for an AI, so check this "
+      + "action before you approve it."
+    show([said("u1", "Comment on WEB-4"), replied("a1", { toolCalls: [call("add_comment", "pending", { why })] })])
+
+    const sentence = screen.getByText("Cortex proposes to comment on this issue. Nothing changes until you approve it.")
+    const reason = screen.getByText(why)
+    expect(sentence.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(reason.closest("div")).toContainElement(screen.getByRole("button", { name: "Approve" }))
+  })
+
   it("la carte d'une écriture dit où elle écrit, et avertit quand la demande nommait un autre outil (R204, s17)", () => {
     const where = { system: "TaskForce", workspace: "Pierre", asked: "Linear" }
     show([said("u1", "Crée un projet Test dans Linear"), replied("a1", { toolCalls: [call("create_project", "pending", { where })] })])
@@ -191,6 +202,55 @@ describe("AgentChat : le fil", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Conversation compacted" })).toBeInTheDocument())
     expect(screen.getByText("Here it is.")).toBeInTheDocument()
     expect(Element.prototype.scrollTo).not.toHaveBeenCalled()
+  })
+
+  /**
+   * Le fil fait 300 px de haut pour 600 de contenu ; la demande en cours commence à 100 px. Les boutons de la carte
+   * s'arrêtent à `actionsBottom`. happy-dom ne calcule pas la mise en page : ces places la remplacent.
+   */
+  const laidOut = (actionsBottom: number) => {
+    const box = (top: number, bottom: number) =>
+      ({ top, bottom, left: 0, right: 600, width: 600, height: bottom - top, x: 0, y: top, toJSON: () => ({}) }) as DOMRect
+    const thread = (el: Element) => el.classList.contains("cortex-thread")
+    const spies = [
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+        if (thread(this)) return box(0, 300)
+        if (this.hasAttribute("data-card-actions")) return box(actionsBottom - 28, actionsBottom)
+        const turn = this.parentElement?.parentElement
+        return turn && thread(turn) && this.querySelector("[data-role=user]") ? box(100, 140) : box(0, 0)
+      }),
+      vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (this: Element) { return thread(this) ? 300 : 0 }),
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) { return thread(this) ? 600 : 0 }),
+    ]
+    return () => spies.forEach((spy) => spy.mockRestore())
+  }
+  const pendingCard = call("add_comment", "pending", { why: "Cortex read text an agent wrote (WEB-2)." })
+
+  it("une carte qui attend arrive avec ses boutons en vue : le fil défile assez pour les montrer (R161 de #598, F1)", () => {
+    const restore = laidOut(420)
+    show([said("u1", "Comment on WEB-2"), replied("a1", { toolCalls: [pendingCard] })])
+    restore()
+
+    // La demande se lirait depuis 100 px, et « Approve » finirait à 420, sous le bas du fil (400) : le fil descend de
+    // 32 px, les 20 qui manquent et la place de l'anneau de focus.
+    expect(screen.getByRole("button", { name: "Approve" })).toHaveAttribute("data-card-actions")
+    expect(Element.prototype.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 132 }))
+  })
+
+  it("des boutons déjà en vue ne font rien défiler de plus : la demande se lit depuis son début", () => {
+    const restore = laidOut(380)
+    show([said("u1", "Comment on WEB-2"), replied("a1", { toolCalls: [pendingCard] })])
+    restore()
+
+    expect(Element.prototype.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 100 }))
+  })
+
+  it("la carte d'un échange passé ne fait pas défiler le fil", () => {
+    const restore = laidOut(420)
+    show([said("u1", "Comment on WEB-2"), replied("a1", { toolCalls: [pendingCard] }), said("u2", "Résume"), replied("a2")])
+    restore()
+
+    expect(Element.prototype.scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ top: 100 }))
   })
 
   it("la dernière réponse reste celle qui se lit en grand, malgré la ligne de /compact", () => {

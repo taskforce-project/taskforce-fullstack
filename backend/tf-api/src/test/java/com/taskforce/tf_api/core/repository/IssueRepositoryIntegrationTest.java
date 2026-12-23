@@ -71,7 +71,7 @@ class IssueRepositoryIntegrationTest extends AbstractIntegrationTest {
         Workspace otherWs = workspaceRepository.save(
             Workspace.builder().name("Other").slug("ws-other").owner(otherOwner).build());
         Project otherProject = projectRepository.save(
-            Project.builder().workspace(otherWs).name("X").identifier("X").createdBy(otherOwner).build());
+            Project.builder().workspace(otherWs).name("X").identifier("XX").createdBy(otherOwner).build());
         IssueStatus otherBacklog = issueStatusRepository.save(IssueStatus.builder()
             .project(otherProject).name("Backlog").category(IssueStatusCategory.BACKLOG).build());
         issueRepository.saveAndFlush(issue(otherProject, otherBacklog, alice, "hors-workspace"));

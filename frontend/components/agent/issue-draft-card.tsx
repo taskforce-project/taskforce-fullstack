@@ -155,6 +155,9 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
         <p className="text-muted-foreground">{t.issueCardHint}</p>
       </div>
       <div className="flex flex-col gap-2.5 px-3 py-2.5">
+        {/* Pourquoi elle attend, comme sur la carte d'une action : ce que Cortex a lu du dehors, pour relire les champs avant
+            de créer l'issue (R161 de #598, F2). */}
+        {call.why && <p className="whitespace-pre-wrap break-words text-muted-foreground">{call.why}</p>}
         {/* Où l'issue se créera (R204) : TaskForce et son espace, et l'outil demandé quand la demande en nommait un autre. */}
         <WriteTarget where={call.where} />
         <dl className="grid grid-cols-[96px_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1.5">
@@ -413,7 +416,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
         {state === "failed" && <p className="whitespace-pre-wrap break-words text-destructive">{output}</p>}
 
         {state !== "failed" && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div data-card-actions className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={create}

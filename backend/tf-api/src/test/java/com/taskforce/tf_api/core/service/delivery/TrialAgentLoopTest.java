@@ -4,12 +4,15 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -28,13 +31,17 @@ import com.taskforce.tf_api.core.enums.IssuePriority;
 import com.taskforce.tf_api.core.enums.NodeDomain;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
+import com.taskforce.tf_api.core.harness.rules.RulesEngine;
+import com.taskforce.tf_api.core.harness.rules.RulesFloor;
 import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.model.IssueComment;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
+import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AiMeter;
 import com.taskforce.tf_api.core.service.IssueService;
@@ -64,6 +71,7 @@ import static org.mockito.Mockito.when;
 class TrialAgentLoopTest {
 
     private final DeliveryRunRepository runRepository = mock(DeliveryRunRepository.class);
+    private final IssueRepository issueRepository = mock(IssueRepository.class);
     private final IssueService issueService = mock(IssueService.class);
     private final BrainSearchService search = mock(BrainSearchService.class);
     private final BrainAccessGuard access = mock(BrainAccessGuard.class);
@@ -83,7 +91,8 @@ class TrialAgentLoopTest {
 
     @BeforeEach
     void mission() throws Exception {
-        loop = new TrialAgentLoop(runRepository, issueService, search, access, rulesService, llm, meter, activity, evidence,
+        loop = new TrialAgentLoop(runRepository, issueRepository, issueService, search, access, rulesService, llm, meter,
+            activity, evidence,
             runnerProvider, new TransactionTemplate(mock(PlatformTransactionManager.class)));
         Workspace acme = Workspace.builder().id(1L).slug("acme").build();
         Project testta = Project.builder().id(3L).workspace(acme).identifier("TESTTA").name("Test").build();
@@ -143,6 +152,15 @@ class TrialAgentLoopTest {
         return poll.getValue();
     }
 
+    /** La décision que la mission a gardée au dossier pour son commentaire. */
+    private RunnerEventsRequest.Event decision() {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<RunnerEventsRequest.Event>> events = ArgumentCaptor.forClass(List.class);
+        verify(activity, org.mockito.Mockito.atLeastOnce()).appendEvents(any(), events.capture());
+        return events.getAllValues().stream().flatMap(List::stream).filter(e -> "decision".equals(e.kind())).findFirst()
+            .orElseThrow();
+    }
+
     private List<String> kinds() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<RunnerEventsRequest.Event>> events = ArgumentCaptor.forClass(List.class);
@@ -194,8 +212,183 @@ class TrialAgentLoopTest {
             "- [x] Group by theme", "Marie (through Claude Code), 3 Nov: The export is the worst.",
             "- TESTTA-5 Fix the export (Blocked)", "Beta plan: The beta ends on 20 November.");
         assertThat(task).doesNotContain("- TESTTA-4");
+        assertThat(task).doesNotContain("no other issue exists");
         assertThat((String) messages.getValue().get(0).get("content")).startsWith("You are qwen3:8b, an agent of TaskForce "
             + "working for Pierre.");
+    }
+
+    /** Le brief remis au modèle. */
+    private String brief() {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.forClass(List.class);
+        verify(llm).rawChatWithModel(messages.capture(), eq(List.of()), eq("qwen3:8b"));
+        return (String) messages.getValue().get(1).get("content");
+    }
+
+    @Test
+    @DisplayName("le brief ne donne pas le titre d'une autre issue venue du dehors : les issues ordinaires prennent sa place, "
+        + "et il dit que la liste n'est pas complète (ADR-032)")
+    void theTitleOfAnotherIssueFromOutsideIsLeftOut() {
+        List<IssueResponse> listed = new java.util.ArrayList<>(List.of(issueService.getIssue("acme", 3L, 55L, 7L)));
+        for (long id = 100; id < 100 + TrialAgentLoop.MAX_OTHER_ISSUES; id++) {
+            listed.add(IssueResponse.builder().id(id).identifier("TESTTA-" + id).title("Imported from the CRM " + id).build());
+        }
+        listed.add(IssueResponse.builder().id(56L).identifier("TESTTA-5").title("Fix the export")
+            .status(IssueStatusResponse.builder().name("Blocked").build()).build());
+        when(issueService.listIssues("acme", 3L, 7L)).thenReturn(listed);
+        when(issueRepository.findIdsFromOutside(3L)).thenReturn(java.util.stream.LongStream
+            .range(100, 100 + TrialAgentLoop.MAX_OTHER_ISSUES).boxed().collect(java.util.stream.Collectors.toSet()));
+        answers("An answer.");
+
+        loop.run(90L);
+
+        String task = brief();
+        assertThat(task).doesNotContain("Imported from the CRM");
+        assertThat(task).contains("Other issues of the project:\n- TESTTA-5 Fix the export (Blocked)\n"
+            + "This list leaves out some issues of the project: do not say that no other issue exists.");
+    }
+
+    @Test
+    @DisplayName("dans un projet qui tient une issue importée, l'agent répond sur une tâche ordinaire, sans le titre de "
+        + "celle-ci")
+    void anAgentAnswersInAProjectThatHoldsAnImportedIssue() {
+        when(issueRepository.findIdsFromOutside(3L)).thenReturn(Set.of(56L));
+        answers("Three themes: export, speed, onboarding.");
+
+        loop.run(90L);
+
+        verify(issueService).addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L));
+        assertThat(finished().status()).isEqualTo(DeliveryRunStatus.DONE);
+        assertThat(decision().effect()).isEqualTo("allow");
+        assertThat(decision().facts().getFirst()).doesNotContainKey("untrusted");
+        String task = brief();
+        assertThat(task).doesNotContain("Fix the export");
+        assertThat(task).contains("The other issues of the project are not listed here: do not say that no other issue "
+            + "exists.");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"imported", "written", "commented"})
+    @DisplayName("une tâche importée, écrite ou commentée par un agent : le socle demande, rien ne part, et la mission dit "
+        + "pourquoi (ADR-032)")
+    void aTaskWithContentFromOutsideIsNotAnsweredAlone(String how) {
+        switch (how) {
+            case "imported" -> run.getIssue().setImportedFrom("linear");
+            case "written" -> run.getIssue().setWrittenByAgent(true);
+            default -> run.getIssue().getComments().add(IssueComment.builder().id(2L).writtenByAgent(true).build());
+        }
+        answers("An answer.");
+
+        loop.run(90L);
+
+        verify(issueService, never()).addComment(anyString(), anyLong(), anyLong(), any(), anyLong());
+        assertThat(run.isRefused()).isFalse();
+        String whence = switch (how) {
+            case "imported" -> "an issue imported from another tool";
+            case "written" -> "text an agent wrote";
+            default -> "a comment an agent wrote";
+        };
+        // Les mots de la carte d'une demande (R161 de #598, M1), et c'est l'agent qui ne peut pas attendre, pas Cortex.
+        assertThat(finished().error()).isEqualTo("The agent read " + whence + " (TESTTA-4). Text like this can carry "
+            + "instructions meant for an AI, so TaskForce asks a person before this comment. The agent can't wait for an answer "
+            + "yet: nothing was posted.");
+        // Le dossier garde la décision avec ses faits : l'action portait le contenu du dehors.
+        RunnerEventsRequest.Event decision = decision();
+        assertThat(decision.effect()).isEqualTo("ask");
+        assertThat(decision.rule()).isEqualTo(RulesFloor.THREE_AT_ONCE.id());
+        assertThat(decision.facts()).singleElement().satisfies(facts -> assertThat(facts)
+            .containsEntry("action", "comment.create").containsEntry("actor", "agent")
+            .containsEntry("untrusted", "true").containsEntry("sensitive", "true"));
+        assertThat(kinds()).containsExactly("start", "brief", "agent", "tool", "decision", "error");
+    }
+
+    /** Le service garde le commentaire comme il le fait : sous le nom de l'agent qui écrit, marqué écrit par un agent. */
+    private void commentsAreKept() {
+        Issue issue = run.getIssue();
+        when(issueService.addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L))).thenAnswer(call -> {
+            issue.getComments().add(IssueComment.builder().id(100L + issue.getComments().size()).issue(issue)
+                .content(((CreateIssueCommentRequest) call.getArgument(3)).getContent())
+                .via(DelegatedAgent.current().orElse(null)).writtenByAgent(DelegatedAgent.agentWrites()).build());
+            return IssueCommentResponse.builder().id(3L).build();
+        });
+    }
+
+    /** Un second run de l'agent à l'essai sur la même tâche, que la personne relance. */
+    private DeliveryPoll runAgain() {
+        DeliveryRun again = DeliveryRun.builder().id(91L).issue(run.getIssue()).providerKey(TrialAgentProvider.KEY)
+            .model("qwen3:8b").status(DeliveryRunStatus.RUNNING).startedBy(run.getStartedBy()).build();
+        when(runRepository.findById(91L)).thenReturn(Optional.of(again));
+        loop.run(91L);
+        ArgumentCaptor<DeliveryPoll> poll = ArgumentCaptor.forClass(DeliveryPoll.class);
+        verify(runner).complete(eq(91L), poll.capture());
+        return poll.getValue();
+    }
+
+    @Test
+    @DisplayName("ses propres commentaires ne comptent pas pour lui : relancé sur la même tâche, il répond encore (R159 de #598, M2)")
+    void itsOwnCommentDoesNotStopItsNextRun() {
+        commentsAreKept();
+        answers("Three themes: export, speed, onboarding.");
+
+        loop.run(90L);
+        assertThat(finished().status()).isEqualTo(DeliveryRunStatus.DONE);
+        // La base dit du commentaire qu'un agent l'a écrit, sous le nom de l'agent à l'essai.
+        assertThat(run.getIssue().getComments()).singleElement().satisfies(comment -> {
+            assertThat(comment.isWrittenByAgent()).isTrue();
+            assertThat(comment.getVia()).isEqualTo("Cortex · qwen3:8b");
+        });
+        assertThat(run.getIssue().commentedByAgent()).isTrue();
+
+        DeliveryPoll second = runAgain();
+
+        assertThat(second.status()).isEqualTo(DeliveryRunStatus.DONE);
+        assertThat(second.summary()).isEqualTo("Cortex · qwen3:8b answered in a comment on TESTTA-4.");
+        verify(issueService, org.mockito.Mockito.times(2)).addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L));
+        assertThat(run.getIssue().getComments()).hasSize(2);
+        // Sa décision ne porte pas untrusted : il n'avait rien du dehors en main.
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<RunnerEventsRequest.Event>> events = ArgumentCaptor.forClass(List.class);
+        verify(activity, org.mockito.Mockito.atLeastOnce()).appendEvents(any(), events.capture());
+        assertThat(events.getAllValues().stream().flatMap(List::stream).filter(e -> "decision".equals(e.kind()))
+            .flatMap(e -> e.facts().stream())).hasSize(2).allSatisfy(facts -> assertThat(facts).doesNotContainKey("untrusted"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Claude Code", "Cortex", "Cortex · qwen3:8b, edited"})
+    @DisplayName("le commentaire d'un autre agent compte toujours, et le sien aussi une fois modifié : le run suivant s'arrête "
+        + "(R159 de #598, M2)")
+    void anotherAgentsCommentStillStopsIt(String via) {
+        boolean edited = via.endsWith(", edited");
+        run.getIssue().getComments().add(IssueComment.builder().id(2L).issue(run.getIssue()).content("Read the docs first.")
+            .via(edited ? "Cortex · qwen3:8b" : via).writtenByAgent(true).isEdited(edited).build());
+        answers("Three themes: export, speed, onboarding.");
+
+        loop.run(90L);
+
+        verify(issueService, never()).addComment(any(), any(), any(), any(), any());
+        assertThat(finished().error()).startsWith("The agent read a comment an agent wrote (TESTTA-4).");
+    }
+
+    @Test
+    @DisplayName("le dossier se vérifie : rejugée avec le paquet de la mission, sa décision redonne ce que la mission a fait")
+    void theRecordedDecisionIsJudgedAgainToTheSameEffect() {
+        RulesBundle bundle = rulesService.bundleFor(null, null);
+        for (boolean imported : List.of(false, true)) {
+            org.mockito.Mockito.clearInvocations(activity, runner);
+            run.setStatus(DeliveryRunStatus.RUNNING);
+            run.getIssue().setImportedFrom(imported ? "linear" : null);
+            answers("An answer.");
+
+            loop.run(90L);
+
+            RunnerEventsRequest.Event decision = decision();
+            RulesEngine.Decision again = RulesEngine.decideAll(bundle, decision.facts());
+            assertThat(again.effect()).isEqualTo(decision.effect()).isEqualTo(imported ? "ask" : "allow");
+            assertThat(again.rule().id()).isEqualTo(decision.rule());
+            // Une tâche ordinaire : rien du dehors, la règle de l'espace permet, le commentaire part.
+            if (!imported) assertThat(decision.facts().getFirst()).doesNotContainKey("untrusted");
+        }
+        verify(issueService).addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L));
     }
 
     @Test

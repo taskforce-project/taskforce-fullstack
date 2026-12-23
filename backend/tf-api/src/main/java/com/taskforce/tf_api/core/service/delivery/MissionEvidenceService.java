@@ -202,7 +202,9 @@ public class MissionEvidenceService {
         // importée (ADR-032).
         request.put("writtenByAgent", issue.isWrittenByAgent());
         // Un agent a écrit un commentaire de la tâche : la mission lit le fil avec elle, le vérificateur aussi dès le début.
-        request.put("commentByAgent", issue.commentedByAgent());
+        // L'agent à l'essai ne compte pas les siens, et son dossier le dit comme lui (R159 de #598, M2).
+        request.put("commentByAgent", TrialAgentProvider.KEY.equals(run.getProviderKey())
+            ? TrialAgentLoop.commentedByAnotherAgent(issue) : issue.commentedByAgent());
         Map<String, Object> origin = new LinkedHashMap<>();
         origin.put("channel", run.getOrigin());
         origin.put("run", run.getOriginRunId());
