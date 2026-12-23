@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef } from "react"
 import { CircleDot, FolderKanban, Sparkles, User, type LucideIcon } from "lucide-react"
 
 import type { PickOption } from "@/lib/cortex/composer-picker"
@@ -21,7 +22,8 @@ export const optionDomId = (listId: string, option: PickOption): string => `${li
 /**
  * Une liste du compositeur (R123) : les issues, les personnes, les projets ou les gestes que propose ce qui est tapé,
  * rangés par groupe, au-dessus du compositeur. Le clavier d'abord : le champ garde le focus et nomme l'option active ;
- * la souris choisit aussi, sans voler le focus au champ. Un choix remplit le compositeur, il n'envoie rien.
+ * la souris choisit aussi, sans voler le focus au champ. Un choix remplit le compositeur, il n'envoie rien. L'option
+ * active au clavier reste en vue : la liste défile jusqu'à elle.
  */
 export function PickList({ id, options, active, searching, onPick, onActive, className }: Readonly<{
   id: string
@@ -35,9 +37,32 @@ export function PickList({ id, options, active, searching, onPick, onActive, cla
 }>) {
   const t = usePreferencesStore((s) => s.t.conversation)
   const groups = ORDER.filter((group) => options.some((option) => option.group === group))
+  const listRef = useRef<HTMLDivElement>(null)
+  // L'option que la souris vient de rendre active : elle est sous le pointeur, déjà en vue, la liste ne bouge pas.
+  const pointed = useRef(false)
+  const activeOption = options[active]
+  const activeDomId = activeOption ? optionDomId(id, activeOption) : null
+
+  // Seule la liste défile : `scrollIntoView` ferait aussi défiler les conteneurs de l'app, même ceux qui masquent leur
+  // débordement, et décalerait la fenêtre quand la liste dépasse en haut.
+  useEffect(() => {
+    if (pointed.current) {
+      pointed.current = false
+      return
+    }
+    const list = listRef.current
+    const option = activeDomId ? document.getElementById(activeDomId) : null
+    if (!list || !option) return
+    const top = list.getBoundingClientRect().top + list.clientTop
+    const bottom = top + list.clientHeight
+    const box = option.getBoundingClientRect()
+    if (box.top < top) list.scrollTop -= top - box.top
+    else if (box.bottom > bottom) list.scrollTop += box.bottom - bottom
+  }, [activeDomId])
 
   return (
     <div
+      ref={listRef}
       id={id}
       role="listbox"
       aria-label={t.listLabel}
@@ -60,7 +85,10 @@ export function PickList({ id, options, active, searching, onPick, onActive, cla
                 // Le champ garde le focus : la souris choisit sans le lui prendre.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => onPick(option)}
-                onMouseEnter={() => onActive(index)}
+                onMouseEnter={() => {
+                  if (index !== active) pointed.current = true
+                  onActive(index)
+                }}
                 className={cn(
                   "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm transition-colors duration-150 motion-reduce:transition-none",
                   index === active ? "bg-muted text-foreground" : "text-foreground/90",
