@@ -4,12 +4,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
@@ -24,6 +31,7 @@ import com.taskforce.tf_api.core.service.DesktopSessionService;
 import com.taskforce.tf_api.modules.billing.service.TeamBilling.BillingRefusedException;
 import com.taskforce.tf_api.modules.billing.service.TeamBilling.Refusal;
 import com.taskforce.tf_api.modules.billing.stripe.BillingInterval;
+import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
 import com.taskforce.tf_api.modules.billing.stripe.StripeGateway;
 import com.taskforce.tf_api.modules.billing.stripe.StripeSettings;
 import com.taskforce.tf_api.modules.billing.stripe.StripeSubscription;
@@ -46,7 +54,9 @@ class TeamBillingTest {
     private final OrganizationMemberRepository members = mock(OrganizationMemberRepository.class);
     private final StripeSettings settings =
         new StripeSettings("sk_test_throwaway", "", "price_month", "price_year", false, "", "https://app.example");
-    private final TeamBilling billing = new TeamBilling(settings, stripe, sessions, users, members);
+    private final StripeCheckouts checkouts = mock(StripeCheckouts.class);
+    private final Clock clock = Clock.fixed(Instant.parse("2026-03-10T12:00:00Z"), ZoneOffset.UTC);
+    private final TeamBilling billing = new TeamBilling(settings, stripe, sessions, users, members, checkouts, clock);
 
     private final User ada = User.builder().id(1L).keycloakId("kc-ada").email("ada@example.org").isActive(true).build();
 
@@ -104,6 +114,124 @@ class TeamBillingTest {
     }
 
     @Test
+    @DisplayName("la page ouverte se retient, sous le verrou de la personne : la suivante la fermera")
+    void the_page_is_remembered() {
+        member(OrganizationRole.OWNER, null, null, 2);
+
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+
+        InOrder order = inOrder(checkouts, stripe);
+        order.verify(checkouts).lock(1L);
+        order.verify(checkouts).last(1L);
+        order.verify(stripe).createCheckout(any());
+        order.verify(checkouts).remember(1L, "cs_1", LocalDateTime.of(2026, 3, 10, 12, 0));
+    }
+
+    @Test
+    @DisplayName("recommencer ferme chez Stripe la page encore ouverte, puis en ouvre une autre")
+    void starting_again_closes_the_open_page() {
+        member(OrganizationRole.OWNER, null, null, 2);
+        when(checkouts.last(1L)).thenReturn(Optional.of("cs_old"));
+        when(stripe.checkout("cs_old")).thenReturn(Optional.of(new StripeGateway.CheckoutState("open", null)));
+        when(stripe.expireCheckout("cs_old")).thenReturn(true);
+
+        assertThat(billing.checkout(TOKEN, BillingInterval.YEAR, 4, null)).isEqualTo("https://checkout.stripe.com/c/pay/cs_1");
+
+        InOrder order = inOrder(stripe);
+        order.verify(stripe).expireCheckout("cs_old");
+        order.verify(stripe).createCheckout(any());
+    }
+
+    @Test
+    @DisplayName("une page déjà fermée, ou que Stripe ne connaît pas, ne retient rien")
+    void a_closed_or_unknown_page() {
+        member(OrganizationRole.OWNER, null, null, 2);
+        when(checkouts.last(1L)).thenReturn(Optional.of("cs_old"));
+        when(stripe.checkout("cs_old")).thenReturn(Optional.of(new StripeGateway.CheckoutState("expired", null)));
+
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+        when(stripe.checkout("cs_old")).thenReturn(Optional.empty());
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+
+        verify(stripe, never()).expireCheckout(anyString());
+        verify(stripe, org.mockito.Mockito.times(2)).createCheckout(any());
+    }
+
+    @Test
+    @DisplayName("une page payée dont l'abonnement n'est pas arrivé : rien ne s'ouvre, le paiement serait le second")
+    void a_paid_page_whose_subscription_has_not_arrived() {
+        member(OrganizationRole.OWNER, null, null, 2);
+        when(checkouts.last(1L)).thenReturn(Optional.of("cs_paid"));
+        when(stripe.checkout("cs_paid")).thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_paid")));
+        when(stripe.subscription("sub_paid")).thenReturn(Optional.of(subscription("sub_paid", "active")));
+
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))).isEqualTo(Refusal.PAYMENT_PENDING);
+        verify(stripe, never()).createCheckout(any());
+        verify(checkouts, never()).remember(any(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("sans équipe encore : la page payée qui doit la créer bloque aussi la suivante")
+    void a_paid_page_for_a_team_still_to_create() {
+        when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.empty());
+        when(checkouts.last(1L)).thenReturn(Optional.of("cs_paid"));
+        when(stripe.checkout("cs_paid")).thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_paid")));
+        when(stripe.subscription("sub_paid")).thenReturn(Optional.of(subscription("sub_paid", "past_due")));
+
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, "Engines")))
+            .isEqualTo(Refusal.PAYMENT_PENDING);
+    }
+
+    @Test
+    @DisplayName("une page payée pour un abonnement arrivé puis fini, ou jamais commencé : l'équipe paie de nouveau")
+    void a_paid_page_whose_subscription_ended() {
+        Organization team = member(OrganizationRole.OWNER, "canceled", "cus_1", 2);
+        when(checkouts.last(1L)).thenReturn(Optional.of("cs_paid"));
+        when(stripe.checkout("cs_paid")).thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_1")));
+
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+        assertThat(team.getStripeSubscriptionId()).isEqualTo("sub_1");
+        verify(stripe, never()).subscription(anyString());
+
+        when(stripe.checkout("cs_paid")).thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_other")));
+        when(stripe.subscription("sub_other")).thenReturn(Optional.of(subscription("sub_other", "incomplete_expired")));
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+
+        verify(stripe, org.mockito.Mockito.times(2)).createCheckout(any());
+    }
+
+    @Test
+    @DisplayName("payée pendant qu'on la fermait : relue, elle compte comme payée")
+    void paid_while_being_closed() {
+        member(OrganizationRole.OWNER, null, null, 2);
+        when(checkouts.last(1L)).thenReturn(Optional.of("cs_old"));
+        when(stripe.checkout("cs_old")).thenReturn(Optional.of(new StripeGateway.CheckoutState("open", null)),
+            Optional.of(new StripeGateway.CheckoutState("complete", "sub_paid")));
+        when(stripe.expireCheckout("cs_old")).thenReturn(false);
+        when(stripe.subscription("sub_paid")).thenReturn(Optional.of(subscription("sub_paid", "active")));
+
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))).isEqualTo(Refusal.PAYMENT_PENDING);
+        verify(stripe, never()).createCheckout(any());
+    }
+
+    @Test
+    @DisplayName("une page que Stripe ne ferme pas : rien ne s'ouvre, Stripe est en cause")
+    void a_page_stripe_does_not_close() {
+        member(OrganizationRole.OWNER, null, null, 2);
+        when(checkouts.last(1L)).thenReturn(Optional.of("cs_old"));
+        when(stripe.checkout("cs_old")).thenReturn(Optional.of(new StripeGateway.CheckoutState("open", null)));
+        when(stripe.expireCheckout("cs_old")).thenReturn(false);
+
+        assertThatThrownBy(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))
+            .isInstanceOf(StripeApiException.class);
+        verify(stripe, never()).createCheckout(any());
+    }
+
+    private static StripeSubscription subscription(String id, String status) {
+        return new StripeSubscription(id, "cus_1", status, false, null, null, null, null, 2, "price_month", Map.of());
+    }
+
+    @Test
     @DisplayName("une équipe qui a déjà payé reprend avec son client Stripe, sans redonner l'adresse")
     void a_team_that_paid_before_keeps_its_customer() {
         member(OrganizationRole.OWNER, "canceled", "cus_1", 2);
@@ -134,7 +262,7 @@ class TeamBillingTest {
     @DisplayName("la TVA allumée sur le service passe au Checkout")
     void the_tax_setting_reaches_checkout() {
         TeamBilling taxed = new TeamBilling(new StripeSettings("sk_test_throwaway", "", "price_month", "price_year", true,
-            "", "https://app.example"), stripe, sessions, users, members);
+            "", "https://app.example"), stripe, sessions, users, members, checkouts, clock);
         when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.empty());
 
         taxed.checkout(TOKEN, BillingInterval.MONTH, 2, "Engines");
@@ -210,7 +338,7 @@ class TeamBillingTest {
     @DisplayName("sans les réglages de Stripe, rien ne s'ouvre, et le service le dit")
     void no_settings_no_payment() {
         TeamBilling unconfigured = new TeamBilling(new StripeSettings("", "", "", "", false, "", ""), stripe, sessions,
-            users, members);
+            users, members, checkouts, clock);
 
         assertThat(unconfigured.available()).isFalse();
         assertThat(billing.available()).isTrue();

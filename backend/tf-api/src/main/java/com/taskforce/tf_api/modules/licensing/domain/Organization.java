@@ -89,7 +89,12 @@ public class Organization extends AuditableEntity {
 
     /** L'équipe a un abonnement Stripe qui court : un second Checkout la ferait payer deux fois. */
     public boolean hasRunningSubscription() {
-        return stripeSubscriptionId != null && subscriptionStatus != null && RUNNING.contains(subscriptionStatus);
+        return stripeSubscriptionId != null && running(subscriptionStatus);
+    }
+
+    /** Un abonnement dans ce statut court encore : il prélève, ou Stripe relance un paiement qui a échoué. */
+    public static boolean running(String subscriptionStatus) {
+        return subscriptionStatus != null && RUNNING.contains(subscriptionStatus);
     }
 
     /** L'abonnement se renouvelle : la licence n'a pas de fin, l'app dit quand il se renouvelle. */

@@ -203,6 +203,49 @@ class StripeRestGatewayTest {
     }
 
     @Test
+    @DisplayName("une page de paiement relue : son état, et l'abonnement qu'elle a créé, écrit tel quel ou développé")
+    void a_checkout_is_read() {
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions/cs_1"))
+            .andExpect(method(HttpMethod.GET))
+            .andRespond(withSuccess("{\"id\":\"cs_1\",\"status\":\"complete\",\"subscription\":\"sub_1\"}",
+                MediaType.APPLICATION_JSON));
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions/cs_2"))
+            .andRespond(withSuccess("{\"id\":\"cs_2\",\"status\":\"complete\",\"subscription\":{\"id\":\"sub_2\"}}",
+                MediaType.APPLICATION_JSON));
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions/cs_3"))
+            .andRespond(withSuccess("{\"id\":\"cs_3\",\"status\":\"open\",\"subscription\":null}",
+                MediaType.APPLICATION_JSON));
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions/cs_gone")).andRespond(withResourceNotFound());
+
+        assertThat(gateway().checkout("cs_1")).contains(new StripeGateway.CheckoutState("complete", "sub_1"));
+        assertThat(gateway().checkout("cs_2")).contains(new StripeGateway.CheckoutState("complete", "sub_2"));
+        StripeGateway.CheckoutState open = gateway().checkout("cs_3").orElseThrow();
+        assertThat(open.open()).isTrue();
+        assertThat(open.paid()).isFalse();
+        assertThat(gateway().checkout("cs_gone")).isEmpty();
+        stripe.verify();
+    }
+
+    @Test
+    @DisplayName("une page de paiement fermée chez Stripe ; une page qui n'est plus ouverte le dit, une panne lève")
+    void a_checkout_is_closed() {
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions/cs_1/expire"))
+            .andExpect(method(HttpMethod.POST))
+            .andRespond(withSuccess("{\"id\":\"cs_1\",\"status\":\"expired\"}", MediaType.APPLICATION_JSON));
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions/cs_2/expire"))
+            .andRespond(withStatus(HttpStatus.BAD_REQUEST).contentType(MediaType.APPLICATION_JSON)
+                .body("{\"error\":{\"message\":\"Only Checkout Sessions with a status in [\\\"open\\\"] can be expired.\"}}"));
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions/cs_3/expire"))
+            .andRespond(withStatus(HttpStatus.INTERNAL_SERVER_ERROR));
+
+        assertThat(gateway().expireCheckout("cs_1")).isTrue();
+        assertThat(gateway().expireCheckout("cs_2")).isFalse();
+        assertThatThrownBy(() -> gateway().expireCheckout("cs_3")).isInstanceOf(StripeApiException.class);
+        assertThatThrownBy(() -> gateway().expireCheckout("cs/../x")).isInstanceOf(StripeApiException.class);
+        stripe.verify();
+    }
+
+    @Test
     @DisplayName("un refus de Stripe lève, avec son message et son code, jamais la clé")
     void a_refusal_says_why() {
         stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions"))

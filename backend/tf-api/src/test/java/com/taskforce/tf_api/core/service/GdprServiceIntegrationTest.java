@@ -160,7 +160,8 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("purgeAccount efface ce qui ouvrait le compte : passkeys, ordinateurs connectés, codes envoyés à l'adresse")
+    @DisplayName("purgeAccount efface ce qui ouvrait le compte : passkeys, ordinateurs connectés, codes envoyés à l'adresse, "
+        + "dernière page de paiement")
     void purge_erases_what_opened_the_account() {
         User other = userRepository.save(User.builder()
             .keycloakId("kc-other").email("other@it.dev").displayName("Other").jobTitle("Designer").isActive(true).build());
@@ -172,6 +173,8 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
                 + "backup_state, label) VALUES (?, ?, 'k'::bytea, false, false, 'Phone')", "cred-" + person.getId(), handle);
             jdbcTemplate.update("INSERT INTO desktop_sessions (user_id, name, token_hash, expires_at, created_at, updated_at) "
                 + "VALUES (?, 'Windows', ?, now(), now(), now())", person.getId(), "hash-" + person.getId());
+            jdbcTemplate.update("INSERT INTO stripe_checkouts (user_id, session_id, opened_at) VALUES (?, ?, now())",
+                person.getId(), "cs_" + person.getId());
             jdbcTemplate.update("INSERT INTO otp_verification (id, otp_code, otp_type, otp_status, email, attempts, max_attempts, "
                 + "expires_at, created_at) VALUES (gen_random_uuid(), '123456', 'PASSWORD_RESET', 'EXPIRED', ?, 0, 5, now(), now())",
                 person.getEmail());
@@ -183,6 +186,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
 
         assertThat(left("user_credentials", "user_entity_user_id", "handle-" + user.getId())).isZero();
         assertThat(left("desktop_sessions", "user_id", user.getId())).isZero();
+        assertThat(left("stripe_checkouts", "user_id", user.getId())).isZero();
         assertThat(left("otp_verification", "email", "gdpr@it.dev")).isZero();
         assertThat(jdbcTemplate.queryForMap("SELECT job_title, passkey_handle FROM users WHERE id = ?", user.getId()))
             .containsEntry("job_title", null)
@@ -190,6 +194,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         // Les autres gardent tout.
         assertThat(left("user_credentials", "user_entity_user_id", "handle-" + other.getId())).isOne();
         assertThat(left("desktop_sessions", "user_id", other.getId())).isOne();
+        assertThat(left("stripe_checkouts", "user_id", other.getId())).isOne();
         assertThat(left("otp_verification", "email", "other@it.dev")).isOne();
     }
 

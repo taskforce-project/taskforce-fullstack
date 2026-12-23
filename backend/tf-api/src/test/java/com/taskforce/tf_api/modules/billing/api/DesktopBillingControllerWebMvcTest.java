@@ -98,6 +98,7 @@ class DesktopBillingControllerWebMvcTest {
         String body = checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"MONTH\",\"seats\":2}")
             .andExpect(jsonPath("$.success").value(false))
             .andExpect(jsonPath("$.message").value("the reason"))
+            .andExpect(jsonPath("$.data.refusal").value(refusal.name()))
             .andReturn().getResponse().getStatus() + "";
 
         assertThat(Integer.parseInt(body)).isEqualTo(DesktopBillingController.status(refusal).value());
@@ -112,6 +113,7 @@ class DesktopBillingControllerWebMvcTest {
         assertThat(DesktopBillingController.status(TeamBilling.Refusal.ALREADY_PAYING)).isEqualTo(HttpStatus.CONFLICT);
         assertThat(DesktopBillingController.status(TeamBilling.Refusal.NO_SUBSCRIPTION)).isEqualTo(HttpStatus.CONFLICT);
         assertThat(DesktopBillingController.status(TeamBilling.Refusal.TOO_FEW_SEATS)).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(DesktopBillingController.status(TeamBilling.Refusal.PAYMENT_PENDING)).isEqualTo(HttpStatus.CONFLICT);
     }
 
     @Test

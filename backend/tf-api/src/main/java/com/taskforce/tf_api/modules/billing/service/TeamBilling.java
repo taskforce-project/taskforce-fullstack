@@ -1,9 +1,12 @@
 package com.taskforce.tf_api.modules.billing.service;
 
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +15,7 @@ import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.service.DesktopSessionService;
 import com.taskforce.tf_api.modules.billing.stripe.BillingInterval;
+import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
 import com.taskforce.tf_api.modules.billing.stripe.StripeGateway;
 import com.taskforce.tf_api.modules.billing.stripe.StripeSettings;
 import com.taskforce.tf_api.modules.billing.stripe.StripeSubscription;
@@ -20,7 +24,6 @@ import com.taskforce.tf_api.modules.licensing.domain.OrganizationMember;
 import com.taskforce.tf_api.modules.licensing.domain.OrganizationRole;
 import com.taskforce.tf_api.modules.licensing.repository.OrganizationMemberRepository;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -31,11 +34,14 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>La licence ne naît jamais d'ici ni de la page où Stripe ramène la personne : seulement du webhook, une fois le
  * paiement passé ({@link StripeWebhookService}).</p>
+ *
+ * <p>Une personne n'a qu'une page de paiement ouverte à la fois ({@link StripeCheckouts}) : la suivante ferme la
+ * précédente chez Stripe, et ne s'ouvre pas tant qu'une page payée n'a pas fait arriver son abonnement sur l'équipe.
+ * Sinon un webhook en retard, ou deux onglets, la feraient payer deux fois.</p>
  */
 @Slf4j
 @Service
 @Profile("!desktop")
-@RequiredArgsConstructor
 public class TeamBilling {
 
     /** Une équipe a deux sièges au moins, comme toute offre d'équipe. */
@@ -47,6 +53,25 @@ public class TeamBilling {
     private final DesktopSessionService sessions;
     private final UserRepository users;
     private final OrganizationMemberRepository members;
+    private final StripeCheckouts checkouts;
+    private final Clock clock;
+
+    @Autowired
+    public TeamBilling(StripeSettings settings, StripeGateway stripe, DesktopSessionService sessions, UserRepository users,
+                       OrganizationMemberRepository members, StripeCheckouts checkouts) {
+        this(settings, stripe, sessions, users, members, checkouts, Clock.systemUTC());
+    }
+
+    TeamBilling(StripeSettings settings, StripeGateway stripe, DesktopSessionService sessions, UserRepository users,
+                OrganizationMemberRepository members, StripeCheckouts checkouts, Clock clock) {
+        this.settings = settings;
+        this.stripe = stripe;
+        this.sessions = sessions;
+        this.users = users;
+        this.members = members;
+        this.checkouts = checkouts;
+        this.clock = clock;
+    }
 
     /** Pourquoi le paiement ne s'ouvre pas : le contrôleur en fait la réponse. */
     public enum Refusal {
@@ -61,7 +86,9 @@ public class TeamBilling {
         /** L'équipe n'a pas d'abonnement à gérer. */
         NO_SUBSCRIPTION,
         /** Moins de sièges que de personnes dans l'équipe. */
-        TOO_FEW_SEATS
+        TOO_FEW_SEATS,
+        /** La page de paiement précédente est payée, et son abonnement n'est pas encore arrivé : l'app attend. */
+        PAYMENT_PENDING
     }
 
     /** Un refus, avec sa raison. */
@@ -86,15 +113,17 @@ public class TeamBilling {
      * La page de paiement d'un abonnement d'équipe pour la personne de cette session : son équipe, ou celle qu'elle crée
      * en payant, sous ce nom. Les sièges sont deux au moins, et jamais moins que les personnes de l'équipe.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public String checkout(String sessionToken, BillingInterval interval, int seats, String teamName) {
         User person = person(sessionToken);
+        checkouts.lock(person.getId());
         Optional<OrganizationMember> membership = members.findWithOrganizationByUserId(person.getId());
         Map<String, String> metadata = new LinkedHashMap<>();
         String customer = null;
         String reference;
+        Organization team = null;
         if (membership.isPresent()) {
-            Organization team = owned(membership.get());
+            team = owned(membership.get());
             if (team.hasRunningSubscription()) {
                 throw new BillingRefusedException(Refusal.ALREADY_PAYING,
                     "This team already has a subscription: manage it from Settings, Account");
@@ -112,11 +141,44 @@ public class TeamBilling {
             metadata.put(StripeSubscription.TEAM, TeamSubscriptions.name(teamName));
             reference = person.getKeycloakId();
         }
+        closePrevious(person, team);
         StripeGateway.Checkout session = stripe.createCheckout(new StripeGateway.CheckoutRequest(
             settings.priceFor(interval), seats, customer, customer == null ? person.getEmail() : null, reference, metadata,
             settings.automaticTax(), settings.page("/billing/done"), settings.page("/billing/cancelled")));
+        checkouts.remember(person.getId(), session.id(), LocalDateTime.now(clock));
         log.info("Checkout session {} opened for {} seats ({})", session.id(), seats, interval);
         return session.url();
+    }
+
+    /**
+     * La page de paiement que la personne a ouverte avant : encore ouverte, elle se ferme chez Stripe ; payée, son
+     * abonnement court peut-être sans être arrivé au service (un webhook en retard, ou manqué), et une autre page le
+     * ferait payer deux fois : rien ne s'ouvre, l'app attend. Payée pour un abonnement fini depuis, elle ne retient rien.
+     */
+    private void closePrevious(User person, Organization team) {
+        Optional<String> previous = checkouts.last(person.getId());
+        if (previous.isEmpty()) {
+            return;
+        }
+        Optional<StripeGateway.CheckoutState> state = stripe.checkout(previous.get());
+        if (state.isPresent() && state.get().open() && !stripe.expireCheckout(previous.get())) {
+            // Payée, ou fermée, pendant qu'on la fermait.
+            state = stripe.checkout(previous.get());
+            if (state.isPresent() && state.get().open()) {
+                throw new StripeApiException("Stripe did not close the previous Checkout session");
+            }
+        }
+        if (state.isEmpty() || !state.get().paid()) {
+            return;
+        }
+        String subscription = state.get().subscriptionId();
+        boolean arrived = team != null && subscription.equals(team.getStripeSubscriptionId());
+        if (!arrived && stripe.subscription(subscription).filter(s -> Organization.running(s.status())).isPresent()) {
+            log.warn("Checkout session {} was paid, but its subscription {} has not reached the service: check the Stripe "
+                + "webhook", previous.get(), subscription);
+            throw new BillingRefusedException(Refusal.PAYMENT_PENDING,
+                "Your payment went through: your team plan comes as soon as Stripe confirms it");
+        }
     }
 
     /** Le portail client de l'équipe de la personne : sa carte, ses factures, le passage au mensuel ou à l'année, la résiliation. */

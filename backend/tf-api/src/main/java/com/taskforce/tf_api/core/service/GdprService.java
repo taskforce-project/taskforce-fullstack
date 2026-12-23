@@ -322,6 +322,7 @@ public class GdprService {
         jdbcTemplate.update("DELETE FROM user_credentials WHERE user_entity_user_id = "
             + "(SELECT passkey_handle FROM users WHERE id = ?)", userId);
         jdbcTemplate.update("DELETE FROM desktop_sessions WHERE user_id = ?", userId);
+        jdbcTemplate.update("DELETE FROM stripe_checkouts WHERE user_id = ?", userId); // sa dernière page de paiement
         leaveTeam(userId);
         jdbcTemplate.update("DELETE FROM otp_verification WHERE user_id = ? OR email = ?", userId, u.getEmail());
         // Invitations REÇUES : la colonne `email` de workspace_invitations garde l'email de l'utilisateur

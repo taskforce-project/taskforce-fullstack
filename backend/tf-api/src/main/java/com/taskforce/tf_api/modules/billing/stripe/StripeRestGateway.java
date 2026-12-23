@@ -27,7 +27,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * Stripe par son API REST, sans bibliothèque : trois appels et une signature n'en demandent pas (le code retiré le
+ * Stripe par son API REST, sans bibliothèque : quelques appels et une signature n'en demandent pas (le code retiré le
  * 16/10 utilisait stripe-java). Les paramètres partent encodés comme un formulaire, comme Stripe les attend. La version
  * d'API est fixée ({@link #API_VERSION}) : les réponses gardent leur forme quand le compte change la sienne. Chaque appel
  * a son délai : un Stripe qui ne répond plus ne tient pas une requête sans fin.
@@ -101,6 +101,30 @@ public class StripeRestGateway implements StripeGateway {
             throw new StripeApiException("Stripe answered without the address of the Checkout page");
         }
         return new Checkout(session.path("id").asText(""), url);
+    }
+
+    @Override
+    public Optional<CheckoutState> checkout(String sessionId) {
+        return call(HttpMethod.GET, "/checkout/sessions/" + requireId(sessionId), null, "read a Checkout session")
+            .map(session -> {
+                JsonNode subscription = session.path("subscription");
+                String id = subscription.isObject() ? subscription.path("id").asText("") : subscription.asText("");
+                return new CheckoutState(session.path("status").asText(""), id.isBlank() ? null : id);
+            });
+    }
+
+    @Override
+    public boolean expireCheckout(String sessionId) {
+        try {
+            return call(HttpMethod.POST, "/checkout/sessions/" + requireId(sessionId) + "/expire",
+                new LinkedMultiValueMap<>(), "close a Checkout session").isPresent();
+        } catch (StripeApiException e) {
+            // Stripe ne ferme qu'une page ouverte, et refuse les autres (400) : payée ou fermée entre-temps.
+            if (e.getCause() instanceof RestClientResponseException refused && refused.getStatusCode().value() == 400) {
+                return false;
+            }
+            throw e;
+        }
     }
 
     @Override

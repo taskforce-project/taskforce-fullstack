@@ -36,8 +36,9 @@ public class DesktopBillingController {
 
     /**
      * POST /api/auth/desktop/billing/checkout : l'adresse de la page de paiement. 401 si la session ne vaut plus ; 403 si
-     * la personne n'est pas la propriétaire de son équipe ; 409 si l'équipe paie déjà, ou a moins de sièges que de
-     * personnes ; 503 si le service n'a pas ses réglages de Stripe ; 502 si Stripe refuse ou ne répond pas.
+     * la personne n'est pas la propriétaire de son équipe ; 409 si l'équipe paie déjà, a moins de sièges que de personnes,
+     * ou si la page précédente est payée sans que son abonnement soit arrivé ; 503 si le service n'a pas ses réglages de
+     * Stripe ; 502 si Stripe refuse ou ne répond pas. Un refus nomme sa raison dans {@code data.refusal}.
      */
     @PostMapping("/checkout")
     public ResponseEntity<ApiResponse<BillingPageResponse>> checkout(@Valid @RequestBody DesktopCheckoutRequest request) {
@@ -55,9 +56,10 @@ public class DesktopBillingController {
 
     private ResponseEntity<ApiResponse<BillingPageResponse>> page(Supplier<String> url) {
         try {
-            return ResponseEntity.ok(ApiResponse.success(new BillingPageResponse(url.get())));
+            return ResponseEntity.ok(ApiResponse.success(BillingPageResponse.page(url.get())));
         } catch (TeamBilling.BillingRefusedException e) {
-            return ResponseEntity.status(status(e.refusal())).body(ApiResponse.error(e.getMessage()));
+            return ResponseEntity.status(status(e.refusal()))
+                .body(ApiResponse.error(e.getMessage(), BillingPageResponse.refused(e.refusal().name())));
         } catch (StripeApiException e) {
             log.warn("Stripe could not open a billing page: {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
@@ -70,7 +72,7 @@ public class DesktopBillingController {
             case UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             case SESSION_ENDED -> HttpStatus.UNAUTHORIZED;
             case NOT_OWNER -> HttpStatus.FORBIDDEN;
-            case ALREADY_PAYING, NO_SUBSCRIPTION, TOO_FEW_SEATS -> HttpStatus.CONFLICT;
+            case ALREADY_PAYING, NO_SUBSCRIPTION, TOO_FEW_SEATS, PAYMENT_PENDING -> HttpStatus.CONFLICT;
         };
     }
 }
