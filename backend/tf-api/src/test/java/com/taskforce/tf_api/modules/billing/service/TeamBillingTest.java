@@ -114,6 +114,8 @@ class TeamBillingTest {
         assertThat(request.cancelUrl()).isEqualTo("https://app.example/billing/cancelled");
         // L'essai court jusqu'au 06/01/2027 : le premier paiement attend sa fin, les jours offerts ne se paient pas.
         assertThat(request.firstPaymentAt()).isEqualTo(Instant.parse("2027-01-06T00:00:00Z"));
+        // La page se paie une heure, pas les 24 heures de Stripe.
+        assertThat(request.expiresAt()).isEqualTo(Instant.parse("2026-03-10T13:00:00Z"));
     }
 
     @Test
@@ -295,6 +297,7 @@ class TeamBillingTest {
         assertThat(request.clientReferenceId()).isEqualTo("kc-ada");
         assertThat(request.customerEmail()).isEqualTo("ada@example.org");
         assertThat(request.firstPaymentAt()).isNull();
+        assertThat(request.expiresAt()).isEqualTo(Instant.parse("2026-03-10T13:00:00Z"));
     }
 
     @Test

@@ -14,7 +14,8 @@ public interface StripeGateway {
 
     /**
      * Ce qu'un Checkout d'abonnement demande. {@code firstPaymentAt}, quand l'équipe a déjà une offre qui court (un essai,
-     * une offre donnée, une période payée héritée) : le premier paiement attend sa fin.
+     * une offre donnée, une période payée héritée) : le premier paiement attend sa fin. {@code expiresAt} : la page ne se
+     * paie plus après (Stripe la ferme ; 30 minutes au moins, 24 heures au plus, 24 heures sans elle).
      */
     record CheckoutRequest(
         String priceId,
@@ -26,7 +27,8 @@ public interface StripeGateway {
         boolean automaticTax,
         String successUrl,
         String cancelUrl,
-        Instant firstPaymentAt
+        Instant firstPaymentAt,
+        Instant expiresAt
     ) {
     }
 

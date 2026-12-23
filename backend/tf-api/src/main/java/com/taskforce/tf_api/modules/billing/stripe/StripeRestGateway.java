@@ -83,6 +83,9 @@ public class StripeRestGateway implements StripeGateway {
         } else if (request.customerEmail() != null) {
             form.add("customer_email", request.customerEmail());
         }
+        if (request.expiresAt() != null) {
+            form.add("expires_at", String.valueOf(request.expiresAt().getEpochSecond()));
+        }
         if (request.firstPaymentAt() != null) {
             // L'abonnement est à l'essai (trialing) jusque-là : la carte est prise, le premier paiement attend.
             form.add("subscription_data[trial_end]", String.valueOf(request.firstPaymentAt().getEpochSecond()));

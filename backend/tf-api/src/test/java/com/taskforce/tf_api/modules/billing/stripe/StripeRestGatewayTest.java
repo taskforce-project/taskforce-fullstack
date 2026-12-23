@@ -80,7 +80,7 @@ class StripeRestGatewayTest {
     private StripeGateway.CheckoutRequest checkout(String customerId, boolean tax) {
         return new StripeGateway.CheckoutRequest("price_month", 4, customerId, "ada@example.org", "org-uuid",
             Map.of(StripeSubscription.ORGANIZATION, "org-uuid"), tax,
-            "https://app.example/billing/done", "https://app.example/billing/cancelled", null);
+            "https://app.example/billing/done", "https://app.example/billing/cancelled", null, null);
     }
 
     @Test
@@ -93,10 +93,26 @@ class StripeRestGatewayTest {
 
         gateway().createCheckout(new StripeGateway.CheckoutRequest("price_month", 4, null, "ada@example.org", "org-uuid",
             Map.of(), false, "https://app.example/billing/done", "https://app.example/billing/cancelled",
-            java.time.Instant.parse("2027-01-06T00:00:00Z")));
+            java.time.Instant.parse("2027-01-06T00:00:00Z"), null));
 
         stripe.verify();
         assertThat(one("subscription_data[trial_end]")).isEqualTo("1799193600");
+    }
+
+    @Test
+    @DisplayName("la page ne se paie plus après l'heure que le service lui donne, à la seconde près")
+    void the_page_expires() {
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions"))
+            .andExpect(form())
+            .andRespond(withSuccess("{\"id\":\"cs_test_3\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_3\"}",
+                MediaType.APPLICATION_JSON));
+
+        gateway().createCheckout(new StripeGateway.CheckoutRequest("price_month", 4, null, "ada@example.org", "org-uuid",
+            Map.of(), false, "https://app.example/billing/done", "https://app.example/billing/cancelled", null,
+            java.time.Instant.parse("2026-03-10T13:00:00Z")));
+
+        stripe.verify();
+        assertThat(one("expires_at")).isEqualTo("1773147600");
     }
 
     @Test
@@ -131,7 +147,7 @@ class StripeRestGatewayTest {
         assertThat(one("subscription_data[metadata][tf_organization]")).isEqualTo("org-uuid");
         // Ni essai Stripe (l'essai est une licence, sans carte), ni TVA tant que le réglage est éteint.
         assertThat(sent).doesNotContainKeys("customer", "subscription_data[trial_period_days]", "subscription_data[trial_end]",
-            "automatic_tax[enabled]",
+            "expires_at", "automatic_tax[enabled]",
             "tax_id_collection[enabled]", "billing_address_collection", "customer_update[address]");
     }
 

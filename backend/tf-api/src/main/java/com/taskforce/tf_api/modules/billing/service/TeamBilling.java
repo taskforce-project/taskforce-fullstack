@@ -59,6 +59,15 @@ public class TeamBilling {
      */
     public static final Duration FIRST_PAYMENT_MIN_DELAY = Duration.ofHours(49);
 
+    /**
+     * Une page de paiement se paie pendant une heure, le temps que le retour vers l'app l'attend
+     * ({@code desktop/src/billing-return.ts}), et non les 24 heures de Stripe : moins longtemps elle reste payable, moins
+     * ce qui change entre-temps (la personne effacée, ou qui n'est plus propriétaire de l'équipe) peut arriver après
+     * elle. Stripe en veut 30 minutes au moins. Le premier paiement d'une offre qui court reste aussi à 48 heures au
+     * moins du paiement : 49 à l'ouverture ({@link #FIRST_PAYMENT_MIN_DELAY}), moins l'heure de la page.
+     */
+    public static final Duration CHECKOUT_LIFETIME = Duration.ofHours(1);
+
     private final StripeSettings settings;
     private final StripeGateway stripe;
     private final DesktopSessionService sessions;
@@ -157,7 +166,8 @@ public class TeamBilling {
         StripeGateway.Checkout session = stripe.createCheckout(new StripeGateway.CheckoutRequest(
             settings.priceFor(interval), seats, customer, customer == null ? person.getEmail() : null, reference, metadata,
             settings.automaticTax(), settings.page("/billing/done") + AppReturn.query(back),
-            settings.page("/billing/cancelled") + AppReturn.query(back), team == null ? null : firstPaymentAt(team)));
+            settings.page("/billing/cancelled") + AppReturn.query(back), team == null ? null : firstPaymentAt(team),
+            clock.instant().plus(CHECKOUT_LIFETIME)));
         checkouts.remember(person.getId(), session.id(), LocalDateTime.now(clock));
         log.info("Checkout session {} opened for {} seats ({})", session.id(), seats, interval);
         return session.url();
