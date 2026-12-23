@@ -59,15 +59,19 @@ public class MissionSources {
     private static final Pattern BYTE = Pattern.compile("^(0|25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]?)$");
     /** Un segment de chemin « . » ou « .. », écrit aussi en {@code %2e} : l'URL standard le résout. */
     private static final Pattern DOT_SEGMENT = Pattern.compile("^(\\.|%2[eE]){1,2}$");
-    /** Ceux des caractères lus de deux façons qui ne se voient pas : les deux liants, les bouche-trous du hangeul, deux voyelles khmères. */
-    private static final String INVISIBLE = "\u200c\u200d\u115f\u1160\u17b4\u17b5\u3164\uffa0";
+    /**
+     * Ceux des caractères lus de deux façons qui ne se voient pas : les deux liants, les bouche-trous du hangeul, deux voyelles
+     * khmères, et le trait d'union conditionnel mongol, qui ne se montre qu'en fin de ligne : l'IDN de Java l'ôte, le
+     * navigateur le garde (R159 de #595).
+     */
+    private static final String INVISIBLE = "\u200c\u200d\u115f\u1160\u17b4\u17b5\u3164\uffa0\u1806";
     /** Le début d'une adresse : son schéma, puis ce qui nomme le site, jusqu'au chemin. */
     private static final Pattern AUTHORITY = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]*://)([^/?#]*)(.*)$", Pattern.DOTALL);
     /**
      * Les caractères qu'un navigateur et l'IDN de Java, qui lit les noms avec Unicode 3.2, ne lisent pas de la même façon :
      * « ß » reste « ß » ou devient « ss », « Ӏ » devient « ӏ » ou reste « Ӏ », un caractère qui ne se voit pas tombe ou
      * reste. Un tel nom désigne deux sites. La liste est celle que donne la comparaison des deux lectures, caractère par
-     * caractère, sur tout Unicode (R161 de #570, second tour, N4).
+     * caractère, sur tout Unicode (R161 de #570, second tour, N4), chacun lu seul puis au milieu d'une étiquette (R159 de #595).
      */
     private static final Pattern TWO_READINGS = Pattern.compile("[\u00df\u03c2\u04c0\u10a0-\u10c5\u2132\u2183" + INVISIBLE
         + "\\x{2F868}\\x{2F874}\\x{2F91F}\\x{2F95F}\\x{2F9BF}]");

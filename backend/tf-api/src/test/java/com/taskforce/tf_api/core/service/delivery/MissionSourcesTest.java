@@ -198,6 +198,16 @@ class MissionSourcesTest {
     }
 
     @Test
+    @DisplayName("U+1806, que l'IDN de Java ôte au milieu d'un nom et que le navigateur garde, se lit comme deux sites (R159 de #595)")
+    void the_mongolian_todo_soft_hyphen_reads_as_two_sites() {
+        // Au milieu d'un nom, l'IDN de Java l'ôtait, et l'espace gardait docs.example.com ; le navigateur lit docs.xn--example-sl3b.com.
+        assertThat(MissionSources.refusal("https://docs.ex\u1806ample.com/api/")).isEqualTo("This site's name has an invisible "
+            + "character between \u201cdocs.ex\u201d and \u201cample.com\u201d: some programs drop it, others keep it, and each "
+            + "reading is a different site. Remove it, unless the site's name has it: then " + MissionSources.IN_ASCII);
+        assertThat(MissionSources.readOtherwise("https://docs.ex\u1806ample.com/api/")).isTrue();
+    }
+
+    @Test
     @DisplayName("un port au-dessus de 65535 se refuse, comme l'URL standard le fait (R161 de #570, second tour, N6)")
     void a_port_above_65535_is_refused() {
         assertThat(MissionSources.refusal("https://docs.example.com:99999/")).isEqualTo("A port is a number up to 65535, and this "
