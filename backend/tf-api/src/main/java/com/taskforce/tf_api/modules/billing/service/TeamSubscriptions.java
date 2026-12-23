@@ -34,6 +34,10 @@ import lombok.extern.slf4j.Slf4j;
  * prendre (un second pour la même équipe, la personne devenue simple membre d'une autre, un compte effacé depuis),
  * s'arrête tout de suite chez Stripe : sinon il prélèverait chaque période pour rien. Le journal dit de rembourser son
  * premier paiement dans le tableau de bord de Stripe.</p>
+ *
+ * <p>L'équipe se lit verrouillée : la purge de sa propriétaire, qui la verrouille aussi, passe avant ou après, jamais au
+ * milieu ; sinon une équipe lue avant la purge et écrite après elle retrouverait les identifiants effacés. L'abonnement
+ * d'un compte effacé que Stripe n'a pas encore arrêté ({@link ErasedPayerSubscriptions}) ne se relie à aucune équipe.</p>
  */
 @Slf4j
 @Service
@@ -48,14 +52,22 @@ public class TeamSubscriptions {
     private final OrganizationMemberRepository members;
     private final UserRepository users;
     private final StripeGateway stripe;
+    private final ErasedPayerSubscriptions erased;
 
     /** L'abonnement s'écrit sur son équipe ; faux quand il n'en a pas. */
     @Transactional
     public boolean apply(StripeSubscription subscription, Instant now) {
         Optional<SubscriptionTerms> terms = SubscriptionTerms.of(subscription, now);
         Optional<SubscriptionTerms> paying = terms.filter(SubscriptionTerms::paying);
-        Optional<Organization> team = organizations.findByStripeSubscriptionId(subscription.id())
-            .or(() -> paying.flatMap(t -> named(subscription)))
+        Optional<Organization> team = organizations.lockByStripeSubscriptionId(subscription.id());
+        // Lu après le verrou : une purge qui le tenait a fini, et sa ligne d'effacement se voit.
+        if (team.isEmpty() && paying.isPresent() && erased.pending(subscription.id())) {
+            log.error("Stripe subscription {} of an erased account still runs at Stripe: it is linked to no team, and its "
+                + "erasure at Stripe is tried again. If it was charged again, refund that payment in the Stripe dashboard",
+                subscription.id());
+            return false;
+        }
+        team = team.or(() -> paying.flatMap(t -> named(subscription)))
             .or(() -> paying.flatMap(t -> created(subscription, t)));
         if (team.isEmpty()) {
             if (paying.isPresent() && fromCheckout(subscription)) {
@@ -98,7 +110,7 @@ public class TeamSubscriptions {
             return Optional.empty();
         }
         try {
-            return organizations.findByUuid(UUID.fromString(uuid)).filter(team -> free(team, subscription));
+            return organizations.lockByUuid(UUID.fromString(uuid)).filter(team -> free(team, subscription));
         } catch (IllegalArgumentException e) {
             log.warn("Stripe subscription {} names a team that is not one: {}", subscription.id(), uuid);
             return Optional.empty();

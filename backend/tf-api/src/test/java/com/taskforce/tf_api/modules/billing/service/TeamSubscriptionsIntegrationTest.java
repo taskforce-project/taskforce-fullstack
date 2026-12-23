@@ -11,6 +11,11 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -19,7 +24,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
@@ -37,7 +47,7 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
  * Un abonnement Stripe qui s'écrit sur son équipe, contre un <b>vrai Postgres</b> (V141) : la colonne de chaque donnée,
  * l'unicité des identifiants de Stripe, et l'équipe que chaque abonnement trouve, ou qu'il crée.
  */
-@Import(TeamSubscriptions.class)
+@Import({TeamSubscriptions.class, ErasedPayerSubscriptions.class})
 @DisplayName("TeamSubscriptions : l'abonnement et son équipe (intégration Postgres)")
 class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
 
@@ -50,6 +60,8 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
     @Autowired private OrganizationMemberRepository members;
     @Autowired private UserRepository users;
     @Autowired private TestEntityManager entities;
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private PlatformTransactionManager transactions;
 
     @MockitoBean private StripeGateway stripe;
 
@@ -131,6 +143,78 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
         // Le second ne prélève plus : il s'arrête chez Stripe ; celui que l'équipe a pris court.
         verify(stripe).cancelNow("sub_second");
         verify(stripe, never()).cancelNow("sub_again");
+    }
+
+    @Test
+    @DisplayName("l'abonnement d'un compte effacé que Stripe n'a pas encore arrêté ne revient pas sur l'équipe qu'il payait")
+    void an_erased_payers_subscription_does_not_come_back() {
+        // La purge a effacé les identifiants de l'équipe passée à l'héritier, et noté le client à effacer chez Stripe ;
+        // l'effacement n'a pas encore pu se faire, et le renouvellement arrive.
+        Organization handed = team("Handed over", OrganizationPlan.TEAM, null, null);
+        jdbc.update("INSERT INTO stripe_erasures (stripe_customer_id, stripe_subscription_id, created_at) "
+            + "VALUES ('cus_sub_erased', 'sub_erased', now())");
+
+        assertThat(teams.apply(subscription("sub_erased", "active", 2,
+            Map.of(StripeSubscription.ORGANIZATION, handed.getUuid().toString())), NOW)).isFalse();
+
+        Organization after = reread(handed);
+        assertThat(after.getStripeSubscriptionId()).isNull();
+        assertThat(after.getStripeCustomerId()).isNull();
+        assertThat(after.getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 31, 0, 0));
+        // Son arrêt est l'affaire de l'effacement qui reprend : pas d'appel ici.
+        verify(stripe, never()).cancelNow(anyString());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("un renouvellement pendant la purge de la payeuse l'attend, et ne rend pas ses identifiants à l'équipe")
+    void a_renewal_during_the_purge_waits_for_it() throws Exception {
+        TransactionTemplate committed = new TransactionTemplate(transactions);
+        UUID uuid = UUID.randomUUID();
+        Long id = committed.execute(status -> organizations.save(Organization.builder().uuid(uuid).name("Race")
+            .plan(OrganizationPlan.TEAM).seats(2).paidUntil(LocalDateTime.of(2026, 3, 31, 0, 0))
+            .stripeCustomerId("cus_sub_race").stripeSubscriptionId("sub_race").subscriptionStatus("active").build()).getId());
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            // La purge, comme GdprService la fait : l'équipe verrouillée, ses identifiants effacés, le client à effacer.
+            Future<?> purge = pool.submit(() -> committed.executeWithoutResult(status -> {
+                jdbc.query("SELECT id FROM organizations WHERE id = ? FOR UPDATE", rs -> null, id);
+                locked.countDown();
+                try {
+                    release.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                jdbc.update("UPDATE organizations SET stripe_customer_id = NULL, stripe_subscription_id = NULL, "
+                    + "subscription_status = NULL WHERE id = ?", id);
+                jdbc.update("INSERT INTO stripe_erasures (stripe_customer_id, stripe_subscription_id, created_at) "
+                    + "VALUES ('cus_sub_race', 'sub_race', now())");
+            }));
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+            // Le webhook du renouvellement, relu chez Stripe pendant ce temps.
+            Future<Boolean> renewal = pool.submit(() -> teams.apply(subscription("sub_race", "active", 2,
+                Map.of(StripeSubscription.ORGANIZATION, uuid.toString())), NOW));
+            Thread.sleep(500);
+            assertThat(renewal.isDone()).as("the renewal waits for the purge").isFalse();
+
+            release.countDown();
+            purge.get(10, TimeUnit.SECONDS);
+
+            assertThat(renewal.get(10, TimeUnit.SECONDS)).isFalse();
+            assertThat(jdbc.queryForMap("SELECT stripe_customer_id, stripe_subscription_id FROM organizations WHERE id = ?", id))
+                .containsEntry("stripe_customer_id", null).containsEntry("stripe_subscription_id", null);
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+            // Hors transaction, tout ce que cet essai a écrit est validé, la personne du @BeforeEach comprise.
+            committed.executeWithoutResult(status -> {
+                jdbc.update("DELETE FROM stripe_erasures WHERE stripe_subscription_id = 'sub_race'");
+                jdbc.update("DELETE FROM organizations WHERE id = ?", id);
+                jdbc.update("DELETE FROM users WHERE id = ?", ada.getId());
+            });
+        }
     }
 
     @Test

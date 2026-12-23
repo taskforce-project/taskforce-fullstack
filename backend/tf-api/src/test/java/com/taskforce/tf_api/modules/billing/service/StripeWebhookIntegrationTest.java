@@ -45,7 +45,7 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
  * traitement échoue que Stripe peut relivrer, et deux événements d'un même abonnement qui passent l'un après l'autre.
  * Stripe est simulé : aucun appel réseau.
  */
-@Import({StripeWebhookService.class, StripeEventLog.class, TeamSubscriptions.class})
+@Import({StripeWebhookService.class, StripeEventLog.class, TeamSubscriptions.class, ErasedPayerSubscriptions.class})
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @TestPropertySource(properties = "spring.datasource.hikari.maximum-pool-size=6")
 @DisplayName("StripeWebhookService : les événements et leurs transactions (intégration Postgres)")
