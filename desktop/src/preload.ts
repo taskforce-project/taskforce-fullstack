@@ -38,6 +38,14 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
   profiles: (): Promise<unknown> => ipcRenderer.invoke("desktop:profiles"),
   openProfile: (profileId: string): Promise<unknown> => ipcRenderer.invoke("desktop:open-profile", profileId),
   openAccountPage: (): Promise<void> => ipcRenderer.invoke("desktop:account-page"),
+  // Payer l'équipe : la page de paiement de Stripe, ou son portail client, s'ouvre dans le navigateur ; la licence se
+  // relit ensuite à la demande, le temps que le paiement arrive au service.
+  billing: {
+    checkout: (choice: { interval: "MONTH" | "YEAR"; seats: number; team?: string }): Promise<unknown> =>
+      ipcRenderer.invoke("desktop:billing-checkout", choice),
+    portal: (): Promise<unknown> => ipcRenderer.invoke("desktop:billing-portal"),
+    refreshLicense: (): Promise<void> => ipcRenderer.invoke("desktop:license-refresh"),
+  },
   checkForUpdates: (): Promise<unknown> => ipcRenderer.invoke("desktop:check-updates"),
   // Mise à jour : son état (téléchargement, prête), reçu à chaque changement, et le redémarrage sur la nouvelle version.
   updater: {

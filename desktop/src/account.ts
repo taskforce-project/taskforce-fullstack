@@ -208,6 +208,70 @@ export async function license(sessionToken: string, timeoutMs = ANSWER_TIMEOUT_M
   return response.license;
 }
 
+/** La période d'un abonnement d'équipe : 12 € HT par personne et par mois, ou 120 € HT par an. */
+export type BillingInterval = "MONTH" | "YEAR";
+
+/** Ce que l'app demande pour payer son équipe : la période, les sièges, et le nom de l'équipe à créer s'il n'y en a pas. */
+export interface CheckoutChoice {
+  interval: BillingInterval;
+  seats: number;
+  team?: string;
+}
+
+/** Les sièges d'une équipe, comme le service les accepte (`DesktopCheckoutRequest`). */
+export const MIN_SEATS = 2;
+export const MAX_SEATS = 9999;
+const MAX_TEAM_NAME = 120;
+
+/** Le choix envoyé par l'interface, vérifié avant de partir vers le service ; `null` s'il ne tient pas. */
+export function readCheckoutChoice(value: unknown): CheckoutChoice | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { interval, seats, team } = value as Record<string, unknown>;
+  if (interval !== "MONTH" && interval !== "YEAR") return null;
+  if (typeof seats !== "number" || !Number.isInteger(seats) || seats < MIN_SEATS || seats > MAX_SEATS) return null;
+  if (team !== undefined && (typeof team !== "string" || team.length > MAX_TEAM_NAME)) return null;
+  return { interval, seats, ...(typeof team === "string" && team.trim() ? { team: team.trim() } : {}) };
+}
+
+/**
+ * Les pages de Stripe que l'app ouvre dans le navigateur : la page de paiement (Checkout) et le portail client. Rien
+ * d'autre ne s'ouvre d'une réponse du service : une adresse en https, sur l'un de ces deux domaines.
+ */
+const STRIPE_PAGES = ["checkout.stripe.com", "billing.stripe.com"];
+
+export function stripePage(value: unknown): string {
+  if (typeof value === "object" && value !== null && "url" in value && typeof value.url === "string") {
+    try {
+      const url = new URL(value.url);
+      if (url.protocol === "https:" && STRIPE_PAGES.includes(url.hostname) && !url.username && !url.password) {
+        return url.toString();
+      }
+    } catch {
+      // Une adresse illisible n'est pas une page de Stripe.
+    }
+  }
+  throw new Error("The TaskForce account service answered without a Stripe page");
+}
+
+/**
+ * La page de paiement de l'équipe du compte, à ouvrir dans le navigateur. La licence de l'équipe ne vient pas de cette
+ * page : le service la rend une fois le paiement reçu de Stripe, et l'app la relit. {@link SessionEndedError} si la session
+ * est fermée.
+ */
+export async function checkout(sessionToken: string, choice: CheckoutChoice): Promise<string> {
+  return stripePage(await api<unknown>("/api/auth/desktop/billing/checkout", {
+    token: sessionToken,
+    interval: choice.interval,
+    seats: choice.seats,
+    ...(choice.team ? { team: choice.team } : {}),
+  }));
+}
+
+/** Le portail client de Stripe pour l'équipe du compte : la carte, les factures, la période, la résiliation. */
+export async function billingPortal(sessionToken: string): Promise<string> {
+  return stripePage(await api<unknown>("/api/auth/desktop/billing/portal", { token: sessionToken }));
+}
+
 /** Ferme la session côté compte ; sans réseau, l'app oublie quand même la session locale. */
 export async function revoke(sessionToken: string): Promise<void> {
   await api("/api/auth/desktop/revoke", { token: sessionToken });
@@ -215,6 +279,20 @@ export async function revoke(sessionToken: string): Promise<void> {
 
 /** Page du compte dans la webapp : adresse, mot de passe, double authentification, passkeys, ordinateurs connectés. */
 export const accountPageUrl = (): string => `${WEB_URL}/account`;
+
+/**
+ * Échec d'une page de paiement dit pour la personne. Les refus du service sont déjà des phrases pour elle (le nombre de
+ * sièges, l'équipe qui paie déjà, la seule propriétaire qui paie) ; le reste, technique, reste dans le journal de l'app.
+ */
+export function billingError(message: string): string {
+  if (/fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|timed? ?out|aborted/i.test(message)) {
+    return "TaskForce couldn't reach your account. Check your connection and try again.";
+  }
+  if (/answered \d{3}|answered without|could not be read/i.test(message)) {
+    return "The payment page didn't open. Try again in a moment.";
+  }
+  return message;
+}
 
 /** Échec de connexion dit pour la personne ; le message technique reste dans le journal de l'app. */
 export function signInError(message: string): string {

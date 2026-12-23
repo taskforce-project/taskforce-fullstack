@@ -18,10 +18,15 @@ import { join } from "node:path";
 import {
   ACCOUNT_SERVER,
   accountPageUrl,
+  billingError,
+  billingPortal,
+  checkout,
   KNOWN_ACCOUNT_SERVERS,
   license,
+  readCheckoutChoice,
   refresh,
   revoke,
+  SessionEndedError,
   signIn,
   signInError,
 } from "./account";
@@ -271,6 +276,27 @@ function startRenewal(profile: Profile, first?: RenewalOutcome): Promise<void> {
     return state === "valid" ? "renewed" : state;
   }, () => net.isOnline());
   return renewal.start(first);
+}
+
+/**
+ * Ouvre dans le navigateur une page de Stripe demandée au service avec la session du poste. Une session fermée en ligne
+ * se dit par la relecture du compte, comme chaque jour : le compte se détache du poste.
+ */
+async function openBillingPage(what: string, page: (sessionToken: string) => Promise<string>): Promise<
+  { ok: true } | { ok: false; error: string }
+> {
+  const profile = stack?.profile ?? settings.profile();
+  const sessionToken = profile && settings.account() ? settings.secret(profile.id, "sessionToken") : undefined;
+  if (!sessionToken) return { ok: false, error: "Sign in to your TaskForce account first." };
+  try {
+    await shell.openExternal(await page(sessionToken));
+    log.info(`${what} opened in the browser`);
+    return { ok: true };
+  } catch (error) {
+    log.warn(`${what} failed: ${(error as Error).message}`);
+    if (error instanceof SessionEndedError) void renewal?.wake();
+    return { ok: false, error: billingError((error as Error).message) };
+  }
 }
 
 /** L'interface relit ce que vaut la licence (cf. license-store.ts) : la coque vient de la relire, ou de l'effacer. */
@@ -639,6 +665,19 @@ function registerIpc(): void {
     };
   });
   ipcMain.handle("desktop:account-page", () => shell.openExternal(accountPageUrl()));
+  // Payer l'équipe du compte : la page de paiement de Stripe, ou son portail client, dans le navigateur (conception §3.4).
+  // La licence ne vient pas de la page : le service la rend une fois que Stripe lui a dit le paiement, et l'interface
+  // demande à la coque de la relire (`desktop:license-refresh`) pendant qu'elle attend.
+  ipcMain.handle("desktop:billing-checkout", async (_event, input: unknown) => {
+    const choice = readCheckoutChoice(input);
+    if (!choice) return { ok: false, error: "Choose monthly or yearly, and 2 seats or more." };
+    return openBillingPage("Checkout", (sessionToken) => checkout(sessionToken, choice));
+  });
+  ipcMain.handle("desktop:billing-portal", () => openBillingPage("Billing portal", billingPortal));
+  // Relire la licence tout de suite, comme au réveil du poste : l'interface attend celle du paiement.
+  ipcMain.handle("desktop:license-refresh", async () => {
+    await renewal?.wake();
+  });
   // Le compte du profil ouvert, lu à l'instant : une session fermée en ligne l'a peut-être détaché depuis le lancement.
   ipcMain.handle("desktop:account", () => {
     const account = settings.account();
