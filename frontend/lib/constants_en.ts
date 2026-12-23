@@ -574,7 +574,7 @@ export const CONSTANTS_EN = {
     done: "Go back to TaskForce: your team plan appears there as soon as Stripe confirms the payment. You can close this tab.",
     cancelledTitle: "The payment was cancelled",
     cancelled: "Nothing was charged. You can start again from TaskForce, in Settings, Account.",
-    backTitle: "Your subscription is up to date",
+    backTitle: "You're back from Stripe",
     back: "Go back to TaskForce: changes appear there in a moment. You can close this tab.",
   },
 

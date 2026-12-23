@@ -28,7 +28,9 @@ describe("the pages Stripe sends the browser back to", () => {
     unmount()
 
     render(<BillingReturn outcome="back" />)
-    expect(screen.getByRole("heading", { name: "Your subscription is up to date" })).toBeInTheDocument()
+    // La page ne sait rien de ce qui a changé dans le portail : la personne vient peut-être de résilier.
+    expect(screen.getByRole("heading", { name: "You're back from Stripe" })).toBeInTheDocument()
+    expect(screen.getByRole("status")).not.toHaveTextContent(/up to date/i)
   })
 
   it("opens its three pages only", async () => {
