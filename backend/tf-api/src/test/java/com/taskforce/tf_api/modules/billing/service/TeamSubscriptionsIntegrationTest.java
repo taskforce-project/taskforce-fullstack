@@ -138,6 +138,54 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("payé pendant l'essai qui court, l'abonnement est en essai (trialing) jusqu'à sa fin : l'équipe le prend, "
+        + "et passe à l'offre Équipe")
+    void a_trialing_subscription_takes_its_team() {
+        Organization trial = team("Trial team", OrganizationPlan.TRIAL, null, null);
+
+        assertThat(teams.apply(subscription("sub_trialing", "trialing", 2,
+            Map.of(StripeSubscription.ORGANIZATION, trial.getUuid().toString())), NOW)).isTrue();
+
+        Organization written = reread(trial);
+        assertThat(written.getPlan()).isEqualTo(OrganizationPlan.TEAM);
+        assertThat(written.getStripeSubscriptionId()).isEqualTo("sub_trialing");
+        assertThat(written.getSubscriptionStatus()).isEqualTo("trialing");
+        assertThat(written.getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 4, 8, 0, 0));
+        assertThat(written.getRenewsAt()).isEqualTo(LocalDateTime.of(2026, 4, 1, 0, 0));
+        assertThat(written.hasRunningSubscription()).isTrue();
+        verify(stripe, never()).cancelNow(anyString());
+    }
+
+    @Test
+    @DisplayName("un événement d'un abonnement déjà fini qui nomme une équipe sans abonnement ne la relie pas")
+    void an_ended_subscription_does_not_link_its_team() {
+        Organization granted = team("Granted", OrganizationPlan.GRANTED, null, null);
+
+        assertThat(teams.apply(subscription("sub_ended_named", "canceled", 2,
+            Map.of(StripeSubscription.ORGANIZATION, granted.getUuid().toString())), NOW)).isFalse();
+
+        Organization after = reread(granted);
+        assertThat(after.getPlan()).isEqualTo(OrganizationPlan.GRANTED);
+        assertThat(after.getStripeSubscriptionId()).isNull();
+        assertThat(after.getStripeCustomerId()).isNull();
+        assertThat(after.getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 31, 0, 0));
+    }
+
+    @Test
+    @DisplayName("un nouvel abonnement qui doit déjà un paiement a sa propre grâce : la fin plus proche d'un autre ne reste pas")
+    void a_new_owing_subscription_has_its_own_grace() {
+        Organization owing = team("Owing", OrganizationPlan.TEAM, null, "past_due");
+        owing.setPaidUntil(LocalDateTime.of(2026, 3, 5, 0, 0));
+        entities.flush();
+
+        assertThat(teams.apply(subscription("sub_new_owing", "past_due", 2,
+            Map.of(StripeSubscription.ORGANIZATION, owing.getUuid().toString())), NOW)).isTrue();
+
+        // Quatorze jours depuis le début de sa période impayée, et non la fin que l'équipe avait avant lui.
+        assertThat(reread(owing).getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 15, 0, 0));
+    }
+
+    @Test
     @DisplayName("une équipe qui paie déjà ne prend pas un second abonnement ; une équipe dont l'abonnement a fini, si")
     void one_running_subscription_per_team() {
         Organization paying = team("Paying", OrganizationPlan.TEAM, "sub_running", "active");
@@ -535,10 +583,13 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
     @DisplayName("une quantité absente ne met pas l'équipe à zéro siège")
     void no_quantity_keeps_the_seats() {
         Organization engines = team("Engines", OrganizationPlan.TEAM, "sub_qty", "active");
+        engines.setSeats(5);
+        entities.flush();
         Map<String, String> none = new HashMap<>();
 
         assertThat(teams.apply(subscription("sub_qty", "active", 0, none), NOW)).isTrue();
 
-        assertThat(reread(engines).getSeats()).isEqualTo(2);
+        // Ni zéro siège, ni le minimum de deux : les cinq que l'équipe avait.
+        assertThat(reread(engines).getSeats()).isEqualTo(5);
     }
 }

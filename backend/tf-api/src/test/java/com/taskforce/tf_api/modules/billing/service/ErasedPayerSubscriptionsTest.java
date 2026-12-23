@@ -28,6 +28,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 import com.taskforce.tf_api.core.event.PayerErasedEvent;
 import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
@@ -40,6 +43,7 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
  * Hors de la transaction de l'essai, comme après le commit d'une purge ; chaque essai efface ses lignes.
  */
 @Import(ErasedPayerSubscriptions.class)
+@ExtendWith(OutputCaptureExtension.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DisplayName("ErasedPayerSubscriptions : le client Stripe d'un compte effacé s'efface chez Stripe, repris jusqu'au succès")
 class ErasedPayerSubscriptionsTest extends AbstractIntegrationTest {
@@ -128,6 +132,19 @@ class ErasedPayerSubscriptionsTest extends AbstractIntegrationTest {
         verify(stripe, never()).deleteCustomer(anyString());
         verify(stripe, never()).cancelNow(anyString());
         assertThat(row(id)).isNull();
+    }
+
+    @Test
+    @DisplayName("une journée d'échecs (24 tentatives) : chaque échec devient une erreur au journal, qui dit quoi faire")
+    void a_day_of_failures_is_an_error(CapturedOutput output) {
+        long id = erasure("cus_erase_stuck_day", "sub_erase_stuck_day");
+        jdbc.update("UPDATE stripe_erasures SET attempts = 23 WHERE id = ?", id);
+        doThrow(new StripeApiException("Stripe did not answer")).when(stripe).deleteCustomer("cus_erase_stuck_day");
+
+        erased.erase(new PayerErasedEvent(id));
+
+        assertThat(row(id)).containsEntry("attempts", 24);
+        assertThat(output).contains("ERROR").contains("is still not deleted after 24 attempts");
     }
 
     @Test

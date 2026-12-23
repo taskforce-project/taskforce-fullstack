@@ -42,6 +42,17 @@ class SubscriptionTermsTest {
     }
 
     @Test
+    @DisplayName("en essai (trialing), le premier paiement à la fin de l'offre qui court : l'équipe paie déjà, jusqu'à "
+        + "la fin de l'essai et sept jours, renouvelée à sa fin")
+    void a_trialing_subscription() {
+        SubscriptionTerms terms = terms(subscription("trialing", false, null, null));
+
+        assertThat(terms.paying()).isTrue();
+        assertThat(terms.paidUntil()).isEqualTo(LocalDateTime.of(2026, 4, 8, 0, 0));
+        assertThat(terms.renewsAt()).isEqualTo(LocalDateTime.of(2026, 4, 1, 0, 0));
+    }
+
+    @Test
     @DisplayName("résilié à la fin de la période : actif jusqu'à elle, sans marge, et plus de renouvellement")
     void cancelled_at_the_end_of_the_period() {
         SubscriptionTerms terms = terms(subscription("active", true, null, null));

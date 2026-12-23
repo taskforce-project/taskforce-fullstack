@@ -79,8 +79,12 @@ class StripeSignatureTest {
     void one_of_several_signatures_is_enough() {
         String header = "t=" + SIGNED_AT + ",v1=" + StripeSignature.sign(SIGNED_AT, EVENT, "whsec_the_old_one")
             + ",v1=" + StripeSignature.sign(SIGNED_AT, EVENT, secret) + ",v0=ignored";
+        // Dans l'autre ordre aussi : la bonne signature d'abord, puis celle de l'autre secret.
+        String reversed = "t=" + SIGNED_AT + ",v1=" + StripeSignature.sign(SIGNED_AT, EVENT, secret)
+            + ",v1=" + StripeSignature.sign(SIGNED_AT, EVENT, "whsec_the_old_one");
 
         assertThat(StripeSignature.verify(EVENT, header, secret, at(SIGNED_AT))).isTrue();
+        assertThat(StripeSignature.verify(EVENT, reversed, secret, at(SIGNED_AT))).isTrue();
     }
 
     @ParameterizedTest
