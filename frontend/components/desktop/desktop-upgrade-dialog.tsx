@@ -114,9 +114,11 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
           <Button size="sm" className="self-start">{t.upgrade}</Button>
         </DialogTrigger>
       )}
-      {/* L'attente et sa fin n'ont qu'une façon de fermer, nommée : « Close » en bas, sans la croix du coin. */}
+      {/* L'attente et sa fin n'ont qu'une façon de fermer, nommée : « Close » en bas, sans la croix du coin. La fenêtre de
+          l'app descend à 600 px de haut : avec un refus du service, le dialogue défile plutôt que de sortir de l'écran. */}
       <DialogContent
         size="sm"
+        className="max-h-[calc(100svh-2rem)] overflow-y-auto"
         showCloseButton={payment === "idle"}
         onCloseAutoFocus={(event) => {
           if (offered) return

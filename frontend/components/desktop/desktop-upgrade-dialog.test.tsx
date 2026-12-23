@@ -106,6 +106,18 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(billing.checkout).toHaveBeenCalledWith({ interval: "MONTH", seats: 6 })
   })
 
+  it("scrolls rather than leave the screen when the window is low", async () => {
+    installBridge()
+    const { DesktopUpgradeDialog } = await load()
+    const user = userEvent.setup()
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+
+    // La hauteur ne se mesure pas ici : les captures à 960 × 600 la vérifient. Le dialogue tient dans la fenêtre.
+    expect(screen.getByRole("dialog", { name: "Upgrade to Team" })).toHaveClass("max-h-[calc(100svh-2rem)]", "overflow-y-auto")
+  })
+
   it("says why the payment page did not open, and stays on the choice", async () => {
     const billing = installBridge()
     billing.checkout.mockResolvedValue({ ok: false, error: "The team has 7 people: choose 7 seats or more" })
