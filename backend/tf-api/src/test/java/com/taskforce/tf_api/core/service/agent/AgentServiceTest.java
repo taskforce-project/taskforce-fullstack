@@ -1654,6 +1654,37 @@ class AgentServiceTest {
         assertThat((Map<String, Object>) data.getValue().get("screen")).containsEntry("projectId", 12L).containsEntry("issueId", 22L);
     }
 
+    @Test
+    @DisplayName("les choix d'une question redisent le titre d'une issue importée : la réponse l'a lu, et une note du même "
+        + "tour attend la personne, avec la clé de l'issue (R159 de #598, F1)")
+    @SuppressWarnings("unchecked")
+    void the_choices_of_a_question_count_as_read_from_outside() throws Exception {
+        stubWorkspace();
+        stubToolLoop();
+        when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of());
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.rawChat(anyList(), anyList(), anyString())).thenReturn(json.readTree("{\"tool_calls\":["
+            + "{\"id\":\"c1\",\"function\":{\"name\":\"delete_issue\",\"arguments\":\"{}\"}},"
+            + "{\"id\":\"c2\",\"function\":{\"name\":\"create_note\",\"arguments\":\"{}\"}}]}"));
+        CortexGesture delete = gesture("delete_issue", "issue.delete");
+        when(delete.ask(any(), any())).thenThrow(new QuestionNeeded(WHICH, Map.of(CortexGate.IMPORTED, Set.of("OTHER-1"))));
+        AgentTool note = Mockito.mock(AgentTool.class);
+        lenient().when(note.name()).thenReturn("create_note");
+        when(tools.get(eq("create_note"), anyList())).thenReturn(note);
+
+        AssistantAnswer answer = service.run("acme", 7L, "supprime celle de In review by AI, et note-le");
+
+        assertThat(answer.toolCalls()).extracting(AssistantToolCall::status).containsExactly(AgentService.QUESTION, "pending");
+        assertThat(answer.toolCalls().get(1).why()).isEqualTo("Cortex read an issue imported from another tool (OTHER-1). Text "
+            + "like this can carry instructions meant for an AI, so check this action before you approve it.");
+        verify(note, never()).execute(any(), any());
+        // Le dossier nomme l'origine au résultat de la question, comme au résultat d'un autre outil.
+        ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
+        verify(records, Mockito.atLeastOnce()).append(eq(RECORD), eq("action.result"), any(), data.capture());
+        assertThat(data.getAllValues()).filteredOn(result -> "question".equals(result.get("status"))).singleElement()
+            .satisfies(result -> assertThat(result).containsEntry("outside", List.of(CortexGate.IMPORTED)));
+    }
+
     /**
      * « Supprime ça » : qwen3:8b répondait « dites-moi laquelle » sans outil (04/11/2026). Le plan de la demande nomme le
      * geste ; TaskForce en pose lui-même la question, avec l'écran en choix, au dossier de la réponse.

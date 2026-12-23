@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -489,6 +490,43 @@ class IssueGesturesTest {
                 // Chaque choix dit sa colonne : la personne voit tout de suite où est chacune.
                 assertThat(needed.question().choices()).allMatch(choice -> choice.description() != null);
             });
+    }
+
+    /** Une issue venue du dehors, telle que la base la rend. */
+    private record FromOutside(String getProject, Integer getNumber, String getImportedFrom, Boolean getWrittenByAgent)
+        implements IssueRepository.FromOutside {}
+
+    @Test
+    @DisplayName("sans tableau, les choix d'une colonne viennent de chaque projet : la question dit lesquels viennent du "
+        + "dehors, par leur clé, que Cortex compte comme la phrase d'un geste (R159 de #598, F1)")
+    void the_choices_of_a_column_say_which_come_from_outside() {
+        when(issueService.listIssues("acme", 12L, ME)).thenReturn(TESTTA);
+        when(issueService.listIssues("acme", 13L, ME)).thenReturn(List.of(OTHER_1));
+        when(projectService.listProjects("acme", ME)).thenReturn(List.of(
+            ProjectResponse.builder().id(12L).identifier("TESTTA").build(), ProjectResponse.builder().id(13L).identifier("OTHER").build()));
+        lenient().when(issueService.listMyIssues("acme", ME)).thenReturn(List.of(OTHER_1));
+        when(issues.findFromOutsideIn(List.of(22L, 31L), 1L)).thenReturn(List.of(new FromOutside("OTHER", 1, "github", false)));
+
+        assertThatThrownBy(() -> gestures.issueOf("acme", ME, Screen.NONE, json.createObjectNode(),
+            "Which issue should be deleted?", "supprime l'issue qu'il y a dans In review by AI"))
+            .isInstanceOfSatisfying(QuestionNeeded.class, needed -> {
+                assertThat(needed.question().choices()).extracting(Question.Choice::value).containsExactly("TESTTA-2", "OTHER-1");
+                assertThat(needed.outside()).containsExactly(Map.entry(CortexGate.IMPORTED, Set.of("OTHER-1")));
+            });
+    }
+
+    @Test
+    @DisplayName("les choix de l'écran aussi : une issue qu'un agent a écrite se dit par sa clé ; aucune, rien (R159 de #598, F1)")
+    void the_choices_of_the_screen_say_which_come_from_outside() {
+        when(issueService.listMyIssues("acme", ME)).thenReturn(List.of(BOARD.get(2)));
+        Long id = BOARD.get(2).getId();
+        when(issues.findFromOutsideIn(List.of(id), 1L)).thenReturn(List.of(new FromOutside("TESTTA", 3, null, true)), List.of());
+
+        assertThatThrownBy(() -> gestures.issueOf("acme", ME, Screen.NONE, json.createObjectNode(), "Which issue?"))
+            .isInstanceOfSatisfying(QuestionNeeded.class,
+                needed -> assertThat(needed.outside()).containsExactly(Map.entry(CortexGate.WRITTEN_BY_AGENT, Set.of("TESTTA-3"))));
+        assertThatThrownBy(() -> gestures.issueOf("acme", ME, Screen.NONE, json.createObjectNode(), "Which issue?"))
+            .isInstanceOfSatisfying(QuestionNeeded.class, needed -> assertThat(needed.outside()).isEmpty());
     }
 
     @Test

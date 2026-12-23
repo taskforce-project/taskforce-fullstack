@@ -428,6 +428,19 @@ public class CortexGate {
         return keyed;
     }
 
+    /**
+     * Les issues trouvées, par l'origine de leur texte, chacune avec leurs clés : une issue importée sous {@link #IMPORTED},
+     * une issue dont un agent a écrit le texte sous {@link #WRITTEN_BY_AGENT}. Vide quand aucune n'en est.
+     */
+    public static Map<String, Set<String>> byOrigin(List<IssueRepository.FromOutside> found) {
+        Map<String, Set<String>> keyed = new LinkedHashMap<>();
+        for (IssueRepository.FromOutside issue : found) {
+            if (issue.imported()) keyed.computeIfAbsent(IMPORTED, origin -> new LinkedHashSet<>()).add(issue.key());
+            if (issue.written()) keyed.computeIfAbsent(WRITTEN_BY_AGENT, origin -> new LinkedHashSet<>()).add(issue.key());
+        }
+        return keyed;
+    }
+
     /** Ces origines, chacune avec les clés des issues trouvées qui la tiennent, dans l'ordre où elles viennent. */
     private static Map<String, Set<String>> keyed(Set<String> origins, List<IssueRepository.FromOutside> found) {
         Map<String, Set<String>> keyed = new LinkedHashMap<>();

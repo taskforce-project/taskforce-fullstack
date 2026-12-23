@@ -1713,7 +1713,8 @@ public class AgentService {
                 return new ToolOutcome("refused", refused, null, result(name, "refused", refused, null), null, null);
             }
             String said = QUESTION_ASKED + questions.stream().map(Question::asText).collect(Collectors.joining(" "));
-            return new ToolOutcome(QUESTION, said, null, asked(name, argsJson, said, questions), null, questions);
+            return new ToolOutcome(QUESTION, said, null, asked(name, argsJson, said, questions, Set.of()), null,
+                questions);
         }
 
         /** Tracer avant d'agir : la demande et la décision entrent au dossier avant tout effet. */
@@ -1725,6 +1726,7 @@ public class AgentService {
             String why = null;
             CortexGesture.Done done = null;
             List<Question> asked = null;
+            Map<String, Set<String>> chosen = Map.of();
             try {
                 CortexGate.Verdict verdict = judge(tool, argsJson);
                 if (verdict.denied()) {
@@ -1794,6 +1796,8 @@ public class AgentService {
                 // R115 : le geste attend des réponses que seule la personne peut donner. Rien n'est écrit ; TaskForce
                 // pose ses questions, deux au plus dans la même carte, et le geste reprend sur son envoi.
                 asked = needed.questions();
+                // Ses choix peuvent redire le titre d'une issue venue du dehors : la réponse l'a lu (R159 de #598, F1).
+                chosen = needed.outside();
                 result = QUESTION_ASKED + needed.getMessage();
                 status = QUESTION;
                 done = null;
@@ -1805,11 +1809,16 @@ public class AgentService {
             // Ce que l'outil a lu entre dans la réponse (R158) : les gestes suivants le portent dans leurs faits. Un contenu
             // du dehors, la liste des issues ou la phrase d'un geste (ADR-032), et le dossier le nomme à son résultat.
             exposure.after(tool, judgedFacts, status);
-            Map<String, Set<String>> read = gate.fromOutside(ctx, judgedFacts, argsJson, status, done);
+            Map<String, Set<String>> read = new LinkedHashMap<>(gate.fromOutside(ctx, judgedFacts, argsJson, status, done));
+            chosen.forEach((origin, keys) -> read.merge(origin, keys, (were, more) -> {
+                Set<String> all = new LinkedHashSet<>(were);
+                all.addAll(more);
+                return all;
+            }));
             Set<String> outside = read.keySet();
             if (!outside.isEmpty()) exposure.outside(read);
             if (asked != null) {
-                return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked), null, asked);
+                return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked, outside), null, asked);
             }
             String ref = result(name, status, result, done == null ? null : done.undo(), outside);
             return new ToolOutcome(status, result, shown, undoable(tool, status, done) ? ref : null,
@@ -1832,7 +1841,7 @@ public class AgentService {
          * (en entier, le geste en a besoin), et l'écran, dont viendront les choix d'une question suivante. Son empreinte
          * est ce que la réponse nomme ; sans dossier, la carte ne se répond pas.
          */
-        private String asked(String tool, String argsJson, String output, List<Question> asked) {
+        private String asked(String tool, String argsJson, String output, List<Question> asked, Set<String> outside) {
             if (record == null) return null;
             try {
                 Map<String, Object> data = new LinkedHashMap<>();
@@ -1841,6 +1850,8 @@ public class AgentService {
                 data.put("output", CortexRecordService.shorten(output));
                 data.put("arguments", argsJson == null || argsJson.isBlank() ? "{}" : argsJson);
                 data.put("questions", objectMapper.convertValue(asked, new TypeReference<List<Map<String, Object>>>() {}));
+                // Ce que ses choix redisent du dehors, comme au résultat d'un autre outil (R159 de #598, F1).
+                if (!outside.isEmpty()) data.put("outside", List.copyOf(outside));
                 Map<String, Object> screen = new LinkedHashMap<>();
                 screen.put("projectId", ctx.screen().projectId());
                 screen.put("issueId", ctx.screen().issueId());

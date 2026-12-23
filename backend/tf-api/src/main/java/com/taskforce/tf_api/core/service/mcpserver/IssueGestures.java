@@ -279,13 +279,13 @@ public class IssueGestures {
             List<IssueResponse> pool = board ? candidates : visibleIssues(slug, userId);
             if (!writesAKey(request, pool)) {
                 IssueStatusResponse column = namedColumn(request, columnsOf(slug, userId, screen, pool), picked);
-                if (column != null) return inColumn(args, column, pool, request, candidates, screen, question);
+                if (column != null) return inColumn(slug, args, column, pool, request, candidates, screen, question);
             }
         }
         if (found != null) return found;
         List<IssueResponse> named = asked.isEmpty() ? List.of() : designated(candidates, asked);
         if (named.size() == 1) return resolvedTo(args, named.get(0));
-        throw new QuestionNeeded(whichIssue(question, named.isEmpty() ? candidates : named, screen));
+        throw whichIssue(slug, question, named.isEmpty() ? candidates : named, screen);
     }
 
     /**
@@ -293,8 +293,8 @@ public class IssueGestures {
      * titre (« supprime Ajouter la version LTS, celle qui est dans In review by AI ») ; sinon la question de TaskForce,
      * avec celles de la colonne en choix, ou l'écran quand la colonne est vide.
      */
-    private JsonNode inColumn(JsonNode args, IssueStatusResponse column, List<IssueResponse> pool, String request,
-                              List<IssueResponse> screenIssues, Screen screen, String question) {
+    private JsonNode inColumn(String slug, JsonNode args, IssueStatusResponse column, List<IssueResponse> pool,
+                              String request, List<IssueResponse> screenIssues, Screen screen, String question) {
         // Par son nom : sans tableau à l'écran, des projets différents ont des colonnes homonymes.
         String name = IssueFields.key(column.getName());
         List<IssueResponse> there = pool.stream()
@@ -308,7 +308,7 @@ public class IssueGestures {
         if (chosen.size() == 1) return resolvedTo(args, chosen.get(0));
         String why = chosen.isEmpty() ? "No issue is in " + column.getName() + ". "
             : chosen.size() + " issues are in " + column.getName() + ". ";
-        throw new QuestionNeeded(whichIssue(why + question, chosen.isEmpty() ? screenIssues : chosen, screen));
+        throw whichIssue(slug, why + question, chosen.isEmpty() ? screenIssues : chosen, screen);
     }
 
     /**
@@ -342,6 +342,23 @@ public class IssueGestures {
         out.put("projectId", issue.getProjectId());
         out.put("issueId", issue.getId());
         return out;
+    }
+
+    /**
+     * La question « laquelle ? », avec ces issues en choix, et ce que leurs titres redisent du dehors : une issue importée,
+     * ou dont un agent a écrit le texte, compte comme la phrase d'un geste qui la nomme ({@link #outsideOf}). Sans tableau
+     * à l'écran, les choix viennent de chaque projet que la personne voit, que rien d'autre ne compte (R159 de #598, F1).
+     */
+    private QuestionNeeded whichIssue(String slug, String question, List<IssueResponse> shown, Screen screen) {
+        return new QuestionNeeded(whichIssue(question, shown, screen), outsideAmong(slug, shown));
+    }
+
+    /** Les issues de ces choix venues du dehors, par l'origine de leur texte et leur clé ; vide quand aucune n'en est. */
+    private Map<String, Set<String>> outsideAmong(String slug, List<IssueResponse> shown) {
+        List<Long> ids = shown.stream().map(IssueResponse::getId).filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return Map.of();
+        Long workspaceId = workspaces.findBySlug(slug).map(Workspace::getId).orElse(null);
+        return workspaceId == null ? Map.of() : CortexGate.byOrigin(issues.findFromOutsideIn(ids, workspaceId));
     }
 
     /** La question « laquelle ? », avec ces issues en choix : l'issue ouverte, quand elle en est, en défaut. */
