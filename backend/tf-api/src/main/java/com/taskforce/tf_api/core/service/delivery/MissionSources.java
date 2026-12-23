@@ -59,13 +59,18 @@ public class MissionSources {
     private static final Pattern BYTE = Pattern.compile("^(0|25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]?)$");
     /** Un segment de chemin « . » ou « .. », écrit aussi en {@code %2e} : l'URL standard le résout. */
     private static final Pattern DOT_SEGMENT = Pattern.compile("^(\\.|%2[eE]){1,2}$");
+    /** Ceux des caractères lus de deux façons qui ne se voient pas : les deux liants, les bouche-trous du hangeul, deux voyelles khmères. */
+    private static final String INVISIBLE = "\u200c\u200d\u115f\u1160\u17b4\u17b5\u3164\uffa0";
     /** Le début d'une adresse : son schéma, puis ce qui nomme le site, jusqu'au chemin. */
     private static final Pattern AUTHORITY = Pattern.compile("^([a-zA-Z][a-zA-Z0-9+.-]*://)([^/?#]*)(.*)$", Pattern.DOTALL);
     /**
-     * Les lettres qu'un navigateur et une autre lecture des noms de domaine ne changent pas de la même façon (« ß » reste
-     * « ß », ou devient « ss ») : un tel nom désigne deux sites.
+     * Les caractères qu'un navigateur et l'IDN de Java, qui lit les noms avec Unicode 3.2, ne lisent pas de la même façon :
+     * « ß » reste « ß » ou devient « ss », « Ӏ » devient « ӏ » ou reste « Ӏ », un caractère qui ne se voit pas tombe ou
+     * reste. Un tel nom désigne deux sites. La liste est celle que donne la comparaison des deux lectures, caractère par
+     * caractère, sur tout Unicode (R161 de #570, second tour, N4).
      */
-    private static final Pattern TWO_READINGS = Pattern.compile("[\u00df\u03c2\u200c\u200d]");
+    private static final Pattern TWO_READINGS = Pattern.compile("[\u00df\u03c2\u04c0\u10a0-\u10c5\u2132\u2183" + INVISIBLE
+        + "\\x{2F868}\\x{2F874}\\x{2F91F}\\x{2F95F}\\x{2F9BF}]");
     /**
      * Ce que fait la personne d'un nom que TaskForce ne garde pas tel qu'écrit : le navigateur l'ouvre, et sa barre d'adresse
      * le donne sous la forme qu'il a lue, en ASCII (R161 de #570, second tour, N1).
@@ -180,8 +185,11 @@ public class MissionSources {
         String ascii = asciiHost(url);
         if (ascii == null) {
             Matcher site = AUTHORITY.matcher(url);
-            String twice = site.matches() ? twoReadings(hostIn(site.group(2))) : null;
-            return twice != null ? twice : NOT_A_SITE_NAME;
+            String host = site.matches() ? hostIn(site.group(2)) : "";
+            String twice = twoReadings(host);
+            if (twice != null) return twice;
+            String newer = newerCharacter(host);
+            return newer != null ? newer : NOT_A_SITE_NAME;
         }
         URI uri;
         try {
@@ -284,11 +292,16 @@ public class MissionSources {
     static String twoReadings(String host) {
         Matcher m = TWO_READINGS.matcher(host);
         if (!m.find()) return null;
-        char letter = host.charAt(m.start());
+        int letter = host.codePointAt(m.start());
+        String shown = Character.toString(letter);
         String readings;
-        if (letter == '\u00df' || letter == '\u03c2') {
-            readings = "This site's name has \u201c" + letter + "\u201d: some programs read it as \u201c"
-                + (letter == '\u00df' ? "ss" : "\u03c3") + "\u201d, others keep it, and each reading is a different site.";
+        if (letter >= 0x2F800) {
+            readings = "This site's name has \u201c" + shown + "\u201d: programs don't all read it the same way, and each reading is a "
+                + "different site.";
+        } else if (INVISIBLE.indexOf(letter) < 0) {
+            String as = letter == '\u00df' ? "ss" : letter == '\u03c2' ? "\u03c3" : Character.toString(Character.toLowerCase(letter));
+            readings = "This site's name has \u201c" + shown + "\u201d: some programs read it as \u201c" + as
+                + "\u201d, others keep it, and each reading is a different site.";
         } else {
             String before = host.substring(0, m.start());
             String after = host.substring(m.end());
@@ -299,6 +312,33 @@ public class MissionSources {
                 + ": some programs drop it, others keep it, and each reading is a different site.";
         }
         return readings + " " + FROM_THE_BROWSER;
+    }
+
+    /**
+     * Le premier caractère du nom que l'IDN de Java ne connaît pas : il lit les noms avec Unicode 3.2, et ce caractère y est
+     * venu après (« ӏ » en 5.0, un émoji). Null quand le nom n'en a aucun. Le navigateur le lit, et sa barre d'adresse donne
+     * le nom en ASCII (R161 de #570, second tour, N4). {@code ALLOW_UNASSIGNED} ne sert qu'à le reconnaître : la forme qu'il
+     * donne n'est pas toujours celle du navigateur (« ẞ » y reste « ẞ »), et le nom n'est jamais converti ainsi.
+     */
+    static String newerCharacter(String host) {
+        for (int i = 0; i < host.length(); ) {
+            int c = host.codePointAt(i);
+            i += Character.charCount(c);
+            if (c < 0x80 || !Character.isDefined(c)) continue;
+            String alone = Character.toString(c);
+            try {
+                IDN.toASCII(alone, IDN.USE_STD3_ASCII_RULES);
+            } catch (IllegalArgumentException unknown) {
+                try {
+                    IDN.toASCII(alone, IDN.USE_STD3_ASCII_RULES | IDN.ALLOW_UNASSIGNED);
+                } catch (IllegalArgumentException other) {
+                    continue;
+                }
+                return "This site's name has \u201c" + alone + "\u201d (" + codeOf(c) + "), which came into Unicode after the version "
+                    + "TaskForce reads site names with: TaskForce can't read the name as it is written. " + FROM_THE_BROWSER;
+            }
+        }
+        return null;
     }
 
     /**

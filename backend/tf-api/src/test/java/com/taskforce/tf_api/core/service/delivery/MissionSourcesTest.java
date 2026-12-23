@@ -151,6 +151,27 @@ class MissionSourcesTest {
     }
 
     @Test
+    @DisplayName("un nom que l'IDN de Java ne lit pas, ou lit autrement que le navigateur, reçoit une raison vraie (R161 de #570, second tour, N4)")
+    void a_name_java_reads_with_an_older_unicode_gets_a_true_reason() {
+        // Un caractère venu dans Unicode après la version 3.2 de l'IDN de Java : il est nommé, avec son code.
+        assertThat(MissionSources.refusal("https://\u0430\u0440\u0440\u04cf\u0435.com/")).isEqualTo("This site's name has \u201c\u04cf\u201d "
+            + "(U+04CF), which came into Unicode after the version TaskForce reads site names with: TaskForce can't read the name as "
+            + "it is written. " + MissionSources.FROM_THE_BROWSER);
+        assertThat(MissionSources.refusal("https://\ud83d\ude00.com/")).contains("has \u201c\ud83d\ude00\u201d (U+1F600), which came into Unicode");
+        assertThat(MissionSources.refusal("https://STRA\u1e9eE.de/")).contains("has \u201c\u1e9e\u201d (U+1E9E)");
+        // Un caractère que les deux lisent, chacun à sa façon : deux sites.
+        assertThat(MissionSources.refusal("https://\u04c0x.com/")).isEqualTo("This site's name has \u201c\u04c0\u201d: some programs read it "
+            + "as \u201c\u04cf\u201d, others keep it, and each reading is a different site. " + MissionSources.FROM_THE_BROWSER);
+        assertThat(MissionSources.refusal("https://\u10a0\u10d0.ge/")).contains("has \u201c\u10a0\u201d: some programs read it as \u201c\u2d00\u201d");
+        assertThat(MissionSources.refusal("https://a\u3164b.com/")).contains("an invisible character between \u201ca\u201d and \u201cb.com\u201d");
+        assertThat(MissionSources.refusal("https://\ud87e\udc68.cn/")).startsWith("This site's name has \u201c\ud87e\udc68\u201d: programs don't all "
+            + "read it the same way");
+        // Un nom que l'IDN refuse pour une autre raison ne nomme aucun caractère, et un nom lu des deux côtés passe.
+        assertThat(MissionSources.refusal("https://b\u00fc_cher.de/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
+        assertThat(MissionSources.refusal("https://\u10d0\u10d1.ge/")).isNull();
+    }
+
+    @Test
     @DisplayName("une adresse en https:// qui a une espace, |, { ou } se refuse pour sa vraie raison, le caractère nommé (R161 de #570, second tour, N2)")
     void a_character_an_address_cannot_hold_is_named() {
         assertThat(MissionSources.refusal("https://docs.example.com/release notes/")).isEqualTo("This address has a space after "
