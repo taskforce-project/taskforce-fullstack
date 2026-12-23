@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { ApprovalCommand } from "@/components/sheets/approval-command"
 import { Button } from "@/components/ui/button"
 import type { DeliveryRunApproval } from "@/lib/api/delivery-service"
-import { foldCommand } from "@/lib/delivery/approval-command"
+import { foldedRequest, readsTheWeb } from "@/lib/delivery/approval-command"
 import { approvalWords, deadlineText } from "@/lib/delivery/approval-words"
 import { obligationWords } from "@/lib/rules/rule-words"
 import { requestWant, requestWords, type SequencedRun } from "@/lib/delivery/mission-sequence"
@@ -37,6 +37,8 @@ function Said({ label, children }: Readonly<{ label: string; children: React.Rea
  * sortie, un départ), ou une décision qui lie (une règle de l'entreprise, des obligations, le socle), vaut une fois. Sans
  * réponse, c'est non, et le déroulé le dit ensuite. `compact` : dans la conversation et sur l'issue, une ligne, la commande
  * repliée et les deux boutons (ce qui attend se montre là où l'on regarde) ; le pourquoi se lit dans la vue du travail.
+ * Une lecture du web montre son adresse ou sa requête entière, dépliée, sur l'une et l'autre carte : c'est tout ce que la
+ * personne a à juger (R159 de #570, M3).
  */
 export function PendingApproval({ slug, runId, approval, goal, run, compact = false, showCommand = false }: Readonly<{
   slug: string
@@ -54,12 +56,16 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const decide = useDeliveryStore((s) => s.decideApproval)
   const [busy, setBusy] = useState<"allow" | "deny" | null>(null)
   // Une commande repliée ne s'accorde qu'une fois montrée entière : sa fin ne se cache pas sous les boutons (R159 de #567, M1).
+  // L'adresse ou la requête d'une lecture du web se montre toujours, entière (R159 de #570, M3).
   const [unfolded, setUnfolded] = useState(false)
-  const unread = foldCommand(approval.summary).folded && !unfolded
+  const web = readsTheWeb(approval)
+  const unread = foldedRequest(approval) && !unfolded
   const hintId = useId()
   const words = approvalWords(approval, t, requestWant(approval, run, sequence))
   // Une décision qui lie (une règle de l'entreprise, des obligations, le socle) ne s'accorde qu'une fois.
   const forMission = approval.askedBy !== "runner" && !approval.binding
+  // Le socle de TaskForce demande, pas une règle de l'espace : la carte le dit (R161 de #570, F5).
+  const floorAsks = approval.rule != null && Object.prototype.hasOwnProperty.call(rulesText.floor, approval.rule)
   const deadline = deadlineText(minutesLeft(approval.expiresAt), t)
   // Une règle de l'entreprise désigne qui accorde (R98) : la carte dit qui, et combien de personnes.
   const obligations = obligationWords(approval, rulesText)
@@ -92,7 +98,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           <ShieldQuestion className="size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
           <span className="min-w-0 break-words">{words.title}</span>
         </span>
-        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} onUnfold={() => setUnfolded(true)} />}
+        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} whole={web} onUnfold={() => setUnfolded(true)} />}
         {approval.canDecide ? buttons : <span className="text-[11px] text-muted-foreground">{waiting}</span>}
         {approval.canDecide && obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
         <span className="text-[11px] text-muted-foreground">{deadline}</span>
@@ -116,14 +122,14 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         <Said label={t.ifRefused}>{words.ifRefused}</Said>
       </dl>
       <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
-        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} onUnfold={() => setUnfolded(true)} />
+        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} whole={web} onUnfold={() => setUnfolded(true)} />
         {approval.canDecide ? (
           <>
             {buttons}
             {obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
             <span className="text-[11px] text-muted-foreground">{deadline}</span>
             {forMission && <span className="text-[11px] text-muted-foreground">{t.forMissionHint}</span>}
-            {approval.binding && <span className="text-[11px] text-muted-foreground">{t.onceHint}</span>}
+            {approval.binding && <span className="text-[11px] text-muted-foreground">{floorAsks ? t.onceHintFloor : t.onceHint}</span>}
           </>
         ) : (
           <span className="text-[11px] text-muted-foreground">{waiting} {deadline}</span>

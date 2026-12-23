@@ -1,0 +1,206 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+
+import { CONSTANTS_EN } from "@/lib/constants_en"
+import { useSourcesStore } from "@/lib/store/sources-store"
+import { SourcesSection } from "./sources-section"
+
+const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock("sonner", () => ({ toast }))
+
+const t = CONSTANTS_EN.rules
+const fetchSources = vi.fn()
+const addSource = vi.fn()
+const removeSource = vi.fn()
+const SOURCE = { id: 1, url: "https://docs.spring.io/spring-boot/", note: "The framework we use", addedBy: "Marie Martin",
+  addedAt: "2026-12-06T09:00:00" }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  fetchSources.mockResolvedValue(null)
+  useSourcesStore.setState({ sources: { sources: [SOURCE], canEdit: true, max: 100 }, slug: "acme", loadFailed: false, saving: false,
+    error: null, fetchSources, addSource, removeSource })
+})
+
+describe("SourcesSection", () => {
+  it("shows each source as text, never as a link, with why it's here and who gave it", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+
+    expect(screen.getByText("https://docs.spring.io/spring-boot/")).toBeInTheDocument()
+    expect(screen.queryByRole("link")).not.toBeInTheDocument()
+    expect(screen.getByText("The framework we use")).toBeInTheDocument()
+    expect(screen.getByText("Added by Marie Martin on 6 Dec 2026")).toBeInTheDocument()
+    expect(screen.getByText("1 of 100 sources")).toBeInTheDocument()
+    expect(screen.getByText(/a site that shows what it receives/)).toBeInTheDocument()
+    await waitFor(() => expect(fetchSources).toHaveBeenCalledWith("acme"))
+  })
+
+  it("says what each source covers, as the verifier judges it: an address without a final / is that page only", () => {
+    useSourcesStore.setState({ sources: { sources: [
+      { ...SOURCE, id: 1, url: "https://github.com", note: null },
+      { ...SOURCE, id: 2, url: "https://docs.spring.io/spring-boot/?tab=1", note: null },
+      { ...SOURCE, id: 3, url: "https://docs.example.com/guide", note: null },
+    ], canEdit: false, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const items = screen.getAllByRole("listitem")
+    expect(items[0]).toHaveTextContent("https://github.comThis page only")
+    expect(items[1]).toHaveTextContent("https://docs.spring.io/spring-boot/?tab=1This page and every page under it")
+    expect(items[2]).toHaveTextContent("https://docs.example.com/guideThis page only")
+  })
+
+  it("says which sites to trust before the address is written, and the field reads it out (R161 of #570, M1)", () => {
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const limit = screen.getByText(/Give only sites you trust/)
+    const address = screen.getByLabelText("Address")
+    expect(limit.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(address).toHaveAccessibleDescription(t.sources.limit)
+  })
+
+  it("an admin adds a source with its note", async () => {
+    addSource.mockResolvedValue(true)
+    render(<SourcesSection slug="acme" t={t} />)
+
+    await userEvent.type(screen.getByLabelText("Address"), " https://docs.example.com/ ")
+    await userEvent.type(screen.getByLabelText("Why it's here (optional)"), "Our docs")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.example.com/", "Our docs"))
+    expect(toast.success).toHaveBeenCalledWith("Source added.")
+    expect(screen.getByLabelText("Address")).toHaveValue("")
+  })
+
+  it("an address without https:// is refused by TaskForce, saying what is missing, before anything is sent (R161 of #570, F3)", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "docs.example.com/blog")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Start the address with https://, as in https://docs.example.com/.")
+    expect(address).toHaveAttribute("aria-invalid", "true")
+    expect(address).toHaveAccessibleDescription(/^Start the address with https:\/\//)
+    expect(address).toHaveValue("docs.example.com/blog")
+    expect(addSource).not.toHaveBeenCalled()
+    // Corrigée, l'adresse part, et le refus s'efface dès qu'on écrit.
+    addSource.mockResolvedValue(true)
+    await userEvent.clear(address)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    await userEvent.type(address, "https://docs.example.com/blog")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+    await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.example.com/blog", null))
+  })
+
+  it("a refused source keeps what was typed, and says why", async () => {
+    addSource.mockImplementation(async () => {
+      useSourcesStore.setState({ error: "This address isn't on the public web (it is on a local or private network): it can't be a source." })
+      return false
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    await userEvent.type(screen.getByLabelText("Address"), "http://localhost:3000/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/isn't on the public web/)))
+    expect(screen.getByLabelText("Address")).toHaveValue("http://localhost:3000/")
+  })
+
+  it("an admin removes a source", async () => {
+    removeSource.mockResolvedValue(true)
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const cross = screen.getByRole("button", { name: "Remove https://docs.spring.io/spring-boot/ from the sources" })
+    // Son nom s'affiche au survol, comme celui de la croix d'une règle (R161 de #570, F1).
+    expect(cross).toHaveAttribute("title", "Remove https://docs.spring.io/spring-boot/ from the sources")
+    await userEvent.click(cross)
+
+    await waitFor(() => expect(removeSource).toHaveBeenCalledWith("acme", 1))
+    expect(toast.success).toHaveBeenCalledWith("Source removed.")
+  })
+
+  it("at the keyboard, the focus goes back to the address after an add, and to the next cross after a removal (R161 of #570, F2)", async () => {
+    const OTHER = { ...SOURCE, id: 2, url: "https://docs.example.com/", note: null }
+    useSourcesStore.setState({ sources: { sources: [SOURCE, OTHER], canEdit: true, max: 100 } })
+    addSource.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    removeSource.mockImplementation(async (_slug: string, id: number) => {
+      const list = useSourcesStore.getState().sources
+      useSourcesStore.setState({ sources: list && { ...list, sources: list.sources.filter((s) => s.id !== id) } })
+      return true
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://docs.spring.io/spring-framework/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+    await waitFor(() => expect(address).toHaveFocus())
+    // Refusée, l'adresse reste à corriger : le focus y revient aussi.
+    await userEvent.type(address, "http://localhost/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(address).toHaveFocus())
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove https://docs.spring.io/spring-boot/ from the sources" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove https://docs.example.com/ from the sources" })).toHaveFocus())
+    await userEvent.click(screen.getByRole("button", { name: "Remove https://docs.example.com/ from the sources" }))
+    await waitFor(() => expect(screen.getByText("0 of 100 sources")).toHaveFocus())
+  })
+
+  it("the add that fills the list takes the form away: the focus goes to the count, not to the dialog", async () => {
+    useSourcesStore.setState({ sources: { sources: [SOURCE], canEdit: true, max: 2 } })
+    addSource.mockImplementation(async (_slug: string, url: string) => {
+      useSourcesStore.setState({ sources: { sources: [SOURCE, { ...SOURCE, id: 2, url, note: null }], canEdit: true, max: 2 } })
+      return true
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    await userEvent.type(screen.getByLabelText("Address"), "https://docs.example.com/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    await waitFor(() => expect(screen.getByText("2 of 2 sources")).toHaveFocus())
+    expect(screen.queryByLabelText("Address")).not.toBeInTheDocument()
+  })
+
+  it("a member reads the sources, without adding or removing", () => {
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, addedBy: null, note: null }], canEdit: false, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    expect(screen.getByText("Added on 6 Dec 2026")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Remove/ })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Address")).not.toBeInTheDocument()
+    expect(screen.getByText("Only an owner or admin of the workspace changes the sources.")).toBeInTheDocument()
+  })
+
+  it("a full list says so instead of offering to add, and an empty one says it has none", () => {
+    useSourcesStore.setState({ sources: { sources: [SOURCE], canEdit: true, max: 1 } })
+    const { unmount } = render(<SourcesSection slug="acme" t={t} />)
+    expect(screen.getByText("Your workspace has 1 sources, the most it can have: remove one to add another.")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Address")).not.toBeInTheDocument()
+    unmount()
+
+    useSourcesStore.setState({ sources: { sources: [], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+    expect(screen.getByText("No source yet.")).toBeInTheDocument()
+  })
+
+  it("says when the sources couldn't be read, and tries again", async () => {
+    useSourcesStore.setState({ sources: null, loadFailed: true })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }))
+    expect(fetchSources).toHaveBeenCalledTimes(2)
+  })
+
+  it("a failed removal says why", async () => {
+    removeSource.mockImplementation(async () => {
+      useSourcesStore.setState({ error: "Your workspace's rules don't let you change them." })
+      return false
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove https://docs.spring.io/spring-boot/ from the sources" }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Your workspace's rules don't let you change them."))
+  })
+})

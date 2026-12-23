@@ -139,3 +139,25 @@ export function foldCommand(text: string, maxLines = FOLD_LINES, maxChars = FOLD
   const head = Array.from(lines.slice(0, maxLines).join("\n")).slice(0, maxChars).join("")
   return { head, folded: head.length < text.length, lines: lines.length, characters: Array.from(text).length }
 }
+
+/** Ce qu'une demande dit de son action, pour savoir comment la montrer. */
+interface Asked {
+  readonly tool: string
+  readonly action?: string | null
+  readonly summary: string
+}
+
+/**
+ * Une lecture du web : son adresse ou sa requête est tout ce que la personne a à juger, et se montre toujours entière,
+ * dépliée, sur la carte, la carte compacte et le panneau de décision (R159 de #570, M3). Un runner plus ancien ne dit pas
+ * l'action : l'outil la dit.
+ */
+export function readsTheWeb(approval: Omit<Asked, "summary">): boolean {
+  return approval.action === "web.fetch" || approval.action === "web.search"
+    || approval.tool === "WebFetch" || approval.tool === "WebSearch"
+}
+
+/** Une demande qui ne s'accorde qu'une fois sa commande montrée entière : repliée, sauf une lecture du web, jamais repliée. */
+export function foldedRequest(approval: Asked): boolean {
+  return !readsTheWeb(approval) && foldCommand(approval.summary).folded
+}

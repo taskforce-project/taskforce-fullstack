@@ -120,12 +120,32 @@ public final class RuleCases {
             }
         }
         facts.putIfAbsent("actor", "agent");
+        web(facts);
         return facts;
+    }
+
+    /** Le site d'une page qu'un cas lit quand la règle n'en nomme pas. */
+    static final String SITE = "docs.example.com";
+    /** Celui d'une page juste à côté. */
+    static final String OTHER_SITE = "docs.example.org";
+
+    /**
+     * Une lecture du web porte ce qui part (ADR-032) : une page son adresse et son site, une recherche sa requête. Sans eux,
+     * le socle ne voit pas ce qui part, et la demande comme une sortie : le cas ne serait pas celui d'une vraie lecture.
+     */
+    private static void web(Map<String, String> facts) {
+        if ("web.fetch".equals(facts.get("action"))) {
+            facts.putIfAbsent("host", SITE);
+            facts.put("url", "https://" + facts.get("host") + "/guide");
+        } else if ("web.search".equals(facts.get("action"))) {
+            facts.putIfAbsent("query", "spring boot guide");
+        }
     }
 
     /**
      * Une action juste à côté : la même, avec la condition la plus parlante qui ne tient plus (le chemin, la commande, la
-     * branche, l'outil, le seuil) ; null quand la règle n'en a pas ou que le motif couvre tout.
+     * branche, l'outil, le site d'une page, sa provenance, le seuil) ; null quand la règle n'en a pas ou que le motif couvre
+     * tout.
      */
     static Map<String, String> beside(Map<String, Object> rule, Map<String, String> covered) {
         Map<String, Object> when = RuleValidator.map(rule.get("when"));
@@ -141,6 +161,15 @@ public final class RuleCases {
         }
         if (when.get("server") instanceof String server) {
             return differs(other, "server", server, "another-tool");
+        }
+        if (when.get("host") instanceof String host) {
+            Map<String, String> elsewhere = differs(other, "host", host, OTHER_SITE);
+            if (elsewhere != null) web(elsewhere);
+            return elsewhere;
+        }
+        if (when.get("source") instanceof String source) {
+            other.put("source", "found".equals(source) ? "provided" : "found");
+            return other;
         }
         if (when.get("over") != null) {
             Map<String, Object> over = RuleValidator.map(when.get("over"));

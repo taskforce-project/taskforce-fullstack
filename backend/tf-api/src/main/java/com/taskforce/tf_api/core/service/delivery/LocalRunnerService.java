@@ -1,6 +1,7 @@
 package com.taskforce.tf_api.core.service.delivery;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,10 @@ public class LocalRunnerService {
     /** Nombre de candidats examinés par claim (les runs dont le délégant a perdu ses droits sont écartés). */
     private static final int CLAIM_BATCH = 5;
     private static final String REFUSED = "Invalid delegation session";
+    /** Une reprise a en main la conversation de la mission d'avant, qu'elle reprend par sa session (B3). */
+    static final String OUTSIDE_SESSION = "session";
+    /** Une reprise a en main ce qu'une mission de sa chaîne a lu du web (B3). */
+    static final String OUTSIDE_WEB = "web";
 
     private final DeliveryRunRepository runRepository;
     private final UserRepository userRepository;
@@ -62,6 +67,7 @@ public class LocalRunnerService {
     private final RunnerPresenceService presence;
     private final DeliveryAgentProviderRegistry providers;
     private final ProjectDeliveryFeed feed;
+    private final MissionSources missionSources;
 
     public LocalRunnerService(
         DeliveryRunRepository runRepository,
@@ -74,7 +80,8 @@ public class LocalRunnerService {
         MissionEvidenceService evidenceService,
         RunnerPresenceService presence,
         DeliveryAgentProviderRegistry providers,
-        ProjectDeliveryFeed feed
+        ProjectDeliveryFeed feed,
+        MissionSources missionSources
     ) {
         this.runRepository = runRepository;
         this.userRepository = userRepository;
@@ -87,6 +94,7 @@ public class LocalRunnerService {
         this.presence = presence;
         this.providers = providers;
         this.feed = feed;
+        this.missionSources = missionSources;
     }
 
     /**
@@ -133,6 +141,10 @@ public class LocalRunnerService {
             RulesBundle rules = rulesService.bundleFor(project.getWorkspace(),
                 new HarnessRulesService.Work(project.getId(), null, owner.getId()));
             RunnerClaimResponse.FollowUp followUp = followUpOf(candidate);
+            // Les sources fournies (ADR-032) : les adresses de la tâche et des commentaires qui la reprennent, puis celles de
+            // l'espace. Les mêmes partent avec la mission et entrent à son dossier.
+            List<MissionSources.Source> sources = missionSources.of(issue, project.getWorkspace().getId(),
+                followUp == null ? List.of() : followUp.comments().stream().map(RunnerClaimResponse.Comment::text).toList());
             RunnerClaimResponse claim = new RunnerClaimResponse(
                 runId,
                 issue.getId(),
@@ -147,7 +159,9 @@ public class LocalRunnerService {
                 now.plus(settings.sessionTtl()),
                 rules,
                 project.getTestCommand(),
-                followUp);
+                followUp,
+                sources.stream().map(s -> new RunnerClaimResponse.ProvidedSource(s.url(), s.from())).toList(),
+                issue.getImportedFrom());
 
             String externalRef = "runner:" + runner.clientId() + ":" + UUID.randomUUID();
             int won = runRepository.claim(runId, runner.clientId(), externalRef, now,
@@ -159,9 +173,11 @@ public class LocalRunnerService {
                 if (followUp != null) {
                     extras.put("followUpOf", followUp.parentRunId());
                     extras.put("comments", followUp.comments().size());
+                    // Ce que la reprise a déjà en main du dehors : le vérificateur cherche alors `untrusted` dès le début (B3).
+                    extras.put("outside", followUp.outside());
                 }
                 // Le dossier s'ouvre avec la demande telle qu'elle part, et le paquet de règles remis au runner (TF-J2-7).
-                runRepository.findById(runId).ifPresent(run -> evidenceService.open(run, rules, runner.clientId(), extras));
+                runRepository.findById(runId).ifPresent(run -> evidenceService.open(run, rules, runner.clientId(), extras, sources));
                 // La mise à jour en masse a détaché les entités : les identifiants lus plus haut suffisent à l'annonce.
                 feed.run(project.getId(), runId, issue.getId(), DeliveryRunStatus.RUNNING);
                 log.info("Run {} réclamé par le runner {} (issue {}, pour {})",
@@ -176,18 +192,30 @@ public class LocalRunnerService {
     /**
      * Ce qu'une reprise emporte de la mission qu'elle continue, ou null pour une mission neuve. Le dossier de travail est
      * celui du premier run de la chaîne : Claude Code range ses sessions par dossier.
+     *
+     * <p>Et le contenu du dehors qu'elle a déjà en main (R158 ; R159 de #570, B3) : la conversation de la mission d'avant,
+     * quand elle la reprend par sa session, et ce qu'une mission de sa chaîne a lu du web, que son dossier garde. Le runner
+     * part alors avec {@code untrusted}, comme pour une issue importée.</p>
      */
-    private static RunnerClaimResponse.FollowUp followUpOf(DeliveryRun run) {
+    private RunnerClaimResponse.FollowUp followUpOf(DeliveryRun run) {
         DeliveryRun parent = run.getParentRun();
         if (parent == null) return null;
+        List<Long> chain = new ArrayList<>();
         DeliveryRun root = parent;
-        while (root.getParentRun() != null) root = root.getParentRun();
+        chain.add(root.getId());
+        while (root.getParentRun() != null) {
+            root = root.getParentRun();
+            chain.add(root.getId());
+        }
         List<RunnerClaimResponse.Comment> comments = run.getFollowUp() == null ? List.of() : run.getFollowUp().stream()
             .map(c -> new RunnerClaimResponse.Comment(String.valueOf(c.get("path")), ((Number) c.get("line")).intValue(),
                 String.valueOf(c.get("side")), String.valueOf(c.get("text"))))
             .toList();
+        List<String> outside = new ArrayList<>();
+        if (parent.getAgentSession() != null && !parent.getAgentSession().isBlank()) outside.add(OUTSIDE_SESSION);
+        if (evidenceService.readTheWeb(chain)) outside.add(OUTSIDE_WEB);
         return new RunnerClaimResponse.FollowUp(parent.getId(), root.getId(), run.getBranch(), run.getBaseSha(),
-            parent.getAgentSession(), parent.getResultUrl(), comments);
+            parent.getAgentSession(), parent.getResultUrl(), comments, List.copyOf(outside));
     }
 
     /** Signe de vie du runner sur son run. Refusé si le run ne lui appartient plus ou est terminé. */

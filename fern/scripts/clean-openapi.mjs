@@ -71,6 +71,7 @@ const TAG_MAP = {
   "runner-provisioning-controller": "Coding agent runners",
   "mcp-server-controller": "MCP server",
   "rules-controller": "Rules",
+  "workspace-sources-controller": "Rules",
   "process-controller": "Processes",
   "storage-controller": "Storage",
   "personal-access-token-controller": "Personal access tokens",
@@ -115,7 +116,7 @@ const TAG_DESC = {
   "Coding agents": "Delegating an issue to a coding agent (Claude Code, GitHub Copilot), or an issue without repository to the trial agent that answers in a comment, and following the run.",
   "Coding agent runners": "Each person's local runner identity, created once, its secret shown once.",
   "MCP server": "The workspace's MCP server (JSON-RPC over HTTP), for Claude Code with a personal access token.",
-  "Rules": "The company's rules in layers above TaskForce's floor: read them, write one in words and check its cases, add or remove it, and see what the rules would decide for an action.",
+  "Rules": "The company's rules in layers above TaskForce's floor: read them, write one in words and check its cases, add or remove it, and see what the rules would decide for an action. And the workspace's sources: the web pages its agents read without asking.",
   "Processes": "Processes as versioned definitions in TaskForce's own model, a subset of BPMN 2.0: the default workflows, a project's processes and their immutable versions, checking a process, reading and writing BPMN 2.0 files, and publishing a version.",
   "Storage": "Where TaskForce saves what it writes, for the workspace and for a project: TaskForce, a folder on the computer, Google Drive, OneDrive or SharePoint; the documents saved and their link; what Google's picker and the OneDrive folder browser need.",
   "Personal access tokens": "Personal access tokens, valid on the MCP server only.",
@@ -159,6 +160,11 @@ const HIDE = new Set([
   // Ce que l'app desktop appelle elle-même pour ouvrir, relire et fermer sa session : son chemin, pas une API publique.
   // L'accord de la personne et ses sessions, eux, restent documentés (DesktopSessionController).
   "desktop-sign-in-controller",
+  // La licence de l'app desktop, pour la même raison : celle que l'app demande en relisant son compte, avec le jeton
+  // de sa session (DesktopLicenseController, POST /api/auth/desktop/license), et celle que son interface lit sur le
+  // poste (LicenseStatusController, GET /api/desktop/license, du profil desktop, dont la spec est coupée).
+  "desktop-license-controller",
+  "license-status-controller",
 ]);
 // Ce que lisent le navigateur et les serveurs d'autorisation, pas une API à appeler : le retour après le consentement
 // OAuth d'un serveur MCP (une redirection), et nos documents de métadonnées client (CIMD). La fin d'une connexion,

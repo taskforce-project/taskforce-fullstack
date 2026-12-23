@@ -22,6 +22,8 @@ function record(decision: { rule: string; effect: string; facts: Array<Record<st
   const spki = Buffer.from(publicKey.export({ format: "der", type: "spki" }));
   const id = `sha256:${createHash("sha256").update(spki).digest("hex")}`;
   const rules: RulesBundle = { ...DEFAULTS, workspace: "acme", version: 3, digest: undefined };
+  // Un dossier du premier format : son paquet n'a pas de socle, celui d'une mission jugée au socle 1 (ADR-032).
+  delete rules.floor;
   rules.digest = bundleDigest(rules);
   const events: EventInput[] = [
     { seq: 1, at: "2026-12-07T10:00:00.000Z", type: "mission.started", actor: { kind: "server", id: "taskforce" }, data: {

@@ -1,5 +1,6 @@
 import type { RunnerConfig } from "./config.js";
 import type { Facts } from "./harness/engine/rules-engine.js";
+import type { ProvidedSource } from "./harness/verifier/sources.js";
 import { cut } from "./text.js";
 
 /**
@@ -35,6 +36,50 @@ export interface Claim {
   testCommand?: string | null;
   /** Une reprise : la personne a commenté des lignes, l'agent repart sur la même branche (R139). */
   followUp?: FollowUp | null;
+  /**
+   * Les sources fournies de la mission (ADR-032) : les adresses de la tâche, et les sources de l'espace. Leur présence dit
+   * aussi que TaskForce garde ce que l'agent lit sur le web : un serveur plus ancien ne les donne pas, et ne recevra pas
+   * l'événement de lecture, qui lui ferait refuser tout son lot.
+   */
+  sources?: ProvidedSource[];
+  /**
+   * L'outil de l'entreprise d'où l'issue a été importée, ou null pour une issue écrite dans TaskForce. Son texte a été
+   * écrit par n'importe qui dans cet outil : la mission part avec un contenu du dehors en main (R158 ; R159 de #570, B2).
+   * Un serveur plus ancien ne le dit pas.
+   */
+  importedFrom?: string | null;
+}
+
+/**
+ * Ce que le dossier garde d'une lecture du web (ADR-032), à son résultat : ce qui est parti (l'adresse ou la requête,
+ * entière), l'empreinte de ce que l'agent a reçu, et ce que l'outil en dit.
+ */
+export interface ReadRecord {
+  action: "web.fetch" | "web.search";
+  /** Une page : l'adresse que l'agent a écrite. */
+  url?: string;
+  /** Une recherche : sa requête. */
+  query?: string;
+  /** Une page : fournie par une personne, ou trouvée par l'agent ; absent quand TaskForce n'a pas donné de sources. */
+  source?: "provided" | "found";
+  /** L'outil a rendu un résultat, et non une erreur. */
+  ok: boolean;
+  /** Ce que Claude Code dit de la page : le statut HTTP, son texte, le type du contenu, sa longueur en caractères. */
+  status?: number;
+  statusText?: string;
+  contentType?: string;
+  pageChars?: number;
+  /** La taille de la page en octets, quand Claude Code la donne. */
+  bytes?: number;
+  /** L'adresse réellement lue, quand elle n'est pas celle que l'agent a écrite (une redirection, http passé en https). */
+  finalUrl?: string;
+  durationMs?: number;
+  /** Une recherche : les adresses qu'elle a trouvées, 20 au plus. */
+  results?: string[];
+  /** Ce que l'agent a reçu : l'empreinte, en caractères et en octets, du résultat tel que sa session le garde. */
+  received: { sha256: string; chars: number; bytes: number };
+  /** Quand le résultat est arrivé, à l'horloge du poste. */
+  at: string;
 }
 
 /** Un commentaire de la personne sur une ligne du diff. */
@@ -58,6 +103,12 @@ export interface FollowUp {
   /** La pull request déjà ouverte : la reprise la met à jour au lieu d'en ouvrir une autre. */
   pullRequestUrl?: string | null;
   comments: FollowUpComment[];
+  /**
+   * Le contenu du dehors que la reprise a déjà en main, comme son dossier le dit (`mission.started.outside`) : `session`,
+   * la conversation de la mission d'avant, qu'elle reprend ; `web`, une lecture du web d'une mission de sa chaîne. Un
+   * serveur d'avant ne le donne pas (R159 de #570, B3).
+   */
+  outside?: string[] | null;
 }
 
 /** Un fichier de la mission (miroir de `RunnerChangesRequest.File` côté backend). */
@@ -186,6 +237,8 @@ export interface RunnerEvent {
   input?: string;
   /** `decision` sur une écriture : ce que le fichier contiendra. */
   written?: WrittenFile;
+  /** `read` : ce que le dossier garde d'une lecture du web, à son résultat (ADR-032). */
+  read?: ReadRecord;
   /** `brief` : le texte entier remis à l'agent. */
   body?: string;
   /** `agent` : ce que l'agent dit de lui-même au démarrage. */

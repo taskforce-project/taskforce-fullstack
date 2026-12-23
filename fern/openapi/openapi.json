@@ -166,7 +166,7 @@
     },
     {
       "name": "Rules",
-      "description": "The company's rules in layers above TaskForce's floor: read them, write one in words and check its cases, add or remove it, and see what the rules would decide for an action."
+      "description": "The company's rules in layers above TaskForce's floor: read them, write one in words and check its cases, add or remove it, and see what the rules would decide for an action. And the workspace's sources: the web pages its agents read without asking."
     },
     {
       "name": "Processes",
@@ -1744,6 +1744,74 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseTeamMemberResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/{slug}/sources": {
+      "get": {
+        "tags": [
+          "Rules"
+        ],
+        "operationId": "listSources",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkspaceSourcesResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Rules"
+        ],
+        "operationId": "addSource",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceSourceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkspaceSourcesResponse"
                 }
               }
             }
@@ -12338,6 +12406,45 @@
         }
       }
     },
+    "/api/workspaces/{slug}/sources/{sourceId}": {
+      "delete": {
+        "tags": [
+          "Rules"
+        ],
+        "operationId": "removeSource",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseWorkspaceSourcesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces/{slug}/rules/{group}": {
       "delete": {
         "tags": [
@@ -15097,6 +15204,82 @@
           "timestamp": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "WorkspaceSourceRequest": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 0
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "ApiResponseWorkspaceSourcesResponse": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          },
+          "data": {
+            "$ref": "#/components/schemas/WorkspaceSourcesResponse"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkspaceSourceView": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "url": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "addedBy": {
+            "type": "string"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "WorkspaceSourcesResponse": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceSourceView"
+            }
+          },
+          "canEdit": {
+            "type": "boolean"
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -20866,7 +21049,7 @@
           "kind": {
             "type": "string",
             "minLength": 1,
-            "pattern": "start|text|tool|error|denied|decision|exit|limit|test|brief|agent"
+            "pattern": "start|text|tool|error|denied|decision|exit|limit|test|brief|agent|read"
           },
           "tool": {
             "type": "string",
@@ -20920,6 +21103,9 @@
           },
           "test": {
             "$ref": "#/components/schemas/Test"
+          },
+          "read": {
+            "$ref": "#/components/schemas/WebRead"
           }
         },
         "required": [
@@ -20986,6 +21172,113 @@
         },
         "required": [
           "command"
+        ]
+      },
+      "WebRead": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "web\\.fetch|web\\.search"
+          },
+          "url": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "query": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "source": {
+            "type": "string",
+            "pattern": "provided|found"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 999,
+            "minimum": 100
+          },
+          "statusText": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 0
+          },
+          "contentType": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 0
+          },
+          "pageChars": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "finalUrl": {
+            "type": "string",
+            "maxLength": 4000,
+            "minLength": 0
+          },
+          "durationMs": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 300,
+              "minLength": 0
+            },
+            "maxItems": 20,
+            "minItems": 0
+          },
+          "received": {
+            "$ref": "#/components/schemas/WebReadReceived"
+          },
+          "at": {
+            "type": "string",
+            "maxLength": 40,
+            "minLength": 0
+          }
+        },
+        "required": [
+          "action",
+          "received"
+        ]
+      },
+      "WebReadReceived": {
+        "type": "object",
+        "properties": {
+          "sha256": {
+            "type": "string",
+            "pattern": "sha256:[0-9a-f]{64}"
+          },
+          "chars": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "sha256"
         ]
       },
       "Written": {

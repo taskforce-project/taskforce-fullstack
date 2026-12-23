@@ -107,6 +107,25 @@ if (prompt.includes("skip-the-gate")) {
   }
 }
 
+// Une page et une recherche du web, comme Claude Code 2.1.312 les rend (ADR-032) : la page dans un sous-agent, sans résultat
+// à part ; la recherche avec le sien. Chacune passe d'abord par la porte, comme toute action.
+if (prompt.includes("read-the-web")) {
+  const page = { url: "https://docs.example.com/guide?v=2", prompt: "Give the title" };
+  emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "w1", name: "WebFetch", input: page }] }, parent_tool_use_id: "a1" });
+  const fetched = (await callHook("PreToolUse", { tool_name: "WebFetch", tool_input: page, tool_use_id: "w1" })).hookSpecificOutput?.permissionDecision;
+  emit({ type: "user", parent_tool_use_id: "a1", message: { content: [{ type: "tool_result", tool_use_id: "w1", is_error: fetched !== "allow",
+    content: fetched === "allow"
+      ? "Fetched https://docs.example.com/guide?v=2 (HTTP 200 OK, text/html, 1,204 characters).\n<fetched-web-content>\nGuide\n</fetched-web-content>"
+      : "denied" }] } });
+  const query = { query: "example guide" };
+  emit({ type: "assistant", message: { content: [{ type: "tool_use", id: "w2", name: "WebSearch", input: query }] } });
+  const searched = (await callHook("PreToolUse", { tool_name: "WebSearch", tool_input: query, tool_use_id: "w2" })).hookSpecificOutput?.permissionDecision;
+  emit(searched === "allow"
+    ? { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "w2", content: "Web search results for query: \"example guide\"\n\nLinks: [{\"title\":\"Guide\",\"url\":\"https://docs.example.com/guide\"}]" }] },
+      tool_use_result: { query: "example guide", results: [{ tool_use_id: "srvtoolu_1", content: [{ title: "Guide", url: "https://docs.example.com/guide" }] }], durationSeconds: 1 } }
+    : { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "w2", is_error: true, content: "denied" }] } });
+}
+
 let heard = "nothing";
 if (prompt.includes("wait-for-correction")) {
   heard = await nextMessage();

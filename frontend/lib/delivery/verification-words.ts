@@ -4,7 +4,8 @@ import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, typ
 import { parseServerDate } from "@/lib/utils/server-date"
 
 import {
-  EMAIL, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageRule, type VerificationPage, type Who,
+  EMAIL, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageRead, type PageRule, type VerificationPage,
+  type Who,
 } from "./verification"
 
 /** Ce qu'une demande d'accord montre de l'action, en caractères (`MAX_APPROVAL_TEXT` du runner, `RunnerApprovalRequest.summary`). */
@@ -19,7 +20,7 @@ const SHOWN_WHOLE = 4000
  */
 type Texts = typeof CONSTANTS_EN.verification
 
-export type SectionId = "request" | "changed" | "classification" | "checks" | "notChecked" | "decisions" | "model" | "record"
+export type SectionId = "request" | "read" | "changed" | "classification" | "checks" | "notChecked" | "decisions" | "model" | "record"
 
 /** Un morceau d'une ligne du résumé de l'agent : du texte, ou du code cité. */
 export interface Part {
@@ -371,6 +372,8 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // Ce qui dit un dossier changé après coup va dans une alerte à part (R161 N1, R159 V1 de #552).
   if (c.chain === "link") return [{ text: fillText(v.link, { date, event: c.brokenAt ?? "?" }), tone: "warn", alert: true }]
   if (c.chain === "root") return [{ text: fillText(v.root, { date }), tone: "warn", alert: true }]
+  // Un dossier d'un format plus récent : la page ne le lit pas, et le dit, sans rien en accuser (ADR-032).
+  if (c.chain === "newer") return [{ text: fillText(v.newer, { date }), tone: "warn" }]
   if (c.chain !== "holds" || !c.details) return [{ text: fillText(v.unreadable, { date }), tone: "warn", alert: true }]
   const d = c.details
   const changed = d.texts.changed.length
@@ -402,6 +405,42 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   }
   if (d.rules.present && !d.rules.digestHolds) lines.push({ text: v.rules, tone: "warn", alert: true })
   if (d.rules.differ.length > 0) lines.push({ text: v.rulesDiffer, tone: "warn", alert: true })
+  // La lecture du web (ADR-032) : le format et le socle vont ensemble ; une page dit le site et la provenance que donnent son
+  // adresse et les sources de la mission ; après une lecture, chaque action de l'agent la porte. Le vérificateur échoue sur
+  // eux, la page les met dans l'alerte. Un socle plus récent ne se rejuge pas ici : une réserve, pas une alerte.
+  const web = d.web
+  if (web.formatMismatch) lines.push({ text: fillText(v.webFormat, web.formatMismatch), tone: "warn", alert: true })
+  if (web.newerFloor !== null) lines.push({ text: fillText(v.webNewerFloor, { floor: web.newerFloor }), tone: "warn" })
+  for (const differ of web.differ) {
+    const sources = v.webSources as Record<string, string>
+    lines.push({ text: differ.fact === "host"
+      ? fillText(v.webHost, { seq: differ.seq, recorded: differ.recorded, expected: differ.expected })
+      : fillText(v.webSource, { seq: differ.seq, recorded: sources[differ.recorded] ?? differ.recorded, expected: sources[differ.expected] ?? differ.expected }),
+      tone: "warn", alert: true })
+  }
+  // Une tâche importée d'un outil de l'entreprise : le contenu du dehors est là dès le début (R159 de #570, B2).
+  if (web.untrusted.length > 0 && web.importedFrom !== null) {
+    lines.push({ text: web.untrusted.length === 1
+      ? fillText(v.webUntrustedImportedOne, { tool: web.importedFrom, seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrustedImported, { tool: web.importedFrom, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
+      tone: "warn", alert: true })
+  } else if (web.untrusted.length > 0 && web.followUp !== null) {
+    // Une reprise qui continue un contenu du dehors : la conversation qu'elle reprend, ce que sa chaîne a lu du web (B3).
+    const reasons = v.webOutside as Record<string, string>
+    const mission = web.followUp.of === null ? v.webFollowUpEarlier : fillText(v.webFollowUpMission, { run: web.followUp.of })
+    const outside = web.followUp.outside.map((reason) => reasons[reason] ?? reason).join(v.webOutsideAnd)
+    lines.push({ text: web.untrusted.length === 1
+      ? fillText(v.webUntrustedFollowUpOne, { mission, outside, seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrustedFollowUp, { mission, outside, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
+      tone: "warn", alert: true })
+  } else if (web.untrusted.length > 0) {
+    lines.push({ text: web.untrusted.length === 1 ? fillText(v.webUntrustedOne, { first: web.firstRead ?? "?", seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrusted, { first: web.firstRead ?? "?", count: web.untrusted.length, seqs: web.untrusted.join(", ") }), tone: "warn", alert: true })
+  }
+  if (web.unjudged.length > 0) {
+    lines.push({ text: web.unjudged.length === 1 ? fillText(v.webUnjudgedOne, { seq: web.unjudged[0] ?? "?" })
+      : fillText(v.webUnjudged, { count: web.unjudged.length, seqs: web.unjudged.join(", ") }), tone: "muted" })
+  }
   // Les décisions que la page n'a pas pu rejuger : prises sur un fait que le dossier n'a gardé qu'en partie (second tour de
   // #551, N2), ou sans leurs faits (troisième tour, c-b) ; celles que le runner prend lui-même, qu'aucune règle du paquet ne
   // juge (quatrième tour, d-f) ; et les accords pour la mission, que le runner écrit sans faits (relecture de #555, e-c). La
@@ -594,6 +633,143 @@ function request(page: VerificationPage, t: Texts): Line[] {
   return lines
 }
 
+/** Au-delà, une adresse ou une requête se montre par son début, et entière à un clic. */
+const READ_SHOWN = 300
+
+/** Une taille en octets, pour une personne. */
+function sizeWords(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
+}
+
+/**
+ * La phrase d'une règle du socle de TaskForce, ou null : la page la nomme par ses mots, jamais par son identifiant. Le paquet
+ * des règles n'a pas le socle, et une page trouvée est désormais demandée par lui (R161 de #570, F5).
+ */
+function floorWords(id: string | null | undefined, t: Texts): string | null {
+  const floor: Record<string, string> = t.decisions.floor
+  return id && Object.prototype.hasOwnProperty.call(floor, id) ? floor[id] : null
+}
+
+/** Ce qui est parti, tel que le dossier le garde : jamais un lien, entier à un clic quand il est long. */
+function readWhat(r: PageRead, t: Texts): { shown: string; whole: string | null } {
+  if (r.withheld) return { shown: r.action === "web.search" ? t.read.withheldQuery : t.read.withheldAddress, whole: null }
+  const chars = Array.from(r.what)
+  const shown = chars.length > READ_SHOWN ? `${chars.slice(0, READ_SHOWN).join("")}...` : r.what
+  return { shown: r.action === "web.search" ? `“${shown}”` : shown, whole: chars.length > READ_SHOWN ? r.what : null }
+}
+
+/** D'où vient la page d'une lecture partie, et qui l'a accordée quand elle a été demandée. */
+function provenance(r: PageRead, t: Texts): Line[] {
+  const w = t.read
+  const lines: Line[] = []
+  if (r.source) {
+    lines.push({ text: r.source.kind === "task" ? w.givenInTask : r.source.kind === "workspace"
+      ? fillText(w.givenInWorkspace, { who: whoWords(r.source.by, t) }) : w.found, tone: r.source.kind === "found" ? undefined : "muted" })
+  }
+  if (r.decision?.kind === "asked") lines.push({ text: fillText(w.askedAllowed, { who: whoWords(r.decision.who, t) }) })
+  return lines
+}
+
+/**
+ * Ce qu'il est advenu d'une lecture, comme ses lignes le disent : refusée par les règles, ou demandée sans être accordée
+ * (refusée par une personne, ou faute de réponse à temps, ou sans réponse au dossier) ; sinon rendue, ou partie en échec.
+ */
+function outcomeOf(r: PageRead): "done" | "failed" | "refused" | "unanswered" {
+  const d = r.decision
+  if (d?.kind === "refused") return "refused"
+  if (d?.kind === "asked" && d.answer !== "ALLOWED") return d.answer === "DENIED" || d.answer === "EXPIRED" ? "refused" : "unanswered"
+  return r.ok ? "done" : "failed"
+}
+
+/** Les lignes d'une lecture : ce qui est parti, quand, d'où vient la page, ce que l'agent a reçu, et ce qui l'a jugée. */
+function readLines(r: PageRead, t: Texts): Line[] {
+  const w = t.read
+  const { shown, whole } = readWhat(r, t)
+  const search = r.action === "web.search"
+  const label = search ? w.showWholeQuery : w.showWhole
+  const date = when(r.at)
+  const lines: Line[] = []
+  const d = r.decision
+  const max = MAX_FACT.toLocaleString("en-US")
+  if (d?.kind === "refused") {
+    const reason = d.why === "secret" ? (search ? w.notSearchedSecret : w.notReadSecret)
+      : d.why === "tooLong" ? fillText(search ? w.notSearchedTooLong : w.notReadTooLong, { max })
+      : fillText(search ? w.notSearchedRule : w.notReadRule,
+        { reason: (d.rule?.reason ?? floorWords(d.ruleId, t) ?? fillText(w.ruleId, { id: d.ruleId ?? "?" })).replace(/\.$/, "") })
+    lines.push({ text: fillText(search ? w.searchRefused : w.pageRefused, { what: shown, date, reason }), tone: "warn",
+      ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    return lines
+  }
+  if (d?.kind === "asked" && d.answer !== "ALLOWED") {
+    const words = d.answer === "DENIED" ? fillText(w.askedRefused, { who: whoWords(d.who, t) }) : d.answer === "EXPIRED" ? w.askedExpired : w.askedUnanswered
+    lines.push({ text: fillText(search ? w.askedSearch : w.askedPage, { what: shown, date, answer: words }), tone: "warn",
+      ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    return lines
+  }
+  if (!r.ok) {
+    // Le code se dit dans la phrase ; les mots qui l'accompagnent sont ceux du site, cités sur leur ligne, jamais dans la voix
+    // de TaskForce (R159 de #570, F5). Partie quand même, la lecture garde d'où vient la page et qui l'a accordée (R161 de
+    // #570, F6).
+    const status = !search && r.status !== null ? String(r.status) : null
+    lines.push({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, code: status ?? "" }),
+      tone: "warn", ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    if (status && r.statusText) lines.push({ text: fillText(w.siteWords, { text: r.statusText }), tone: "muted" })
+    lines.push(...provenance(r, t))
+    return lines
+  }
+  const results = r.results === null ? "" : r.results === 1 ? w.resultOne : fillText(w.results, { count: r.results })
+  const size = r.bytes !== null ? fillText(w.size, { size: sizeWords(r.bytes) }) : ""
+  lines.push({ text: search ? fillText(w.searched, { what: shown, results, date }) : fillText(w.read, { what: shown, size, date }),
+    ...(whole ? { body: whole, bodyLabel: label } : {}) })
+  lines.push(...provenance(r, t))
+  if (r.received) {
+    lines.push({ text: fillText(w.received, { chars: r.received.chars === null ? "?" : r.received.chars.toLocaleString("en-US"),
+      digest: short(r.received.sha256) }), tone: "muted" })
+  }
+  return lines
+}
+
+/** 2. Ce que l'agent a lu sur le web (ADR-032) : combien, d'où, puis chaque lecture ; jamais un lien. */
+function reading(page: VerificationPage, t: Texts): Line[] {
+  const w = t.read
+  const r = page.reading
+  const agents = t.agents as Record<string, string>
+  const agent = page.model.agent ? (agents[page.model.agent] ?? page.model.agent) : w.theAgent
+  if (!r.kept) return [{ text: w.older, tone: "muted" }]
+  if (r.reads.length === 0) {
+    return [r.decidedOnly > 0
+      ? { text: r.decidedOnly === 1 ? w.decidedOnlyOne : fillText(w.decidedOnly, { count: r.decidedOnly }), tone: "warn" }
+      : { text: fillText(w.nothing, { agent }) }]
+  }
+  const done = r.reads.filter((x) => outcomeOf(x) === "done")
+  // Ce qu'il a essayé sans le lire se compte aussi : une lecture en échec est partie, une refusée non (R161 de #570, F6).
+  const tried = ([["failed", w.triedFailed], ["refused", w.triedRefused], ["unanswered", w.triedUnanswered]] as const)
+    .map(([outcome, words]) => ({ count: r.reads.filter((x) => outcomeOf(x) === outcome).length, words }))
+    .filter(({ count }) => count > 0).map(({ count, words }) => fillText(words, { count })).join(", ")
+  const searches = done.filter((x) => x.action === "web.search").length
+  const pages = done.filter((x) => x.action === "web.fetch")
+  const parts = [
+    searches === 0 ? null : searches === 1 ? w.searchedOnce : fillText(w.searchedTimes, { count: searches }),
+    pages.length === 0 ? null : pages.length === 1 ? w.readOne : fillText(w.readMany, { count: pages.length }),
+  ].filter((part): part is string => part !== null)
+  const provided = pages.filter((p) => p.source && p.source.kind !== "found").length
+  const found = pages.filter((p) => p.source?.kind === "found").length
+  const from = pages.length > 0 && pages.every((p) => p.source !== null)
+    ? [provided > 0 ? fillText(w.fromGiven, { count: provided }) : null, found > 0 ? fillText(w.fromFound, { count: found }) : null]
+      .filter((part): part is string => part !== null).join(", ")
+    : null
+  const more = r.reads.length - done.length
+  const head = parts.length === 0 ? fillText(w.nothingDone, { agent, tried })
+    : fillText(from ? w.headFrom : w.head, { agent, what: parts.join(w.and), from: from ?? "" })
+      + (more > 0 ? ` ${fillText(w.triedMore, { count: more, tried })}` : "")
+  const lines: Line[] = [{ text: head }]
+  for (const read of r.reads) lines.push(...readLines(read, t))
+  lines.push({ text: w.about, tone: "muted" })
+  return lines
+}
+
 function changed(page: VerificationPage, t: Texts): Line[] {
   const c = page.changes
   const lines: Line[] = []
@@ -739,6 +915,7 @@ function notCheckedLine(item: NotChecked, t: Texts): Line {
     case "summary": return { text: n.summary }
     case "noReviewer": return { text: n.noReviewer }
     case "ciNotRead": return { text: n.ciNotRead }
+    case "webContent": return { text: n.webContent }
     case "nothingChecked": return { text: n.nothingChecked, tone: "warn" }
   }
 }
@@ -788,7 +965,9 @@ function decisions(page: VerificationPage, t: Texts): Line[] {
   for (const d of page.decisions) {
     lines.push({ text: fillText(t.decisions.at, { what: upperFirst(decisionWords(d, t)), date: when(d.at), where: where[d.where] ?? "" }) })
     if (d.kind === "approval" || d.kind === "signature" || d.kind === "expired") {
+      const floor = floorWords(d.ruleId, t)
       if (d.rule?.reason) lines.push({ text: fillText(t.decisions.rule, { reason: d.rule.reason, id: d.rule.id }), tone: "muted" })
+      else if (floor) lines.push({ text: fillText(t.decisions.ruleFloor, { reason: floor }), tone: "muted" })
       else if (d.ruleId) lines.push({ text: fillText(t.decisions.ruleId, { id: d.ruleId }), tone: "muted" })
       if (d.input) lines.push({ text: fillText(t.decisions.exact, { input: short(d.input) }), tone: "muted" })
       if (d.written) lines.push({ text: fillText(t.decisions.written, { written: short(d.written) }), tone: "muted" })
@@ -967,6 +1146,7 @@ export function verificationSections(page: VerificationPage, t: Texts, context: 
     : page.notChecked.map((item) => notCheckedLine(item, t))
   const sections: Section[] = [
     { id: "request", title: t.sections.request, lines: request(page, t) },
+    { id: "read", title: t.sections.read, lines: reading(page, t) },
     { id: "changed", title: t.sections.changed, lines: changed(page, t) },
     { id: "classification", title: t.sections.classification, lines: classification(page, t) },
     { id: "checks", title: t.sections.checks, lines: checks(page, t) },

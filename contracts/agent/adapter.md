@@ -17,7 +17,7 @@ then, the Claude Code adapter is `taskforce-runner/src/agent.ts` and `approvals.
 
 | Input | Meaning |
 | --- | --- |
-| `mission` | The request (title, description, acceptance checks), the sandbox folder, the model chosen for the task, the time and turn limits |
+| `mission` | The request (title, description, acceptance checks), the sandbox folder, the model chosen for the task, the time and turn limits, and the sources given for the task (ADR-032) |
 | `gate` | `decide(facts)`, the local rules (contracts/README.md): `allow`, `ask` or `deny`, with the rule that decided. Deterministic, no network |
 | `ask` | `request(facts, summary)`, for a decision of `ask`: resolves with the person's decision, or `deny` when the shared waiting time runs out |
 | `events` | `emit(event)`: one numbered event per fact worth keeping (actions, decisions, sources read, results). The runner writes it to disk first, then sends it |
@@ -93,7 +93,15 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     where it leads, what follows another separator may run in either folder, since the `cd` may have failed. On
     Windows, a path in a command is judged in each way its programs may read it, those of Git Bash and the others;
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
-  - web: `web.search` and `web.fetch`;
+  - web (ADR-032): `web.search` with its `query`; `web.fetch` with its `url`, its `host` (the WHATWG URL standard) and,
+    when TaskForce gave the mission its sources, `source`: `provided` for an address of the task as written or a page
+    under a source of the workspace, `found` for any other. On floor 2 a reading is allowed by default, and kept whole
+    in the record: after the agent has read the web, on a mission with company data at hand, a page no one gave waits
+    for a person, each time, as the floor binds. An address or a query longer than 4,000 characters, what the record
+    keeps of a fact, is refused without asking (`cap:fact-length`): nothing leaves without being kept whole. The person
+    asked sees the whole address. Each reading is kept at its result, subagents included, read from the agent's
+    stream: what left, what the tool says of it, and the fingerprint of what the agent received (contracts/README.md,
+    Format 2);
   - internal tools of the agent (`TodoWrite`, `ToolSearch`...) and a subagent of the session (`Agent`, `Task`): no
     facts, allowed. The actions of a subagent go through the hook themselves. With `isolation`, a subagent works in
     another folder or on another computer: the call is asked, and an approval for the mission covers that isolation

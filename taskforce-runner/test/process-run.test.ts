@@ -30,10 +30,13 @@ interface Post {
   body: unknown;
 }
 
-/** Un faux TaskForce : il remet la mission une fois, et garde ce que le runner lui envoie. */
-async function fakeTaskforce(): Promise<{ url: string; posts: Post[]; close: () => Promise<void> }> {
+/**
+ * Un faux TaskForce : il remet la mission une fois, et garde ce que le runner lui envoie. Une demande d'accord, il la
+ * refuse.
+ */
+async function fakeTaskforce(handed: Claim = claim): Promise<{ url: string; posts: Post[]; close: () => Promise<void> }> {
   const posts: Post[] = [];
-  let handed = false;
+  let given = false;
   const server = createServer((request, response) => {
     let text = "";
     request.setEncoding("utf8");
@@ -43,9 +46,11 @@ async function fakeTaskforce(): Promise<{ url: string; posts: Post[]; close: () 
       posts.push({ path, body: text ? (JSON.parse(text) as unknown) : null });
       let data: unknown = null;
       if (path === "/auth/runner/token") data = { accessToken: "fake-token", expiresIn: 3600 };
-      else if (path === "/delivery/runner/claim" && !handed) {
-        handed = true;
-        data = claim;
+      else if (path === "/delivery/runner/claim" && !given) {
+        given = true;
+        data = handed;
+      } else if (/^\/delivery\/runner\/runs\/7\/approvals/.test(path)) {
+        data = { approvalId: 1, status: "DENIED", expiresAt: "2026-12-23T00:00:00.000Z" };
       }
       response.writeHead(200, { "Content-Type": "application/json" });
       response.end(JSON.stringify({ data }));
@@ -61,16 +66,24 @@ async function fakeTaskforce(): Promise<{ url: string; posts: Post[]; close: () 
   };
 }
 
-/** Un faux `claude` dans `dir`, le seul programme du PATH : à jour, connecté, et il échoue si on lui donne une mission. */
-function fakeClaude(dir: string): void {
+/** Le faux agent des essais de la conversation : il fait juger chaque action par le hook du runner, comme Claude Code. */
+const AGENT = fileURLToPath(new URL("./fixtures/conversation-agent.mjs", import.meta.url));
+
+/**
+ * Un faux `claude` dans `dir`, le seul programme du PATH : à jour, connecté. Une mission, il la donne au faux agent si
+ * `works`, sinon il échoue.
+ */
+function fakeClaude(dir: string, works = false): void {
   mkdirSync(dir);
   if (process.platform === "win32") {
     writeFileSync(join(dir, "claude.cmd"), "@echo off\r\nif \"%1\"==\"--version\" (echo 2.1.312 ^(Claude Code^)& exit /b 0)\r\n"
-      + "if \"%1\"==\"auth\" (echo {\"loggedIn\": true}& exit /b 0)\r\nexit /b 3\r\n");
+      + "if \"%1\"==\"auth\" (echo {\"loggedIn\": true}& exit /b 0)\r\n"
+      + (works ? `"${process.execPath}" "${AGENT}" %*\r\n` : "exit /b 3\r\n"));
     return;
   }
   writeFileSync(join(dir, "claude"), "#!/bin/sh\ncase \"$1\" in\n  --version) echo \"2.1.312 (Claude Code)\" ;;\n"
-    + "  auth) echo '{\"loggedIn\": true}' ;;\n  *) exit 3 ;;\nesac\n");
+    + "  auth) echo '{\"loggedIn\": true}' ;;\n"
+    + (works ? `  *) exec "${process.execPath}" "${AGENT}" "$@" ;;\n` : "  *) exit 3 ;;\n") + "esac\n");
   chmodSync(join(dir, "claude"), 0o755);
 }
 
@@ -104,6 +117,35 @@ async function runOnce(env: NodeJS.ProcessEnv, mode: "--once" | "--check" = "--o
     child.on("close", resolve);
   });
   return { code, output };
+}
+
+/**
+ * Une mission sans dépôt, donc sur des données de l'entreprise, jusqu'à son résultat : l'agent écrit un fichier, puis lit
+ * une page qu'aucune personne n'a donnée, et une recherche. Rend ce que le runner a envoyé au dossier. Sans dépôt, rien
+ * ne passe par git ni par GitHub : le chemin de la mission jusqu'à la porte est le même.
+ */
+async function missionThatReadsTheWeb(handed: Claim): Promise<RunnerEvent[]> {
+  const root = mkdtempSync(join(tmpdir(), "tf-process-run-"));
+  const taskforce = await fakeTaskforce(handed);
+  try {
+    fakeClaude(join(root, "bin"), true);
+    const { code, output } = await runOnce(runnerEnv(root, taskforce.url));
+    assert.equal(code, 0, output);
+    const result = taskforce.posts.find((post) => post.path === "/delivery/runner/runs/7/result")?.body as RunResult | undefined;
+    assert.equal(result?.status, "DONE", output);
+    return taskforce.posts.filter((post) => post.path === "/delivery/runner/runs/7/events")
+      .flatMap((post) => (post.body as { events: RunnerEvent[] }).events);
+  } finally {
+    await taskforce.close();
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+}
+
+/** La décision de la porte sur le premier appel de cet outil : la règle, l'effet, et `untrusted`. */
+function decided(events: RunnerEvent[], tool: string): string {
+  const decision = events.find((event) => event.kind === "decision" && event.tool === tool);
+  assert.ok(decision, JSON.stringify(events.map((event) => `${event.kind} ${event.tool ?? ""}`)));
+  return `${decision.effect}/${decision.rule} untrusted=${decision.facts?.[0]?.untrusted ?? "-"}`;
 }
 
 describe("processRun : la mission que TaskForce remet au runner", () => {
@@ -164,5 +206,25 @@ describe("processRun : la mission que TaskForce remet au runner", () => {
       await taskforce.close();
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }
+  });
+
+  it("une mission neuve : sa première action ne porte rien du dehors, et la première page qu'elle trouve part (ADR-032)", { timeout: 90_000 }, async () => {
+    const events = await missionThatReadsTheWeb({ ...claim, title: "read-the-web" });
+    assert.equal(decided(events, "Write"), "allow/write-sandbox-files untrusted=-");
+    assert.equal(decided(events, "WebFetch"), "allow/fetch-web untrusted=-");
+  });
+
+  it("une issue importée d'un outil de l'entreprise : sa première action porte `untrusted`, et sa première page attend une personne (R159 de #570, F10)", { timeout: 90_000 }, async () => {
+    const events = await missionThatReadsTheWeb({ ...claim, title: "read-the-web", importedFrom: "notion" });
+    assert.equal(decided(events, "Write"), "allow/write-sandbox-files untrusted=true");
+    assert.equal(decided(events, "WebFetch"), "ask/floor-three-at-once untrusted=true");
+  });
+
+  it("une reprise qui reprend sa session : sa première action porte `untrusted`, et sa première page attend une personne (R159 de #570, B3)", { timeout: 90_000 }, async () => {
+    const followUp = { parentRunId: 6, worktreeRun: 6, branch: "tf/web-13-r6", base: "a".repeat(40), sessionId: "79b0a053-7a97-4bc5-9b64-628da46559e3",
+      comments: [], outside: ["session"] };
+    const events = await missionThatReadsTheWeb({ ...claim, title: "read-the-web", followUp });
+    assert.equal(decided(events, "Write"), "allow/write-sandbox-files untrusted=true");
+    assert.equal(decided(events, "WebFetch"), "ask/floor-three-at-once untrusted=true");
   });
 });

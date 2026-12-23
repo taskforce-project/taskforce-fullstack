@@ -1,7 +1,7 @@
-import { chainOf, readDossier, type Line, type SealState } from "./dossier.js";
+import { chainOf, NOT_EVIDENCE, readDossier, type Line, type SealState } from "./dossier.js";
 
 /**
- * Vérifie un dossier de preuve exporté (`taskforce-evidence/1`, contracts/evidence) sans TaskForce : chaque empreinte
+ * Vérifie un dossier de preuve exporté (`taskforce-evidence/1` ou `/2`, contracts/evidence) sans TaskForce : chaque empreinte
  * est recalculée et la racine doit être celle du dernier événement ; puis l'en-tête, les textes, le paquet de règles et
  * chaque décision rejugée, les trous, le sceau et le témoin ({@link readDossier}). Un verdict, jamais d'exception : la
  * première ligne dit si la chaîne tient et ce que vaut le sceau, les suivantes ce que le reste prouve ou ne prouve pas.
@@ -74,7 +74,7 @@ export async function verifyEvidence(text: string, options: VerifyOptions = {}):
     return { ok: false, message: "Not a JSON file.", lines: [], seal: "none" };
   }
   if (!file || typeof file !== "object" || Array.isArray(file)) {
-    return { ok: false, message: "Not a TaskForce evidence file (taskforce-evidence/1) with events.", lines: [], seal: "none" };
+    return { ok: false, message: NOT_EVIDENCE, lines: [], seal: "none" };
   }
   const record = file as Record<string, unknown>;
   const chain = chainOf(record);

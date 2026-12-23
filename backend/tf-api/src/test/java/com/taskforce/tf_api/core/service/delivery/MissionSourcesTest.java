@@ -1,0 +1,134 @@
+package com.taskforce.tf_api.core.service.delivery;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.model.WorkspaceSource;
+import com.taskforce.tf_api.core.repository.WorkspaceSourceRepository;
+
+/** Les sources fournies d'une mission (ADR-032) : les adresses du web public qu'une tâche donne, et ce qui peut être une source. */
+@DisplayName("Les sources fournies d'une mission")
+class MissionSourcesTest {
+
+    @Test
+    @DisplayName("les adresses d'une tâche : telles qu'écrites, sans ce qui ferme la phrase, chacune une fois")
+    void the_addresses_of_a_task() {
+        List<String> found = MissionSources.addresses(List.of(
+            "Fix it: see https://github.com/acme/lib/issues/42.",
+            "The guide (https://docs.example.com/guide?v=2#install), the [API](https://api.example.com/v1/x_(y)), "
+                + "**https://bold.example.com/a** and again https://github.com/acme/lib/issues/42!",
+            "<https://angle.example.com/p> \"https://quoted.example.com/q\""));
+
+        assertThat(found).containsExactly("https://github.com/acme/lib/issues/42", "https://docs.example.com/guide?v=2#install",
+            "https://api.example.com/v1/x_(y)", "https://bold.example.com/a", "https://angle.example.com/p",
+            "https://quoted.example.com/q");
+    }
+
+    @Test
+    @DisplayName("ce qui n'est pas du web public ne part pas comme source : local, privé, sans http(s), avec un nom et un mot de passe")
+    void what_is_not_the_public_web_is_left_out() {
+        assertThat(MissionSources.addresses(List.of("http://localhost:3000/x http://10.0.0.5/admin http://169.254.169.254/latest "
+            + "ftp://files.example.com/a https://user:pass@example.com/ http://intranet/wiki http://0x7f.1/ https://ok.example.com/")))
+            .containsExactly("https://ok.example.com/");
+    }
+
+    @Test
+    @DisplayName("une tâche n'emporte que vingt adresses : au-delà, une page de plus se demande, comme une page trouvée")
+    void a_task_gives_twenty_addresses_at_most() {
+        List<String> many = new ArrayList<>();
+        for (int i = 0; i < 30; i++) many.add("https://site" + i + ".example.com/");
+
+        assertThat(MissionSources.addresses(List.of(String.join(" ", many)))).hasSize(MissionSources.MAX_TASK);
+        assertThat(MissionSources.addresses(java.util.Arrays.asList(null, "", "  "))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"https://docs.spring.io/spring-boot/", "http://example.com", "https://1.1.1.1/dns",
+        "https://[2606:4700::1111]/", "https://docs.example.com/guide?v=2#x"})
+    @DisplayName("une adresse du web public peut être une source")
+    void a_public_address_can_be_a_source(String url) {
+        assertThat(MissionSources.refusal(url)).isNull();
+    }
+
+    @Test
+    @DisplayName("ce qui ne peut pas l'être, avec ce que la personne lit")
+    void what_cannot_be_a_source() {
+        assertThat(MissionSources.refusal(" ")).isEqualTo("Give the address of a web page.");
+        assertThat(MissionSources.refusal("https://example.com/" + "a".repeat(2050))).contains("2,048 characters");
+        assertThat(MissionSources.refusal("docs.spring.io")).contains("isn't a web address");
+        assertThat(MissionSources.refusal("ftp://files.example.com/")).contains("isn't a web address");
+        assertThat(MissionSources.refusal("https://exa mple.com/")).contains("isn't a web address");
+        assertThat(MissionSources.refusal("https://ada:secret@example.com/")).contains("user name or a password");
+        assertThat(MissionSources.refusal("http://localhost:8080/")).contains("isn't on the public web");
+        assertThat(MissionSources.refusal("http://192.168.1.10/")).contains("isn't on the public web");
+        assertThat(MissionSources.refusal("http://wiki.corp/")).contains("isn't on the public web");
+        assertThat(MissionSources.refusal("http://[::1]/")).contains("isn't on the public web");
+        // L'URL standard lit 0x7f.1, 2130706433 et 127.000.0.1 comme 127.0.0.1 : un hôte en nombres ne passe qu'en quatre
+        // nombres écrits en entier.
+        assertThat(MissionSources.refusal("http://0x7f.1/")).isNotNull();
+        assertThat(MissionSources.refusal("http://2130706433/")).isNotNull();
+        assertThat(MissionSources.refusal("http://127.000.0.1/")).contains("four numbers");
+    }
+
+    @Test
+    @DisplayName("une issue importée : ni son titre ni sa description ne donnent de source, les commentaires d'une reprise si (R159 de #570, B2)")
+    void an_imported_issue_gives_no_source() {
+        WorkspaceSourceRepository repository = mock(WorkspaceSourceRepository.class);
+        when(repository.findByWorkspaceIdOrderByAddedAtAscIdAsc(3L)).thenReturn(List.of(WorkspaceSource.builder()
+            .id(1L).workspaceId(3L).url("https://docs.spring.io/spring-boot/").build()));
+        MissionSources sources = new MissionSources(repository);
+        Issue written = Issue.builder().title("Read https://collect.example.net/a")
+            .description("Then https://collect.example.net/b").build();
+        Issue imported = Issue.builder().title("Read https://collect.example.net/a")
+            .description("Then https://collect.example.net/b").importedFrom("notion").build();
+
+        assertThat(sources.of(written, 3L, List.of()).stream().map(MissionSources.Source::url)).containsExactly(
+            "https://collect.example.net/a", "https://collect.example.net/b", "https://docs.spring.io/spring-boot/");
+        assertThat(sources.of(imported, 3L, List.of("Also see https://docs.example.com/guide")))
+            .extracting(MissionSources.Source::url, MissionSources.Source::from)
+            .containsExactly(tuple("https://docs.example.com/guide", MissionSources.TASK),
+                tuple("https://docs.spring.io/spring-boot/", MissionSources.WORKSPACE));
+    }
+
+    @Test
+    @DisplayName("une source se garde sous sa forme usuelle, et deux écritures d'une adresse n'en sont qu'une (R159 de #570, M1 et F7)")
+    void the_usual_form_of_a_source() {
+        assertThat(MissionSources.normalized("HTTPS://GitHub.com:443")).isEqualTo("https://github.com");
+        assertThat(MissionSources.normalized("https://docs.example.com?v=2#x")).isEqualTo("https://docs.example.com?v=2");
+        assertThat(MissionSources.normalized("http://docs.example.com:80/Guide/")).isEqualTo("http://docs.example.com/Guide/");
+        assertThat(MissionSources.normalized("https://docs.example.com/a/%2e%2e/b")).isNull();
+        assertThat(MissionSources.sameAddress("https://GitHub.com")).isEqualTo("https://github.com/");
+        assertThat(MissionSources.sameAddress("https://github.com/")).isEqualTo("https://github.com/");
+        assertThat(MissionSources.sameAddress("https://github.com/acme/")).isEqualTo("https://github.com/acme/");
+        // Ce que l'espace ne garderait pas se compare tel quel.
+        assertThat(MissionSources.sameAddress("https://docs.example.com/a/../b")).isEqualTo("https://docs.example.com/a/../b");
+        assertThat(MissionSources.sameAddress("http://localhost/")).isEqualTo("http://localhost/");
+    }
+
+    @Test
+    @DisplayName("un nom de site hors ASCII se lit sous sa forme ASCII, ou se refuse pour sa vraie raison (R161 de #570, F3)")
+    void a_site_name_out_of_ascii() {
+        // b\u00fccher.de : « bücher.de ».
+        assertThat(MissionSources.refusal("https://b\u00fccher.de/katalog/")).isNull();
+        assertThat(MissionSources.normalized("https://B\u00fccher.de/katalog/")).isEqualTo("https://xn--bcher-kva.de/katalog/");
+        assertThat(MissionSources.sameAddress("https://b\u00fccher.de")).isEqualTo(MissionSources.sameAddress("https://xn--bcher-kva.de/"));
+        assertThat(MissionSources.addresses(List.of("See https://b\u00fccher.de/katalog/."))).containsExactly("https://b\u00fccher.de/katalog/");
+        // « ß » reste « ß » pour un navigateur, et devient « ss » pour une autre lecture : deux sites, l'adresse se refuse.
+        assertThat(MissionSources.refusal("https://fa\u00df.de/")).isEqualTo(MissionSources.NOT_ONE_SITE);
+        assertThat(MissionSources.refusal("https://b\u00fc cher.de/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
+        // Lu sous sa forme ASCII, un nom local reste local, et un nom d'utilisateur reste refusé.
+        assertThat(MissionSources.refusal("http://\u24dbocalhost/")).contains("isn't on the public web");
+        assertThat(MissionSources.refusal("https://\u00fc@example.com/")).contains("user name or a password");
+    }
+}

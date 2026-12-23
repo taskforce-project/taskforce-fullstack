@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { foldersOf, readCommand, type Command, type Word } from "./command-line.js";
 import { secretIn, type Facts } from "./engine/rules-engine.js";
 import { atMost, copyAt, entryAt, followed, fromGitBash, inCopy, MAX_PATH, namesIn, otherScreenshot, place, readings, toolPath, type Place } from "./tool-path.js";
+import { hostOf, parsedUrl, sourceOf, type ProvidedSource } from "./verifier/sources.js";
 
 /**
  * Ce qu'on sait d'une action de Claude Code avant qu'elle parte, pour la juger (contracts/README.md). Une action qu'on
@@ -315,13 +316,36 @@ export function withhold(text: string): string {
   return secretIn(text) ? WITHHELD : text;
 }
 
+/** Ce que l'URL standard retire d'une adresse avant de la lire : les tabulations, les sauts de ligne, les retours chariot. */
+const DROPPED_FROM_ADDRESS = /[\t\n\r]/;
+
+/**
+ * Une adresse du web porte un secret : telle qu'écrite, ou telle qu'elle part (R159 de #570, B1). L'URL standard, que
+ * suivent les clients HTTP, retire tabulations et sauts de ligne avant de lire une adresse et met son hôte en forme : un
+ * jeton coupé par une tabulation passerait la lecture du texte écrit, puis partirait entier. Une adresse qui porte un de
+ * ces caractères se tient donc pour une adresse qui porte un secret (aucune adresse réelle n'en porte), et celle qui part,
+ * `href`, se lit aussi.
+ */
+export function addressCarriesSecret(address: string): boolean {
+  if (DROPPED_FROM_ADDRESS.test(address) || secretIn(address)) return true;
+  const sent = parsedUrl(address)?.href;
+  return sent !== undefined && secretIn(sent);
+}
+
+/** Une adresse du web telle qu'elle part à TaskForce : retenue entière si elle porte un secret ({@link addressCarriesSecret}). */
+export function withholdAddress(address: string): string {
+  return addressCarriesSecret(address) ? WITHHELD : address;
+}
+
 /**
  * Le fait `secret` du socle (R157 : aucun secret ne sort) : ce que l'appel enverrait ou écrirait (une commande, une
  * adresse, une requête, le contenu d'un fichier, les arguments d'un outil) porte un secret d'un format reconnu. Le moteur
- * compilé le reconnaît, comme le serveur.
+ * compilé le reconnaît, comme le serveur. L'adresse d'une page se lit aussi telle qu'elle part ({@link addressCarriesSecret}).
  */
 export function carriesSecret(toolName: string, toolInput: unknown): boolean {
   if (LOCAL_READS.has(toolName) || toolInput === undefined || toolInput === null) return false;
+  const url = toolName === "WebFetch" && typeof toolInput === "object" ? (toolInput as Record<string, unknown>).url : undefined;
+  if (typeof url === "string" && addressCarriesSecret(url)) return true;
   const text = outgoing(toolName, toolInput);
   return text.length > 0 && secretIn(text);
 }
@@ -382,12 +406,15 @@ function outgoing(toolName: string, toolInput: unknown): string {
  * chacun de ses faits : le socle le refuse sur ces faits-là, que le dossier garde tels quels. La marque n'est saine que dans
  * ce refus, et le vérificateur n'en admet pas d'autre (M3).
  * `tool_input` vient de Claude Code : on n'en lit que ce qui sert à juger. `cwd` est le dossier où il est au moment de
- * l'appel : ses chemins relatifs et ses commandes partent de là.
+ * l'appel : ses chemins relatifs et ses commandes partent de là. `sources` : les sources fournies de la mission, quand
+ * TaskForce les a données ; une page lue dit alors si son adresse en est une (ADR-032).
  */
-export function toolFacts(toolName: string, toolInput: unknown, workDir: string, cwd: string = workDir): Facts[] {
+export function toolFacts(
+  toolName: string, toolInput: unknown, workDir: string, cwd: string = workDir, sources?: readonly ProvidedSource[],
+): Facts[] {
   if (INTERNAL_TOOLS.has(toolName)) return [];
   let withheld = false;
-  const facts = describedFacts(toolName, toolInput, workDir, cwd).map((f) => {
+  const facts = describedFacts(toolName, toolInput, workDir, cwd, sources).map((f) => {
     const kept: Facts = {};
     for (const [key, value] of Object.entries(f)) {
       const shown = typeof value === "string" ? withhold(value) : value;
@@ -401,7 +428,32 @@ export function toolFacts(toolName: string, toolInput: unknown, workDir: string,
   return facts.map((f) => ({ ...f, secret: "true" }));
 }
 
-function describedFacts(toolName: string, toolInput: unknown, workDir: string, cwd: string): Facts[] {
+/**
+ * Les faits d'une lecture du web (ADR-032) : ce qui part de la machine, en entier. Une page : son adresse telle que
+ * l'agent l'a écrite, son hôte tel que l'URL standard le lit, et si une personne l'a fournie ; une recherche : sa
+ * requête. Le socle n'en fait une lecture que s'il voit ce qui part ; sans adresse ou sans requête, elle reste demandée.
+ */
+function webFacts(toolName: string, input: Record<string, unknown>, sources?: readonly ProvidedSource[]): Facts {
+  if (toolName === "WebSearch") {
+    const query = typeof input.query === "string" ? input.query : "";
+    return query ? { action: "web.search", tool: toolName, query } : { action: "web.search", tool: toolName };
+  }
+  const url = typeof input.url === "string" ? input.url : "";
+  const facts: Facts = { action: "web.fetch", tool: toolName };
+  if (!url) return facts;
+  // Une adresse qui porte un secret, telle qu'écrite ou telle qu'elle part, est retenue avec son hôte, qui peut le porter
+  // une fois mis en forme (R159 de #570, B1).
+  const withheld = addressCarriesSecret(url);
+  facts.url = withheld ? WITHHELD : url;
+  const host = hostOf(url);
+  if (host) facts.host = withheld ? WITHHELD : host;
+  if (sources) facts.source = sourceOf(url, sources);
+  return facts;
+}
+
+function describedFacts(
+  toolName: string, toolInput: unknown, workDir: string, cwd: string, sources?: readonly ProvidedSource[],
+): Facts[] {
   const input = (toolInput && typeof toolInput === "object" ? toolInput : {}) as Record<string, unknown>;
 
   const fileAction = FILE_TOOLS[toolName];
@@ -434,8 +486,7 @@ function describedFacts(toolName: string, toolInput: unknown, workDir: string, c
     return facts.length > 0 ? facts : [{ tool: "Bash", command }];
   }
 
-  if (toolName === "WebFetch") return [{ action: "web.fetch", tool: toolName }];
-  if (toolName === "WebSearch") return [{ action: "web.search", tool: toolName }];
+  if (toolName === "WebFetch" || toolName === "WebSearch") return [webFacts(toolName, input, sources)];
 
   const mcp = /^mcp__taskforce__([a-z_]+)$/.exec(toolName);
   if (mcp) {

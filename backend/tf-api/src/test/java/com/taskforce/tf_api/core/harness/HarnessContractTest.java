@@ -99,7 +99,7 @@ class HarnessContractTest {
             Arguments.of("autorisé puis inconnu : demandé, sans règle",
                 List.of(Map.of("action", "file.read"), Map.of("tool", "PowerShell")), "ask", null),
             Arguments.of("deux règles qui demandent : la première des faits l'emporte",
-                List.of(Map.of("action", "web.fetch"), Map.of("action", "web.search")), "ask", "fetch-web"));
+                List.of(Map.of("action", "mcp.write"), Map.of("action", "issue.delete")), "ask", "write-company-tools"));
     }
 
     /** Plusieurs faits pour un appel d'outil, comme le runner les juge avec ce moteur compilé en JavaScript. */

@@ -90,6 +90,9 @@ export function whereOf(when: RuleConditions | null | undefined, t: RulesTexts):
   if (when.repoVisibility === "public") out += t.where.public
   if (when.repoVisibility === "private") out += t.where.private
   if (when.server) out += fill(t.where.server, { server: toolName(when.server) })
+  if (when.host) out += SPECIAL.test(when.host) ? fill(t.where.hostMatching, { pattern: when.host }) : fill(t.where.host, { host: when.host })
+  if (when.source === "provided") out += t.where.provided
+  if (when.source === "found") out += t.where.found
   if (when.tool) out += fill(t.where.tool, { tool: when.tool })
   if (when.over) {
     out += fill(t.where.over, {
@@ -129,6 +132,9 @@ export function factsSentence(facts: Record<string, string>, t: RulesTexts): str
   if (facts.repoVisibility === "public") where += t.where.public
   if (facts.repoVisibility === "private") where += t.where.private
   if (facts.server) where += fill(t.where.server, { server: toolName(facts.server) })
+  if (facts.host) where += fill(t.where.host, { host: facts.host })
+  if (facts.source === "provided") where += t.where.provided
+  if (facts.source === "found") where += t.where.found
   for (const [key, value] of Object.entries(facts)) {
     if (key.startsWith("arg.")) where += fill(t.where.argument, { name: key.slice(4), value })
   }
