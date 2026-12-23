@@ -16,16 +16,18 @@ class StripeSettingsTest {
     @Test
     @DisplayName("la clé, les deux prix et l'adresse du front : le paiement est proposé")
     void payments_ready() {
-        assertThat(settings("sk_test_1", "", "price_m", "price_y", "https://app.example").paymentsReady()).isTrue();
+        assertThat(settings("sk_test_1", "whsec_1", "price_m", "price_y", "https://app.example").paymentsReady()).isTrue();
     }
 
     @Test
     @DisplayName("il en manque un : pas de paiement")
     void payments_not_ready() {
-        assertThat(settings("", "", "price_m", "price_y", "https://app.example").paymentsReady()).isFalse();
-        assertThat(settings("sk_test_1", "", " ", "price_y", "https://app.example").paymentsReady()).isFalse();
-        assertThat(settings("sk_test_1", "", "price_m", null, "https://app.example").paymentsReady()).isFalse();
-        assertThat(settings("sk_test_1", "", "price_m", "price_y", "").paymentsReady()).isFalse();
+        assertThat(settings("", "whsec_1", "price_m", "price_y", "https://app.example").paymentsReady()).isFalse();
+        assertThat(settings("sk_test_1", "whsec_1", " ", "price_y", "https://app.example").paymentsReady()).isFalse();
+        assertThat(settings("sk_test_1", "whsec_1", "price_m", null, "https://app.example").paymentsReady()).isFalse();
+        assertThat(settings("sk_test_1", "whsec_1", "price_m", "price_y", "").paymentsReady()).isFalse();
+        // Sans le secret des webhooks, une équipe paierait sans que son paiement arrive jamais au service.
+        assertThat(settings("sk_test_1", " ", "price_m", "price_y", "https://app.example").paymentsReady()).isFalse();
     }
 
     @Test

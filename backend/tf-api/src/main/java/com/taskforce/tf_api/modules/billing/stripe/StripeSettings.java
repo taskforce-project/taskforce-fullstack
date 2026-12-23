@@ -13,8 +13,9 @@ import lombok.extern.slf4j.Slf4j;
  * ({@code STRIPE_AUTOMATIC_TAX}, éteinte par défaut : elle dépend du statut du vendeur), et la configuration du portail
  * ({@code STRIPE_PORTAL_CONFIGURATION}, facultative). Le CEO les pose sur le serveur ; aucune n'est dans le code.
  *
- * <p>Sans clé, sans prix ou sans l'adresse du front, le paiement n'est pas proposé (503) ; sans secret de webhook, les
- * webhooks sont refusés. Le journal dit ce qui manque au démarrage, et le mode (test ou réel), jamais une valeur.</p>
+ * <p>Sans clé, sans prix, sans secret de webhook ou sans l'adresse du front, le paiement n'est pas proposé (503) : sans
+ * le secret, chaque webhook serait refusé, et une équipe paierait sans recevoir son offre. Sans lui, les webhooks sont
+ * refusés. Le journal dit ce qui manque au démarrage, et le mode (test ou réel), jamais une valeur.</p>
  */
 @Slf4j
 @Component
@@ -59,7 +60,7 @@ public class StripeSettings {
         return value == null ? "" : value.strip();
     }
 
-    /** Checkout et le portail peuvent s'ouvrir : la clé, les deux prix et l'adresse du front sont là. */
+    /** Checkout et le portail peuvent s'ouvrir : la clé, les deux prix, le secret des webhooks et l'adresse du front sont là. */
     public boolean paymentsReady() {
         return missing().isEmpty();
     }
@@ -74,6 +75,7 @@ public class StripeSettings {
         if (secretKey.isEmpty()) missing.append("STRIPE_SECRET_KEY ");
         if (monthlyPrice.isEmpty()) missing.append("STRIPE_PRICE_TEAM_MONTHLY ");
         if (yearlyPrice.isEmpty()) missing.append("STRIPE_PRICE_TEAM_YEARLY ");
+        if (webhookSecret.isEmpty()) missing.append("STRIPE_WEBHOOK_SECRET ");
         if (frontendUrl.isEmpty()) missing.append("FRONTEND_URL ");
         return missing.toString().strip().replace(" ", ", ");
     }

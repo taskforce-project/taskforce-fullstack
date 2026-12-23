@@ -53,7 +53,8 @@ class TeamBillingTest {
     private final UserRepository users = mock(UserRepository.class);
     private final OrganizationMemberRepository members = mock(OrganizationMemberRepository.class);
     private final StripeSettings settings =
-        new StripeSettings("sk_test_throwaway", "", "price_month", "price_year", false, "", "https://app.example");
+        new StripeSettings("sk_test_throwaway", "whsec_throwaway", "price_month", "price_year", false, "",
+            "https://app.example");
     private final StripeCheckouts checkouts = mock(StripeCheckouts.class);
     private final Clock clock = Clock.fixed(Instant.parse("2026-03-10T12:00:00Z"), ZoneOffset.UTC);
     private final TeamBilling billing = new TeamBilling(settings, stripe, sessions, users, members, checkouts, clock);
@@ -261,8 +262,8 @@ class TeamBillingTest {
     @Test
     @DisplayName("la TVA allumée sur le service passe au Checkout")
     void the_tax_setting_reaches_checkout() {
-        TeamBilling taxed = new TeamBilling(new StripeSettings("sk_test_throwaway", "", "price_month", "price_year", true,
-            "", "https://app.example"), stripe, sessions, users, members, checkouts, clock);
+        TeamBilling taxed = new TeamBilling(new StripeSettings("sk_test_throwaway", "whsec_throwaway", "price_month",
+            "price_year", true, "", "https://app.example"), stripe, sessions, users, members, checkouts, clock);
         when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.empty());
 
         taxed.checkout(TOKEN, BillingInterval.MONTH, 2, "Engines");
