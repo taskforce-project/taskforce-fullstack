@@ -112,6 +112,31 @@ class TeamBillingTest {
         assertThat(request.automaticTax()).isFalse();
         assertThat(request.successUrl()).isEqualTo("https://app.example/billing/done");
         assertThat(request.cancelUrl()).isEqualTo("https://app.example/billing/cancelled");
+        // L'essai court jusqu'au 06/01/2027 : le premier paiement attend sa fin, les jours offerts ne se paient pas.
+        assertThat(request.firstPaymentAt()).isEqualTo(Instant.parse("2027-01-06T00:00:00Z"));
+    }
+
+    @Test
+    @DisplayName("une offre qui finit dans moins de 49 heures, ou finie : l'équipe paie tout de suite")
+    void an_offer_that_ends_soon_pays_at_once() {
+        Organization team = member(OrganizationRole.OWNER, null, null, 2);
+        // Le 12/03 à 12:59 : 48 h 59 après l'instant de l'essai, moins que ce que Stripe accepte avec la marge.
+        team.setPaidUntil(LocalDateTime.of(2026, 3, 12, 12, 59));
+
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null);
+
+        assertThat(sent().firstPaymentAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("une offre qui finit dans 49 heures et une seconde : le premier paiement l'attend")
+    void an_offer_just_far_enough_waits() {
+        Organization team = member(OrganizationRole.OWNER, null, null, 2);
+        team.setPaidUntil(LocalDateTime.of(2026, 3, 12, 13, 0, 1));
+
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null);
+
+        assertThat(sent().firstPaymentAt()).isEqualTo(Instant.parse("2026-03-12T13:00:01Z"));
     }
 
     @Test
@@ -269,6 +294,7 @@ class TeamBillingTest {
             .doesNotContainKey(StripeSubscription.ORGANIZATION);
         assertThat(request.clientReferenceId()).isEqualTo("kc-ada");
         assertThat(request.customerEmail()).isEqualTo("ada@example.org");
+        assertThat(request.firstPaymentAt()).isNull();
     }
 
     @Test

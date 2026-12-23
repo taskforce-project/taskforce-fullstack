@@ -83,6 +83,10 @@ public class StripeRestGateway implements StripeGateway {
         } else if (request.customerEmail() != null) {
             form.add("customer_email", request.customerEmail());
         }
+        if (request.firstPaymentAt() != null) {
+            // L'abonnement est à l'essai (trialing) jusque-là : la carte est prise, le premier paiement attend.
+            form.add("subscription_data[trial_end]", String.valueOf(request.firstPaymentAt().getEpochSecond()));
+        }
         // Sur la session et sur l'abonnement qu'elle crée : les webhooks de l'abonnement retrouvent l'équipe sans elle.
         request.metadata().forEach((key, value) -> {
             form.add("metadata[" + key + "]", value);

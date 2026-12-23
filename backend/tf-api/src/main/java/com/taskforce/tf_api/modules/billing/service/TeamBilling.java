@@ -1,7 +1,10 @@
 package com.taskforce.tf_api.modules.billing.service;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +50,14 @@ public class TeamBilling {
     /** Une équipe a deux sièges au moins, comme toute offre d'équipe. */
     public static final int MIN_SEATS = 2;
     public static final int MAX_SEATS = 9999;
+
+    /**
+     * Le premier paiement attend la fin de l'offre qui court si elle est au moins aussi loin : Stripe veut une fin d'essai
+     * « at least 48 hours in the future » (docs.stripe.com/api/checkout/sessions/create), et une heure de plus couvre
+     * l'écart des horloges. Plus proche, l'équipe paie tout de suite. L'app desktop suit la même règle
+     * ({@code frontend/lib/desktop-billing.ts}).
+     */
+    public static final Duration FIRST_PAYMENT_MIN_DELAY = Duration.ofHours(49);
 
     private final StripeSettings settings;
     private final StripeGateway stripe;
@@ -146,7 +157,7 @@ public class TeamBilling {
         StripeGateway.Checkout session = stripe.createCheckout(new StripeGateway.CheckoutRequest(
             settings.priceFor(interval), seats, customer, customer == null ? person.getEmail() : null, reference, metadata,
             settings.automaticTax(), settings.page("/billing/done") + AppReturn.query(back),
-            settings.page("/billing/cancelled") + AppReturn.query(back)));
+            settings.page("/billing/cancelled") + AppReturn.query(back), team == null ? null : firstPaymentAt(team)));
         checkouts.remember(person.getId(), session.id(), LocalDateTime.now(clock));
         log.info("Checkout session {} opened for {} seats ({})", session.id(), seats, interval);
         return session.url();
@@ -181,6 +192,15 @@ public class TeamBilling {
             throw new BillingRefusedException(Refusal.PAYMENT_PENDING,
                 "Your payment went through: your team plan comes as soon as Stripe confirms it");
         }
+    }
+
+    /**
+     * Le premier paiement d'une équipe qui a déjà une offre : à sa fin, pour que les jours déjà donnés ou payés ne se
+     * paient pas une seconde fois. Rien si elle finit avant {@link #FIRST_PAYMENT_MIN_DELAY}.
+     */
+    private Instant firstPaymentAt(Organization team) {
+        Instant ends = team.getPaidUntil().toInstant(ZoneOffset.UTC);
+        return ends.isAfter(clock.instant().plus(FIRST_PAYMENT_MIN_DELAY)) ? ends : null;
     }
 
     /** Le portail client de l'équipe de la personne : sa carte, ses factures, le passage au mensuel ou à l'année, la résiliation. */

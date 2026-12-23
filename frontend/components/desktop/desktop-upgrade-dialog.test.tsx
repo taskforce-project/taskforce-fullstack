@@ -106,6 +106,22 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(billing.checkout).toHaveBeenCalledWith({ interval: "MONTH", seats: 6 })
   })
 
+  it("tells the owner of a trial that nothing is taken before it ends, and a new team that it pays now", async () => {
+    installBridge()
+    const { DesktopUpgradeDialog } = await load()
+    const user = userEvent.setup()
+    const { unmount } = render(<DesktopUpgradeDialog status={{ ...TRIAL, endsAt: "2099-01-20T00:00:00" }} offered
+      returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+
+    expect(screen.getByText("Your first payment is on 20 January 2099, when your current plan ends.")).toBeInTheDocument()
+    unmount()
+
+    render(<DesktopUpgradeDialog status={FREE} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    expect(screen.queryByText(/Your first payment is on/)).not.toBeInTheDocument()
+  })
+
   it("offers to pay in an outlined button, named for a granted team", async () => {
     installBridge()
     const { DesktopUpgradeDialog } = await load()

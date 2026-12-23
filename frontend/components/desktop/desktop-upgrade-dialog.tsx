@@ -19,6 +19,7 @@ import type { LicenseStatus } from "@/lib/api/license-service"
 import type { DesktopBillingInterval } from "@/lib/desktop"
 import {
   defaultSeats,
+  firstPaymentLine,
   MAX_SEATS,
   MAX_TEAM_NAME,
   MIN_SEATS,
@@ -87,6 +88,8 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
 
   const seatCount = readSeats(seats)
   const nameMissing = named && name.trim().length === 0
+  // Un essai, une offre donnée ou une période héritée qui court : Stripe ne prend rien avant sa fin.
+  const firstPayment = firstPaymentLine(t, status)
   // L'attente finie, ou le paiement fait que Stripe n'a pas encore confirmé : la licence se relit à la demande.
   const onDemand = payment === "late" || payment === "confirming"
 
@@ -225,9 +228,12 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
                 {tried && seatCount === null ? t.seatsInvalid : t.seatsHint}
               </p>
             </div>
-            <p id={`${ids}-total`} className="text-sm font-medium text-foreground" aria-live="polite">
-              {seatCount === null ? "\u00a0" : totalLine(t, period, seatCount)}
-            </p>
+            <div className="flex flex-col gap-1">
+              <p id={`${ids}-total`} className="text-sm font-medium text-foreground" aria-live="polite">
+                {seatCount === null ? "\u00a0" : totalLine(t, period, seatCount)}
+              </p>
+              {firstPayment && <p className="text-xs text-muted-foreground">{firstPayment}</p>}
+            </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <DialogFooter>
               <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t.cancel}</Button>

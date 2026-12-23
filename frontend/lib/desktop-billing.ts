@@ -6,6 +6,8 @@
 import type { CONSTANTS_EN } from "./constants_en"
 import type { LicenseStatus } from "./api/license-service"
 import type { DesktopBillingInterval } from "./desktop"
+import { licenseDay } from "./desktop-license"
+import { parseServerDate } from "./utils/server-date"
 
 type Texts = typeof CONSTANTS_EN.desktopLicense
 
@@ -96,6 +98,20 @@ const EUROS = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR
 export function totalLine(t: Texts, interval: DesktopBillingInterval, seats: number): string {
   const total = EUROS.format(SEAT_PRICE[interval] * seats)
   return (interval === "MONTH" ? t.totalMonthly : t.totalYearly).replace("{total}", total)
+}
+
+/**
+ * Le premier paiement attend la fin de l'offre qui court si elle est au moins à 49 heures : la règle du service
+ * (`TeamBilling.FIRST_PAYMENT_MIN_DELAY`, d'après Stripe), pour que les jours déjà donnés ou payés ne se paient pas.
+ */
+export const FIRST_PAYMENT_MIN_DELAY_MS = 49 * 60 * 60 * 1000
+
+/** « Your first payment is on 6 January 2027, when your current plan ends. », ou rien si l'équipe paie tout de suite. */
+export function firstPaymentLine(t: Texts, status: LicenseStatus, now: number = Date.now()): string | null {
+  const running = status.state === "ACTIVE" || status.state === "ENDING" || status.state === "GRACE"
+  if (!running || needsTeamName(status) || !status.endsAt) return null
+  if (parseServerDate(status.endsAt).getTime() - now <= FIRST_PAYMENT_MIN_DELAY_MS) return null
+  return t.firstPayment.replace("{date}", licenseDay(status.endsAt))
 }
 
 /** La licence de l'équipe payée est là : l'attente du paiement s'arrête. */

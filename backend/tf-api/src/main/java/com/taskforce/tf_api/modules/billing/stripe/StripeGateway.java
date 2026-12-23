@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.modules.billing.stripe;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
 
@@ -11,7 +12,10 @@ import java.util.Optional;
  */
 public interface StripeGateway {
 
-    /** Ce qu'un Checkout d'abonnement demande. */
+    /**
+     * Ce qu'un Checkout d'abonnement demande. {@code firstPaymentAt}, quand l'équipe a déjà une offre qui court (un essai,
+     * une offre donnée, une période payée héritée) : le premier paiement attend sa fin.
+     */
     record CheckoutRequest(
         String priceId,
         int seats,
@@ -21,7 +25,8 @@ public interface StripeGateway {
         Map<String, String> metadata,
         boolean automaticTax,
         String successUrl,
-        String cancelUrl
+        String cancelUrl,
+        Instant firstPaymentAt
     ) {
     }
 

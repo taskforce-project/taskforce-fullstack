@@ -80,7 +80,23 @@ class StripeRestGatewayTest {
     private StripeGateway.CheckoutRequest checkout(String customerId, boolean tax) {
         return new StripeGateway.CheckoutRequest("price_month", 4, customerId, "ada@example.org", "org-uuid",
             Map.of(StripeSubscription.ORGANIZATION, "org-uuid"), tax,
-            "https://app.example/billing/done", "https://app.example/billing/cancelled");
+            "https://app.example/billing/done", "https://app.example/billing/cancelled", null);
+    }
+
+    @Test
+    @DisplayName("une équipe qui a déjà une offre : le premier paiement attend sa fin, à la seconde près")
+    void the_first_payment_waits() {
+        stripe.expect(requestTo("https://api.stripe.com/v1/checkout/sessions"))
+            .andExpect(form())
+            .andRespond(withSuccess("{\"id\":\"cs_test_2\",\"url\":\"https://checkout.stripe.com/c/pay/cs_test_2\"}",
+                MediaType.APPLICATION_JSON));
+
+        gateway().createCheckout(new StripeGateway.CheckoutRequest("price_month", 4, null, "ada@example.org", "org-uuid",
+            Map.of(), false, "https://app.example/billing/done", "https://app.example/billing/cancelled",
+            java.time.Instant.parse("2027-01-06T00:00:00Z")));
+
+        stripe.verify();
+        assertThat(one("subscription_data[trial_end]")).isEqualTo("1799193600");
     }
 
     @Test
@@ -114,7 +130,8 @@ class StripeRestGatewayTest {
         assertThat(one("metadata[tf_organization]")).isEqualTo("org-uuid");
         assertThat(one("subscription_data[metadata][tf_organization]")).isEqualTo("org-uuid");
         // Ni essai Stripe (l'essai est une licence, sans carte), ni TVA tant que le réglage est éteint.
-        assertThat(sent).doesNotContainKeys("customer", "subscription_data[trial_period_days]", "automatic_tax[enabled]",
+        assertThat(sent).doesNotContainKeys("customer", "subscription_data[trial_period_days]", "subscription_data[trial_end]",
+            "automatic_tax[enabled]",
             "tax_id_collection[enabled]", "billing_address_collection", "customer_update[address]");
     }
 

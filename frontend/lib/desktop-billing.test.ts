@@ -5,6 +5,7 @@ import type { LicenseStatus } from "./api/license-service"
 import {
   billingAction,
   defaultSeats,
+  firstPaymentLine,
   isPaidTeam,
   needsTeamName,
   ownerManagesLine,
@@ -56,6 +57,25 @@ describe("who pays for the team, and how much", () => {
     expect(upgradeLabel(t, inherited)).toBe("Pay for Team")
     expect(upgradeLabel(t, { ...inherited, state: "EXPIRED" })).toBe("Upgrade to Team")
     expect(billingAction({ ...inherited, role: "ADMIN" })).toBeNull()
+  })
+
+  it("says the first payment waits for the end of the plan the team has, if Stripe can wait that long", () => {
+    const now = Date.parse("2027-01-01T10:00:00Z")
+    // L'essai finit le 20/01 : Stripe ne prend rien avant.
+    expect(firstPaymentLine(t, TRIAL, now)).toBe("Your first payment is on 20 January 2027, when your current plan ends.")
+    expect(firstPaymentLine(t, { ...TRIAL, plan: "GRANTED", state: "ENDING" }, now)).toBe(
+      "Your first payment is on 20 January 2027, when your current plan ends.")
+    // La période payée d'une équipe héritée, sans abonnement : de même.
+    expect(firstPaymentLine(t, { ...PAID, renewsAt: null, endsAt: "2027-01-31T00:00:00", interval: null }, now))
+      .toBe("Your first payment is on 31 January 2027, when your current plan ends.")
+    // Moins de 49 heures, ou 49 tout juste : l'équipe paie tout de suite, comme le service le demande à Stripe.
+    expect(firstPaymentLine(t, TRIAL, Date.parse("2027-01-17T23:00:00Z"))).toBeNull()
+    expect(firstPaymentLine(t, TRIAL, Date.parse("2027-01-17T22:59:59Z"))).not.toBeNull()
+    // Sans offre qui court, ou sans équipe : rien n'attend.
+    expect(firstPaymentLine(t, { ...TRIAL, state: "EXPIRED" }, now)).toBeNull()
+    expect(firstPaymentLine(t, FREE, now)).toBeNull()
+    expect(firstPaymentLine(t, { ...TRIAL, state: "LEFT" }, now)).toBeNull()
+    expect(firstPaymentLine(t, PAID, now)).toBeNull()
   })
 
   it("offers to pay for a granted team, which upgrading would not say, and to upgrade otherwise", () => {

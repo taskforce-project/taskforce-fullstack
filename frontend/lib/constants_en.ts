@@ -561,6 +561,7 @@ export const CONSTANTS_EN = {
     seatsInvalid: "Choose from 2 to 9999 seats.",
     totalMonthly: "{total} per month, excl. VAT",
     totalYearly: "{total} per year, excl. VAT",
+    firstPayment: "Your first payment is on {date}, when your current plan ends.",
     continueToPayment: "Continue to payment",
     cancel: "Cancel",
     waitingTitle: "Finish paying in your browser",
