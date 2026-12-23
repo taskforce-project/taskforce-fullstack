@@ -101,14 +101,15 @@ public class MissionSources {
 
     /**
      * Les sources d'une mission : les adresses de sa tâche, puis celles de son espace. Une issue importée d'un outil de
-     * l'entreprise a été écrite par n'importe qui dans cet outil, un contenu du dehors (R158) : ni son titre ni sa
-     * description ne donnent de source, et le runner part avec le contenu de dehors en main (R159 de #570, B2). Les
-     * commentaires d'une reprise, écrits dans TaskForce par la personne qui reprend, en donnent toujours.
+     * l'entreprise a été écrite par n'importe qui dans cet outil, un contenu du dehors (R158), comme une issue dont un agent
+     * a écrit le texte par TaskForce : ni son titre ni sa description ne donnent de source, et le runner part avec le
+     * contenu de dehors en main (R159 de #570, B2). Les commentaires d'une reprise, écrits dans TaskForce par la personne
+     * qui reprend, en donnent toujours.
      */
     @Transactional(readOnly = true)
     public List<Source> of(Issue issue, Long workspaceId, List<String> comments) {
         List<String> texts = new ArrayList<>();
-        if (issue.getImportedFrom() == null) {
+        if (issue.getImportedFrom() == null && !issue.isWrittenByAgent()) {
             texts.add(issue.getTitle());
             texts.add(issue.getDescription());
         }

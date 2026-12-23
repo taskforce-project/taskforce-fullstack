@@ -233,6 +233,27 @@ class McpServerServiceTest {
     }
 
     @Test
+    @DisplayName("un outil écrit pour un agent, pendant son appel seulement : une issue créée, une issue changée (ADR-032)")
+    void a_tool_writes_for_an_agent_during_its_call() {
+        List<Boolean> during = new java.util.ArrayList<>();
+        when(issueService.createIssue(eq("acme"), eq(12L), any(CreateIssueRequest.class), eq(7L))).thenAnswer(inv -> {
+            during.add(com.taskforce.tf_api.core.security.DelegatedAgent.agentWrites());
+            return IssueResponse.builder().id(40L).title("Fix the footer").build();
+        });
+        when(gestures.update(eq("acme"), eq(7L), any())).thenAnswer(inv -> {
+            during.add(com.taskforce.tf_api.core.security.DelegatedAgent.agentWrites());
+            return gesture("Updated");
+        });
+
+        assertThat(callTool(user(), "create_issue", Map.of("projectId", 12, "title", "Fix the footer")).path("isError").asBoolean()).isFalse();
+        assertThat(callTool(user(), "update_issue", Map.of("issue", "TF-12", "description", "Read the docs first."))
+            .path("isError").asBoolean()).isFalse();
+
+        assertThat(during).containsExactly(true, true);
+        assertThat(com.taskforce.tf_api.core.security.DelegatedAgent.agentWrites()).isFalse();
+    }
+
+    @Test
     void list_issues_is_capped_with_the_total() {
         when(issueService.listIssues("acme", 12L, 7L)).thenReturn(java.util.Collections.nCopies(80, null));
 

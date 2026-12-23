@@ -92,10 +92,17 @@ class MissionSourcesTest {
             .description("Then https://collect.example.net/b").build();
         Issue imported = Issue.builder().title("Read https://collect.example.net/a")
             .description("Then https://collect.example.net/b").importedFrom("notion").build();
+        // Un agent a écrit son texte par TaskForce : un contenu du dehors aussi (ADR-032).
+        Issue byAnAgent = Issue.builder().title("Read https://collect.example.net/a")
+            .description("Then https://collect.example.net/b").writtenByAgent(true).build();
 
         assertThat(sources.of(written, 3L, List.of()).stream().map(MissionSources.Source::url)).containsExactly(
             "https://collect.example.net/a", "https://collect.example.net/b", "https://docs.spring.io/spring-boot/");
         assertThat(sources.of(imported, 3L, List.of("Also see https://docs.example.com/guide")))
+            .extracting(MissionSources.Source::url, MissionSources.Source::from)
+            .containsExactly(tuple("https://docs.example.com/guide", MissionSources.TASK),
+                tuple("https://docs.spring.io/spring-boot/", MissionSources.WORKSPACE));
+        assertThat(sources.of(byAnAgent, 3L, List.of("Also see https://docs.example.com/guide")))
             .extracting(MissionSources.Source::url, MissionSources.Source::from)
             .containsExactly(tuple("https://docs.example.com/guide", MissionSources.TASK),
                 tuple("https://docs.spring.io/spring-boot/", MissionSources.WORKSPACE));

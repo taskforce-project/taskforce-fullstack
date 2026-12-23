@@ -198,6 +198,9 @@ public class MissionEvidenceService {
         request.put("reporter", reporter);
         request.put("createdAt", utc(issue.getCreatedAt()));
         request.put("importedFrom", issue.getImportedFrom());
+        // Un agent a écrit son texte par TaskForce : le vérificateur cherche untrusted dès le début, comme pour une issue
+        // importée (ADR-032).
+        request.put("writtenByAgent", issue.isWrittenByAgent());
         Map<String, Object> origin = new LinkedHashMap<>();
         origin.put("channel", run.getOrigin());
         origin.put("run", run.getOriginRunId());

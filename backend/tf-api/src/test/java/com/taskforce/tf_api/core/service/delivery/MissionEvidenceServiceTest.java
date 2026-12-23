@@ -239,6 +239,8 @@ class MissionEvidenceServiceTest {
             assertThat(started.get("runnerFacts").asText()).isEqualTo("agent-machine");
             JsonNode request = started.get("request");
             assertThat(request.get("reporter").asText()).isEqualTo(persons.get(8L).getPerson());
+            assertThat(request.get("writtenByAgent").isBoolean()).isTrue();
+            assertThat(request.get("writtenByAgent").asBoolean()).isFalse();
             assertThat(request.get("createdAt").asText()).isEqualTo("2026-11-20T09:30:00.000Z");
             // Le texte n'entre pas dans la chaîne : son empreinte salée, sa longueur ; il vit à côté, avec son sel.
             MissionDossierText title = text("title");
@@ -438,6 +440,16 @@ class MissionEvidenceServiceTest {
             service.open(run, rules(), "tf-runner-ada", Map.of("followUpOf", 99L, "comments", 2));
 
             assertThat(data(0).get("followUpOf").asLong()).isEqualTo(99L);
+        }
+
+        @Test
+        @DisplayName("une tâche dont un agent a écrit le texte par TaskForce le dit avec la demande (ADR-032)")
+        void a_task_an_agent_wrote_says_it_with_the_request() throws Exception {
+            issue.setWrittenByAgent(true);
+
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+
+            assertThat(data(0).get("request").get("writtenByAgent").asBoolean()).isTrue();
         }
     }
 

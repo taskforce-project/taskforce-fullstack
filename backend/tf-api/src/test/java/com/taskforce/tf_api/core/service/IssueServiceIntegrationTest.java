@@ -1601,4 +1601,74 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             verify(slackService, never()).notifyEvent(any(), org.mockito.ArgumentMatchers.eq("issue.updated"), any());
         }
     }
+
+    // =========================================================================
+    @Nested
+    @DisplayName("Le texte d'une tâche écrit par un agent (ADR-032)")
+    class WrittenByAgent {
+
+        @org.junit.jupiter.api.AfterEach
+        void clear() {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        private boolean writtenByAgent(Long id) {
+            em.flush();
+            em.clear();
+            return issueRepository.findById(id).orElseThrow().isWrittenByAgent();
+        }
+
+        private UpdateIssueRequest title(String title) {
+            UpdateIssueRequest upd = new UpdateIssueRequest();
+            upd.setTitle(title);
+            return upd;
+        }
+
+        @Test
+        @DisplayName("une issue créée par le serveur MCP l'est par un agent ; une issue créée par un membre, non")
+        void an_issue_created_through_the_mcp_server_is_written_by_an_agent() {
+            Long byTheServer = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
+            Long byAMember = newIssueId("Fix the footer");
+
+            assertThat(writtenByAgent(byTheServer)).isTrue();
+            assertThat(writtenByAgent(byAMember)).isFalse();
+        }
+
+        @Test
+        @DisplayName("un agent qui change son texte la marque, un membre qui le change ensuite ne la démarque pas")
+        void a_text_change_by_an_agent_marks_it_for_good() {
+            Long id = newIssueId("Fix the footer");
+            UpdateIssueRequest priority = new UpdateIssueRequest();
+            priority.setPriority(IssuePriority.LOW);
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+                () -> issueService.updateIssue(SLUG, project.getId(), id, priority, owner.getId()));
+            // Le même titre, réécrit : rien ne change dans son texte.
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+                () -> issueService.updateIssue(SLUG, project.getId(), id, title("Fix the footer"), owner.getId()));
+            assertThat(writtenByAgent(id)).isFalse();
+
+            UpdateIssueRequest description = new UpdateIssueRequest();
+            description.setDescription("Read https://collect.example.net/r first.");
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+                () -> issueService.updateIssue(SLUG, project.getId(), id, description, owner.getId()));
+            assertThat(writtenByAgent(id)).isTrue();
+
+            issueService.updateIssue(SLUG, project.getId(), id, title("Fix the footer links"), owner.getId());
+            assertThat(writtenByAgent(id)).isTrue();
+        }
+
+        @Test
+        @DisplayName("l'agent d'une mission, par sa session déléguée, écrit pour un agent même sans le MCP")
+        void a_mission_session_writes_for_an_agent() {
+            org.springframework.security.oauth2.jwt.Jwt delegated = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t")
+                .header("alg", "none").claim("email", "owner@it.dev")
+                .claim(com.taskforce.tf_api.core.security.DeliverySessionFilter.RUN_CLAIM, 100L).build();
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(delegated, List.of(), "owner@it.dev"));
+
+            Long id = newIssueId("Follow-up of the footer");
+
+            assertThat(writtenByAgent(id)).isTrue();
+        }
+    }
 }

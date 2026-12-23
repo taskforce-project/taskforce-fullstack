@@ -427,6 +427,8 @@ public class IssueService {
             .dueDate(request.getDueDate() != null ? LocalDate.parse(request.getDueDate()) : null)
             .storyPoints(request.getStoryPoints() != null && request.getStoryPoints() > 0 ? request.getStoryPoints() : null)
             .importedFrom(importedFrom)
+            // Écrite par un agent (le MCP de TaskForce, la session d'une mission) : son texte est un contenu du dehors.
+            .writtenByAgent(DelegatedAgent.agentWrites())
             .build();
 
         issue = issueRepository.save(issue);
@@ -530,16 +532,24 @@ public class IssueService {
         // Un glisser-déposer dans une colonne ne change que la position : rien à annoncer hors de l'écran.
         boolean positionOnly = isPositionOnly(request);
 
+        boolean textChanged = false;
         if (request.getTitle() != null && !request.getTitle().isBlank()) {
             String old = issue.getTitle();
             issue.setTitle(request.getTitle());
             if (!old.equals(issue.getTitle())) {
                 logActivity(issue, actor, IssueActivityType.TITLE_CHANGED, old, issue.getTitle());
+                textChanged = true;
             }
         }
         if (request.getDescription() != null) {
+            textChanged |= !request.getDescription().equals(issue.getDescription());
             issue.setDescription(request.getDescription());
             logActivity(issue, actor, IssueActivityType.DESCRIPTION_CHANGED, null, null);
+        }
+        // Un agent qui change le texte d'une tâche en fait un contenu du dehors ; un membre qui le change ensuite n'y peut
+        // rien : le texte garde ce que l'agent y a mis (ADR-032).
+        if (textChanged && DelegatedAgent.agentWrites()) {
+            issue.setWrittenByAgent(true);
         }
         if (request.getPriority() != null && !request.getPriority().equals(issue.getPriority())) {
             String old = issue.getPriority().name();

@@ -27,6 +27,8 @@ public final class DelegatedAgent {
     private static final ThreadLocal<String> ACTING = new ThreadLocal<>();
     /** Le modèle qui fait parler cet agent, dans ce fil : celui qui a répondu à la personne. */
     private static final ThreadLocal<String> MODEL = new ThreadLocal<>();
+    /** Dans ce fil, un outil du serveur MCP de TaskForce, quel que soit son appelant : un agent s'en sert. */
+    private static final ThreadLocal<Boolean> MCP = new ThreadLocal<>();
 
     private DelegatedAgent() {}
 
@@ -64,6 +66,30 @@ public final class DelegatedAgent {
         if (run instanceof Number number) return Optional.of(number.longValue());
         if (run instanceof String text && text.matches("\\d{1,18}")) return Optional.of(Long.parseLong(text));
         return Optional.empty();
+    }
+
+    /**
+     * Fait {@code action} pour un outil du serveur MCP de TaskForce : ce qu'elle écrit, un agent l'a écrit, et le geste de
+     * Cortex qu'elle lui demande aussi ({@link #agentWrites}). Ne vaut que pendant l'action, dans ce fil.
+     */
+    public static <T> T throughMcp(Supplier<T> action) {
+        Boolean before = MCP.get();
+        MCP.set(Boolean.TRUE);
+        try {
+            return action.get();
+        } finally {
+            if (before == null) MCP.remove();
+            else MCP.set(before);
+        }
+    }
+
+    /**
+     * Si un agent écrit ce que la requête en cours écrit : elle passe par le serveur MCP de TaskForce, ou par la session
+     * déléguée d'une mission. Le texte d'une tâche qu'il écrit est un contenu du dehors, comme celui d'une issue importée
+     * (ADR-032 ; R159 de #570). Cortex dans la conversation écrit pour la personne qui le lui demande : il n'y compte pas.
+     */
+    public static boolean agentWrites() {
+        return Boolean.TRUE.equals(MCP.get()) || missionRun().isPresent();
     }
 
     /** Le modèle qui fait parler l'agent de ce fil (Cortex : celui qui a répondu à la personne), ou vide. */
