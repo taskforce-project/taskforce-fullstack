@@ -36,6 +36,13 @@ describe("SourcesSection", () => {
     await waitFor(() => expect(fetchSources).toHaveBeenCalledWith("acme"))
   })
 
+  it("says that a task's addresses are sources only when a person wrote them (R161 of #595, F6)", () => {
+    render(<SourcesSection slug="acme" t={t} />)
+
+    expect(screen.getByText("The web addresses a person writes in a task are also sources, for that task only, exactly as "
+      + "written. A task an agent wrote, or one imported from another tool, gives none.")).toBeInTheDocument()
+  })
+
   it("says what each source covers, as the verifier judges it: an address without a final / is that page only", () => {
     useSourcesStore.setState({ sources: { sources: [
       { ...SOURCE, id: 1, url: "https://github.com", note: null },

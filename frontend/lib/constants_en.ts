@@ -951,7 +951,8 @@ export const CONSTANTS_EN = {
       coversUnder: "This page and every page under it",
       coversPage: "This page only",
       limit: "Give only sites you trust: a site that shows what it receives, like a paste site or a page anyone can edit, would let an agent send your data out.",
-      inTask: "The web addresses written in a task are also sources, for that task only, exactly as written.",
+      // A task an agent wrote through TaskForce, or one imported from another tool, gives no source (ADR-032; R161 of #595, F6).
+      inTask: "The web addresses a person writes in a task are also sources, for that task only, exactly as written. A task an agent wrote, or one imported from another tool, gives none.",
       none: "No source yet.",
       count: "{count} of {max} sources",
       full: "Your workspace has {max} sources, the most it can have: remove one to add another.",
