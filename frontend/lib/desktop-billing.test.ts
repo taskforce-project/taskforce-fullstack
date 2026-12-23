@@ -33,13 +33,29 @@ describe("who pays for the team, and how much", () => {
 
   it("lets the owner of a paid team manage it, and nobody else pay or manage", () => {
     expect(billingAction(PAID)).toBe("manage")
+    expect(billingAction({ ...PAID, interval: "MONTH" })).toBe("manage")
     expect(billingAction({ ...PAID, state: "ENDING", paymentFailed: true })).toBe("manage")
+    // Un paiement échoué, ou résilié jusqu'à sa fin : plus de renouvellement, l'abonnement court, la propriétaire le gère.
+    expect(billingAction({ ...PAID, state: "ENDING", renewsAt: null, endsAt: "2027-01-15T00:00:00", paymentFailed: true,
+      interval: "MONTH" })).toBe("manage")
+    expect(billingAction({ ...PAID, renewsAt: null, endsAt: "2027-01-31T00:00:00", interval: "YEAR" })).toBe("manage")
     expect(billingAction({ ...PAID, role: "ADMIN" })).toBeNull()
     expect(billingAction({ ...TRIAL, role: "MEMBER" })).toBeNull()
     expect(billingAction({ ...PAID, state: "EXPIRED", role: "MEMBER" })).toBeNull()
     // Hors ligne trop longtemps, ou l'horloge en retard : se reconnecter d'abord.
     expect(billingAction({ ...PAID, state: "LAPSED" })).toBeNull()
     expect(billingAction({ ...TRIAL, state: "CLOCK" })).toBeNull()
+  })
+
+  it("lets the heir of a paid team pay for it before its end, since it has no subscription left to manage", () => {
+    // La propriétaire qui payait a été effacée : l'équipe garde la période payée, sans abonnement.
+    const inherited = { ...PAID, renewsAt: null, endsAt: "2027-01-31T00:00:00", interval: null }
+    expect(billingAction(inherited)).toBe("subscribe")
+    expect(billingAction({ ...inherited, state: "ENDING" })).toBe("subscribe")
+    expect(billingAction({ ...inherited, interval: undefined })).toBe("subscribe")
+    expect(upgradeLabel(t, inherited)).toBe("Pay for Team")
+    expect(upgradeLabel(t, { ...inherited, state: "EXPIRED" })).toBe("Upgrade to Team")
+    expect(billingAction({ ...inherited, role: "ADMIN" })).toBeNull()
   })
 
   it("offers to pay for a granted team, which upgrading would not say, and to upgrade otherwise", () => {

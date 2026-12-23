@@ -25,8 +25,10 @@ export type BillingAction = "subscribe" | "manage"
 /**
  * Seule la propriétaire paie l'équipe et gère son abonnement (cf. `TeamBilling`) : sans équipe (ou après l'avoir quittée),
  * la personne en prend une, qui se crée au paiement ; propriétaire d'un essai, d'une offre donnée ou d'une offre finie,
- * elle la passe à l'abonnement ; propriétaire d'une équipe payée, elle le gère. Un admin ou un membre n'a rien à payer.
- * Hors ligne trop longtemps, ou l'horloge en retard, la licence demande d'abord de se reconnecter.
+ * elle la passe à l'abonnement ; propriétaire d'une équipe qui paie par Stripe, elle le gère. Une équipe payée sans
+ * abonnement qui court (héritée d'une propriétaire effacée, ou dont l'abonnement est fini) n'a rien à gérer : sa
+ * propriétaire la paie. Un admin ou un membre n'a rien à payer. Hors ligne trop longtemps, ou l'horloge en retard, la
+ * licence demande d'abord de se reconnecter.
  */
 export function billingAction(status: LicenseStatus): BillingAction | null {
   switch (status.state) {
@@ -39,19 +41,27 @@ export function billingAction(status: LicenseStatus): BillingAction | null {
     case "ENDING":
     case "GRACE":
       if (status.role !== "OWNER") return null
-      return status.plan === "TEAM" ? "manage" : "subscribe"
+      return status.plan === "TEAM" && paysByStripe(status) ? "manage" : "subscribe"
     default:
       return null
   }
 }
 
 /**
- * Le nom du bouton et du dialogue : passer à l'équipe, ou, pour une équipe offerte qui court encore, la payer. Depuis
- * « Team (complimentary) », « Upgrade » ne monterait vers rien.
+ * L'équipe paie par un abonnement Stripe qui court : la licence dit sa période, ou, signée avant ce champ, son
+ * renouvellement.
+ */
+function paysByStripe(status: LicenseStatus): boolean {
+  return Boolean(status.interval) || status.renewsAt !== null
+}
+
+/**
+ * Le nom du bouton et du dialogue : passer à l'équipe, ou, pour une équipe offerte ou déjà en offre d'équipe qui court
+ * encore, la payer. Depuis « Team (complimentary) » ou « Team », « Upgrade » ne monterait vers rien.
  */
 export function upgradeLabel(t: Texts, status: LicenseStatus): string {
   const running = status.state === "ACTIVE" || status.state === "ENDING" || status.state === "GRACE"
-  return status.plan === "GRANTED" && running ? t.payForTeam : t.upgrade
+  return (status.plan === "GRANTED" || status.plan === "TEAM") && running ? t.payForTeam : t.upgrade
 }
 
 /** À un admin ou à un membre d'une équipe : c'est la propriétaire qui la paie. */
