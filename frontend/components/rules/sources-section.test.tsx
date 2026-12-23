@@ -207,7 +207,7 @@ describe("SourcesSection", () => {
     await waitFor(() => expect(screen.getByText("0 of 100 sources")).toHaveFocus())
   })
 
-  it("the add that fills the list takes the form away: the focus goes to the count, not to the dialog", async () => {
+  it("the add that fills the list takes the form away: the focus goes to the sentence that says why, not to the dialog (R161 of #570, second round, N5)", async () => {
     useSourcesStore.setState({ sources: { sources: [SOURCE], canEdit: true, max: 2 } })
     addSource.mockImplementation(async (_slug: string, url: string) => {
       useSourcesStore.setState({ sources: { sources: [SOURCE, { ...SOURCE, id: 2, url, note: null }], canEdit: true, max: 2 } })
@@ -218,7 +218,7 @@ describe("SourcesSection", () => {
     await userEvent.type(screen.getByLabelText("Address"), "https://docs.example.com/")
     await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
 
-    await waitFor(() => expect(screen.getByText("2 of 2 sources")).toHaveFocus())
+    await waitFor(() => expect(screen.getByText("Your workspace has 2 sources, the most it can have: remove one to add another.")).toHaveFocus())
     expect(screen.queryByLabelText("Address")).not.toBeInTheDocument()
   })
 

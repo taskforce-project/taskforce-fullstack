@@ -13,7 +13,10 @@ import { sourceProblem } from "@/lib/rules/source-problem"
 import { useSourcesStore } from "@/lib/store/sources-store"
 import { hostWritten, mixesAlphabets, readableAddress } from "@/lib/utils/site-name"
 
-/** Où va le focus quand un ajout ou un retrait finit : le champ de l'adresse, la croix d'une source, ou la ligne du compte. */
+/**
+ * Où va le focus quand un ajout ou un retrait finit : le champ de l'adresse (ou, la liste pleine, la phrase qui dit pourquoi
+ * il n'y est plus), la croix d'une source, ou la ligne du compte.
+ */
 type FocusTarget = { to: "address" } | { to: "remove"; id: number } | { to: "count" }
 
 /**
@@ -59,6 +62,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const [problem, setProblem] = useState<string | null>(null)
   const urlRef = useRef<HTMLInputElement>(null)
   const countRef = useRef<HTMLParagraphElement>(null)
+  const fullRef = useRef<HTMLParagraphElement>(null)
   const crosses = useRef(new Map<number, HTMLButtonElement>())
   const [focusTo, setFocusTo] = useState<FocusTarget | null>(null)
   const focused = useRef<FocusTarget | null>(null)
@@ -72,12 +76,12 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
 
   // Au clavier, le focus va où il sert une fois l'enregistrement fini : les boutons sont désactivés pendant, et un retrait
   // fait disparaître sa croix. Sans cela, il tombait sur le conteneur du dialogue (R161 de #570, F2). L'ajout qui remplit la
-  // liste ôte le formulaire : le focus va alors au compte.
+  // liste ôte le formulaire : le focus va alors à la phrase qui dit pourquoi (second tour, N5).
   useEffect(() => {
     if (focusTo === null || saving || focused.current === focusTo) return
     focused.current = focusTo
     const cross = focusTo.to === "remove" ? crosses.current.get(focusTo.id) : undefined
-    const target = (focusTo.to === "address" ? urlRef.current : cross) ?? countRef.current
+    const target = (focusTo.to === "address" ? urlRef.current ?? fullRef.current : cross) ?? countRef.current
     target?.focus()
   }, [focusTo, saving, list])
 
@@ -173,7 +177,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
             {w.limit}
           </p>
           {list.canEdit ? (
-            full ? <p className="text-xs text-muted-foreground">{fill(w.full, { max: list.max })}</p> : (
+            full ? <p ref={fullRef} tabIndex={-1} className="text-xs text-muted-foreground">{fill(w.full, { max: list.max })}</p> : (
               <form noValidate onSubmit={(event) => void add(event)} className="flex flex-col gap-2 pt-1">
                 <div className="flex flex-col gap-1">
                   <label htmlFor={urlId} className="text-xs font-medium text-foreground">{w.urlLabel}</label>
