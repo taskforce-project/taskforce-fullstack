@@ -34,6 +34,7 @@ export function AuthStepper({ current }: AuthStepperProps) {
     <div
       className="mb-4"
       role="progressbar"
+      aria-label={t.auth.ui.stepperLabel}
       aria-valuemin={1}
       aria-valuemax={total}
       aria-valuenow={current}

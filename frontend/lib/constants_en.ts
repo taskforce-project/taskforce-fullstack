@@ -283,6 +283,7 @@ export const CONSTANTS_EN = {
       stepAccount: "Account",
       stepVerification: "Verification",
       stepAria: "Step {current} of {total}: {label}",
+      stepperLabel: "Sign-up progress",
       // Sign-up verification (OTP)
       verifyTitle: "Verification code",
       verifySentTo: "Code sent to {email}",
