@@ -5,6 +5,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { buttonVariants } from "@/components/ui/button"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 
 /** Ce que coûte la déconnexion de chaque intégration native, dit avant de la confirmer. */
 export const DISCONNECT_CONSEQUENCES: Record<"github" | "slack", string> = {
@@ -25,9 +26,10 @@ export function DisconnectConfirmDialog({
   consequence: string
   onConfirm: () => void
 }>) {
+  const focusReturn = useFocusReturn(open)
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent>
+      <AlertDialogContent onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>Disconnect {name}?</AlertDialogTitle>
           <AlertDialogDescription>{consequence}</AlertDialogDescription>
