@@ -85,7 +85,7 @@ class RulesFloorWebTest {
     @ParameterizedTest(name = "{0} n'est pas l'internet public")
     @ValueSource(strings = {"localhost", "LOCALHOST.", "api.localhost", "printer.local", "metadata.google.internal", "nas.home.arpa",
         "jira", "127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1",
-        "100.122.50.25", "0.0.0.0", "198.18.0.1", "224.0.0.1", "[::1]", "[::]", "[fd00::1]", "[fe80::1%25eth0]", "[fec0::1]",
+        "100.100.0.1", "0.0.0.0", "198.18.0.1", "224.0.0.1", "[::1]", "[::]", "[fd00::1]", "[fe80::1%25eth0]", "[fec0::1]",
         "[ff02::1]", "[::ffff:7f00:1]", "[::ffff:a00:1]", "[::7f00:1]", "[not-an-address]", "[1::2::3]", "", ".",
         // R159 de #570, F1 : des noms jamais publics, et une IPv4 locale écrite en IPv6 autrement.
         "localhost.localdomain", "router.home", "app.test", "www.site.example", "x.invalid", "kubernetes.default.svc",
