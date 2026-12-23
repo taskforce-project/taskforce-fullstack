@@ -68,6 +68,8 @@ describe("SourcesSection", () => {
     expect(item).toHaveTextContent("https://docs.exU+0430mple.com/")
     expect(item).toHaveTextContent("In ASCII: docs.xn--exmple-4nf.com")
     expect(item).toHaveTextContent("pass for Latin letters, are marked with their code: U+0430.")
+    // La puce ne se coupe pas, même à 375 px, dans une adresse qui passe à la ligne n'importe où (R161 de #595, F5).
+    expect(screen.getByText("U+0430")).toHaveClass("whitespace-nowrap")
   })
 
   it("a name that mixes alphabets is warned of before it is added, and added all the same", async () => {

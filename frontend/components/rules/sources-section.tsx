@@ -6,7 +6,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { commandParts, unseenCodes } from "@/lib/delivery/approval-command"
+import { commandParts, UNSEEN_CHIP, unseenCodes } from "@/lib/delivery/approval-command"
 import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
 import { sourceProblem } from "@/lib/rules/source-problem"
@@ -28,7 +28,7 @@ function MarkedAddress({ text }: Readonly<{ text: string }>) {
     <>
       {commandParts(text).map((part) => part.kind === "text"
         ? <span key={part.at}>{part.text}</span>
-        : <span key={part.at} className="mx-px rounded-[2px] bg-tint-yellow px-0.5 text-ink-yellow">{part.code}</span>)}
+        : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
     </>
   )
 }
