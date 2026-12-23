@@ -60,6 +60,13 @@ describe("what a screen says, passed to the page through its address", () => {
     assert.equal(params.get("detail"), "Database did not start: exit code 1 & more");
   });
 
+  it("describes the main action of a failure by the step and the line under it, where the focus goes", () => {
+    const script = page("splash.html");
+    assert.match(script, /primary\?\.setAttribute\("aria-describedby", note \? "step note" : "step"\);\s*primary\?\.focus\(\);/);
+    assert.match(script, /<h1 id="step">/);
+    assert.match(script, /<p class="note" id="note" hidden>/);
+  });
+
   it("says a sign-out that failed once the window had closed, with Try again to sign out again", () => {
     const params = read(SCREENS.signOutFailed("EPERM: operation not permitted"));
     assert.equal(params.get("step"), "TaskForce could not sign out");
