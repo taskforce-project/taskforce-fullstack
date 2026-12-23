@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useState, type FormEvent } from "react"
-import { Loader2, Plus, X } from "lucide-react"
+import { AlertTriangle, Loader2, Plus, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -14,8 +14,8 @@ import { useSourcesStore } from "@/lib/store/sources-store"
  * Les sources de l'espace (ADR-032), dans l'écran des règles et des sources : les adresses du web que les agents lisent sans
  * demander. Chacune se montre en texte, jamais en lien, telle que le serveur la garde ; ce qu'elle couvre, jugé par le code
  * du vérificateur, le même que celui du runner (R159 de #570, M1) ; qui l'a donnée et quand. Un propriétaire ou un
- * administrateur en ajoute et en retire ; tout membre les lit. La limite se dit sous la liste : un site qui montre ce qu'il
- * reçoit en ferait une sortie.
+ * administrateur en ajoute et en retire ; tout membre les lit. La limite se dit avant le champ de l'adresse, qu'elle décrit :
+ * un site qui montre ce qu'il reçoit en ferait une sortie (R161 de #570, M1).
  */
 export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTexts }>) {
   const w = t.sources
@@ -29,6 +29,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const [note, setNote] = useState("")
   const urlId = useId()
   const noteId = useId()
+  const limitId = useId()
 
   useEffect(() => {
     if (slug) void fetchSources(slug)
@@ -93,13 +94,17 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
             </ul>
           )}
           <p className="text-xs text-muted-foreground">{fill(w.count, { count: list.sources.length, max: list.max })}</p>
+          <p id={limitId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
+            {w.limit}
+          </p>
           {list.canEdit ? (
             full ? <p className="text-xs text-muted-foreground">{fill(w.full, { max: list.max })}</p> : (
               <form onSubmit={(event) => void add(event)} className="flex flex-col gap-2 pt-1">
                 <div className="flex flex-col gap-1">
                   <label htmlFor={urlId} className="text-xs font-medium text-foreground">{w.urlLabel}</label>
                   <Input id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
-                    onChange={(event) => setUrl(event.target.value)} />
+                    aria-describedby={limitId} onChange={(event) => setUrl(event.target.value)} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor={noteId} className="text-xs font-medium text-foreground">{w.noteLabel}</label>
@@ -115,7 +120,6 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
             <p className="text-xs text-muted-foreground">{w.readOnly}</p>
           )}
           <p className="text-xs text-muted-foreground">{w.inTask}</p>
-          <p className="text-xs text-muted-foreground">{w.limit}</p>
         </>
       )}
     </section>

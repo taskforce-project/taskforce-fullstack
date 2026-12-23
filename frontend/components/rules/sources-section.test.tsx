@@ -50,6 +50,15 @@ describe("SourcesSection", () => {
     expect(items[2]).toHaveTextContent("https://docs.example.com/guideThis page only")
   })
 
+  it("says which sites to trust before the address is written, and the field reads it out (R161 of #570, M1)", () => {
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const limit = screen.getByText(/Give only sites you trust/)
+    const address = screen.getByLabelText("Address")
+    expect(limit.compareDocumentPosition(address) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(address).toHaveAccessibleDescription(t.sources.limit)
+  })
+
   it("an admin adds a source with its note", async () => {
     addSource.mockResolvedValue(true)
     render(<SourcesSection slug="acme" t={t} />)

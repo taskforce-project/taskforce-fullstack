@@ -73,6 +73,8 @@ describe("RulesPanel", () => {
     render(<RulesPanel />)
 
     expect(screen.getByRole("heading", { name: "Rules and sources" })).toBeInTheDocument()
+    // Les sources desserrent ce que les règles demandent : l'en-tête le dit (R161 de #570, M1).
+    expect(screen.getByText(/can only make TaskForce stricter\. Sources are the exception: agents read them without asking\./)).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Sources" })).toBeInTheDocument()
     await waitFor(() => expect(fetchSources).toHaveBeenCalledWith("acme"))
   })
@@ -83,6 +85,7 @@ describe("RulesPanel", () => {
     // Les sources sont celles de l'espace : l'écran d'un projet ne les montre pas.
     expect(screen.getByRole("heading", { name: "Rules" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Sources" })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Sources are the exception/)).not.toBeInTheDocument()
 
     expect(screen.getByText("This project")).toBeInTheDocument()
     expect(screen.getByText("No rule of your own yet.")).toBeInTheDocument()

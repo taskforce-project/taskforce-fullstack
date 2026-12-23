@@ -957,7 +957,8 @@ export const CONSTANTS_EN = {
       loadFailed: "Couldn't load the sources. Check your connection, then try again.",
       failed: "Couldn't change the sources. Try again.",
     },
-    intro: "TaskForce judges every action, by a person or an agent, with these rules. The rules you add can only make TaskForce stricter.",
+    // The workspace's screen holds its sources too: they loosen what the rules ask, so the header says it (R161 of #570, M1).
+    intro: "TaskForce judges every action, by a person or an agent, with these rules. The rules you add can only make TaskForce stricter. Sources are the exception: agents read them without asking.",
     projectIntro: "This project's rules add to your workspace's rules. They can only make TaskForce stricter.",
     loadFailed: "Couldn't load the rules. Check your connection, then try again.",
     retry: "Try again",
