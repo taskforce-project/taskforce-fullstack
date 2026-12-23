@@ -213,11 +213,11 @@ describe("the license of the desktop app on screen", () => {
       expect(await screen.findByText("Team")).toBeInTheDocument()
       expect(getLicenseStatus).toHaveBeenCalledTimes(2)
       // Le bouton parti, le focus va à l'offre, pas à la page entière ; plus haute que la ligne, elle vient dans la vue,
-      // avec l'anneau de focus de l'app.
+      // avec l'anneau de focus de l'app, entier : la marge de défilement le garde dans la vue.
       const plan = screen.getByText("Team").parentElement
       expect(document.activeElement).toBe(plan)
       expect(scrolled).toEqual([plan])
-      expect(plan).toHaveClass("outline-none", "focus-visible:ring-[3px]")
+      expect(plan).toHaveClass("outline-none", "focus-visible:ring-[3px]", "scroll-m-1")
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }

@@ -13,7 +13,8 @@ import { usePreferencesStore } from "@/lib/store/preferences-store"
  * échéance (le CEO, 06/12/2026). La licence est vérifiée par le backend local, sans réseau. Des lignes fantômes le temps
  * de la lire, une ligne discrète si elle n'a pas pu l'être, avec de quoi la relire tout de suite. Relue après un échec,
  * l'offre prend le focus du bouton qui disparaît, au lieu de le laisser tomber sur la page entière, et vient dans la vue :
- * plus haute que la ligne qu'elle remplace, elle peut finir sous le bord des réglages.
+ * plus haute que la ligne qu'elle remplace, elle peut finir sous le bord des réglages. Sa marge de défilement garde son
+ * anneau de focus entier dans la vue.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -61,7 +62,7 @@ export function DesktopPlanCard() {
     <div
       ref={plan}
       tabIndex={-1}
-      className="flex flex-col gap-1 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="flex scroll-m-1 flex-col gap-1 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
       <p className="text-sm text-foreground">{planName(t, status)}</p>
       {cardLines(t, status).map((line) => (
