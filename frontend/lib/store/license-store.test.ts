@@ -474,6 +474,41 @@ describe("paying for the team from the desktop app", () => {
     store.getState().viewPlan(false)
   })
 
+  it("checks the plan on demand, and keeps quiet when the service asks to wait during the reads on its own", async () => {
+    vi.useFakeTimers()
+    const billing = shellWithBilling()
+    const time = monotonicTime()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_POLL_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(PAID)
+    await store.getState().load()
+
+    billing.refreshLicense.mockResolvedValue("renewed")
+    expect(await store.getState().checkPlan()).toBe("current")
+    billing.refreshLicense.mockResolvedValue("offline")
+    expect(await store.getState().checkPlan()).toBe("unreachable")
+    billing.refreshLicense.mockRejectedValueOnce(new Error("no handler"))
+    expect(await store.getState().checkPlan()).toBe("unreachable")
+    // La coque a relu, mais le backend local n'a pas rendu l'offre : elle n'est pas lue.
+    billing.refreshLicense.mockResolvedValue("renewed")
+    getLicenseStatus.mockRejectedValueOnce(new Error("local backend down"))
+    expect(await store.getState().checkPlan()).toBe("unreachable")
+    billing.refreshLicense.mockResolvedValue("limited")
+    expect(await store.getState().checkPlan()).toBe("limited")
+
+    // D'elles-mêmes, après le portail : refusées pour trop de demandes, elles ne changent rien et ne disent rien.
+    store.getState().viewPlan(true)
+    await store.getState().openPortal()
+    time.now += PAYMENT_POLL_MS
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(6)
+    expect(store.getState().status).toEqual(PAID)
+    expect(store.getState().failed).toBe(false)
+    expect(store.getState().billingError).toBeNull()
+    expect(store.getState().checking).toBe(false)
+    store.getState().viewPlan(false)
+  })
+
   it("opens the customer portal, and says why it did not", async () => {
     const billing = shellWithBilling()
     const { store } = await loadStore()

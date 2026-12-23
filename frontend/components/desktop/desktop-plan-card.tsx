@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { billingAction, ownerManagesLine } from "@/lib/desktop-billing"
 import { cardLines, planName } from "@/lib/desktop-license"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
-import { useLicenseStore } from "@/lib/store/license-store"
+import { useLicenseStore, type PlanCheck } from "@/lib/store/license-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 
 /**
@@ -34,7 +34,9 @@ export const SHOW_READING_MS = 600
  * Avec un compte connecté, la carte propose de payer l'équipe (Stripe, dans le navigateur) à qui le peut : la
  * propriétaire, ou la personne sans équipe ; à la propriétaire d'une équipe payée, de gérer son abonnement (cf.
  * `billingAction`). Un admin ou un membre lit que la propriétaire s'en occupe. Dans le quart d'heure qui suit l'ouverture
- * du portail, la carte à l'écran relit l'offre en ligne d'elle-même (cf. `viewPlan`).
+ * du portail, la carte à l'écran relit l'offre en ligne d'elle-même (cf. `viewPlan`). Avec un compte connecté, « Check for
+ * changes » la relit tout de suite, et dit dans sa zone annoncée qu'elle cherche, puis que l'offre est à jour, que le
+ * service n'a pas répondu, ou qu'il demande d'attendre une minute.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -45,6 +47,9 @@ export function DesktopPlanCard() {
   const opening = useLicenseStore((s) => s.opening)
   const billingError = useLicenseStore((s) => s.billingError)
   const viewPlan = useLicenseStore((s) => s.viewPlan)
+  const checkPlan = useLicenseStore((s) => s.checkPlan)
+  // La relecture demandée par « Check for changes » : en cours, puis ce qu'elle a donné.
+  const [check, setCheck] = useState<"checking" | PlanCheck | null>(null)
   const signedIn = useDesktopAccountStore((s) => s.account?.signedIn === true)
   const plan = useRef<HTMLDivElement>(null)
   const manageHint = useId()
@@ -83,6 +88,14 @@ export function DesktopPlanCard() {
     const read = await load()
     if (read === null) await shown
     setRetry(read === null ? "failed" : null)
+  }
+
+  const checkNow = async () => {
+    if (check === "checking") return
+    setCheck("checking")
+    const shown = new Promise((resolve) => setTimeout(resolve, SHOW_READING_MS))
+    const [found] = await Promise.all([checkPlan(), shown])
+    setCheck(found)
   }
 
   if (!status && failed) {
@@ -132,6 +145,25 @@ export function DesktopPlanCard() {
         ))}
         {ownerManages && <p className="text-sm text-muted-foreground">{ownerManages}</p>}
       </div>
+      {signedIn && (
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+          <Button
+            variant="link"
+            className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
+            aria-disabled={check === "checking" || undefined}
+            onClick={() => void checkNow()}
+          >
+            {t.checkPlan}
+          </Button>
+          <span role="status">
+            {check === "checking" ? t.checking
+              : check === "current" ? t.planCurrent
+              : check === "unreachable" ? t.planUnreachable
+              : check === "limited" ? t.planLimited
+              : null}
+          </span>
+        </p>
+      )}
       {signedIn && <DesktopUpgradeDialog status={status} offered={action === "subscribe"} returnFocus={focusPlan} />}
       {action === "manage" && (
         <div className="flex flex-col gap-1.5">

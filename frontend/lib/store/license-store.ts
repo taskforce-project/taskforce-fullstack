@@ -3,13 +3,23 @@ import { createJSONStorage, persist } from "zustand/middleware"
 
 import { getLicenseStatus, type LicenseStatus } from "../api/license-service"
 import { isPaidTeam } from "../desktop-billing"
-import { desktopBridge, IS_DESKTOP, type DesktopBillingResult, type DesktopCheckoutChoice } from "../desktop"
+import {
+  desktopBridge,
+  IS_DESKTOP,
+  readLicenseRefresh,
+  type DesktopBillingResult,
+  type DesktopCheckoutChoice,
+  type DesktopLicenseRefresh,
+} from "../desktop"
 
 // ---------------------------------------------------------------------------
 // Store de la licence de l'app desktop (le CEO, 06/12/2026 : gratuit pour une personne seule, payant pour une équipe).
 // Le backend local dit ce que vaut la licence du poste ; hors de l'app desktop, il n'y en a pas.
 // Erreurs avalées (renvoie null), l'appelant branche sur le retour.
 // ---------------------------------------------------------------------------
+
+/** Ce qu'une relecture demandée par la personne a donné : l'offre à jour, le service muet, ou trop de demandes. */
+export type PlanCheck = "current" | "unreachable" | "limited"
 
 interface LicenseStore {
   /** La licence du poste ; `null` tant qu'elle n'est pas lue. */
@@ -57,6 +67,11 @@ interface LicenseStore {
    * quand l'équipe payée est là.
    */
   checkPayment: () => Promise<boolean>
+  /**
+   * La personne demande si son offre a changé : la même relecture en ligne, qui dit en plus ce qu'elle a donné. Un refus
+   * pour trop de demandes laisse la licence gardée, comme les relectures d'elles-mêmes, qui n'en disent rien.
+   */
+  checkPlan: () => Promise<PlanCheck>
   /** La personne a vu la fin de l'attente : le dialogue repart du choix, l'erreur s'efface. */
   resetBilling: () => void
   /**
@@ -228,6 +243,28 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
     schedulePlan(back && planKey(get().status) === before ? FOLLOW_UP_MS : PAYMENT_POLL_MS)
   }
 
+  /**
+   * La coque relit la licence en ligne, puis la page la relit d'elle : l'équipe payée est-elle là, et ce que la coque a
+   * pu faire. Le backend local muet compte comme le service muet : l'offre n'a pas pu se lire.
+   */
+  const reread = async (): Promise<{ paid: boolean; refresh: DesktopLicenseRefresh }> => {
+    const billing = desktopBridge()?.billing
+    if (!billing) return { paid: false, refresh: "offline" }
+    paymentCheckedAt = performance.now()
+    set({ checking: true })
+    let refresh: DesktopLicenseRefresh = "offline"
+    try {
+      refresh = readLicenseRefresh(await billing.refreshLicense())
+    } catch {
+      // Hors ligne, ou la coque n'a pas pu relire : la licence gardée se lit quand même, la relecture suivante réessaie.
+    }
+    const status = await get().load()
+    const paid = isPaidTeam(status)
+    set((s) => ({ checking: false, payment: paid && s.payment !== "idle" ? "received" : s.payment }))
+    if (paid) stopPaymentTimer()
+    return { paid, refresh: status === null ? "offline" : refresh }
+  }
+
   return {
     status: null,
     failed: false,
@@ -333,21 +370,11 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       return result.ok
     },
 
-    checkPayment: async () => {
-      const billing = desktopBridge()?.billing
-      if (!billing) return false
-      paymentCheckedAt = performance.now()
-      set({ checking: true })
-      try {
-        await billing.refreshLicense()
-      } catch {
-        // Hors ligne, ou la coque n'a pas pu relire : la licence gardée se lit quand même, la relecture suivante réessaie.
-      }
-      const status = await get().load()
-      const paid = isPaidTeam(status)
-      set((s) => ({ checking: false, payment: paid && s.payment !== "idle" ? "received" : s.payment }))
-      if (paid) stopPaymentTimer()
-      return paid
+    checkPayment: async () => (await reread()).paid,
+
+    checkPlan: async () => {
+      const { refresh } = await reread()
+      return refresh === "renewed" ? "current" : refresh === "limited" ? "limited" : "unreachable"
     },
 
     resetBilling: () => {

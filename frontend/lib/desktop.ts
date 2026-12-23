@@ -139,6 +139,17 @@ export interface DesktopCheckoutChoice {
 export type DesktopBillingResult = { ok: true } | { ok: false; error: string; refusal?: string };
 
 /**
+ * Ce que la coque a pu faire de la relecture de la licence en ligne : relue, hors ligne (ou le service muet), refusée
+ * pour trop de demandes (plus tard, la licence gardée reste), ou la session fermée.
+ */
+export type DesktopLicenseRefresh = "renewed" | "offline" | "limited" | "ended";
+
+/** La réponse de la coque, lue : ce qu'elle ne dit pas (une coque d'avant) compte comme hors ligne. */
+export function readLicenseRefresh(value: unknown): DesktopLicenseRefresh {
+  return value === "renewed" || value === "limited" || value === "ended" ? value : "offline";
+}
+
+/**
  * Outils de la personne pour les tâches de Claude Code (cf. `desktop/src/tools.ts`). `claude.signedIn` vaut `null`
  * quand la version installée ne sait pas le dire.
  */
@@ -231,7 +242,7 @@ export interface DesktopBridge {
   readonly billing?: {
     checkout(choice: DesktopCheckoutChoice): Promise<DesktopBillingResult>;
     portal(): Promise<DesktopBillingResult>;
-    refreshLicense(): Promise<void>;
+    refreshLicense(): Promise<unknown>;
   };
   checkForUpdates(): Promise<DesktopUpdateCheck>;
   /** Mise à jour de l'app : son état, reçu à chaque changement, et le redémarrage sur la version téléchargée. */

@@ -123,6 +123,47 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
   })
 
+  it("checks the plan online on demand, and says it is up to date, or why it could not be checked", async () => {
+    const billing = installBridge()
+    billing.refreshLicense.mockResolvedValue("renewed")
+    const { DesktopPlanCard, getLicenseStatus } = await load({ ...PAID, role: "MEMBER" })
+    const user = userEvent.setup()
+    render(<DesktopPlanCard />)
+    const button = await screen.findByRole("button", { name: "Check for changes" })
+    const line = screen.getByRole("status")
+    expect(line).toBeEmptyDOMElement()
+
+    await user.click(button)
+    expect(line).toHaveTextContent("Checking…")
+    expect(button).toHaveAttribute("aria-disabled", "true")
+    // Une seconde demande pendant la première ne relit pas deux fois.
+    await user.click(button)
+    expect(await screen.findByText("Your plan is up to date.")).toBe(line)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+    expect(button).not.toHaveAttribute("aria-disabled")
+    expect(button).toHaveFocus()
+
+    billing.refreshLicense.mockResolvedValue("offline")
+    await user.click(button)
+    expect(await screen.findByText("TaskForce couldn't reach the service. Try again in a moment.")).toBe(line)
+    // Trop de demandes (deux postes derrière la même adresse) : attendre une minute.
+    billing.refreshLicense.mockResolvedValue("limited")
+    await user.click(button)
+    expect(await screen.findByText("TaskForce checked too often. Try again in a minute.")).toBe(line)
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("offers no check without an account: nothing to read online", async () => {
+    installBridge()
+    const { DesktopPlanCard } = await load(FREE, false)
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Free")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Check for changes" })).not.toBeInTheDocument()
+  })
+
   it("tells an admin or a member that the owner manages the plan, without a button", async () => {
     installBridge()
     const { DesktopPlanCard } = await load({ ...PAID, role: "MEMBER" })
