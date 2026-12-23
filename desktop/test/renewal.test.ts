@@ -195,6 +195,47 @@ describe("the renewal of the license while the app runs", () => {
     }
   });
 
+  it("starts with the read at launch, which signing out waits for too: the license is not written once erased", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tf-renewal-launch-"));
+    try {
+      const file = licenseFile(dir);
+      writeFileSync(file, '{"payload":"kept"}');
+      const time = fakeTime();
+      let calls = 0;
+      let answer: () => void = () => {};
+      // La relecture du lancement, sur un réseau lent : le service ne répond qu'après le début de la déconnexion.
+      const renew = () =>
+        new Promise<RenewalOutcome>((resolve) => {
+          calls++;
+          answer = () => {
+            writeFileSync(file, '{"payload":"renewed"}');
+            resolve("renewed");
+          };
+        });
+      const renewal = new LicenseRenewal(renew, () => true, time.schedule);
+      const launch = renewal.start();
+      assert.equal(calls, 1);
+
+      // La déconnexion (main.ts) : le renouvellement s'arrête, la licence s'efface une fois la relecture finie.
+      const signOut = (async () => {
+        await renewal.stop();
+        removeLicense(file);
+      })();
+      await time.settle();
+      answer();
+      await signOut;
+      await launch;
+
+      assert.equal(existsSync(file), false);
+      assert.equal(existsSync(endedLicenseFile(file)), false);
+      await time.advance(3 * RENEW_EVERY_MS);
+      await renewal.wake();
+      assert.equal(calls, 1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("does nothing more once stopped", async () => {
     const time = fakeTime();
     const online = service("renewed");
