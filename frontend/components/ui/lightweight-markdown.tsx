@@ -104,13 +104,14 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
     } else if (token.startsWith("[[")) {
       const title = token.slice(2, -2).trim()
       out.push(
-        // Sans geste à faire, le lien ne se présente pas comme cliquable.
+        // Sans geste à faire, le lien ne se présente pas comme cliquable. Le bleu des textes (`ink-blue`), pas celui
+        // des boutons (`primary`) : lisible sur les fonds de la page dans les deux thèmes.
         opts.onWikiLink ? (
           <button key={key} type="button" onClick={() => opts.onWikiLink!(title)}
-            className="text-primary underline decoration-dotted underline-offset-2 hover:bg-primary/10 rounded px-0.5">
+            className="text-ink-blue underline decoration-dotted underline-offset-2 hover:bg-primary/10 rounded px-0.5">
             {title}
           </button>
-        ) : <span key={key} className="text-primary">{title}</span>,
+        ) : <span key={key} className="text-ink-blue">{title}</span>,
       )
     } else if (token.startsWith("==")) {
       out.push(<mark key={key} className="rounded bg-shape-yellow/30 px-0.5">{token.slice(2, -2)}</mark>)
@@ -123,17 +124,17 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
       out.push(
         opts.onTag ? (
           <button key={key} type="button" onClick={() => opts.onTag!(tag)}
-            className="inline-flex items-center rounded-full bg-primary/10 px-1.5 text-[0.8em] font-medium text-primary hover:bg-primary/20">
+            className="inline-flex items-center rounded-full bg-primary/10 px-1.5 text-[0.8em] font-medium text-ink-blue hover:bg-primary/20">
             #{tag}
           </button>
-        ) : <span key={key} className="inline-flex items-center rounded-full bg-primary/10 px-1.5 text-[0.8em] font-medium text-primary">#{tag}</span>,
+        ) : <span key={key} className="inline-flex items-center rounded-full bg-primary/10 px-1.5 text-[0.8em] font-medium text-ink-blue">#{tag}</span>,
       )
     } else {
       const mm = /\[([^\]]+)\]\(([^)]+)\)/.exec(token)
       const href = mm ? safeLinkUrl(mm[2]) : null
       out.push(mm && href
         ? <a key={key} href={href} target="_blank" rel="noopener noreferrer"
-             className="text-primary underline underline-offset-2 hover:opacity-80">{mm[1]}</a>
+             className="text-ink-blue underline underline-offset-2 hover:decoration-2">{mm[1]}</a>
         : (mm ? mm[1] : token))
     }
     last = m.index + token.length
