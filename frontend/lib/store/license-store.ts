@@ -50,7 +50,8 @@ interface LicenseStore {
    * reculée se relit à chaque retour : la personne la remet à l'heure, puis revient voir. Pendant l'attente d'un paiement,
    * et le quart d'heure qui suit l'ouverture du portail de Stripe (cf. {@link PORTAL_WATCH_MS}), chaque retour relit la
    * licence en ligne, à {@link PAYMENT_BACK_GAP_MS} au moins de la relecture précédente ; s'il ne montre rien de nouveau,
-   * une autre suit {@link FOLLOW_UP_MS} après. Rend de quoi arrêter.
+   * une autre suit {@link FOLLOW_UP_MS} après. Le bouton « Return to TaskForce » d'une page de Stripe relit l'offre en
+   * ligne de même, à tout moment. Rend de quoi arrêter.
    */
   watch: () => () => void
   /** Ferme le bandeau : retenu par sa clé, ou jusqu'au prochain lancement sans clé. */
@@ -307,13 +308,26 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       const visible = () => {
         if (document.visibilityState === "visible") back()
       }
+      // Revenue par le bouton d'une page de Stripe : l'offre se relit en ligne, attente ou non, portail récent ou non.
+      const returned = () => {
+        if (!backGapPassed()) return
+        if (get().payment === "waiting" && !paymentOver()) {
+          void poll(true)
+          return
+        }
+        if (get().payment === "waiting") set({ payment: "late" })
+        backFromPortal = false
+        void planPoll(true)
+      }
       window.addEventListener("focus", back)
       document.addEventListener("visibilitychange", visible)
       const stopShell = desktopBridge()?.onLicenseChanged?.(reload)
+      const stopReturn = desktopBridge()?.onBillingReturn?.(returned)
       return () => {
         window.removeEventListener("focus", back)
         document.removeEventListener("visibilitychange", visible)
         stopShell?.()
+        stopReturn?.()
       }
     },
 

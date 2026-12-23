@@ -275,6 +275,8 @@ export interface DesktopBridge {
    * l'écoute. Absent d'une coque d'avant le renouvellement quotidien.
    */
   onLicenseChanged?(callback: () => void): () => void;
+  /** Le bouton « Return to TaskForce » d'une page de Stripe a ramené la fenêtre : l'interface relit l'offre. */
+  onBillingReturn?(callback: () => void): () => void;
   /**
    * Boutons du système (réduire, agrandir, fermer), posés sur la barre du haut de l'interface : couleurs du thème, et
    * hauteur de cette barre depuis le haut de la fenêtre.

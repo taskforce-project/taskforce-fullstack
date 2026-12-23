@@ -509,6 +509,47 @@ describe("paying for the team from the desktop app", () => {
     store.getState().viewPlan(false)
   })
 
+  it("reads the plan online when a Stripe page's button brings the app back, five seconds apart at least", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    let returned: (() => void) | null = null
+    const stopReturn = vi.fn()
+    const billing = {
+      checkout: vi.fn().mockResolvedValue({ ok: true }),
+      portal: vi.fn().mockResolvedValue({ ok: true }),
+      refreshLicense: vi.fn().mockResolvedValue("renewed"),
+    }
+    vi.stubGlobal("taskforceDesktop", { billing, onBillingReturn: (callback: () => void) => ((returned = callback), stopReturn) })
+    const { store, getLicenseStatus } = await loadStore()
+    const { FOLLOW_UP_MS, PAYMENT_BACK_GAP_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    const stop = store.getState().watch()
+    await store.getState().load()
+
+    // Après le paiement, la page de Stripe ramène l'app : la relecture trouve l'équipe payée.
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+    getLicenseStatus.mockResolvedValue(PAID)
+    returned?.()
+    await vi.waitFor(() => expect(store.getState().payment).toBe("received"))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+
+    // Le même lien suivi aussitôt : pas de seconde relecture ; cinq secondes après, si, et une autre de suite si rien.
+    store.getState().resetBilling()
+    returned?.()
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    time.now += PAYMENT_BACK_GAP_MS
+    returned?.()
+    await vi.waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(2))
+    time.now += FOLLOW_UP_MS
+    await vi.advanceTimersByTimeAsync(FOLLOW_UP_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
+
+    stop()
+    expect(stopReturn).toHaveBeenCalled()
+  })
+
   it("opens the customer portal, and says why it did not", async () => {
     const billing = shellWithBilling()
     const { store } = await loadStore()

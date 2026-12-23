@@ -586,6 +586,7 @@ export const CONSTANTS_EN = {
     cancelled: "Nothing was charged. You can start again from TaskForce, in Settings, Account.",
     backTitle: "You're back from Stripe",
     back: "Go back to TaskForce: changes appear there in a moment. You can close this tab.",
+    returnToApp: "Return to TaskForce",
   },
 
   // Desktop app update, in one toast that stays (desktop-update-toast.tsx). Since 05/11/2026 the installer runs without
