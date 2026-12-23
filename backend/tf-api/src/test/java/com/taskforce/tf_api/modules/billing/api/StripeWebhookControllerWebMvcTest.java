@@ -24,6 +24,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -155,10 +156,50 @@ class StripeWebhookControllerWebMvcTest {
         StripeWebhookController controller =
             new StripeWebhookController(new StripeSettings("", "", "", "", false, "", ""), service);
 
-        ResponseEntity<ApiResponse<String>> reply =
-            controller.receive(EVENT.getBytes(StandardCharsets.UTF_8), signature(EVENT, SECRET));
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/stripe/webhook");
+        request.setContent(EVENT.getBytes(StandardCharsets.UTF_8));
+        ResponseEntity<ApiResponse<String>> reply = controller.receive(request, signature(EVENT, SECRET));
 
         assertThat(reply.getStatusCode().value()).isEqualTo(503);
         verify(service, never()).handle(any());
+    }
+
+    @Test
+    @DisplayName("un corps de plus de 256 Kio : 413, avant la signature, qu'il annonce sa longueur ou non")
+    void a_body_too_large_answers_413() throws Exception {
+        String large = EVENT.replace("\"sub_1\"", "\"sub_1\", \"pad\": \""
+            + "x".repeat(StripeWebhookController.MAX_EVENT_BYTES) + "\"");
+        deliver(large, signature(large, SECRET)).andExpect(status().isContentTooLarge());
+
+        // Une longueur annoncée trop grande : refusé sans rien lire.
+        MockHttpServletRequest announced = new MockHttpServletRequest("POST", "/api/stripe/webhook") {
+            @Override
+            public long getContentLengthLong() {
+                return StripeWebhookController.MAX_EVENT_BYTES + 1L;
+            }
+
+            @Override
+            public jakarta.servlet.ServletInputStream getInputStream() {
+                throw new AssertionError("the body was read");
+            }
+        };
+        StripeWebhookController controller = new StripeWebhookController(
+            new StripeSettings("", SECRET, "", "", false, "", ""), webhooks);
+        assertThat(controller.receive(announced, signature(large, SECRET)).getStatusCode().value()).isEqualTo(413);
+
+        // Envoyé par morceaux, sans longueur : la lecture s'arrête à la borne.
+        MockHttpServletRequest chunked = new MockHttpServletRequest("POST", "/api/stripe/webhook") {
+            @Override
+            public long getContentLengthLong() {
+                return -1;
+            }
+        };
+        chunked.setContent(large.getBytes(StandardCharsets.UTF_8));
+        assertThat(controller.receive(chunked, signature(large, SECRET)).getStatusCode().value()).isEqualTo(413);
+
+        String atTheLimit = EVENT + " ".repeat(StripeWebhookController.MAX_EVENT_BYTES - EVENT.length());
+        when(webhooks.handle(any())).thenReturn(StripeWebhookService.Outcome.APPLIED);
+        deliver(atTheLimit, signature(atTheLimit, SECRET)).andExpect(status().isOk());
+        verify(webhooks).handle(any());
     }
 }
