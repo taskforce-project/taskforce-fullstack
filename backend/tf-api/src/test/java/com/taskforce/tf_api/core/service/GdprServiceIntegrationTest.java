@@ -188,6 +188,13 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(left("user_credentials", "user_entity_user_id", "handle-" + user.getId())).isZero();
         assertThat(left("desktop_sessions", "user_id", user.getId())).isZero();
         assertThat(left("stripe_checkouts", "user_id", user.getId())).isZero();
+        // Sa page de paiement est notée pour être fermée chez Stripe, même sans équipe, et elle seule.
+        List<Map<String, Object>> page = jdbcTemplate.queryForList("SELECT stripe_customer_id, stripe_subscription_id "
+            + "FROM stripe_erasures WHERE stripe_checkout_session_id = ?", "cs_" + user.getId());
+        assertThat(page).hasSize(1);
+        assertThat(page.getFirst()).containsEntry("stripe_customer_id", null).containsEntry("stripe_subscription_id", null);
+        assertThat(events.stream(PayerErasedEvent.class)).hasSize(1);
+        assertThat(left("stripe_erasures", "stripe_checkout_session_id", "cs_" + other.getId())).isZero();
         assertThat(left("otp_verification", "email", "gdpr@it.dev")).isZero();
         assertThat(jdbcTemplate.queryForMap("SELECT job_title, passkey_handle FROM users WHERE id = ?", user.getId()))
             .containsEntry("job_title", null)
@@ -283,6 +290,8 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         User admin = person("heir");
         Long shared = team("Paying", user, "OWNER", admin, "ADMIN");
         pays(shared, "sub_shared", "active", "2027-01-31 00:00:00", "2027-02-07 00:00:00");
+        jdbcTemplate.update("INSERT INTO stripe_checkouts (user_id, session_id, opened_at) VALUES (?, 'cs_paying', now())",
+            user.getId());
         User alone = person("alone-payer");
         Long solo = team("Solo payer", alone, "OWNER");
         pays(solo, "sub_solo", "past_due", null, "2027-01-15 00:00:00");
@@ -311,10 +320,13 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
             over)).isNull();
         // Chaque client Stripe, sa carte et son adresse, est à effacer chez Stripe, dans la transaction de la purge : avec
         // l'abonnement qui courait, et lui seul (celui qui était arrêté ne l'est pas une seconde fois).
-        List<Map<String, Object>> erasures = jdbcTemplate.queryForList("SELECT id, stripe_customer_id, stripe_subscription_id "
-            + "FROM stripe_erasures WHERE stripe_customer_id LIKE 'cus_sub_%' ORDER BY id");
-        assertThat(erasures).extracting(row -> row.get("stripe_customer_id") + " " + row.get("stripe_subscription_id"))
-            .containsExactlyInAnyOrder("cus_sub_shared sub_shared", "cus_sub_solo sub_solo", "cus_sub_over null");
+        // Sa dernière page de paiement va sur la même ligne, pour être fermée chez Stripe.
+        List<Map<String, Object>> erasures = jdbcTemplate.queryForList("SELECT id, stripe_customer_id, stripe_subscription_id, "
+            + "stripe_checkout_session_id FROM stripe_erasures WHERE stripe_customer_id LIKE 'cus_sub_%' ORDER BY id");
+        assertThat(erasures).extracting(row -> row.get("stripe_customer_id") + " " + row.get("stripe_subscription_id") + " "
+                + row.get("stripe_checkout_session_id"))
+            .containsExactlyInAnyOrder("cus_sub_shared sub_shared cs_paying", "cus_sub_solo sub_solo null",
+                "cus_sub_over null null");
         assertThat(events.stream(PayerErasedEvent.class).map(PayerErasedEvent::erasureId))
             .containsExactlyInAnyOrderElementsOf(erasures.stream().map(row -> ((Number) row.get("id")).longValue()).toList());
     }

@@ -329,8 +329,12 @@ public class GdprService {
         jdbcTemplate.update("DELETE FROM user_credentials WHERE user_entity_user_id = "
             + "(SELECT passkey_handle FROM users WHERE id = ?)", userId);
         jdbcTemplate.update("DELETE FROM desktop_sessions WHERE user_id = ?", userId);
-        jdbcTemplate.update("DELETE FROM stripe_checkouts WHERE user_id = ?", userId); // sa dernière page de paiement
-        leaveTeam(userId);
+        // Sa dernière page de paiement : effacée ici, et notée pour être fermée chez Stripe, où elle se paierait encore.
+        String checkout = jdbcTemplate.query("SELECT session_id FROM stripe_checkouts WHERE user_id = ?",
+            rs -> rs.next() ? rs.getString(1) : null, userId);
+        jdbcTemplate.update("DELETE FROM stripe_checkouts WHERE user_id = ?", userId);
+        Payer paid = leaveTeam(userId);
+        eraseAtStripe(paid, checkout);
         jdbcTemplate.update("DELETE FROM otp_verification WHERE user_id = ? OR email = ?", userId, u.getEmail());
         // Invitations REÇUES : la colonne `email` de workspace_invitations garde l'email de l'utilisateur
         // (PII non couverte par l'anonymisation du row). On l'efface tant que u.getEmail() est réel. Les FK
@@ -372,28 +376,26 @@ public class GdprService {
      * elle s'efface. La personne part d'abord : une équipe n'a qu'un OWNER (V138).
      *
      * <p>L'abonnement Stripe d'une équipe est celui de sa propriétaire, qui seule le paie : sa carte, son adresse chez
-     * Stripe. Ses identifiants s'effacent de l'équipe, et son client Stripe (avec l'abonnement qui court) est à effacer
-     * chez Stripe : une ligne de {@code stripe_erasures}, écrite ici, dans la transaction de la purge, que le paiement
-     * des équipes efface chez Stripe après le commit et reprend jusqu'au succès ({@link PayerErasedEvent}). L'équipe
-     * passée à un héritier garde la période payée, sans renouvellement : l'avis de fin vient, et la nouvelle propriétaire
-     * paie à son tour pour continuer.</p>
+     * Stripe. Ses identifiants s'effacent de l'équipe, et sont rendus : son client Stripe (avec l'abonnement qui court) est
+     * à effacer chez Stripe ({@link #eraseAtStripe}). L'équipe passée à un héritier garde la période payée, sans
+     * renouvellement : l'avis de fin vient, et la nouvelle propriétaire paie à son tour pour continuer.</p>
      *
      * <p>L'équipe se verrouille avant, et le rôle se relit après : deux membres qui s'effacent en même temps passent l'un
      * après l'autre, et le second voit ce que le premier a changé. Sinon l'héritier qui s'efface pendant qu'on lui passe
      * l'équipe la laisserait sans personne.</p>
      */
-    private void leaveTeam(Long userId) {
+    private Payer leaveTeam(Long userId) {
         Long team = jdbcTemplate.query("SELECT organization_id FROM organization_members WHERE user_id = ?",
             rs -> rs.next() ? rs.getLong(1) : null, userId);
         if (team == null) {
-            return;
+            return Payer.NONE;
         }
         jdbcTemplate.query("SELECT id FROM organizations WHERE id = ? FOR UPDATE", rs -> null, team);
         String role = jdbcTemplate.query("SELECT role FROM organization_members WHERE user_id = ? AND organization_id = ?",
             rs -> rs.next() ? rs.getString(1) : null, userId, team);
         jdbcTemplate.update("DELETE FROM organization_members WHERE user_id = ?", userId);
         if (!"OWNER".equals(role)) {
-            return;
+            return Payer.NONE;
         }
         String customer = jdbcTemplate.query("SELECT stripe_customer_id FROM organizations WHERE id = ?",
             rs -> rs.next() ? rs.getString(1) : null, team);
@@ -413,12 +415,29 @@ public class GdprService {
         } else {
             jdbcTemplate.update("DELETE FROM organizations WHERE id = ?", team);
         }
-        if (customer != null || subscription != null) {
-            Long erasure = jdbcTemplate.queryForObject("INSERT INTO stripe_erasures (stripe_customer_id, "
-                + "stripe_subscription_id, created_at) VALUES (?, ?, now() AT TIME ZONE 'UTC') RETURNING id", Long.class,
-                customer, subscription);
-            events.publishEvent(new PayerErasedEvent(erasure));
+        return new Payer(customer, subscription);
+    }
+
+    /** Ce que la propriétaire d'une équipe payait chez Stripe : son client et l'abonnement qui courait. */
+    private record Payer(String customer, String subscription) {
+        static final Payer NONE = new Payer(null, null);
+    }
+
+    /**
+     * Ce que le compte laisse chez Stripe : le client de la propriétaire d'une équipe et l'abonnement qui courait, et sa
+     * dernière page de paiement, qui se paierait encore jusqu'à son heure, et paierait pour l'héritière de l'équipe. Une
+     * ligne de {@code stripe_erasures}, écrite ici, dans la transaction de la purge, que le paiement des équipes efface
+     * chez Stripe après le commit et reprend jusqu'au succès ({@link PayerErasedEvent}) : la page se ferme, et le client
+     * qu'elle a payé s'efface, si elle l'a été.
+     */
+    private void eraseAtStripe(Payer paid, String checkout) {
+        if (paid.customer() == null && paid.subscription() == null && checkout == null) {
+            return;
         }
+        Long erasure = jdbcTemplate.queryForObject("INSERT INTO stripe_erasures (stripe_customer_id, stripe_subscription_id, "
+            + "stripe_checkout_session_id, created_at) VALUES (?, ?, ?, now() AT TIME ZONE 'UTC') RETURNING id", Long.class,
+            paid.customer(), paid.subscription(), checkout);
+        events.publishEvent(new PayerErasedEvent(erasure));
     }
 
     /**

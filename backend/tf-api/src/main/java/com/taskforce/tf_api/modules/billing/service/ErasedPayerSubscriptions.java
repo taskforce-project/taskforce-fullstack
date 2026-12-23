@@ -3,6 +3,7 @@ package com.taskforce.tf_api.modules.billing.service;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Profile;
@@ -16,13 +17,16 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.taskforce.tf_api.core.event.PayerErasedEvent;
+import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
 import com.taskforce.tf_api.modules.billing.stripe.StripeGateway;
+import com.taskforce.tf_api.modules.billing.stripe.StripeSubscription;
 
 import lombok.extern.slf4j.Slf4j;
 
 /**
  * Ce qui reste à effacer chez Stripe d'un compte effacé ({@code stripe_erasures}, V141) : le client Stripe de la
- * propriétaire d'une équipe, avec sa carte et son adresse, et l'abonnement qu'il payait. La purge l'écrit dans sa
+ * propriétaire d'une équipe, avec sa carte et son adresse, et l'abonnement qu'il payait ; la dernière page de paiement
+ * que la personne avait ouverte, qui se ferme, et, payée, le client qu'elle a payé. La purge l'écrit dans sa
  * transaction ({@link PayerErasedEvent}) ; il s'efface chez Stripe aussitôt après le commit, puis à chaque reprise tant
  * que Stripe ne l'a pas fait : un Stripe qui ne répond pas, ou un service arrêté entre le commit et l'appel, ne laissent
  * plus seulement une ligne de journal.
@@ -91,16 +95,20 @@ public class ErasedPayerSubscriptions {
     }
 
     private void once(long id) {
-        List<Erasure> found = jdbc.query("SELECT stripe_customer_id, stripe_subscription_id, attempts FROM stripe_erasures "
-            + "WHERE id = ? FOR UPDATE SKIP LOCKED", (rs, n) -> new Erasure(rs.getString(1), rs.getString(2), rs.getInt(3)), id);
+        List<Erasure> found = jdbc.query("SELECT stripe_customer_id, stripe_subscription_id, stripe_checkout_session_id, "
+            + "attempts FROM stripe_erasures WHERE id = ? FOR UPDATE SKIP LOCKED",
+            (rs, n) -> new Erasure(rs.getString(1), rs.getString(2), rs.getString(3), rs.getInt(4)), id);
         if (found.isEmpty()) {
             return;
         }
         Erasure erasure = found.getFirst();
         try {
+            if (erasure.checkout() != null) {
+                close(erasure.checkout());
+            }
             if (erasure.customer() != null) {
                 stripe.deleteCustomer(erasure.customer());
-            } else {
+            } else if (erasure.subscription() != null) {
                 stripe.cancelNow(erasure.subscription());
             }
         } catch (RuntimeException e) {
@@ -108,20 +116,55 @@ public class ErasedPayerSubscriptions {
             jdbc.update("UPDATE stripe_erasures SET attempts = ?, tried_at = ? WHERE id = ?", attempts,
                 LocalDateTime.now(clock), id);
             if (attempts >= ALERT_AFTER) {
-                log.error("Stripe customer {} (subscription {}) of an erased account is still not deleted after {} attempts: "
-                    + "delete it in the Stripe dashboard ({})", erasure.customer(), erasure.subscription(), attempts,
-                    e.getMessage());
+                log.error("Stripe customer {} (subscription {}, Checkout session {}) of an erased account is still not "
+                    + "deleted after {} attempts: delete it, and expire the session, in the Stripe dashboard ({})",
+                    erasure.customer(), erasure.subscription(), erasure.checkout(), attempts, e.getMessage());
             } else {
-                log.warn("Stripe customer {} (subscription {}) of an erased account could not be deleted yet, tried again "
-                    + "within the hour ({})", erasure.customer(), erasure.subscription(), e.getMessage());
+                log.warn("Stripe customer {} (subscription {}, Checkout session {}) of an erased account could not be "
+                    + "deleted yet, tried again within the hour ({})", erasure.customer(), erasure.subscription(),
+                    erasure.checkout(), e.getMessage());
             }
             return;
         }
         jdbc.update("DELETE FROM stripe_erasures WHERE id = ?", id);
-        log.info("Stripe customer {} (subscription {}) of an erased account deleted at Stripe", erasure.customer(),
-            erasure.subscription());
+        log.info("Stripe customer {} (subscription {}, Checkout session {}) of an erased account deleted at Stripe",
+            erasure.customer(), erasure.subscription(), erasure.checkout());
     }
 
-    private record Erasure(String customer, String subscription, int attempts) {
+    /**
+     * La dernière page de paiement d'un compte effacé : ouverte, elle se ferme chez Stripe. Payée, avant la purge ou
+     * pendant qu'on la fermait, le client qu'elle a payé s'efface, et ses abonnements avec lui : sa carte ne paierait plus
+     * pour une équipe passée à une autre, ni pour rien. Sauf si une équipe porte encore son abonnement : la purge efface
+     * ceux de l'équipe dont la personne est la propriétaire, et une équipe qui le porte encore paie par lui sans elle.
+     * Une page que Stripe dit encore ouverte après l'avoir fermée est un échec, repris.
+     */
+    private void close(String session) {
+        Optional<StripeGateway.CheckoutState> state = stripe.checkout(session);
+        if (state.isPresent() && state.get().open() && !stripe.expireCheckout(session)) {
+            state = stripe.checkout(session);
+            if (state.isPresent() && state.get().open()) {
+                throw new StripeApiException("Stripe did not close the Checkout session " + session);
+            }
+        }
+        if (state.isEmpty() || !state.get().paid()) {
+            return;
+        }
+        String subscription = state.get().subscriptionId();
+        Integer teams = jdbc.queryForObject("SELECT count(*) FROM organizations WHERE stripe_subscription_id = ?",
+            Integer.class, subscription);
+        if (teams != null && teams > 0) {
+            log.info("Checkout session {} of an erased account paid subscription {}, which a team still pays by: kept",
+                session, subscription);
+            return;
+        }
+        Optional<StripeSubscription> paid = stripe.subscription(subscription);
+        if (paid.isPresent() && paid.get().customerId() != null) {
+            stripe.deleteCustomer(paid.get().customerId());
+        } else if (paid.isPresent()) {
+            stripe.cancelNow(subscription);
+        }
+    }
+
+    private record Erasure(String customer, String subscription, String checkout, int attempts) {
     }
 }

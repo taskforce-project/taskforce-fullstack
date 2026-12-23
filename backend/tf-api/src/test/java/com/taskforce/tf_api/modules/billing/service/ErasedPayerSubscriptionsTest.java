@@ -7,8 +7,10 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -30,6 +32,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.taskforce.tf_api.core.event.PayerErasedEvent;
 import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
 import com.taskforce.tf_api.modules.billing.stripe.StripeGateway;
+import com.taskforce.tf_api.modules.billing.stripe.StripeSubscription;
 import com.taskforce.tf_api.util.AbstractIntegrationTest;
 
 /**
@@ -50,13 +53,94 @@ class ErasedPayerSubscriptionsTest extends AbstractIntegrationTest {
     @AfterEach
     void forget() {
         jdbc.update("DELETE FROM stripe_erasures WHERE stripe_customer_id LIKE 'cus_erase%' "
-            + "OR stripe_subscription_id LIKE 'sub_erase%'");
+            + "OR stripe_subscription_id LIKE 'sub_erase%' OR stripe_checkout_session_id LIKE 'cs_erase%'");
+        jdbc.update("DELETE FROM organizations WHERE stripe_subscription_id LIKE 'sub_erase%'");
     }
 
     /** Une ligne écrite par la purge, validée. */
     private long erasure(String customer, String subscription) {
-        return jdbc.queryForObject("INSERT INTO stripe_erasures (stripe_customer_id, stripe_subscription_id, created_at) "
-            + "VALUES (?, ?, now()) RETURNING id", Long.class, customer, subscription);
+        return erasure(customer, subscription, null);
+    }
+
+    private long erasure(String customer, String subscription, String checkout) {
+        return jdbc.queryForObject("INSERT INTO stripe_erasures (stripe_customer_id, stripe_subscription_id, "
+            + "stripe_checkout_session_id, created_at) VALUES (?, ?, ?, now()) RETURNING id", Long.class, customer,
+            subscription, checkout);
+    }
+
+    private static StripeSubscription paidBy(String id, String customer) {
+        return new StripeSubscription(id, customer, "active", false, null, null, null, null, 2, "price_month", Map.of());
+    }
+
+    @Test
+    @DisplayName("la page de paiement restée ouverte se ferme chez Stripe : plus personne ne la paie")
+    void the_open_page_is_closed() {
+        long id = erasure(null, null, "cs_erase_open");
+        when(stripe.checkout("cs_erase_open")).thenReturn(Optional.of(new StripeGateway.CheckoutState("open", null)));
+        when(stripe.expireCheckout("cs_erase_open")).thenReturn(true);
+
+        erased.erase(new PayerErasedEvent(id));
+
+        verify(stripe).expireCheckout("cs_erase_open");
+        verify(stripe, never()).deleteCustomer(anyString());
+        verify(stripe, never()).cancelNow(anyString());
+        assertThat(row(id)).isNull();
+    }
+
+    @Test
+    @DisplayName("une page payée, avant la purge ou pendant qu'on la fermait : le client qu'elle a payé s'efface, avec son "
+        + "abonnement, puis celui de l'équipe")
+    void a_paid_page_deletes_its_customer() {
+        long before = erasure("cus_erase_team", "sub_erase_team", "cs_erase_paid");
+        when(stripe.checkout("cs_erase_paid"))
+            .thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_erase_new")));
+        when(stripe.subscription("sub_erase_new")).thenReturn(Optional.of(paidBy("sub_erase_new", "cus_erase_new")));
+        long during = erasure(null, null, "cs_erase_race");
+        when(stripe.checkout("cs_erase_race")).thenReturn(Optional.of(new StripeGateway.CheckoutState("open", null)),
+            Optional.of(new StripeGateway.CheckoutState("complete", "sub_erase_race")));
+        when(stripe.expireCheckout("cs_erase_race")).thenReturn(false);
+        when(stripe.subscription("sub_erase_race")).thenReturn(Optional.of(paidBy("sub_erase_race", "cus_erase_race")));
+
+        erased.erase(new PayerErasedEvent(before));
+        erased.erase(new PayerErasedEvent(during));
+
+        verify(stripe).deleteCustomer("cus_erase_new");
+        verify(stripe).deleteCustomer("cus_erase_team");
+        verify(stripe).deleteCustomer("cus_erase_race");
+        verify(stripe, never()).expireCheckout("cs_erase_paid");
+        verify(stripe, never()).cancelNow(anyString());
+        assertThat(row(before)).isNull();
+        assertThat(row(during)).isNull();
+    }
+
+    @Test
+    @DisplayName("une page payée dont une équipe porte encore l'abonnement, celle d'une autre : rien ne s'efface chez Stripe")
+    void a_paid_page_a_team_still_pays_by_stays() {
+        jdbc.update("INSERT INTO organizations (uuid, name, plan, seats, paid_until, stripe_subscription_id, created_at, "
+            + "updated_at) VALUES (gen_random_uuid(), 'Still paying', 'TEAM', 2, '2027-03-31', 'sub_erase_kept', now(), now())");
+        long id = erasure(null, null, "cs_erase_kept");
+        when(stripe.checkout("cs_erase_kept"))
+            .thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_erase_kept")));
+
+        erased.erase(new PayerErasedEvent(id));
+
+        verify(stripe, never()).subscription(anyString());
+        verify(stripe, never()).deleteCustomer(anyString());
+        verify(stripe, never()).cancelNow(anyString());
+        assertThat(row(id)).isNull();
+    }
+
+    @Test
+    @DisplayName("une page que Stripe dit encore ouverte après l'avoir fermée : la ligne reste, et la reprise réessaie")
+    void a_page_still_open_is_tried_again() {
+        long id = erasure(null, null, "cs_erase_stuck");
+        when(stripe.checkout("cs_erase_stuck")).thenReturn(Optional.of(new StripeGateway.CheckoutState("open", null)));
+        when(stripe.expireCheckout("cs_erase_stuck")).thenReturn(false);
+
+        erased.erase(new PayerErasedEvent(id));
+
+        assertThat(row(id)).containsEntry("attempts", 1);
+        verify(stripe, never()).deleteCustomer(anyString());
     }
 
     private Map<String, Object> row(long id) {

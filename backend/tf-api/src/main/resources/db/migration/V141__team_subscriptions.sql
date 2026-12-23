@@ -28,7 +28,8 @@ CREATE INDEX idx_stripe_events_received_at ON stripe_events(received_at);
 
 -- La dernière page de paiement de Stripe (Checkout) que chaque personne a ouverte depuis l'app (TeamBilling) : la
 -- suivante la ferme d'abord chez Stripe, et ne s'ouvre pas tant qu'une page payée n'a pas fait arriver son abonnement
--- sur l'équipe. Sans autre donnée de la personne que son identifiant ; la purge du compte efface la ligne.
+-- sur l'équipe. Sans autre donnée de la personne que son identifiant ; la purge du compte efface la ligne, et note la
+-- page dans stripe_erasures pour la fermer chez Stripe.
 CREATE TABLE stripe_checkouts (
     user_id     BIGINT       PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     session_id  VARCHAR(255) NOT NULL,
@@ -36,18 +37,21 @@ CREATE TABLE stripe_checkouts (
 );
 
 -- Ce qui reste à effacer chez Stripe après la purge d'un compte (GdprService, ErasedPayerSubscriptions) : le client
--- Stripe de la propriétaire d'une équipe, avec sa carte et son adresse, et l'abonnement qu'il payait. Écrit dans la
+-- Stripe de la propriétaire d'une équipe, avec sa carte et son adresse, et l'abonnement qu'il payait ; la dernière page
+-- de paiement que la personne a ouverte, qui se ferme, et le client qu'elle a payé, s'il l'a été. Écrit dans la
 -- transaction de la purge, repris jusqu'à ce que Stripe l'ait fait, puis effacé. Sans autre donnée de la personne que ces
 -- identifiants ; tant que la ligne est là, l'abonnement ne se relie à aucune équipe.
 CREATE TABLE stripe_erasures (
-    id                     BIGSERIAL    PRIMARY KEY,
-    stripe_customer_id     VARCHAR(255),
-    stripe_subscription_id VARCHAR(255),
+    id                         BIGSERIAL    PRIMARY KEY,
+    stripe_customer_id         VARCHAR(255),
+    stripe_subscription_id     VARCHAR(255),
+    stripe_checkout_session_id VARCHAR(255),
     -- Les tentatives manquées, et la dernière : au-delà d'une journée, chaque échec est une erreur au journal.
-    attempts               INTEGER      NOT NULL DEFAULT 0,
-    created_at             TIMESTAMP    NOT NULL,
-    tried_at               TIMESTAMP,
-    CONSTRAINT stripe_erasures_something CHECK (stripe_customer_id IS NOT NULL OR stripe_subscription_id IS NOT NULL)
+    attempts                   INTEGER      NOT NULL DEFAULT 0,
+    created_at                 TIMESTAMP    NOT NULL,
+    tried_at                   TIMESTAMP,
+    CONSTRAINT stripe_erasures_something CHECK (stripe_customer_id IS NOT NULL OR stripe_subscription_id IS NOT NULL
+        OR stripe_checkout_session_id IS NOT NULL)
 );
 
 CREATE INDEX idx_stripe_erasures_subscription ON stripe_erasures(stripe_subscription_id);
