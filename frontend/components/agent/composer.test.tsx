@@ -352,7 +352,18 @@ describe("Composer", () => {
 
     fireEvent.keyDown(input, { key: "Escape" })
     expect(screen.queryByRole("listbox")).toBeNull()
-    expect(input).toHaveAttribute("aria-expanded", "false")
+    expect(input).not.toHaveAttribute("aria-controls")
+  })
+
+  it("stays a text field, which announces the list it opens and commands it while it is open", () => {
+    render(<Composer variant="column" />)
+    const input = screen.getByRole("textbox", { name: "What do you want done?" })
+    expect(input).toHaveAttribute("aria-haspopup", "listbox")
+    expect(input).not.toHaveAttribute("aria-controls")
+
+    fireEvent.change(input, { target: { value: "@", selectionStart: 1 } })
+    expect(input).toHaveAttribute("aria-controls", screen.getByRole("listbox").id)
+    expect(input).toHaveAttribute("aria-autocomplete", "list")
   })
 
   it("« / » lists what Cortex can do; a gesture fills the composer, it never sends", () => {
