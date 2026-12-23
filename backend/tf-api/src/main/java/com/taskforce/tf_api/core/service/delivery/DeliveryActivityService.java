@@ -459,13 +459,23 @@ public class DeliveryActivityService {
     private String reasonOf(DeliveryRun run, DeliveryRunApproval a) {
         if (!RulesFloor.THREE_AT_ONCE.id().equals(a.getRuleId())) return a.getRuleReason();
         MissionEvidenceService.AtStart start = evidenceService.atStart(run.getId());
+        String since = outsideSinceStart(start.importedFrom(), start.writtenByAgent(), start.commentByAgent());
+        return since == null ? a.getRuleReason() : since;
+    }
+
+    /**
+     * Pourquoi le socle demande une action d'une mission partie avec un contenu du dehors en main (F1) : d'où il vient, la
+     * tâche importée, son texte ou l'un de ses commentaires écrits par un agent. Null quand la mission n'en avait pas : la
+     * raison de la règle vaut alors. L'agent à l'essai le dit aussi quand il s'arrête sans poster.
+     */
+    static String outsideSinceStart(String importedFrom, boolean writtenByAgent, boolean commentByAgent) {
         List<String> whence = new ArrayList<>();
-        if (start.importedFrom() != null) {
-            whence.add("the task was imported from " + start.importedFrom() + ", where anyone may have written it");
+        if (importedFrom != null) {
+            whence.add("the task was imported from " + importedFrom + ", where anyone may have written it");
         }
-        if (start.writtenByAgent()) whence.add("an agent wrote all or part of the task's text through TaskForce");
-        if (start.commentByAgent()) whence.add("an agent wrote one of the task's comments through TaskForce");
-        if (whence.isEmpty()) return a.getRuleReason();
+        if (writtenByAgent) whence.add("an agent wrote all or part of the task's text through TaskForce");
+        if (commentByAgent) whence.add("an agent wrote one of the task's comments through TaskForce");
+        if (whence.isEmpty()) return null;
         String last = whence.removeLast();
         String said = whence.isEmpty() ? last : String.join(", ", whence) + ", and " + last;
         return "This would act outside, with your company's data at hand and content from outside in hand since the mission "

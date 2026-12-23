@@ -10,6 +10,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -28,8 +30,11 @@ import com.taskforce.tf_api.core.enums.IssuePriority;
 import com.taskforce.tf_api.core.enums.NodeDomain;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
+import com.taskforce.tf_api.core.harness.rules.RulesEngine;
+import com.taskforce.tf_api.core.harness.rules.RulesFloor;
 import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.model.IssueComment;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.User;
@@ -143,6 +148,15 @@ class TrialAgentLoopTest {
         return poll.getValue();
     }
 
+    /** La décision que la mission a gardée au dossier pour son commentaire. */
+    private RunnerEventsRequest.Event decision() {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<RunnerEventsRequest.Event>> events = ArgumentCaptor.forClass(List.class);
+        verify(activity, org.mockito.Mockito.atLeastOnce()).appendEvents(any(), events.capture());
+        return events.getAllValues().stream().flatMap(List::stream).filter(e -> "decision".equals(e.kind())).findFirst()
+            .orElseThrow();
+    }
+
     private List<String> kinds() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<RunnerEventsRequest.Event>> events = ArgumentCaptor.forClass(List.class);
@@ -196,6 +210,62 @@ class TrialAgentLoopTest {
         assertThat(task).doesNotContain("- TESTTA-4");
         assertThat((String) messages.getValue().get(0).get("content")).startsWith("You are qwen3:8b, an agent of TaskForce "
             + "working for Pierre.");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"imported", "written", "commented"})
+    @DisplayName("une tâche importée, écrite ou commentée par un agent : le socle demande, rien ne part, et la mission dit "
+        + "pourquoi (ADR-032)")
+    void aTaskWithContentFromOutsideIsNotAnsweredAlone(String how) {
+        switch (how) {
+            case "imported" -> run.getIssue().setImportedFrom("linear");
+            case "written" -> run.getIssue().setWrittenByAgent(true);
+            default -> run.getIssue().getComments().add(IssueComment.builder().id(2L).writtenByAgent(true).build());
+        }
+        answers("An answer.");
+
+        loop.run(90L);
+
+        verify(issueService, never()).addComment(anyString(), anyLong(), anyLong(), any(), anyLong());
+        assertThat(run.isRefused()).isFalse();
+        String whence = switch (how) {
+            case "imported" -> "the task was imported from linear, where anyone may have written it";
+            case "written" -> "an agent wrote all or part of the task's text through TaskForce";
+            default -> "an agent wrote one of the task's comments through TaskForce";
+        };
+        assertThat(finished().error()).isEqualTo("TaskForce asks a person before this comment. This would act outside, "
+            + "with your company's data at hand and content from outside in hand since the mission started: " + whence
+            + ". A person decides. Cortex can't wait for an answer yet: nothing was posted.");
+        // Le dossier garde la décision avec ses faits : l'action portait le contenu du dehors.
+        RunnerEventsRequest.Event decision = decision();
+        assertThat(decision.effect()).isEqualTo("ask");
+        assertThat(decision.rule()).isEqualTo(RulesFloor.THREE_AT_ONCE.id());
+        assertThat(decision.facts()).singleElement().satisfies(facts -> assertThat(facts)
+            .containsEntry("action", "comment.create").containsEntry("actor", "agent")
+            .containsEntry("untrusted", "true").containsEntry("sensitive", "true"));
+        assertThat(kinds()).containsExactly("start", "brief", "agent", "tool", "decision", "error");
+    }
+
+    @Test
+    @DisplayName("le dossier se vérifie : rejugée avec le paquet de la mission, sa décision redonne ce que la mission a fait")
+    void theRecordedDecisionIsJudgedAgainToTheSameEffect() {
+        RulesBundle bundle = rulesService.bundleFor(null, null);
+        for (boolean imported : List.of(false, true)) {
+            org.mockito.Mockito.clearInvocations(activity, runner);
+            run.setStatus(DeliveryRunStatus.RUNNING);
+            run.getIssue().setImportedFrom(imported ? "linear" : null);
+            answers("An answer.");
+
+            loop.run(90L);
+
+            RunnerEventsRequest.Event decision = decision();
+            RulesEngine.Decision again = RulesEngine.decideAll(bundle, decision.facts());
+            assertThat(again.effect()).isEqualTo(decision.effect()).isEqualTo(imported ? "ask" : "allow");
+            assertThat(again.rule().id()).isEqualTo(decision.rule());
+            // Une tâche ordinaire : rien du dehors, la règle de l'espace permet, le commentaire part.
+            if (!imported) assertThat(decision.facts().getFirst()).doesNotContainKey("untrusted");
+        }
+        verify(issueService).addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L));
     }
 
     @Test

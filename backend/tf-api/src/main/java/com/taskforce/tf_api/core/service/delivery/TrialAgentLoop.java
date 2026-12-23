@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,6 +27,7 @@ import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
+import com.taskforce.tf_api.core.harness.rules.RulesFloor;
 import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
@@ -146,9 +148,19 @@ public class TrialAgentLoop {
     // La mission
     // -------------------------------------------------------------------------
 
-    /** Ce qui ne change pas pendant la mission, lu dans une transaction courte. */
+    /**
+     * Ce qui ne change pas pendant la mission, lu dans une transaction courte. Avec ce que la tâche tient du dehors à son
+     * début, comme le dossier l'écrit (ADR-032) : l'outil d'où elle a été importée, son texte ou l'un de ses commentaires
+     * écrits par un agent.
+     */
     record Mission(Long runId, Long issueId, Long projectId, Long workspaceId, String slug, Long userId, String person,
-                   String email, String model, String issueKey, RulesBundle rules) {
+                   String email, String model, String issueKey, RulesBundle rules, String importedFrom,
+                   boolean writtenByAgent, boolean commentByAgent) {
+
+        /** La tâche tient un contenu du dehors dès le début de la mission. */
+        boolean untrusted() {
+            return importedFrom != null || writtenByAgent || commentByAgent;
+        }
     }
 
     void run(Long runId) {
@@ -182,7 +194,8 @@ public class TrialAgentLoop {
             new HarnessRulesService.Work(project.getId(), null, run.getStartedBy().getId()));
         Mission mission = new Mission(runId, issue.getId(), project.getId(), project.getWorkspace().getId(),
             project.getWorkspace().getSlug(), run.getStartedBy().getId(), person, run.getStartedBy().getEmail(),
-            run.getModel(), project.getIdentifier() + "-" + issue.getSequenceNumber(), rules);
+            run.getModel(), project.getIdentifier() + "-" + issue.getSequenceNumber(), rules, issue.getImportedFrom(),
+            issue.isWrittenByAgent(), issue.commentedByAgent());
         runRepository.recordRules(runId, rules.version(), rules.digest());
         // Le dossier s'ouvre avec la demande telle qu'elle part et le paquet de règles de la mission (TF-J2-7).
         runRepository.findById(runId).ifPresent(fresh -> evidence.open(fresh, rules, null, Map.of()));
@@ -227,9 +240,12 @@ public class TrialAgentLoop {
 
         // La porte : la demande, puis la règle de l'espace sur un commentaire, comme pour un agent délégué.
         event(m, "tool", "add_comment", "Posts its answer as a comment on " + m.issueKey(), null, null);
-        RulesEngine.Decision decision = RulesEngine.decide(m.rules(), Map.of("action", "comment.create", "tool", "add_comment"));
+        Map<String, String> facts = facts(m);
+        RulesEngine.Decision decision = RulesEngine.decide(m.rules(), facts);
         String rule = decision.rule() == null ? null : decision.rule().id();
-        event(m, "decision", "add_comment", "comment.create", decision.effect(), rule);
+        // La décision garde ses faits : qui vérifie le dossier la rejuge, et voit que l'action portait le contenu du dehors.
+        record(m, new RunnerEventsRequest.Event("decision", "add_comment", "comment.create", decision.effect(), rule, null,
+            List.of(facts), null, null, null, null, null));
         if (RulesEngine.DENY.equals(decision.effect())) {
             String reason = decision.rule() == null ? "" : " " + decision.rule().reason();
             event(m, "denied", "add_comment", "The rules of this workspace refuse a comment." + reason, null, null);
@@ -238,6 +254,15 @@ public class TrialAgentLoop {
                 runRepository.save(run);
             }));
             finish(m.runId(), failed("The rules of this workspace refuse a comment, so nothing was posted." + reason));
+            return;
+        }
+        String outside = rule != null && RulesFloor.THREE_AT_ONCE.id().equals(rule)
+            ? DeliveryActivityService.outsideSinceStart(m.importedFrom(), m.writtenByAgent(), m.commentByAgent()) : null;
+        if (outside != null) {
+            // Le socle demande : rien ne part, et la mission dit pourquoi, avec les mots de la carte d'une demande (F1).
+            event(m, "error", "add_comment", "TaskForce asks a person before this comment. " + outside, null, null);
+            finish(m.runId(), failed("TaskForce asks a person before this comment. " + outside + " Cortex can't wait for "
+                + "an answer yet: nothing was posted."));
             return;
         }
         if (!RulesEngine.ALLOW.equals(decision.effect())) {
@@ -260,6 +285,21 @@ public class TrialAgentLoop {
         event(m, "text", null, "Answered in a comment on " + m.issueKey() + " (" + words + " words)", null, null);
         finish(m.runId(), new DeliveryPoll(DeliveryRunStatus.DONE, name + " answered in a comment on "
             + m.issueKey() + ".", null, null));
+    }
+
+    /**
+     * Ce que la règle juge du commentaire, comme pour un agent délégué : l'action, l'outil, l'acteur, et ce que l'agent a
+     * en main. Il lit toujours des données de l'entreprise (l'issue, les autres issues, les notes) ; une tâche importée,
+     * ou qu'un agent a écrite ou commentée par TaskForce, est en plus un contenu du dehors (ADR-032).
+     */
+    static Map<String, String> facts(Mission m) {
+        Map<String, String> facts = new LinkedHashMap<>();
+        facts.put("action", "comment.create");
+        facts.put("tool", "add_comment");
+        facts.put("actor", "agent");
+        if (m.untrusted()) facts.put("untrusted", "true");
+        facts.put("sensitive", "true");
+        return facts;
     }
 
     private boolean stillRunning(Long runId) {
