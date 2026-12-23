@@ -18,6 +18,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { useRouter } from "next/navigation"
 import {
   DropdownMenu,
@@ -233,7 +234,11 @@ function CycleCard({ cycle, slug, reload }: Readonly<{ cycle: Cycle; slug: strin
             </span>
             <span className="text-xs font-semibold text-foreground">{pct}%</span>
           </div>
-          <Progress value={pct} className="h-1.5" />
+          <Progress
+            value={pct}
+            className="h-1.5"
+            aria-label={CONSTANTS_EN.accessibility.progressOf.replace("{name}", cycle.name)}
+          />
 
           {/* Mini breakdown */}
           <div className="flex items-center gap-3 mt-0.5">

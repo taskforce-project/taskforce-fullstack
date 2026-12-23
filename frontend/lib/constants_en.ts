@@ -333,6 +333,7 @@ export const CONSTANTS_EN = {
     openMenu: "Open menu",
     closeMenu: "Close menu",
     skipToContent: "Skip to main content",
+    progressOf: "Progress of {name}",
   },
 
   // The frame of the online service's pages (lib/account-only.ts): the account only, the work lives in the desktop app.

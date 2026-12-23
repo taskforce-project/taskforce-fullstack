@@ -299,7 +299,11 @@ function OperationRow({
       </TableCell>
       <TableCell className="hidden lg:table-cell">
         <div className="flex items-center gap-2">
-          <Progress value={pct} className="h-1.5 w-16" />
+          <Progress
+            value={pct}
+            className="h-1.5 w-16"
+            aria-label={CONSTANTS_EN.accessibility.progressOf.replace("{name}", project.name)}
+          />
           <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
         </div>
       </TableCell>

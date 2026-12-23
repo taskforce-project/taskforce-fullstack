@@ -33,6 +33,7 @@ describe("The projects list", () => {
     const user = userEvent.setup()
     render(<ProjectsPage />)
 
+    expect(screen.getByRole("progressbar", { name: "Progress of Billing" })).toHaveAttribute("aria-valuenow", "0")
     const billing = screen.getByRole("button", { name: "More actions on Billing" })
     expect(screen.getByRole("button", { name: "More actions on Onboarding" })).toBeTruthy()
     await user.click(billing)
