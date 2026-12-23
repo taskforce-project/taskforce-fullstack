@@ -527,7 +527,8 @@ dashboard, or give it a plan by hand once the subscription has ended.
 
 ## 11. Stripe in test mode
 
-A team pays per seat: 12 € excl. VAT per person and per month, or 120 € a year, for 2 seats at least. The 30-day trial
+A team pays per seat, the prices set in Stripe (for now 12 € excl. VAT per person and per month, or 120 € a year), for
+2 seats at least. The 30-day trial
 needs no card: it is a plan that TaskForce gives (step 10), not a Stripe trial. The owner pays from the desktop app, in
 Settings, Account, Upgrade to Team: Stripe's payment page opens in the browser, Stripe tells the service through its
 webhook, and the service writes the team's plan. The app waits for it after the payment, and every member's app gets it
@@ -550,7 +551,8 @@ launch, use **test mode only**: its keys start with `sk_test_`, and no card is c
 - `STRIPE_PORTAL_CONFIGURATION`: optional, the ID of a portal configuration (`bpc_...`); empty, the default one.
 
 Without the secret key or the prices, the app offers no payment; without the webhook secret, the service refuses the
-webhooks. The backend reads the file when it starts. After a change, and the first time for this version's code, run
+webhooks. Until the app can add people to a team, leave these settings out of `.env.cloud`: a person alone would
+otherwise pay for seats that nobody else can take. The backend reads the file when it starts. After a change, and the first time for this version's code, run
 `.\scripts\docker.ps1 rebuild backend` on your computer; on the server,
 `docker compose -f docker-compose.cloud.yml --env-file .env.cloud up -d backend`.
 
@@ -558,18 +560,35 @@ webhooks. The backend reads the file when it starts. After a change, and the fir
 
 1. Product catalog, a new product, the Team plan, with two recurring prices in euros, per unit (a unit is a seat) and
    excluding tax: 12.00 € every month and 120.00 € every year. Their IDs go into `STRIPE_PRICE_TEAM_MONTHLY` and
-   `STRIPE_PRICE_TEAM_YEARLY`.
+   `STRIPE_PRICE_TEAM_YEARLY`. Give both the same tax behavior, Exclusive: with `STRIPE_AUTOMATIC_TAX` on, the app
+   then says "excl. VAT"; with it off, the app says nothing about VAT. The app shows the prices that Stripe gives:
+   when it starts, the backend reads both and logs `Team prices read at Stripe`, or a warning that says what is wrong
+   (an archived price, the two IDs swapped, a price that is not per seat, two currencies). Then the payment dialog
+   shows no price, only that Stripe shows the amount before payment.
 2. Settings, Billing, Customer portal: let customers update their payment method, see their invoices, switch between
    the two prices of the Team product, and cancel at the end of the billing period. Do not let them change the
    quantity: TaskForce checks the seats against the people in the team.
-3. On the server only, Developers, Webhooks, a new endpoint: `https://api.<domain>/api/stripe/webhook`, with the
+3. Billing, Revenue recovery, Retries: keep the retries within 2 weeks (Stripe's default is up to 8 retries in 2
+   weeks), and when all retries fail, choose Cancel the subscription. After a failed payment, the team keeps its plan
+   for 14 days from the start of the unpaid period, then loses it: longer retries would leave the team without its
+   plan while Stripe still tries to charge it, and "leave the subscription past due" would go on billing a team that
+   has lost its plan.
+4. On the server only, Developers, Webhooks, a new endpoint: `https://api.<domain>/api/stripe/webhook`, with the
    events `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`,
-   `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`. Its signing secret goes into
-   `STRIPE_WEBHOOK_SECRET` of `.env.cloud`. The service reads each subscription again from Stripe, so the endpoint's
-   API version does not matter.
+   `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`, and the API version
+   `2025-03-31.basil`, the one the service is written for. Its signing secret goes into `STRIPE_WEBHOOK_SECRET` of
+   `.env.cloud`. The service reads each subscription again from Stripe, and finds an invoice's subscription where
+   older and newer versions put it, but the event itself comes in the endpoint's version.
 
 **On your computer**, the webhooks come through the Stripe CLI, which you sign in to your test account
-(`stripe login`):
+(`stripe login`). On Windows the CLI is a single `stripe.exe`, often not on the PATH: call it by its full path, for
+example `$env:LOCALAPPDATA\stripe-cli\stripe.exe` if you unzipped it there. In PowerShell, on one line:
+
+```powershell
+& "$env:LOCALAPPDATA\stripe-cli\stripe.exe" listen --forward-to localhost:8080/api/stripe/webhook --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,invoice.paid,invoice.payment_failed
+```
+
+In bash:
 
 ```bash
 stripe listen --forward-to localhost:8080/api/stripe/webhook \
@@ -578,11 +597,20 @@ stripe listen --forward-to localhost:8080/api/stripe/webhook \
 
 It prints the signing secret of the session: put it in `STRIPE_WEBHOOK_SECRET` of `.env.dev`, restart the backend,
 and leave `stripe listen` running during the test. The team plan reaches the app as a signed license, so the backend
-needs a license key too: `ENV_FILE=.env.dev bash ops/cloud/license-key.sh` writes one into `.env.dev` and prints its
-public key. Start the desktop app from the source (`desktop/README.md`, Develop) with
-`TF_DESKTOP_LICENSE_KEYS` set to that public key, `TF_DESKTOP_WEB_URL=http://localhost:3000`,
-`TF_DESKTOP_API_URL=http://localhost:8080`, and `TF_DESKTOP_USER_DATA` set to a folder of its own, apart from the
-installed app.
+needs a license key too. The script is in bash: on Windows, run it in Git Bash, from the root of the repository:
+`ENV_FILE=.env.dev bash ops/cloud/license-key.sh` writes one into `.env.dev` and prints its public key. Start the
+desktop app from the source (`desktop/README.md`, Develop) with these variables, in PowerShell:
+
+```powershell
+$env:TF_DESKTOP_LICENSE_KEYS = "<the public key that license-key.sh printed>"
+$env:TF_DESKTOP_WEB_URL = "http://localhost:3000"
+$env:TF_DESKTOP_API_URL = "http://localhost:8080"
+$env:TF_DESKTOP_USER_DATA = "$env:TEMP\taskforce-stripe-test"
+npm start
+```
+
+`TF_DESKTOP_USER_DATA` keeps the test apart from the installed app. In bash, the same variables go before `npm start`
+on its line.
 
 **The test, end to end:**
 
@@ -590,9 +618,9 @@ installed app.
 2. On Stripe's page, pay with the card `4242 4242 4242 4242`, any date in the future and any CVC. The browser says "Thank you",
    and `stripe listen` shows the events, each answered 200.
 3. Within about ten seconds, the dialog says "Your team plan is active", and the card shows the Team plan and
-   "Renews on" its date. There is no notice at the top of the window.
+   "Renews monthly on" its date. There is no notice at the top of the window.
 4. Manage subscription opens the portal: the invoice is there. Switch to yearly, then cancel the subscription. Back in
-   the app, the card says "Ends on" the end of the period instead of "Renews on".
+   the app, the card says "Ends on" the end of the period instead of "Renews yearly on".
 5. The notice at the top of the window comes two weeks before that end. To see it at once, set the subscription to
    end on a date less than two weeks away, from its page in the dashboard, then restart the app: the notice says when
    the team plan ends. A payment that fails brings the same notice, which then asks to update the card.
