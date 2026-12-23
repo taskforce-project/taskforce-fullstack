@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 
 import { Loader2 } from "lucide-react"
 
@@ -45,6 +45,7 @@ export function DesktopPlanCard() {
   const billingError = useLicenseStore((s) => s.billingError)
   const signedIn = useDesktopAccountStore((s) => s.account?.signedIn === true)
   const plan = useRef<HTMLDivElement>(null)
+  const manageHint = useId()
   // Le focus était sur « Try again » quand la ligne a disparu : l'offre qui la remplace le prend.
   const focusWasOnRetry = useRef(false)
   // React détache la ref du bouton avant de l'ôter de la page : le focus y est encore, ou non.
@@ -132,12 +133,15 @@ export function DesktopPlanCard() {
             variant="outline"
             className="self-start"
             aria-disabled={opening || undefined}
+            aria-describedby={manageHint}
             onClick={() => {
               if (!opening) void openPortal()
             }}
           >
             {opening ? (<><Loader2 className="size-4 animate-spin" aria-hidden />{t.opening}</>) : t.manage}
           </Button>
+          {/* Ce que le portail permet, résilier compris, et qu'il s'ouvre dans le navigateur : avant d'y aller. */}
+          <p id={manageHint} className="text-xs text-muted-foreground">{t.manageHint}</p>
           {billingError && <p role="alert" className="text-sm text-destructive">{billingError}</p>}
         </div>
       )}

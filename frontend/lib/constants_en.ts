@@ -538,6 +538,7 @@ export const CONSTANTS_EN = {
     ownerManages: "Your team's owner manages its plan and its payment.",
     upgrade: "Upgrade to Team",
     manage: "Manage subscription",
+    manageHint: "Change the card or the billing period, get invoices, or cancel. Opens Stripe in your browser.",
     opening: "Opening…",
     upgradeDescription: "Pay for your team's seats with Stripe, in your browser. Everyone in the team gets the team plan.",
     teamName: "Team name",

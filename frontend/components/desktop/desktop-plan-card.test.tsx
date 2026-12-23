@@ -70,6 +70,9 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     render(<DesktopPlanCard />)
 
     expect(await screen.findByText("Renews on 31 January 2027.")).toBeInTheDocument()
+    // Où résilier, et que Stripe s'ouvre dans le navigateur, se lit avant d'y aller, et avec le bouton.
+    expect(screen.getByRole("button", { name: "Manage subscription" })).toHaveAccessibleDescription(
+      "Change the card or the billing period, get invoices, or cancel. Opens Stripe in your browser.")
     await user.click(screen.getByRole("button", { name: "Manage subscription" }))
     expect(billing.portal).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
