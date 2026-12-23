@@ -54,7 +54,7 @@ describe("the pages Stripe sends the browser back to", () => {
       const link = screen.getByRole("link", { name: "Return to TaskForce" })
       expect(link).toHaveAttribute("href", `http://127.0.0.1:47822/billing/return?key=${key}`)
       expect(link).toHaveAttribute("rel", "noreferrer")
-      // L'anneau du focus en pleine couleur, à distance du bouton, et non à moitié transparent comme celui des boutons.
+      // L'anneau commun des boutons : en pleine couleur, à distance du bouton.
       expect(link.className.split(" ")).toEqual(expect.arrayContaining(["focus-visible:ring-ring", "focus-visible:ring-offset-2"]))
       expect(link.className).not.toMatch(/focus-visible:ring-ring\/50/)
       // Le lien est hors de la zone annoncée : elle dit la page, pas le bouton.
