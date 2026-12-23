@@ -99,6 +99,33 @@ describe("SourcesSection", () => {
     expect(toast.success).toHaveBeenCalledWith("Source removed.")
   })
 
+  it("at the keyboard, the focus goes back to the address after an add, and to the next cross after a removal (R161 of #570, F2)", async () => {
+    const OTHER = { ...SOURCE, id: 2, url: "https://docs.example.com/", note: null }
+    useSourcesStore.setState({ sources: { sources: [SOURCE, OTHER], canEdit: true, max: 100 } })
+    addSource.mockResolvedValueOnce(true).mockResolvedValueOnce(false)
+    removeSource.mockImplementation(async (_slug: string, id: number) => {
+      const list = useSourcesStore.getState().sources
+      useSourcesStore.setState({ sources: list && { ...list, sources: list.sources.filter((s) => s.id !== id) } })
+      return true
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://docs.spring.io/spring-framework/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+    await waitFor(() => expect(address).toHaveFocus())
+    // Refusée, l'adresse reste à corriger : le focus y revient aussi.
+    await userEvent.type(address, "http://localhost/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    await waitFor(() => expect(address).toHaveFocus())
+
+    await userEvent.click(screen.getByRole("button", { name: "Remove https://docs.spring.io/spring-boot/ from the sources" }))
+    await waitFor(() => expect(screen.getByRole("button", { name: "Remove https://docs.example.com/ from the sources" })).toHaveFocus())
+    await userEvent.click(screen.getByRole("button", { name: "Remove https://docs.example.com/ from the sources" }))
+    await waitFor(() => expect(screen.getByText("0 of 100 sources")).toHaveFocus())
+  })
+
   it("a member reads the sources, without adding or removing", () => {
     useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, addedBy: null, note: null }], canEdit: false, max: 100 } })
     render(<SourcesSection slug="acme" t={t} />)

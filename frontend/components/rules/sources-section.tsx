@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useId, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { AlertTriangle, Loader2, Plus, X } from "lucide-react"
 import { toast } from "sonner"
 
@@ -9,6 +9,9 @@ import { Input } from "@/components/ui/input"
 import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
 import { useSourcesStore } from "@/lib/store/sources-store"
+
+/** Où va le focus quand un ajout ou un retrait finit : le champ de l'adresse, la croix d'une source, ou la ligne du compte. */
+type FocusTarget = { to: "address" } | { to: "remove"; id: number } | { to: "count" }
 
 /**
  * Les sources de l'espace (ADR-032), dans l'écran des règles et des sources : les adresses du web que les agents lisent sans
@@ -30,10 +33,25 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const urlId = useId()
   const noteId = useId()
   const limitId = useId()
+  const urlRef = useRef<HTMLInputElement>(null)
+  const countRef = useRef<HTMLParagraphElement>(null)
+  const crosses = useRef(new Map<number, HTMLButtonElement>())
+  const [focusTo, setFocusTo] = useState<FocusTarget | null>(null)
+  const focused = useRef<FocusTarget | null>(null)
 
   useEffect(() => {
     if (slug) void fetchSources(slug)
   }, [slug, fetchSources])
+
+  // Au clavier, le focus va où il sert une fois l'enregistrement fini : les boutons sont désactivés pendant, et un retrait
+  // fait disparaître sa croix. Sans cela, il tombait sur le conteneur du dialogue (R161 de #570, F2).
+  useEffect(() => {
+    if (focusTo === null || saving || focused.current === focusTo) return
+    focused.current = focusTo
+    const cross = focusTo.to === "remove" ? crosses.current.get(focusTo.id) : undefined
+    const target = focusTo.to === "address" ? urlRef.current : (cross ?? countRef.current)
+    target?.focus()
+  }, [focusTo, saving, list])
 
   async function add(event: FormEvent) {
     event.preventDefault()
@@ -45,11 +63,20 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
     } else {
       toast.error(useSourcesStore.getState().error ?? w.failed)
     }
+    setFocusTo({ to: "address" })
   }
 
   async function remove(id: number) {
-    if (await removeSource(slug, id)) toast.success(w.removed)
-    else toast.error(useSourcesStore.getState().error ?? w.failed)
+    const sources = list?.sources ?? []
+    const at = sources.findIndex((source) => source.id === id)
+    const next = sources[at + 1] ?? sources[at - 1]
+    if (await removeSource(slug, id)) {
+      toast.success(w.removed)
+      setFocusTo(next ? { to: "remove", id: next.id } : { to: "count" })
+    } else {
+      toast.error(useSourcesStore.getState().error ?? w.failed)
+      setFocusTo({ to: "remove", id })
+    }
   }
 
   const full = list !== null && list.sources.length >= list.max
@@ -85,6 +112,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   </div>
                   {list.canEdit && (
                     <Button type="button" variant="ghost" size="icon" className="size-7 shrink-0" disabled={saving}
+                      ref={(cross) => { if (cross) crosses.current.set(source.id, cross); else crosses.current.delete(source.id) }}
                       title={fill(w.remove, { url: source.url })} aria-label={fill(w.remove, { url: source.url })}
                       onClick={() => void remove(source.id)}>
                       <X className="size-4" aria-hidden="true" />
@@ -94,7 +122,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
               ))}
             </ul>
           )}
-          <p className="text-xs text-muted-foreground">{fill(w.count, { count: list.sources.length, max: list.max })}</p>
+          <p ref={countRef} tabIndex={-1} className="text-xs text-muted-foreground">{fill(w.count, { count: list.sources.length, max: list.max })}</p>
           <p id={limitId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
             {w.limit}
@@ -104,7 +132,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
               <form onSubmit={(event) => void add(event)} className="flex flex-col gap-2 pt-1">
                 <div className="flex flex-col gap-1">
                   <label htmlFor={urlId} className="text-xs font-medium text-foreground">{w.urlLabel}</label>
-                  <Input id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
+                  <Input ref={urlRef} id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
                     aria-describedby={limitId} onChange={(event) => setUrl(event.target.value)} />
                 </div>
                 <div className="flex flex-col gap-1">
