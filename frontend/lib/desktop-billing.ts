@@ -45,6 +45,15 @@ export function billingAction(status: LicenseStatus): BillingAction | null {
   }
 }
 
+/**
+ * Le nom du bouton et du dialogue : passer à l'équipe, ou, pour une équipe offerte qui court encore, la payer. Depuis
+ * « Team (complimentary) », « Upgrade » ne monterait vers rien.
+ */
+export function upgradeLabel(t: Texts, status: LicenseStatus): string {
+  const running = status.state === "ACTIVE" || status.state === "ENDING" || status.state === "GRACE"
+  return status.plan === "GRANTED" && running ? t.payForTeam : t.upgrade
+}
+
 /** À un admin ou à un membre d'une équipe : c'est la propriétaire qui la paie. */
 export function ownerManagesLine(t: Texts, status: LicenseStatus): string | null {
   if (status.role === null || status.role === "OWNER") return null

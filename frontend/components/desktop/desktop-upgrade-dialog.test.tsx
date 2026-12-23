@@ -106,6 +106,20 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(billing.checkout).toHaveBeenCalledWith({ interval: "MONTH", seats: 6 })
   })
 
+  it("offers to pay in an outlined button, named for a granted team", async () => {
+    installBridge()
+    const { DesktopUpgradeDialog } = await load()
+    const user = userEvent.setup()
+    const { unmount } = render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    // Ni plein ni bleu : rien d'autre n'est plein dans les réglages, et la plupart n'ont rien à payer.
+    expect(screen.getByRole("button", { name: "Upgrade to Team" })).toHaveAttribute("data-variant", "outline")
+    unmount()
+
+    render(<DesktopUpgradeDialog status={{ ...TRIAL, plan: "GRANTED" }} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Pay for Team" }))
+    expect(screen.getByRole("dialog", { name: "Pay for Team" })).toBeInTheDocument()
+  })
+
   it("scrolls rather than leave the screen when the window is low", async () => {
     installBridge()
     const { DesktopUpgradeDialog } = await load()

@@ -25,6 +25,7 @@ import {
   needsTeamName,
   readSeats,
   totalLine,
+  upgradeLabel,
 } from "@/lib/desktop-billing"
 import { useLicenseStore } from "@/lib/store/license-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
@@ -59,6 +60,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const error = useLicenseStore((s) => s.billingError)
   const ids = useId()
   const named = needsTeamName(status)
+  const label = upgradeLabel(t, status)
   const [open, setOpen] = useState(false)
   const [period, setPeriod] = useState<DesktopBillingInterval>("MONTH")
   const [seats, setSeats] = useState(() => String(defaultSeats(status)))
@@ -111,7 +113,8 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
     <Dialog open={open} onOpenChange={onOpenChange}>
       {offered && (
         <DialogTrigger asChild>
-          <Button size="sm" className="self-start">{t.upgrade}</Button>
+          {/* En contour, comme « Manage subscription » : le bouton le plus fort des réglages n'est pas un achat. */}
+          <Button size="sm" variant="outline" className="self-start">{label}</Button>
         </DialogTrigger>
       )}
       {/* L'attente et sa fin n'ont qu'une façon de fermer, nommée : « Close » en bas, sans la croix du coin. La fenêtre de
@@ -129,7 +132,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
         {payment === "idle" ? (
           <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} noValidate>
             <DialogHeader>
-              <DialogTitle>{t.upgrade}</DialogTitle>
+              <DialogTitle>{label}</DialogTitle>
               <DialogDescription>{t.upgradeDescription}</DialogDescription>
             </DialogHeader>
             {named && (

@@ -537,6 +537,7 @@ export const CONSTANTS_EN = {
     // Paying for the team, with Stripe in the browser (desktop-upgrade-dialog.tsx). Only the owner pays.
     ownerManages: "Your team's owner manages its plan and its payment.",
     upgrade: "Upgrade to Team",
+    payForTeam: "Pay for Team",
     manage: "Manage subscription",
     manageHint: "Change the card or the billing period, get invoices, or cancel. Opens Stripe in your browser.",
     opening: "Opening…",

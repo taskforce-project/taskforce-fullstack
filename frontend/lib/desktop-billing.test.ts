@@ -10,6 +10,7 @@ import {
   ownerManagesLine,
   readSeats,
   totalLine,
+  upgradeLabel,
 } from "./desktop-billing"
 
 const t = CONSTANTS_EN.desktopLicense
@@ -39,6 +40,17 @@ describe("who pays for the team, and how much", () => {
     // Hors ligne trop longtemps, ou l'horloge en retard : se reconnecter d'abord.
     expect(billingAction({ ...PAID, state: "LAPSED" })).toBeNull()
     expect(billingAction({ ...TRIAL, state: "CLOCK" })).toBeNull()
+  })
+
+  it("offers to pay for a granted team, which upgrading would not say, and to upgrade otherwise", () => {
+    const granted = { ...TRIAL, plan: "GRANTED" as const }
+    expect(upgradeLabel(t, granted)).toBe("Pay for Team")
+    expect(upgradeLabel(t, { ...granted, state: "ENDING" })).toBe("Pay for Team")
+    expect(upgradeLabel(t, { ...granted, state: "GRACE" })).toBe("Pay for Team")
+    // Finie, l'offre donnée laisse la personne au gratuit : elle passe à l'équipe.
+    expect(upgradeLabel(t, { ...granted, state: "EXPIRED" })).toBe("Upgrade to Team")
+    expect(upgradeLabel(t, TRIAL)).toBe("Upgrade to Team")
+    expect(upgradeLabel(t, FREE)).toBe("Upgrade to Team")
   })
 
   it("tells an admin or a member that the owner manages the plan", () => {
