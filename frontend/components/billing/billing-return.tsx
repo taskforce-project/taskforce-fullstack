@@ -2,15 +2,8 @@
 
 import { CircleCheck, CircleX } from "lucide-react"
 
+import type { BillingOutcome } from "@/lib/billing-outcome"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
-
-/** Les pages où Stripe renvoie le navigateur (cf. `TeamBilling`) : après le paiement, après l'avoir annulé, au retour du portail. */
-export const BILLING_OUTCOMES = ["done", "cancelled", "back"] as const
-export type BillingOutcome = (typeof BILLING_OUTCOMES)[number]
-
-export function isBillingOutcome(value: string): value is BillingOutcome {
-  return (BILLING_OUTCOMES as readonly string[]).includes(value)
-}
 
 /**
  * Le retour de Stripe dans le navigateur : un passage, comme la fin de la connexion de l'app desktop. Le paiement ne se

@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({
 }))
 
 import BillingReturnPage from "@/app/billing/[outcome]/page"
-import { BillingReturn, isBillingOutcome } from "./billing-return"
+import { BillingReturn } from "./billing-return"
 
 describe("the pages Stripe sends the browser back to", () => {
   it("says the payment went through, and to go back to the app", () => {
@@ -28,10 +28,7 @@ describe("the pages Stripe sends the browser back to", () => {
     expect(screen.getByRole("heading", { name: "Your subscription is up to date" })).toBeInTheDocument()
   })
 
-  it("knows its three pages only", async () => {
-    expect(["done", "cancelled", "back"].every(isBillingOutcome)).toBe(true)
-    expect(isBillingOutcome("paid")).toBe(false)
-
+  it("opens its three pages only", async () => {
     render(await BillingReturnPage({ params: Promise.resolve({ outcome: "done" }) }))
     expect(screen.getByRole("heading", { name: "Thank you, your payment went through" })).toBeInTheDocument()
     await expect(BillingReturnPage({ params: Promise.resolve({ outcome: "paid" }) })).rejects.toThrow("NEXT_NOT_FOUND")

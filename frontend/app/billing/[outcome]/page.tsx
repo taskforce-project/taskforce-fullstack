@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation"
 
-import { BillingReturn, isBillingOutcome } from "@/components/billing/billing-return"
+import { BillingReturn } from "@/components/billing/billing-return"
+import { isBillingOutcome } from "@/lib/billing-outcome"
 
 export const metadata = {
   title: "TaskForce",
