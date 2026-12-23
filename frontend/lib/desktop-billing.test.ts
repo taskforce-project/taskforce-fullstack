@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest"
+
+import { CONSTANTS_EN } from "./constants_en"
+import type { LicenseStatus } from "./api/license-service"
+import {
+  billingAction,
+  defaultSeats,
+  isPaidTeam,
+  needsTeamName,
+  ownerManagesLine,
+  readSeats,
+  totalLine,
+} from "./desktop-billing"
+
+const t = CONSTANTS_EN.desktopLicense
+const FREE: LicenseStatus = { state: "FREE", plan: null, organization: null, role: null, seats: null, expiresAt: null,
+  endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
+const TRIAL: LicenseStatus = { state: "ACTIVE", plan: "TRIAL", organization: "Analytical Engines", role: "OWNER", seats: 5,
+  expiresAt: "2027-01-06T10:00:00", endsAt: "2027-01-20T00:00:00", graceUntil: null, renewsAt: null, paymentFailed: false }
+const PAID: LicenseStatus = { ...TRIAL, plan: "TEAM", endsAt: null, renewsAt: "2027-01-31T00:00:00" }
+
+describe("who pays for the team, and how much", () => {
+  it("offers the subscription to someone without a team, and to the owner of a trial, a granted or an ended plan", () => {
+    expect(billingAction(FREE)).toBe("subscribe")
+    expect(billingAction({ ...FREE, state: "LEFT", organization: "Analytical Engines", role: "MEMBER" })).toBe("subscribe")
+    expect(billingAction(TRIAL)).toBe("subscribe")
+    expect(billingAction({ ...TRIAL, plan: "GRANTED", state: "ENDING" })).toBe("subscribe")
+    expect(billingAction({ ...TRIAL, state: "GRACE" })).toBe("subscribe")
+    expect(billingAction({ ...PAID, state: "EXPIRED" })).toBe("subscribe")
+    expect(billingAction({ ...PAID, state: "EXPIRED", role: null })).toBe("subscribe")
+  })
+
+  it("lets the owner of a paid team manage it, and nobody else pay or manage", () => {
+    expect(billingAction(PAID)).toBe("manage")
+    expect(billingAction({ ...PAID, state: "ENDING", paymentFailed: true })).toBe("manage")
+    expect(billingAction({ ...PAID, role: "ADMIN" })).toBeNull()
+    expect(billingAction({ ...TRIAL, role: "MEMBER" })).toBeNull()
+    expect(billingAction({ ...PAID, state: "EXPIRED", role: "MEMBER" })).toBeNull()
+    // Hors ligne trop longtemps, ou l'horloge en retard : se reconnecter d'abord.
+    expect(billingAction({ ...PAID, state: "LAPSED" })).toBeNull()
+    expect(billingAction({ ...TRIAL, state: "CLOCK" })).toBeNull()
+  })
+
+  it("tells an admin or a member that the owner manages the plan", () => {
+    expect(ownerManagesLine(t, { ...PAID, role: "MEMBER" })).toBe("Your team's owner manages its plan and its payment.")
+    expect(ownerManagesLine(t, { ...TRIAL, role: "ADMIN", state: "EXPIRED" })).toBe(t.ownerManages)
+    expect(ownerManagesLine(t, PAID)).toBeNull()
+    expect(ownerManagesLine(t, FREE)).toBeNull()
+    expect(ownerManagesLine(t, { ...PAID, role: "MEMBER", state: "LEFT" })).toBeNull()
+  })
+
+  it("asks a name only for a new team, and starts from the team's seats", () => {
+    expect(needsTeamName(FREE)).toBe(true)
+    expect(needsTeamName({ ...TRIAL, state: "LEFT" })).toBe(true)
+    expect(needsTeamName(TRIAL)).toBe(false)
+    expect(defaultSeats(FREE)).toBe(2)
+    expect(defaultSeats(TRIAL)).toBe(5)
+    expect(defaultSeats({ ...TRIAL, seats: 1 })).toBe(2)
+    expect(defaultSeats({ ...TRIAL, seats: null })).toBe(2)
+  })
+
+  it("reads the seats as the service takes them", () => {
+    expect(readSeats("2")).toBe(2)
+    expect(readSeats(" 9999 ")).toBe(9999)
+    for (const value of ["", "1", "10000", "2.5", "-3", "two", "1e3"]) expect(readSeats(value), value).toBeNull()
+  })
+
+  it("says the total before tax for the period", () => {
+    expect(totalLine(t, "MONTH", 2)).toBe("€24 per month, excl. VAT")
+    expect(totalLine(t, "YEAR", 3)).toBe("€360 per year, excl. VAT")
+    expect(totalLine(t, "YEAR", 1000)).toBe("€120,000 per year, excl. VAT")
+  })
+
+  it("knows when the paid team's license is there", () => {
+    expect(isPaidTeam(PAID)).toBe(true)
+    expect(isPaidTeam({ ...PAID, state: "ENDING" })).toBe(true)
+    expect(isPaidTeam(TRIAL)).toBe(false)
+    expect(isPaidTeam({ ...PAID, state: "EXPIRED" })).toBe(false)
+    expect(isPaidTeam(null)).toBe(false)
+  })
+})

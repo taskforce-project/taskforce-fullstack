@@ -118,6 +118,22 @@ export type DesktopAiSaveResult = { ok: true; view: DesktopAiView } | { ok: fals
 /** Réponse d'une action de la coque : la valeur, ou le message à montrer. */
 export type DesktopResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
+/** La période d'un abonnement d'équipe : 12 € HT par personne et par mois, ou 120 € HT par an. */
+export type DesktopBillingInterval = "MONTH" | "YEAR";
+
+/**
+ * Ce que l'app demande pour payer son équipe (cf. `desktop/src/account.ts`, `readCheckoutChoice`) : la période, les
+ * sièges (2 à 9999), et le nom de l'équipe à créer quand la personne n'en a pas.
+ */
+export interface DesktopCheckoutChoice {
+  interval: DesktopBillingInterval;
+  seats: number;
+  team?: string;
+}
+
+/** Une page de Stripe ouverte dans le navigateur, ou ce qui l'en a empêchée, dit pour la personne. */
+export type DesktopBillingResult = { ok: true } | { ok: false; error: string };
+
 /**
  * Outils de la personne pour les tâches de Claude Code (cf. `desktop/src/tools.ts`). `claude.signedIn` vaut `null`
  * quand la version installée ne sait pas le dire.
@@ -203,6 +219,16 @@ export interface DesktopBridge {
   openProfile?(profileId: string): Promise<{ ok: true } | { ok: false; error: string }>;
   /** Ouvre le compte TaskForce en ligne (mot de passe, double authentification, suppression) dans le navigateur. */
   openAccountPage(): Promise<void>;
+  /**
+   * Payer l'équipe : la page de paiement de Stripe, ou son portail client, s'ouvre dans le navigateur, avec la session de
+   * l'ordinateur ; la licence se relit à la demande pendant que le paiement arrive au service. Absent d'une coque plus
+   * ancienne.
+   */
+  readonly billing?: {
+    checkout(choice: DesktopCheckoutChoice): Promise<DesktopBillingResult>;
+    portal(): Promise<DesktopBillingResult>;
+    refreshLicense(): Promise<void>;
+  };
   checkForUpdates(): Promise<DesktopUpdateCheck>;
   /** Mise à jour de l'app : son état, reçu à chaque changement, et le redémarrage sur la version téléchargée. */
   readonly updater?: {

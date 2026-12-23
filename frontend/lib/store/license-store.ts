@@ -2,7 +2,8 @@ import { create } from "zustand"
 import { createJSONStorage, persist } from "zustand/middleware"
 
 import { getLicenseStatus, type LicenseStatus } from "../api/license-service"
-import { desktopBridge, IS_DESKTOP } from "../desktop"
+import { isPaidTeam } from "../desktop-billing"
+import { desktopBridge, IS_DESKTOP, type DesktopBillingResult, type DesktopCheckoutChoice } from "../desktop"
 
 // ---------------------------------------------------------------------------
 // Store de la licence de l'app desktop (le CEO, 06/12/2026 : gratuit pour une personne seule, payant pour une équipe).
@@ -19,6 +20,17 @@ interface LicenseStore {
   noticeDismissed: boolean
   /** Les bandeaux fermés, retenus d'un lancement à l'autre par leur clé (`noticeKey`) : l'état, sa date, la phase. */
   dismissed: string[]
+  /** Une page de Stripe s'ouvre dans le navigateur (le paiement, le portail). */
+  opening: boolean
+  /** Ce qui a empêché la dernière page de Stripe de s'ouvrir, dit pour la personne ; la demande suivante l'efface. */
+  billingError: string | null
+  /**
+   * Le paiement de l'équipe : attendu dans le navigateur (la licence se relit, cf. {@link PAYMENT_POLL_MS}), reçu (la
+   * licence de l'équipe payée est là), ou pas encore arrivé au bout de l'attente (cf. {@link PAYMENT_WAIT_MS}).
+   */
+  payment: "idle" | "waiting" | "received" | "late"
+  /** Relire la licence, une fois, pendant l'attente ou après elle. */
+  checking: boolean
 
   load: () => Promise<LicenseStatus | null>
   /**
@@ -29,6 +41,17 @@ interface LicenseStore {
   watch: () => () => void
   /** Ferme le bandeau : retenu par sa clé, ou jusqu'au prochain lancement sans clé. */
   dismissNotice: (key: string | null) => void
+  /**
+   * Ouvre la page de paiement de Stripe, puis relit la licence jusqu'à celle de l'équipe payée, que la fenêtre du dialogue
+   * reste ouverte ou non. `false` si la page ne s'est pas ouverte (`billingError` dit pourquoi).
+   */
+  checkout: (choice: DesktopCheckoutChoice) => Promise<boolean>
+  /** Ouvre le portail client de Stripe ; `false` s'il ne s'est pas ouvert (`billingError` dit pourquoi). */
+  openPortal: () => Promise<boolean>
+  /** Relit la licence en ligne tout de suite, pendant l'attente ou après elle ; `true` quand l'équipe payée est là. */
+  checkPayment: () => Promise<boolean>
+  /** La personne a vu la fin de l'attente : le dialogue repart du choix, l'erreur s'efface. */
+  resetBilling: () => void
 }
 
 /** Les fermetures retenues au plus : les plus anciennes partent. */
@@ -43,6 +66,36 @@ export const REREAD_AFTER_MS = 60_000
 
 /** L'heure de la dernière lecture, monotone : une horloge remise à l'heure ne la fausse pas. */
 let readAt = Number.NEGATIVE_INFINITY
+
+/**
+ * Pendant que la personne paie, la licence se relit en ligne toutes les 10 secondes : la coque relit la session et la
+ * licence à chaque fois, sous la limite du service (20 demandes par minute pour chacune).
+ */
+export const PAYMENT_POLL_MS = 10_000
+
+/** L'attente s'arrête au bout d'un quart d'heure : la licence payée vient de toute façon à la relecture du lendemain. */
+export const PAYMENT_WAIT_MS = 15 * 60_000
+
+const NOT_IN_APP = "Only available in the TaskForce desktop app"
+const OPEN_FAILED = "The payment page didn't open. Try again in a moment."
+
+/** La prochaine relecture de l'attente, et quand l'attente a commencé (monotone). */
+let paymentTimer: ReturnType<typeof setTimeout> | null = null
+let paymentSince = 0
+
+function stopPaymentTimer(): void {
+  if (paymentTimer !== null) clearTimeout(paymentTimer)
+  paymentTimer = null
+}
+
+/** Une page de Stripe demandée à la coque ; une coque qui lève compte comme un échec dit pour la personne. */
+async function openPage(open: () => Promise<DesktopBillingResult>): Promise<DesktopBillingResult> {
+  try {
+    return await open()
+  } catch {
+    return { ok: false, error: OPEN_FAILED }
+  }
+}
 
 export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
   status: null,
@@ -86,6 +139,76 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
   dismissNotice: (key) => set((s) => key === null
     ? { noticeDismissed: true }
     : { dismissed: [...s.dismissed.filter((other) => other !== key), key].slice(-MAX_DISMISSED) }),
+
+  opening: false,
+  billingError: null,
+  payment: "idle",
+  checking: false,
+
+  checkout: async (choice) => {
+    const billing = desktopBridge()?.billing
+    if (!billing) {
+      set({ billingError: NOT_IN_APP })
+      return false
+    }
+    if (get().opening) return false
+    set({ opening: true, billingError: null })
+    const result = await openPage(() => billing.checkout(choice))
+    if (!result.ok) {
+      set({ opening: false, billingError: result.error })
+      return false
+    }
+    stopPaymentTimer()
+    paymentSince = performance.now()
+    set({ opening: false, payment: "waiting" })
+    const poll = async () => {
+      paymentTimer = null
+      if (get().payment !== "waiting") return
+      const paid = await get().checkPayment()
+      if (paid || get().payment !== "waiting") return
+      if (performance.now() - paymentSince >= PAYMENT_WAIT_MS) {
+        set({ payment: "late" })
+        return
+      }
+      paymentTimer = setTimeout(() => void poll(), PAYMENT_POLL_MS)
+    }
+    paymentTimer = setTimeout(() => void poll(), PAYMENT_POLL_MS)
+    return true
+  },
+
+  openPortal: async () => {
+    const billing = desktopBridge()?.billing
+    if (!billing) {
+      set({ billingError: NOT_IN_APP })
+      return false
+    }
+    if (get().opening) return false
+    set({ opening: true, billingError: null })
+    const result = await openPage(() => billing.portal())
+    set({ opening: false, billingError: result.ok ? null : result.error })
+    return result.ok
+  },
+
+  checkPayment: async () => {
+    const billing = desktopBridge()?.billing
+    if (!billing) return false
+    set({ checking: true })
+    try {
+      await billing.refreshLicense()
+    } catch {
+      // Hors ligne, ou la coque n'a pas pu relire : la licence gardée se lit quand même, la relecture suivante réessaie.
+    }
+    const status = await get().load()
+    const paid = isPaidTeam(status)
+    set((s) => ({ checking: false, payment: paid && s.payment !== "idle" ? "received" : s.payment }))
+    if (paid) stopPaymentTimer()
+    return paid
+  },
+
+  resetBilling: () => {
+    if (get().payment === "waiting") return
+    set({ payment: "idle", billingError: null })
+  },
 }), {
   name: "tf-license",
   storage: createJSONStorage(() => localStorage),

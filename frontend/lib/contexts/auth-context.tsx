@@ -98,9 +98,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     const path = pathname ?? globalThis.location.pathname;
 
     // `/account` : la page du compte, que l'app desktop ouvre pour un compte qui n'a pas d'espace de travail en ligne.
+    // `/billing` : le retour de Stripe après un paiement fait depuis l'app desktop, qui dit d'y retourner.
     // Le build du service en ligne n'a pas d'onboarding : le travail vit dans l'app desktop (lib/account-only.ts).
     if (!ACCOUNT_ONLY && user.onboardingCompleted === false && !path.startsWith("/onboarding") && !path.startsWith("/auth")
-      && !path.startsWith("/account")) {
+      && !path.startsWith("/account") && !path.startsWith("/billing")) {
       router.replace("/onboarding");
       return;
     }

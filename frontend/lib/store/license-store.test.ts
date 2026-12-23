@@ -160,3 +160,150 @@ describe("useLicenseStore", () => {
     expect(next.getState().dismissed.at(-1)).toBe("EXPIRED:24")
   })
 })
+
+/** La coque simulée : la page de paiement et le portail s'ouvrent (ou non), la licence se relit à la demande. */
+function shellWithBilling(answer: { ok: true } | { ok: false; error: string } = { ok: true }) {
+  const billing = {
+    checkout: vi.fn().mockResolvedValue(answer),
+    portal: vi.fn().mockResolvedValue(answer),
+    refreshLicense: vi.fn().mockResolvedValue(undefined),
+  }
+  vi.stubGlobal("taskforceDesktop", { billing })
+  return billing
+}
+
+const TRIAL = { ...ACTIVE, plan: "TRIAL" as const, role: "OWNER" as const, endsAt: "2027-01-20T00:00:00" }
+const PAID = { ...ACTIVE, role: "OWNER" as const, renewsAt: "2027-01-31T00:00:00" }
+
+describe("paying for the team from the desktop app", () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    keepStorage()
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it("opens the payment page, then reads the license again until the paid team's arrives", async () => {
+    vi.useFakeTimers()
+    const billing = shellWithBilling()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_POLL_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValueOnce(TRIAL).mockResolvedValueOnce(PAID)
+
+    expect(await store.getState().checkout({ interval: "YEAR", seats: 3 })).toBe(true)
+    expect(billing.checkout).toHaveBeenCalledWith({ interval: "YEAR", seats: 3 })
+    expect(store.getState().payment).toBe("waiting")
+    expect(billing.refreshLicense).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    expect(store.getState().payment).toBe("waiting")
+
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+    expect(store.getState().payment).toBe("received")
+    expect(store.getState().status).toEqual(PAID)
+
+    // Reçue, l'attente s'arrête : plus aucune relecture.
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS * 3)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+  })
+
+  it("stops waiting after a quarter of an hour, and checks again on demand", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    const billing = shellWithBilling()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_POLL_MS, PAYMENT_WAIT_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+    for (let waited = 0; waited < PAYMENT_WAIT_MS; waited += PAYMENT_POLL_MS) {
+      time.now += PAYMENT_POLL_MS
+      await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    }
+    expect(store.getState().payment).toBe("late")
+    const reads = billing.refreshLicense.mock.calls.length
+    expect(reads).toBe(PAYMENT_WAIT_MS / PAYMENT_POLL_MS)
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS * 3)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(reads)
+
+    expect(await store.getState().checkPayment()).toBe(false)
+    expect(store.getState().payment).toBe("late")
+    getLicenseStatus.mockResolvedValue(PAID)
+    expect(await store.getState().checkPayment()).toBe(true)
+    expect(store.getState().payment).toBe("received")
+    expect(store.getState().checking).toBe(false)
+  })
+
+  it("keeps reading the license when the shell could not, and says why a page did not open", async () => {
+    vi.useFakeTimers()
+    const billing = shellWithBilling()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_POLL_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(PAID)
+    billing.refreshLicense.mockRejectedValueOnce(new Error("offline"))
+
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(store.getState().payment).toBe("received")
+
+    billing.checkout.mockResolvedValueOnce({ ok: false, error: "The team has 3 people: choose 3 seats or more" })
+    store.getState().resetBilling()
+    expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
+    expect(store.getState().billingError).toBe("The team has 3 people: choose 3 seats or more")
+    expect(store.getState().payment).toBe("idle")
+
+    billing.checkout.mockRejectedValueOnce(new Error("no handler"))
+    expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
+    expect(store.getState().billingError).toBe("The payment page didn't open. Try again in a moment.")
+    expect(store.getState().opening).toBe(false)
+  })
+
+  it("opens the customer portal, and says why it did not", async () => {
+    const billing = shellWithBilling()
+    const { store } = await loadStore()
+
+    expect(await store.getState().openPortal()).toBe(true)
+    expect(billing.portal).toHaveBeenCalledTimes(1)
+    expect(store.getState().billingError).toBeNull()
+
+    billing.portal.mockResolvedValueOnce({ ok: false, error: "This team has no subscription to manage" })
+    expect(await store.getState().openPortal()).toBe(false)
+    expect(store.getState().billingError).toBe("This team has no subscription to manage")
+    expect(store.getState().opening).toBe(false)
+  })
+
+  it("asks one page at a time, and keeps the wait when the dialog closes during it", async () => {
+    vi.useFakeTimers()
+    const billing = shellWithBilling()
+    let opened: (value: { ok: true }) => void = () => {}
+    billing.checkout.mockReturnValueOnce(new Promise((resolve) => (opened = resolve)))
+    const { store } = await loadStore()
+
+    const first = store.getState().checkout({ interval: "MONTH", seats: 2 })
+    expect(store.getState().opening).toBe(true)
+    expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
+    expect(await store.getState().openPortal()).toBe(false)
+    opened({ ok: true })
+    expect(await first).toBe(true)
+    expect(billing.checkout).toHaveBeenCalledTimes(1)
+
+    store.getState().resetBilling()
+    expect(store.getState().payment).toBe("waiting")
+  })
+
+  it("does nothing outside the desktop app, or with a shell that cannot pay", async () => {
+    vi.stubGlobal("taskforceDesktop", {})
+    const { store } = await loadStore()
+
+    expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
+    expect(store.getState().billingError).toBe("Only available in the TaskForce desktop app")
+    expect(await store.getState().openPortal()).toBe(false)
+    expect(await store.getState().checkPayment()).toBe(false)
+  })
+})

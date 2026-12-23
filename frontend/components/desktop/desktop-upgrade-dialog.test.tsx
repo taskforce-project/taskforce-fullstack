@@ -1,0 +1,179 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { act, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+
+import type { LicenseStatus } from "@/lib/api/license-service"
+
+vi.mock("@/lib/api/license-service", () => ({ getLicenseStatus: vi.fn() }))
+
+const FREE: LicenseStatus = { state: "FREE", plan: null, organization: null, role: null, seats: null, expiresAt: null,
+  endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
+const TRIAL: LicenseStatus = { state: "ACTIVE", plan: "TRIAL", organization: "Analytical Engines", role: "OWNER", seats: 5,
+  expiresAt: "2027-01-06T10:00:00", endsAt: "2027-01-20T00:00:00", graceUntil: null, renewsAt: null, paymentFailed: false }
+
+/** La coque réduite au paiement, comme `desktop/src/preload.ts` : Stripe n'est pas appelé. */
+function installBridge() {
+  const billing = {
+    checkout: vi.fn().mockResolvedValue({ ok: true }),
+    portal: vi.fn().mockResolvedValue({ ok: true }),
+    refreshLicense: vi.fn().mockResolvedValue(undefined),
+  }
+  ;(window as Window & { taskforceDesktop?: unknown }).taskforceDesktop = { billing }
+  return billing
+}
+
+/** Build desktop : le drapeau est figé au chargement, le dialogue et son store sont rechargés avec lui. */
+async function load() {
+  vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
+  vi.resetModules()
+  const { DesktopUpgradeDialog } = await import("./desktop-upgrade-dialog")
+  const { useLicenseStore } = await import("@/lib/store/license-store")
+  const service = await import("@/lib/api/license-service")
+  return { DesktopUpgradeDialog, useLicenseStore, getLicenseStatus: vi.mocked(service.getLicenseStatus) }
+}
+
+describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    delete (window as Window & { taskforceDesktop?: unknown }).taskforceDesktop
+  })
+
+  it("asks a new team's name, its period and seats, with the price and the total before tax", async () => {
+    const billing = installBridge()
+    const { DesktopUpgradeDialog } = await load()
+    const user = userEvent.setup()
+    render(<DesktopUpgradeDialog status={FREE} offered returnFocus={vi.fn()} />)
+
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+
+    expect(screen.getByRole("dialog", { name: "Upgrade to Team" })).toBeInTheDocument()
+    expect(screen.getByRole("radiogroup", { name: "Billing period" })).toBeInTheDocument()
+    expect(screen.getByRole("radio", { name: /Monthly/ })).toBeChecked()
+    expect(screen.getByText("€12 per person per month")).toBeInTheDocument()
+    expect(screen.getByText("€120 per person per year")).toBeInTheDocument()
+    expect(screen.getByRole("spinbutton", { name: "Seats" })).toHaveValue(2)
+    expect(screen.getByText("€24 per month, excl. VAT")).toBeInTheDocument()
+
+    // Sans nom, rien ne part : le champ le dit.
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    expect(billing.checkout).not.toHaveBeenCalled()
+    const name = screen.getByRole("textbox", { name: "Team name" })
+    expect(name).toHaveAttribute("aria-invalid", "true")
+    expect(name).toHaveAccessibleDescription("Give your team a name.")
+    expect(name).toHaveFocus()
+
+    await user.type(name, "  Engines ")
+    await user.click(screen.getByRole("radio", { name: /Yearly/ }))
+    const seats = screen.getByRole("spinbutton", { name: "Seats" })
+    await user.clear(seats)
+    await user.type(seats, "3")
+    expect(screen.getByText("€360 per year, excl. VAT")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+
+    expect(billing.checkout).toHaveBeenCalledWith({ interval: "YEAR", seats: 3, team: "Engines" })
+    expect(await screen.findByRole("heading", { name: "Finish paying in your browser" })).toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent("Waiting for the payment…")
+  })
+
+  it("starts from the seats of the owner's team, without a name, and refuses seats the service would refuse", async () => {
+    const billing = installBridge()
+    const { DesktopUpgradeDialog } = await load()
+    const user = userEvent.setup()
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+
+    expect(screen.queryByRole("textbox", { name: "Team name" })).not.toBeInTheDocument()
+    const seats = screen.getByRole("spinbutton", { name: "Seats" })
+    expect(seats).toHaveValue(5)
+    await user.clear(seats)
+    await user.type(seats, "1")
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+
+    expect(billing.checkout).not.toHaveBeenCalled()
+    expect(seats).toHaveAttribute("aria-invalid", "true")
+    expect(seats).toHaveFocus()
+    expect(screen.getByText("Choose from 2 to 9999 seats.")).toBeInTheDocument()
+
+    await user.clear(seats)
+    await user.type(seats, "6")
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    expect(billing.checkout).toHaveBeenCalledWith({ interval: "MONTH", seats: 6 })
+  })
+
+  it("says why the payment page did not open, and stays on the choice", async () => {
+    const billing = installBridge()
+    billing.checkout.mockResolvedValue({ ok: false, error: "The team has 7 people: choose 7 seats or more" })
+    const { DesktopUpgradeDialog } = await load()
+    const user = userEvent.setup()
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The team has 7 people: choose 7 seats or more")
+    expect(screen.getByRole("button", { name: "Continue to payment" })).toBeInTheDocument()
+  })
+
+  it("says when the paid plan has arrived, and starts again from the choice once closed", async () => {
+    installBridge()
+    const { DesktopUpgradeDialog, useLicenseStore } = await load()
+    const user = userEvent.setup()
+    const returnFocus = vi.fn()
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={returnFocus} />)
+    const trigger = screen.getByRole("button", { name: "Upgrade to Team" })
+    await user.click(trigger)
+    act(() => useLicenseStore.setState({ payment: "received" }))
+
+    expect(screen.getByRole("heading", { name: "Your team plan is active" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Your team plan is active" }).closest("[aria-live]")).toHaveAttribute("aria-live", "polite")
+    await user.click(screen.getByRole("button", { name: "Close" }))
+
+    expect(useLicenseStore.getState().payment).toBe("idle")
+    // Le dialogue s'ouvre par son bouton : le focus y revient.
+    await waitFor(() => expect(trigger).toHaveFocus())
+    expect(returnFocus).not.toHaveBeenCalled()
+  })
+
+  it("does not say again a payment received while it was closed, and shows nothing once no longer offered", async () => {
+    installBridge()
+    const { DesktopUpgradeDialog, useLicenseStore } = await load()
+    const user = userEvent.setup()
+    useLicenseStore.setState({ payment: "received" })
+    const { rerender } = render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    expect(screen.getByRole("button", { name: "Continue to payment" })).toBeInTheDocument()
+    expect(useLicenseStore.getState().payment).toBe("idle")
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+
+    rerender(<DesktopUpgradeDialog status={TRIAL} offered={false} returnFocus={vi.fn()} />)
+    expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+  })
+
+  it("keeps waiting when closed during the wait, and checks again on demand once late", async () => {
+    const billing = installBridge()
+    const { DesktopUpgradeDialog, useLicenseStore, getLicenseStatus } = await load()
+    const user = userEvent.setup()
+    useLicenseStore.setState({ payment: "waiting" })
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    await user.click(screen.getByRole("button", { name: "Close" }))
+    expect(useLicenseStore.getState().payment).toBe("waiting")
+
+    useLicenseStore.setState({ payment: "late" })
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    expect(screen.getByRole("heading", { name: "The payment hasn't arrived yet" })).toBeInTheDocument()
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    await user.click(screen.getByRole("button", { name: "Check again" }))
+    expect(await screen.findByText("Still nothing. Try again in a minute.")).toBeInTheDocument()
+
+    getLicenseStatus.mockResolvedValue({ ...TRIAL, plan: "TEAM", endsAt: null, renewsAt: "2027-01-31T00:00:00" })
+    await user.click(screen.getByRole("button", { name: "Check again" }))
+
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+    expect(await screen.findByRole("heading", { name: "Your team plan is active" })).toBeInTheDocument()
+    expect(screen.queryByText("Still nothing. Try again in a minute.")).not.toBeInTheDocument()
+  })
+})

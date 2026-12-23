@@ -1,0 +1,236 @@
+"use client"
+
+import { useId, useRef, useState, type FormEvent } from "react"
+import { Loader2 } from "lucide-react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import type { LicenseStatus } from "@/lib/api/license-service"
+import type { DesktopBillingInterval } from "@/lib/desktop"
+import {
+  defaultSeats,
+  MAX_SEATS,
+  MAX_TEAM_NAME,
+  MIN_SEATS,
+  needsTeamName,
+  readSeats,
+  totalLine,
+} from "@/lib/desktop-billing"
+import { useLicenseStore } from "@/lib/store/license-store"
+import { usePreferencesStore } from "@/lib/store/preferences-store"
+import { cn } from "@/lib/utils"
+
+const LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground"
+
+/**
+ * Passer l'équipe à l'abonnement, depuis Réglages > Compte de l'app desktop : la période, les sièges et, sans équipe, son
+ * nom ; puis la page de paiement de Stripe s'ouvre dans le navigateur. Le dialogue attend ensuite la licence de l'équipe
+ * payée, que le store relit (cf. `license-store.ts`), et le dit. Fermé pendant l'attente, il la retrouve à sa réouverture :
+ * l'attente continue sans lui. Le bouton qui l'ouvre est son déclencheur : le focus y revient à la fermeture.
+ *
+ * L'équipe payée change l'offre de la carte (gérer l'abonnement, plus le prendre) : le bouton part, mais le dialogue
+ * ouvert reste le temps de dire que le paiement est arrivé. Fermé ensuite, il rend le focus à la carte (`returnFocus`),
+ * faute de bouton où le rendre.
+ */
+export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<{
+  status: LicenseStatus
+  /** La carte propose l'abonnement : sans, le dialogue n'est là que s'il est ouvert. */
+  offered: boolean
+  /** Où mettre le focus quand le dialogue se ferme après le départ de son bouton. */
+  returnFocus: () => void
+}>) {
+  const t = usePreferencesStore((s) => s.t.desktopLicense)
+  const checkout = useLicenseStore((s) => s.checkout)
+  const checkPayment = useLicenseStore((s) => s.checkPayment)
+  const resetBilling = useLicenseStore((s) => s.resetBilling)
+  const opening = useLicenseStore((s) => s.opening)
+  const checking = useLicenseStore((s) => s.checking)
+  const payment = useLicenseStore((s) => s.payment)
+  const error = useLicenseStore((s) => s.billingError)
+  const ids = useId()
+  const named = needsTeamName(status)
+  const [open, setOpen] = useState(false)
+  const [period, setPeriod] = useState<DesktopBillingInterval>("MONTH")
+  const [seats, setSeats] = useState(() => String(defaultSeats(status)))
+  const [name, setName] = useState("")
+  // Les champs se disent faux une fois la demande tentée, pas pendant la saisie.
+  const [tried, setTried] = useState(false)
+  // « Check again » n'a rien trouvé : la ligne le dit, sinon le bouton redevenu actif serait la seule réponse.
+  const [checked, setChecked] = useState(false)
+  const nameField = useRef<HTMLInputElement>(null)
+  const seatsField = useRef<HTMLInputElement>(null)
+
+  const seatCount = readSeats(seats)
+  const nameMissing = named && name.trim().length === 0
+
+  const onOpenChange = (next: boolean) => {
+    // Un paiement reçu dont le dialogue était fermé ne se redit pas : rouvert plus tard, il repart du choix.
+    if (next && payment === "received") resetBilling()
+    setOpen(next)
+    if (!next) {
+      resetBilling()
+      setTried(false)
+      setChecked(false)
+    }
+  }
+
+  const checkAgain = async () => {
+    if (checking) return
+    setChecked(false)
+    if (!(await checkPayment())) setChecked(true)
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setTried(true)
+    // Le premier champ faux prend le focus : son texte, qui dit quoi changer, se lit avec lui.
+    if (nameMissing || seatCount === null) {
+      ;(nameMissing ? nameField : seatsField).current?.focus()
+      return
+    }
+    if (opening) return
+    await checkout({ interval: period, seats: seatCount, ...(named ? { team: name.trim() } : {}) })
+  }
+
+  if (!offered && !open) return null
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {offered && (
+        <DialogTrigger asChild>
+          <Button size="sm" className="self-start">{t.upgrade}</Button>
+        </DialogTrigger>
+      )}
+      {/* L'attente et sa fin n'ont qu'une façon de fermer, nommée : « Close » en bas, sans la croix du coin. */}
+      <DialogContent
+        size="sm"
+        showCloseButton={payment === "idle"}
+        onCloseAutoFocus={(event) => {
+          if (offered) return
+          event.preventDefault()
+          returnFocus()
+        }}
+      >
+        {payment === "idle" ? (
+          <form className="flex flex-col gap-4" onSubmit={(event) => void submit(event)} noValidate>
+            <DialogHeader>
+              <DialogTitle>{t.upgrade}</DialogTitle>
+              <DialogDescription>{t.upgradeDescription}</DialogDescription>
+            </DialogHeader>
+            {named && (
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor={`${ids}-name`} className={LABEL}>{t.teamName}</label>
+                <Input
+                  ref={nameField}
+                  id={`${ids}-name`}
+                  value={name}
+                  maxLength={MAX_TEAM_NAME}
+                  autoComplete="organization"
+                  aria-invalid={(tried && nameMissing) || undefined}
+                  aria-describedby={`${ids}-name-hint`}
+                  onChange={(event) => setName(event.target.value)}
+                />
+                <p id={`${ids}-name-hint`} className={cn("text-xs", tried && nameMissing ? "text-destructive" : "text-muted-foreground")}>
+                  {tried && nameMissing ? t.teamNameMissing : t.teamNameHint}
+                </p>
+              </div>
+            )}
+            <div className="flex flex-col gap-1.5">
+              <p id={`${ids}-period`} className={LABEL}>{t.period}</p>
+              <RadioGroup
+                aria-labelledby={`${ids}-period`}
+                value={period}
+                onValueChange={(value) => setPeriod(value === "YEAR" ? "YEAR" : "MONTH")}
+                className="flex flex-col gap-2"
+              >
+                {([["MONTH", t.monthly, t.monthlyPrice], ["YEAR", t.yearly, t.yearlyPrice]] as const).map(
+                  ([value, label, price]) => (
+                    <label
+                      key={value}
+                      htmlFor={`${ids}-${value}`}
+                      className={cn(
+                        "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+                        period === value ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40",
+                      )}
+                    >
+                      <RadioGroupItem value={value} id={`${ids}-${value}`} className="mt-0.5" />
+                      <span className="flex flex-col">
+                        <span className="text-sm font-medium text-foreground">{label}</span>
+                        <span className="text-xs text-muted-foreground">{price}</span>
+                      </span>
+                    </label>
+                  ),
+                )}
+              </RadioGroup>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor={`${ids}-seats`} className={LABEL}>{t.seats}</label>
+              <Input
+                ref={seatsField}
+                id={`${ids}-seats`}
+                type="number"
+                inputMode="numeric"
+                min={MIN_SEATS}
+                max={MAX_SEATS}
+                step={1}
+                className="w-32"
+                value={seats}
+                aria-invalid={(tried && seatCount === null) || undefined}
+                aria-describedby={`${ids}-seats-hint ${ids}-total`}
+                onChange={(event) => setSeats(event.target.value)}
+              />
+              <p id={`${ids}-seats-hint`} className={cn("text-xs", tried && seatCount === null ? "text-destructive" : "text-muted-foreground")}>
+                {tried && seatCount === null ? t.seatsInvalid : t.seatsHint}
+              </p>
+            </div>
+            <p id={`${ids}-total`} className="text-sm font-medium text-foreground" aria-live="polite">
+              {seatCount === null ? "\u00a0" : totalLine(t, period, seatCount)}
+            </p>
+            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            <DialogFooter>
+              <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t.cancel}</Button>
+              <Button type="submit" size="sm" aria-disabled={opening || undefined}>
+                {opening ? (<><Loader2 className="size-4 animate-spin" aria-hidden />{t.opening}</>) : t.continueToPayment}
+              </Button>
+            </DialogFooter>
+          </form>
+        ) : (
+          <div className="flex flex-col gap-4">
+            {/* La vue change sans que le focus bouge : son titre et son texte s'annoncent. */}
+            <DialogHeader aria-live="polite" aria-atomic="true">
+              <DialogTitle>
+                {payment === "received" ? t.receivedTitle : payment === "late" ? t.lateTitle : t.waitingTitle}
+              </DialogTitle>
+              <DialogDescription>
+                {payment === "received" ? t.received : payment === "late" ? t.late : t.waiting}
+              </DialogDescription>
+            </DialogHeader>
+            <p role="status" className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground">
+              {payment === "waiting" || (payment === "late" && checking) ? (
+                <><Loader2 className="size-4 animate-spin" aria-hidden />{payment === "late" ? t.checking : t.waitingStatus}</>
+              ) : payment === "late" && checked ? t.notYet : null}
+            </p>
+            <DialogFooter>
+              {payment === "late" && (
+                <Button type="button" variant="outline" size="sm" aria-disabled={checking || undefined}
+                  onClick={() => void checkAgain()}>
+                  {t.checkAgain}
+                </Button>
+              )}
+              <Button type="button" size="sm" onClick={() => onOpenChange(false)}>{t.close}</Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

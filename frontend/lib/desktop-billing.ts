@@ -1,0 +1,85 @@
+/**
+ * Payer l'équipe depuis l'app desktop (Stripe, dans le navigateur) : qui le peut, ce qu'il en coûte, et quand le paiement
+ * est arrivé. Pur : la carte de l'offre, son dialogue et le store de la licence le partagent. Les prix sont ceux des prix
+ * Stripe que pose le CEO (12 € HT par personne et par mois, 120 € HT par an) : la page de Stripe montre le montant facturé.
+ */
+import type { CONSTANTS_EN } from "./constants_en"
+import type { LicenseStatus } from "./api/license-service"
+import type { DesktopBillingInterval } from "./desktop"
+
+type Texts = typeof CONSTANTS_EN.desktopLicense
+
+/** Les sièges d'une équipe, comme le service les accepte (`DesktopCheckoutRequest`) : deux personnes au moins. */
+export const MIN_SEATS = 2
+export const MAX_SEATS = 9999
+
+/** Le nom d'une équipe, au plus (la base, V138). */
+export const MAX_TEAM_NAME = 120
+
+/** Le prix d'un siège hors taxes, en euros, pour la période. */
+export const SEAT_PRICE: Record<DesktopBillingInterval, number> = { MONTH: 12, YEAR: 120 }
+
+/** Ce que la carte propose : prendre l'abonnement d'équipe, ou gérer celui que l'équipe paie. */
+export type BillingAction = "subscribe" | "manage"
+
+/**
+ * Seule la propriétaire paie l'équipe et gère son abonnement (cf. `TeamBilling`) : sans équipe (ou après l'avoir quittée),
+ * la personne en prend une, qui se crée au paiement ; propriétaire d'un essai, d'une offre donnée ou d'une offre finie,
+ * elle la passe à l'abonnement ; propriétaire d'une équipe payée, elle le gère. Un admin ou un membre n'a rien à payer.
+ * Hors ligne trop longtemps, ou l'horloge en retard, la licence demande d'abord de se reconnecter.
+ */
+export function billingAction(status: LicenseStatus): BillingAction | null {
+  switch (status.state) {
+    case "FREE":
+    case "LEFT":
+      return "subscribe"
+    case "EXPIRED":
+      return status.role === null || status.role === "OWNER" ? "subscribe" : null
+    case "ACTIVE":
+    case "ENDING":
+    case "GRACE":
+      if (status.role !== "OWNER") return null
+      return status.plan === "TEAM" ? "manage" : "subscribe"
+    default:
+      return null
+  }
+}
+
+/** À un admin ou à un membre d'une équipe : c'est la propriétaire qui la paie. */
+export function ownerManagesLine(t: Texts, status: LicenseStatus): string | null {
+  if (status.role === null || status.role === "OWNER") return null
+  return status.state === "ACTIVE" || status.state === "ENDING" || status.state === "GRACE" || status.state === "EXPIRED"
+    ? t.ownerManages
+    : null
+}
+
+/** La personne n'a pas d'équipe où l'abonnement irait : le paiement en crée une, qu'elle nomme. */
+export function needsTeamName(status: LicenseStatus): boolean {
+  return status.state === "FREE" || status.state === "LEFT" || status.organization === null
+}
+
+/** Les sièges proposés d'abord : ceux de l'équipe, deux au moins. */
+export function defaultSeats(status: LicenseStatus): number {
+  if (needsTeamName(status) || !status.seats) return MIN_SEATS
+  return Math.min(MAX_SEATS, Math.max(MIN_SEATS, status.seats))
+}
+
+/** Un nombre de sièges que le service accepte, ou `null`. */
+export function readSeats(value: string): number | null {
+  if (!/^\d{1,4}$/.test(value.trim())) return null
+  const seats = Number(value.trim())
+  return seats >= MIN_SEATS && seats <= MAX_SEATS ? seats : null
+}
+
+const EUROS = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })
+
+/** Le total de la période pour ces sièges, hors taxes : « €24 per month, excl. VAT ». */
+export function totalLine(t: Texts, interval: DesktopBillingInterval, seats: number): string {
+  const total = EUROS.format(SEAT_PRICE[interval] * seats)
+  return (interval === "MONTH" ? t.totalMonthly : t.totalYearly).replace("{total}", total)
+}
+
+/** La licence de l'équipe payée est là : l'attente du paiement s'arrête. */
+export function isPaidTeam(status: LicenseStatus | null): boolean {
+  return status?.plan === "TEAM" && (status.state === "ACTIVE" || status.state === "ENDING")
+}
