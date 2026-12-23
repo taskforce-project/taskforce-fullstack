@@ -133,6 +133,9 @@ describe("the team's Stripe pages", () => {
       "https://checkout.stripe.com.example.com/c/pay",
       "https://example.com/?next=https://checkout.stripe.com",
       "https://user:pass@checkout.stripe.com/c/pay",
+      // Chez Stripe aussi, mais pas l'une de ses deux pages : un sous-domaine, un autre de ses sites.
+      "https://pay.checkout.stripe.com/c/pay/cs_test_1",
+      "https://dashboard.stripe.com/test/payments",
       "file:///C:/Windows/notepad.exe",
       "not a url",
     ]) {
