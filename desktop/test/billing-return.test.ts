@@ -1,17 +1,22 @@
 import { strict as assert } from "node:assert";
-import { request } from "node:http";
+import { request, type IncomingHttpHeaders, type Server } from "node:http";
+import type { AddressInfo } from "node:net";
 import { afterEach, describe, it } from "node:test";
 
 import { BillingReturn, RETURN_PATH, RETURN_PORTS } from "../src/billing-return";
 import { freePort } from "../src/net";
 
 /** Une demande au retour, comme le navigateur la ferait, ou autrement : la méthode, le chemin, l'en-tête Host. */
-function ask(port: number, path: string, method = "GET", host = `127.0.0.1:${port}`): Promise<{ status: number; body: string }> {
+function ask(port: number, path: string, method = "GET", host = `127.0.0.1:${port}`): Promise<{
+  status: number;
+  body: string;
+  headers: IncomingHttpHeaders;
+}> {
   return new Promise((resolve, reject) => {
     const req = request({ host: "127.0.0.1", port, method, path, headers: { host } }, (res) => {
       let body = "";
       res.on("data", (chunk) => (body += chunk));
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, body, headers: res.headers }));
     });
     // Une demande restée sans réponse échoue, au lieu de tenir l'essai jusqu'à son délai.
     req.setTimeout(2_000, () => req.destroy(new Error("no answer")));
@@ -61,6 +66,38 @@ describe("the way back from a Stripe page", () => {
     // Le même lien sert encore pendant l'heure ; l'interface garde son écart entre deux relectures.
     assert.equal((await ask(way.port, `${RETURN_PATH}?key=${way.key}`)).status, 200);
     assert.equal(returns, 2);
+  });
+
+  it("refuses an empty key, and the right key less its last character", async () => {
+    let returns = 0;
+    const back = made(new BillingReturn(() => returns++, await ports()));
+    const way = await back.open();
+    assert.ok(way);
+
+    assert.equal((await ask(way.port, `${RETURN_PATH}?key=`)).status, 404);
+    assert.equal((await ask(way.port, `${RETURN_PATH}?key=${way.key.slice(0, -1)}`)).status, 404);
+    assert.equal((await ask(way.port, `${RETURN_PATH}?key=${way.key}x`)).status, 404);
+    assert.equal(returns, 0);
+  });
+
+  it("listens on the loopback address only, not on the other networks of the computer", async () => {
+    const back = made(new BillingReturn(() => undefined, await ports()));
+    assert.ok(await back.open());
+
+    const server = (back as unknown as { server: Server | null }).server;
+    assert.equal((server?.address() as AddressInfo | null)?.address, "127.0.0.1");
+  });
+
+  it("asks the browser to keep neither its page nor the address it came from", async () => {
+    const back = made(new BillingReturn(() => undefined, await ports()));
+    const way = await back.open();
+    assert.ok(way);
+
+    const page = await ask(way.port, `${RETURN_PATH}?key=${way.key}`);
+    assert.equal(page.headers["cache-control"], "no-store");
+    assert.equal(page.headers["referrer-policy"], "no-referrer");
+    const expired = await ask(way.port, RETURN_PATH);
+    assert.equal(expired.headers["cache-control"], "no-store");
   });
 
   it("answers anything else with a 404, and does nothing", async () => {
