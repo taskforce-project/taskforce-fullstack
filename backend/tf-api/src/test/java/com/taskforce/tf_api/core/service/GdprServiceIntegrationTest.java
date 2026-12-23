@@ -335,17 +335,26 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("exportMyData rend le renouvellement de l'équipe qui paie")
+    @DisplayName("exportMyData rend à la propriétaire ce que le service garde de Stripe, et à un membre seulement l'équipe")
     void export_holds_the_renewal() {
-        Long team = team("Renewing", user, "OWNER");
+        User member = person("export-member");
+        Long team = team("Renewing", user, "OWNER", member, "MEMBER");
         pays(team, "sub_export", "active", "2027-01-31 00:00:00", "2027-02-07 00:00:00");
         entityManager.clear();
 
         @SuppressWarnings("unchecked")
         Map<String, Object> exported = (Map<String, Object>) gdprService.exportMyData(user.getId()).get("team");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> theirs = (Map<String, Object>) gdprService.exportMyData(member.getId()).get("team");
 
+        // Ce que la politique de confidentialité dit garder : les identifiants Stripe et le statut de l'abonnement.
         assertThat(exported).containsEntry("renewsAt", java.time.LocalDateTime.of(2027, 1, 31, 0, 0))
-            .doesNotContainKeys("stripeCustomerId", "stripeSubscriptionId");
+            .containsEntry("stripeCustomerId", "cus_sub_export")
+            .containsEntry("stripeSubscriptionId", "sub_export")
+            .containsEntry("subscriptionStatus", "active");
+        // Ce sont les données de paiement de la propriétaire : pas celles d'un membre.
+        assertThat(theirs).containsEntry("role", "MEMBER")
+            .doesNotContainKeys("stripeCustomerId", "stripeSubscriptionId", "subscriptionStatus");
     }
 
     private int left(String table, String column, Object value) {

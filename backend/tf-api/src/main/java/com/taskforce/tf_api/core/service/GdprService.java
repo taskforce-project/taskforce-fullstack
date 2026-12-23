@@ -164,9 +164,11 @@ public class GdprService {
 
         // L'équipe de la personne sur le service en ligne (modules/licensing), qui fait la licence de son app desktop : son
         // nom, son offre, ses sièges, sa fin ou son renouvellement, et le rôle de la personne. Pas les autres membres : ce
-        // sont leurs données.
+        // sont leurs données. Pour la propriétaire, qui seule paie, aussi ce que le service garde de Stripe : ses
+        // identifiants de client et d'abonnement, et le statut de l'abonnement.
         List<Map<String, Object>> team = jdbcTemplate.query(
-            "SELECT o.name, o.plan, o.seats, o.paid_until, o.renews_at, m.role, m.created_at FROM organization_members m "
+            "SELECT o.name, o.plan, o.seats, o.paid_until, o.renews_at, o.stripe_customer_id, o.stripe_subscription_id, "
+                + "o.subscription_status, m.role, m.created_at FROM organization_members m "
                 + "JOIN organizations o ON o.id = m.organization_id WHERE m.user_id = ?",
             (rs, n) -> {
                 Map<String, Object> row = new LinkedHashMap<>();
@@ -177,6 +179,11 @@ public class GdprService {
                 row.put("renewsAt", date(rs, "renews_at"));
                 row.put("role", rs.getString("role"));
                 row.put("joinedAt", date(rs, "created_at"));
+                if ("OWNER".equals(rs.getString("role")) && rs.getString("stripe_customer_id") != null) {
+                    row.put("stripeCustomerId", rs.getString("stripe_customer_id"));
+                    row.put("stripeSubscriptionId", rs.getString("stripe_subscription_id"));
+                    row.put("subscriptionStatus", rs.getString("subscription_status"));
+                }
                 return row;
             },
             userId);
