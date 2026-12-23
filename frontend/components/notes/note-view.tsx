@@ -66,10 +66,11 @@ export function NoteView({ id }: Readonly<{ id: number }>) {
   return (
     <PageContainer size="narrow" className="gap-4">
       <header className="flex flex-col gap-1">
-        <h1 className="flex items-center gap-2 text-lg font-semibold text-foreground">
+        {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
+        <h3 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground">
           <FileText className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="min-w-0 break-words">{note.title}</span>
-        </h1>
+        </h3>
         {note.updatedAt && <p className="text-xs text-muted-foreground">{fillText(t.updated, { when: relativeTime(note.updatedAt) })}</p>}
       </header>
       {note.content ? <Markdown content={note.content} onWikiLink={(title) => void openLinked(title)} /> : <p className="text-sm text-muted-foreground">{t.empty}</p>}

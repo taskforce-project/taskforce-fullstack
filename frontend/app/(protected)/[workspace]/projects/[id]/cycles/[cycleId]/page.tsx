@@ -392,7 +392,8 @@ export default function CycleDetailPage() {
           <div className="flex items-center gap-3">
             {cfg.icon}
             <div>
-              <h1 className="text-lg font-semibold text-foreground">{cycle.name}</h1>
+              {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
+              <h3 className="text-lg font-semibold tracking-tight text-foreground">{cycle.name}</h3>
               <div className="flex items-center gap-3 mt-1 flex-wrap">
                 <Badge variant="outline" className={cn("text-xs border px-1.5 py-0", cfg.badgeClass)}>
                   {cfg.label}

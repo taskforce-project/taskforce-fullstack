@@ -1,0 +1,34 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { render, screen } from "@testing-library/react"
+
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ workspace: "acme", id: "7", cycleId: "4" }),
+  useRouter: () => ({ push: vi.fn() }),
+}))
+
+import CycleDetailPage from "./page"
+import type { Cycle } from "@/lib/api/cycle-service"
+import { useCycleStore } from "@/lib/store/cycle-store"
+
+const cycle: Cycle = {
+  id: 4, name: "Sprint 12", description: null, startDate: "2026-12-14", endDate: "2026-12-28", status: "ACTIVE",
+  createdBy: { id: 12, email: "ada@example.test", displayName: "Ada Lovelace", avatarUrl: null },
+  createdAt: "2026-12-10T09:00:00", updatedAt: "2026-12-10T09:00:00", issueCount: 0, completedCount: 0,
+}
+
+/** Un cycle, dans le volet : la fenêtre a son titre (h1), le volet le sien (h2). */
+describe("CycleDetailPage", () => {
+  beforeEach(() => {
+    useCycleStore.setState({
+      activeCycle: cycle, cycleIssues: [], isLoading: false, error: null,
+      fetchCycle: vi.fn(async () => cycle), fetchCycleIssues: vi.fn(async () => []),
+    })
+  })
+
+  it("titles the cycle one level under the pane's title, with no first-level heading of its own", () => {
+    render(<CycleDetailPage />)
+
+    expect(screen.getByRole("heading", { level: 3, name: "Sprint 12" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
+  })
+})

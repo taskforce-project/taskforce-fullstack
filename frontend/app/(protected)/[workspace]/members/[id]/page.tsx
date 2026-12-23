@@ -171,9 +171,10 @@ export default function MemberProfilePage() {
             />
             <div className="mb-1">
               <div className="flex items-center gap-2">
-                <h1 className="text-xl font-semibold text-foreground">
+                {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
+                <h3 className="text-xl font-semibold tracking-tight text-foreground">
                   {member.displayName ?? member.email}
-                </h1>
+                </h3>
                 {isYou && <Badge variant="secondary" className="text-xs">You</Badge>}
               </div>
               <Badge variant="outline" className={cn("text-xs border mt-1 gap-1", role.badgeClass)}>
