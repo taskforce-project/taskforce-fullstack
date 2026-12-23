@@ -25,6 +25,20 @@ describe("RuleRow", () => {
     expect(screen.queryByRole("button", { name: "Remove this rule" })).not.toBeInTheDocument()
   })
 
+  it("gives the focus back to its remove button once the confirmation closes", async () => {
+    const onRemove = vi.fn()
+    render(<ul><RuleRow statement={CEO_STATEMENT} t={t} canEdit onRemove={onRemove} /></ul>)
+    const remove = screen.getByRole("button", { name: "Remove this rule" })
+
+    await userEvent.click(remove)
+    await screen.findByRole("dialog", { name: "Remove this rule?" })
+    await userEvent.keyboard("{Escape}")
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    await waitFor(() => expect(remove).toHaveFocus())
+    expect(onRemove).not.toHaveBeenCalled()
+  })
+
   it("a removal that fails keeps the confirmation open", async () => {
     const onRemove = vi.fn().mockResolvedValue(false)
     render(<ul><RuleRow statement={CEO_STATEMENT} t={t} canEdit onRemove={onRemove} /></ul>)

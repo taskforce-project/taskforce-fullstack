@@ -10,6 +10,7 @@ import { toast } from "sonner"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { PageContainer, PageHeader } from "@/components/layout/page-shell"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DataTable, type DataTableColumn } from "@/components/ui/data-table"
@@ -197,7 +198,11 @@ const CYCLE_COLUMNS: DataTableColumn<Cycle>[] = [
       ? <span className="text-xs text-muted-foreground">-</span>
       : (
         <span className="flex items-center gap-2">
-          <Progress value={c.progress} className="h-1.5 flex-1" />
+          <Progress
+            value={c.progress}
+            className="h-1.5 flex-1"
+            aria-label={CONSTANTS_EN.accessibility.progressOf.replace("{name}", c.title)}
+          />
           <span className="w-8 text-right text-xs tabular-nums text-muted-foreground">{c.progress}%</span>
         </span>
       ),

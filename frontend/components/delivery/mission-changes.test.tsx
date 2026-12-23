@@ -152,6 +152,21 @@ describe("MissionChanges", () => {
     expect(screen.queryByText("new line")).toBeNull()
   })
 
+  it("gives the focus back to the button of the file once its confirmation closes", async () => {
+    seed(changes())
+    render(<MissionChanges run={RUN} />)
+    const back = screen.getByRole("button", { name: "Put this file back as it was: src/footer.tsx" })
+    back.focus()
+    fireEvent.click(back)
+    await screen.findByRole("alertdialog", { name: "Put footer.tsx back as it was?" })
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    await waitFor(() => expect(back).toHaveFocus())
+    expect(revertFile).not.toHaveBeenCalled()
+  })
+
   it("rereads an open diff when the file changes", async () => {
     seed(changes({ live: true }))
     const { rerender } = render(<MissionChanges run={RUN} />)

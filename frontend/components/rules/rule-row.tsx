@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog"
 import type { RuleStatement } from "@/lib/api/rules-service"
 import { dayOf, fill, ruleSentence, type RulesTexts } from "@/lib/rules/rule-words"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 import { RuleCaseList } from "./rule-case-list"
 
 /**
@@ -25,6 +26,7 @@ export function RuleRow({ statement, t, canEdit, onRemove }: Readonly<{
   const [raw, setRaw] = useState(false)
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const focusReturn = useFocusReturn(confirm)
   const date = dayOf(statement.addedAt)
   const meta = statement.addedBy
     ? fill(t.addedBy, { who: statement.addedBy, date })
@@ -85,7 +87,7 @@ export function RuleRow({ statement, t, canEdit, onRemove }: Readonly<{
         </div>
       )}
       <Dialog open={confirm} onOpenChange={setConfirm}>
-        <DialogContent size="sm">
+        <DialogContent size="sm" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
           <DialogHeader>
             <DialogTitle>{t.removeTitle}</DialogTitle>
             <DialogDescription>{t.removeBody}</DialogDescription>

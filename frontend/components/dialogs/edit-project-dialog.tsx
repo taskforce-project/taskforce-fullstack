@@ -19,6 +19,7 @@ import { ColorPalettePicker, PROJECT_COLORS } from "@/components/ui/color-palett
 import { ProjectVisibilityPicker } from "@/components/ui/project-visibility-picker"
 import { useProjectStore } from "@/lib/store/project-store"
 import type { Project } from "@/lib/api/project-service"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 
 interface EditProjectDialogProps {
   readonly project: Project
@@ -32,6 +33,7 @@ interface EditProjectDialogProps {
  * Les réglages techniques restent dans la page Settings du projet.
  */
 export function EditProjectDialog({ project, slug, open, onOpenChange }: EditProjectDialogProps) {
+  const focusReturn = useFocusReturn(open)
   const updateProject = useProjectStore((s) => s.updateProject)
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? "")
@@ -78,7 +80,7 @@ export function EditProjectDialog({ project, slug, open, onOpenChange }: EditPro
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Edit operation</DialogTitle>
           <DialogDescription>

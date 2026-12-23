@@ -134,6 +134,23 @@ describe("ProjectRepositoryCard : le dépôt de code d'un projet", () => {
     expect(useProjectStore.getState().activeProject?.repoFullName).toBeNull()
   })
 
+  it("rend le focus à « Unlink » quand la confirmation se ferme sans délier", async () => {
+    github(true)
+    useProjectStore.setState({ activeProject: project("acme/website") })
+
+    render(<ProjectRepositoryCard workspace={SLUG} projectId={PROJECT_ID} />)
+    const unlink = await screen.findByRole("button", { name: "Unlink" })
+    unlink.focus()
+    fireEvent.click(unlink)
+    await screen.findByRole("alertdialog")
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    await waitFor(() => expect(unlink).toHaveFocus())
+    expect(projects.unsetProjectRepo).not.toHaveBeenCalled()
+  })
+
   it("« Change » rouvre la saisie, « Cancel » la referme sans rien changer", async () => {
     github(true)
     useProjectStore.setState({ activeProject: project("acme/website") })

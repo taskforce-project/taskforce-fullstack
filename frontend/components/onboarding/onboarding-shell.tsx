@@ -7,6 +7,7 @@ import { Check, Menu } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop";
 import { usePreferencesStore } from "@/lib/store/preferences-store";
+import { useFocusReturn } from "@/lib/hooks/use-focus-return";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   Sheet,
@@ -99,6 +100,7 @@ export function OnboardingShell({
   footer,
 }: OnboardingShellProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const focusReturn = useFocusReturn(menuOpen);
   const theme = usePreferencesStore((s) => s.theme);
 
   // App desktop : la barre du haut (56 px) sert de barre de titre, les boutons du système s'y posent à droite.
@@ -155,7 +157,7 @@ export function OnboardingShell({
 
       {/* ── Menu MOBILE : les mêmes étapes en overlay (n'occupe pas la place du contenu) ─── */}
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="flex w-72 flex-col gap-0 p-0">
+        <SheetContent side="left" className="flex w-72 flex-col gap-0 p-0" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
           <SheetHeader className="h-14 shrink-0 justify-center border-b border-sidebar-border px-4 py-0">
             <SheetTitle className="flex items-center gap-2.5 text-left text-base">
               <Image src={LOGO_SRC} alt="" width={96} height={62} className="h-6 w-auto dark:invert" />

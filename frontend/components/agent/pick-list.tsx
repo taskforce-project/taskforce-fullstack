@@ -94,7 +94,8 @@ export function PickList({ id, options, active, searching, onPick, onActive, cla
                 }}
                 className={cn(
                   "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm transition-colors duration-150 motion-reduce:transition-none",
-                  index === active ? "bg-muted text-foreground" : "text-foreground/90",
+                  // L'option qu'Entrée choisirait : un filet à gauche, à 3:1 au moins sur son fond et sur la liste.
+                  index === active ? "bg-tint-blue text-foreground shadow-[inset_3px_0_0_var(--ink-blue)]" : "text-foreground/90",
                 )}
               >
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

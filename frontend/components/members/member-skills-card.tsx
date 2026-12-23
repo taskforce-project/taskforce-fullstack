@@ -282,7 +282,8 @@ export function MemberSkillsCard({ slug, userId, canEdit, headingLevel = 2 }: Me
             <p className="text-sm text-muted-foreground">
               No skills added yet.
               {canEdit && (
-                <button onClick={startEditing} className="ml-1 inline-flex items-center gap-1 text-primary hover:underline">
+                // L'encre bleue des textes : le bleu des boutons pleins tombe à 3,89:1 sur la carte en sombre.
+                <button onClick={startEditing} className="ml-1 inline-flex items-center gap-1 text-ink-blue hover:underline">
                   <Plus className="h-3 w-3" /> Add some
                 </button>
               )}

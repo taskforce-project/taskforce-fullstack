@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useId, useRef } from "react"
 import { useSearchParams, useRouter, useParams } from "next/navigation"
 import {
   User, Bell, Mail, Zap, Globe, Key, Palette, Webhook,
@@ -137,13 +137,19 @@ export const SECTION_GROUPS = [
 // Primitives
 // ---------------------------------------------------------------------------
 
-function FormField({ label, hint, children }: Readonly<{ label: string; hint?: string; children: React.ReactNode }>) {
+/**
+ * Un champ des réglages, son libellé à gauche. Avec `htmlFor`, le libellé est un vrai `<label>` de son champ : un
+ * lecteur d'écran l'annonce par lui, et non par son exemple (`placeholder`), qui n'est pas un nom.
+ */
+function FormField({ label, hint, htmlFor, children }: Readonly<{ label: string; hint?: string; htmlFor?: string; children: React.ReactNode }>) {
   // Mobile : le label passe AU-DESSUS du champ (grid-cols-1) ; >= sm on repasse en 2 colonnes
   // 180px + champ. Sans ca le label fixe a 180px ecrasait le champ sur ecran etroit (« pas responsive »).
   return (
     <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-[180px_1fr] sm:items-start sm:gap-4">
       <div className="sm:pt-2">
-        <span className="text-sm font-medium text-foreground">{label}</span>
+        {htmlFor
+          ? <label htmlFor={htmlFor} className="text-sm font-medium text-foreground">{label}</label>
+          : <span className="text-sm font-medium text-foreground">{label}</span>}
         {hint && <p className="text-xs text-muted-foreground mt-0.5 leading-snug">{hint}</p>}
       </div>
       <div className="min-w-0">{children}</div>
@@ -210,6 +216,7 @@ function ProfilePanel() {
   const { user, refreshUser } = useAuth()
   const { updateProfile } = useUserStore()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const fieldId = useId()
 
   const [firstName, setFirstName] = useState(user?.firstName ?? "")
   const [lastName, setLastName]   = useState(user?.lastName ?? "")
@@ -305,13 +312,15 @@ function ProfilePanel() {
                   className="h-14 w-14"
                   imageClassName="object-cover"
                 />
-                {/* Overlay camera au hover */}
+                {/* L'appareil photo sur l'image, sous la souris et au clavier : le bouton a un nom, et le focus le montre
+                    avec son anneau, comme le survol. */}
                 <button
                   type="button"
+                  aria-label={CONSTANTS_EN.settings.changePicture}
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute inset-0 rounded-full flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute inset-0 rounded-full flex items-center justify-center bg-black/50 opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-opacity"
                 >
-                  <Camera className="h-4 w-4 text-white" />
+                  <Camera className="h-4 w-4 text-white" aria-hidden="true" />
                 </button>
                 <input
                   ref={fileInputRef}
@@ -350,6 +359,7 @@ function ProfilePanel() {
                   )}
                 </div>
                 <StyledInput
+                  aria-label={CONSTANTS_EN.settings.pictureUrl}
                   value={avatarUrl}
                   onChange={(e) => setAvatarUrl(e.target.value)}
                   placeholder="Or paste a URL…"
@@ -361,17 +371,17 @@ function ProfilePanel() {
 
           <Separator />
 
-          <FormField label="First name">
-            <StyledInput value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="First name" />
+          <FormField label="First name" htmlFor={`${fieldId}-first`}>
+            <StyledInput id={`${fieldId}-first`} value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder="First name" />
           </FormField>
-          <FormField label="Last name">
-            <StyledInput value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Last name" />
+          <FormField label="Last name" htmlFor={`${fieldId}-last`}>
+            <StyledInput id={`${fieldId}-last`} value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder="Last name" />
           </FormField>
-          <FormField label="Display name" hint="Shown across Taskforce. Defaults to First + Last.">
-            <StyledInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={`${firstName} ${lastName}`.trim() || "Display name"} />
+          <FormField label="Display name" hint="Shown across Taskforce. Defaults to First + Last." htmlFor={`${fieldId}-display`}>
+            <StyledInput id={`${fieldId}-display`} value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={`${firstName} ${lastName}`.trim() || "Display name"} />
           </FormField>
-          <FormField label="Email" hint={CONSTANTS_EN.accountPage.emailHint}>
-            <StyledInput type="email" value={user?.email ?? ""} readOnly />
+          <FormField label="Email" hint={CONSTANTS_EN.accountPage.emailHint} htmlFor={`${fieldId}-email`}>
+            <StyledInput id={`${fieldId}-email`} type="email" value={user?.email ?? ""} readOnly />
           </FormField>
           {/* Les champs « Role / Title » et « Skills » ont été RETIRÉS : ils n'étaient jamais chargés ni
               enregistrés (le payload de sauvegarde = firstName/lastName/displayName/avatarUrl), et le hint
@@ -1243,6 +1253,7 @@ function WorkspacePanel() {
   const [description, setDescription] = useState(activeWorkspace?.description ?? "")
   const [activity,    setActivity]    = useState(activeWorkspace?.activity ?? "")
   const [saving, setSaving] = useState(false)
+  const fieldId = useId()
 
   const isOwner = !!activeWorkspace && activeWorkspace.ownerId === Number(currentUser?.id)
 
@@ -1292,15 +1303,17 @@ function WorkspacePanel() {
     <div className="flex flex-col gap-4">
       <SectionCard title="Workspace settings" description="Manage your workspace name and description.">
         <div className="flex flex-col gap-5">
-          <FormField label="Workspace name">
+          <FormField label="Workspace name" htmlFor={`${fieldId}-name`}>
             <StyledInput
+              id={`${fieldId}-name`}
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="My Workspace"
             />
           </FormField>
-          <FormField label="Description" hint="Optional - shown to workspace members.">
+          <FormField label="Description" hint="Optional - shown to workspace members." htmlFor={`${fieldId}-description`}>
             <textarea
+              id={`${fieldId}-description`}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe your workspace…"
@@ -1308,8 +1321,9 @@ function WorkspacePanel() {
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all resize-none"
             />
           </FormField>
-          <FormField label="Activity" hint="What does your company / team do? It gives the AI your context.">
+          <FormField label="Activity" hint="What does your company / team do? It gives the AI your context." htmlFor={`${fieldId}-activity`}>
             <textarea
+              id={`${fieldId}-activity`}
               value={activity}
               onChange={(e) => setActivity(e.target.value)}
               placeholder="e.g. We build a CRM for independent craftspeople"
@@ -1318,8 +1332,8 @@ function WorkspacePanel() {
               className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all resize-none"
             />
           </FormField>
-          <FormField label="Slug">
-            <StyledInput value={activeWorkspace?.slug ?? ""} readOnly />
+          <FormField label="Slug" htmlFor={`${fieldId}-slug`}>
+            <StyledInput id={`${fieldId}-slug`} value={activeWorkspace?.slug ?? ""} readOnly />
           </FormField>
           <div className="flex justify-end">
             <Button size="sm" className="h-8 text-xs" disabled={saving || !name.trim()} onClick={handleSave}>
@@ -1947,15 +1961,16 @@ export function SettingsNav({
 }
 
 /** Compétences + disponibilité de SON propre profil (mêmes cartes que la fiche membre). Rendu à
- *  l'intérieur de « Profile » (plus une section de menu séparée) - retour user « tout dans profil ». */
+ *  l'intérieur de « Profile » (plus une section de menu séparée) - retour user « tout dans profil ». Leurs titres sont
+ *  au rang des cartes de la section (h3), sous son titre (h2). */
 function CompetencesPanel() {
   const { user } = useAuth()
   const slug = useWorkspaceStore((s) => s.activeWorkspace?.slug ?? "")
   if (!user || !slug || !Number.isFinite(Number(user.id))) return null
   return (
     <div className="flex flex-col gap-6">
-      <MemberSkillsCard slug={slug} userId={Number(user.id)} canEdit />
-      <MemberAvailabilityCard slug={slug} userId={Number(user.id)} canEdit />
+      <MemberSkillsCard slug={slug} userId={Number(user.id)} canEdit headingLevel={3} />
+      <MemberAvailabilityCard slug={slug} userId={Number(user.id)} canEdit headingLevel={3} />
     </div>
   )
 }

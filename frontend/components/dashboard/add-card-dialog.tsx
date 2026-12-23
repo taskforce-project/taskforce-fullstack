@@ -21,6 +21,7 @@ import {
   type SavedChart,
 } from "@/lib/api/analytics-service"
 import { useDashboardCardsStore } from "@/lib/store/dashboard-cards-store"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 import { CARD_DEFINITIONS, type CardDefinition } from "./card-registry"
 import { DashboardSpecChart } from "./spec-chart"
 
@@ -36,6 +37,7 @@ interface AddCardDialogProps {
  * déjà épinglés dans Intelligence, ajoutables en un clic.
  */
 export function AddCardDialog({ slug, open, onOpenChange }: AddCardDialogProps) {
+  const focusReturn = useFocusReturn(open)
   const addCard = useDashboardCardsStore((s) => s.addCard)
 
   const [pending, setPending] = useState<string | null>(null)
@@ -112,7 +114,7 @@ export function AddCardDialog({ slug, open, onOpenChange }: AddCardDialogProps) 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Pas de focus sur la première carte : un clic d'ouverture n'a pas à dessiner son contour sur la liste. */}
-      <DialogContent className="max-h-[85vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent className="max-h-[85vh] overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Add a card</DialogTitle>
           <DialogDescription>

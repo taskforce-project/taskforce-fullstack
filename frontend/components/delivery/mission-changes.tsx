@@ -18,6 +18,7 @@ import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
 import { useDeliveryStore, type DraftChangeComment } from "@/lib/store/delivery-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { cn } from "@/lib/utils"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 
 /** Le rythme des relectures pendant que l'agent écrit, ou qu'un fichier se remet comme avant. */
 const POLL_MS = 2_000
@@ -189,6 +190,7 @@ function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonl
   const revertFile = useDeliveryStore((s) => s.revertFile)
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const focusReturn = useFocusReturn(confirming)
   const { dir, name } = splitPath(file.path)
   const Icon = FILE_ICON[file.status]
   const readable = !file.binary && !file.withheld
@@ -234,7 +236,7 @@ function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonl
         </div>
       )}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent className="sm:max-w-[420px]">
+        <AlertDialogContent className="sm:max-w-[420px]" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>{fillText(t.revert.title, { name })}</AlertDialogTitle>
             <AlertDialogDescription>{message}</AlertDialogDescription>
