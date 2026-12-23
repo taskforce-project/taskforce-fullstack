@@ -1,4 +1,4 @@
--- V137 : les sources de l'espace (ADR-032, l'étape 1 : le web et les sources).
+-- V139 : les sources de l'espace (ADR-032, l'étape 1 : le web et les sources).
 -- Dépend de : V1 (users), V13 (workspaces).
 --
 -- Les adresses du web qu'un propriétaire ou un administrateur de l'espace donne à ses agents. Une page dont l'adresse en

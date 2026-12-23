@@ -9,7 +9,7 @@ import org.springframework.stereotype.Repository;
 
 import com.taskforce.tf_api.core.model.WorkspaceSource;
 
-/** Les sources de l'espace (ADR-032, V137), dans l'ordre où elles ont été données. */
+/** Les sources de l'espace (ADR-032, V139), dans l'ordre où elles ont été données. */
 @Repository
 public interface WorkspaceSourceRepository extends JpaRepository<WorkspaceSource, Long> {
 

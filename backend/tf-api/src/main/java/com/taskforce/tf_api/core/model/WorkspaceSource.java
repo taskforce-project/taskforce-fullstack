@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 /**
- * Une source de l'espace (ADR-032, V137) : une adresse du web qu'un propriétaire ou un administrateur donne aux agents. Une
+ * Une source de l'espace (ADR-032, V139) : une adresse du web qu'un propriétaire ou un administrateur donne aux agents. Une
  * page dont l'adresse en est une, ou qui est sous elle quand elle finit par « / », est « fournie » : l'agent la lit sans
  * demander. Chaque mission en emporte la liste, que son dossier garde.
  */
