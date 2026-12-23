@@ -102,11 +102,13 @@ export function cardLines(t: Texts, status: LicenseStatus): string[] {
 }
 
 /**
- * Le ton du bandeau : une information pour la fin prévue de l'offre et l'offre finie, qui ne demandent rien ; un
- * avertissement pour la grâce, l'offre perdue hors ligne et l'horloge, où la personne a quelque chose à faire.
+ * Le ton du bandeau : une information pour la fin prévue de l'offre, l'offre finie et la grâce qui finit avec l'offre,
+ * qui ne demandent rien ; un avertissement pour la grâce, l'offre perdue hors ligne et l'horloge, où la personne a
+ * quelque chose à faire.
  */
 export function noticeTone(status: LicenseStatus): "info" | "warning" {
-  return status.state === "GRACE" || status.state === "LAPSED" || status.state === "CLOCK" ? "warning" : "info"
+  if (status.state === "GRACE") return graceEndsWithPlan(status) ? "info" : "warning"
+  return status.state === "LAPSED" || status.state === "CLOCK" ? "warning" : "info"
 }
 
 /** Les derniers jours avant une échéance : un bandeau fermé plus tôt revient une fois, pas avant. */

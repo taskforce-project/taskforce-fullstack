@@ -13,9 +13,10 @@ import { useSettingsStore } from "@/lib/store/settings-store"
 /**
  * Le bandeau de la licence, en haut de la fenêtre de l'app desktop : l'offre qui finit dans moins de deux semaines, la
  * grâce qui attend le réseau, l'offre finie, l'horloge qui recule. Dans le flux, comme le bandeau de restauration du
- * compte : il pousse le contenu au lieu de le masquer. La fin prévue de l'offre et l'offre finie sont une information,
- * sur un fond neutre ; la grâce, l'offre perdue hors ligne et l'horloge, un avertissement. Fermé, il ne relance pas : la
- * fermeture est retenue par état et par date, et le bandeau d'une échéance ne revient qu'une fois, à trois jours.
+ * compte : il pousse le contenu au lieu de le masquer. La fin prévue de l'offre, l'offre finie et la grâce qui finit avec
+ * l'offre sont une information, sur un fond neutre ; la grâce, l'offre perdue hors ligne et l'horloge, un avertissement.
+ * Fermé, il ne relance pas : la fermeture est retenue par état et par date, et le bandeau d'une échéance ne revient
+ * qu'une fois, à trois jours.
  *
  * La zone annoncée (`role="status"`) est toujours là, vide tant qu'il n'y a rien à dire : un lecteur d'écran annonce
  * ce qui s'y écrit ensuite. Les boutons sont à côté, hors de la zone. Fermé, le bandeau rend le focus au contenu.

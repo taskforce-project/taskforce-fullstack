@@ -487,6 +487,8 @@ export const CONSTANTS_EN = {
     description: "What TaskForce gives you on this computer, and until when.",
     unreadable: "TaskForce couldn't read your plan just now.",
     tryAgain: "Try again",
+    tryingAgain: "Trying again…",
+    stillUnreadable: "TaskForce still couldn't read your plan.",
     free: "Free",
     freeHint: "Everything you do on your own is free.",
     trial: "Team trial",

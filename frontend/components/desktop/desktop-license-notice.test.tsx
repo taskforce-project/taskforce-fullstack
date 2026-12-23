@@ -223,6 +223,44 @@ describe("the license of the desktop app on screen", () => {
     }
   })
 
+  it("says while it reads the plan again, the button inactive meanwhile, and says it when it still cannot", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    // La première lecture échoue, la deuxième attend que l'essai la fasse échouer, les suivantes échouent.
+    let reads = 0
+    let fail: (error: Error) => void = () => {}
+    getLicenseStatus.mockImplementation(() => {
+      reads++
+      return reads === 2 ? new Promise<never>((_, reject) => { fail = reject }) : Promise.reject(new Error("offline"))
+    })
+    const user = userEvent.setup()
+
+    render(<DesktopPlanCard />)
+
+    // La ligne est une zone annoncée, là dès l'échec : ce qui s'y écrit ensuite est lu. Le bouton est à côté.
+    const again = await screen.findByRole("button", { name: "Try again" })
+    const line = screen.getByRole("status")
+    expect(line).toHaveTextContent("TaskForce couldn't read your plan just now.")
+    expect(line).not.toContainElement(again)
+    await user.click(again)
+    expect(line).toHaveTextContent("Trying again…")
+    // Inactif le temps de la lecture, sans perdre le focus : cliqué encore, il ne relance rien.
+    expect(again).toHaveAttribute("aria-disabled", "true")
+    expect(again).not.toBeDisabled()
+    expect(again).toHaveClass("aria-disabled:opacity-50")
+    await user.click(again)
+    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+    expect(document.activeElement).toBe(again)
+
+    fail(new Error("offline"))
+    await waitFor(() => expect(line).toHaveTextContent("TaskForce still couldn't read your plan."))
+    expect(again).not.toHaveAttribute("aria-disabled")
+    expect(document.activeElement).toBe(again)
+    // Chaque nouvel essai le redit : la lecture, puis l'échec.
+    await user.click(again)
+    await waitFor(() => expect(line).toHaveTextContent("TaskForce still couldn't read your plan."))
+    expect(getLicenseStatus).toHaveBeenCalledTimes(3)
+  })
+
   it("shows a free plan for a person on her own", async () => {
     const { DesktopPlanCard, getLicenseStatus } = await load()
     getLicenseStatus.mockResolvedValue({ state: "FREE", plan: null, organization: null, role: null, seats: null,
