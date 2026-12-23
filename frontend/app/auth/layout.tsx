@@ -39,8 +39,9 @@ export default function AuthLayout({
   );
 
   // Sur la connexion on propose l'inscription, partout ailleurs la connexion ; rien à qui est déjà connecté (l'accord de
-  // l'app desktop, par exemple), ni tant que la session n'est pas lue.
-  const offerOpposite = !isLoading && !isAuthenticated;
+  // l'app desktop, par exemple), ni tant que la session n'est pas lue. Rien non plus au retour de Stripe (/billing) :
+  // l'offre se voit dans l'app desktop, et un « Sign in » laisserait croire qu'il faut se connecter pour la voir.
+  const offerOpposite = !isLoading && !isAuthenticated && !(pathname?.startsWith("/billing") ?? false);
   const onLoginPage = pathname?.startsWith("/auth/login") ?? false;
   const opposite = onLoginPage
     ? { href: "/auth/register", label: t.auth.ui.createAccount }

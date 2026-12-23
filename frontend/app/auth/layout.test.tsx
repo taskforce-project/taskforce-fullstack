@@ -30,6 +30,17 @@ describe("AuthLayout", () => {
     expect(screen.getByRole("link", { name: "Create an account" })).toHaveAttribute("href", "/auth/register")
   })
 
+  it("offers neither on the pages Stripe sends the browser back to: the plan shows in the app", () => {
+    for (const page of ["/billing/done", "/billing/cancelled", "/billing/back"]) {
+      nav.pathname = page
+      const { unmount } = shown()
+      expect(screen.getByText("The page")).toBeInTheDocument()
+      expect(screen.queryByRole("link", { name: "Sign in" })).toBeNull()
+      expect(screen.queryByRole("link", { name: "Create an account" })).toBeNull()
+      unmount()
+    }
+  })
+
   it("offers neither to a person already signed in, nor while her session is being read", () => {
     auth.isAuthenticated = true
     const { unmount } = shown()
