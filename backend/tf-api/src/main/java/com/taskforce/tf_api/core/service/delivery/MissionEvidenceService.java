@@ -1010,6 +1010,27 @@ public class MissionEvidenceService {
     }
 
     /**
+     * Ce que la mission avait en main du dehors dès son départ, tel que son {@code mission.started} le dit : la tâche importée
+     * d'un autre outil, écrite en tout ou partie par un agent, ou l'un de ses commentaires écrit par un agent. Lu à la
+     * réclamation, comme le runner l'a reçu (R161 de #595, F1).
+     */
+    public record AtStart(String importedFrom, boolean writtenByAgent, boolean commentByAgent) {
+        /** Rien du dehors au départ, ou une mission sans dossier. */
+        public static final AtStart NONE = new AtStart(null, false, false);
+    }
+
+    /** {@link AtStart} de cette mission ; {@link AtStart#NONE} sans dossier. Un drapeau ne compte qu'en booléen JSON. */
+    @Transactional(readOnly = true)
+    public AtStart atStart(Long runId) {
+        return repository.findFirstByRunIdAndTypeOrderBySeqAsc(runId, "mission.started").map(started -> {
+            JsonNode request = parse(started.getData()).path("request");
+            String imported = request.path("importedFrom").asText(null);
+            return new AtStart(imported == null || imported.isBlank() ? null : imported,
+                request.path("writtenByAgent").booleanValue(), request.path("commentByAgent").booleanValue());
+        }).orElse(AtStart.NONE);
+    }
+
+    /**
      * Ce dossier vient-il d'avant la 1.18 (R159, second tour, N4) ? Sa chaîne nomme alors les personnes par leur courriel :
      * son {@code mission.started} n'a pas de {@code accountable}, ou il n'en a pas.
      */

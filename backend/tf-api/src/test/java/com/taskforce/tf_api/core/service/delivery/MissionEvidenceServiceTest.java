@@ -465,6 +465,20 @@ class MissionEvidenceServiceTest {
             assertThat(data(0).get("request").get("commentByAgent").asBoolean()).isTrue();
             assertThat(data(0).get("request").get("writtenByAgent").asBoolean()).isFalse();
         }
+
+        @Test
+        @DisplayName("ce que la mission avait en main du dehors dès son départ se relit de son ouverture (R161 de #595, F1)")
+        void what_the_mission_had_from_outside_at_its_start_reads_back() throws Exception {
+            issue.setImportedFrom("linear");
+            issue.setWrittenByAgent(true);
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+            org.mockito.Mockito.when(repository.findFirstByRunIdAndTypeOrderBySeqAsc(100L, "mission.started"))
+                .thenReturn(Optional.of(stored.get(0)));
+
+            assertThat(service.atStart(100L)).isEqualTo(new MissionEvidenceService.AtStart("linear", true, false));
+            // Une mission sans dossier n'avait rien en main, à ce qu'on en sait.
+            assertThat(service.atStart(101L)).isEqualTo(MissionEvidenceService.AtStart.NONE);
+        }
     }
 
     @Nested
