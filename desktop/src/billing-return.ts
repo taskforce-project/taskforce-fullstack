@@ -11,7 +11,9 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
  * aussi (`AppReturn.PORTS`), avec une clé tirée pour cette page. Elle donne les deux au service, qui les ajoute à ses
  * propres pages de retour ; la page construit elle-même l'adresse 127.0.0.1. Seul un GET sur le chemin exact, avec
  * `Host` égal à `127.0.0.1:<port>` et la bonne clé, ramène la fenêtre et fait relire ; le reste reçoit un 404 sans
- * effet. La clé ne donne rien d'autre, ne porte aucune donnée, et n'entre pas au journal. L'écoute dure une heure, et
+ * effet. Sur ce chemin, une clé que le retour ne connaît pas (celle d'une page précédente, une page de retour rechargée,
+ * une clé fausse) reçoit une petite page qui dit de revenir à l'app : la même pour toute mauvaise clé, qui ne dit pas
+ * laquelle est bonne. La clé ne donne rien d'autre, ne porte aucune donnée, et n'entre pas au journal. L'écoute dure une heure, et
  * s'arrête à l'ouverture de la page suivante.
  */
 
@@ -27,14 +29,27 @@ export interface AppReturn {
   key: string;
 }
 
-/** La page du retour ; elle enlève la clé de la barre d'adresse, comme la page du service avant elle. */
-const PAGE = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+/** Une page du retour ; elle enlève la clé de la barre d'adresse, comme la page du service avant elle. */
+function page(title: string, text: string): string {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <script>history.replaceState(null, "", location.pathname)</script>
-<title>You're back in TaskForce</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#1c1b19;background:#fbfbfc;
+<title>${title}</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#1c1b19;background:#fbfbfc;
 display:grid;place-items:center;height:100vh;margin:0}main{max-width:420px;text-align:center}h1{font-size:20px;
 margin:0 0 8px}p{color:#5c5a55;margin:0}@media (prefers-color-scheme:dark){body{color:#ecebe8;background:#0e1116}
-p{color:#9a978f}}</style></head><body><main><h1>You're back in TaskForce</h1>
-<p>TaskForce is checking your plan. You can close this tab.</p></main></body></html>`;
+p{color:#9a978f}}</style></head><body><main><h1>${title}</h1>
+<p>${text}</p></main></body></html>`;
+}
+
+const PAGE = page("You're back in TaskForce", "TaskForce is checking your plan. You can close this tab.");
+/** Un lien du retour qui ne sert plus : la personne revient à l'app d'elle-même, où « Check for changes » relit l'offre. */
+const EXPIRED = page("This link no longer works",
+  "Go back to TaskForce yourself, then choose Check for changes in Settings, Account: it reads your plan.");
+const PAGE_HEADERS = {
+  "Content-Type": "text/html; charset=utf-8",
+  "Cache-Control": "no-store",
+  "Referrer-Policy": "no-referrer",
+  Connection: "close",
+};
 
 /** Écoute sur le premier port libre de la liste ; `null` si tous sont pris. */
 function listen(server: Server, ports: readonly number[]): Promise<number | null> {
@@ -128,23 +143,21 @@ export class BillingReturn {
 
   private handle(req: IncomingMessage, res: ServerResponse): void {
     const url = readTarget(req.url);
-    const ok = url !== null
+    const way = url !== null
       && this.server !== null
       && req.method === "GET"
       && url.pathname === RETURN_PATH
-      && req.headers.host === `127.0.0.1:${this.port}`
-      && sameKey(url.searchParams.get("key"), this.key);
+      && req.headers.host === `127.0.0.1:${this.port}`;
     // Pas de connexion gardée ouverte : le navigateur la réutiliserait pour une demande suivante.
-    if (!ok) {
+    if (!way) {
       res.writeHead(404, { Connection: "close" }).end();
       return;
     }
-    res.writeHead(200, {
-      "Content-Type": "text/html; charset=utf-8",
-      "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
-      Connection: "close",
-    });
+    if (!sameKey(url.searchParams.get("key"), this.key)) {
+      res.writeHead(404, PAGE_HEADERS).end(EXPIRED);
+      return;
+    }
+    res.writeHead(200, PAGE_HEADERS);
     res.end(PAGE);
     this.onReturn();
   }

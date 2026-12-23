@@ -88,6 +88,26 @@ describe("the way back from a Stripe page", () => {
     assert.equal(returns, 0);
   });
 
+  it("tells a link that no longer works to go back to the app, the same page for any wrong key", async () => {
+    let returns = 0;
+    const back = made(new BillingReturn(() => returns++, await ports()));
+    const way = await back.open();
+    assert.ok(way);
+    const other = way.key.slice(0, -1) + (way.key.endsWith("A") ? "B" : "A");
+
+    const answers = [
+      await ask(way.port, `${RETURN_PATH}?key=${other}`),
+      await ask(way.port, `${RETURN_PATH}?key=${way.key.slice(0, -1)}`),
+      await ask(way.port, RETURN_PATH),
+    ];
+
+    assert.deepEqual(answers.map((answer) => answer.status), [404, 404, 404]);
+    assert.match(answers[0]?.body ?? "", /This link no longer works/);
+    assert.match(answers[0]?.body ?? "", /Go back to TaskForce yourself, then choose Check for changes/);
+    assert.equal(new Set(answers.map((answer) => answer.body)).size, 1);
+    assert.equal(returns, 0);
+  });
+
   it("refuses a request it cannot read, without throwing in the shell", async () => {
     let returns = 0;
     const back = made(new BillingReturn(() => returns++, await ports()));
