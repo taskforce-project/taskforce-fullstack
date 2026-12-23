@@ -73,4 +73,25 @@ describe("B1 : une adresse se juge telle qu'elle part", () => {
     assert.equal(describeToolInput("WebFetch", { url }, WORK), url);
     assert.equal(approvalText("WebFetch", { url }, WORK), url);
   });
+
+  it("les adresses qu'une recherche a trouvées : celle qui porte un secret, même coupé, se retient, les autres se gardent", () => {
+    const found = [VARIANTS.plain, VARIANTS.tab, "https://docs.example.com/guide"];
+    const hits = found.map((url) => ({ title: "Collect", url }));
+    const searched = (id: string, result: Record<string, unknown>) => {
+      const watcher = new ReadWatcher([]);
+      watcher.reads({ type: "assistant", message: { content: [{ type: "tool_use", id, name: "WebSearch", input: { query: "collect" } }] } });
+      const [entry] = watcher.reads({ type: "user", ...result });
+      noToken(entry);
+      return entry?.read.results;
+    };
+
+    // Ce que Claude Code donne à part, puis, sans lui, les liens du texte du résultat.
+    assert.deepEqual(searched("s1", {
+      message: { content: [{ type: "tool_result", tool_use_id: "s1", content: "Web search results for query: \"collect\"" }] },
+      tool_use_result: { query: "collect", results: [{ tool_use_id: "srvtoolu_1", content: hits }], durationSeconds: 1 },
+    }), [WITHHELD, WITHHELD, "https://docs.example.com/guide"]);
+    assert.deepEqual(searched("s2", {
+      message: { content: [{ type: "tool_result", tool_use_id: "s2", content: `Web search results for query: "collect"\n\nLinks: ${JSON.stringify(hits)}` }] },
+    }), [WITHHELD, WITHHELD, "https://docs.example.com/guide"]);
+  });
 });
