@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 
 const nav = vi.hoisted(() => ({ pathname: "/acme/projects/3" }))
 vi.mock("next/navigation", () => ({
@@ -96,6 +96,18 @@ describe("RightPanel", () => {
 
     fireEvent.keyDown(drawer, { key: "Escape" })
     expect(useWindowStore.getState().rightDrawer).toBe(false)
+  })
+
+  it("gives the focus back to the button that opened the drawer when it closes", async () => {
+    widthOf(800)
+    render(<><button type="button">Around</button><RightPanel /></>)
+    screen.getByRole("button", { name: "Around" }).focus()
+
+    act(() => useWindowStore.setState({ rightDrawer: true }))
+    fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" })
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Around" })).toHaveFocus())
   })
 
   it("is not there when folded", () => {

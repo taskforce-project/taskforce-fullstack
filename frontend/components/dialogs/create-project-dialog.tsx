@@ -23,6 +23,7 @@ import { ProjectVisibilityPicker } from "@/components/ui/project-visibility-pick
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useCreateProjectStore } from "@/lib/store/create-project-store"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 import {
   getIntegrationCatalog,
   importMcpProject,
@@ -86,6 +87,7 @@ export function toRepoName(projectName: string): string {
 
 export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogProps) {
   const router = useRouter()
+  const focusReturn = useFocusReturn(open)
   const slug = useWorkspaceStore((s) => s.activeWorkspace?.slug)
   const createProject = useProjectStore((s) => s.createProject)
   const linkRepo = useProjectStore((s) => s.linkRepo)
@@ -355,7 +357,8 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
       {/* Le corps défile, l'action principale reste en bas à droite, toujours visible. */}
-      <DialogContent className="flex max-h-[85vh] flex-col">
+      {/* Ouvert par le store, sans déclencheur : fermé, il rend le focus à ce qui l'avait. */}
+      <DialogContent className="flex max-h-[85vh] flex-col" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Create project</DialogTitle>
           <DialogDescription>

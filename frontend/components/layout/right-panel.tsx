@@ -17,6 +17,7 @@ import { useCortexStore } from "@/lib/store/cortex-store"
 import { useDesktopToolsStore } from "@/lib/store/desktop-tools-store"
 import { useIntegrationStore } from "@/lib/store/integration-store"
 import { useIssueStore } from "@/lib/store/issue-store"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useScreenStore } from "@/lib/store/screen-store"
@@ -202,11 +203,17 @@ export function RightPanel() {
   const drawer = useWindowStore((s) => s.rightDrawer)
   const setDrawer = useWindowStore((s) => s.setRightDrawer)
   const label = usePreferencesStore((s) => s.t.window.rightPanel)
+  // Le bouton de la ligne de titre l'ouvre par le store, sans déclencheur : fermé, il rend le focus à ce qui l'avait.
+  const focusReturn = useFocusReturn(drawer)
 
   if (!wide) {
     return (
       <Sheet open={drawer} onOpenChange={setDrawer}>
-        <SheetContent side="right" className="w-80 gap-0 p-0 sm:max-w-80">
+        <SheetContent
+          side="right"
+          className="w-80 gap-0 p-0 sm:max-w-80"
+          onCloseAutoFocus={focusReturn.onCloseAutoFocus}
+        >
           <SheetTitle className="sr-only">{label}</SheetTitle>
           <SheetDescription className="sr-only">{label}</SheetDescription>
           {/* Un lien choisi ouvre son volet, qui couvre l'écran : le tiroir se ferme. */}

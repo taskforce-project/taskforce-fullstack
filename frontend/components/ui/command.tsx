@@ -36,6 +36,7 @@ function CommandDialog({
   className,
   showCloseButton = true,
   onEscapeKeyDown,
+  onCloseAutoFocus,
   commandProps,
   ...props
 }: React.ComponentProps<typeof Dialog> & {
@@ -45,6 +46,8 @@ function CommandDialog({
   showCloseButton?: boolean
   /** Échap intercepté avant la fermeture (ex. sortir d'un sous-mode) : `preventDefault()` garde la palette ouverte. */
   onEscapeKeyDown?: (event: KeyboardEvent) => void
+  /** Le focus à la fermeture : sans déclencheur, la palette le rend elle-même (cf. `useFocusReturn`). */
+  onCloseAutoFocus?: (event: Event) => void
   /** Ce que la liste reçoit : le filtre, la boucle du clavier, ses touches. */
   commandProps?: Omit<React.ComponentProps<typeof CommandPrimitive>, "children">
 }) {
@@ -54,6 +57,7 @@ function CommandDialog({
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={showCloseButton}
         onEscapeKeyDown={onEscapeKeyDown}
+        onCloseAutoFocus={onCloseAutoFocus}
       >
         {/* Dans le dialogue : hors de lui, son titre restait sur la page, palette fermée, hors de tout repère. */}
         <DialogHeader className="sr-only">
