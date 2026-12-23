@@ -111,6 +111,8 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   // Un essai, une offre donnée ou une période héritée qui court : Stripe ne prend rien avant sa fin.
   const firstPayment = firstPaymentLine(t, status)
   const note = amountNote(t, prices, pricesRead)
+  // La ligne du total, tant que les prix sont à lire ou lus : sans prix, rien à sa place, la phrase sur Stripe suffit.
+  const showsTotal = prices !== null || !pricesRead
   // L'attente finie, ou le paiement fait que Stripe n'a pas encore confirmé : la licence se relit à la demande.
   const onDemand = payment === "late" || payment === "confirming"
 
@@ -247,7 +249,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
                 className="w-32"
                 value={seats}
                 aria-invalid={seatsInvalid || undefined}
-                aria-describedby={`${ids}-seats-hint ${ids}-total`}
+                aria-describedby={showsTotal ? `${ids}-seats-hint ${ids}-total` : `${ids}-seats-hint`}
                 onChange={(event) => setSeats(event.target.value)}
               />
               <p id={`${ids}-seats-hint`} className={cn("text-xs", seatsInvalid ? "text-destructive" : "text-muted-foreground")}>
@@ -255,9 +257,11 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
               </p>
             </div>
             <div className="flex flex-col gap-1">
-              <p id={`${ids}-total`} className="text-sm font-medium text-foreground" aria-live="polite">
-                {seatCount === null || !prices ? "\u00a0" : totalLine(t, prices, period, seatCount)}
-              </p>
+              {showsTotal && (
+                <p id={`${ids}-total`} className="text-sm font-medium text-foreground" aria-live="polite">
+                  {seatCount === null || !prices ? "\u00a0" : totalLine(t, prices, period, seatCount)}
+                </p>
+              )}
               {firstPayment && <p className="text-xs text-muted-foreground">{firstPayment}</p>}
               {note && <p className="text-xs text-muted-foreground">{note}</p>}
             </div>

@@ -96,6 +96,10 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
       .toBeInTheDocument()
     expect(screen.queryByText(/per person per/)).not.toBeInTheDocument()
     expect(screen.queryByText(/per month/)).not.toBeInTheDocument()
+    // Ni ligne vide à la place du total : les sièges ne renvoient qu'à leur aide.
+    const seats = screen.getByRole("spinbutton", { name: "Seats (people)" })
+    expect(seats.getAttribute("aria-describedby")?.split(" ")).toHaveLength(1)
+    expect(document.querySelector('[aria-live="polite"]:not([role])')).toBeNull()
     // Le paiement reste possible : la page de Stripe montre le montant avant que rien ne parte.
     expect(screen.getByRole("button", { name: "Continue to payment" })).toBeEnabled()
     unmount()
