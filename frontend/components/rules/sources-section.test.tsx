@@ -164,6 +164,25 @@ describe("SourcesSection", () => {
     await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.example.com/blog", null))
   })
 
+  it("in a low window, the refusal and the warning come into view as they appear, from the keyboard too (R161 of #595, F3)", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://docs.ex\u0430mple.com/")
+    expect(scrolled.mock.contexts).toContain(screen.getByText(t.sources.lookalike))
+    // Une fois, quand il paraît : la frappe qui suit ne fait pas défiler la fenêtre.
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled).toHaveBeenCalledWith({ block: "nearest" })
+
+    await userEvent.clear(address)
+    await userEvent.type(address, "docs.example.com/blog")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+    expect(scrolled.mock.contexts).toContain(screen.getByRole("alert"))
+    expect(scrolled).toHaveBeenLastCalledWith({ block: "nearest" })
+    scrolled.mockRestore()
+  })
+
   it("an address in https:// with a space gets its true reason, the character named, before anything is sent (R161 of #570, second round, N2)", async () => {
     render(<SourcesSection slug="acme" t={t} />)
     const address = screen.getByLabelText("Address")

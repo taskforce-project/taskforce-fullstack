@@ -64,6 +64,8 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const urlRef = useRef<HTMLInputElement>(null)
   const countRef = useRef<HTMLParagraphElement>(null)
   const fullRef = useRef<HTMLParagraphElement>(null)
+  const problemRef = useRef<HTMLParagraphElement>(null)
+  const lookalikeRef = useRef<HTMLParagraphElement>(null)
   const crosses = useRef(new Map<number, HTMLButtonElement>())
   const [focusTo, setFocusTo] = useState<FocusTarget | null>(null)
   const focused = useRef<FocusTarget | null>(null)
@@ -86,6 +88,16 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
     const target = (focusTo.to === "address" ? urlRef.current ?? fullRef.current : cross) ?? countRef.current
     target?.focus()
   }, [focusTo, saving, list])
+
+  // Dans une fenêtre basse, le refus et l'avertissement tombaient sous le bord visible quand on arrive au champ au clavier :
+  // chacun se met en vue quand il paraît, une fois, sans faire défiler plus qu'il ne faut, et après le focus, qui sinon ne
+  // ramènerait que le champ (R161 de #595, F3).
+  useEffect(() => {
+    if (problem !== null) problemRef.current?.scrollIntoView({ block: "nearest" })
+  }, [problem])
+  useEffect(() => {
+    if (lookalike) lookalikeRef.current?.scrollIntoView({ block: "nearest" })
+  }, [lookalike])
 
   async function add(event: FormEvent) {
     event.preventDefault()
@@ -186,9 +198,9 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   <Input ref={urlRef} id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
                     aria-invalid={problem !== null} aria-describedby={described}
                     onChange={(event) => { setUrl(event.target.value); setProblem(null) }} />
-                  {problem !== null && <p id={problemId} role="alert" className="text-xs font-medium text-ink-red">{problem}</p>}
+                  {problem !== null && <p ref={problemRef} id={problemId} role="alert" className="text-xs font-medium text-ink-red">{problem}</p>}
                   {lookalike && (
-                    <p id={lookalikeId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
+                    <p ref={lookalikeRef} id={lookalikeId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
                       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
                       {w.lookalike}
                     </p>
