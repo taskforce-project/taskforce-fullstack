@@ -522,6 +522,8 @@ export const CONSTANTS_EN = {
     member: "a member",
     renewed: "Renewed online every day TaskForce is open.",
     renewsOn: "Renews on {date}.",
+    renewsMonthlyOn: "Renews monthly on {date}.",
+    renewsYearlyOn: "Renews yearly on {date}.",
     endsOn: "Ends on {date}.",
     endingTrial: "Your team trial ends on {date}.",
     ending: "Your team plan ends on {date}.",

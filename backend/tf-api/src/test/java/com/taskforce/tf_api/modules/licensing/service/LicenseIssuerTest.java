@@ -77,7 +77,8 @@ class LicenseIssuerTest {
     /** Une équipe qui paie par Stripe, telle que les webhooks l'ont écrite. */
     private static Organization paying(String status, LocalDateTime paidUntil, LocalDateTime renewsAt) {
         return Organization.builder().id(7L).uuid(ORG).name("Analytical Engines").plan(OrganizationPlan.TEAM).seats(5)
-            .paidUntil(paidUntil).renewsAt(renewsAt).stripeSubscriptionId("sub_1").subscriptionStatus(status).build();
+            .paidUntil(paidUntil).renewsAt(renewsAt).stripeSubscriptionId("sub_1").subscriptionStatus(status)
+            .subscriptionInterval("MONTH").build();
     }
 
     private void signedIn() {
@@ -162,6 +163,7 @@ class LicenseIssuerTest {
         assertThat(license.path("renews").asText()).isEqualTo("2026-12-14T00:00:00Z");
         assertThat(license.path("exp").asText()).isEqualTo("2027-01-06T10:00:00Z");
         assertThat(license.has("payment")).isFalse();
+        assertThat(license.path("interval").asText()).isEqualTo("MONTH");
     }
 
     @Test
@@ -176,6 +178,17 @@ class LicenseIssuerTest {
         assertThat(license.path("exp").asText()).isEqualTo("2026-12-14T00:00:00Z");
         assertThat(license.has("renews")).isFalse();
         assertThat(license.has("payment")).isFalse();
+        // Résilié, il court jusqu'à sa fin : la propriétaire le gère encore dans le portail.
+        assertThat(license.path("interval").asText()).isEqualTo("MONTH");
+    }
+
+    @Test
+    @DisplayName("sans abonnement qui court (fini, ou effacé avec la propriétaire), la licence ne dit pas de période")
+    void without_a_running_subscription_no_interval() {
+        signedIn();
+        member(paying("canceled", LocalDateTime.of(2026, 12, 14, 0, 0), null));
+
+        assertThat(opened(issuer(true).forSession(TOKEN).orElseThrow()).has("interval")).isFalse();
     }
 
     @Test

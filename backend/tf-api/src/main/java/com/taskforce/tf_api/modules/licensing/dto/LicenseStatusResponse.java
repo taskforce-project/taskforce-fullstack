@@ -14,6 +14,7 @@ import com.taskforce.tf_api.modules.licensing.domain.LicenseState;
  * @param graceUntil    la fin de la grâce, en {@link LicenseState#GRACE}
  * @param renewsAt      le prochain renouvellement d'un abonnement qui se renouvelle
  * @param paymentFailed le dernier paiement de l'abonnement a échoué : l'offre finit à {@code endsAt} s'il ne passe pas
+ * @param interval      la période de l'abonnement Stripe qui court, {@code MONTH} ou {@code YEAR} ; vide sans lui
  */
 public record LicenseStatusResponse(
     LicenseState state,
@@ -25,10 +26,11 @@ public record LicenseStatusResponse(
     LocalDateTime endsAt,
     LocalDateTime graceUntil,
     LocalDateTime renewsAt,
-    boolean paymentFailed
+    boolean paymentFailed,
+    String interval
 ) {
 
     public static LicenseStatusResponse free() {
-        return new LicenseStatusResponse(LicenseState.FREE, null, null, null, null, null, null, null, null, false);
+        return new LicenseStatusResponse(LicenseState.FREE, null, null, null, null, null, null, null, null, false, null);
     }
 }

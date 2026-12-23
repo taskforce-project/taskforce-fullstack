@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.JsonNode;
  * @param endedAt     la fin d'un abonnement arrêté
  * @param metadata    ce que le Checkout y a écrit : l'équipe ({@link #ORGANIZATION}), ou la personne et le nom de l'équipe
  *                    à créer ({@link #OWNER}, {@link #TEAM})
+ * @param interval    la période de son prix, au mois ou à l'année ; vide si Stripe en dit une autre
  */
 public record StripeSubscription(
     String id,
@@ -29,8 +30,17 @@ public record StripeSubscription(
     Instant periodEnd,
     int quantity,
     String priceId,
-    Map<String, String> metadata
+    Map<String, String> metadata,
+    BillingInterval interval
 ) {
+
+    /** Un abonnement dont la période n'est pas lue. */
+    public StripeSubscription(String id, String customerId, String status, boolean cancelAtPeriodEnd, Instant cancelAt,
+                              Instant endedAt, Instant periodStart, Instant periodEnd, int quantity, String priceId,
+                              Map<String, String> metadata) {
+        this(id, customerId, status, cancelAtPeriodEnd, cancelAt, endedAt, periodStart, periodEnd, quantity, priceId,
+            metadata, null);
+    }
 
     /** L'équipe qui paie, quand elle existait au Checkout : son identifiant public. */
     public static final String ORGANIZATION = "tf_organization";
@@ -65,7 +75,20 @@ public record StripeSubscription(
             first(instant(item, "current_period_end"), instant(json, "current_period_end")),
             item.path("quantity").asInt(0),
             text(item.path("price"), "id"),
-            Map.copyOf(metadata)));
+            Map.copyOf(metadata),
+            interval(item.path("price").path("recurring"))));
+    }
+
+    /** La période d'un prix récurrent, une fois par mois ou par an ; une autre n'est pas celle d'une offre d'équipe. */
+    private static BillingInterval interval(JsonNode recurring) {
+        if (recurring.path("interval_count").asInt(1) != 1) {
+            return null;
+        }
+        return switch (recurring.path("interval").asText("")) {
+            case "month" -> BillingInterval.MONTH;
+            case "year" -> BillingInterval.YEAR;
+            default -> null;
+        };
     }
 
     /** Le client : son identifiant, ou l'objet entier quand la réponse l'a développé. */

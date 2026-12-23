@@ -26,7 +26,8 @@ class StripeSubscriptionTest {
         StripeSubscription subscription = StripeSubscription.from(json("""
             {'id':'sub_1','object':'subscription','customer':'cus_1','status':'active','cancel_at_period_end':false,
              'cancel_at':null,'ended_at':null,
-             'items':{'object':'list','data':[{'id':'si_1','quantity':5,'price':{'id':'price_month'},
+             'items':{'object':'list','data':[{'id':'si_1','quantity':5,
+               'price':{'id':'price_month','recurring':{'interval':'month','interval_count':1}},
                'current_period_start':1767225600,'current_period_end':1769904000}]},
              'metadata':{'tf_organization':'4f0c6a59-63c0-4c43-8f59-0d2b4a0b8a11','note':7}}
             """)).orElseThrow();
@@ -40,6 +41,7 @@ class StripeSubscriptionTest {
         assertThat(subscription.periodEnd()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
         assertThat(subscription.quantity()).isEqualTo(5);
         assertThat(subscription.priceId()).isEqualTo("price_month");
+        assertThat(subscription.interval()).isEqualTo(BillingInterval.MONTH);
         assertThat(subscription.meta(StripeSubscription.ORGANIZATION)).isEqualTo("4f0c6a59-63c0-4c43-8f59-0d2b4a0b8a11");
         // Ce qui n'est pas du texte n'est pas une donnée du Checkout.
         assertThat(subscription.metadata()).doesNotContainKey("note");
@@ -75,6 +77,22 @@ class StripeSubscriptionTest {
         assertThat(subscription.meta(StripeSubscription.OWNER)).isEqualTo("kc-1");
         assertThat(subscription.quantity()).isZero();
         assertThat(subscription.periodEnd()).isNull();
+        assertThat(subscription.interval()).isNull();
+    }
+
+    @Test
+    @DisplayName("la période du prix : à l'année aussi ; tous les trois mois ou chaque semaine, ce n'est pas celle d'une équipe")
+    void the_interval_of_the_price() throws Exception {
+        assertThat(interval("{'interval':'year','interval_count':1}")).isEqualTo(BillingInterval.YEAR);
+        assertThat(interval("{'interval':'year'}")).isEqualTo(BillingInterval.YEAR);
+        assertThat(interval("{'interval':'month','interval_count':3}")).isNull();
+        assertThat(interval("{'interval':'week','interval_count':1}")).isNull();
+        assertThat(interval("null")).isNull();
+    }
+
+    private static BillingInterval interval(String recurring) throws Exception {
+        return StripeSubscription.from(json("{'id':'sub_4','object':'subscription','status':'active','items':{'data':"
+            + "[{'quantity':2,'price':{'id':'price_x','recurring':" + recurring + "}}]}}")).orElseThrow().interval();
     }
 
     @Test

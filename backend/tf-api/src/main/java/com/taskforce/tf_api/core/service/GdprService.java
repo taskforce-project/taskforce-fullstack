@@ -409,7 +409,7 @@ public class GdprService {
                 + "WHERE organization_id = ? AND user_id = ?", team, heir);
             jdbcTemplate.update("UPDATE organizations SET paid_until = COALESCE(renews_at, paid_until), renews_at = NULL, "
                 + "stripe_customer_id = NULL, stripe_subscription_id = NULL, subscription_status = NULL, "
-                + "updated_at = now() AT TIME ZONE 'UTC' WHERE id = ?", team);
+                + "subscription_interval = NULL, updated_at = now() AT TIME ZONE 'UTC' WHERE id = ?", team);
         } else {
             jdbcTemplate.update("DELETE FROM organizations WHERE id = ?", team);
         }

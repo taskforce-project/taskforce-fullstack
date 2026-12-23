@@ -71,6 +71,12 @@ function endingLine(t: Texts, status: LicenseStatus): string {
   return (status.plan === "TRIAL" ? t.endingTrial : t.ending).replace("{date}", licenseDay(status.endsAt))
 }
 
+/** Le renouvellement, avec sa période quand la licence la dit : « Renews monthly on 12 January 2027. » */
+function renewalLine(t: Texts, status: LicenseStatus, renewsAt: string): string {
+  const line = status.interval === "MONTH" ? t.renewsMonthlyOn : status.interval === "YEAR" ? t.renewsYearlyOn : t.renewsOn
+  return line.replace("{date}", licenseDay(renewsAt))
+}
+
 /** Ce que la carte dit de l'échéance, état par état. */
 export function validityLine(t: Texts, status: LicenseStatus): string {
   switch (status.state) {
@@ -79,7 +85,7 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
     case "ACTIVE":
       // L'abonnement qui se renouvelle dit quand, sans fin ; l'offre qui finit dit sa fin.
       if (status.paymentFailed && status.endsAt) return endingLine(t, status)
-      if (status.renewsAt) return t.renewsOn.replace("{date}", licenseDay(status.renewsAt))
+      if (status.renewsAt) return renewalLine(t, status, status.renewsAt)
       return status.endsAt ? t.endsOn.replace("{date}", licenseDay(status.endsAt)) : t.renewed
     case "ENDING":
       return status.paymentFailed ? endingLine(t, status) : t.endsOn.replace("{date}", licenseDay(status.endsAt))

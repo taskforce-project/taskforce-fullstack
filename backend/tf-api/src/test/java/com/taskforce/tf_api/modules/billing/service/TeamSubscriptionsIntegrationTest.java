@@ -36,6 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.modules.billing.stripe.BillingInterval;
 import com.taskforce.tf_api.modules.billing.stripe.StripeGateway;
 import com.taskforce.tf_api.modules.billing.stripe.StripeSubscription;
 import com.taskforce.tf_api.modules.licensing.domain.Organization;
@@ -82,6 +83,12 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
             .build());
     }
 
+    /** Le même abonnement, d'un prix à l'année. */
+    private static StripeSubscription yearly(StripeSubscription s) {
+        return new StripeSubscription(s.id(), s.customerId(), s.status(), s.cancelAtPeriodEnd(), s.cancelAt(), s.endedAt(),
+            s.periodStart(), s.periodEnd(), s.quantity(), s.priceId(), s.metadata(), BillingInterval.YEAR);
+    }
+
     private void join(Organization team, User user, OrganizationRole role) {
         members.saveAndFlush(OrganizationMember.builder().organization(team).user(user).role(role).build());
     }
@@ -102,7 +109,7 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
     void a_known_subscription_writes_its_team() {
         Organization engines = team("Engines", OrganizationPlan.TEAM, "sub_known", "past_due");
 
-        assertThat(teams.apply(subscription("sub_known", "active", 5, Map.of()), NOW)).isTrue();
+        assertThat(teams.apply(yearly(subscription("sub_known", "active", 5, Map.of())), NOW)).isTrue();
 
         Organization written = reread(engines);
         assertThat(written.getPlan()).isEqualTo(OrganizationPlan.TEAM);
@@ -111,6 +118,7 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
         assertThat(written.getRenewsAt()).isEqualTo(LocalDateTime.of(2026, 4, 1, 0, 0));
         assertThat(written.getSubscriptionStatus()).isEqualTo("active");
         assertThat(written.getStripeCustomerId()).isEqualTo("cus_sub_known");
+        assertThat(written.getSubscriptionInterval()).isEqualTo("YEAR");
         assertThat(written.renews()).isTrue();
         assertThat(written.paymentFailed()).isFalse();
     }

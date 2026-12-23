@@ -50,6 +50,10 @@ describe("the words of the desktop license", () => {
     const renewing = { ...TEAM, renewsAt: "2027-01-31T00:00:00" }
 
     expect(validityLine(t, renewing)).toBe(`Renews on ${licenseDay("2027-01-31T00:00:00")}.`)
+    // La licence dit la période de l'abonnement : la carte dit à quel rythme il se renouvelle.
+    expect(validityLine(t, { ...renewing, interval: "MONTH" })).toBe("Renews monthly on 31 January 2027.")
+    expect(validityLine(t, { ...renewing, interval: "YEAR" })).toBe("Renews yearly on 31 January 2027.")
+    expect(validityLine(t, { ...renewing, interval: null })).toBe("Renews on 31 January 2027.")
     expect(cardLines(t, renewing)).toEqual(["Analytical Engines, up to 5 people. You are a member.", "Renews on 31 January 2027."])
     expect(noticeText(t, renewing)).toBeNull()
     expect(keepsLine(t, renewing)).toBeNull()

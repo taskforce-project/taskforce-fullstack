@@ -35,6 +35,11 @@ export interface LicenseStatus {
   renewsAt: string | null
   /** Un paiement de l'abonnement a échoué, et Stripe le relance : l'offre finit à `endsAt` si rien ne change. */
   paymentFailed: boolean
+  /**
+   * La période de l'abonnement Stripe de l'équipe, tant qu'il court (résilié, jusqu'à sa fin) ; vide sans lui, et
+   * absente d'une licence signée avant ce champ.
+   */
+  interval?: "MONTH" | "YEAR" | null
 }
 
 export async function getLicenseStatus(): Promise<LicenseStatus> {

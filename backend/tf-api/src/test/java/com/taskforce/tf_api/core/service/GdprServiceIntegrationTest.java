@@ -271,7 +271,8 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
     /** L'abonnement Stripe d'une équipe, tel que les webhooks l'ont écrit (V141). */
     private void pays(Long team, String subscription, String status, String renewsAt, String paidUntil) {
         jdbcTemplate.update("UPDATE organizations SET plan = 'TEAM', stripe_customer_id = ?, stripe_subscription_id = ?, "
-            + "subscription_status = ?, renews_at = CAST(? AS timestamp), paid_until = CAST(? AS timestamp) WHERE id = ?",
+            + "subscription_status = ?, subscription_interval = 'MONTH', renews_at = CAST(? AS timestamp), "
+            + "paid_until = CAST(? AS timestamp) WHERE id = ?",
             "cus_" + subscription, subscription, status, renewsAt, paidUntil, team);
     }
 
@@ -296,7 +297,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         entityManager.flush();
 
         Map<String, Object> handed = jdbcTemplate.queryForMap("SELECT plan, paid_until, renews_at, stripe_customer_id, "
-            + "stripe_subscription_id, subscription_status FROM organizations WHERE id = ?", shared);
+            + "stripe_subscription_id, subscription_status, subscription_interval FROM organizations WHERE id = ?", shared);
         assertThat(handed.get("plan")).isEqualTo("TEAM");
         // La période payée, jusqu'à son renouvellement qui n'aura pas lieu, sans la marge d'un webhook en retard.
         assertThat(handed.get("paid_until")).hasToString("2027-01-31 00:00:00.0");
@@ -304,6 +305,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(handed.get("stripe_customer_id")).isNull();
         assertThat(handed.get("stripe_subscription_id")).isNull();
         assertThat(handed.get("subscription_status")).isNull();
+        assertThat(handed.get("subscription_interval")).isNull();
         assertThat(left("organizations", "id", solo)).isZero();
         assertThat(jdbcTemplate.queryForObject("SELECT stripe_customer_id FROM organizations WHERE id = ?", String.class,
             over)).isNull();

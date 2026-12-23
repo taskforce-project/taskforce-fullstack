@@ -61,6 +61,23 @@ class LicenseTest {
     }
 
     @Test
+    @DisplayName("la période de l'abonnement qui court se relit ; une autre valeur ne se lit pas, et ne fait pas tomber la "
+        + "licence")
+    void the_interval_reads_back() {
+        Instant iat = Instant.parse("2026-12-07T10:00:00Z");
+        License yearly = new License("kc-ada", null, "Analytical", OrganizationRole.OWNER, OrganizationPlan.TEAM, 5, iat,
+            Instant.parse("2027-01-06T10:00:00Z"), null, "ab12", Instant.parse("2027-12-07T00:00:00Z"), false, "YEAR");
+
+        assertThat(yearly.toJson().path("interval").asText()).isEqualTo("YEAR");
+        assertThat(License.from(yearly.toJson())).contains(yearly);
+        assertThat(License.from(yearly.toJson().put("interval", "WEEK"))).hasValueSatisfying(license ->
+            assertThat(license.interval()).isNull());
+        License none = license(iat, Instant.parse("2027-01-06T10:00:00Z"), null);
+        assertThat(none.toJson().has("interval")).isFalse();
+        assertThat(License.from(none.toJson())).hasValueSatisfying(license -> assertThat(license.interval()).isNull());
+    }
+
+    @Test
     @DisplayName("une licence d'avant ces champs se lit sans eux ; mal formés, ils ne font pas tomber la licence")
     void renews_and_payment_are_optional() {
         License before = license(Instant.parse("2026-12-07T10:00:00Z"), Instant.parse("2027-01-06T10:00:00Z"), null);

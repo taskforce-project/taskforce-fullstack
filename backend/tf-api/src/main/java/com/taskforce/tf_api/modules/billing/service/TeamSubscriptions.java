@@ -206,6 +206,9 @@ public class TeamSubscriptions {
             team.setStripeCustomerId(subscription.customerId());
         }
         team.setSubscriptionStatus(subscription.status());
+        if (subscription.interval() != null) {
+            team.setSubscriptionInterval(subscription.interval().name());
+        }
         terms.ifPresent(t -> {
             if (!t.paying() && team.getPlan() != OrganizationPlan.TEAM) {
                 // Une offre donnée à la main (grant-license.sh) depuis la fin de cet abonnement : un événement tardif de

@@ -105,7 +105,8 @@ public class LicenseIssuer {
         return new License(user.getKeycloakId(), organization.getUuid(), organization.getName(),
             member.getRole(), organization.getPlan(), organization.getSeats(), now,
             ends == null || renewBy.isBefore(ends) ? renewBy : ends, ends, device(sessionToken), renews,
-            organization.paymentFailed());
+            organization.paymentFailed(),
+            organization.hasRunningSubscription() ? organization.getSubscriptionInterval() : null);
     }
 
     /** L'empreinte de la session du poste, en hexadécimal : la coque la calcule de même ({@code desktop/src/license.ts}). */

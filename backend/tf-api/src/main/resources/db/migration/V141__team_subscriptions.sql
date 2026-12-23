@@ -10,6 +10,8 @@ ALTER TABLE organizations
     -- Le statut de l'abonnement tel que Stripe l'écrit (active, past_due, canceled...) : sans liste fermée, un statut
     -- que Stripe ajouterait ne ferait pas échouer les webhooks.
     ADD COLUMN subscription_status    VARCHAR(24),
+    -- La période de cet abonnement, d'après son prix : la licence la dit, et l'app « Renews monthly on ».
+    ADD COLUMN subscription_interval  VARCHAR(5) CHECK (subscription_interval IN ('MONTH', 'YEAR')),
     -- Le prochain renouvellement (UTC), quand l'abonnement se renouvelle : la licence n'a alors pas de fin, et l'app dit
     -- « Renews on ». Vide quand il est résilié, quand un paiement a échoué, et sans abonnement.
     ADD COLUMN renews_at              TIMESTAMP;

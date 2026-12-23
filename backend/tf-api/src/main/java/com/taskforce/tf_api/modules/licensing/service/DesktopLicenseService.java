@@ -161,7 +161,7 @@ public class DesktopLicenseService {
         License license = view.license();
         return new LicenseStatusResponse(view.state(), license.plan().name(), license.organizationName(),
             license.role().name(), license.seats(), utc(license.expiresAt()), utc(license.endsAt()), utc(view.graceUntil()),
-            utc(license.renewsAt()), license.paymentFailed());
+            utc(license.renewsAt()), license.paymentFailed(), license.interval());
     }
 
     private static LocalDateTime utc(Instant instant) {

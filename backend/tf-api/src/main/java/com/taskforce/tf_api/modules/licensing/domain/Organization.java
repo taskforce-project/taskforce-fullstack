@@ -69,6 +69,10 @@ public class Organization extends AuditableEntity {
     @Column(name = "subscription_status", length = 24)
     private String subscriptionStatus;
 
+    /** La période de cet abonnement, d'après son prix : {@code MONTH} ou {@code YEAR} (V141). */
+    @Column(name = "subscription_interval", length = 5)
+    private String subscriptionInterval;
+
     /**
      * Le prochain renouvellement (UTC), quand l'abonnement se renouvelle : la licence n'a alors pas de fin. Vide quand il
      * est résilié, quand un paiement a échoué, et sans abonnement.

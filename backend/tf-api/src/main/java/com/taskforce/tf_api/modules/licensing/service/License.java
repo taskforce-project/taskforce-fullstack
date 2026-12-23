@@ -3,6 +3,7 @@ package com.taskforce.tf_api.modules.licensing.service;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -17,7 +18,9 @@ import com.taskforce.tf_api.modules.licensing.domain.OrganizationRole;
  * sans être renouvelée ({@code exp}, 30 jours au plus). {@code ends} est la fin de l'offre quand elle en a une (un essai, une attribution
  * à la main, un abonnement résilié ou dont le paiement a échoué) : la licence ne la dépasse pas, et l'app prévient avant.
  * Un abonnement qui se renouvelle n'en a pas : {@code renews} dit alors son prochain renouvellement. {@code payment}
- * vaut {@code failed} quand le dernier paiement a échoué : l'app le dit avec la fin. {@code device} est l'empreinte
+ * vaut {@code failed} quand le dernier paiement a échoué : l'app le dit avec la fin. {@code interval} dit, tant que
+ * l'équipe paie par un abonnement Stripe qui court, sa période ({@code MONTH} ou {@code YEAR}) : la propriétaire le gère
+ * alors dans le portail, et sans lui elle paie l'équipe. {@code device} est l'empreinte
  * SHA-256 de la session du poste : copiée sur un autre poste, la licence ne vaut pas.
  *
  * <p>Le lecteur est tolérant, pour que le service puisse ajouter un champ sans casser les apps déjà installées : il
@@ -38,7 +41,8 @@ public record License(
     Instant endsAt,
     String device,
     Instant renewsAt,
-    boolean paymentFailed
+    boolean paymentFailed,
+    String interval
 ) {
 
     public static final int VERSION = 1;
@@ -49,6 +53,17 @@ public record License(
                    OrganizationPlan plan, int seats, Instant issuedAt, Instant expiresAt, Instant endsAt, String device) {
         this(subject, organizationId, organizationName, role, plan, seats, issuedAt, expiresAt, endsAt, device, null, false);
     }
+
+    /** Une licence d'abonnement dont la période n'est pas dite. */
+    public License(String subject, UUID organizationId, String organizationName, OrganizationRole role,
+                   OrganizationPlan plan, int seats, Instant issuedAt, Instant expiresAt, Instant endsAt, String device,
+                   Instant renewsAt, boolean paymentFailed) {
+        this(subject, organizationId, organizationName, role, plan, seats, issuedAt, expiresAt, endsAt, device, renewsAt,
+            paymentFailed, null);
+    }
+
+    /** Les périodes qu'un abonnement d'équipe peut avoir. */
+    private static final Set<String> INTERVALS = Set.of("MONTH", "YEAR");
 
     /** Le corps signé de la licence. */
     public ObjectNode toJson() {
@@ -76,6 +91,9 @@ public record License(
         if (paymentFailed) {
             json.put("payment", PAYMENT_FAILED);
         }
+        if (interval != null) {
+            json.put("interval", interval);
+        }
         json.put("device", device);
         return json;
     }
@@ -102,12 +120,18 @@ public record License(
                 json.hasNonNull("ends") ? Instant.parse(text(json, "ends")) : null,
                 text(json, "device"),
                 optionalInstant(json, "renews"),
-                PAYMENT_FAILED.equals(optionalText(json, "payment")));
+                PAYMENT_FAILED.equals(optionalText(json, "payment")),
+                interval(optionalText(json, "interval")));
             return license.seats() > 0 && license.issuedAt().isBefore(license.expiresAt())
                 ? Optional.of(license) : Optional.empty();
         } catch (IllegalArgumentException | DateTimeParseException e) {
             return Optional.empty();
         }
+    }
+
+    /** La période d'un abonnement, que l'app peut ignorer : une autre valeur ne se lit pas. */
+    private static String interval(String value) {
+        return value != null && INTERVALS.contains(value) ? value : null;
     }
 
     private static String optionalText(JsonNode node, String field) {
