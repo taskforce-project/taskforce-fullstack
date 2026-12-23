@@ -264,6 +264,29 @@ describe("paying for the team from the desktop app", () => {
     expect(store.getState().opening).toBe(false)
   })
 
+  it("reads the license online once when the window comes back from the customer portal", async () => {
+    const billing = shellWithBilling()
+    monotonicTime()
+    const { store, getLicenseStatus } = await loadStore()
+    getLicenseStatus.mockResolvedValue(PAID)
+    const stop = store.getState().watch()
+    await store.getState().load()
+
+    window.dispatchEvent(new Event("focus"))
+    expect(billing.refreshLicense).not.toHaveBeenCalled()
+
+    await store.getState().openPortal()
+    window.dispatchEvent(new Event("focus"))
+    await vi.waitFor(() => expect(getLicenseStatus).toHaveBeenCalledTimes(2))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+
+    // Une fois : le retour suivant suit la règle d'avant, une minute au moins après la lecture précédente.
+    window.dispatchEvent(new Event("focus"))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+    stop()
+  })
+
   it("opens the customer portal, and says why it did not", async () => {
     const billing = shellWithBilling()
     const { store } = await loadStore()

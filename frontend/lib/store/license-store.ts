@@ -36,7 +36,8 @@ interface LicenseStore {
   /**
    * Relit la licence quand elle a pu changer : la coque l'a relue en ligne, tout de suite ; la fenêtre revient au premier
    * plan (une date a pu passer), une minute au moins après la lecture précédente (cf. {@link REREAD_AFTER_MS}). L'horloge
-   * reculée se relit à chaque retour : la personne la remet à l'heure, puis revient voir. Rend de quoi arrêter.
+   * reculée se relit à chaque retour : la personne la remet à l'heure, puis revient voir. Au retour du portail de Stripe,
+   * la licence se relit en ligne, une fois : l'abonnement a pu y changer (résilié, l'autre période). Rend de quoi arrêter.
    */
   watch: () => () => void
   /** Ferme le bandeau : retenu par sa clé, ou jusqu'au prochain lancement sans clé. */
@@ -48,7 +49,10 @@ interface LicenseStore {
   checkout: (choice: DesktopCheckoutChoice) => Promise<boolean>
   /** Ouvre le portail client de Stripe ; `false` s'il ne s'est pas ouvert (`billingError` dit pourquoi). */
   openPortal: () => Promise<boolean>
-  /** Relit la licence en ligne tout de suite, pendant l'attente ou après elle ; `true` quand l'équipe payée est là. */
+  /**
+   * Relit la licence en ligne tout de suite : pendant l'attente d'un paiement ou après elle, au retour du portail ; `true`
+   * quand l'équipe payée est là.
+   */
   checkPayment: () => Promise<boolean>
   /** La personne a vu la fin de l'attente : le dialogue repart du choix, l'erreur s'efface. */
   resetBilling: () => void
@@ -82,6 +86,9 @@ const OPEN_FAILED = "The payment page didn't open. Try again in a moment."
 /** La prochaine relecture de l'attente, et quand l'attente a commencé (monotone). */
 let paymentTimer: ReturnType<typeof setTimeout> | null = null
 let paymentSince = 0
+
+/** Le portail de Stripe s'est ouvert dans le navigateur : le prochain retour sur la fenêtre relit la licence en ligne. */
+let backFromPortal = false
 
 function stopPaymentTimer(): void {
   if (paymentTimer !== null) clearTimeout(paymentTimer)
@@ -120,6 +127,11 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
     if (!IS_DESKTOP) return () => {}
     const reload = () => void get().load()
     const back = () => {
+      if (backFromPortal) {
+        backFromPortal = false
+        void get().checkPayment()
+        return
+      }
       if (get().status?.state !== "CLOCK" && performance.now() - readAt < REREAD_AFTER_MS) return
       reload()
     }
@@ -186,6 +198,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
     set({ opening: true, billingError: null })
     const result = await openPage(() => billing.portal())
     set({ opening: false, billingError: result.ok ? null : result.error })
+    if (result.ok) backFromPortal = true
     return result.ok
   },
 
