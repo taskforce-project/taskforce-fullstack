@@ -62,10 +62,12 @@ function graceEndsWithPlan(status: LicenseStatus): boolean {
 
 /**
  * La fin prévue de l'offre, ou de l'essai, avec sa date. Un paiement échoué la dit avec ce qui l'évite : Stripe relance,
- * et la carte mise à jour garde l'offre.
+ * et la carte mise à jour garde l'offre. Seule la propriétaire la met à jour : elle lit où, les autres lisent qui.
  */
 function endingLine(t: Texts, status: LicenseStatus): string {
-  if (status.paymentFailed) return t.paymentFailed.replace("{date}", licenseDay(status.endsAt))
+  if (status.paymentFailed) {
+    return (status.role === "OWNER" ? t.paymentFailedOwner : t.paymentFailedMember).replace("{date}", licenseDay(status.endsAt))
+  }
   return (status.plan === "TRIAL" ? t.endingTrial : t.ending).replace("{date}", licenseDay(status.endsAt))
 }
 
@@ -110,10 +112,13 @@ export function cardLines(t: Texts, status: LicenseStatus): string[] {
 
 /**
  * Le ton du bandeau : une information pour la fin prévue de l'offre, l'offre finie et la grâce qui finit avec l'offre,
- * qui ne demandent rien ; un avertissement pour la grâce, l'offre perdue hors ligne et l'horloge, où la personne a
- * quelque chose à faire.
+ * qui ne demandent rien ; un avertissement pour le paiement échoué, la grâce, l'offre perdue hors ligne et l'horloge, où
+ * il y a quelque chose à faire. Le paiement échoué est le seul où l'équipe se perd si personne n'agit.
  */
 export function noticeTone(status: LicenseStatus): "info" | "warning" {
+  if (status.paymentFailed && (status.state === "ACTIVE" || status.state === "ENDING" || status.state === "GRACE")) {
+    return "warning"
+  }
   if (status.state === "GRACE") return graceEndsWithPlan(status) ? "info" : "warning"
   return status.state === "LAPSED" || status.state === "CLOCK" ? "warning" : "info"
 }
