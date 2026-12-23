@@ -1,6 +1,6 @@
 import { domainToASCII, domainToUnicode } from "node:url"
 
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { asciiHostOf, browserAddress, decodePunycode, encodePunycode, hostWritten, mixesAlphabets, readableAddress, readsBack,
   unicodeHost } from "./site-name"
@@ -97,6 +97,47 @@ describe("readsBack", () => {
     expect(readsBack("xn--abc-")).toBe(false)
     expect(readsBack("xn--")).toBe(false)
     expect(readsBack("xn--abc!")).toBe(false)
+  })
+})
+
+describe("readsBack, where the browser's URL reads every xn-- label (R159 of #598, F2)", () => {
+  beforeEach(() => {
+    const Real = URL
+    // Un Chromium indulgent : il relit toute étiquette xn-- telle qu'écrite. Seule la condition de l'app la refuse.
+    vi.stubGlobal("URL", class extends Real {
+      constructor(url: string | URL, base?: string | URL) {
+        const label = /^https:\/\/(xn--[^/]*)\/$/i.exec(String(url))?.[1]
+        super(label ? "https://chromium.invalid/" : url, base)
+        if (label) Object.defineProperty(this, "hostname", { value: label.toLowerCase() })
+      }
+    })
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    ["out of NFC", "a\u0301\u00e9"],
+    ["with a format character", "ab\u200bc\u00e9"],
+    ["with a private-use character", "ab\ue000c"],
+    ["with a noncharacter", "ab\ufdd0c"],
+    ["with a space", "ab\u00a0c"],
+    ["with a line separator", "ab\u2028c"],
+    ["with a paragraph separator", "ab\u2029c"],
+    ["with a control character", "ab\u0085c"],
+  ])("refuses a name %s, though the browser reads it", (_, name) => {
+    const label = `xn--${encodePunycode(name)}`
+    expect(new URL(`https://${label}/`).hostname).toBe(label)
+
+    expect(readsBack(label)).toBe(false)
+    expect(unicodeHost(`${label}.com`)).toBe(`${label}.com`)
+  })
+
+  it("reads back a name that holds none of them, the two joiners included", () => {
+    expect(readsBack(`xn--${encodePunycode("abc\u00e9")}`)).toBe(true)
+    expect(readsBack(`xn--${encodePunycode("ab\u200cc\u00e9")}`)).toBe(true)
+    expect(readsBack(`xn--${encodePunycode("ab\u200dc\u00e9")}`)).toBe(true)
   })
 })
 
