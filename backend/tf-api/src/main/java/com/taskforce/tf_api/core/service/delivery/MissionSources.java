@@ -72,6 +72,14 @@ public class MissionSources {
      */
     static final String FROM_THE_BROWSER = "Open the site in your browser, then copy its address from the address bar and paste it here.";
     static final String NOT_A_SITE_NAME = "This site's name isn't one the web can use: check how it is written.";
+    static final String NOT_WEB = "This isn't a web address: give one that starts with https://.";
+    static final String UNREADABLE = "This address can't be read as it is written: check it, or copy it from your browser's address bar.";
+    /** Le début d'une adresse du web, en majuscules ou non. */
+    private static final Pattern WEB = Pattern.compile("^https?://", Pattern.CASE_INSENSITIVE);
+    /** Ce qu'une adresse du web ne tient pas tel quel, hors des espaces et des caractères qui ne se voient pas. */
+    private static final String UNSAFE = "\"<>\\^`{|}";
+    /** Ce qui se lit d'une adresse avant le caractère qu'elle ne tient pas, au plus. */
+    private static final int BEFORE = 60;
 
     private final WorkspaceSourceRepository workspaceSources;
 
@@ -159,6 +167,14 @@ public class MissionSources {
         if (url.length() > MAX_URL) {
             return "A source is 2,048 characters at most.";
         }
+        if (!WEB.matcher(url).lookingAt()) {
+            return NOT_WEB;
+        }
+        // Une espace, un guillemet ou une accolade : l'adresse les tient en %XX, et la personne lit lequel, et où (N2).
+        String unsafe = unsafeCharacter(url);
+        if (unsafe != null) {
+            return unsafe;
+        }
         // Un nom de site hors ASCII (« bücher.de ») se lit sous sa forme ASCII (« xn--bcher-kva.de ») : l'URL standard
         // n'en donne pas l'hôte autrement (R161 de #570, F3).
         String ascii = asciiHost(url);
@@ -171,11 +187,14 @@ public class MissionSources {
         try {
             uri = new URI(ascii);
         } catch (URISyntaxException e) {
-            return "This isn't a web address: give one that starts with https://.";
+            return UNREADABLE;
         }
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        if ((!scheme.equals("https") && !scheme.equals("http")) || uri.getHost() == null || uri.getHost().isEmpty()) {
-            return "This isn't a web address: give one that starts with https://.";
+        if (!scheme.equals("https") && !scheme.equals("http")) {
+            return NOT_WEB;
+        }
+        if (uri.getHost() == null || uri.getHost().isEmpty()) {
+            return NOT_A_SITE_NAME;
         }
         if (uri.getRawUserInfo() != null) {
             return "A source can't carry a user name or a password.";
@@ -280,6 +299,46 @@ public class MissionSources {
                 + ": some programs drop it, others keep it, and each reading is a different site.";
         }
         return readings + " " + FROM_THE_BROWSER;
+    }
+
+    /**
+     * Le premier caractère qu'une adresse du web ne tient pas tel quel, en mots : lequel, après quoi, et ce qui s'écrit à sa
+     * place, comme le navigateur et le runner l'écrivent (R161 de #570, second tour, N2). Une espace, un caractère qui ne se
+     * voit pas, ou {@code " < > \ ^ ` { | }}. Null quand elle n'en a aucun. L'app dit la même chose avant tout envoi.
+     */
+    static String unsafeCharacter(String url) {
+        for (int i = 0; i < url.length(); ) {
+            int c = url.codePointAt(i);
+            String name = c == ' ' ? "a space"
+                : c == '"' ? "a double quote"
+                : c == '\\' ? "a backslash"
+                : UNSAFE.indexOf(c) >= 0 ? "\u201c" + (char) c + "\u201d"
+                : Character.isISOControl(c) ? "an invisible character (" + codeOf(c) + ")"
+                : c > 0x7f && Character.isSpaceChar(c) ? "a space (" + codeOf(c) + ")"
+                : null;
+            if (name != null) {
+                String before = url.substring(0, i);
+                if (before.length() > BEFORE) before = "\u2026" + before.substring(before.length() - BEFORE);
+                return "This address has " + name + " after \u201c" + before + "\u201d, which a web address can't hold as it is: write "
+                    + percentOf(c) + " in its place, or copy the address from your browser's address bar.";
+            }
+            i += Character.charCount(c);
+        }
+        return null;
+    }
+
+    /** Le code d'un caractère : {@code U+00A0}. */
+    private static String codeOf(int c) {
+        return String.format(Locale.ROOT, "U+%04X", c);
+    }
+
+    /** Un caractère tel qu'une adresse l'écrit : chacun de ses octets en UTF-8, en {@code %XX}. */
+    private static String percentOf(int c) {
+        StringBuilder out = new StringBuilder();
+        for (byte b : Character.toString(c).getBytes(java.nio.charset.StandardCharsets.UTF_8)) {
+            out.append('%').append(String.format(Locale.ROOT, "%02X", b & 0xff));
+        }
+        return out.toString();
     }
 
     /** Une IPv4 en quatre nombres décimaux, chacun écrit en entier. */

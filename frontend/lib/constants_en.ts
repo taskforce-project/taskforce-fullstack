@@ -965,6 +965,16 @@ export const CONSTANTS_EN = {
       urlPlaceholder: "https://docs.example.com/",
       // Said by TaskForce, where the browser only said "Please enter a URL." (R161 of #570, F3).
       noScheme: "Start the address with https://, as in https://docs.example.com/.",
+      // A character an address can't hold as it is: which one, after what, and what is written in its place (R161 of #570,
+      // second round, N2). The server says the same.
+      unsafe: "This address has {what} after “{before}”, which a web address can't hold as it is: write {code} in its place, or copy the address from your browser's address bar.",
+      unsafeNames: {
+        space: "a space",
+        quote: "a double quote",
+        backslash: "a backslash",
+        invisible: "an invisible character ({code})",
+        otherSpace: "a space ({code})",
+      },
       noteLabel: "Why it's here (optional)",
       notePlaceholder: "The framework we use",
       add: "Add the source",

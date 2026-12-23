@@ -139,6 +139,20 @@ describe("SourcesSection", () => {
     await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.example.com/blog", null))
   })
 
+  it("an address in https:// with a space gets its true reason, the character named, before anything is sent (R161 of #570, second round, N2)", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://docs.example.com/release notes/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    expect(screen.getByRole("alert")).toHaveTextContent("This address has a space after “https://docs.example.com/release”, which a "
+      + "web address can't hold as it is: write %20 in its place, or copy the address from your browser's address bar.")
+    expect(screen.getByRole("alert")).not.toHaveTextContent("https://, as in")
+    expect(address).toHaveAttribute("aria-invalid", "true")
+    expect(addSource).not.toHaveBeenCalled()
+  })
+
   it("a refused source keeps what was typed, and says why", async () => {
     addSource.mockImplementation(async () => {
       useSourcesStore.setState({ error: "This address isn't on the public web (it is on a local or private network): it can't be a source." })

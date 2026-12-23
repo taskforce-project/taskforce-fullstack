@@ -1,0 +1,57 @@
+import { fill, type RulesTexts } from "@/lib/rules/rule-words"
+
+// ---------------------------------------------------------------------------
+// Pourquoi une adresse ne peut pas être une source, dit avant tout envoi, dans les mots du serveur (MissionSources) : sans
+// son schéma, le navigateur ne disait que « Please enter a URL. » (R161 de #570, F3), et une adresse en https:// qui a une
+// espace se disait « give one that starts with https:// » (second tour, N2). Le reste, le serveur en juge.
+// ---------------------------------------------------------------------------
+
+/** Ce qu'une adresse du web ne tient pas tel quel, hors des espaces et des caractères qui ne se voient pas. */
+const UNSAFE = "\"<>\\^`{|}"
+/** Ce qui se lit d'une adresse avant le caractère qu'elle ne tient pas, au plus. */
+const BEFORE = 60
+const SPACE = /[\p{Zs}\p{Zl}\p{Zp}]/u
+
+/** Un caractère de contrôle, qui ne se voit pas : C0, DEL et C1. */
+function control(char: string): boolean {
+  const code = char.codePointAt(0) ?? 0
+  return code <= 0x1f || (code >= 0x7f && code <= 0x9f)
+}
+
+/** Le code d'un caractère : `U+00A0`. */
+function codeOf(char: string): string {
+  return `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`
+}
+
+/** Un caractère tel qu'une adresse l'écrit : chacun de ses octets en UTF-8, en `%XX`. */
+function percentOf(char: string): string {
+  return Array.from(new TextEncoder().encode(char), (b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`).join("")
+}
+
+/** Le premier caractère qu'une adresse du web ne tient pas tel quel, et ce qui le précède ; null quand elle n'en a aucun. */
+export function unsafeCharacter(address: string): { char: string; before: string } | null {
+  let at = 0
+  for (const char of address) {
+    if (UNSAFE.includes(char) || char === " " || control(char) || ((char.codePointAt(0) ?? 0) > 0x7f && SPACE.test(char))) {
+      const before = address.slice(0, at)
+      return { char, before: before.length > BEFORE ? `…${before.slice(before.length - BEFORE)}` : before }
+    }
+    at += char.length
+  }
+  return null
+}
+
+/** Pourquoi cette adresse ne peut pas être une source, avant tout envoi ; null quand c'est au serveur d'en juger. */
+export function sourceProblem(address: string, w: RulesTexts["sources"]): string | null {
+  if (!/^https?:\/\//i.test(address)) return w.noScheme
+  const unsafe = unsafeCharacter(address)
+  if (unsafe !== null) {
+    const { char, before } = unsafe
+    const names = w.unsafeNames
+    const code = codeOf(char)
+    const what = char === " " ? names.space : char === "\"" ? names.quote : char === "\\" ? names.backslash
+      : UNSAFE.includes(char) ? `“${char}”` : control(char) ? fill(names.invisible, { code }) : fill(names.otherSpace, { code })
+    return fill(w.unsafe, { what, before, code: percentOf(char) })
+  }
+  return null
+}

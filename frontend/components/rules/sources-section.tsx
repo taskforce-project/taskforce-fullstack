@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input"
 import { commandParts, unseenCodes } from "@/lib/delivery/approval-command"
 import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
+import { sourceProblem } from "@/lib/rules/source-problem"
 import { useSourcesStore } from "@/lib/store/sources-store"
 import { hostWritten, mixesAlphabets, readableAddress } from "@/lib/utils/site-name"
 
@@ -84,9 +85,10 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
     event.preventDefault()
     if (!url.trim()) return
     // Sans son schéma, le navigateur ne disait que « Please enter a URL. » : TaskForce dit ce qui manque, avant tout envoi
-    // (R161 de #570, F3).
-    if (!/^https?:\/\//i.test(url.trim())) {
-      setProblem(w.noScheme)
+    // (R161 de #570, F3), comme le caractère qu'une adresse ne tient pas, et où (second tour, N2).
+    const refused = sourceProblem(url.trim(), w)
+    if (refused !== null) {
+      setProblem(refused)
       setFocusTo({ to: "address" })
       return
     }

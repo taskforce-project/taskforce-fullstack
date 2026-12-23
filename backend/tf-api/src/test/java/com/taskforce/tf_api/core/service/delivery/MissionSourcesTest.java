@@ -68,7 +68,7 @@ class MissionSourcesTest {
         assertThat(MissionSources.refusal("https://example.com/" + "a".repeat(2050))).contains("2,048 characters");
         assertThat(MissionSources.refusal("docs.spring.io")).contains("isn't a web address");
         assertThat(MissionSources.refusal("ftp://files.example.com/")).contains("isn't a web address");
-        assertThat(MissionSources.refusal("https://exa mple.com/")).contains("isn't a web address");
+        assertThat(MissionSources.refusal("https://exa mple.com/")).contains("has a space after");
         assertThat(MissionSources.refusal("https://ada:secret@example.com/")).contains("user name or a password");
         assertThat(MissionSources.refusal("http://localhost:8080/")).contains("isn't on the public web");
         assertThat(MissionSources.refusal("http://192.168.1.10/")).contains("isn't on the public web");
@@ -126,7 +126,7 @@ class MissionSourcesTest {
         assertThat(MissionSources.addresses(List.of("See https://b\u00fccher.de/katalog/."))).containsExactly("https://b\u00fccher.de/katalog/");
         // « ß » reste « ß » pour un navigateur, et devient « ss » pour une autre lecture : deux sites, l'adresse se refuse.
         assertThat(MissionSources.refusal("https://fa\u00df.de/")).isEqualTo(MissionSources.twoReadings("fa\u00df.de"));
-        assertThat(MissionSources.refusal("https://b\u00fc cher.de/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
+        assertThat(MissionSources.refusal("https://b\u00fc_cher.de/")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
         // Lu sous sa forme ASCII, un nom local reste local, et un nom d'utilisateur reste refusé.
         assertThat(MissionSources.refusal("http://\u24dbocalhost/")).contains("isn't on the public web");
         assertThat(MissionSources.refusal("https://\u00fc@example.com/")).contains("user name or a password");
@@ -148,5 +148,30 @@ class MissionSourcesTest {
         assertThat(MissionSources.refusal("https://ab.com\u200d/")).contains("at the end of the name, after \u201cab.com\u201d");
         // Jamais la forme ASCII à trouver soi-même : la barre d'adresse du navigateur la donne.
         assertThat(MissionSources.refusal("https://stra\u00dfe.de/")).doesNotContain("xn--").endsWith(MissionSources.FROM_THE_BROWSER);
+    }
+
+    @Test
+    @DisplayName("une adresse en https:// qui a une espace, |, { ou } se refuse pour sa vraie raison, le caractère nommé (R161 de #570, second tour, N2)")
+    void a_character_an_address_cannot_hold_is_named() {
+        assertThat(MissionSources.refusal("https://docs.example.com/release notes/")).isEqualTo("This address has a space after "
+            + "\u201chttps://docs.example.com/release\u201d, which a web address can't hold as it is: write %20 in its place, or copy "
+            + "the address from your browser's address bar.");
+        assertThat(MissionSources.refusal("https://docs.example.com/a|b"))
+            .startsWith("This address has \u201c|\u201d after \u201chttps://docs.example.com/a\u201d").contains("write %7C in its place");
+        assertThat(MissionSources.refusal("https://docs.example.com/{id}")).contains("has \u201c{\u201d after").contains("write %7B");
+        assertThat(MissionSources.refusal("https://docs.example.com/}")).contains("has \u201c}\u201d after").contains("write %7D");
+        assertThat(MissionSources.refusal("https://docs.example.com/\"q\"")).contains("has a double quote after").contains("write %22");
+        assertThat(MissionSources.refusal("https://docs.example.com/a\tb")).contains("has an invisible character (U+0009) after");
+        assertThat(MissionSources.refusal("https://exa\u00a0mple.com/")).contains("has a space (U+00A0) after \u201chttps://exa\u201d")
+            .contains("write %C2%A0");
+        assertThat(MissionSources.refusal("https://b\u00fc cher.de/")).contains("has a space after \u201chttps://b\u00fc\u201d");
+        // Ce qui précède le caractère se lit par sa fin.
+        assertThat(MissionSources.refusal("https://docs.example.com/" + "a".repeat(80) + " b"))
+            .contains("after \u201c\u2026" + "a".repeat(60) + "\u201d");
+        // Jamais « give one that starts with https:// » pour une adresse qui le fait.
+        assertThat(MissionSources.refusal("https://docs.example.com/%zz")).isEqualTo(MissionSources.UNREADABLE);
+        assertThat(MissionSources.refusal("https:///guide")).isEqualTo(MissionSources.NOT_A_SITE_NAME);
+        // Ce qui ne commence pas par https:// le dit d'abord, comme l'app.
+        assertThat(MissionSources.refusal("docs.example.com/a b")).isEqualTo(MissionSources.NOT_WEB);
     }
 }
