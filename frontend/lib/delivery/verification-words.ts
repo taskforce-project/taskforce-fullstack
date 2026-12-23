@@ -629,9 +629,14 @@ function request(page: VerificationPage, t: Texts): Line[] {
   if (r.issue) lines.push({ text: fillText(t.request.issue, { issue: r.issue }), tone: "muted" })
   if (r.description.state === "text") lines.push({ text: t.request.description, body: r.description.text, bodyLabel: t.showDescription })
   else lines.push(textLine(r.description, "description", t) ?? { text: t.request.noDescription, tone: "muted" })
-  if (r.writtenBy) lines.push({ text: fillText(t.request.writtenBy, { who: whoWords(r.writtenBy, t), date: when(r.writtenAt) }) })
+  // Un agent a écrit le texte de la tâche, en tout ou en partie : une seule ligne dit qui a écrit quoi, le compte au nom
+  // duquel la tâche s'est ouverte et l'agent qui en a écrit le texte. Deux lignes l'attribuaient à la personne puis à un agent
+  // (R161 de #595, M1).
+  if (r.writtenByAgent) {
+    lines.push({ text: r.writtenBy ? fillText(t.request.writtenByAgentFor, { who: whoWords(r.writtenBy, t), date: when(r.writtenAt) })
+      : t.request.writtenByAgent })
+  } else if (r.writtenBy) lines.push({ text: fillText(t.request.writtenBy, { who: whoWords(r.writtenBy, t), date: when(r.writtenAt) }) })
   if (r.importedFrom) lines.push({ text: fillText(t.request.imported, { source: r.importedFrom }) })
-  if (r.writtenByAgent) lines.push({ text: t.request.writtenByAgent })
   if (r.commentByAgent) lines.push({ text: t.request.commentByAgent })
   if (r.delegatedBy) lines.push({ text: fillText(t.request.delegatedBy, { who: whoWords(r.delegatedBy, t), date: when(r.delegatedAt) }) })
   const origins = t.request.origin as Record<string, string>

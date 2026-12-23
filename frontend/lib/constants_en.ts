@@ -2814,6 +2814,8 @@ export const CONSTANTS_EN = {
       imported: "The issue was imported from {source}.",
       // An agent wrote the task's text through TaskForce's MCP server or a mission's session (ADR-032).
       writtenByAgent: "An agent wrote the task's text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.",
+      // The same, in one line with the person in whose name the task was opened: never "Written by" her, then by an agent (R161 of #595, M1).
+      writtenByAgentFor: "The task was opened in the name of {who} on {date}, and an agent wrote all or part of its text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.",
       // An agent wrote a comment on the task through TaskForce: the mission reads the thread with the task (ADR-032).
       commentByAgent: "An agent wrote a comment on the task through TaskForce: the mission reads the comments with the task, so it started with content from outside in hand.",
       brief: "The brief given to the agent: {chars} characters (digest {digest}).",

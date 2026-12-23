@@ -350,6 +350,26 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(page.request.writtenByAgent).toBe(true)
   })
 
+  it("a task an agent wrote says in one line who wrote what: an agent, in the name of the person (R161 of #595, M1)", async () => {
+    const requestLines = async (writtenByAgent: boolean) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", requestedBy: ADA, accountable: ADA,
+        sources: [], request: { title: null, description: null, reporter: "Ada Lovelace", createdAt: "2026-12-23T12:13:00",
+          importedFrom: null, writtenByAgent } } }], { format: "taskforce-evidence/2" })
+      const page = verificationPage(file, await checkRecord(file, null))
+      return (verificationSections(page, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text)
+    }
+
+    const byAgent = await requestLines(true)
+    expect(byAgent).toContain("The task was opened in the name of Ada Lovelace on 2026-12-23 12:13 UTC, and an agent wrote all "
+      + "or part of its text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.")
+    expect(byAgent.join(" ")).not.toMatch(/Written by/)
+    expect(byAgent).not.toContain(t.request.writtenByAgent)
+    // Une personne a écrit la tâche : la ligne la nomme, comme avant.
+    const byPerson = await requestLines(false)
+    expect(byPerson).toContain("Written by Ada Lovelace on 2026-12-23 12:13 UTC.")
+    expect(byPerson.join(" ")).not.toMatch(/an agent wrote/i)
+  })
+
   it("a comment an agent wrote on the task through TaskForce: the mission reads it with the task, so it is content from outside from the start (ADR-032)", async () => {
     const decision = (n: number) => rule("write-sandbox-files", "allow", n, { action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent" })
     const started = (request: Record<string, unknown>) => ({ type: "mission.started",
