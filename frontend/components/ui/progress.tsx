@@ -5,6 +5,7 @@ import * as ProgressPrimitive from "@radix-ui/react-progress"
 
 import { cn } from "@/lib/utils"
 
+/** Une barre de progression : sa valeur va aussi à Radix, qui la donne aux lecteurs d'écran ; un nom est à lui donner. */
 function Progress({
   className,
   value,
@@ -13,6 +14,7 @@ function Progress({
   return (
     <ProgressPrimitive.Root
       data-slot="progress"
+      value={value}
       className={cn(
         "bg-muted relative h-2 w-full overflow-hidden rounded-full",
         className

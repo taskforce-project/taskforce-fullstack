@@ -43,6 +43,7 @@ import { DeleteConfirmDialog } from "@/components/dialogs/delete-confirm-dialog"
 import { cn } from "@/lib/utils"
 import { PRIORITY_DOT } from "@/lib/palette"
 import { Progress } from "@/components/ui/progress"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from "@/components/ui/empty"
 import { useCycleStore } from "@/lib/store/cycle-store"
@@ -474,7 +475,11 @@ export default function CycleDetailPage() {
 
         {totalCount > 0 && (
           <div className="mt-4">
-            <Progress value={progress} className="h-2" />
+            <Progress
+              value={progress}
+              className="h-2"
+              aria-label={CONSTANTS_EN.accessibility.progressOf.replace("{name}", cycle.name)}
+            />
           </div>
         )}
       </div>

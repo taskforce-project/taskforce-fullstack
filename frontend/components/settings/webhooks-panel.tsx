@@ -20,6 +20,7 @@ import { getErrorMessage, getErrorStatus } from "@/lib/api/client"
 import { useIntegrationStore } from "@/lib/store/integration-store"
 import { parseServerDate } from "@/lib/utils/server-date"
 import type { Webhook, WebhookDelivery } from "@/lib/api/integration-service"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 
 function ago(date: string): string {
   return formatDistanceToNow(parseServerDate(date), { addSuffix: true })
@@ -94,6 +95,7 @@ function WebhookRow({ slug, webhook, onSecret }: Readonly<{ slug: string; webhoo
   const [events, setEvents] = useState<string[]>(webhook.eventTypes)
   const [showDeliveries, setShowDeliveries] = useState(false)
   const [confirming, setConfirming] = useState<"secret" | "delete" | null>(null)
+  const focusReturn = useFocusReturn(confirming === "secret")
 
   async function run(action: string, fn: () => Promise<void>) {
     setBusy(action)
@@ -189,7 +191,7 @@ function WebhookRow({ slug, webhook, onSecret }: Readonly<{ slug: string; webhoo
       )}
       {showDeliveries && <DeliveryList deliveries={webhookDeliveries[webhook.id]} />}
       <AlertDialog open={confirming === "secret"} onOpenChange={(open) => { if (!open) setConfirming(null) }}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>Make a new signing secret?</AlertDialogTitle>
             <AlertDialogDescription>

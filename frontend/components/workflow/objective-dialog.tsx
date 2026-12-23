@@ -12,6 +12,7 @@ import type { ProjectObjective } from "@/lib/api/project-service"
 import { fillText } from "@/lib/delivery/result-card"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useProjectStore } from "@/lib/store/project-store"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 
 /** Les bornes du serveur : le but, un critère, le nombre de critères. */
 export const GOAL_MAX = 280
@@ -48,9 +49,10 @@ export function ObjectiveDialog({ slug, projectId, objective, open, onOpenChange
   open: boolean
   onOpenChange: (open: boolean) => void
 }>) {
+  const focusReturn = useFocusReturn(open)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent size="md">
+      <DialogContent size="md" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
         {/* Le formulaire renaît à chaque ouverture : il reprend l'objectif tel qu'il est alors. */}
         {open && <ObjectiveForm slug={slug} projectId={projectId} objective={objective} onDone={() => onOpenChange(false)} />}
       </DialogContent>

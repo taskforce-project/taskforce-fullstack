@@ -58,7 +58,10 @@
       row.hidden = actions.length === 0;
       document.getElementById("more").hidden = !detail;
       document.getElementById("detail").textContent = detail ?? "";
-      row.querySelector(".primary")?.focus();
+      // Le focus va à l'action principale d'un échec, qui dit ce qui a échoué : l'étape, puis la ligne sous elle.
+      const primary = row.querySelector(".primary");
+      primary?.setAttribute("aria-describedby", note ? "step note" : "step");
+      primary?.focus();
     }
     window.addEventListener("hashchange", render);
     render();

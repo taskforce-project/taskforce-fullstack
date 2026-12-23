@@ -18,6 +18,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { CONSTANTS_EN } from "@/lib/constants_en"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 
 // ---------------------------------------------------------------------------
 // Types
@@ -69,6 +70,8 @@ export function DeleteConfirmDialog({
   const fieldId = useId()
   const isControlled = controlledOpen !== undefined
   const open = isControlled ? controlledOpen : uncontrolledOpen
+  // Sans déclencheur (ouvert par l'état de la page), le dialogue rend lui-même le focus à ce qui l'avait.
+  const focusReturn = useFocusReturn(open)
   const setOpen = (next: boolean) => {
     if (isControlled) controlledOnOpenChange?.(next)
     else setUncontrolledOpen(next)
@@ -103,7 +106,7 @@ export function DeleteConfirmDialog({
         </DialogTrigger>
       )}
 
-      <DialogContent size="sm">
+      <DialogContent size="sm" onCloseAutoFocus={children ? undefined : focusReturn.onCloseAutoFocus}>
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
             <div className={`size-10 rounded-full flex items-center justify-center shrink-0 ${variant === "warning" ? "bg-shape-yellow/10" : "bg-destructive/10"}`}>

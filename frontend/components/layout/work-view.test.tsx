@@ -220,6 +220,21 @@ describe("WorkView", () => {
       expect(stopRun).not.toHaveBeenCalled()
     })
 
+    it("gives the focus back to Stop once the question closes", async () => {
+      vi.useRealTimers()
+      render(<WorkView runId={100} />)
+      const stop = screen.getByRole("button", { name: "Stop" })
+      stop.focus()
+      fireEvent.click(stop)
+      await screen.findByRole("alertdialog", { name: "Stop this mission?" })
+
+      fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" })
+
+      await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+      await waitFor(() => expect(stop).toHaveFocus())
+      expect(stopRun).not.toHaveBeenCalled()
+    })
+
     it("says so when it couldn't", async () => {
       vi.useRealTimers()
       stopRun.mockResolvedValue(false)
