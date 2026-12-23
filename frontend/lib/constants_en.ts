@@ -2766,6 +2766,8 @@ export const CONSTANTS_EN = {
       withheldAddress: "an address that carried a secret",
       withheldQuery: "a query that carried a secret",
       showWhole: "Show the whole address",
+      // A search sends a query, not an address (R161 of #570, F7).
+      showWholeQuery: "Show the whole query",
       about: "The fingerprint is of the text the agent received from its reading tool, not of the page: a page changes, and the same address can give other text tomorrow. Addresses are shown as text, never as links.",
     },
     request: {

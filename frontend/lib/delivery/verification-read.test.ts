@@ -115,6 +115,17 @@ describe("2. What the agent read (ADR-032)", () => {
     expect(texts.join(" ")).not.toContain("withheld this text")
   })
 
+  it("a long query shows its start, and the whole of it one click away, as a query (R161 of #570, F7)", () => {
+    const query = `footer links ${"x".repeat(400)}`
+    const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", sources: [] } },
+      rule("search-web", "allow", 1, { action: "web.search", query }),
+      read(1, { action: "web.search", query, ok: true, results: [], received: received(10) })], { format: "taskforce-evidence/2" })
+    const line = sectionLines(file, "read").find((l) => l.text.startsWith("Searched for “footer links"))
+
+    expect(line?.body).toBe(query)
+    expect(line?.bodyLabel).toBe("Show the whole query")
+  })
+
   it("a rule of TaskForce's floor is named by its sentence, in 7 as in 2, never by its id (R161 of #570, F5)", () => {
     const floor = CONSTANTS_EN.rules.floor
     const file = chained([

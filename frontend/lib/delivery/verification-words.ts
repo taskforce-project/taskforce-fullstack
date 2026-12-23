@@ -688,6 +688,7 @@ function readLines(r: PageRead, t: Texts): Line[] {
   const w = t.read
   const { shown, whole } = readWhat(r, t)
   const search = r.action === "web.search"
+  const label = search ? w.showWholeQuery : w.showWhole
   const date = when(r.at)
   const lines: Line[] = []
   const d = r.decision
@@ -698,13 +699,13 @@ function readLines(r: PageRead, t: Texts): Line[] {
       : fillText(search ? w.notSearchedRule : w.notReadRule,
         { reason: (d.rule?.reason ?? floorWords(d.ruleId, t) ?? fillText(w.ruleId, { id: d.ruleId ?? "?" })).replace(/\.$/, "") })
     lines.push({ text: fillText(search ? w.searchRefused : w.pageRefused, { what: shown, date, reason }), tone: "warn",
-      ...(whole ? { body: whole, bodyLabel: w.showWhole } : {}) })
+      ...(whole ? { body: whole, bodyLabel: label } : {}) })
     return lines
   }
   if (d?.kind === "asked" && d.answer !== "ALLOWED") {
     const words = d.answer === "DENIED" ? fillText(w.askedRefused, { who: whoWords(d.who, t) }) : d.answer === "EXPIRED" ? w.askedExpired : w.askedUnanswered
     lines.push({ text: fillText(search ? w.askedSearch : w.askedPage, { what: shown, date, answer: words }), tone: "warn",
-      ...(whole ? { body: whole, bodyLabel: w.showWhole } : {}) })
+      ...(whole ? { body: whole, bodyLabel: label } : {}) })
     return lines
   }
   if (!r.ok) {
@@ -713,7 +714,7 @@ function readLines(r: PageRead, t: Texts): Line[] {
     // #570, F6).
     const status = !search && r.status !== null ? String(r.status) : null
     lines.push({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, code: status ?? "" }),
-      tone: "warn", ...(whole ? { body: whole, bodyLabel: w.showWhole } : {}) })
+      tone: "warn", ...(whole ? { body: whole, bodyLabel: label } : {}) })
     if (status && r.statusText) lines.push({ text: fillText(w.siteWords, { text: r.statusText }), tone: "muted" })
     lines.push(...provenance(r, t))
     return lines
@@ -721,7 +722,7 @@ function readLines(r: PageRead, t: Texts): Line[] {
   const results = r.results === null ? "" : r.results === 1 ? w.resultOne : fillText(w.results, { count: r.results })
   const size = r.bytes !== null ? fillText(w.size, { size: sizeWords(r.bytes) }) : ""
   lines.push({ text: search ? fillText(w.searched, { what: shown, results, date }) : fillText(w.read, { what: shown, size, date }),
-    ...(whole ? { body: whole, bodyLabel: w.showWhole } : {}) })
+    ...(whole ? { body: whole, bodyLabel: label } : {}) })
   lines.push(...provenance(r, t))
   if (r.received) {
     lines.push({ text: fillText(w.received, { chars: r.received.chars === null ? "?" : r.received.chars.toLocaleString("en-US"),
