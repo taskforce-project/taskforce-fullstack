@@ -6,7 +6,7 @@ import { CONSTANTS_EN } from "@/lib/constants_en"
 import { useSourcesStore } from "@/lib/store/sources-store"
 import { SourcesSection } from "./sources-section"
 
-const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }))
 vi.mock("sonner", () => ({ toast }))
 
 const t = CONSTANTS_EN.rules
@@ -48,6 +48,52 @@ describe("SourcesSection", () => {
     expect(items[0]).toHaveTextContent("https://github.comThis page only")
     expect(items[1]).toHaveTextContent("https://docs.spring.io/spring-boot/?tab=1This page and every page under it")
     expect(items[2]).toHaveTextContent("https://docs.example.com/guideThis page only")
+  })
+
+  it("shows a site's name as people read it, then in grey the ASCII form the workspace keeps (R161 of #570, second round)", () => {
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://xn--bcher-kva.de/katalog/", note: null }], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    expect(screen.getByText("https://b\u00fccher.de/katalog/")).toBeInTheDocument()
+    expect(screen.getByText("In ASCII: xn--bcher-kva.de")).toBeInTheDocument()
+    // La croix nomme la source par la forme que l'espace garde, celle qu'un sosie ne peut pas imiter.
+    expect(screen.getByRole("button", { name: "Remove https://xn--bcher-kva.de/katalog/ from the sources" })).toBeInTheDocument()
+  })
+
+  it("marks the letters that pass for Latin ones, as the card of a request does", () => {
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://docs.xn--exmple-4nf.com/", note: null }], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const item = screen.getByRole("listitem")
+    expect(item).toHaveTextContent("https://docs.exU+0430mple.com/")
+    expect(item).toHaveTextContent("In ASCII: docs.xn--exmple-4nf.com")
+    expect(item).toHaveTextContent("pass for Latin letters, are marked with their code: U+0430.")
+  })
+
+  it("a name that mixes alphabets is warned of before it is added, and added all the same", async () => {
+    addSource.mockResolvedValue(true)
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://docs.ex\u0430mple.com/")
+    expect(screen.getByText(t.sources.mixed)).toBeInTheDocument()
+    expect(address).toHaveAccessibleDescription(`${t.sources.mixed} ${t.sources.limit}`)
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.ex\u0430mple.com/", null))
+    expect(toast.warning).toHaveBeenCalledWith(t.sources.addedMixed)
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("a name in one alphabet, Latin or not, is not warned of", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    for (const typed of ["https://b\u00fccher.de/", "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/", "https://\u4f8b\u3048.jp/"]) {
+      await userEvent.clear(address)
+      await userEvent.type(address, typed)
+      expect(screen.queryByText(t.sources.mixed)).not.toBeInTheDocument()
+    }
   })
 
   it("says which sites to trust before the address is written, and the field reads it out (R161 of #570, M1)", () => {

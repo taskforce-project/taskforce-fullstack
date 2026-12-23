@@ -6,12 +6,28 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { commandParts, unseenCodes } from "@/lib/delivery/approval-command"
 import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
 import { useSourcesStore } from "@/lib/store/sources-store"
+import { hostWritten, mixesAlphabets, readableAddress } from "@/lib/utils/site-name"
 
 /** Où va le focus quand un ajout ou un retrait finit : le champ de l'adresse, la croix d'une source, ou la ligne du compte. */
 type FocusTarget = { to: "address" } | { to: "remove"; id: number } | { to: "count" }
+
+/**
+ * Une adresse au nom lisible, chaque lettre qui se fait passer pour une lettre latine, ou ne se voit pas, marquée par son
+ * code, comme sur la carte d'une demande (la même fonction) : rendue par React, jamais en HTML.
+ */
+function MarkedAddress({ text }: Readonly<{ text: string }>) {
+  return (
+    <>
+      {commandParts(text).map((part) => part.kind === "text"
+        ? <span key={part.at}>{part.text}</span>
+        : <span key={part.at} className="mx-px rounded-[2px] bg-tint-yellow px-0.5 text-ink-yellow">{part.code}</span>)}
+    </>
+  )
+}
 
 /**
  * Les sources de l'espace (ADR-032), dans l'écran des règles et des sources : les adresses du web que les agents lisent sans
@@ -19,6 +35,10 @@ type FocusTarget = { to: "address" } | { to: "remove"; id: number } | { to: "cou
  * du vérificateur, le même que celui du runner (R159 de #570, M1) ; qui l'a donnée et quand. Un propriétaire ou un
  * administrateur en ajoute et en retire ; tout membre les lit. La limite se dit avant le champ de l'adresse, qu'elle décrit :
  * un site qui montre ce qu'il reçoit en ferait une sortie (R161 de #570, M1).
+ *
+ * <p>L'espace garde et compare le nom d'un site sous sa forme ASCII (`xn--bcher-kva.de`) : la liste le montre lisible
+ * (`bücher.de`), puis cette forme en gris. Un nom qui mêle des alphabets, comme un sosie d'un autre site, reçoit un
+ * avertissement à l'ajout, sans refus (R161 de #570, second tour).</p>
  */
 export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTexts }>) {
   const w = t.sources
@@ -34,12 +54,16 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const noteId = useId()
   const limitId = useId()
   const problemId = useId()
+  const mixedId = useId()
   const [problem, setProblem] = useState<string | null>(null)
   const urlRef = useRef<HTMLInputElement>(null)
   const countRef = useRef<HTMLParagraphElement>(null)
   const crosses = useRef(new Map<number, HTMLButtonElement>())
   const [focusTo, setFocusTo] = useState<FocusTarget | null>(null)
   const focused = useRef<FocusTarget | null>(null)
+  // Le nom tapé, jugé à mesure : il mêle des alphabets, comme un sosie d'un autre site (UTS #39).
+  const typedHost = hostWritten(url)
+  const mixed = typedHost !== null && mixesAlphabets(typedHost)
 
   useEffect(() => {
     if (slug) void fetchSources(slug)
@@ -69,7 +93,9 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
     if (await addSource(slug, url.trim(), note.trim() || null)) {
       setUrl("")
       setNote("")
-      toast.success(w.added)
+      // Gardée sans refus, la source dit encore qu'elle mêle des alphabets : la liste la montre, ses lettres marquées.
+      if (mixed) toast.warning(w.addedMixed)
+      else toast.success(w.added)
     } else {
       toast.error(useSourcesStore.getState().error ?? w.failed)
     }
@@ -90,6 +116,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   }
 
   const full = list !== null && list.sources.length >= list.max
+  const described = [problem === null ? null : problemId, mixed ? mixedId : null, limitId].filter(Boolean).join(" ")
 
   return (
     <section aria-labelledby="rules-sources" className="flex flex-col gap-1.5">
@@ -110,10 +137,15 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
             <p className="py-1 text-sm text-muted-foreground">{w.none}</p>
           ) : (
             <ul className="flex flex-col divide-y divide-border/60">
-              {list.sources.map((source) => (
+              {list.sources.map((source) => {
+                const { readable, ascii } = readableAddress(source.url)
+                const codes = unseenCodes(readable)
+                return (
                 <li key={source.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="break-all font-mono text-[13px] text-foreground">{source.url}</span>
+                    <span className="break-all font-mono text-[13px] text-foreground"><MarkedAddress text={readable} /></span>
+                    {ascii !== null && <span className="break-all font-mono text-xs text-muted-foreground">{fill(w.ascii, { host: ascii })}</span>}
+                    {codes.length > 0 && <span className="text-xs text-ink-yellow">{fill(w.marked, { codes: codes.join(", ") })}</span>}
                     <span className="text-xs text-muted-foreground">{coversBelow(source.url) ? w.coversUnder : w.coversPage}</span>
                     {source.note && <span className="text-sm text-foreground">{source.note}</span>}
                     <span className="text-xs text-muted-foreground">
@@ -129,7 +161,8 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                     </Button>
                   )}
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
           <p ref={countRef} tabIndex={-1} className="text-xs text-muted-foreground">{fill(w.count, { count: list.sources.length, max: list.max })}</p>
@@ -143,9 +176,15 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                 <div className="flex flex-col gap-1">
                   <label htmlFor={urlId} className="text-xs font-medium text-foreground">{w.urlLabel}</label>
                   <Input ref={urlRef} id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
-                    aria-invalid={problem !== null} aria-describedby={problem === null ? limitId : `${problemId} ${limitId}`}
+                    aria-invalid={problem !== null} aria-describedby={described}
                     onChange={(event) => { setUrl(event.target.value); setProblem(null) }} />
                   {problem !== null && <p id={problemId} role="alert" className="text-xs font-medium text-ink-red">{problem}</p>}
+                  {mixed && (
+                    <p id={mixedId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
+                      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
+                      {w.mixed}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-col gap-1">
                   <label htmlFor={noteId} className="text-xs font-medium text-foreground">{w.noteLabel}</label>

@@ -115,6 +115,22 @@ describe("2. What the agent read (ADR-032)", () => {
     expect(texts.join(" ")).not.toContain("withheld this text")
   })
 
+  it("a task's address whose name isn't in ASCII says the form the web reads: a look-alike shows (R161 of #570, second round)", () => {
+    const lookalike = "https://g\u0456thub.com/acme/app/"
+    const plain = "https://docs.example.com/footer"
+    const file = chained([
+      { type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [{ url: lookalike, from: "task" }, { url: plain, from: "task" }] } },
+      rule("fetch-web", "allow", 1, { action: "web.fetch", url: lookalike, host: "xn--gthub-n2e.com", source: "provided" }),
+      read(1, { action: "web.fetch", url: lookalike, source: "provided", ok: true, status: 200, bytes: 100, received: received(100) }),
+      rule("fetch-web", "allow", 2, { action: "web.fetch", url: plain, host: "docs.example.com", source: "provided", untrusted: "true" }),
+      read(2, { action: "web.fetch", url: plain, source: "provided", ok: true, status: 200, bytes: 100, received: received(100) }),
+    ], { format: "taskforce-evidence/2" })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+
+    expect(texts.filter((l) => l === "Given in the task.")).toHaveLength(2)
+    expect(texts.filter((l) => l.startsWith("Its site's name in ASCII"))).toEqual(["Its site's name in ASCII, as the web reads it: xn--gthub-n2e.com."])
+  })
+
   it("a long query shows its start, and the whole of it one click away, as a query (R161 of #570, F7)", () => {
     const query = `footer links ${"x".repeat(400)}`
     const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", sources: [] } },

@@ -1,0 +1,156 @@
+// ---------------------------------------------------------------------------
+// Le nom d'un site tel qu'une personne le lit, à côté de la forme ASCII que l'espace garde et compare (ADR-032 ; R161 de
+// #570, second tour). L'espace garde `https://xn--bcher-kva.de/`, la liste montre `https://bücher.de/` puis cette forme ;
+// une tâche qui écrit `bücher.de` se lit sur la page de vérification avec la forme que le web lit. Le navigateur n'a pas de
+// quoi décoder une étiquette `xn--` : Punycode (RFC 3492) est décodé ici.
+// ---------------------------------------------------------------------------
+
+const BASE = 36
+const T_MIN = 1
+const T_MAX = 26
+const SKEW = 38
+const DAMP = 700
+const INITIAL_BIAS = 72
+const INITIAL_N = 128
+const MAX_INT = 0x7fffffff
+
+/** Le début d'une adresse : son schéma, puis ce qui nomme le site, jusqu'au chemin. */
+const AUTHORITY = /^([a-zA-Z][a-zA-Z0-9+.-]*:\/\/)([^/?#]*)([\s\S]*)$/
+
+function adapt(delta: number, points: number, first: boolean): number {
+  let d = first ? Math.floor(delta / DAMP) : delta >> 1
+  d += Math.floor(d / points)
+  let k = 0
+  while (d > ((BASE - T_MIN) * T_MAX) >> 1) {
+    d = Math.floor(d / (BASE - T_MIN))
+    k += BASE
+  }
+  return k + Math.floor(((BASE - T_MIN + 1) * d) / (d + SKEW))
+}
+
+function digitOf(code: number): number {
+  if (code >= 0x30 && code <= 0x39) return code - 0x30 + 26
+  if (code >= 0x41 && code <= 0x5a) return code - 0x41
+  if (code >= 0x61 && code <= 0x7a) return code - 0x61
+  return BASE
+}
+
+/** Une étiquette Punycode, sans son `xn--`, en Unicode ; null quand elle ne se décode pas. */
+export function decodePunycode(input: string): string | null {
+  const output: number[] = []
+  const basic = Math.max(input.lastIndexOf("-"), 0)
+  for (let j = 0; j < basic; j++) {
+    const code = input.charCodeAt(j)
+    if (code >= 0x80) return null
+    output.push(code)
+  }
+  let n = INITIAL_N
+  let i = 0
+  let bias = INITIAL_BIAS
+  for (let at = basic > 0 ? basic + 1 : 0; at < input.length;) {
+    const old = i
+    let w = 1
+    for (let k = BASE; ; k += BASE) {
+      if (at >= input.length) return null
+      const digit = digitOf(input.charCodeAt(at++))
+      if (digit >= BASE || digit > Math.floor((MAX_INT - i) / w)) return null
+      i += digit * w
+      const t = k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias
+      if (digit < t) break
+      if (w > Math.floor(MAX_INT / (BASE - t))) return null
+      w *= BASE - t
+    }
+    const points = output.length + 1
+    bias = adapt(i - old, points, old === 0)
+    if (Math.floor(i / points) > MAX_INT - n) return null
+    n += Math.floor(i / points)
+    i %= points
+    if (n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return null
+    output.splice(i++, 0, n)
+  }
+  return String.fromCodePoint(...output)
+}
+
+/** Le nom d'un site en Unicode : chaque étiquette `xn--` décodée, les autres, et celle qui ne se décode pas, telles quelles. */
+export function unicodeHost(host: string): string {
+  return host.split(".").map((label) => {
+    if (!/^xn--/i.test(label)) return label
+    const decoded = decodePunycode(label.slice(4))
+    return decoded === null || decoded === "" ? label : decoded
+  }).join(".")
+}
+
+/** Ce qui nomme le site dans une adresse : le nom, entre un `nom@` et un port. */
+function siteOf(address: string): { head: string; host: string; tail: string } | null {
+  const m = AUTHORITY.exec(address.trim())
+  if (!m) return null
+  const [, scheme = "", authority = "", rest = ""] = m
+  const at = authority.lastIndexOf("@")
+  const user = authority.slice(0, at + 1)
+  const site = authority.slice(at + 1)
+  const port = /:[0-9]*$/.exec(site)?.[0] ?? ""
+  return { head: scheme + user, host: site.slice(0, site.length - port.length), tail: port + rest }
+}
+
+/**
+ * Une source telle qu'elle se lit : son adresse au nom lisible, et la forme ASCII de son nom quand les deux diffèrent ; null
+ * pour une adresse dont le nom est déjà celui qu'on lit.
+ */
+export function readableAddress(address: string): { readable: string; ascii: string | null } {
+  const site = siteOf(address)
+  if (!site) return { readable: address, ascii: null }
+  const readable = unicodeHost(site.host)
+  return readable === site.host ? { readable: address, ascii: null } : { readable: site.head + readable + site.tail, ascii: site.host }
+}
+
+/**
+ * La forme ASCII du nom d'une adresse écrite hors ASCII (`bücher.de` donne `xn--bcher-kva.de`), telle que le web la lit
+ * (l'URL standard, comme le runner et le vérificateur) ; null pour un nom écrit en ASCII, ou une adresse qui ne se lit pas.
+ */
+export function asciiHostOf(address: string): string | null {
+  const site = siteOf(address)
+  if (!site || !/[^\x00-\x7f]/.test(site.host)) return null
+  try {
+    return new URL(address.trim()).hostname.replace(/\.+$/, "") || null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Les écritures dont une même étiquette peut mêler les lettres sans tromper (UTS #39, « highly restrictive ») : le latin
+ * avec les écritures du japonais, du chinois ou du coréen. Toute autre étiquette qui a des lettres de deux écritures les
+ * mêle.
+ */
+const TOGETHER: readonly (readonly string[])[] = [
+  ["Latin", "Han", "Hiragana", "Katakana"],
+  ["Latin", "Han", "Bopomofo"],
+  ["Latin", "Han", "Hangul"],
+]
+const SCRIPTS = ["Latin", "Cyrillic", "Greek", "Armenian", "Georgian", "Hebrew", "Arabic", "Syriac", "Thaana", "Devanagari",
+  "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu", "Kannada", "Malayalam", "Sinhala", "Thai", "Lao", "Tibetan",
+  "Myanmar", "Khmer", "Ethiopic", "Cherokee", "Han", "Hiragana", "Katakana", "Bopomofo", "Hangul", "Mongolian", "Tifinagh",
+  "Canadian_Aboriginal", "Lisu", "Coptic", "Osage", "Vai"].map((name) => ({ name, test: new RegExp(`\\p{Script=${name}}`, "u") }))
+const LETTER = /\p{L}/u
+
+/** L'écriture d'une lettre, ou `other` pour une écriture de plus. */
+function scriptOf(char: string): string {
+  return SCRIPTS.find((script) => script.test.test(char))?.name ?? "other"
+}
+
+/**
+ * Le nom d'un site mêle des alphabets : une de ses étiquettes a des lettres de deux écritures, hors des mélanges qu'admet
+ * UTS #39 (`exаmple` avec un а cyrillique, pas `例え`). Jugé sur le nom lisible : `xn--exmple-4nf` le mêle aussi.
+ */
+export function mixesAlphabets(host: string): boolean {
+  return unicodeHost(host).split(".").some((label) => {
+    const scripts = new Set(Array.from(label).filter((char) => LETTER.test(char)).map(scriptOf))
+    return scripts.size > 1 && !TOGETHER.some((allowed) => [...scripts].every((script) => allowed.includes(script)))
+  })
+}
+
+/** Le nom d'une adresse telle qu'on l'écrit, pour en juger les alphabets ; null pour ce qui ne se lit pas comme une adresse. */
+export function hostWritten(address: string): string | null {
+  const host = siteOf(address)?.host ?? ""
+  return host ? host : null
+}

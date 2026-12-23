@@ -2,6 +2,7 @@ import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { fillText } from "@/lib/delivery/result-card"
 import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
+import { asciiHostOf } from "@/lib/utils/site-name"
 
 import {
   EMAIL, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageRead, type PageRule, type VerificationPage,
@@ -660,13 +661,19 @@ function readWhat(r: PageRead, t: Texts): { shown: string; whole: string | null 
   return { shown: r.action === "web.search" ? `“${shown}”` : shown, whole: chars.length > READ_SHOWN ? r.what : null }
 }
 
-/** D'où vient la page d'une lecture partie, et qui l'a accordée quand elle a été demandée. */
+/**
+ * D'où vient la page d'une lecture partie, et qui l'a accordée quand elle a été demandée. Une adresse de la tâche dont le nom
+ * n'est pas en ASCII dit aussi la forme que le web lit : « given in the task » ne couvre pas un sosie (R161 de #570, second
+ * tour).
+ */
 function provenance(r: PageRead, t: Texts): Line[] {
   const w = t.read
   const lines: Line[] = []
   if (r.source) {
     lines.push({ text: r.source.kind === "task" ? w.givenInTask : r.source.kind === "workspace"
       ? fillText(w.givenInWorkspace, { who: whoWords(r.source.by, t) }) : w.found, tone: r.source.kind === "found" ? undefined : "muted" })
+    const ascii = r.source.kind === "task" ? asciiHostOf(r.what) : null
+    if (ascii !== null) lines.push({ text: fillText(w.givenInTaskAscii, { host: ascii }), tone: "muted" })
   }
   if (r.decision?.kind === "asked") lines.push({ text: fillText(w.askedAllowed, { who: whoWords(r.decision.who, t) }) })
   return lines

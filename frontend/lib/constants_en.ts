@@ -956,6 +956,11 @@ export const CONSTANTS_EN = {
       full: "Your workspace has {max} sources, the most it can have: remove one to add another.",
       addedBy: "Added by {who} on {date}",
       addedOn: "Added on {date}",
+      // The site's name as people read it, then the ASCII form the workspace keeps and compares (R161 of #570, second round).
+      ascii: "In ASCII: {host}",
+      marked: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
+      mixed: "This site's name mixes letters from different alphabets, as a look-alike of another site does: check it is the site you mean.",
+      addedMixed: "Source added. Its name mixes letters from different alphabets: check it is the site you mean.",
       urlLabel: "Address",
       urlPlaceholder: "https://docs.example.com/",
       // Said by TaskForce, where the browser only said "Please enter a URL." (R161 of #570, F3).
@@ -2740,6 +2745,8 @@ export const CONSTANTS_EN = {
       read: "Read {what}{size}, at {date}.",
       size: " ({size})",
       givenInTask: "Given in the task.",
+      // A task's address whose site name isn't in ASCII, as the web reads it: a look-alike shows here (R161 of #570, second round).
+      givenInTaskAscii: "Its site's name in ASCII, as the web reads it: {host}.",
       givenInWorkspace: "Given by {who}, in the workspace's sources.",
       found: "Found by the agent.",
       received: "What it received: {chars} characters, fingerprint {digest}.",
