@@ -16,7 +16,7 @@ import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.util.AbstractIntegrationTest;
 
-/** La dernière page de paiement de chaque personne, contre un <b>vrai Postgres</b> (V142). */
+/** La dernière page de paiement de chaque personne, contre un <b>vrai Postgres</b> (V141). */
 @Import(StripeCheckouts.class)
 @DisplayName("StripeCheckouts : la dernière page de paiement de chaque personne (intégration Postgres)")
 class StripeCheckoutsIntegrationTest extends AbstractIntegrationTest {

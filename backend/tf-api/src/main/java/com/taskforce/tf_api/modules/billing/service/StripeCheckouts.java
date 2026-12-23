@@ -10,7 +10,7 @@ import org.springframework.stereotype.Component;
 import lombok.RequiredArgsConstructor;
 
 /**
- * La dernière page de paiement que chaque personne a ouverte (V142, {@code stripe_checkouts}), et le verrou de ses
+ * La dernière page de paiement que chaque personne a ouverte (V141, {@code stripe_checkouts}), et le verrou de ses
  * demandes de paiement. Dans la transaction de {@link TeamBilling#checkout} : la page suivante ferme celle-ci d'abord.
  */
 @Component
