@@ -84,6 +84,14 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
       ipcRenderer.removeListener("desktop:license-changed", listener);
     };
   },
+  // Le bouton « Return to TaskForce » d'une page de Stripe : la fenêtre est revenue, l'interface relit l'offre.
+  onBillingReturn: (callback: () => void): (() => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("desktop:billing-return", listener);
+    return () => {
+      ipcRenderer.removeListener("desktop:billing-return", listener);
+    };
+  },
   // Le haut de la fenêtre est dessiné par l'interface : les boutons du système prennent les couleurs de son thème.
   setTitleBarTheme: (dark: boolean, height?: number): void => ipcRenderer.send("desktop:title-bar-theme", { dark, height }),
   // IA : fournisseur choisi et état ; la clé d'API part vers le trousseau et ne revient jamais à la page.

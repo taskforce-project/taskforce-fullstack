@@ -33,6 +33,7 @@ import {
   signInError,
 } from "./account";
 import { aiEnvironment, keySlot, parseAiInput, type AiState } from "./ai";
+import { BillingReturn, type AppReturn } from "./billing-return";
 import { BACKUPS } from "./backup";
 import { connectMcp, disconnectMcp, isPersonalToken, isWorkspaceSlug, mcpConnection } from "./claude";
 import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoFullName, listRepos } from "./github";
@@ -139,6 +140,26 @@ function bringToFront(): void {
     window.focus();
   }
 }
+
+/**
+ * Le retour d'une page de Stripe, par son bouton « Return to TaskForce » : la fenêtre de l'app revient au premier plan,
+ * et l'interface relit l'offre en ligne. Windows ne laisse une app revenir devant le navigateur que si elle passe un
+ * instant au-dessus des autres fenêtres.
+ */
+function returnFromStripe(): void {
+  const window = mainWindow;
+  if (!window || window.isDestroyed()) return;
+  log.info("Back from a Stripe page");
+  if (window.isMinimized()) window.restore();
+  window.setAlwaysOnTop(true);
+  window.show();
+  window.setAlwaysOnTop(false);
+  window.focus();
+  window.webContents.send("desktop:billing-return");
+}
+
+/** Le retour des pages de Stripe, ouvert à l'ouverture de chacune (cf. billing-return.ts). */
+const billingReturn = new BillingReturn(returnFromStripe);
 
 /**
  * Le retour d'une connexion à un outil : la fenêtre de l'app revient au premier plan, sur la page du retour, où l'app,
@@ -282,20 +303,25 @@ function startRenewal(profile: Profile, first?: RenewalOutcome): Promise<void> {
 }
 
 /**
- * Ouvre dans le navigateur une page de Stripe demandée au service avec la session du poste. Une session fermée en ligne
- * se dit par la relecture du compte, comme chaque jour : le compte se détache du poste.
+ * Ouvre dans le navigateur une page de Stripe demandée au service avec la session du poste, avec le chemin de retour
+ * vers l'app que la coque ouvre pour elle (cf. billing-return.ts), fermé si la page ne s'ouvre pas. Une session fermée
+ * en ligne se dit par la relecture du compte, comme chaque jour : le compte se détache du poste.
  */
-async function openBillingPage(what: string, kind: BillingPage, page: (sessionToken: string) => Promise<string>): Promise<
-  { ok: true } | { ok: false; error: string; refusal?: string }
-> {
+async function openBillingPage(
+  what: string,
+  kind: BillingPage,
+  page: (sessionToken: string, back: AppReturn | null) => Promise<string>,
+): Promise<{ ok: true } | { ok: false; error: string; refusal?: string }> {
   const profile = stack?.profile ?? settings.profile();
   const sessionToken = profile && settings.account() ? settings.secret(profile.id, "sessionToken") : undefined;
   if (!sessionToken) return { ok: false, error: "Sign in to your TaskForce account first." };
+  const back = await billingReturn.open();
   try {
-    await shell.openExternal(await page(sessionToken));
-    log.info(`${what} opened in the browser`);
+    await shell.openExternal(await page(sessionToken, back));
+    log.info(`${what} opened in the browser${back ? "" : ", without a way back: the return ports are in use"}`);
     return { ok: true };
   } catch (error) {
+    void billingReturn.close();
     log.warn(`${what} failed: ${(error as Error).message}`);
     if (error instanceof SessionEndedError) void renewal?.wake();
     // La raison que le service nomme passe à l'interface : un paiement déjà fait s'y attend, au lieu de se refaire.
@@ -676,7 +702,7 @@ function registerIpc(): void {
   ipcMain.handle("desktop:billing-checkout", async (_event, input: unknown) => {
     const choice = readCheckoutChoice(input);
     if (!choice) return { ok: false, error: "Choose monthly or yearly, and 2 seats or more." };
-    return openBillingPage("Checkout", "checkout", (sessionToken) => checkout(sessionToken, choice));
+    return openBillingPage("Checkout", "checkout", (sessionToken, back) => checkout(sessionToken, choice, back));
   });
   ipcMain.handle("desktop:billing-portal", () => openBillingPage("Billing portal", "portal", billingPortal));
   // Relire la licence tout de suite, comme au réveil du poste : l'interface attend celle du paiement, ou la personne a
@@ -971,6 +997,7 @@ app.on("before-quit", (event) => {
 });
 
 app.on("window-all-closed", () => app.quit());
+app.on("will-quit", () => void billingReturn.close());
 
 /**
  * Une erreur que rien n'attendait : l'écran de la coque la dit comme un démarrage manqué, avec ses actions ; la pile, si

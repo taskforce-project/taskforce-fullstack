@@ -115,6 +115,18 @@ describe("the team's Stripe pages", () => {
     assert.deepEqual(calls[0], { path: "/api/auth/desktop/billing/portal", body: { token: "tfa_session" } });
   });
 
+  it("gives the service the way back to the app, port and key, for both pages", async () => {
+    respond = (call) => ({ status: 200, body: { data: { url: call.path.endsWith("portal")
+      ? "https://billing.stripe.com/p/session/test_1" : "https://checkout.stripe.com/c/pay/cs_test_1" } } });
+    const back = { port: 47821, key: "k".repeat(43) };
+
+    await account.checkout("tfa_session", { interval: "MONTH", seats: 2 }, back);
+    await account.billingPortal("tfa_session", back);
+
+    assert.deepEqual(calls[0]?.body, { token: "tfa_session", interval: "MONTH", seats: 2, returnPort: 47821, returnKey: back.key });
+    assert.deepEqual(calls[1]?.body, { token: "tfa_session", returnPort: 47821, returnKey: back.key });
+  });
+
   it("opens no page but Stripe's, in https", async () => {
     for (const url of [
       "http://checkout.stripe.com/c/pay/cs_test_1",

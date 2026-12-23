@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { hostname } from "node:os";
 
+import type { AppReturn } from "./billing-return";
 import type { Account } from "./settings";
 
 /**
@@ -286,21 +287,28 @@ export function stripePage(value: unknown): string {
 
 /**
  * La page de paiement de l'équipe du compte, à ouvrir dans le navigateur. La licence de l'équipe ne vient pas de cette
- * page : le service la rend une fois le paiement reçu de Stripe, et l'app la relit. {@link SessionEndedError} si la session
+ * page : le service la rend une fois le paiement reçu de Stripe, et l'app la relit. Avec `back`, les pages où Stripe
+ * renvoie le navigateur proposent de revenir à l'app (cf. billing-return.ts). {@link SessionEndedError} si la session
  * est fermée.
  */
-export async function checkout(sessionToken: string, choice: CheckoutChoice): Promise<string> {
+export async function checkout(sessionToken: string, choice: CheckoutChoice, back: AppReturn | null = null): Promise<string> {
   return stripePage(await api<unknown>("/api/auth/desktop/billing/checkout", {
     token: sessionToken,
     interval: choice.interval,
     seats: choice.seats,
     ...(choice.team ? { team: choice.team } : {}),
+    ...returnFields(back),
   }));
 }
 
 /** Le portail client de Stripe pour l'équipe du compte : la carte, les factures, la période, la résiliation. */
-export async function billingPortal(sessionToken: string): Promise<string> {
-  return stripePage(await api<unknown>("/api/auth/desktop/billing/portal", { token: sessionToken }));
+export async function billingPortal(sessionToken: string, back: AppReturn | null = null): Promise<string> {
+  return stripePage(await api<unknown>("/api/auth/desktop/billing/portal", { token: sessionToken, ...returnFields(back) }));
+}
+
+/** Le chemin de retour vers l'app, tel que le service l'attend ; rien sans lui. */
+function returnFields(back: AppReturn | null): Record<string, unknown> {
+  return back ? { returnPort: back.port, returnKey: back.key } : {};
 }
 
 /** Ferme la session côté compte ; sans réseau, l'app oublie quand même la session locale. */
