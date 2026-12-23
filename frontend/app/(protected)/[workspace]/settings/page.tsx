@@ -156,6 +156,7 @@ function FormField({ label, hint, children }: Readonly<{ label: string; hint?: s
  * contenu directement, séparés par un filet discret entre sections (retour user : « pas de cards à
  * l'intérieur, juste le contenu direct à droite »). Le variant danger garde un titre rouge pour l'alerte. Une section
  * qu'un lien peut viser (cf. `useSettingsFocus`) donne la section et son titre : le titre peut alors prendre le focus.
+ * Il garde la largeur de son texte : l'anneau du focus entoure le titre, et non toute la ligne comme un champ vide.
  */
 function SectionCard({ title, description, children, danger = false, target }: Readonly<{
   title: string
@@ -176,7 +177,7 @@ function SectionCard({ title, description, children, danger = false, target }: R
           className={cn(
             "text-sm font-semibold",
             danger ? "text-destructive" : "text-foreground",
-            target && "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+            target && "w-fit rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
           )}
         >
           {title}
