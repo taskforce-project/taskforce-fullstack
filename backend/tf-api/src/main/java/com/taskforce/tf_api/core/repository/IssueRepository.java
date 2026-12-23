@@ -54,6 +54,74 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """)
     boolean existsCommentByAgent(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId);
 
+    /**
+     * Une issue dont le texte vient du dehors, par la clé de son projet et son numéro, et d'où il vient : importée d'un outil
+     * de l'entreprise, ou écrite par un agent par TaskForce (ADR-032). La raison d'une demande du socle la nomme par sa clé
+     * (R161 de #598, M1).
+     */
+    interface FromOutside {
+        String getProject();
+
+        Integer getNumber();
+
+        String getImportedFrom();
+
+        Boolean getWrittenByAgent();
+
+        default String key() {
+            return getProject() + "-" + getNumber();
+        }
+
+        default boolean imported() {
+            return getImportedFrom() != null;
+        }
+
+        default boolean written() {
+            return Boolean.TRUE.equals(getWrittenByAgent());
+        }
+    }
+
+    /** Celles de ces issues de l'espace dont le texte vient du dehors, dans l'ordre de leur clé. */
+    @Query("""
+        SELECT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
+               i.writtenByAgent AS writtenByAgent
+        FROM Issue i JOIN i.project p
+        WHERE i.id IN :ids AND p.workspace.id = :workspaceId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true)
+        ORDER BY p.identifier, i.sequenceNumber
+        """)
+    List<FromOutside> findFromOutsideIn(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId);
+
+    /** Les issues du projet dont le texte vient du dehors, dans l'ordre de leur clé. */
+    @Query("""
+        SELECT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
+               i.writtenByAgent AS writtenByAgent
+        FROM Issue i JOIN i.project p
+        WHERE p.id = :projectId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true)
+        ORDER BY i.sequenceNumber
+        """)
+    List<FromOutside> findFromOutsideOfProject(@Param("projectId") Long projectId);
+
+    /** Les issues de l'espace dont le texte vient du dehors, dans l'ordre de leur clé. */
+    @Query("""
+        SELECT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
+               i.writtenByAgent AS writtenByAgent
+        FROM Issue i JOIN i.project p
+        WHERE p.workspace.id = :workspaceId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true)
+        ORDER BY p.identifier, i.sequenceNumber
+        """)
+    List<FromOutside> findFromOutsideOfWorkspace(@Param("workspaceId") Long workspaceId);
+
+    /** Celles de ces issues de l'espace qui tiennent un commentaire qu'un agent a écrit par TaskForce, dans l'ordre de leur clé. */
+    @Query("""
+        SELECT DISTINCT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
+               i.writtenByAgent AS writtenByAgent
+        FROM IssueComment c JOIN c.issue i JOIN i.project p
+        WHERE i.id IN :ids AND p.workspace.id = :workspaceId AND c.writtenByAgent = true
+        ORDER BY p.identifier, i.sequenceNumber
+        """)
+    List<FromOutside> findCommentedByAgentIn(@Param("ids") java.util.Collection<Long> ids,
+                                             @Param("workspaceId") Long workspaceId);
+
     /** Ce que porte un projet, compté, et quand le plus récent a changé : une ligne par projet. */
     interface ProjectCount {
         Long getProjectId();

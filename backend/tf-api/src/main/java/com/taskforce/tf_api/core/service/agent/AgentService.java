@@ -1051,8 +1051,11 @@ public class AgentService {
         // Un contenu du dehors sous les yeux de la réponse : une issue importée d'un outil de l'entreprise (séance n°22,
         // R158), une issue dont un agent a écrit le texte par TaskForce (ADR-032). Le socle le compte avant une écriture ou
         // une sortie, et le dossier le garde sous le nom de son origine.
-        gate.outsideInView(ctx, joined, read == null ? List.of() : read.ids()).forEach(key -> origin.put(key, true));
+        Map<String, Set<String>> inView = gate.seenInView(ctx, joined, read == null ? List.of() : read.ids());
+        inView.keySet().forEach(key -> origin.put(key, true));
         Kernel kernel = new Kernel(ctx, message, origin, workspace);
+        // Les issues qui le tiennent, par leur clé : la raison d'une demande du socle les nomme (R161 de #598, M1).
+        kernel.exposure.outside(inView);
         String answer = toolLoop(messages, toolDefs, external, toolCalls, (msgs, defs) -> llm.rawChat(msgs, defs, tier), kernel,
             reading, loopFit);
         // Le geste du plan, quand Cortex ne l'a pas fait et que rien n'attend déjà la personne (une carte, une question).
@@ -1802,8 +1805,9 @@ public class AgentService {
             // Ce que l'outil a lu entre dans la réponse (R158) : les gestes suivants le portent dans leurs faits. Un contenu
             // du dehors, la liste des issues ou la phrase d'un geste (ADR-032), et le dossier le nomme à son résultat.
             exposure.after(tool, judgedFacts, status);
-            Set<String> outside = gate.outsideRead(ctx, judgedFacts, argsJson, status, done);
-            if (!outside.isEmpty()) exposure.outside(outside);
+            Map<String, Set<String>> read = gate.fromOutside(ctx, judgedFacts, argsJson, status, done);
+            Set<String> outside = read.keySet();
+            if (!outside.isEmpty()) exposure.outside(read);
             if (asked != null) {
                 return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked), null, asked);
             }

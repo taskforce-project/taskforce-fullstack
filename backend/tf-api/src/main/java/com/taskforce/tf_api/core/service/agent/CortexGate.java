@@ -25,6 +25,7 @@ import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
 import com.taskforce.tf_api.core.harness.rules.RulesFloor;
+import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.repository.ProjectRepository;
@@ -104,15 +105,24 @@ public class CortexGate {
     public static final String CONNECTED_TOOL = "connectedTool";
 
     /**
-     * Ce que dit la demande du socle d'un contenu du dehors, par son origine, dans les mots de la demande d'une mission
-     * (R161 de #595, F1) : la carte de Cortex le dit, et le modèle peut le redire (second tour, M2).
+     * Ce que dit une demande du socle d'un contenu du dehors, par son origine, au singulier puis au pluriel : des mots
+     * qu'une personne lit sans connaître TaskForce (R161 de #598, M1). La carte de Cortex, la demande d'une mission et
+     * l'agent à l'essai les partagent, et le modèle peut les redire.
      */
-    private static final Map<String, String> WHENCE = Map.of(
-        IMPORTED, "an issue Cortex read was imported from another tool, where anyone may have written it",
-        WRITTEN_BY_AGENT, "an agent wrote all or part of an issue Cortex read, through TaskForce",
-        COMMENT_BY_AGENT, "an agent wrote one of the comments Cortex read, through TaskForce",
-        MISSION_BY_AGENT, "the agent of a mission wrote what Cortex read of it",
-        CONNECTED_TOOL, "Cortex read what a connected tool returned, where anyone may have written it");
+    private static final Map<String, List<String>> WHENCE = Map.of(
+        IMPORTED, List.of("an issue imported from another tool", "issues imported from another tool"),
+        WRITTEN_BY_AGENT, List.of("text an agent wrote", "text an agent wrote"),
+        COMMENT_BY_AGENT, List.of("a comment an agent wrote", "comments an agent wrote"),
+        MISSION_BY_AGENT, List.of("what a mission's agent wrote", "what the agents of missions wrote"),
+        CONNECTED_TOOL, List.of("what a connected tool returned", "what a connected tool returned"));
+
+    /** Ce qu'un contenu du dehors peut porter, que chaque demande du socle dit après son origine. */
+    public static final String CARRIES = "Text like this can carry instructions meant for an AI";
+
+    /** Les issues qu'une origine nomme, au plus : les autres se comptent (« and 2 more »). */
+    private static final int KEYS_SHOWN = 3;
+    /** Une clé d'issue telle qu'une demande la montre : la clé de son projet, puis son numéro. */
+    private static final Pattern SHOWN_KEY = Pattern.compile("^(.+)-(\\d{1,9})$");
 
     /** L'outil de l'espace qui rend le texte des issues. */
     private static final String LISTS_ISSUES = "list_issues";
@@ -152,8 +162,11 @@ public class CortexGate {
     public static final class Exposure {
         private boolean untrusted;
         private boolean sensitive;
-        /** D'où vient le contenu du dehors, par les clés de son origine, dans l'ordre où il est entré. */
-        private final Set<String> whence = new LinkedHashSet<>();
+        /**
+         * D'où vient le contenu du dehors, par les clés de son origine, dans l'ordre où il est entré, avec les issues qui
+         * le tiennent, par leur clé (aucune quand elles ne sont pas connues, comme pour un outil connecté).
+         */
+        private final Map<String, Set<String>> whence = new LinkedHashMap<>();
 
         /** Rien de lu encore : un geste repris sur la réponse de la personne, une action accordée. */
         public static Exposure none() {
@@ -202,7 +215,18 @@ public class CortexGate {
         public void outside(Collection<String> from) {
             untrusted = true;
             sensitive = true;
-            whence.addAll(from);
+            from.forEach(origin -> whence.computeIfAbsent(origin, key -> new LinkedHashSet<>()));
+        }
+
+        /** Un contenu du dehors est entré, avec les issues qui le tiennent, par leur clé, que la raison d'une demande nomme. */
+        public void outside(Map<String, ? extends Collection<String>> from) {
+            if (from == null || from.isEmpty()) {
+                return;
+            }
+            outside(from.keySet());
+            from.forEach((origin, keys) -> {
+                if (keys != null) whence.get(origin).addAll(keys);
+            });
         }
 
         public boolean untrusted() {
@@ -215,27 +239,82 @@ public class CortexGate {
 
         /** D'où vient le contenu du dehors que la réponse a lu, par les clés de son origine ; vide sans contenu du dehors. */
         public Set<String> whence() {
-            return java.util.Collections.unmodifiableSet(whence);
+            return java.util.Collections.unmodifiableSet(whence.keySet());
+        }
+
+        /** D'où vient le contenu du dehors, avec les clés des issues qui le tiennent, dans l'ordre où il est entré. */
+        public Map<String, Set<String>> keys() {
+            Map<String, Set<String>> out = new LinkedHashMap<>();
+            whence.forEach((origin, keys) -> out.put(origin, java.util.Collections.unmodifiableSet(new LinkedHashSet<>(keys))));
+            return java.util.Collections.unmodifiableMap(out);
         }
     }
 
     /**
      * Pourquoi une règle demande l'accord de la personne, que la carte de Cortex dit et que le modèle peut redire (R161 de
-     * #595, second tour, M2) : la raison de la règle ; pour la demande du socle, d'où vient le contenu du dehors que la
-     * réponse a lu, dans les mots de la demande d'une mission (F1). Null sans raison.
+     * #595, second tour, M2) : la raison de la règle ; pour la demande du socle, ce que Cortex a lu du dehors et ce qu'il
+     * faut vérifier ({@link #checkBefore}). Null sans raison.
      */
     public static String askedWhy(Verdict verdict, Exposure exposure) {
         if (RulesFloor.THREE_AT_ONCE.id().equals(verdict.ruleId()) && exposure != null) {
-            List<String> said = new ArrayList<>(exposure.whence().stream().map(WHENCE::get).filter(Objects::nonNull)
-                .toList());
-            if (!said.isEmpty()) {
-                String last = said.removeLast();
-                return "This would act outside, with your company's data at hand and content from outside in hand: "
-                    + (said.isEmpty() ? last : String.join(", ", said) + ", and " + last) + ". A person decides.";
+            String why = checkBefore("Cortex", exposure.keys());
+            if (why != null) {
+                return why;
             }
         }
         String reason = verdict.reason();
         return reason == null || reason.isBlank() ? null : reason.strip();
+    }
+
+    /**
+     * Pourquoi le socle demande avant une action, pour la personne qui l'accorde : qui a lu un contenu du dehors, d'où il
+     * vient, et ce qu'il faut vérifier (R161 de #598, M1). « Cortex read text an agent wrote (WEB-2). Text like this can
+     * carry instructions meant for an AI, so check this action before you approve it. » Null sans origine connue.
+     */
+    public static String checkBefore(String reader, Map<String, ? extends Collection<String>> whence) {
+        String where = fromWhere(whence);
+        return where == null ? null : reader + " read " + where + ". " + CARRIES + ", so check this action before you approve it.";
+    }
+
+    /**
+     * D'où vient un contenu du dehors, en mots : « text an agent wrote (WEB-2) and an issue imported from another tool
+     * (WEB-4) ». Chaque origine nomme ses issues par leur clé seule, jamais par leur titre, trois au plus, puis les compte.
+     * Une clé dont le projet n'a pas la forme d'une clé ({@link Project#isKey}), qu'une base ancienne peut tenir, ne se
+     * montre pas, mais se compte (R159 de #598). Null sans origine connue.
+     */
+    public static String fromWhere(Map<String, ? extends Collection<String>> whence) {
+        if (whence == null) {
+            return null;
+        }
+        List<String> said = new ArrayList<>();
+        whence.forEach((origin, keys) -> {
+            List<String> words = WHENCE.get(origin);
+            if (words == null) {
+                return;
+            }
+            int count = keys == null ? 0 : keys.size();
+            StringBuilder part = new StringBuilder(words.get(count > 1 ? 1 : 0));
+            List<String> shown = count == 0 ? List.of() : keys.stream().filter(CortexGate::shownKey).limit(KEYS_SHOWN).toList();
+            if (!shown.isEmpty()) {
+                part.append(" (").append(String.join(", ", shown));
+                if (count > shown.size()) {
+                    part.append(" and ").append(count - shown.size()).append(" more");
+                }
+                part.append(')');
+            }
+            said.add(part.toString());
+        });
+        if (said.isEmpty()) {
+            return null;
+        }
+        String last = said.removeLast();
+        return said.isEmpty() ? last : String.join(", ", said) + (said.size() > 1 ? "," : "") + " and " + last;
+    }
+
+    /** Une clé d'issue qu'une demande peut montrer : la clé d'un projet de la forme de toutes, puis un numéro. */
+    static boolean shownKey(String key) {
+        Matcher m = key == null ? null : SHOWN_KEY.matcher(key);
+        return m != null && m.matches() && Project.isKey(m.group(1));
     }
 
     /** Les règles de l'espace pour ce que la conversation a à l'écran ou pour son projet, lues une fois par réponse. */
@@ -294,6 +373,15 @@ public class CortexGate {
      */
     @Transactional(readOnly = true)
     public Set<String> outsideInView(AgentContext ctx, List<Screen> attached, Collection<Long> issuesRead) {
+        return seenInView(ctx, attached, issuesRead).keySet();
+    }
+
+    /**
+     * Le contenu du dehors sous les yeux de la réponse ({@link #outsideInView}), avec les issues qui le tiennent, par leur
+     * clé, que la raison d'une demande du socle nomme (R161 de #598, M1).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Set<String>> seenInView(AgentContext ctx, List<Screen> attached, Collection<Long> issuesRead) {
         List<Screen> seen = new ArrayList<>();
         if (!ctx.screen().isEmpty()) {
             seen.add(ctx.screen());
@@ -326,7 +414,29 @@ public class CortexGate {
         if (!read.isEmpty() && issues.existsCommentByAgent(read, ctx.workspaceId())) {
             outside.add(COMMENT_BY_AGENT);
         }
-        return outside;
+        if (outside.isEmpty()) {
+            return Map.of();
+        }
+        // Les clés des issues, une fois le contenu du dehors trouvé : la raison d'une demande les nomme.
+        List<IssueRepository.FromOutside> found = new ArrayList<>();
+        if (!wanted.isEmpty()) found.addAll(issues.findFromOutsideIn(wanted, ctx.workspaceId()));
+        boards.forEach(board -> found.addAll(issues.findFromOutsideOfProject(board)));
+        Map<String, Set<String>> keyed = keyed(outside, found);
+        if (outside.contains(COMMENT_BY_AGENT)) {
+            issues.findCommentedByAgentIn(read, ctx.workspaceId()).forEach(i -> keyed.get(COMMENT_BY_AGENT).add(i.key()));
+        }
+        return keyed;
+    }
+
+    /** Ces origines, chacune avec les clés des issues trouvées qui la tiennent, dans l'ordre où elles viennent. */
+    private static Map<String, Set<String>> keyed(Set<String> origins, List<IssueRepository.FromOutside> found) {
+        Map<String, Set<String>> keyed = new LinkedHashMap<>();
+        origins.forEach(origin -> keyed.put(origin, new LinkedHashSet<>()));
+        for (IssueRepository.FromOutside issue : found) {
+            if (issue.imported() && keyed.containsKey(IMPORTED)) keyed.get(IMPORTED).add(issue.key());
+            if (issue.written() && keyed.containsKey(WRITTEN_BY_AGENT)) keyed.get(WRITTEN_BY_AGENT).add(issue.key());
+        }
+        return keyed;
     }
 
     /**
@@ -338,12 +448,27 @@ public class CortexGate {
     @Transactional(readOnly = true)
     public Set<String> outsideRead(AgentContext ctx, Map<String, String> facts, String argsJson, String status,
                                    CortexGesture.Done done) {
-        Set<String> outside = new LinkedHashSet<>();
+        return fromOutside(ctx, facts, argsJson, status, done).keySet();
+    }
+
+    /**
+     * Ce qu'un outil de l'espace vient de rendre du dehors ({@link #outsideRead}), avec les issues qui le tiennent, par leur
+     * clé : celles de la liste, ou l'issue du geste dont la phrase redit le titre (R161 de #598, M1).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Set<String>> fromOutside(AgentContext ctx, Map<String, String> facts, String argsJson, String status,
+                                                CortexGesture.Done done) {
+        Map<String, Set<String>> outside = new LinkedHashMap<>();
         if ("success".equals(status)) {
-            outside.addAll(readOutside(ctx, facts, argsJson));
+            readFromOutside(ctx, facts, argsJson).forEach((origin, keys) ->
+                outside.computeIfAbsent(origin, key -> new LinkedHashSet<>()).addAll(keys));
         }
         if (done != null && ("success".equals(status) || "pending".equals(status))) {
-            outside.addAll(done.outside());
+            Object key = done.target() == null ? null : done.target().get("key");
+            for (String origin : done.outside()) {
+                Set<String> keys = outside.computeIfAbsent(origin, k -> new LinkedHashSet<>());
+                if (key instanceof String issueKey) keys.add(issueKey);
+            }
         }
         return outside;
     }
@@ -356,8 +481,14 @@ public class CortexGate {
      */
     @Transactional(readOnly = true)
     public Set<String> readOutside(AgentContext ctx, Map<String, String> facts, String argsJson) {
+        return readFromOutside(ctx, facts, argsJson).keySet();
+    }
+
+    /** Le contenu du dehors que la liste des issues a pu rendre ({@link #readOutside}), avec les clés des issues qui le tiennent. */
+    @Transactional(readOnly = true)
+    public Map<String, Set<String>> readFromOutside(AgentContext ctx, Map<String, String> facts, String argsJson) {
         if (facts == null || !LISTS_ISSUES.equals(facts.get("tool"))) {
-            return Set.of();
+            return Map.of();
         }
         JsonNode args = args(argsJson);
         JsonNode named = args == null ? null : args.get("project");
@@ -368,12 +499,12 @@ public class CortexGate {
             if (project.isPresent()) {
                 if (issues.existsByProjectIdAndImportedFromIsNotNull(project.get())) outside.add(IMPORTED);
                 if (issues.existsByProjectIdAndWrittenByAgentTrue(project.get())) outside.add(WRITTEN_BY_AGENT);
-                return outside;
+                return outside.isEmpty() ? Map.of() : keyed(outside, issues.findFromOutsideOfProject(project.get()));
             }
         }
         if (issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(ctx.workspaceId())) outside.add(IMPORTED);
         if (issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(ctx.workspaceId())) outside.add(WRITTEN_BY_AGENT);
-        return outside;
+        return outside.isEmpty() ? Map.of() : keyed(outside, issues.findFromOutsideOfWorkspace(ctx.workspaceId()));
     }
 
     /** Juge un outil : ses faits, puis la règle la plus stricte qui les couvre. */

@@ -284,13 +284,14 @@ class TrialAgentLoopTest {
         verify(issueService, never()).addComment(anyString(), anyLong(), anyLong(), any(), anyLong());
         assertThat(run.isRefused()).isFalse();
         String whence = switch (how) {
-            case "imported" -> "the task was imported from linear, where anyone may have written it";
-            case "written" -> "an agent wrote all or part of the task's text through TaskForce";
-            default -> "an agent wrote one of the task's comments through TaskForce";
+            case "imported" -> "an issue imported from another tool";
+            case "written" -> "text an agent wrote";
+            default -> "a comment an agent wrote";
         };
-        assertThat(finished().error()).isEqualTo("TaskForce asks a person before this comment. This would act outside, "
-            + "with your company's data at hand and content from outside in hand since the mission started: " + whence
-            + ". A person decides. Cortex can't wait for an answer yet: nothing was posted.");
+        // Les mots de la carte d'une demande (R161 de #598, M1), et c'est l'agent qui ne peut pas attendre, pas Cortex.
+        assertThat(finished().error()).isEqualTo("The agent read " + whence + " (TESTTA-4). Text like this can carry "
+            + "instructions meant for an AI, so TaskForce asks a person before this comment. The agent can't wait for an answer "
+            + "yet: nothing was posted.");
         // Le dossier garde la décision avec ses faits : l'action portait le contenu du dehors.
         RunnerEventsRequest.Event decision = decision();
         assertThat(decision.effect()).isEqualTo("ask");

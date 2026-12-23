@@ -31,6 +31,7 @@ import com.taskforce.tf_api.core.harness.rules.RulesEngine;
 import com.taskforce.tf_api.core.harness.rules.RulesFloor;
 import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
@@ -270,17 +271,20 @@ public class TrialAgentLoop {
             return;
         }
         String outside = rule != null && RulesFloor.THREE_AT_ONCE.id().equals(rule)
-            ? DeliveryActivityService.outsideSinceStart(m.importedFrom(), m.writtenByAgent(), m.commentByAgent()) : null;
+            ? CortexGate.fromWhere(DeliveryActivityService.outsideSinceStart(m.issueKey(), m.importedFrom(), m.writtenByAgent(),
+                m.commentByAgent())) : null;
         if (outside != null) {
-            // Le socle demande : rien ne part, et la mission dit pourquoi, avec les mots de la carte d'une demande (F1).
-            event(m, "error", "add_comment", "TaskForce asks a person before this comment. " + outside, null, null);
-            finish(m.runId(), failed("TaskForce asks a person before this comment. " + outside + " Cortex can't wait for "
-                + "an answer yet: nothing was posted."));
+            // Le socle demande : rien ne part, et la mission dit pourquoi, avec les mots de la carte d'une demande (F1, et
+            // R161 de #598, M1).
+            event(m, "error", "add_comment", "TaskForce asks a person before this comment: the agent read " + outside + ".",
+                null, null);
+            finish(m.runId(), failed("The agent read " + outside + ". " + CortexGate.CARRIES + ", so TaskForce asks a person "
+                + "before this comment. The agent can't wait for an answer yet: nothing was posted."));
             return;
         }
         if (!RulesEngine.ALLOW.equals(decision.effect())) {
             event(m, "error", "add_comment", "The rules ask before a comment", null, null);
-            finish(m.runId(), failed("The rules of this workspace ask before a comment, and Cortex can't wait "
+            finish(m.runId(), failed("The rules of this workspace ask before a comment, and the agent can't wait "
                 + "for an answer yet: nothing was posted."));
             return;
         }

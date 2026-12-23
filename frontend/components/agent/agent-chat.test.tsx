@@ -95,8 +95,8 @@ describe("AgentChat : le fil", () => {
   })
 
   it("la carte d'une action qu'une règle demande dit pourquoi, sous ce qu'elle fera (R161 de #595, second tour, M2)", () => {
-    const why = "This would act outside, with your company's data at hand and content from outside in hand: an agent wrote all "
-      + "or part of an issue Cortex read, through TaskForce. A person decides."
+    const why = "Cortex read text an agent wrote (WEB-2). Text like this can carry instructions meant for an AI, so check this "
+      + "action before you approve it."
     show([said("u1", "Comment on WEB-4"), replied("a1", { toolCalls: [call("add_comment", "pending", { why })] })])
 
     const sentence = screen.getByText("Cortex proposes to comment on this issue. Nothing changes until you approve it.")

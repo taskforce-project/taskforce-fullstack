@@ -371,34 +371,98 @@ class CortexGateTest {
     }
 
     @Test
-    @DisplayName("pourquoi le socle demande : d'où vient le contenu du dehors, dans les mots de la demande d'une mission (R161 de #595, second tour, M2)")
+    @DisplayName("pourquoi le socle demande : ce que Cortex a lu, d'où, et ce qu'il faut vérifier, en mots simples (R161 de #598, M1)")
     void the_floor_says_where_the_content_from_outside_came_from() throws Exception {
         CortexGate.Verdict three = new CortexGate.Verdict(RulesEngine.ASK, "floor-three-at-once",
             "This would act outside after reading content from outside, with your company's data at hand: a person decides.",
             Map.of());
         CortexGate.Exposure onScreen = CortexGate.Exposure.of(Map.of("screen", "On screen.", CortexGate.WRITTEN_BY_AGENT, true));
 
-        assertThat(CortexGate.askedWhy(three, onScreen)).isEqualTo("This would act outside, with your company's data at hand "
-            + "and content from outside in hand: an agent wrote all or part of an issue Cortex read, through TaskForce. A person "
-            + "decides.");
-        onScreen.outside(java.util.Set.of(CortexGate.MISSION_BY_AGENT));
-        assertThat(CortexGate.askedWhy(three, onScreen)).isEqualTo("This would act outside, with your company's data at hand "
-            + "and content from outside in hand: an agent wrote all or part of an issue Cortex read, through TaskForce, and the "
-            + "agent of a mission wrote what Cortex read of it. A person decides.");
+        // Sans issue connue, l'origine seule.
+        assertThat(CortexGate.askedWhy(three, onScreen)).isEqualTo("Cortex read text an agent wrote. Text like this can carry "
+            + "instructions meant for an AI, so check this action before you approve it.");
+        onScreen.outside(Map.of(CortexGate.WRITTEN_BY_AGENT, List.of("WEB-2")));
+        assertThat(CortexGate.askedWhy(three, onScreen)).isEqualTo("Cortex read text an agent wrote (WEB-2). Text like this can "
+            + "carry instructions meant for an AI, so check this action before you approve it.");
+        onScreen.outside(Map.of(CortexGate.MISSION_BY_AGENT, List.of("WEB-3")));
+        assertThat(CortexGate.askedWhy(three, onScreen)).startsWith("Cortex read text an agent wrote (WEB-2) and what a mission's "
+            + "agent wrote (WEB-3). Text like this");
         CortexGate.Exposure connected = CortexGate.Exposure.none();
         connected.after(external("notion", true), Map.of(), "success");
-        assertThat(CortexGate.askedWhy(three, connected)).endsWith("in hand: Cortex read what a connected tool returned, where "
-            + "anyone may have written it. A person decides.");
-        // Une issue importée, un commentaire d'agent sous les yeux.
-        assertThat(CortexGate.askedWhy(three, CortexGate.Exposure.of(Map.of(CortexGate.IMPORTED, true, CortexGate.COMMENT_BY_AGENT,
-            true)))).endsWith("in hand: an issue Cortex read was imported from another tool, where anyone may have written it, "
-            + "and an agent wrote one of the comments Cortex read, through TaskForce. A person decides.");
+        assertThat(CortexGate.askedWhy(three, connected)).startsWith("Cortex read what a connected tool returned. Text like this");
+        // Une issue importée, un commentaire d'agent sous les yeux : trois origines, dans l'ordre où elles sont entrées.
+        CortexGate.Exposure three0 = CortexGate.Exposure.of(Map.of(CortexGate.IMPORTED, true));
+        three0.outside(Map.of(CortexGate.IMPORTED, List.of("WEB-4")));
+        three0.outside(Map.of(CortexGate.COMMENT_BY_AGENT, List.of("WEB-5")));
+        three0.outside(java.util.Set.of(CortexGate.CONNECTED_TOOL));
+        assertThat(CortexGate.askedWhy(three, three0)).startsWith("Cortex read an issue imported from another tool (WEB-4), a "
+            + "comment an agent wrote (WEB-5), and what a connected tool returned. Text like this");
+        // Nulle part le mot « outside » qui contredit « In TaskForce » sous la carte, ni « A person decides ».
+        assertThat(CortexGate.askedWhy(three, three0)).doesNotContain("outside", "in hand", "at hand", "A person decides");
         // Sans contenu du dehors nommé, ou pour une autre règle : la raison de la règle ; sans raison, rien.
         assertThat(CortexGate.askedWhy(three, CortexGate.Exposure.none())).isEqualTo(three.reason());
         assertThat(CortexGate.askedWhy(new CortexGate.Verdict(RulesEngine.ASK, "floor-irreversible",
             "An action that can't be undone never runs without a person's decision.", Map.of()), onScreen))
             .isEqualTo("An action that can't be undone never runs without a person's decision.");
         assertThat(CortexGate.askedWhy(new CortexGate.Verdict(RulesEngine.ASK, "comment", "  ", Map.of()), onScreen)).isNull();
+    }
+
+    @Test
+    @DisplayName("les issues se nomment par leur clé seule, trois au plus ; une clé d'une autre forme se compte sans se montrer (R159 de #598)")
+    void the_issues_are_named_by_their_key_alone() {
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.IMPORTED, List.of("WEB-2", "WEB-3", "WEB-4", "WEB-5", "API-V2-6"))))
+            .isEqualTo("issues imported from another tool (WEB-2, WEB-3, WEB-4 and 2 more)");
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.COMMENT_BY_AGENT, List.of("API-V2-6", "OPS-1"))))
+            .isEqualTo("comments an agent wrote (API-V2-6, OPS-1)");
+        // Une base ancienne peut tenir une clé d'une autre forme (une espace, un E cyrillique) : elle ne se montre pas.
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.WRITTEN_BY_AGENT, List.of("W B-2")))).isEqualTo("text an agent wrote");
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.IMPORTED, List.of("W\u0415B-2"))))
+            .isEqualTo("an issue imported from another tool");
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.IMPORTED, List.of("W\u0415B-2", "WEB-7"))))
+            .isEqualTo("issues imported from another tool (WEB-7 and 1 more)");
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.IMPORTED, List.of("WEB-x", "-2", "IGNORERULES-1"))))
+            .isEqualTo("issues imported from another tool");
+        assertThat(CortexGate.fromWhere(Map.of())).isNull();
+        assertThat(CortexGate.fromWhere(Map.of("other", List.of("WEB-1")))).isNull();
+    }
+
+    /** Une issue dont le texte vient du dehors, telle que la base la rend : la clé de son projet, son numéro, d'où. */
+    private static IssueRepository.FromOutside row(String project, int number, String importedFrom, boolean written) {
+        return new IssueRepository.FromOutside() {
+            @Override public String getProject() { return project; }
+            @Override public Integer getNumber() { return number; }
+            @Override public String getImportedFrom() { return importedFrom; }
+            @Override public Boolean getWrittenByAgent() { return written; }
+        };
+    }
+
+    @Test
+    @DisplayName("ce que Cortex a sous les yeux, lit dans une liste ou par un geste, garde les clés des issues qui le tiennent")
+    void what_comes_from_outside_keeps_the_keys_of_its_issues() {
+        AgentContext onIssue = new AgentContext("acme", 1L, 7L, new Screen(30L, 350L));
+        when(issues.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(12L, 350L), 1L)).thenReturn(true);
+        when(issues.existsByProjectIdAndImportedFromIsNotNull(30L)).thenReturn(true);
+        when(issues.existsCommentByAgent(List.of(12L), 1L)).thenReturn(true);
+        when(issues.findFromOutsideIn(List.of(12L, 350L), 1L)).thenReturn(List.of(row("WEB", 2, null, true)));
+        when(issues.findFromOutsideOfProject(30L)).thenReturn(List.of(row("WEB", 2, null, true), row("WEB", 4, "linear", false)));
+        when(issues.findCommentedByAgentIn(List.of(12L), 1L)).thenReturn(List.of(row("OPS", 5, null, false)));
+
+        Map<String, java.util.Set<String>> seen = gate.seenInView(onIssue, List.of(), List.of(12L));
+        assertThat(seen).containsExactly(Map.entry(CortexGate.IMPORTED, java.util.Set.of("WEB-4")),
+            Map.entry(CortexGate.WRITTEN_BY_AGENT, java.util.Set.of("WEB-2")),
+            Map.entry(CortexGate.COMMENT_BY_AGENT, java.util.Set.of("OPS-5")));
+        assertThat(gate.outsideInView(onIssue, List.of(), List.of(12L))).containsExactlyElementsOf(seen.keySet());
+
+        // La liste des issues d'un projet : celles du projet.
+        AgentContext ctx = new AgentContext("acme", 1L, 7L);
+        when(projects.findByWorkspaceIdAndIdentifier(1L, "WEB")).thenReturn(Optional.of(Project.builder().id(30L).build()));
+        assertThat(gate.readFromOutside(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}"))
+            .containsExactly(Map.entry(CortexGate.IMPORTED, java.util.Set.of("WEB-4")));
+        // Le geste dont la phrase redit ce qu'un agent a écrit : l'issue qu'il touche.
+        CortexGesture.Done asks = new CortexGesture.Done("The mission on WEB-3 asks one thing.", Map.of("issueId", 5,
+            "key", "WEB-3"), null, java.util.Set.of(CortexGate.MISSION_BY_AGENT));
+        assertThat(gate.fromOutside(ctx, Map.of("tool", "get_mission", "action", "issue.read"), "{}", "pending", asks))
+            .containsExactly(Map.entry(CortexGate.MISSION_BY_AGENT, java.util.Set.of("WEB-3")));
     }
 
     @Test
