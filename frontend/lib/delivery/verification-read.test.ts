@@ -113,6 +113,25 @@ describe("2. What the agent read (ADR-032)", () => {
     expect(texts.join(" ")).not.toContain("withheld this text")
   })
 
+  it("a rule of TaskForce's floor is named by its sentence, in 7 as in 2, never by its id (R161 of #570, F5)", () => {
+    const floor = CONSTANTS_EN.rules.floor
+    const file = chained([
+      { type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [] } },
+      rule("floor-three-at-once", "ask", 1, { action: "web.fetch", url: "https://community.example.org/t/42", host: "community.example.org", source: "found", untrusted: "true" }),
+      asked(9, 1),
+      { ...answer(9, "ALLOWED"), data: { approval: 9, decision: "ALLOWED", scope: "ONCE", rule: "floor-three-at-once" } },
+      read(1, { action: "web.fetch", url: "https://community.example.org/t/42", source: "found", ok: true, status: 200, bytes: 2048, received: received(2000) }),
+      rule("floor-irreversible", "deny", 2, { action: "web.fetch", url: "https://docs.example.com/x", host: "docs.example.com", source: "found", untrusted: "true" }),
+      read(2, { action: "web.fetch", url: "https://docs.example.com/x", source: "found", ok: false, received: received(10) }),
+    ], { format: "taskforce-evidence/2" })
+    const decisions = sectionLines(file, "decisions").map((l) => l.text)
+    const reads = sectionLines(file, "read").map((l) => l.text).join(" ")
+
+    expect(decisions).toContain(`Under a rule TaskForce always applies: “${floor["floor-three-at-once"]}”`)
+    expect(reads).toContain(`The rules refused it: ${floor["floor-irreversible"].replace(/\.$/, "")}.`)
+    expect([...decisions, reads].join(" ")).not.toMatch(/floor-three-at-once|floor-irreversible/)
+  })
+
   it("a long address shows its start, and the whole of it one click away", () => {
     const line = sectionLines(webMission(), "read").find((l) => l.text.startsWith("Not read: https://x.example/"))
 

@@ -64,6 +64,8 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const words = approvalWords(approval, t, requestWant(approval, run, sequence))
   // Une décision qui lie (une règle de l'entreprise, des obligations, le socle) ne s'accorde qu'une fois.
   const forMission = approval.askedBy !== "runner" && !approval.binding
+  // Le socle de TaskForce demande, pas une règle de l'espace : la carte le dit (R161 de #570, F5).
+  const floorAsks = approval.rule != null && Object.prototype.hasOwnProperty.call(rulesText.floor, approval.rule)
   const deadline = deadlineText(minutesLeft(approval.expiresAt), t)
   // Une règle de l'entreprise désigne qui accorde (R98) : la carte dit qui, et combien de personnes.
   const obligations = obligationWords(approval, rulesText)
@@ -127,7 +129,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
             {obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
             <span className="text-[11px] text-muted-foreground">{deadline}</span>
             {forMission && <span className="text-[11px] text-muted-foreground">{t.forMissionHint}</span>}
-            {approval.binding && <span className="text-[11px] text-muted-foreground">{t.onceHint}</span>}
+            {approval.binding && <span className="text-[11px] text-muted-foreground">{floorAsks ? t.onceHintFloor : t.onceHint}</span>}
           </>
         ) : (
           <span className="text-[11px] text-muted-foreground">{waiting} {deadline}</span>

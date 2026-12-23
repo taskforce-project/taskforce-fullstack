@@ -193,10 +193,17 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     show(approval({ action: "file.write", rule: "ws-accounting", binding: true }));
 
     expect(screen.queryByRole("button", { name: "Allow for this mission" })).not.toBeInTheDocument();
-    expect(screen.getByText(/this approval counts for this request only/)).toBeInTheDocument();
+    expect(screen.getByText("Your workspace's rules ask each time: this approval counts for this request only.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
     await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, false, null));
+  });
+
+  it("une page trouvée, demandée par le socle : la carte dit que TaskForce le demande toujours, pas les règles de l'espace (R161 de #570, F5)", () => {
+    show(approval({ tool: "WebFetch", action: "web.fetch", summary: "https://community.example.org/t/42", rule: "floor-three-at-once", binding: true }));
+
+    expect(screen.getByText("TaskForce always asks for this: this approval counts for this request only.")).toBeInTheDocument();
+    expect(screen.queryByText(/Your workspace's rules ask each time/)).toBeNull();
   });
 
   it("une décision refusée par le serveur ne dit pas qu'elle a réussi", async () => {

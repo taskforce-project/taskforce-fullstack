@@ -643,6 +643,15 @@ function sizeWords(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+/**
+ * La phrase d'une règle du socle de TaskForce, ou null : la page la nomme par ses mots, jamais par son identifiant. Le paquet
+ * des règles n'a pas le socle, et une page trouvée est désormais demandée par lui (R161 de #570, F5).
+ */
+function floorWords(id: string | null | undefined, t: Texts): string | null {
+  const floor: Record<string, string> = t.decisions.floor
+  return id && Object.prototype.hasOwnProperty.call(floor, id) ? floor[id] : null
+}
+
 /** Ce qui est parti, tel que le dossier le garde : jamais un lien, entier à un clic quand il est long. */
 function readWhat(r: PageRead, t: Texts): { shown: string; whole: string | null } {
   if (r.withheld) return { shown: r.action === "web.search" ? t.read.withheldQuery : t.read.withheldAddress, whole: null }
@@ -663,7 +672,8 @@ function readLines(r: PageRead, t: Texts): Line[] {
   if (d?.kind === "refused") {
     const reason = d.why === "secret" ? (search ? w.notSearchedSecret : w.notReadSecret)
       : d.why === "tooLong" ? fillText(search ? w.notSearchedTooLong : w.notReadTooLong, { max })
-      : fillText(search ? w.notSearchedRule : w.notReadRule, { reason: (d.rule?.reason ?? fillText(w.ruleId, { id: d.ruleId ?? "?" })).replace(/\.$/, "") })
+      : fillText(search ? w.notSearchedRule : w.notReadRule,
+        { reason: (d.rule?.reason ?? floorWords(d.ruleId, t) ?? fillText(w.ruleId, { id: d.ruleId ?? "?" })).replace(/\.$/, "") })
     lines.push({ text: fillText(search ? w.searchRefused : w.pageRefused, { what: shown, date, reason }), tone: "warn",
       ...(whole ? { body: whole, bodyLabel: w.showWhole } : {}) })
     return lines
@@ -927,7 +937,9 @@ function decisions(page: VerificationPage, t: Texts): Line[] {
   for (const d of page.decisions) {
     lines.push({ text: fillText(t.decisions.at, { what: upperFirst(decisionWords(d, t)), date: when(d.at), where: where[d.where] ?? "" }) })
     if (d.kind === "approval" || d.kind === "signature" || d.kind === "expired") {
+      const floor = floorWords(d.ruleId, t)
       if (d.rule?.reason) lines.push({ text: fillText(t.decisions.rule, { reason: d.rule.reason, id: d.rule.id }), tone: "muted" })
+      else if (floor) lines.push({ text: fillText(t.decisions.ruleFloor, { reason: floor }), tone: "muted" })
       else if (d.ruleId) lines.push({ text: fillText(t.decisions.ruleId, { id: d.ruleId }), tone: "muted" })
       if (d.input) lines.push({ text: fillText(t.decisions.exact, { input: short(d.input) }), tone: "muted" })
       if (d.written) lines.push({ text: fillText(t.decisions.written, { written: short(d.written) }), tone: "muted" })

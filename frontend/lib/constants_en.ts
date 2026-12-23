@@ -1,5 +1,16 @@
 // English translations for TaskForce AI
 
+/**
+ * TaskForce's floor, in words: the rules screen lists it, and the approval card and the verification page name a floor
+ * rule by its sentence, never by its id (R161 of #570, F5).
+ */
+const FLOOR_WORDS = {
+  "floor-no-secret": "A secret never leaves TaskForce: an action that carries one doesn't run.",
+  "floor-no-agent-rules": "No agent changes the rules: only a person who may change them does.",
+  "floor-irreversible": "An action that can't be undone never runs without a person's decision.",
+  "floor-three-at-once": "After reading content from outside, with your company's data at hand, nothing is written or sent out without a person's decision, not even the reading of a page no one gave as a source.",
+}
+
 export const CONSTANTS_EN = {
   // Common
   common: {
@@ -965,12 +976,7 @@ export const CONSTANTS_EN = {
     loadFailed: "Couldn't load the rules. Check your connection, then try again.",
     retry: "Try again",
     floorTitle: "Always, whatever the rules",
-    floor: {
-      "floor-no-secret": "A secret never leaves TaskForce: an action that carries one doesn't run.",
-      "floor-no-agent-rules": "No agent changes the rules: only a person who may change them does.",
-      "floor-irreversible": "An action that can't be undone never runs without a person's decision.",
-      "floor-three-at-once": "After reading content from outside, with your company's data at hand, nothing is written or sent out without a person's decision, not even the reading of a page no one gave as a source.",
-    },
+    floor: FLOOR_WORDS,
     floorRecorded: "Every action, by a person or an agent, is judged by these rules and kept in the record.",
     defaultsTitle: "TaskForce's rules",
     defaultsShow: "Show TaskForce's {count} rules",
@@ -2916,6 +2922,9 @@ export const CONSTANTS_EN = {
       },
       rule: "Under the rule “{reason}” ({id}).",
       ruleId: "Under the rule {id}.",
+      // A rule of TaskForce's floor, named by its sentence (R161 of #570, F5).
+      ruleFloor: "Under a rule TaskForce always applies: “{reason}”",
+      floor: FLOOR_WORDS,
       exact: "The exact request the agent made has the digest {input}.",
       written: "The content to be written has the digest {written}.",
       scope: {
@@ -3149,6 +3158,8 @@ export const CONSTANTS_EN = {
     allowForMission: "Allow for this mission",
     forMissionHint: "Requests of the same kind won't be asked again until the mission ends.",
     onceHint: "Your workspace's rules ask each time: this approval counts for this request only.",
+    // A rule of TaskForce's floor asks, not one of the workspace (R161 of #570, F5).
+    onceHintFloor: "TaskForce always asks for this: this approval counts for this request only.",
     noAnswerMeansNo: "No answer in {minutes} min means no. You will see that it was refused.",
     noAnswerSoon: "No answer in less than a minute means no. You will see that it was refused.",
     showCommand: "Show the command",
