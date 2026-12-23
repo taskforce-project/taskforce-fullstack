@@ -18,6 +18,7 @@ import { join } from "node:path";
 import {
   ACCOUNT_SERVER,
   accountPageUrl,
+  type BillingPage,
   billingError,
   billingPortal,
   checkout,
@@ -282,7 +283,7 @@ function startRenewal(profile: Profile, first?: RenewalOutcome): Promise<void> {
  * Ouvre dans le navigateur une page de Stripe demandée au service avec la session du poste. Une session fermée en ligne
  * se dit par la relecture du compte, comme chaque jour : le compte se détache du poste.
  */
-async function openBillingPage(what: string, page: (sessionToken: string) => Promise<string>): Promise<
+async function openBillingPage(what: string, kind: BillingPage, page: (sessionToken: string) => Promise<string>): Promise<
   { ok: true } | { ok: false; error: string }
 > {
   const profile = stack?.profile ?? settings.profile();
@@ -295,7 +296,7 @@ async function openBillingPage(what: string, page: (sessionToken: string) => Pro
   } catch (error) {
     log.warn(`${what} failed: ${(error as Error).message}`);
     if (error instanceof SessionEndedError) void renewal?.wake();
-    return { ok: false, error: billingError((error as Error).message) };
+    return { ok: false, error: billingError((error as Error).message, kind) };
   }
 }
 
@@ -671,9 +672,9 @@ function registerIpc(): void {
   ipcMain.handle("desktop:billing-checkout", async (_event, input: unknown) => {
     const choice = readCheckoutChoice(input);
     if (!choice) return { ok: false, error: "Choose monthly or yearly, and 2 seats or more." };
-    return openBillingPage("Checkout", (sessionToken) => checkout(sessionToken, choice));
+    return openBillingPage("Checkout", "checkout", (sessionToken) => checkout(sessionToken, choice));
   });
-  ipcMain.handle("desktop:billing-portal", () => openBillingPage("Billing portal", billingPortal));
+  ipcMain.handle("desktop:billing-portal", () => openBillingPage("Billing portal", "portal", billingPortal));
   // Relire la licence tout de suite, comme au réveil du poste : l'interface attend celle du paiement.
   ipcMain.handle("desktop:license-refresh", async () => {
     await renewal?.wake();

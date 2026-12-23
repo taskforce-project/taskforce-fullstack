@@ -280,16 +280,22 @@ export async function revoke(sessionToken: string): Promise<void> {
 /** Page du compte dans la webapp : adresse, mot de passe, double authentification, passkeys, ordinateurs connectés. */
 export const accountPageUrl = (): string => `${WEB_URL}/account`;
 
+/** La page de Stripe demandée : le paiement, ou le portail client, que la personne appelle son abonnement. */
+export type BillingPage = "checkout" | "portal";
+
 /**
- * Échec d'une page de paiement dit pour la personne. Les refus du service sont déjà des phrases pour elle (le nombre de
- * sièges, l'équipe qui paie déjà, la seule propriétaire qui paie) ; le reste, technique, reste dans le journal de l'app.
+ * Échec d'une page de Stripe dit pour la personne, avec le nom de la page qu'elle a demandée. Les refus du service sont
+ * déjà des phrases pour elle (le nombre de sièges, l'équipe qui paie déjà, la seule propriétaire qui paie) ; le reste,
+ * technique, reste dans le journal de l'app.
  */
-export function billingError(message: string): string {
+export function billingError(message: string, page: BillingPage = "checkout"): string {
   if (/fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|timed? ?out|aborted/i.test(message)) {
     return "TaskForce couldn't reach your account. Check your connection and try again.";
   }
   if (/answered \d{3}|answered without|could not be read/i.test(message)) {
-    return "The payment page didn't open. Try again in a moment.";
+    return page === "portal"
+      ? "The subscription page didn't open. Try again in a moment."
+      : "The payment page didn't open. Try again in a moment.";
   }
   return message;
 }

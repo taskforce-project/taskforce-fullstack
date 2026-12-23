@@ -262,6 +262,11 @@ describe("paying for the team from the desktop app", () => {
     expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
     expect(store.getState().billingError).toBe("The payment page didn't open. Try again in a moment.")
     expect(store.getState().opening).toBe(false)
+
+    // Le portail est la page de l'abonnement : son échec ne parle pas de paiement.
+    billing.portal.mockRejectedValueOnce(new Error("no handler"))
+    expect(await store.getState().openPortal()).toBe(false)
+    expect(store.getState().billingError).toBe("The subscription page didn't open. Try again in a moment.")
   })
 
   it("reads the license online once when the window comes back from the customer portal", async () => {

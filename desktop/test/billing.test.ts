@@ -80,6 +80,13 @@ describe("billingError", () => {
     assert.match(account.billingError("The operation was aborted due to timeout"), /couldn't reach your account/);
     assert.match(account.billingError("The TaskForce account service answered 500"), /didn't open/);
     assert.match(account.billingError("The TaskForce account service answered without a Stripe page"), /didn't open/);
+    // Le portail est la page de l'abonnement, pas celle du paiement.
+    assert.equal(account.billingError("The TaskForce account service answered 502", "checkout"),
+      "The payment page didn't open. Try again in a moment.");
+    assert.equal(account.billingError("The TaskForce account service answered 502", "portal"),
+      "The subscription page didn't open. Try again in a moment.");
+    assert.equal(account.billingError("fetch failed", "portal"),
+      "TaskForce couldn't reach your account. Check your connection and try again.");
     assert.equal(account.billingError("Only the team's owner pays for it"), "Only the team's owner pays for it");
   });
 });

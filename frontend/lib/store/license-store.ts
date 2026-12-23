@@ -82,6 +82,7 @@ export const PAYMENT_WAIT_MS = 15 * 60_000
 
 const NOT_IN_APP = "Only available in the TaskForce desktop app"
 const OPEN_FAILED = "The payment page didn't open. Try again in a moment."
+const PORTAL_FAILED = "The subscription page didn't open. Try again in a moment."
 
 /** La prochaine relecture de l'attente, et quand l'attente a commencé (monotone). */
 let paymentTimer: ReturnType<typeof setTimeout> | null = null
@@ -96,11 +97,11 @@ function stopPaymentTimer(): void {
 }
 
 /** Une page de Stripe demandée à la coque ; une coque qui lève compte comme un échec dit pour la personne. */
-async function openPage(open: () => Promise<DesktopBillingResult>): Promise<DesktopBillingResult> {
+async function openPage(open: () => Promise<DesktopBillingResult>, failed: string): Promise<DesktopBillingResult> {
   try {
     return await open()
   } catch {
-    return { ok: false, error: OPEN_FAILED }
+    return { ok: false, error: failed }
   }
 }
 
@@ -165,7 +166,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
     }
     if (get().opening) return false
     set({ opening: true, billingError: null })
-    const result = await openPage(() => billing.checkout(choice))
+    const result = await openPage(() => billing.checkout(choice), OPEN_FAILED)
     if (!result.ok) {
       set({ opening: false, billingError: result.error })
       return false
@@ -196,7 +197,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
     }
     if (get().opening) return false
     set({ opening: true, billingError: null })
-    const result = await openPage(() => billing.portal())
+    const result = await openPage(() => billing.portal(), PORTAL_FAILED)
     set({ opening: false, billingError: result.ok ? null : result.error })
     if (result.ok) backFromPortal = true
     return result.ok
