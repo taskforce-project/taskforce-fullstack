@@ -302,6 +302,73 @@ class TrialAgentLoopTest {
         assertThat(kinds()).containsExactly("start", "brief", "agent", "tool", "decision", "error");
     }
 
+    /** Le service garde le commentaire comme il le fait : sous le nom de l'agent qui écrit, marqué écrit par un agent. */
+    private void commentsAreKept() {
+        Issue issue = run.getIssue();
+        when(issueService.addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L))).thenAnswer(call -> {
+            issue.getComments().add(IssueComment.builder().id(100L + issue.getComments().size()).issue(issue)
+                .content(((CreateIssueCommentRequest) call.getArgument(3)).getContent())
+                .via(DelegatedAgent.current().orElse(null)).writtenByAgent(DelegatedAgent.agentWrites()).build());
+            return IssueCommentResponse.builder().id(3L).build();
+        });
+    }
+
+    /** Un second run de l'agent à l'essai sur la même tâche, que la personne relance. */
+    private DeliveryPoll runAgain() {
+        DeliveryRun again = DeliveryRun.builder().id(91L).issue(run.getIssue()).providerKey(TrialAgentProvider.KEY)
+            .model("qwen3:8b").status(DeliveryRunStatus.RUNNING).startedBy(run.getStartedBy()).build();
+        when(runRepository.findById(91L)).thenReturn(Optional.of(again));
+        loop.run(91L);
+        ArgumentCaptor<DeliveryPoll> poll = ArgumentCaptor.forClass(DeliveryPoll.class);
+        verify(runner).complete(eq(91L), poll.capture());
+        return poll.getValue();
+    }
+
+    @Test
+    @DisplayName("ses propres commentaires ne comptent pas pour lui : relancé sur la même tâche, il répond encore (R159 de #598, M2)")
+    void itsOwnCommentDoesNotStopItsNextRun() {
+        commentsAreKept();
+        answers("Three themes: export, speed, onboarding.");
+
+        loop.run(90L);
+        assertThat(finished().status()).isEqualTo(DeliveryRunStatus.DONE);
+        // La base dit du commentaire qu'un agent l'a écrit, sous le nom de l'agent à l'essai.
+        assertThat(run.getIssue().getComments()).singleElement().satisfies(comment -> {
+            assertThat(comment.isWrittenByAgent()).isTrue();
+            assertThat(comment.getVia()).isEqualTo("Cortex · qwen3:8b");
+        });
+        assertThat(run.getIssue().commentedByAgent()).isTrue();
+
+        DeliveryPoll second = runAgain();
+
+        assertThat(second.status()).isEqualTo(DeliveryRunStatus.DONE);
+        assertThat(second.summary()).isEqualTo("Cortex · qwen3:8b answered in a comment on TESTTA-4.");
+        verify(issueService, org.mockito.Mockito.times(2)).addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L));
+        assertThat(run.getIssue().getComments()).hasSize(2);
+        // Sa décision ne porte pas untrusted : il n'avait rien du dehors en main.
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<RunnerEventsRequest.Event>> events = ArgumentCaptor.forClass(List.class);
+        verify(activity, org.mockito.Mockito.atLeastOnce()).appendEvents(any(), events.capture());
+        assertThat(events.getAllValues().stream().flatMap(List::stream).filter(e -> "decision".equals(e.kind()))
+            .flatMap(e -> e.facts().stream())).hasSize(2).allSatisfy(facts -> assertThat(facts).doesNotContainKey("untrusted"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Claude Code", "Cortex", "Cortex · qwen3:8b, edited"})
+    @DisplayName("le commentaire d'un autre agent compte toujours, et le sien aussi une fois modifié : le run suivant s'arrête "
+        + "(R159 de #598, M2)")
+    void anotherAgentsCommentStillStopsIt(String via) {
+        boolean edited = via.endsWith(", edited");
+        run.getIssue().getComments().add(IssueComment.builder().id(2L).issue(run.getIssue()).content("Read the docs first.")
+            .via(edited ? "Cortex · qwen3:8b" : via).writtenByAgent(true).isEdited(edited).build());
+        answers("Three themes: export, speed, onboarding.");
+
+        loop.run(90L);
+
+        verify(issueService, never()).addComment(any(), any(), any(), any(), any());
+        assertThat(finished().error()).startsWith("The agent read a comment an agent wrote (TESTTA-4).");
+    }
+
     @Test
     @DisplayName("le dossier se vérifie : rejugée avec le paquet de la mission, sa décision redonne ce que la mission a fait")
     void theRecordedDecisionIsJudgedAgainToTheSameEffect() {

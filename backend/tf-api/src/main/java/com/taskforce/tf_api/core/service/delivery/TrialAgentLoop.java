@@ -200,11 +200,20 @@ public class TrialAgentLoop {
         Mission mission = new Mission(runId, issue.getId(), project.getId(), project.getWorkspace().getId(),
             project.getWorkspace().getSlug(), run.getStartedBy().getId(), person, run.getStartedBy().getEmail(),
             run.getModel(), project.getIdentifier() + "-" + issue.getSequenceNumber(), rules, issue.getImportedFrom(),
-            issue.isWrittenByAgent(), issue.commentedByAgent());
+            issue.isWrittenByAgent(), commentedByAnotherAgent(issue));
         runRepository.recordRules(runId, rules.version(), rules.digest());
         // Le dossier s'ouvre avec la demande telle qu'elle part et le paquet de règles de la mission (TF-J2-7).
         runRepository.findById(runId).ifPresent(fresh -> evidence.open(fresh, rules, null, Map.of()));
         return mission;
+    }
+
+    /**
+     * Un agent autre que lui a écrit l'un des commentaires de la tâche. Les siens ne comptent pas : chacun n'a pu partir que
+     * d'un run sans contenu du dehors, sinon le socle l'arrêtait, et compter le sien arrêtait chaque run suivant sur la même
+     * tâche (R159 de #598, M2). Ceux des autres agents comptent toujours.
+     */
+    static boolean commentedByAnotherAgent(Issue issue) {
+        return issue.commentedByAgentBesides(TrialAgentProvider::wrote);
     }
 
     private void work(Mission m) throws Exception {

@@ -467,6 +467,30 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("l'agent à l'essai ne compte pas ses propres commentaires, et son dossier le dit comme lui ; ceux des autres "
+            + "agents comptent (R159 de #598, M2)")
+        void the_trial_agent_s_own_comment_is_not_from_outside_for_it() throws Exception {
+            issue.getComments().add(com.taskforce.tf_api.core.model.IssueComment.builder().issue(issue).content("Three themes.")
+                .via("Cortex · qwen3:8b").writtenByAgent(true).build());
+            run.setProviderKey(TrialAgentProvider.KEY);
+
+            service.open(run, rules(), null, Map.of());
+
+            assertThat(data(0).get("request").get("commentByAgent").asBoolean()).isFalse();
+        }
+
+        @Test
+        @DisplayName("le commentaire de l'agent à l'essai compte pour la mission d'un autre agent (R159 de #598, M2)")
+        void the_trial_agent_s_comment_is_from_outside_for_another_agent() throws Exception {
+            issue.getComments().add(com.taskforce.tf_api.core.model.IssueComment.builder().issue(issue).content("Three themes.")
+                .via("Cortex · qwen3:8b").writtenByAgent(true).build());
+
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+
+            assertThat(data(0).get("request").get("commentByAgent").asBoolean()).isTrue();
+        }
+
+        @Test
         @DisplayName("ce que la mission avait en main du dehors dès son départ se relit de son ouverture (R161 de #595, F1)")
         void what_the_mission_had_from_outside_at_its_start_reads_back() throws Exception {
             issue.setImportedFrom("linear");
