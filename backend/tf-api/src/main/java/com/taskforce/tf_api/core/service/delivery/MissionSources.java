@@ -180,12 +180,18 @@ public class MissionSources {
         if (unsafe != null) {
             return unsafe;
         }
+        // Un port s'écrit jusqu'à 65535 : au-delà, l'URL standard ne lit pas l'adresse, et la source ne servirait à rien (N6).
+        Matcher site = AUTHORITY.matcher(url);
+        boolean parts = site.matches();
+        String port = parts ? portIn(site.group(2)) : null;
+        if (port != null && !portHolds(port)) {
+            return portTooHigh(port);
+        }
         // Un nom de site hors ASCII (« bücher.de ») se lit sous sa forme ASCII (« xn--bcher-kva.de ») : l'URL standard
         // n'en donne pas l'hôte autrement (R161 de #570, F3).
         String ascii = asciiHost(url);
         if (ascii == null) {
-            Matcher site = AUTHORITY.matcher(url);
-            String host = site.matches() ? hostIn(site.group(2)) : "";
+            String host = parts ? hostIn(site.group(2)) : "";
             String twice = twoReadings(host);
             if (twice != null) return twice;
             String newer = newerCharacter(host);
@@ -274,6 +280,27 @@ public class MissionSources {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /** Le port écrit dans ce qui nomme le site, en chiffres ; null quand il n'y en a pas. */
+    private static String portIn(String authority) {
+        String site = authority.substring(authority.lastIndexOf('@') + 1);
+        int colon = site.lastIndexOf(':');
+        String digits = colon < 0 ? "" : site.substring(colon + 1);
+        return !digits.isEmpty() && digits.chars().allMatch(c -> c >= '0' && c <= '9') ? digits : null;
+    }
+
+    /** Un port que l'URL standard lit : au plus 65535, des zéros devant ou non. */
+    private static boolean portHolds(String digits) {
+        String value = digits.replaceFirst("^0+(?=.)", "");
+        return value.length() <= 5 && Integer.parseInt(value) <= 65535;
+    }
+
+    /** Le refus d'un port trop grand, le port écrit tel quel, ses 20 premiers chiffres au plus (R161 de #570, second tour, N6). */
+    static String portTooHigh(String digits) {
+        String shown = digits.length() > 20 ? digits.substring(0, 20) + "\u2026" : digits;
+        return "A port is a number up to 65535, and this address has " + shown
+            + ": check it, or copy the address from your browser's address bar.";
     }
 
     /** Le nom du site dans ce qui le donne : sans le nom d'utilisateur qui le précède, ni le port qui le suit. */

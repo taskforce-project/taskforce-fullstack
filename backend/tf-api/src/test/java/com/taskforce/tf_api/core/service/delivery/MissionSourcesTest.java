@@ -172,6 +172,23 @@ class MissionSourcesTest {
     }
 
     @Test
+    @DisplayName("un port au-dessus de 65535 se refuse, comme l'URL standard le fait (R161 de #570, second tour, N6)")
+    void a_port_above_65535_is_refused() {
+        assertThat(MissionSources.refusal("https://docs.example.com:99999/")).isEqualTo("A port is a number up to 65535, and this "
+            + "address has 99999: check it, or copy the address from your browser's address bar.");
+        assertThat(MissionSources.refusal("https://docs.example.com:65536/guide")).isEqualTo(MissionSources.portTooHigh("65536"));
+        assertThat(MissionSources.refusal("https://[2606:4700::1111]:70000/")).isEqualTo(MissionSources.portTooHigh("70000"));
+        assertThat(MissionSources.refusal("https://b\u00fccher.de:99999/")).isEqualTo(MissionSources.portTooHigh("99999"));
+        assertThat(MissionSources.refusal("https://docs.example.com:" + "9".repeat(30) + "/"))
+            .isEqualTo(MissionSources.portTooHigh("9".repeat(30))).contains("has " + "9".repeat(20) + "\u2026:");
+        // Jusqu'à 65535, des zéros devant ou non, le port passe ; un nom d'utilisateur n'a pas de port.
+        assertThat(MissionSources.refusal("https://docs.example.com:65535/")).isNull();
+        assertThat(MissionSources.refusal("https://docs.example.com:000008443/")).isNull();
+        assertThat(MissionSources.refusal("https://[2606:4700::1111]/")).isNull();
+        assertThat(MissionSources.refusal("https://ada:99999@docs.example.com/")).isEqualTo("A source can't carry a user name or a password.");
+    }
+
+    @Test
     @DisplayName("une adresse en https:// qui a une espace, |, { ou } se refuse pour sa vraie raison, le caractère nommé (R161 de #570, second tour, N2)")
     void a_character_an_address_cannot_hold_is_named() {
         assertThat(MissionSources.refusal("https://docs.example.com/release notes/")).isEqualTo("This address has a space after "

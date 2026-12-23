@@ -975,6 +975,8 @@ export const CONSTANTS_EN = {
         invisible: "an invisible character ({code})",
         otherSpace: "a space ({code})",
       },
+      // A port above 65535, which the URL standard doesn't read (R161 of #570, second round, N6). The server says the same.
+      portTooHigh: "A port is a number up to 65535, and this address has {port}: check it, or copy the address from your browser's address bar.",
       noteLabel: "Why it's here (optional)",
       notePlaceholder: "The framework we use",
       add: "Add the source",

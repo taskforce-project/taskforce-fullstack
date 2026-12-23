@@ -41,6 +41,15 @@ export function unsafeCharacter(address: string): { char: string; before: string
   return null
 }
 
+/** Le port écrit dans ce qui nomme le site, en chiffres ; null quand il n'y en a pas. */
+export function portOf(address: string): string | null {
+  const authority = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i.exec(address)?.[1] ?? ""
+  const site = authority.slice(authority.lastIndexOf("@") + 1)
+  const colon = site.lastIndexOf(":")
+  const digits = colon < 0 ? "" : site.slice(colon + 1)
+  return /^[0-9]+$/.test(digits) ? digits : null
+}
+
 /** Pourquoi cette adresse ne peut pas être une source, avant tout envoi ; null quand c'est au serveur d'en juger. */
 export function sourceProblem(address: string, w: RulesTexts["sources"]): string | null {
   if (!/^https?:\/\//i.test(address)) return w.noScheme
@@ -52,6 +61,12 @@ export function sourceProblem(address: string, w: RulesTexts["sources"]): string
     const what = char === " " ? names.space : char === "\"" ? names.quote : char === "\\" ? names.backslash
       : UNSAFE.includes(char) ? `“${char}”` : control(char) ? fill(names.invisible, { code }) : fill(names.otherSpace, { code })
     return fill(w.unsafe, { what, before, code: percentOf(char) })
+  }
+  // Un port s'écrit jusqu'à 65535 : au-delà, l'URL standard ne lit pas l'adresse (second tour, N6). Des zéros devant comptent pour rien.
+  const port = portOf(address)
+  const value = port?.replace(/^0+(?=.)/, "") ?? ""
+  if (port !== null && (value.length > 5 || Number(value) > 65535)) {
+    return fill(w.portTooHigh, { port: port.length > 20 ? `${port.slice(0, 20)}…` : port })
   }
   return null
 }

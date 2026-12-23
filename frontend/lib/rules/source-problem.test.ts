@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { CONSTANTS_EN } from "@/lib/constants_en"
-import { sourceProblem, unsafeCharacter } from "./source-problem"
+import { portOf, sourceProblem, unsafeCharacter } from "./source-problem"
 
 /**
  * Ce que l'app dit d'une adresse avant tout envoi, dans les mots du serveur (MissionSources) : le caractère qu'une adresse
@@ -29,9 +29,28 @@ describe("sourceProblem", () => {
       + "can't hold as it is: write %C2%A0 in its place")
   })
 
+  it("refuses a port above 65535, as the URL standard does, in the server's words (R161 of #570, second round, N6)", () => {
+    expect(sourceProblem("https://docs.example.com:99999/", w)).toBe("A port is a number up to 65535, and this address has 99999: "
+      + "check it, or copy the address from your browser's address bar.")
+    expect(sourceProblem("https://[2606:4700::1111]:70000/", w)).toContain("has 70000:")
+    expect(sourceProblem(`https://docs.example.com:${"9".repeat(30)}/`, w)).toContain(`has ${"9".repeat(20)}…:`)
+    expect(sourceProblem("https://docs.example.com:65535/", w)).toBeNull()
+    expect(sourceProblem("https://docs.example.com:000008443/", w)).toBeNull()
+    expect(sourceProblem("https://ada:99999@docs.example.com/", w)).toBeNull()
+  })
+
   it("leaves the rest to the server", () => {
     expect(sourceProblem("https://docs.example.com/guide?v=2#x", w)).toBeNull()
     expect(sourceProblem("https://b\u00fccher.de/katalog/", w)).toBeNull()
+  })
+})
+
+describe("portOf", () => {
+  it("reads the port after the site's name, not in a user name or an IPv6 address", () => {
+    expect(portOf("https://docs.example.com:8443/guide")).toBe("8443")
+    expect(portOf("https://[2606:4700::1111]/")).toBeNull()
+    expect(portOf("https://ada:1@docs.example.com/")).toBeNull()
+    expect(portOf("https://docs.example.com:/")).toBeNull()
   })
 })
 
