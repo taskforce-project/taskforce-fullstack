@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,6 +34,7 @@ import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
+import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AiMeter;
 import com.taskforce.tf_api.core.service.IssueService;
@@ -79,6 +81,7 @@ public class TrialAgentLoop {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
 
     private final DeliveryRunRepository runRepository;
+    private final IssueRepository issueRepository;
     private final IssueService issueService;
     private final BrainSearchService search;
     private final BrainAccessGuard access;
@@ -92,11 +95,12 @@ public class TrialAgentLoop {
     private final ExecutorService worker;
     private final Map<String, Instant> known = new ConcurrentHashMap<>();
 
-    public TrialAgentLoop(DeliveryRunRepository runRepository, IssueService issueService, BrainSearchService search,
-                          BrainAccessGuard access, HarnessRulesService rulesService, LlmClient llm, AiMeter meter,
-                          DeliveryActivityService activity, MissionEvidenceService evidence,
+    public TrialAgentLoop(DeliveryRunRepository runRepository, IssueRepository issueRepository, IssueService issueService,
+                          BrainSearchService search, BrainAccessGuard access, HarnessRulesService rulesService, LlmClient llm,
+                          AiMeter meter, DeliveryActivityService activity, MissionEvidenceService evidence,
                           ObjectProvider<DeliveryRunner> runner, TransactionTemplate tx) {
         this.runRepository = runRepository;
+        this.issueRepository = issueRepository;
         this.issueService = issueService;
         this.search = search;
         this.access = access;
@@ -210,15 +214,24 @@ public class TrialAgentLoop {
         IssueResponse issue = issueService.getIssue(m.slug(), m.projectId(), m.issueId(), m.userId());
         List<ChecklistItemResponse> checklist = issueService.listChecklist(m.slug(), m.projectId(), m.issueId(), m.userId());
         List<IssueCommentResponse> comments = issueService.listComments(m.slug(), m.projectId(), m.issueId(), m.userId());
-        List<IssueResponse> others = issueService.listIssues(m.slug(), m.projectId(), m.userId()).stream()
+        // Pas le titre d'une autre issue venue du dehors, importée ou écrite par un agent (ADR-032) : le commentaire n'en a
+        // pas besoin, et le compter comme du dehors empêcherait l'agent de répondre dans tout le projet. Les issues
+        // ordinaires prennent sa place ; le brief dit seulement que la liste n'est pas complète.
+        Set<Long> found = tx.execute(status -> issueRepository.findIdsFromOutside(m.projectId()));
+        Set<Long> fromOutside = found == null ? Set.of() : found;
+        List<IssueResponse> listed = issueService.listIssues(m.slug(), m.projectId(), m.userId()).stream()
             .filter(other -> !other.getId().equals(m.issueId()) && !other.isArchived())
+            .toList();
+        List<IssueResponse> others = listed.stream()
+            .filter(other -> !fromOutside.contains(other.getId()))
             .limit(MAX_OTHER_ISSUES)
             .toList();
+        boolean leftOut = listed.stream().anyMatch(other -> fromOutside.contains(other.getId()));
         String query = issue.getTitle() + (issue.getDescription() == null ? "" : " " + issue.getDescription());
         List<KnowledgeNode> notes = notes(m, query);
 
         String system = systemPrompt(m.model(), m.person());
-        String task = taskPrompt(issue, checklist, comments, others, notes);
+        String task = taskPrompt(issue, checklist, comments, others, leftOut, notes);
         List<Map<String, Object>> messages = List.of(
             Map.of("role", "system", "content", system),
             Map.of("role", "user", "content", task));
@@ -361,8 +374,10 @@ public class TrialAgentLoop {
             + "- You only write this comment: do not say that you created, moved, assigned or changed anything.";
     }
 
+    /** Le brief de la tâche ; {@code leftOut} : des issues du projet n'y sont pas, dont le texte vient du dehors. */
     static String taskPrompt(IssueResponse issue, List<ChecklistItemResponse> checklist,
-                             List<IssueCommentResponse> comments, List<IssueResponse> others, List<KnowledgeNode> notes) {
+                             List<IssueCommentResponse> comments, List<IssueResponse> others, boolean leftOut,
+                             List<KnowledgeNode> notes) {
         StringBuilder sb = new StringBuilder();
         sb.append("The issue ").append(issue.getIdentifier()).append(": ").append(issue.getTitle()).append('\n');
         List<String> facts = new ArrayList<>();
@@ -392,6 +407,10 @@ public class TrialAgentLoop {
             sb.append("Other issues of the project:\n");
             others.forEach(other -> sb.append("- ").append(other.getIdentifier()).append(' ').append(other.getTitle())
                 .append(other.getStatus() == null ? "" : " (" + other.getStatus().getName() + ")").append('\n'));
+        }
+        if (leftOut) {
+            sb.append(others.isEmpty() ? "The other issues of the project are not listed here"
+                : "This list leaves out some issues of the project").append(": do not say that no other issue exists.\n");
         }
         if (!notes.isEmpty()) {
             sb.append("\nNotes of the workspace that may relate:\n");

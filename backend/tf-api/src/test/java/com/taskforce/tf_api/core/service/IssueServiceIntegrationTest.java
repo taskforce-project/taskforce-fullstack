@@ -1702,6 +1702,23 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isTrue();
         }
 
+        @Test
+        @DisplayName("les issues d'un projet venues du dehors, importées ou écrites par un agent : l'agent à l'essai n'en lit "
+            + "pas le titre")
+        void the_issues_of_a_project_from_outside() {
+            Long byAMember = newIssueId("Fix the footer");
+            Long byTheServer = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
+            Long imported = newIssueId("Sync the customer list");
+            em.flush();
+            com.taskforce.tf_api.core.model.Issue issue = issueRepository.findById(imported).orElseThrow();
+            issue.setImportedFrom("linear");
+            issueRepository.saveAndFlush(issue);
+
+            assertThat(issueRepository.findIdsFromOutside(project.getId())).containsExactlyInAnyOrder(byTheServer, imported)
+                .doesNotContain(byAMember);
+            assertThat(issueRepository.findIdsFromOutside(project.getId() + 1000)).isEmpty();
+        }
+
         private com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest comment(String content) {
             var request = new com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest();
             request.setContent(content);

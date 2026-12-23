@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +41,7 @@ import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
+import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AiMeter;
 import com.taskforce.tf_api.core.service.IssueService;
@@ -69,6 +71,7 @@ import static org.mockito.Mockito.when;
 class TrialAgentLoopTest {
 
     private final DeliveryRunRepository runRepository = mock(DeliveryRunRepository.class);
+    private final IssueRepository issueRepository = mock(IssueRepository.class);
     private final IssueService issueService = mock(IssueService.class);
     private final BrainSearchService search = mock(BrainSearchService.class);
     private final BrainAccessGuard access = mock(BrainAccessGuard.class);
@@ -88,7 +91,8 @@ class TrialAgentLoopTest {
 
     @BeforeEach
     void mission() throws Exception {
-        loop = new TrialAgentLoop(runRepository, issueService, search, access, rulesService, llm, meter, activity, evidence,
+        loop = new TrialAgentLoop(runRepository, issueRepository, issueService, search, access, rulesService, llm, meter,
+            activity, evidence,
             runnerProvider, new TransactionTemplate(mock(PlatformTransactionManager.class)));
         Workspace acme = Workspace.builder().id(1L).slug("acme").build();
         Project testta = Project.builder().id(3L).workspace(acme).identifier("TESTTA").name("Test").build();
@@ -208,8 +212,59 @@ class TrialAgentLoopTest {
             "- [x] Group by theme", "Marie (through Claude Code), 3 Nov: The export is the worst.",
             "- TESTTA-5 Fix the export (Blocked)", "Beta plan: The beta ends on 20 November.");
         assertThat(task).doesNotContain("- TESTTA-4");
+        assertThat(task).doesNotContain("no other issue exists");
         assertThat((String) messages.getValue().get(0).get("content")).startsWith("You are qwen3:8b, an agent of TaskForce "
             + "working for Pierre.");
+    }
+
+    /** Le brief remis au modèle. */
+    private String brief() {
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Map<String, Object>>> messages = ArgumentCaptor.forClass(List.class);
+        verify(llm).rawChatWithModel(messages.capture(), eq(List.of()), eq("qwen3:8b"));
+        return (String) messages.getValue().get(1).get("content");
+    }
+
+    @Test
+    @DisplayName("le brief ne donne pas le titre d'une autre issue venue du dehors : les issues ordinaires prennent sa place, "
+        + "et il dit que la liste n'est pas complète (ADR-032)")
+    void theTitleOfAnotherIssueFromOutsideIsLeftOut() {
+        List<IssueResponse> listed = new java.util.ArrayList<>(List.of(issueService.getIssue("acme", 3L, 55L, 7L)));
+        for (long id = 100; id < 100 + TrialAgentLoop.MAX_OTHER_ISSUES; id++) {
+            listed.add(IssueResponse.builder().id(id).identifier("TESTTA-" + id).title("Imported from the CRM " + id).build());
+        }
+        listed.add(IssueResponse.builder().id(56L).identifier("TESTTA-5").title("Fix the export")
+            .status(IssueStatusResponse.builder().name("Blocked").build()).build());
+        when(issueService.listIssues("acme", 3L, 7L)).thenReturn(listed);
+        when(issueRepository.findIdsFromOutside(3L)).thenReturn(java.util.stream.LongStream
+            .range(100, 100 + TrialAgentLoop.MAX_OTHER_ISSUES).boxed().collect(java.util.stream.Collectors.toSet()));
+        answers("An answer.");
+
+        loop.run(90L);
+
+        String task = brief();
+        assertThat(task).doesNotContain("Imported from the CRM");
+        assertThat(task).contains("Other issues of the project:\n- TESTTA-5 Fix the export (Blocked)\n"
+            + "This list leaves out some issues of the project: do not say that no other issue exists.");
+    }
+
+    @Test
+    @DisplayName("dans un projet qui tient une issue importée, l'agent répond sur une tâche ordinaire, sans le titre de "
+        + "celle-ci")
+    void anAgentAnswersInAProjectThatHoldsAnImportedIssue() {
+        when(issueRepository.findIdsFromOutside(3L)).thenReturn(Set.of(56L));
+        answers("Three themes: export, speed, onboarding.");
+
+        loop.run(90L);
+
+        verify(issueService).addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L));
+        assertThat(finished().status()).isEqualTo(DeliveryRunStatus.DONE);
+        assertThat(decision().effect()).isEqualTo("allow");
+        assertThat(decision().facts().getFirst()).doesNotContainKey("untrusted");
+        String task = brief();
+        assertThat(task).doesNotContain("Fix the export");
+        assertThat(task).contains("The other issues of the project are not listed here: do not say that no other issue "
+            + "exists.");
     }
 
     @ParameterizedTest(name = "{0}")

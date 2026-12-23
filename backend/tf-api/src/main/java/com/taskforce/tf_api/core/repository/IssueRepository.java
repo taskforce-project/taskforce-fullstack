@@ -40,6 +40,13 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     /** Si l'espace tient une issue dont un agent a écrit le texte par TaskForce (ADR-032). */
     boolean existsByProjectWorkspaceIdAndWrittenByAgentTrue(Long workspaceId);
 
+    /**
+     * Les issues d'un projet dont le texte vient du dehors : importées d'un outil de l'entreprise, ou écrites par un agent
+     * par TaskForce (ADR-032). L'agent à l'essai n'en lit pas le titre parmi les autres issues du projet.
+     */
+    @Query("SELECT i.id FROM Issue i WHERE i.project.id = :projectId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true)")
+    java.util.Set<Long> findIdsFromOutside(@Param("projectId") Long projectId);
+
     /** Si l'une de ces issues de l'espace tient un commentaire qu'un agent a écrit par TaskForce (V140, ADR-032). */
     @Query("""
         SELECT COUNT(c) > 0 FROM IssueComment c
