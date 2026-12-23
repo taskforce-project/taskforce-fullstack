@@ -85,23 +85,39 @@ describe("SourcesSection", () => {
     const address = screen.getByLabelText("Address")
 
     await userEvent.type(address, "https://docs.ex\u0430mple.com/")
-    expect(screen.getByText(t.sources.mixed)).toBeInTheDocument()
-    expect(address).toHaveAccessibleDescription(`${t.sources.mixed} ${t.sources.limit}`)
+    expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
+    expect(address).toHaveAccessibleDescription(`${t.sources.lookalike} ${t.sources.limit}`)
     await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
 
     await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.ex\u0430mple.com/", null))
-    expect(toast.warning).toHaveBeenCalledWith(t.sources.addedMixed)
+    expect(toast.warning).toHaveBeenCalledWith(t.sources.addedLookalike)
     expect(toast.success).not.toHaveBeenCalled()
   })
 
-  it("a name in one alphabet, Latin or not, is not warned of", async () => {
+  it("a look-alike in one alphabet is warned of too, as soon as a letter passes for a Latin one, even pasted in ASCII (R161 of #595, F4)", async () => {
+    addSource.mockResolvedValue(true)
     render(<SourcesSection slug="acme" t={t} />)
     const address = screen.getByLabelText("Address")
 
-    for (const typed of ["https://b\u00fccher.de/", "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/", "https://\u4f8b\u3048.jp/"]) {
+    // xn--80ak6aa92e.com : un nom tout en cyrillique dont chaque lettre passe pour latine, que la liste marque ensuite une à une.
+    await userEvent.type(address, "https://xn--80ak6aa92e.com/store/")
+    expect(screen.getByText("This site's name mixes alphabets, or has characters that pass for Latin letters or don't show, as a "
+      + "look-alike of another site does: check it is the site you mean.")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Source added. Its name mixes alphabets, or has characters "
+      + "that pass for Latin letters or don't show: check it is the site you mean."))
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("a Latin name, or one whose letters don't pass for Latin ones, is not warned of", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    for (const typed of ["https://b\u00fccher.de/", "https://\u10d1\u10d0\u10dc\u10d9\u10d8.ge/", "https://\u4f8b\u3048.jp/"]) {
       await userEvent.clear(address)
       await userEvent.type(address, typed)
-      expect(screen.queryByText(t.sources.mixed)).not.toBeInTheDocument()
+      expect(screen.queryByText(t.sources.lookalike)).not.toBeInTheDocument()
     }
   })
 

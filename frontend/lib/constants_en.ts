@@ -961,8 +961,10 @@ export const CONSTANTS_EN = {
       // The site's name as people read it, then the ASCII form the workspace keeps and compares (R161 of #570, second round).
       ascii: "In ASCII: {host}",
       marked: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
-      mixed: "This site's name mixes letters from different alphabets, as a look-alike of another site does: check it is the site you mean.",
-      addedMixed: "Source added. Its name mixes letters from different alphabets: check it is the site you mean.",
+      // Said before the add, and kept in the toast after it, when the name mixes alphabets or has a character the list marks:
+      // a look-alike in one alphabet, like xn--80ak6aa92e.com, all in Cyrillic, is warned of too (R161 of #595, F4).
+      lookalike: "This site's name mixes alphabets, or has characters that pass for Latin letters or don't show, as a look-alike of another site does: check it is the site you mean.",
+      addedLookalike: "Source added. Its name mixes alphabets, or has characters that pass for Latin letters or don't show: check it is the site you mean.",
       urlLabel: "Address",
       urlPlaceholder: "https://docs.example.com/",
       // Said by TaskForce, where the browser only said "Please enter a URL." (R161 of #570, F3).

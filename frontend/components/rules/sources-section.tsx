@@ -11,7 +11,7 @@ import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
 import { sourceProblem } from "@/lib/rules/source-problem"
 import { useSourcesStore } from "@/lib/store/sources-store"
-import { hostWritten, mixesAlphabets, readableAddress } from "@/lib/utils/site-name"
+import { hostWritten, mixesAlphabets, readableAddress, unicodeHost } from "@/lib/utils/site-name"
 
 /**
  * Où va le focus quand un ajout ou un retrait finit : le champ de l'adresse (ou, la liste pleine, la phrase qui dit pourquoi
@@ -42,7 +42,8 @@ function MarkedAddress({ text }: Readonly<{ text: string }>) {
  *
  * <p>L'espace garde et compare le nom d'un site sous sa forme ASCII (`xn--bcher-kva.de`) : la liste le montre lisible
  * (`bücher.de`), puis cette forme en gris. Un nom qui mêle des alphabets, comme un sosie d'un autre site, reçoit un
- * avertissement à l'ajout, sans refus (R161 de #570, second tour).</p>
+ * avertissement à l'ajout, sans refus (R161 de #570, second tour), comme un nom dont la liste marquera une lettre : un sosie
+ * écrit dans un seul alphabet (R161 de #595, F4).</p>
  */
 export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTexts }>) {
   const w = t.sources
@@ -58,7 +59,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const noteId = useId()
   const limitId = useId()
   const problemId = useId()
-  const mixedId = useId()
+  const lookalikeId = useId()
   const [problem, setProblem] = useState<string | null>(null)
   const urlRef = useRef<HTMLInputElement>(null)
   const countRef = useRef<HTMLParagraphElement>(null)
@@ -66,9 +67,10 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const crosses = useRef(new Map<number, HTMLButtonElement>())
   const [focusTo, setFocusTo] = useState<FocusTarget | null>(null)
   const focused = useRef<FocusTarget | null>(null)
-  // Le nom tapé, jugé à mesure : il mêle des alphabets, comme un sosie d'un autre site (UTS #39).
+  // Le nom tapé, jugé à mesure : il mêle des alphabets, comme un sosie d'un autre site (UTS #39), ou il a un caractère que la
+  // liste marquera, une lettre qui passe pour latine ou qui ne se voit pas, même tout entier dans un alphabet (R161 de #595, F4).
   const typedHost = hostWritten(url)
-  const mixed = typedHost !== null && mixesAlphabets(typedHost)
+  const lookalike = typedHost !== null && (mixesAlphabets(typedHost) || unseenCodes(unicodeHost(typedHost)).length > 0)
 
   useEffect(() => {
     if (slug) void fetchSources(slug)
@@ -99,8 +101,8 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
     if (await addSource(slug, url.trim(), note.trim() || null)) {
       setUrl("")
       setNote("")
-      // Gardée sans refus, la source dit encore qu'elle mêle des alphabets : la liste la montre, ses lettres marquées.
-      if (mixed) toast.warning(w.addedMixed)
+      // Gardée sans refus, la source dit encore qu'elle peut en imiter une autre : la liste la montre, ses lettres marquées.
+      if (lookalike) toast.warning(w.addedLookalike)
       else toast.success(w.added)
     } else {
       toast.error(useSourcesStore.getState().error ?? w.failed)
@@ -122,7 +124,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   }
 
   const full = list !== null && list.sources.length >= list.max
-  const described = [problem === null ? null : problemId, mixed ? mixedId : null, limitId].filter(Boolean).join(" ")
+  const described = [problem === null ? null : problemId, lookalike ? lookalikeId : null, limitId].filter(Boolean).join(" ")
 
   return (
     <section aria-labelledby="rules-sources" className="flex flex-col gap-1.5">
@@ -185,10 +187,10 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                     aria-invalid={problem !== null} aria-describedby={described}
                     onChange={(event) => { setUrl(event.target.value); setProblem(null) }} />
                   {problem !== null && <p id={problemId} role="alert" className="text-xs font-medium text-ink-red">{problem}</p>}
-                  {mixed && (
-                    <p id={mixedId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
+                  {lookalike && (
+                    <p id={lookalikeId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
                       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
-                      {w.mixed}
+                      {w.lookalike}
                     </p>
                   )}
                 </div>
