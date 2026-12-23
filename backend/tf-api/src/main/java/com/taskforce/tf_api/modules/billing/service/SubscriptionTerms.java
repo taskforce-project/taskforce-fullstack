@@ -19,9 +19,12 @@ import com.taskforce.tf_api.modules.billing.stripe.StripeSubscription;
  *   cesserait d'être active entre la fin de la période et son arrivée.</li>
  *   <li><b>Il est résilié</b> (à la fin de la période, ou à une date) : actif jusqu'à cette fin, que la licence porte et
  *   que l'app annonce.</li>
- *   <li><b>Un paiement a échoué</b> ({@code past_due}, {@code unpaid}) : Stripe relance seul ; actif encore
- *   {@link #PAYMENT_GRACE} depuis le début de la période impayée, puis fini. La licence porte cette fin, et l'app
- *   l'annonce tout de suite. Un paiement qui passe le remet à « il se renouvelle ».</li>
+ *   <li><b>Un paiement a échoué</b> ({@code past_due}) : Stripe relance seul ; actif encore {@link #PAYMENT_GRACE}
+ *   depuis le début de la période impayée, puis fini. La licence porte cette fin, et l'app l'annonce tout de suite. Un
+ *   paiement qui passe le remet à « il se renouvelle ». Stripe ouvre les périodes suivantes même impayées : elles ne
+ *   regagnent aucun jour ({@link TeamSubscriptions}, qui garde la fin la plus proche).</li>
+ *   <li><b>Les relances sont épuisées</b> ({@code unpaid}) : fini tout de suite, comme Stripe le demande (« révoquez
+ *   l'accès »). Payer la facture ouverte dans le portail le remet à « il se renouvelle ».</li>
  *   <li><b>Il est arrêté</b> ({@code canceled}, ou {@code paused}, qui n'arrive qu'avec un essai Stripe, que le service
  *   n'emploie pas : l'essai est une licence, sans carte) : fini à sa date d'arrêt.</li>
  *   <li><b>Il n'a pas commencé</b> ({@code incomplete}, {@code incomplete_expired}), ou un statut inconnu : rien ne change.</li>
@@ -51,9 +54,12 @@ public record SubscriptionTerms(boolean paying, LocalDateTime paidUntil, LocalDa
                 Instant end = subscription.cancelAt() != null ? subscription.cancelAt() : subscription.periodEnd();
                 return Optional.of(new SubscriptionTerms(true, utc(end), null));
             }
-            case "past_due", "unpaid" -> {
+            case "past_due" -> {
                 Instant unpaidSince = subscription.periodStart() != null ? subscription.periodStart() : now;
                 return Optional.of(new SubscriptionTerms(true, utc(unpaidSince.plus(PAYMENT_GRACE)), null));
+            }
+            case "unpaid" -> {
+                return Optional.of(new SubscriptionTerms(false, utc(now), null));
             }
             case "canceled", "paused" -> {
                 Instant end = subscription.endedAt() != null ? subscription.endedAt() : now;

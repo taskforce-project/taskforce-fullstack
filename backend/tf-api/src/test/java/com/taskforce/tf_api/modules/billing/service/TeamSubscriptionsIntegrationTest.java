@@ -235,6 +235,37 @@ class TeamSubscriptionsIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("des périodes impayées de suite ne regagnent aucun jour : une seule grâce de quatorze jours, puis fini")
+    void unpaid_periods_regain_no_days() {
+        Organization engines = team("Engines", OrganizationPlan.TEAM, "sub_owing", "active");
+        Instant april = Instant.parse("2026-04-01T00:00:00Z");
+        Instant may = Instant.parse("2026-05-01T00:00:00Z");
+        Instant june = Instant.parse("2026-06-01T00:00:00Z");
+
+        // Le renouvellement du 1er mars échoue : quatorze jours, jusqu'au 15 mars.
+        assertThat(teams.apply(subscription("sub_owing", "past_due", 2, Map.of()), NOW)).isTrue();
+        assertThat(reread(engines).getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 15, 0, 0));
+        // Stripe ouvre avril, puis mai, toujours impayés : la fin ne recule pas.
+        assertThat(teams.apply(period("sub_owing", "past_due", april, may), april.plusSeconds(60))).isTrue();
+        assertThat(reread(engines).getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 15, 0, 0));
+        assertThat(teams.apply(period("sub_owing", "past_due", may, june), may.plusSeconds(60))).isTrue();
+        assertThat(reread(engines).getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 15, 0, 0));
+        // Les relances épuisées : fini, sans rendre de jours non plus.
+        assertThat(teams.apply(period("sub_owing", "unpaid", may, june), may.plusSeconds(120))).isTrue();
+        Organization written = reread(engines);
+        assertThat(written.getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 15, 0, 0));
+        assertThat(written.activeAt(LocalDateTime.of(2026, 5, 1, 0, 2))).isFalse();
+
+        // Un paiement qui passe le remet à « il se renouvelle » : la période payée compte.
+        assertThat(teams.apply(period("sub_owing", "active", may, june), may.plusSeconds(180))).isTrue();
+        assertThat(reread(engines).getPaidUntil()).isEqualTo(LocalDateTime.of(2026, 6, 8, 0, 0));
+    }
+
+    private static StripeSubscription period(String id, String status, Instant start, Instant end) {
+        return new StripeSubscription(id, "cus_" + id, status, false, null, null, start, end, 2, "price_month", Map.of());
+    }
+
+    @Test
     @DisplayName("pas encore commencé : seul le statut s'écrit, l'offre et sa fin ne bougent pas")
     void an_incomplete_subscription_writes_its_status_only() {
         Organization engines = team("Engines", OrganizationPlan.TRIAL, "sub_wait", null);

@@ -60,14 +60,23 @@ class SubscriptionTermsTest {
         assertThat(terms.renewsAt()).isNull();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"past_due", "unpaid"})
+    @Test
     @DisplayName("un paiement a échoué : encore quatorze jours depuis le début de la période impayée, puis fini")
-    void a_failed_payment(String status) {
-        SubscriptionTerms terms = terms(subscription(status, false, null, null));
+    void a_failed_payment() {
+        SubscriptionTerms terms = terms(subscription("past_due", false, null, null));
 
         assertThat(terms.paying()).isTrue();
         assertThat(terms.paidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 15, 0, 0));
+        assertThat(terms.renewsAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("les relances épuisées (unpaid) : fini tout de suite, l'équipe ne paie plus")
+    void retries_exhausted() {
+        SubscriptionTerms terms = terms(subscription("unpaid", false, null, null));
+
+        assertThat(terms.paying()).isFalse();
+        assertThat(terms.paidUntil()).isEqualTo(LocalDateTime.of(2026, 3, 10, 12, 0));
         assertThat(terms.renewsAt()).isNull();
     }
 
