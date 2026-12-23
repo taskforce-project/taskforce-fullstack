@@ -28,11 +28,13 @@ describe("AccountPrivacy", () => {
     expect(said()).not.toMatch(/Metz|OVH|Groq|MinIO|PostHog/)
   })
 
-  it("says where Stripe is, as the other companies say where they keep the data", () => {
+  it("says where Stripe processes the data, then where it may transfer it, in a sentence each", () => {
     render(<AccountPrivacy />)
     const stripe = screen.getByText("Stripe").closest("dd, li, p, div")
-    expect(stripe).toHaveTextContent(/Its companies for Europe are in Ireland/)
-    expect(stripe).toHaveTextContent(/the United States and India among other countries/)
+    expect(stripe).toHaveTextContent(/Stripe processes the data through its companies for Europe, which are in Ireland\./)
+    expect(stripe).toHaveTextContent(/It may transfer the data to other countries, the United States and India among them,/)
+    // Pas de liste qui se lise « hors de l'UE, des États-Unis et de l'Inde ».
+    expect(stripe).not.toHaveTextContent(/outside the European Union, the United States/)
     expect(stripe).toHaveTextContent(/EU-US Data Privacy Framework and the European Commission's standard contractual clauses/)
   })
 
