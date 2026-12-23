@@ -52,6 +52,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useCreateProjectStore } from "@/lib/store/create-project-store"
 import { getProjectsHealthHistory, getWorkspaceProjectsActivity } from "@/lib/api/project-service"
@@ -350,9 +351,10 @@ function OperationRow({
                 variant="ghost"
                 size="icon-sm"
                 className="text-muted-foreground"
+                aria-label={CONSTANTS_EN.projects.rowActions.replace("{name}", project.name)}
                 onClick={(e) => e.stopPropagation()}
               >
-                <MoreHorizontal className="size-4" />
+                <MoreHorizontal className="size-4" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>

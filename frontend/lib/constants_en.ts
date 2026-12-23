@@ -562,6 +562,7 @@ export const CONSTANTS_EN = {
       cta: "Create project",
     },
     emptySearch: "No projects match your search",
+    rowActions: "More actions on {name}",
     status: {
       active: "Active",
       archived: "Archived",
