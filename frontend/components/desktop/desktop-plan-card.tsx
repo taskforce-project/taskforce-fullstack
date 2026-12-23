@@ -51,6 +51,10 @@ export function DesktopPlanCard() {
   // La relecture demandée par « Check for changes » : en cours, puis ce qu'elle a donné.
   const [check, setCheck] = useState<"checking" | PlanCheck | null>(null)
   const signedIn = useDesktopAccountStore((s) => s.account?.signedIn === true)
+  // La session fermée en ligne : la carte le dit, avec de quoi se reconnecter, comme le bloc du compte sans session.
+  const signIn = useDesktopAccountStore((s) => s.signIn)
+  const signingIn = useDesktopAccountStore((s) => s.signingIn)
+  const signInError = useDesktopAccountStore((s) => s.error)
   const plan = useRef<HTMLDivElement>(null)
   const manageHint = useId()
   // Le focus était sur « Try again » quand la ligne a disparu : l'offre qui la remplace le prend.
@@ -160,8 +164,22 @@ export function DesktopPlanCard() {
               : check === "current" ? t.planCurrent
               : check === "unreachable" ? t.planUnreachable
               : check === "limited" ? t.planLimited
+              : check === "ended" ? t.planSessionEnded
               : null}
           </span>
+          {check === "ended" && (
+            <Button
+              variant="link"
+              className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
+              aria-disabled={signingIn || undefined}
+              onClick={() => {
+                if (!signingIn) void signIn(false)
+              }}
+            >
+              {t.signInAgain}
+            </Button>
+          )}
+          {check === "ended" && signInError && !signingIn && <span role="alert" className="text-destructive">{signInError}</span>}
         </p>
       )}
       {signedIn && <DesktopUpgradeDialog status={status} offered={action === "subscribe"} returnFocus={focusPlan} />}

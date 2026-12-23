@@ -507,6 +507,8 @@ export const CONSTANTS_EN = {
     planCurrent: "Your plan is up to date.",
     planUnreachable: "TaskForce couldn't reach the service. Try again in a moment.",
     planLimited: "TaskForce checked too often. Try again in a minute.",
+    planSessionEnded: "Your session on this computer has ended.",
+    signInAgain: "Sign in again",
     free: "Free",
     freeHint: "Everything you do on your own is free.",
     trial: "Team trial",

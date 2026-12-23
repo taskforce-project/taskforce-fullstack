@@ -20,8 +20,11 @@ import {
 // Erreurs avalées (renvoie null), l'appelant branche sur le retour.
 // ---------------------------------------------------------------------------
 
-/** Ce qu'une relecture demandée par la personne a donné : l'offre à jour, le service muet, ou trop de demandes. */
-export type PlanCheck = "current" | "unreachable" | "limited"
+/**
+ * Ce qu'une relecture demandée par la personne a donné : l'offre à jour, le service muet, trop de demandes, ou la session
+ * de l'app fermée en ligne (la coque détache alors le compte de cet ordinateur).
+ */
+export type PlanCheck = "current" | "unreachable" | "limited" | "ended"
 
 interface LicenseStore {
   /** La licence du poste ; `null` tant qu'elle n'est pas lue. */
@@ -447,7 +450,8 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
 
     checkPlan: async () => {
       const { refresh } = await reread()
-      return refresh === "renewed" ? "current" : refresh === "limited" ? "limited" : "unreachable"
+      return refresh === "renewed" ? "current" : refresh === "limited" ? "limited" : refresh === "ended" ? "ended"
+        : "unreachable"
     },
 
     resetBilling: () => {

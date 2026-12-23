@@ -154,6 +154,22 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
+  it("says when the session has ended online, and offers to sign in again", async () => {
+    const billing = installBridge()
+    billing.refreshLicense.mockResolvedValue("ended")
+    const signIn = vi.fn().mockResolvedValue({ ok: true })
+    ;(window as Window & { taskforceDesktop?: { signIn?: unknown } }).taskforceDesktop!.signIn = signIn
+    const { DesktopPlanCard } = await load({ ...PAID, role: "MEMBER" })
+    const user = userEvent.setup()
+    render(<DesktopPlanCard />)
+
+    await user.click(await screen.findByRole("button", { name: "Check for changes" }))
+    expect(await screen.findByText("Your session on this computer has ended.")).toBe(screen.getByRole("status"))
+    expect(screen.queryByText("TaskForce couldn't reach the service. Try again in a moment.")).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Sign in again" }))
+    expect(signIn).toHaveBeenCalledWith(false)
+  })
+
   it("offers no check without an account: nothing to read online", async () => {
     installBridge()
     const { DesktopPlanCard } = await load(FREE, false)
