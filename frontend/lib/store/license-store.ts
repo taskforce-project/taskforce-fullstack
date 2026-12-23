@@ -37,8 +37,10 @@ interface LicenseStore {
   /**
    * Relit la licence quand elle a pu changer : la coque l'a relue en ligne, tout de suite ; la fenêtre revient au premier
    * plan (une date a pu passer), une minute au moins après la lecture précédente (cf. {@link REREAD_AFTER_MS}). L'horloge
-   * reculée se relit à chaque retour : la personne la remet à l'heure, puis revient voir. Au retour du portail de Stripe,
-   * la licence se relit en ligne, une fois : l'abonnement a pu y changer (résilié, l'autre période). Rend de quoi arrêter.
+   * reculée se relit à chaque retour : la personne la remet à l'heure, puis revient voir. Pendant l'attente d'un paiement,
+   * et le quart d'heure qui suit l'ouverture du portail de Stripe (cf. {@link PORTAL_WATCH_MS}), chaque retour relit la
+   * licence en ligne, à {@link PAYMENT_BACK_GAP_MS} au moins de la relecture précédente ; s'il ne montre rien de nouveau,
+   * une autre suit {@link FOLLOW_UP_MS} après. Rend de quoi arrêter.
    */
   watch: () => () => void
   /** Ferme le bandeau : retenu par sa clé, ou jusqu'au prochain lancement sans clé. */
@@ -67,6 +69,11 @@ interface LicenseStore {
    * les {@link PAYMENT_POLL_MS} ; fermé, l'attente ne relit plus qu'au retour sur la fenêtre.
    */
   viewPayment: (open: boolean) => void
+  /**
+   * La carte de l'offre s'affiche ou s'en va. À l'écran dans le quart d'heure qui suit l'ouverture du portail, elle relit
+   * la licence toutes les {@link PAYMENT_POLL_MS}, et tout de suite si la dernière relecture date un peu.
+   */
+  viewPlan: (open: boolean) => void
 }
 
 /** Les fermetures retenues au plus : les plus anciennes partent. */
@@ -98,6 +105,20 @@ const PAYMENT_PENDING = "PAYMENT_PENDING"
 /** Le retour sur la fenêtre (le focus, puis la page visible) ne relit qu'une fois : pas deux relectures pour un retour. */
 export const PAYMENT_BACK_GAP_MS = 5_000
 
+/**
+ * Un retour sur la fenêtre qui ne montre rien de nouveau est suivi d'une autre relecture, quelques secondes après : la
+ * personne a pu revenir avant que Stripe ait prévenu le service.
+ */
+export const FOLLOW_UP_MS = 5_000
+
+/**
+ * Après l'ouverture du portail de Stripe, la licence se relit en ligne pendant un quart d'heure : au retour sur la
+ * fenêtre, et toutes les {@link PAYMENT_POLL_MS} tant que la carte de l'offre est à l'écran. On y change souvent plusieurs
+ * choses de suite (la période, puis la résiliation) : un changement n'arrête pas l'attente. Au plus, deux demandes au
+ * service par relecture, une relecture toutes les {@link PAYMENT_BACK_GAP_MS} : sous la limite du service, 20 par minute.
+ */
+export const PORTAL_WATCH_MS = 15 * 60_000
+
 const NOT_IN_APP = "Only available in the TaskForce desktop app"
 const OPEN_FAILED = "The payment page didn't open. Try again in a moment."
 const PORTAL_FAILED = "The subscription page didn't open. Try again in a moment."
@@ -114,8 +135,37 @@ function paymentOver(): boolean {
   return performance.now() - paymentSince >= PAYMENT_WAIT_MS
 }
 
-/** Le portail de Stripe s'est ouvert dans le navigateur : le prochain retour sur la fenêtre relit la licence en ligne. */
+/**
+ * Le portail de Stripe s'est ouvert dans le navigateur : le prochain retour sur la fenêtre relit la licence en ligne,
+ * même passé le quart d'heure de l'attente.
+ */
 let backFromPortal = false
+/** Quand le portail s'est ouvert la dernière fois (monotone), la carte de l'offre à l'écran, et sa prochaine relecture. */
+let portalSince = Number.NEGATIVE_INFINITY
+let planInView = false
+let planTimer: ReturnType<typeof setTimeout> | null = null
+
+/** Le quart d'heure qui suit l'ouverture du portail. */
+function portalWatching(): boolean {
+  return performance.now() - portalSince < PORTAL_WATCH_MS
+}
+
+function stopPlanTimer(): void {
+  if (planTimer !== null) clearTimeout(planTimer)
+  planTimer = null
+}
+
+/** Ce que Stripe peut changer de l'offre ; l'échéance de la licence, elle, avance à chaque relecture. */
+function planKey(status: LicenseStatus | null): string {
+  if (!status) return ""
+  const { state, plan, organization, role, seats, endsAt, renewsAt, paymentFailed } = status
+  return JSON.stringify([state, plan, organization, role, seats, endsAt, renewsAt, paymentFailed])
+}
+
+/** La dernière relecture en ligne date d'assez pour en faire une autre au retour sur la fenêtre. */
+function backGapPassed(): boolean {
+  return performance.now() - paymentCheckedAt >= PAYMENT_BACK_GAP_MS
+}
 
 function stopPaymentTimer(): void {
   if (paymentTimer !== null) clearTimeout(paymentTimer)
@@ -132,14 +182,20 @@ async function openPage(open: () => Promise<DesktopBillingResult>, failed: strin
 }
 
 export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
-  /** La relecture suivante de l'attente, seulement si le dialogue est ouvert et que l'attente dure. */
-  const schedulePoll = () => {
+  /**
+   * La relecture suivante de l'attente, toutes les {@link PAYMENT_POLL_MS} si le dialogue est ouvert ; la relecture de
+   * suite d'un retour sur la fenêtre (`delay` plus court) se fait dialogue fermé aussi.
+   */
+  const schedulePoll = (delay = PAYMENT_POLL_MS) => {
     stopPaymentTimer()
-    if (!paymentInView || get().payment !== "waiting") return
-    paymentTimer = setTimeout(() => void poll(), PAYMENT_POLL_MS)
+    if (get().payment !== "waiting" || (delay === PAYMENT_POLL_MS && !paymentInView)) return
+    paymentTimer = setTimeout(() => void poll(), delay)
   }
-  /** Une relecture de l'attente : le paiement arrivé, l'attente finie, ou la suivante. */
-  const poll = async () => {
+  /**
+   * Une relecture de l'attente : le paiement arrivé, l'attente finie, ou la suivante. Celle d'un retour sur la fenêtre
+   * (`back`) qui ne trouve rien est suivie d'une autre, {@link FOLLOW_UP_MS} après.
+   */
+  const poll = async (back = false) => {
     paymentTimer = null
     if (get().payment !== "waiting") return
     if (paymentOver()) {
@@ -152,7 +208,24 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       set({ payment: "late" })
       return
     }
-    schedulePoll()
+    schedulePoll(back ? FOLLOW_UP_MS : PAYMENT_POLL_MS)
+  }
+  /**
+   * La relecture suivante après l'ouverture du portail : toutes les {@link PAYMENT_POLL_MS} pendant son quart d'heure,
+   * la carte de l'offre à l'écran ; celle de suite d'un retour, quoi qu'il en soit. L'attente d'un paiement relit déjà.
+   */
+  const schedulePlan = (delay = PAYMENT_POLL_MS) => {
+    stopPlanTimer()
+    if (get().payment === "waiting") return
+    if (delay === PAYMENT_POLL_MS && (!planInView || !portalWatching())) return
+    planTimer = setTimeout(() => void planPoll(), delay)
+  }
+  /** Une relecture après l'ouverture du portail ; celle d'un retour qui ne montre rien de nouveau en appelle une autre. */
+  const planPoll = async (back = false) => {
+    planTimer = null
+    const before = planKey(get().status)
+    await get().checkPayment()
+    schedulePlan(back && planKey(get().status) === before ? FOLLOW_UP_MS : PAYMENT_POLL_MS)
   }
 
   return {
@@ -181,12 +254,14 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
         // La personne revient du navigateur pendant l'attente : une relecture, pas deux pour le focus et la page visible.
         if (get().payment === "waiting") {
           if (paymentOver()) set({ payment: "late" })
-          else if (performance.now() - paymentCheckedAt >= PAYMENT_BACK_GAP_MS) void poll()
+          else if (backGapPassed()) void poll(true)
           return
         }
-        if (backFromPortal) {
+        // Du portail : l'abonnement a pu y changer (résilié, l'autre période), pendant tout le quart d'heure.
+        if (backFromPortal || portalWatching()) {
+          if (!backGapPassed()) return
           backFromPortal = false
-          void get().checkPayment()
+          void planPoll(true)
           return
         }
         if (get().status?.state !== "CLOCK" && performance.now() - readAt < REREAD_AFTER_MS) return
@@ -250,7 +325,11 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       set({ opening: true, billingError: null })
       const result = await openPage(() => billing.portal(), PORTAL_FAILED)
       set({ opening: false, billingError: result.ok ? null : result.error })
-      if (result.ok) backFromPortal = true
+      if (result.ok) {
+        backFromPortal = true
+        portalSince = performance.now()
+        schedulePlan()
+      }
       return result.ok
     },
 
@@ -291,6 +370,18 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       if (get().payment !== "waiting" || get().checking) return
       // Rouvert pendant l'attente : ce qui a pu arriver depuis la fermeture se lit tout de suite.
       void poll()
+    },
+
+    viewPlan: (open) => {
+      planInView = open
+      if (!open) {
+        stopPlanTimer()
+        return
+      }
+      if (!portalWatching() || get().checking) return
+      // Revenue à l'écran pendant le quart d'heure : tout de suite si la dernière relecture date un peu, sinon au rythme.
+      if (backGapPassed()) void planPoll()
+      else schedulePlan()
     },
   }
 }, {

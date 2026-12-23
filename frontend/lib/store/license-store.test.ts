@@ -344,12 +344,12 @@ describe("paying for the team from the desktop app", () => {
     store.getState().viewPayment(false)
   })
 
-  it("reads the license once when the window comes back during the wait, and for a quarter of an hour at most", async () => {
+  it("reads the license when the window comes back during the wait, once more soon after, for a quarter of an hour at most", async () => {
     vi.useFakeTimers()
     const time = monotonicTime()
     const billing = shellWithBilling()
     const { store, getLicenseStatus } = await loadStore()
-    const { PAYMENT_WAIT_MS } = await import("./license-store")
+    const { PAYMENT_WAIT_MS, FOLLOW_UP_MS } = await import("./license-store")
     getLicenseStatus.mockResolvedValue(TRIAL)
     const stop = store.getState().watch()
     await store.getState().checkout({ interval: "MONTH", seats: 2 })
@@ -365,19 +365,30 @@ describe("paying for the team from the desktop app", () => {
     await vi.waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(1))
     await vi.advanceTimersByTimeAsync(1_000)
     expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    // Rien encore : le retour a pu précéder le paiement de peu. Une autre relecture suit, puis plus rien, dialogue fermé.
+    time.now += FOLLOW_UP_MS
+    await vi.advanceTimersByTimeAsync(FOLLOW_UP_MS - 1_000)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+    time.now += 5 * 60_000
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
 
     // Au-delà du quart d'heure, le retour dit le retard, sans relire.
     time.now += PAYMENT_WAIT_MS
     window.dispatchEvent(new Event("focus"))
     expect(store.getState().payment).toBe("late")
-    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
     stop()
   })
 
-  it("reads the license online once when the window comes back from the customer portal", async () => {
+  it("reads the license online at each return for a quarter of an hour after the customer portal opens", async () => {
+    vi.useFakeTimers()
     const billing = shellWithBilling()
-    monotonicTime()
+    const time = monotonicTime()
     const { store, getLicenseStatus } = await loadStore()
+    const { FOLLOW_UP_MS, PAYMENT_BACK_GAP_MS, PORTAL_WATCH_MS } = await import("./license-store")
+    const YEARLY = { ...PAID, renewsAt: "2027-12-31T00:00:00" }
+    const CANCELLED = { ...YEARLY, renewsAt: null, endsAt: "2027-12-31T00:00:00" }
     getLicenseStatus.mockResolvedValue(PAID)
     const stop = store.getState().watch()
     await store.getState().load()
@@ -386,15 +397,81 @@ describe("paying for the team from the desktop app", () => {
     expect(billing.refreshLicense).not.toHaveBeenCalled()
 
     await store.getState().openPortal()
+    // Le premier retour arrive avant que Stripe ait prévenu le service : rien de nouveau, une autre relecture suit.
+    time.now += 20_000
     window.dispatchEvent(new Event("focus"))
-    await vi.waitFor(() => expect(getLicenseStatus).toHaveBeenCalledTimes(2))
-    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await vi.waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(1))
+    getLicenseStatus.mockResolvedValue(YEARLY)
+    time.now += FOLLOW_UP_MS
+    await vi.advanceTimersByTimeAsync(FOLLOW_UP_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+    expect(store.getState().status).toEqual(YEARLY)
+    // Arrivé : pas d'autre relecture d'elle-même, la carte n'étant pas à l'écran.
+    time.now += 60_000
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
 
-    // Une fois : le retour suivant suit la règle d'avant, une minute au moins après la lecture précédente.
+    // Retournée dans le portail pour résilier : le retour suivant relit encore, à cinq secondes au moins du précédent.
+    getLicenseStatus.mockResolvedValue(CANCELLED)
     window.dispatchEvent(new Event("focus"))
-    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
-    expect(getLicenseStatus).toHaveBeenCalledTimes(2)
+    await vi.waitFor(() => expect(store.getState().status).toEqual(CANCELLED))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
+    time.now += PAYMENT_BACK_GAP_MS - 1
+    window.dispatchEvent(new Event("focus"))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
+    // Le changement vu, pas de relecture de suite.
+    time.now += FOLLOW_UP_MS
+    await vi.advanceTimersByTimeAsync(FOLLOW_UP_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
+
+    // Le quart d'heure passé, le retour suit la règle d'avant : la licence du poste, une minute au moins après.
+    time.now += PORTAL_WATCH_MS
+    window.dispatchEvent(new Event("focus"))
+    await vi.waitFor(() => expect(getLicenseStatus).toHaveBeenCalledTimes(5))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
     stop()
+  })
+
+  it("reads the license online every 30 seconds while the plan card is on screen, for a quarter of an hour after the portal", async () => {
+    vi.useFakeTimers()
+    const billing = shellWithBilling()
+    const time = monotonicTime()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_POLL_MS, PORTAL_WATCH_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(PAID)
+    store.getState().viewPlan(true)
+    // Sans portail ouvert, la carte ne relit rien d'elle-même.
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS * 2)
+    expect(billing.refreshLicense).not.toHaveBeenCalled()
+
+    await store.getState().openPortal()
+    time.now += PAYMENT_POLL_MS
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    time.now += PAYMENT_POLL_MS
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+
+    // La carte quitte l'écran : plus rien ; revenue, une relecture tout de suite, puis au rythme.
+    store.getState().viewPlan(false)
+    time.now += PAYMENT_POLL_MS * 4
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS * 4)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+    store.getState().viewPlan(true)
+    await vi.waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(3))
+
+    // Jusqu'au quart d'heure, pas au-delà : une relecture par demi-minute au plus, deux demandes au service chacune.
+    for (let waited = PAYMENT_POLL_MS * 6; waited < PORTAL_WATCH_MS + PAYMENT_POLL_MS * 4; waited += PAYMENT_POLL_MS) {
+      time.now += PAYMENT_POLL_MS
+      await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    }
+    const reads = billing.refreshLicense.mock.calls.length
+    expect(reads).toBeLessThanOrEqual(PORTAL_WATCH_MS / PAYMENT_POLL_MS)
+    time.now += PAYMENT_POLL_MS * 4
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS * 4)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(reads)
+    store.getState().viewPlan(false)
   })
 
   it("opens the customer portal, and says why it did not", async () => {

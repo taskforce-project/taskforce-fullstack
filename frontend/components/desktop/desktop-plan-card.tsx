@@ -33,7 +33,8 @@ export const SHOW_READING_MS = 600
  *
  * Avec un compte connecté, la carte propose de payer l'équipe (Stripe, dans le navigateur) à qui le peut : la
  * propriétaire, ou la personne sans équipe ; à la propriétaire d'une équipe payée, de gérer son abonnement (cf.
- * `billingAction`). Un admin ou un membre lit que la propriétaire s'en occupe.
+ * `billingAction`). Un admin ou un membre lit que la propriétaire s'en occupe. Dans le quart d'heure qui suit l'ouverture
+ * du portail, la carte à l'écran relit l'offre en ligne d'elle-même (cf. `viewPlan`).
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -43,6 +44,7 @@ export function DesktopPlanCard() {
   const openPortal = useLicenseStore((s) => s.openPortal)
   const opening = useLicenseStore((s) => s.opening)
   const billingError = useLicenseStore((s) => s.billingError)
+  const viewPlan = useLicenseStore((s) => s.viewPlan)
   const signedIn = useDesktopAccountStore((s) => s.account?.signedIn === true)
   const plan = useRef<HTMLDivElement>(null)
   const manageHint = useId()
@@ -61,6 +63,11 @@ export function DesktopPlanCard() {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    viewPlan(true)
+    return () => viewPlan(false)
+  }, [viewPlan])
 
   useLayoutEffect(() => {
     if (!status || !focusWasOnRetry.current) return

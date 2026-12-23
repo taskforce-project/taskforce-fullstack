@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import type { LicenseStatus } from "@/lib/api/license-service"
@@ -39,6 +39,7 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
   beforeEach(() => vi.clearAllMocks())
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllEnvs()
     delete (window as Window & { taskforceDesktop?: unknown }).taskforceDesktop
   })
@@ -101,6 +102,25 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     expect(screen.getByRole("button", { name: "Manage subscription" })).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText("Team").parentElement).toHaveFocus())
     expect(useLicenseStore.getState().payment).toBe("idle")
+  })
+
+  it("reads the plan online on its own while on screen after the portal opened, and stops once it leaves", async () => {
+    const billing = installBridge()
+    const { DesktopPlanCard, useLicenseStore } = await load(PAID)
+    const { PAYMENT_POLL_MS } = await import("@/lib/store/license-store")
+    const { unmount } = render(<DesktopPlanCard />)
+    expect(await screen.findByText("Renews on 31 January 2027.")).toBeInTheDocument()
+
+    vi.useFakeTimers()
+    await act(() => useLicenseStore.getState().openPortal())
+    await act(() => vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    await act(() => vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS))
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+
+    unmount()
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS * 4)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
   })
 
   it("tells an admin or a member that the owner manages the plan, without a button", async () => {
