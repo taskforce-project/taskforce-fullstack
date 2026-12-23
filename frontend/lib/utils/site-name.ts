@@ -118,6 +118,15 @@ export function asciiHostOf(address: string): string | null {
 }
 
 /**
+ * L'adresse telle qu'un navigateur la lit, son nom écrit en ASCII (`https://straße.de/` donne `https://xn--strae-oqa.de/`) :
+ * ce qu'on écrit quand TaskForce ne lit pas le nom comme lui, au lieu de chercher sa forme dans la barre d'adresse, qui
+ * montre souvent le nom lisible (R161 de #595, M2). Null pour un nom écrit en ASCII, ou une adresse que le navigateur ne lit pas.
+ */
+export function browserAddress(address: string): string | null {
+  return asciiHostOf(address) === null ? null : new URL(address.trim()).href
+}
+
+/**
  * Les écritures dont une même étiquette peut mêler les lettres sans tromper (UTS #39, « highly restrictive ») : le latin
  * avec les écritures du japonais, du chinois ou du coréen. Toute autre étiquette qui a des lettres de deux écritures les
  * mêle.

@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   fetchSources.mockResolvedValue(null)
   useSourcesStore.setState({ sources: { sources: [SOURCE], canEdit: true, max: 100 }, slug: "acme", loadFailed: false, saving: false,
-    error: null, fetchSources, addSource, removeSource })
+    error: null, refusal: null, fetchSources, addSource, removeSource })
 })
 
 describe("SourcesSection", () => {
@@ -197,18 +197,60 @@ describe("SourcesSection", () => {
     expect(addSource).not.toHaveBeenCalled()
   })
 
-  it("a refused source keeps what was typed, and says why", async () => {
+  it("a source the server refuses keeps what was typed, and its reason stays under the field, not in a toast (R161 of #595, M2)", async () => {
+    const reason = "This address isn't on the public web (it is on a local or private network): it can't be a source."
     addSource.mockImplementation(async () => {
-      useSourcesStore.setState({ error: "This address isn't on the public web (it is on a local or private network): it can't be a source." })
+      useSourcesStore.setState({ error: reason, refusal: { reason, readOtherwise: false } })
+      return false
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "http://localhost:3000/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason)
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/as browsers read it/)
+    expect(address).toHaveAttribute("aria-invalid", "true")
+    expect(address).toHaveAccessibleDescription(new RegExp(`^${reason.replace(/[()]/g, "\\$&")}`))
+    expect(address).toHaveValue("http://localhost:3000/")
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it("a name the server reads otherwise gets, under its refusal, the address as browsers read it, in ASCII (R161 of #595, M2)", async () => {
+    const reason = "This site's name has “\u00df”: some programs read it as “ss”, others keep it, and each reading is a different "
+      + "site. For the site with “ss”, write “ss”; for the site with “\u00df”, write its name in ASCII, as browsers read it (the form with xn--)."
+    addSource.mockImplementation(async () => {
+      useSourcesStore.setState({ error: reason, refusal: { reason, readOtherwise: true } })
+      return false
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://stra\u00dfe.de/guide/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(reason)
+    expect(alert).toHaveTextContent("The address in ASCII, as browsers read it: https://xn--strae-oqa.de/guide/")
+    expect(toast.error).not.toHaveBeenCalled()
+    // Il reste jusqu'à ce qu'on écrive.
+    await userEvent.type(address, "x")
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("a failure that isn't a refusal of the address is said in a toast, as before", async () => {
+    addSource.mockImplementation(async () => {
+      useSourcesStore.setState({ error: "Something went wrong", refusal: null })
       return false
     })
     render(<SourcesSection slug="acme" t={t} />)
 
-    await userEvent.type(screen.getByLabelText("Address"), "http://localhost:3000/")
+    await userEvent.type(screen.getByLabelText("Address"), "https://docs.example.com/")
     await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/isn't on the public web/)))
-    expect(screen.getByLabelText("Address")).toHaveValue("http://localhost:3000/")
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong"))
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
   it("an admin removes a source", async () => {

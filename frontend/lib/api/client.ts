@@ -283,6 +283,13 @@ export function getErrorStatus(error: unknown): number | undefined {
   return axios.isAxiosError(error) ? error.response?.status : undefined;
 }
 
+/** Le code qu'un refus de l'API donne avec sa raison (`ErrorResponse.error`), pour qu'un écran en dise plus ; undefined sinon. */
+export function getErrorCode(error: unknown): string | undefined {
+  if (!axios.isAxiosError(error)) return undefined;
+  const code = (error.response?.data as Partial<ApiError> | undefined)?.error;
+  return typeof code === "string" ? code : undefined;
+}
+
 /** La réponse n'est pas arrivée à temps (le délai du navigateur, ou un 504 d'un relais devant l'API). */
 export function isRequestTimeout(error: unknown): boolean {
   return axios.isAxiosError(error) && (error.code === "ECONNABORTED" || error.response?.status === 504);

@@ -2,7 +2,7 @@ import { domainToUnicode } from "node:url"
 
 import { describe, expect, it } from "vitest"
 
-import { asciiHostOf, decodePunycode, hostWritten, mixesAlphabets, readableAddress, unicodeHost } from "./site-name"
+import { asciiHostOf, browserAddress, decodePunycode, hostWritten, mixesAlphabets, readableAddress, unicodeHost } from "./site-name"
 
 /**
  * Le nom d'un site tel qu'une personne le lit, et la forme ASCII que l'espace garde (R161 de #570, second tour). Les lettres
@@ -54,6 +54,19 @@ describe("readableAddress", () => {
   it("leaves an address whose name already reads as it is", () => {
     expect(readableAddress("https://docs.spring.io/spring-boot/")).toEqual({ readable: "https://docs.spring.io/spring-boot/", ascii: null })
     expect(readableAddress("not an address")).toEqual({ readable: "not an address", ascii: null })
+  })
+})
+
+describe("browserAddress", () => {
+  it("gives the address as browsers read it, its name in ASCII, for a name written out of ASCII (R161 of #595, M2)", () => {
+    expect(browserAddress("https://stra\u00dfe.de/")).toBe("https://xn--strae-oqa.de/")
+    expect(browserAddress(" https://\u0430\u0440\u0440\u04cf\u0435.com/store?id=1 ")).toBe("https://xn--80ak6aa92e.com/store?id=1")
+  })
+
+  it("says nothing of a name written in ASCII, or of an address browsers don't read", () => {
+    expect(browserAddress("https://xn--strae-oqa.de/")).toBeNull()
+    expect(browserAddress("https://ab\u200dcd.com/")).toBeNull()
+    expect(browserAddress("stra\u00dfe.de")).toBeNull()
   })
 })
 

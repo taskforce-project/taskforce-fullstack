@@ -11,7 +11,7 @@ import { coversBelow } from "@/lib/evidence/verifier/sources"
 import { dayOf, fill, type RulesTexts } from "@/lib/rules/rule-words"
 import { sourceProblem } from "@/lib/rules/source-problem"
 import { useSourcesStore } from "@/lib/store/sources-store"
-import { hostWritten, mixesAlphabets, readableAddress, unicodeHost } from "@/lib/utils/site-name"
+import { browserAddress, hostWritten, mixesAlphabets, readableAddress, unicodeHost } from "@/lib/utils/site-name"
 
 /**
  * Où va le focus quand un ajout ou un retrait finit : le champ de l'adresse (ou, la liste pleine, la phrase qui dit pourquoi
@@ -61,10 +61,12 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   const problemId = useId()
   const lookalikeId = useId()
   const [problem, setProblem] = useState<string | null>(null)
+  // Sous le refus d'un nom que le serveur ne lit pas comme un navigateur : l'adresse telle que le navigateur la lit (M2).
+  const [inAscii, setInAscii] = useState<string | null>(null)
   const urlRef = useRef<HTMLInputElement>(null)
   const countRef = useRef<HTMLParagraphElement>(null)
   const fullRef = useRef<HTMLParagraphElement>(null)
-  const problemRef = useRef<HTMLParagraphElement>(null)
+  const problemRef = useRef<HTMLDivElement>(null)
   const lookalikeRef = useRef<HTMLParagraphElement>(null)
   const crosses = useRef(new Map<number, HTMLButtonElement>())
   const [focusTo, setFocusTo] = useState<FocusTarget | null>(null)
@@ -107,6 +109,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
     const refused = sourceProblem(url.trim(), w)
     if (refused !== null) {
       setProblem(refused)
+      setInAscii(null)
       setFocusTo({ to: "address" })
       return
     }
@@ -117,7 +120,15 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
       if (lookalike) toast.warning(w.addedLookalike)
       else toast.success(w.added)
     } else {
-      toast.error(useSourcesStore.getState().error ?? w.failed)
+      // Un refus du serveur reste sous le champ, comme ceux que l'app voit avant l'envoi, et non dans un toast qui passe
+      // (R161 de #595, M2) ; une panne se dit en toast.
+      const refusal = useSourcesStore.getState().refusal
+      if (refusal !== null) {
+        setProblem(refusal.reason)
+        setInAscii(refusal.readOtherwise ? browserAddress(url.trim()) : null)
+      } else {
+        toast.error(useSourcesStore.getState().error ?? w.failed)
+      }
     }
     setFocusTo({ to: "address" })
   }
@@ -197,8 +208,13 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                   <label htmlFor={urlId} className="text-xs font-medium text-foreground">{w.urlLabel}</label>
                   <Input ref={urlRef} id={urlId} type="url" inputMode="url" required maxLength={2048} value={url} placeholder={w.urlPlaceholder}
                     aria-invalid={problem !== null} aria-describedby={described}
-                    onChange={(event) => { setUrl(event.target.value); setProblem(null) }} />
-                  {problem !== null && <p ref={problemRef} id={problemId} role="alert" className="text-xs font-medium text-ink-red">{problem}</p>}
+                    onChange={(event) => { setUrl(event.target.value); setProblem(null); setInAscii(null) }} />
+                  {problem !== null && (
+                    <div ref={problemRef} id={problemId} role="alert" className="flex flex-col gap-0.5 text-xs">
+                      <p className="font-medium text-ink-red">{problem}</p>
+                      {inAscii !== null && <p className="break-all text-foreground">{fill(w.browserAddress, { address: inAscii })}</p>}
+                    </div>
+                  )}
                   {lookalike && (
                     <p ref={lookalikeRef} id={lookalikeId} className="flex items-start gap-1.5 text-xs font-medium text-foreground">
                       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />

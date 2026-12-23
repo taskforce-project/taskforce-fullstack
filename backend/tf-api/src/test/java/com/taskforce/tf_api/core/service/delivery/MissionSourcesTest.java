@@ -144,17 +144,35 @@ class MissionSourcesTest {
     void a_name_read_as_two_sites_says_which_letter_and_what_to_do() {
         // fa\u00df.de : « faß.de » ; \u03bb\u03cc\u03b3\u03bf\u03c2 : « λόγος », qui finit par un sigma final.
         assertThat(MissionSources.refusal("https://fa\u00df.de/")).isEqualTo("This site's name has \u201c\u00df\u201d: some programs read it as "
-            + "\u201css\u201d, others keep it, and each reading is a different site. Open the site in your browser, then copy its address "
-            + "from the address bar and paste it here.");
+            + "\u201css\u201d, others keep it, and each reading is a different site. For the site with \u201css\u201d, write \u201css\u201d; "
+            + "for the site with \u201c\u00df\u201d, write its name in ASCII, as browsers read it (the form with xn--).");
         assertThat(MissionSources.refusal("https://\u03bb\u03cc\u03b3\u03bf\u03c2.gr/"))
-            .startsWith("This site's name has \u201c\u03c2\u201d: some programs read it as \u201c\u03c3\u201d, others keep it");
+            .startsWith("This site's name has \u201c\u03c2\u201d: some programs read it as \u201c\u03c3\u201d, others keep it")
+            .endsWith("For the site with \u201c\u03c3\u201d, write \u201c\u03c3\u201d; for the site with \u201c\u03c2\u201d, "
+                + MissionSources.IN_ASCII);
         // Un caractère qui ne se voit pas se dit par sa place, dans le nom seul.
-        assertThat(MissionSources.refusal("https://ada@ab\u200dcd.com:8443/")).startsWith("This site's name has an invisible character "
-            + "between \u201cab\u201d and \u201ccd.com\u201d: some programs drop it, others keep it, and each reading is a different site.");
+        assertThat(MissionSources.refusal("https://ada@ab\u200dcd.com:8443/")).isEqualTo("This site's name has an invisible character "
+            + "between \u201cab\u201d and \u201ccd.com\u201d: some programs drop it, others keep it, and each reading is a different site. "
+            + "Remove it, unless the site's name has it: then write its name in ASCII, as browsers read it (the form with xn--).");
         assertThat(MissionSources.refusal("https://\u200cab.com/")).contains("at the start of the name, before \u201cab.com\u201d");
         assertThat(MissionSources.refusal("https://ab.com\u200d/")).contains("at the end of the name, after \u201cab.com\u201d");
-        // Jamais la forme ASCII à trouver soi-même : la barre d'adresse du navigateur la donne.
-        assertThat(MissionSources.refusal("https://stra\u00dfe.de/")).doesNotContain("xn--").endsWith(MissionSources.FROM_THE_BROWSER);
+        // Jamais la barre d'adresse : elle montre souvent le nom lisible. La forme ASCII que lit le navigateur, l'app la donne
+        // sous le refus (R161 de #595, M2).
+        assertThat(MissionSources.refusal("https://stra\u00dfe.de/")).doesNotContain("address bar").endsWith(MissionSources.IN_ASCII);
+    }
+
+    @Test
+    @DisplayName("un refus de nom que les programmes lisent de deux façons, ou que TaskForce ne lit pas encore, se reconnaît : l'app y ajoute l'adresse en ASCII du navigateur (R161 de #595, M2)")
+    void a_name_read_otherwise_is_told_apart() {
+        assertThat(MissionSources.readOtherwise("https://stra\u00dfe.de/")).isTrue();
+        assertThat(MissionSources.readOtherwise("https://ab\u200dcd.com/")).isTrue();
+        assertThat(MissionSources.readOtherwise("https://\u0430\u0440\u0440\u04cf\u0435.com/")).isTrue();
+        // Un autre refus, même d'une adresse au nom lu de deux façons, et une adresse admise : non.
+        assertThat(MissionSources.readOtherwise("https://stra\u00dfe.de/release notes/")).isFalse();
+        assertThat(MissionSources.readOtherwise("https://b\u00fc_cher.de/")).isFalse();
+        assertThat(MissionSources.readOtherwise("http://localhost:3000/")).isFalse();
+        assertThat(MissionSources.readOtherwise("https://b\u00fccher.de/")).isFalse();
+        assertThat(MissionSources.readOtherwise(null)).isFalse();
     }
 
     @Test
@@ -163,12 +181,13 @@ class MissionSourcesTest {
         // Un caractère venu dans Unicode après la version 3.2 de l'IDN de Java : il est nommé, avec son code.
         assertThat(MissionSources.refusal("https://\u0430\u0440\u0440\u04cf\u0435.com/")).isEqualTo("This site's name has \u201c\u04cf\u201d "
             + "(U+04CF), which came into Unicode after the version TaskForce reads site names with: TaskForce can't read the name as "
-            + "it is written. " + MissionSources.FROM_THE_BROWSER);
+            + "it is written. Write its name in ASCII, as browsers read it (the form with xn--).");
         assertThat(MissionSources.refusal("https://\ud83d\ude00.com/")).contains("has \u201c\ud83d\ude00\u201d (U+1F600), which came into Unicode");
         assertThat(MissionSources.refusal("https://STRA\u1e9eE.de/")).contains("has \u201c\u1e9e\u201d (U+1E9E)");
         // Un caractère que les deux lisent, chacun à sa façon : deux sites.
         assertThat(MissionSources.refusal("https://\u04c0x.com/")).isEqualTo("This site's name has \u201c\u04c0\u201d: some programs read it "
-            + "as \u201c\u04cf\u201d, others keep it, and each reading is a different site. " + MissionSources.FROM_THE_BROWSER);
+            + "as \u201c\u04cf\u201d, others keep it, and each reading is a different site. Write its name in ASCII, as browsers read it "
+            + "(the form with xn--).");
         assertThat(MissionSources.refusal("https://\u10a0\u10d0.ge/")).contains("has \u201c\u10a0\u201d: some programs read it as \u201c\u2d00\u201d");
         assertThat(MissionSources.refusal("https://a\u3164b.com/")).contains("an invisible character between \u201ca\u201d and \u201cb.com\u201d");
         assertThat(MissionSources.refusal("https://\ud87e\udc68.cn/")).startsWith("This site's name has \u201c\ud87e\udc68\u201d: programs don't all "

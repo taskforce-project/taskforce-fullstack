@@ -72,10 +72,14 @@ public class MissionSources {
     private static final Pattern TWO_READINGS = Pattern.compile("[\u00df\u03c2\u04c0\u10a0-\u10c5\u2132\u2183" + INVISIBLE
         + "\\x{2F868}\\x{2F874}\\x{2F91F}\\x{2F95F}\\x{2F9BF}]");
     /**
-     * Ce que fait la personne d'un nom que TaskForce ne garde pas tel qu'écrit : le navigateur l'ouvre, et sa barre d'adresse
-     * le donne sous la forme qu'il a lue, en ASCII (R161 de #570, second tour, N1).
+     * Ce que fait la personne d'un nom que TaskForce ne lit pas comme un navigateur : l'écrire sous la forme ASCII que le
+     * navigateur lit, celle qui a {@code xn--}, que l'app donne sous le refus ({@link #READ_OTHERWISE}). La barre d'adresse
+     * ne la donne pas à coup sûr : elle montre souvent le nom lisible (R161 de #595, M2, après N1 de #570).
      */
-    static final String FROM_THE_BROWSER = "Open the site in your browser, then copy its address from the address bar and paste it here.";
+    static final String IN_ASCII = "write its name in ASCII, as browsers read it (the form with xn--).";
+    private static final String WRITE_IN_ASCII = "W" + IN_ASCII.substring(1);
+    /** Le code du refus d'un nom que TaskForce ne lit pas comme un navigateur ({@link #readOtherwise}). */
+    public static final String READ_OTHERWISE = "SITE_NAME_READ_OTHERWISE";
     static final String NOT_A_SITE_NAME = "This site's name isn't one the web can use: check how it is written.";
     static final String NOT_WEB = "This isn't a web address: give one that starts with https://.";
     static final String UNREADABLE = "This address can't be read as it is written: check it, or copy it from your browser's address bar.";
@@ -314,8 +318,9 @@ public class MissionSources {
 
     /**
      * Pourquoi ce nom se lit comme deux sites, en mots qu'on suit : la lettre et ce qu'en fait chaque lecture ; pour un
-     * caractère qui ne se voit pas, qu'il y en a un, et où ; puis ce qu'il faut faire (R161 de #570, second tour, N1). Null
-     * quand le nom n'a aucun de ces caractères.
+     * caractère qui ne se voit pas, qu'il y en a un, et où ; puis ce qu'il faut faire (R161 de #570, second tour, N1), qui
+     * marche à coup sûr : « ss » ou « σ », que tous lisent de même, pour ce site-là ; sinon le nom en ASCII tel que le
+     * navigateur le lit (R161 de #595, M2). Null quand le nom n'a aucun de ces caractères.
      */
     static String twoReadings(String host) {
         Matcher m = TWO_READINGS.matcher(host);
@@ -323,6 +328,7 @@ public class MissionSources {
         int letter = host.codePointAt(m.start());
         String shown = Character.toString(letter);
         String readings;
+        String instead = WRITE_IN_ASCII;
         if (letter >= 0x2F800) {
             readings = "This site's name has \u201c" + shown + "\u201d: programs don't all read it the same way, and each reading is a "
                 + "different site.";
@@ -330,6 +336,12 @@ public class MissionSources {
             String as = letter == '\u00df' ? "ss" : letter == '\u03c2' ? "\u03c3" : Character.toString(Character.toLowerCase(letter));
             readings = "This site's name has \u201c" + shown + "\u201d: some programs read it as \u201c" + as
                 + "\u201d, others keep it, and each reading is a different site.";
+            // « ss » et « σ » se lisent de même partout. La minuscule d'une autre lettre est venue dans Unicode après l'IDN de
+            // Java : seule la forme ASCII reste.
+            if (letter == '\u00df' || letter == '\u03c2') {
+                instead = "For the site with \u201c" + as + "\u201d, write \u201c" + as + "\u201d; for the site with \u201c" + shown
+                    + "\u201d, " + IN_ASCII;
+            }
         } else {
             String before = host.substring(0, m.start());
             String after = host.substring(m.end());
@@ -338,15 +350,31 @@ public class MissionSources {
                 : "between \u201c" + before + "\u201d and \u201c" + after + "\u201d";
             readings = "This site's name has an invisible character " + where
                 + ": some programs drop it, others keep it, and each reading is a different site.";
+            instead = "Remove it, unless the site's name has it: then " + IN_ASCII;
         }
-        return readings + " " + FROM_THE_BROWSER;
+        return readings + " " + instead;
+    }
+
+    /**
+     * Ce refus vient-il d'un nom que TaskForce ne lit pas comme un navigateur : lu de deux façons ({@link #twoReadings}), ou
+     * avec un caractère venu dans Unicode après l'IDN de Java ({@link #newerCharacter}) ? L'app donne alors, sous le refus,
+     * l'adresse telle que le navigateur la lit, en ASCII (R161 de #595, M2). Faux pour tout autre refus, et pour une adresse
+     * admise.
+     */
+    public static boolean readOtherwise(String url) {
+        String refused = url == null ? null : refusal(url);
+        Matcher site = refused == null ? null : AUTHORITY.matcher(url);
+        if (site == null || !site.matches()) return false;
+        String host = hostIn(site.group(2));
+        return refused.equals(twoReadings(host)) || refused.equals(newerCharacter(host));
     }
 
     /**
      * Le premier caractère du nom que l'IDN de Java ne connaît pas : il lit les noms avec Unicode 3.2, et ce caractère y est
-     * venu après (« ӏ » en 5.0, un émoji). Null quand le nom n'en a aucun. Le navigateur le lit, et sa barre d'adresse donne
-     * le nom en ASCII (R161 de #570, second tour, N4). {@code ALLOW_UNASSIGNED} ne sert qu'à le reconnaître : la forme qu'il
-     * donne n'est pas toujours celle du navigateur (« ẞ » y reste « ẞ »), et le nom n'est jamais converti ainsi.
+     * venu après (« ӏ » en 5.0, un émoji). Null quand le nom n'en a aucun. Le navigateur le lit : la personne écrit le nom en
+     * ASCII, tel qu'il le lit (R161 de #570, second tour, N4 ; R161 de #595, M2). {@code ALLOW_UNASSIGNED} ne sert qu'à le
+     * reconnaître : la forme qu'il donne n'est pas toujours celle du navigateur (« ẞ » y reste « ẞ »), et le nom n'est jamais
+     * converti ainsi.
      */
     static String newerCharacter(String host) {
         for (int i = 0; i < host.length(); ) {
@@ -363,7 +391,7 @@ public class MissionSources {
                     continue;
                 }
                 return "This site's name has \u201c" + alone + "\u201d (" + codeOf(c) + "), which came into Unicode after the version "
-                    + "TaskForce reads site names with: TaskForce can't read the name as it is written. " + FROM_THE_BROWSER;
+                    + "TaskForce reads site names with: TaskForce can't read the name as it is written. " + WRITE_IN_ASCII;
             }
         }
         return null;
