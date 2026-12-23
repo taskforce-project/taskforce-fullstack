@@ -81,6 +81,9 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const [tried, setTried] = useState(false)
   // « Check again » n'a rien trouvé : la ligne le dit, sinon le bouton redevenu actif serait la seule réponse.
   const [checked, setChecked] = useState(false)
+  // « Check again » relit : la ligne dit « Checking… ». Les relectures d'elles-mêmes, toutes les 30 secondes quand le
+  // paiement fait attend sa confirmation, ne s'annoncent pas à chaque fois.
+  const [asking, setAsking] = useState(false)
   // L'équipe existait au paiement : ses autres personnes recevront l'offre à leur prochain renouvellement. Une équipe que
   // le paiement crée n'a encore personne d'autre, et rien ne dit d'ajout : les invitations ne sont pas encore là.
   const [teamExisted, setTeamExisted] = useState(false)
@@ -137,7 +140,10 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const checkAgain = async () => {
     if (checking) return
     setChecked(false)
-    if (!(await checkPayment())) setChecked(true)
+    setAsking(true)
+    const paid = await checkPayment()
+    setAsking(false)
+    if (!paid) setChecked(true)
   }
 
   const submit = async (event: FormEvent) => {
@@ -278,7 +284,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
             </DialogHeader>
             {payment !== "received" && (
               <p role="status" className="flex min-h-5 items-center gap-2 text-sm text-muted-foreground">
-                {payment === "waiting" || (onDemand && checking) ? (
+                {payment === "waiting" || (onDemand && asking) ? (
                   <><Loader2 className="size-4 animate-spin" aria-hidden />{onDemand ? t.checking : t.waitingStatus}</>
                 ) : onDemand && checked ? t.notYet : null}
               </p>

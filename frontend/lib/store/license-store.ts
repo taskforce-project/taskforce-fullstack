@@ -45,6 +45,7 @@ interface LicenseStore {
    * Le paiement de l'équipe : attendu dans le navigateur (la licence se relit, cf. {@link PAYMENT_POLL_MS}), reçu (la
    * licence de l'équipe payée est là), pas encore arrivé au bout de l'attente (cf. {@link PAYMENT_WAIT_MS}), ou fait
    * mais pas encore confirmé : le service refuse une autre page tant qu'il n'a pas reçu l'abonnement de la précédente.
+   * Fait sans être confirmé, la licence se relit comme pendant l'attente, et pour le même quart d'heure.
    */
   payment: "idle" | "waiting" | "received" | "late" | "confirming"
   /** Relire la licence, une fois, pendant l'attente ou après elle. */
@@ -97,8 +98,9 @@ interface LicenseStore {
    */
   abandonPayment: () => void
   /**
-   * Le dialogue du paiement s'ouvre ou se ferme. Ouvert pendant l'attente, il relit la licence tout de suite, puis toutes
-   * les {@link PAYMENT_POLL_MS} ; fermé, l'attente ne relit plus qu'au retour sur la fenêtre.
+   * Le dialogue du paiement s'ouvre ou se ferme. Ouvert pendant l'attente, ou le paiement fait mais pas encore confirmé,
+   * il relit la licence tout de suite, puis toutes les {@link PAYMENT_POLL_MS} ; fermé, l'attente ne relit plus qu'au
+   * retour sur la fenêtre.
    */
   viewPayment: (open: boolean) => void
   /**
@@ -154,6 +156,14 @@ export const PORTAL_WATCH_MS = 15 * 60_000
 const NOT_IN_APP = "Only available in the TaskForce desktop app"
 const OPEN_FAILED = "The payment page didn't open. Try again in a moment."
 const PORTAL_FAILED = "The subscription page didn't open. Try again in a moment."
+
+/**
+ * Les deux attentes qui relisent la licence d'elles-mêmes : le paiement attendu dans le navigateur, et le paiement fait
+ * que Stripe n'a pas encore confirmé au service, que le dialogue promet d'afficher dès qu'il arrive.
+ */
+function rereads(payment: LicenseStore["payment"]): boolean {
+  return payment === "waiting" || payment === "confirming"
+}
 
 /** La prochaine relecture de l'attente, quand l'attente a commencé, et la dernière relecture (monotones). */
 let paymentTimer: ReturnType<typeof setTimeout> | null = null
@@ -220,8 +230,15 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
    */
   const schedulePoll = (delay = PAYMENT_POLL_MS) => {
     stopPaymentTimer()
-    if (get().payment !== "waiting" || (delay === PAYMENT_POLL_MS && !paymentInView)) return
+    if (!rereads(get().payment) || (delay === PAYMENT_POLL_MS && !paymentInView)) return
     paymentTimer = setTimeout(() => void poll(), delay)
+  }
+  /**
+   * La fin du quart d'heure : l'attente du navigateur dit son retard ; le paiement fait garde sa vue, sans plus relire
+   * d'elle-même, et « Check again » relit encore.
+   */
+  const endWait = () => {
+    if (get().payment === "waiting") set({ payment: "late" })
   }
   /**
    * Une relecture de l'attente : le paiement arrivé, l'attente finie, ou la suivante. Celle d'un retour sur la fenêtre
@@ -229,15 +246,15 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
    */
   const poll = async (back = false) => {
     paymentTimer = null
-    if (get().payment !== "waiting") return
+    if (!rereads(get().payment)) return
     if (paymentOver()) {
-      set({ payment: "late" })
+      endWait()
       return
     }
     const paid = await get().checkPayment()
-    if (paid || get().payment !== "waiting") return
+    if (paid || !rereads(get().payment)) return
     if (paymentOver()) {
-      set({ payment: "late" })
+      endWait()
       return
     }
     schedulePoll(back ? FOLLOW_UP_MS : PAYMENT_POLL_MS)
@@ -306,8 +323,8 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       const reload = () => void get().load()
       const back = () => {
         // La personne revient du navigateur pendant l'attente : une relecture, pas deux pour le focus et la page visible.
-        if (get().payment === "waiting") {
-          if (paymentOver()) set({ payment: "late" })
+        if (get().payment === "waiting" || (get().payment === "confirming" && !paymentOver())) {
+          if (paymentOver()) endWait()
           else if (backGapPassed()) void poll(true)
           return
         }
@@ -327,7 +344,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       // Revenue par le bouton d'une page de Stripe : l'offre se relit en ligne, attente ou non, portail récent ou non.
       const returned = () => {
         if (!backGapPassed()) return
-        if (get().payment === "waiting" && !paymentOver()) {
+        if (rereads(get().payment) && !paymentOver()) {
           void poll(true)
           return
         }
@@ -385,9 +402,12 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       set({ opening: true, billingError: null, billingRefusal: null })
       const result = await openPage(() => billing.checkout(choice), OPEN_FAILED)
       if (!result.ok && result.refusal === PAYMENT_PENDING) {
-        // La page précédente est payée : une autre ferait payer deux fois. Le dialogue le dit, et relit à la demande.
+        // La page précédente est payée : une autre ferait payer deux fois. Le dialogue le dit, et la licence se relit
+        // comme pendant l'attente, jusqu'à l'abonnement arrivé ou la fin du quart d'heure.
         stopPaymentTimer()
+        paymentSince = performance.now()
         set({ opening: false, payment: "confirming" })
+        schedulePoll()
         return false
       }
       if (!result.ok) {
@@ -443,7 +463,8 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
         return
       }
       // Une relecture en cours reprendra seule la suivante, dialogue ouvert.
-      if (get().payment !== "waiting" || get().checking) return
+      if (!rereads(get().payment) || get().checking) return
+      if (get().payment === "confirming" && paymentOver()) return
       // Rouvert pendant l'attente : ce qui a pu arriver depuis la fermeture se lit tout de suite.
       void poll()
     },

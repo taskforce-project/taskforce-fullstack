@@ -331,20 +331,38 @@ describe("paying for the team from the desktop app", () => {
     store.getState().viewPayment(false)
   })
 
-  it("waits for a payment already made instead of opening a second page, and reads it on demand", async () => {
+  it("waits for a payment already made instead of opening a second page, and reads the license as the wait does", async () => {
     vi.useFakeTimers()
+    const time = monotonicTime()
     const billing = shellWithBilling({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
     const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_POLL_MS, PAYMENT_WAIT_MS } = await import("./license-store")
     getLicenseStatus.mockResolvedValue(TRIAL)
+    const stop = store.getState().watch()
     store.getState().viewPayment(true)
 
     expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
     expect(store.getState().payment).toBe("confirming")
     expect(store.getState().billingError).toBeNull()
     expect(store.getState().opening).toBe(false)
-    // Aucune relecture d'elle-même : le dialogue propose « Check again ».
-    await vi.advanceTimersByTimeAsync(5 * 60_000)
-    expect(billing.refreshLicense).not.toHaveBeenCalled()
+    // Le dialogue promet le plan dès que Stripe confirme : la licence se relit d'elle-même, toutes les 30 secondes.
+    time.now += PAYMENT_POLL_MS
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    // Fermé, plus rien d'elle-même ; le retour sur la fenêtre relit, comme pendant l'attente.
+    store.getState().viewPayment(false)
+    time.now += 60_000
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    window.dispatchEvent(new Event("focus"))
+    await vi.waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(2))
+    // Le quart d'heure passé, plus rien d'elle-même, dialogue ouvert compris ; la vue reste, « Check again » relit.
+    time.now += PAYMENT_WAIT_MS
+    store.getState().viewPayment(true)
+    await vi.advanceTimersByTimeAsync(2 * PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+    expect(store.getState().payment).toBe("confirming")
+    stop()
 
     expect(await store.getState().checkPayment()).toBe(false)
     expect(store.getState().payment).toBe("confirming")

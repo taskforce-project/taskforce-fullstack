@@ -358,4 +358,32 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(await screen.findByText("Still nothing. Try again in a minute.")).toBeInTheDocument()
     expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
   })
+
+  it("reads the plan on its own while a payment is being confirmed, without saying so each time", async () => {
+    const billing = installBridge()
+    billing.checkout.mockResolvedValue({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
+    const { DesktopUpgradeDialog, useLicenseStore, getLicenseStatus } = await load()
+    const user = userEvent.setup()
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    await screen.findByRole("heading", { name: "Your payment went through" })
+
+    // Une relecture d'elle-même, en cours : la ligne ne dit rien, le bouton attend sa fin.
+    let answer: (() => void) | undefined
+    billing.refreshLicense.mockImplementation(() => new Promise<void>((resolve) => (answer = resolve)))
+    let reading: Promise<boolean> | undefined
+    act(() => {
+      reading = useLicenseStore.getState().checkPayment()
+    })
+    await waitFor(() => expect(useLicenseStore.getState().checking).toBe(true))
+    expect(screen.queryByText("Checking…")).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Check again" })).toHaveAttribute("aria-disabled", "true")
+    await act(async () => {
+      answer?.()
+      await reading
+    })
+    expect(screen.queryByText("Still nothing. Try again in a minute.")).not.toBeInTheDocument()
+  })
 })
