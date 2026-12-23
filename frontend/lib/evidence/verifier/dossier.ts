@@ -813,15 +813,35 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
     }
   }
   // La première lecture : la première décision qui permet à l'agent de lire le web (le runner porte `untrusted` dès qu'il la
-  // permet), ou le premier résultat d'une lecture qui a rendu quelque chose (une lecture demandée, puis accordée). Un
-  // résultat perdu, ou qui se dit échoué, ne la recule pas (R159 de #570, M4).
+  // permet), ou le premier résultat d'une lecture qui a rendu quelque chose. Un résultat perdu, ou qui se dit échoué, ne la
+  // recule pas (R159 de #570, M4) ; sauf celui d'une lecture demandée qu'une personne a accordée : le runner porte
+  // `untrusted` dès l'accord, et son résultat, qu'il dise la réussite ou l'échec, part après (second tour, F9). C'est son
+  // résultat qui compte, pas l'accord : le serveur écrit l'accord quand la personne le donne, et une décision que le runner
+  // a prise avant de l'apprendre peut arriver au dossier après lui.
+  const webRead = (part: unknown): boolean => isObj(part) && (part.action === "web.fetch" || part.action === "web.search");
+  const askedReads = new Map<number, string>();
+  const allowedReads = new Map<string, number>();
+  for (const event of kept) {
+    const data = dataOf(event);
+    if (!data || typeof data.approval !== "number") continue;
+    if (event.type === "action.decided" && typeof data.input === "string"
+      && (webRead(data) || (Array.isArray(data.facts) && data.facts.some(webRead)))) askedReads.set(data.approval, data.input);
+    const asked = askedReads.get(data.approval);
+    if (event.type === "human.decision" && data.decision === "ALLOWED" && asked !== undefined && !allowedReads.has(asked)) {
+      allowedReads.set(asked, event.seq);
+    }
+  }
   const allowsRead = (e: ChainedEvent): boolean => {
     const data = dataOf(e);
     return e.type === "action.decided" && data?.kind === "decision" && data.effect === "allow" && Array.isArray(data.facts)
-      && data.facts.some((part) => isObj(part) && (part.action === "web.fetch" || part.action === "web.search")
-        && part.actor !== "person");
+      && data.facts.some((part) => webRead(part) && isObj(part) && part.actor !== "person");
   };
-  const readSomething = (e: ChainedEvent): boolean => e.type === "action.result" && dataOf(e)?.kind === "read" && dataOf(e)?.ok === true;
+  const readSomething = (e: ChainedEvent): boolean => {
+    const data = dataOf(e);
+    if (e.type !== "action.result" || data?.kind !== "read") return false;
+    const allowed = typeof data.input === "string" ? allowedReads.get(data.input) : undefined;
+    return data.ok === true || (allowed !== undefined && e.seq > allowed);
+  };
   const first = format === FORMAT_2 ? kept.find((e) => allowsRead(e) || readSomething(e)) : undefined;
   // Une tâche importée d'un outil de l'entreprise : le contenu du dehors est là dès le début (B2).
   const request = started ? dataOf(started)?.request : undefined;

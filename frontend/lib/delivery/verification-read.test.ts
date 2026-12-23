@@ -266,6 +266,23 @@ describe("what the page says of a record whose reading of the web does not hold"
       .not.toMatch(/content from outside/)
   })
 
+  it("a first reading a person allowed counts from its result, even a failed one; a refused one does not (R159 of #570, F9)", async () => {
+    const write = { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
+      data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent" }] } }
+    const alerts = async (decision: "ALLOWED" | "DENIED") => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [] } },
+        rule("ask-before-reading", "ask", 1, { action: "web.fetch", url: "https://wiki.example/", host: "wiki.example", source: "found" }),
+        asked(9, 1), answer(9, decision),
+        read(1, { action: "web.fetch", url: "https://wiki.example/", source: "found", ok: false, status: 403, statusText: "Forbidden", received: received(10) }),
+        write], { format: "taskforce-evidence/2" })
+      return alertLines(verdictLines(verificationPage(file, await checkRecord(file, null)), t)).map((l) => l.text)
+    }
+
+    expect(await alerts("ALLOWED")).toContain(
+      "After the agent read the web (event 5), an action does not carry what it read (event 6): the floor could not have asked about it, so the record does not hold.")
+    expect((await alerts("DENIED")).join(" ")).not.toMatch(/does not carry/)
+  })
+
   it("a follow-up that starts with content from outside: every action of the agent carries it (R159 of #570, B3)", async () => {
     const decision = (n: number) => rule("write-sandbox-files", "allow", n, { action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent" })
     const started = (outside: string[], followUpOf: number | null = 41) => ({ type: "mission.started",
