@@ -77,7 +77,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(screen.getByRole("status")).toHaveTextContent("Waiting for the payment…")
     // Dans l'app desktop, la fenêtre est l'app : c'est le dialogue qui se ferme, pas elle.
     const waiting = screen.getByRole("dialog", { name: "Finish paying in your browser" })
-    expect(waiting).toHaveAccessibleDescription(/You can close this and keep working\.$/)
+    expect(waiting).toHaveAccessibleDescription(/You can close this and keep working, or start again if you changed your mind\.$/)
     expect(waiting).not.toHaveAccessibleDescription(/window/)
   })
 
@@ -237,6 +237,36 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
     expect(await screen.findByRole("heading", { name: "Your team plan is active" })).toBeInTheDocument()
     expect(screen.queryByText("Still nothing. Try again in a minute.")).not.toBeInTheDocument()
+  })
+
+  it("starts again from the choice kept during the wait and once late, the focus on its first field", async () => {
+    const billing = installBridge()
+    const { DesktopUpgradeDialog, useLicenseStore, getLicenseStatus } = await load()
+    const user = userEvent.setup()
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    await user.click(screen.getByRole("radio", { name: /Yearly/ }))
+    const seats = screen.getByRole("spinbutton", { name: "Seats" })
+    await user.clear(seats)
+    await user.type(seats, "4")
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    expect(await screen.findByRole("heading", { name: "Finish paying in your browser" })).toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", { name: "Start again" }))
+
+    expect(useLicenseStore.getState().payment).toBe("idle")
+    expect(screen.getByRole("radio", { name: /Yearly/ })).toBeChecked()
+    expect(screen.getByRole("radio", { name: /Yearly/ })).toHaveFocus()
+    expect(screen.getByRole("spinbutton", { name: "Seats" })).toHaveValue(4)
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    expect(billing.checkout).toHaveBeenLastCalledWith({ interval: "YEAR", seats: 4 })
+
+    // Après l'attente aussi ; pas pendant la confirmation d'un paiement fait, qui serait le second.
+    act(() => useLicenseStore.setState({ payment: "late" }))
+    expect(screen.getByRole("button", { name: "Start again" })).toBeInTheDocument()
+    act(() => useLicenseStore.setState({ payment: "confirming" }))
+    expect(screen.queryByRole("button", { name: "Start again" })).not.toBeInTheDocument()
   })
 
   it("says a payment already made is being confirmed, and offers to check it, not to pay again", async () => {

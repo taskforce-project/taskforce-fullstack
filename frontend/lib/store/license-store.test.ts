@@ -274,6 +274,23 @@ describe("paying for the team from the desktop app", () => {
     expect(store.getState().billingError).toBe("The subscription page didn't open. Try again in a moment.")
   })
 
+  it("stops waiting when the person starts again, and reads nothing more on its own", async () => {
+    vi.useFakeTimers()
+    const billing = shellWithBilling()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_POLL_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    store.getState().viewPayment(true)
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+
+    store.getState().abandonPayment()
+
+    expect(store.getState().payment).toBe("idle")
+    await vi.advanceTimersByTimeAsync(3 * PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).not.toHaveBeenCalled()
+    store.getState().viewPayment(false)
+  })
+
   it("waits for a payment already made instead of opening a second page, and reads it on demand", async () => {
     vi.useFakeTimers()
     const billing = shellWithBilling({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })

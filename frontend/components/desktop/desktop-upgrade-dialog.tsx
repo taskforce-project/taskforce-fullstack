@@ -54,6 +54,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const checkout = useLicenseStore((s) => s.checkout)
   const checkPayment = useLicenseStore((s) => s.checkPayment)
   const resetBilling = useLicenseStore((s) => s.resetBilling)
+  const abandonPayment = useLicenseStore((s) => s.abandonPayment)
   const viewPayment = useLicenseStore((s) => s.viewPayment)
   const opening = useLicenseStore((s) => s.opening)
   const checking = useLicenseStore((s) => s.checking)
@@ -75,6 +76,8 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const [teamExisted, setTeamExisted] = useState(false)
   const nameField = useRef<HTMLInputElement>(null)
   const seatsField = useRef<HTMLInputElement>(null)
+  // « Start again » rend le choix : le focus va à son premier champ, le bouton qui l'avait ayant disparu.
+  const restarted = useRef(false)
 
   // L'attente ne relit d'elle-même que dialogue ouvert ; fermé, au retour sur la fenêtre seulement (cf. license-store.ts).
   useEffect(() => {
@@ -96,6 +99,18 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
       setTried(false)
       setChecked(false)
     }
+  }
+
+  useEffect(() => {
+    if (!restarted.current || payment !== "idle") return
+    restarted.current = false
+    ;(named ? nameField.current : document.getElementById(`${ids}-${period}`))?.focus()
+  }, [payment, named, ids, period])
+
+  const startAgain = () => {
+    setChecked(false)
+    restarted.current = true
+    abandonPayment()
   }
 
   const checkAgain = async () => {
@@ -242,6 +257,11 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
               </p>
             )}
             <DialogFooter>
+              {(payment === "waiting" || payment === "late") && (
+                <Button type="button" variant="ghost" size="sm" className="sm:mr-auto" onClick={startAgain}>
+                  {t.startAgain}
+                </Button>
+              )}
               {onDemand && (
                 <Button type="button" variant="outline" size="sm" aria-disabled={checking || undefined}
                   onClick={() => void checkAgain()}>

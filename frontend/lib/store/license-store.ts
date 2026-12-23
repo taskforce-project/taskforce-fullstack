@@ -58,6 +58,11 @@ interface LicenseStore {
   /** La personne a vu la fin de l'attente : le dialogue repart du choix, l'erreur s'efface. */
   resetBilling: () => void
   /**
+   * La personne recommence pendant l'attente, ou après elle : la relecture s'arrête, le dialogue rend le choix. La page
+   * de paiement restée ouverte se ferme chez Stripe à la demande suivante (le service ferme la précédente).
+   */
+  abandonPayment: () => void
+  /**
    * Le dialogue du paiement s'ouvre ou se ferme. Ouvert pendant l'attente, il relit la licence tout de suite, puis toutes
    * les {@link PAYMENT_POLL_MS} ; fermé, l'attente ne relit plus qu'au retour sur la fenêtre.
    */
@@ -268,6 +273,11 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
 
     resetBilling: () => {
       if (get().payment === "waiting") return
+      set({ payment: "idle", billingError: null })
+    },
+
+    abandonPayment: () => {
+      stopPaymentTimer()
       set({ payment: "idle", billingError: null })
     },
 
