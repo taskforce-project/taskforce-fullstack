@@ -28,6 +28,14 @@ describe("AccountPrivacy", () => {
     expect(said()).not.toMatch(/Metz|OVH|Groq|MinIO|PostHog/)
   })
 
+  it("says where Stripe is, as the other companies say where they keep the data", () => {
+    render(<AccountPrivacy />)
+    const stripe = screen.getByText("Stripe").closest("dd, li, p, div")
+    expect(stripe).toHaveTextContent(/Its companies for Europe are in Ireland/)
+    expect(stripe).toHaveTextContent(/the United States and India among other countries/)
+    expect(stripe).toHaveTextContent(/EU-US Data Privacy Framework and the European Commission's standard contractual clauses/)
+  })
+
   it("says what Cloudflare sees: the tunnel ends the encrypted connection there", () => {
     render(<AccountPrivacy />)
 
@@ -59,7 +67,7 @@ describe("AccountPrivacy", () => {
     render(<AccountPrivacy />)
 
     expect(said()).toContain("its Stripe customer and subscription identifiers, the subscription's status and its next renewal")
-    expect(said()).toContain("your card, your billing address and your VAT number stay with Stripe, and we never see them")
+    expect(said()).toContain("your card stays with Stripe, and so do your billing address and your VAT number when Stripe asks for them, and we never see them")
     expect(screen.getByText("Stripe").closest("dd, li, p, div")).toHaveTextContent(/the owner's email address.*the team's name and its number of seats/)
     expect(said()).toContain("its Stripe identifiers are erased with your account, and your customer record is deleted at Stripe")
     expect(said()).toContain("Stripe removes your card details and stops the subscription at once")
