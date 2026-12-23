@@ -250,6 +250,28 @@ describe("session", () => {
     }
   });
 
+  it("asks for the seat prices without a session, and passes on only prices of the right shape", async () => {
+    const prices = { currency: "eur", monthly: 1200, yearly: 12000, vat: "ADDED" };
+    respond = () => ({ status: 200, body: { data: prices } });
+    assert.deepEqual(await account.billingPrices(), prices);
+    assert.equal(calls[0].path, "/api/auth/desktop/billing/prices");
+    assert.deepEqual(calls[0].body, {});
+
+    respond = () => ({ status: 200, body: { data: { currency: "eur", monthly: 1200, yearly: 12000 } } });
+    assert.deepEqual(await account.billingPrices(), { currency: "eur", monthly: 1200, yearly: 12000, vat: null });
+    respond = () => ({ status: 503, body: { success: false, message: "The prices are not available right now" } });
+    assert.equal(await account.billingPrices(), null);
+    respond = () => (res) => res.writeHead(200, { "Content-Type": "application/json" }).end("not json");
+    assert.equal(await account.billingPrices(), null);
+
+    for (const odd of [
+      null, "12", { ...prices, currency: "EUR" }, { ...prices, currency: "euro" }, { ...prices, monthly: 0 },
+      { ...prices, yearly: 12.5 }, { ...prices, monthly: "1200" }, { ...prices, vat: "SOMETIMES" },
+    ]) {
+      assert.equal(account.readPrices(odd), null, JSON.stringify(odd));
+    }
+  });
+
   it("closes the session on sign-out", async () => {
     respond = () => ({ status: 200, body: { data: null } });
 

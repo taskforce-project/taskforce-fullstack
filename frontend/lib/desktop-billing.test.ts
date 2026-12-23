@@ -2,14 +2,18 @@ import { describe, expect, it } from "vitest"
 
 import { CONSTANTS_EN } from "./constants_en"
 import type { LicenseStatus } from "./api/license-service"
+import type { DesktopBillingPrices } from "./desktop"
 import {
+  amountNote,
   billingAction,
   defaultSeats,
+  formatAmount,
   firstPaymentLine,
   isPaidTeam,
   needsTeamName,
   ownerManagesLine,
   readSeats,
+  seatPriceLine,
   totalLine,
   upgradeLabel,
 } from "./desktop-billing"
@@ -113,10 +117,41 @@ describe("who pays for the team, and how much", () => {
     for (const value of ["", "1", "10000", "2.5", "-3", "two", "1e3"]) expect(readSeats(value), value).toBeNull()
   })
 
-  it("says the total before tax for the period", () => {
-    expect(totalLine(t, "MONTH", 2)).toBe("€24 per month, excl. VAT")
-    expect(totalLine(t, "YEAR", 3)).toBe("€360 per year, excl. VAT")
-    expect(totalLine(t, "YEAR", 1000)).toBe("€120,000 per year, excl. VAT")
+  const PRICES: DesktopBillingPrices = { currency: "eur", monthly: 1200, yearly: 12000, vat: "ADDED" }
+
+  it("writes Stripe's amounts in their currency, without decimals when they are round", () => {
+    expect(formatAmount("eur", 1200)).toBe("€12")
+    expect(formatAmount("eur", 1250)).toBe("€12.50")
+    expect(formatAmount("eur", 12000000)).toBe("€120,000")
+    expect(formatAmount("usd", 999)).toBe("US$9.99")
+    expect(formatAmount("jpy", 1200)).toBe("JP¥1,200")
+  })
+
+  it("says the seat price for the period, and what the year saves over twelve months", () => {
+    expect(seatPriceLine(t, PRICES, "MONTH")).toBe("€12 per person per month")
+    expect(seatPriceLine(t, PRICES, "YEAR")).toBe("€120 per person per year, 2 months free")
+    expect(seatPriceLine(t, { ...PRICES, yearly: 13200 }, "YEAR")).toBe("€132 per person per year, 1 month free")
+    expect(seatPriceLine(t, { ...PRICES, yearly: 12500 }, "YEAR")).toBe("€125 per person per year, save €19")
+    expect(seatPriceLine(t, { ...PRICES, yearly: 12450 }, "YEAR")).toBe("€124.50 per person per year, save €19.50")
+    expect(seatPriceLine(t, { ...PRICES, yearly: 14400 }, "YEAR")).toBe("€144 per person per year")
+    expect(seatPriceLine(t, { ...PRICES, yearly: 15000 }, "YEAR")).toBe("€150 per person per year")
+  })
+
+  it("says the total for the period, with VAT only as Stripe will charge it", () => {
+    expect(totalLine(t, PRICES, "MONTH", 2)).toBe("€24 per month, excl. VAT")
+    expect(totalLine(t, PRICES, "YEAR", 3)).toBe("€360 per year, excl. VAT")
+    expect(totalLine(t, PRICES, "YEAR", 1000)).toBe("€120,000 per year, excl. VAT")
+    expect(totalLine(t, { ...PRICES, vat: "INCLUDED" }, "MONTH", 2)).toBe("€24 per month, VAT included")
+    expect(totalLine(t, { ...PRICES, vat: null }, "MONTH", 2)).toBe("€24 per month")
+  })
+
+  it("says Stripe shows the exact amount when the app does not know it, once the prices are read", () => {
+    const note = "Stripe shows the exact amount, with VAT if it applies, before you pay."
+    expect(amountNote(t, null, false)).toBeNull()
+    expect(amountNote(t, null, true)).toBe(note)
+    expect(amountNote(t, { ...PRICES, vat: null }, true)).toBe(note)
+    expect(amountNote(t, PRICES, true)).toBeNull()
+    expect(amountNote(t, { ...PRICES, vat: "INCLUDED" }, true)).toBeNull()
   })
 
   it("knows when the paid team's license is there", () => {

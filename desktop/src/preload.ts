@@ -44,6 +44,7 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
     checkout: (choice: { interval: "MONTH" | "YEAR"; seats: number; team?: string }): Promise<unknown> =>
       ipcRenderer.invoke("desktop:billing-checkout", choice),
     portal: (): Promise<unknown> => ipcRenderer.invoke("desktop:billing-portal"),
+    prices: (): Promise<unknown> => ipcRenderer.invoke("desktop:billing-prices"),
     refreshLicense: (): Promise<unknown> => ipcRenderer.invoke("desktop:license-refresh"),
   },
   checkForUpdates: (): Promise<unknown> => ipcRenderer.invoke("desktop:check-updates"),

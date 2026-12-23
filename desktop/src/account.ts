@@ -248,7 +248,7 @@ export async function license(sessionToken: string, timeoutMs = ANSWER_TIMEOUT_M
   return { license: response.license, ended };
 }
 
-/** La période d'un abonnement d'équipe : 12 € HT par personne et par mois, ou 120 € HT par an. */
+/** La période d'un abonnement d'équipe : chaque mois, ou chaque année ; ses prix sont ceux de Stripe (`billingPrices`). */
 export type BillingInterval = "MONTH" | "YEAR";
 
 /** Ce que l'app demande pour payer son équipe : la période, les sièges, et le nom de l'équipe à créer s'il n'y en a pas. */
@@ -307,6 +307,43 @@ export async function checkout(sessionToken: string, choice: CheckoutChoice, bac
     ...(choice.team ? { team: choice.team } : {}),
     ...returnFields(back),
   }));
+}
+
+/**
+ * Ce que coûte un siège de l'offre Équipe, tel que Stripe le facture (`TeamPrices` du service) : la devise (ISO 4217, en
+ * minuscules), le prix par mois et par an dans la plus petite unité de la devise, et la TVA, ajoutée, comprise, ou rien
+ * quand Stripe n'en applique pas ou que les prix ne le disent pas.
+ */
+export interface BillingPrices {
+  currency: string;
+  monthly: number;
+  yearly: number;
+  vat: "ADDED" | "INCLUDED" | null;
+}
+
+/** Les prix d'une réponse du service, s'ils en ont la forme ; rien d'autre ne passe à l'interface. */
+export function readPrices(value: unknown): BillingPrices | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { currency, monthly, yearly, vat } = value as Record<string, unknown>;
+  const amount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+  if (typeof currency !== "string" || !/^[a-z]{3}$/.test(currency) || !amount(monthly) || !amount(yearly)) return null;
+  if (vat !== undefined && vat !== null && vat !== "ADDED" && vat !== "INCLUDED") return null;
+  return { currency, monthly, yearly, vat: vat ?? null };
+}
+
+/**
+ * Les prix d'un siège, demandés au service sans session : ils ne sont à personne. `null` quand il ne les a pas (Stripe
+ * pas encore réglé, ou pas lu), ou qu'il ne répond pas : l'interface dit alors que Stripe montrera le montant.
+ */
+export async function billingPrices(timeoutMs = ANSWER_TIMEOUT_MS): Promise<BillingPrices | null> {
+  try {
+    const response = await fetch(`${API_URL}/api/auth/desktop/billing/prices`, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as { data?: unknown } | null;
+    return readPrices(payload?.data);
+  } catch {
+    return null;
+  }
 }
 
 /** Le portail client de Stripe pour l'équipe du compte : la carte, les factures, la période, la résiliation. */

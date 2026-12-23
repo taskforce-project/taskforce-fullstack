@@ -21,6 +21,7 @@ import {
   type BillingPage,
   billingError,
   billingPortal,
+  billingPrices,
   checkout,
   KNOWN_ACCOUNT_SERVERS,
   license,
@@ -705,6 +706,8 @@ function registerIpc(): void {
     return openBillingPage("Checkout", "checkout", (sessionToken, back) => checkout(sessionToken, choice, back));
   });
   ipcMain.handle("desktop:billing-portal", () => openBillingPage("Billing portal", "portal", billingPortal));
+  // Ce que coûte un siège, tel que Stripe le facture : le dialogue du paiement le montre, ou dit que Stripe le montrera.
+  ipcMain.handle("desktop:billing-prices", () => billingPrices());
   // Relire la licence tout de suite, comme au réveil du poste : l'interface attend celle du paiement, ou la personne a
   // demandé si son offre a changé. Rend ce que la relecture a donné, que la carte de l'offre dit.
   ipcMain.handle("desktop:license-refresh", async () => (renewal ? renewal.wake() : "offline"));

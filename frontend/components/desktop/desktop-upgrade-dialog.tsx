@@ -18,6 +18,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import type { LicenseStatus } from "@/lib/api/license-service"
 import type { DesktopBillingInterval } from "@/lib/desktop"
 import {
+  amountNote,
   defaultSeats,
   firstPaymentLine,
   MAX_SEATS,
@@ -25,6 +26,7 @@ import {
   MIN_SEATS,
   needsTeamName,
   readSeats,
+  seatPriceLine,
   totalLine,
   upgradeLabel,
 } from "@/lib/desktop-billing"
@@ -61,6 +63,9 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const checking = useLicenseStore((s) => s.checking)
   const payment = useLicenseStore((s) => s.payment)
   const error = useLicenseStore((s) => s.billingError)
+  const prices = useLicenseStore((s) => s.prices)
+  const pricesRead = useLicenseStore((s) => s.pricesRead)
+  const loadPrices = useLicenseStore((s) => s.loadPrices)
   const ids = useId()
   const named = needsTeamName(status)
   const label = upgradeLabel(t, status)
@@ -86,10 +91,16 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
     return () => viewPayment(false)
   }, [open, viewPayment])
 
+  // Les prix sont ceux de Stripe, lus à l'ouverture : sans eux, le dialogue dit que Stripe montrera le montant.
+  useEffect(() => {
+    if (open) void loadPrices()
+  }, [open, loadPrices])
+
   const seatCount = readSeats(seats)
   const nameMissing = named && name.trim().length === 0
   // Un essai, une offre donnée ou une période héritée qui court : Stripe ne prend rien avant sa fin.
   const firstPayment = firstPaymentLine(t, status)
+  const note = amountNote(t, prices, pricesRead)
   // L'attente finie, ou le paiement fait que Stripe n'a pas encore confirmé : la licence se relit à la demande.
   const onDemand = payment === "late" || payment === "confirming"
 
@@ -188,8 +199,8 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
                 onValueChange={(value) => setPeriod(value === "YEAR" ? "YEAR" : "MONTH")}
                 className="flex flex-col gap-2"
               >
-                {([["MONTH", t.monthly, t.monthlyPrice], ["YEAR", t.yearly, t.yearlyPrice]] as const).map(
-                  ([value, label, price]) => (
+                {([["MONTH", t.monthly], ["YEAR", t.yearly]] as const).map(
+                  ([value, label]) => (
                     <label
                       key={value}
                       htmlFor={`${ids}-${value}`}
@@ -201,7 +212,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
                       <RadioGroupItem value={value} id={`${ids}-${value}`} className="mt-0.5" />
                       <span className="flex flex-col">
                         <span className="text-sm font-medium text-foreground">{label}</span>
-                        <span className="text-xs text-muted-foreground">{price}</span>
+                        {prices && <span className="text-xs text-muted-foreground">{seatPriceLine(t, prices, value)}</span>}
                       </span>
                     </label>
                   ),
@@ -230,9 +241,10 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
             </div>
             <div className="flex flex-col gap-1">
               <p id={`${ids}-total`} className="text-sm font-medium text-foreground" aria-live="polite">
-                {seatCount === null ? "\u00a0" : totalLine(t, period, seatCount)}
+                {seatCount === null || !prices ? "\u00a0" : totalLine(t, prices, period, seatCount)}
               </p>
               {firstPayment && <p className="text-xs text-muted-foreground">{firstPayment}</p>}
+              {note && <p className="text-xs text-muted-foreground">{note}</p>}
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <DialogFooter>

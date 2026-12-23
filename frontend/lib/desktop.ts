@@ -118,8 +118,30 @@ export type DesktopAiSaveResult = { ok: true; view: DesktopAiView } | { ok: fals
 /** Réponse d'une action de la coque : la valeur, ou le message à montrer. */
 export type DesktopResult<T> = { ok: true; value: T } | { ok: false; error: string };
 
-/** La période d'un abonnement d'équipe : 12 € HT par personne et par mois, ou 120 € HT par an. */
+/** La période d'un abonnement d'équipe : chaque mois, ou chaque année. */
 export type DesktopBillingInterval = "MONTH" | "YEAR";
+
+/**
+ * Ce que coûte un siège de l'offre Équipe, tel que Stripe le facture (cf. `desktop/src/account.ts`, `billingPrices`) :
+ * la devise (ISO 4217, en minuscules), le prix d'un siège par mois et par an dans la plus petite unité de la devise (des
+ * centimes), et la TVA : ajoutée, comprise, ou `null` quand l'app n'en sait rien.
+ */
+export interface DesktopBillingPrices {
+  currency: string;
+  monthly: number;
+  yearly: number;
+  vat: "ADDED" | "INCLUDED" | null;
+}
+
+/** Les prix que la coque rend, s'ils en ont la forme ; sinon `null`, comme sans prix. */
+export function readBillingPrices(value: unknown): DesktopBillingPrices | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { currency, monthly, yearly, vat } = value as Record<string, unknown>;
+  const amount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0;
+  if (typeof currency !== "string" || !/^[a-z]{3}$/.test(currency) || !amount(monthly) || !amount(yearly)) return null;
+  if (vat !== null && vat !== "ADDED" && vat !== "INCLUDED") return null;
+  return { currency, monthly, yearly, vat };
+}
 
 /**
  * Ce que l'app demande pour payer son équipe (cf. `desktop/src/account.ts`, `readCheckoutChoice`) : la période, les
@@ -131,7 +153,6 @@ export interface DesktopCheckoutChoice {
   team?: string;
 }
 
-/** Une page de Stripe ouverte dans le navigateur, ou ce qui l'en a empêchée, dit pour la personne. */
 /**
  * Ce que la coque rend d'une page de Stripe demandée. Refusée, la raison que le service nomme, quand il en nomme une :
  * `PAYMENT_PENDING` dit que la page précédente est payée et que son abonnement n'est pas encore arrivé.
@@ -243,6 +264,8 @@ export interface DesktopBridge {
     checkout(choice: DesktopCheckoutChoice): Promise<DesktopBillingResult>;
     portal(): Promise<DesktopBillingResult>;
     refreshLicense(): Promise<unknown>;
+    /** Ce que coûte un siège, lu par la coque au service ; absent d'une coque plus ancienne. */
+    prices?(): Promise<unknown>;
   };
   checkForUpdates(): Promise<DesktopUpdateCheck>;
   /** Mise à jour de l'app : son état, reçu à chaque changement, et le redémarrage sur la version téléchargée. */

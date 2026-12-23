@@ -175,6 +175,43 @@ function shellWithBilling(answer: { ok: true } | { ok: false; error: string; ref
 const TRIAL = { ...ACTIVE, plan: "TRIAL" as const, role: "OWNER" as const, endsAt: "2027-01-20T00:00:00" }
 const PAID = { ...ACTIVE, role: "OWNER" as const, renewsAt: "2027-01-31T00:00:00" }
 
+describe("the seat prices, read through the shell", () => {
+  beforeEach(() => keepStorage())
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
+  })
+
+  it("reads them once a launch, and again after an answer without them", async () => {
+    const prices = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ currency: "eur", monthly: 1200, yearly: 12000, vat: null })
+    vi.stubGlobal("taskforceDesktop", { billing: { prices } })
+    const { store } = await loadStore()
+    expect(store.getState().pricesRead).toBe(false)
+
+    expect(await store.getState().loadPrices()).toBeNull()
+    expect(store.getState().pricesRead).toBe(true)
+    const read = { currency: "eur", monthly: 1200, yearly: 12000, vat: null }
+    expect(await store.getState().loadPrices()).toEqual(read)
+    expect(await store.getState().loadPrices()).toEqual(read)
+    expect(prices).toHaveBeenCalledTimes(2)
+    expect(store.getState().prices).toEqual(read)
+  })
+
+  it("has none from a shell that does not give them, or fails to", async () => {
+    vi.stubGlobal("taskforceDesktop", { billing: {} })
+    let { store } = await loadStore()
+    expect(await store.getState().loadPrices()).toBeNull()
+    expect(store.getState().pricesRead).toBe(true)
+
+    vi.stubGlobal("taskforceDesktop", { billing: { prices: vi.fn().mockRejectedValue(new Error("no handler")) } })
+    ;({ store } = await loadStore())
+    expect(await store.getState().loadPrices()).toBeNull()
+    expect(store.getState().pricesRead).toBe(true)
+  })
+})
+
 describe("paying for the team from the desktop app", () => {
   beforeEach(() => {
     vi.clearAllMocks()

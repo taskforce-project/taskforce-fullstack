@@ -12,11 +12,12 @@ const TRIAL: LicenseStatus = { state: "ACTIVE", plan: "TRIAL", organization: "An
   expiresAt: "2027-01-06T10:00:00", endsAt: "2027-01-20T00:00:00", graceUntil: null, renewsAt: null, paymentFailed: false }
 
 /** La coque réduite au paiement, comme `desktop/src/preload.ts` : Stripe n'est pas appelé. */
-function installBridge() {
+function installBridge(prices: unknown = { currency: "eur", monthly: 1200, yearly: 12000, vat: "ADDED" }) {
   const billing = {
     checkout: vi.fn().mockResolvedValue({ ok: true }),
     portal: vi.fn().mockResolvedValue({ ok: true }),
     refreshLicense: vi.fn().mockResolvedValue(undefined),
+    prices: vi.fn().mockResolvedValue(prices),
   }
   ;(window as Window & { taskforceDesktop?: unknown }).taskforceDesktop = { billing }
   return billing
@@ -40,7 +41,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     delete (window as Window & { taskforceDesktop?: unknown }).taskforceDesktop
   })
 
-  it("asks a new team's name, its period and seats, with the price and the total before tax", async () => {
+  it("asks a new team's name, its period and seats, with Stripe's prices and the total before tax", async () => {
     const billing = installBridge()
     const { DesktopUpgradeDialog } = await load()
     const user = userEvent.setup()
@@ -51,10 +52,13 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(screen.getByRole("dialog", { name: "Upgrade to Team" })).toBeInTheDocument()
     expect(screen.getByRole("radiogroup", { name: "Billing period" })).toBeInTheDocument()
     expect(screen.getByRole("radio", { name: /Monthly/ })).toBeChecked()
-    expect(screen.getByText("€12 per person per month")).toBeInTheDocument()
-    expect(screen.getByText("€120 per person per year")).toBeInTheDocument()
-    expect(screen.getByRole("spinbutton", { name: "Seats" })).toHaveValue(2)
+    expect(await screen.findByText("€12 per person per month")).toBeInTheDocument()
+    expect(screen.getByText("€120 per person per year, 2 months free")).toBeInTheDocument()
+    expect(screen.getByRole("spinbutton", { name: "Seats (people)" })).toHaveValue(2)
     expect(screen.getByText("€24 per month, excl. VAT")).toBeInTheDocument()
+    // La TVA est connue : la phrase de secours n'a pas à le dire.
+    expect(screen.queryByText(/Stripe shows the exact amount/)).not.toBeInTheDocument()
+    expect(billing.prices).toHaveBeenCalledTimes(1)
 
     // Sans nom, rien ne part : le champ le dit.
     await user.click(screen.getByRole("button", { name: "Continue to payment" }))
@@ -66,7 +70,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
 
     await user.type(name, "  Engines ")
     await user.click(screen.getByRole("radio", { name: /Yearly/ }))
-    const seats = screen.getByRole("spinbutton", { name: "Seats" })
+    const seats = screen.getByRole("spinbutton", { name: "Seats (people)" })
     await user.clear(seats)
     await user.type(seats, "3")
     expect(screen.getByText("€360 per year, excl. VAT")).toBeInTheDocument()
@@ -81,6 +85,29 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(waiting).not.toHaveAccessibleDescription(/window/)
   })
 
+  it("says Stripe shows the amount when the service has no prices, or does not know how VAT applies", async () => {
+    installBridge(null)
+    const { DesktopUpgradeDialog, useLicenseStore } = await load()
+    const user = userEvent.setup()
+    const { unmount } = render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+
+    expect(await screen.findByText("Stripe shows the exact amount, with VAT if it applies, before you pay."))
+      .toBeInTheDocument()
+    expect(screen.queryByText(/per person per/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/per month/)).not.toBeInTheDocument()
+    // Le paiement reste possible : la page de Stripe montre le montant avant que rien ne parte.
+    expect(screen.getByRole("button", { name: "Continue to payment" })).toBeEnabled()
+    unmount()
+
+    installBridge({ currency: "eur", monthly: 1200, yearly: 12000, vat: null })
+    useLicenseStore.setState({ prices: null, pricesRead: false })
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    expect(await screen.findByText("€60 per month")).toBeInTheDocument()
+    expect(screen.getByText("Stripe shows the exact amount, with VAT if it applies, before you pay.")).toBeInTheDocument()
+  })
+
   it("starts from the seats of the owner's team, without a name, and refuses seats the service would refuse", async () => {
     const billing = installBridge()
     const { DesktopUpgradeDialog } = await load()
@@ -89,7 +116,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
 
     expect(screen.queryByRole("textbox", { name: "Team name" })).not.toBeInTheDocument()
-    const seats = screen.getByRole("spinbutton", { name: "Seats" })
+    const seats = screen.getByRole("spinbutton", { name: "Seats (people)" })
     expect(seats).toHaveValue(5)
     await user.clear(seats)
     await user.type(seats, "1")
@@ -263,7 +290,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
     await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
     await user.click(screen.getByRole("radio", { name: /Yearly/ }))
-    const seats = screen.getByRole("spinbutton", { name: "Seats" })
+    const seats = screen.getByRole("spinbutton", { name: "Seats (people)" })
     await user.clear(seats)
     await user.type(seats, "4")
     await user.click(screen.getByRole("button", { name: "Continue to payment" }))
@@ -274,7 +301,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(useLicenseStore.getState().payment).toBe("idle")
     expect(screen.getByRole("radio", { name: /Yearly/ })).toBeChecked()
     expect(screen.getByRole("radio", { name: /Yearly/ })).toHaveFocus()
-    expect(screen.getByRole("spinbutton", { name: "Seats" })).toHaveValue(4)
+    expect(screen.getByRole("spinbutton", { name: "Seats (people)" })).toHaveValue(4)
     await user.click(screen.getByRole("button", { name: "Continue to payment" }))
     expect(billing.checkout).toHaveBeenLastCalledWith({ interval: "YEAR", seats: 4 })
 

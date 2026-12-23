@@ -1,11 +1,11 @@
 /**
  * Payer l'équipe depuis l'app desktop (Stripe, dans le navigateur) : qui le peut, ce qu'il en coûte, et quand le paiement
- * est arrivé. Pur : la carte de l'offre, son dialogue et le store de la licence le partagent. Les prix sont ceux des prix
- * Stripe que pose le CEO (12 € HT par personne et par mois, 120 € HT par an) : la page de Stripe montre le montant facturé.
+ * est arrivé. Pur : la carte de l'offre, son dialogue et le store de la licence le partagent. Les prix sont ceux que Stripe
+ * facture, lus par le service (`TeamPrices`) : sans eux, l'app dit que la page de Stripe montrera le montant.
  */
 import type { CONSTANTS_EN } from "./constants_en"
 import type { LicenseStatus } from "./api/license-service"
-import type { DesktopBillingInterval } from "./desktop"
+import type { DesktopBillingInterval, DesktopBillingPrices } from "./desktop"
 import { licenseDay } from "./desktop-license"
 import { parseServerDate } from "./utils/server-date"
 
@@ -17,9 +17,6 @@ export const MAX_SEATS = 9999
 
 /** Le nom d'une équipe, au plus (la base, V138). */
 export const MAX_TEAM_NAME = 120
-
-/** Le prix d'un siège hors taxes, en euros, pour la période. */
-export const SEAT_PRICE: Record<DesktopBillingInterval, number> = { MONTH: 12, YEAR: 120 }
 
 /** Ce que la carte propose : prendre l'abonnement d'équipe, ou gérer celui que l'équipe paie. */
 export type BillingAction = "subscribe" | "manage"
@@ -92,12 +89,64 @@ export function readSeats(value: string): number | null {
   return seats >= MIN_SEATS && seats <= MAX_SEATS ? seats : null
 }
 
-const EUROS = new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", maximumFractionDigits: 0 })
+/**
+ * Un montant de Stripe, dans la plus petite unité de sa devise, écrit dans la devise : « €12 », « €12.50 », « ¥1,200 ».
+ * Un montant rond s'écrit sans décimales.
+ */
+export function formatAmount(currency: string, minor: number): string {
+  const code = currency.toUpperCase()
+  const digits = new Intl.NumberFormat("en-GB", { style: "currency", currency: code }).resolvedOptions()
+    .maximumFractionDigits ?? 2
+  const value = minor / 10 ** digits
+  const whole = Number.isInteger(value)
+  return new Intl.NumberFormat("en-GB", {
+    style: "currency",
+    currency: code,
+    minimumFractionDigits: whole ? 0 : digits,
+    maximumFractionDigits: whole ? 0 : digits,
+  }).format(value)
+}
 
-/** Le total de la période pour ces sièges, hors taxes : « €24 per month, excl. VAT ». */
-export function totalLine(t: Texts, interval: DesktopBillingInterval, seats: number): string {
-  const total = EUROS.format(SEAT_PRICE[interval] * seats)
-  return (interval === "MONTH" ? t.totalMonthly : t.totalYearly).replace("{total}", total)
+const seatPrice = (prices: DesktopBillingPrices, interval: DesktopBillingInterval): number =>
+  interval === "MONTH" ? prices.monthly : prices.yearly
+
+/**
+ * Le prix d'un siège pour la période : « €12 per person per month » ; l'année dit ce qu'elle fait gagner sur douze mois,
+ * en mois offerts quand ils tombent juste (« 2 months free »), sinon en montant.
+ */
+export function seatPriceLine(t: Texts, prices: DesktopBillingPrices, interval: DesktopBillingInterval): string {
+  const price = formatAmount(prices.currency, seatPrice(prices, interval))
+  if (interval === "MONTH") return t.monthlyPrice.replace("{price}", price)
+  const saving = prices.monthly * 12 - prices.yearly
+  if (saving <= 0) return t.yearlyPrice.replace("{price}", price)
+  if (saving % prices.monthly === 0) {
+    const months = saving / prices.monthly
+    return months === 1
+      ? t.yearlyMonthFree.replace("{price}", price)
+      : t.yearlyMonthsFree.replace("{price}", price).replace("{months}", String(months))
+  }
+  return t.yearlySaving.replace("{price}", price).replace("{saving}", formatAmount(prices.currency, saving))
+}
+
+/**
+ * Le total de la période pour ces sièges, avec la TVA comme Stripe l'appliquera : « €24 per month, excl. VAT », « €24 per
+ * month, VAT included », ou « €24 per month » quand l'app ne le sait pas (cf. {@link amountNote}).
+ */
+export function totalLine(t: Texts, prices: DesktopBillingPrices, interval: DesktopBillingInterval, seats: number): string {
+  const total = (interval === "MONTH" ? t.totalMonthly : t.totalYearly)
+    .replace("{total}", formatAmount(prices.currency, seatPrice(prices, interval) * seats))
+  if (prices.vat === "ADDED") return `${total}, ${t.vatAdded}`
+  if (prices.vat === "INCLUDED") return `${total}, ${t.vatIncluded}`
+  return total
+}
+
+/**
+ * Sans prix, ou sans savoir comment la TVA s'y applique : la page de Stripe montre le montant exact avant le paiement, une
+ * phrase vraie dans tous les cas. Rien tant que les prix ne sont pas lus : elle ne s'affiche pas pour disparaître.
+ */
+export function amountNote(t: Texts, prices: DesktopBillingPrices | null, read: boolean): string | null {
+  if (!read) return null
+  return prices === null || prices.vat === null ? t.amountAtStripe : null
 }
 
 /**

@@ -7,6 +7,8 @@ import {
   desktopBridge,
   IS_DESKTOP,
   readLicenseRefresh,
+  readBillingPrices,
+  type DesktopBillingPrices,
   type DesktopBillingResult,
   type DesktopCheckoutChoice,
   type DesktopLicenseRefresh,
@@ -42,6 +44,10 @@ interface LicenseStore {
   payment: "idle" | "waiting" | "received" | "late" | "confirming"
   /** Relire la licence, une fois, pendant l'attente ou après elle. */
   checking: boolean
+  /** Ce que coûte un siège, tel que Stripe le facture ; `null` tant qu'il n'est pas lu, ou que le service ne le dit pas. */
+  prices: DesktopBillingPrices | null
+  /** Les prix ont été demandés et la réponse est là, qu'elle en donne ou non. */
+  pricesRead: boolean
 
   load: () => Promise<LicenseStatus | null>
   /**
@@ -63,6 +69,11 @@ interface LicenseStore {
   checkout: (choice: DesktopCheckoutChoice) => Promise<boolean>
   /** Ouvre le portail client de Stripe ; `false` s'il ne s'est pas ouvert (`billingError` dit pourquoi). */
   openPortal: () => Promise<boolean>
+  /**
+   * Lit les prix d'un siège, une fois par lancement : un prix de Stripe ne change pas de montant. `null` quand la coque ou
+   * le service ne les donne pas ; la lecture se refait alors à la prochaine ouverture du dialogue.
+   */
+  loadPrices: () => Promise<DesktopBillingPrices | null>
   /**
    * Relit la licence en ligne tout de suite : pendant l'attente d'un paiement ou après elle, au retour du portail ; `true`
    * quand l'équipe payée est là.
@@ -339,6 +350,24 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
     billingError: null,
     payment: "idle",
     checking: false,
+    prices: null,
+    pricesRead: false,
+
+    loadPrices: async () => {
+      const known = get().prices
+      if (known) return known
+      const ask = desktopBridge()?.billing?.prices
+      let prices: DesktopBillingPrices | null = null
+      if (ask) {
+        try {
+          prices = readBillingPrices(await ask())
+        } catch {
+          prices = null
+        }
+      }
+      set({ prices, pricesRead: true })
+      return prices
+    },
 
     checkout: async (choice) => {
       const billing = desktopBridge()?.billing
