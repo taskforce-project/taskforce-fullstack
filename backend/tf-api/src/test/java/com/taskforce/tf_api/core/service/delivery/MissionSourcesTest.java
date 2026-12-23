@@ -100,4 +100,19 @@ class MissionSourcesTest {
             .containsExactly(tuple("https://docs.example.com/guide", MissionSources.TASK),
                 tuple("https://docs.spring.io/spring-boot/", MissionSources.WORKSPACE));
     }
+
+    @Test
+    @DisplayName("une source se garde sous sa forme usuelle, et deux écritures d'une adresse n'en sont qu'une (R159 de #570, M1 et F7)")
+    void the_usual_form_of_a_source() {
+        assertThat(MissionSources.normalized("HTTPS://GitHub.com:443")).isEqualTo("https://github.com");
+        assertThat(MissionSources.normalized("https://docs.example.com?v=2#x")).isEqualTo("https://docs.example.com?v=2");
+        assertThat(MissionSources.normalized("http://docs.example.com:80/Guide/")).isEqualTo("http://docs.example.com/Guide/");
+        assertThat(MissionSources.normalized("https://docs.example.com/a/%2e%2e/b")).isNull();
+        assertThat(MissionSources.sameAddress("https://GitHub.com")).isEqualTo("https://github.com/");
+        assertThat(MissionSources.sameAddress("https://github.com/")).isEqualTo("https://github.com/");
+        assertThat(MissionSources.sameAddress("https://github.com/acme/")).isEqualTo("https://github.com/acme/");
+        // Ce que l'espace ne garderait pas se compare tel quel.
+        assertThat(MissionSources.sameAddress("https://docs.example.com/a/../b")).isEqualTo("https://docs.example.com/a/../b");
+        assertThat(MissionSources.sameAddress("http://localhost/")).isEqualTo("http://localhost/");
+    }
 }

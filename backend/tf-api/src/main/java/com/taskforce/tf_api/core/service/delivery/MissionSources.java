@@ -56,6 +56,8 @@ public class MissionSources {
     private static final Pattern NUMERIC = Pattern.compile("^(0x[0-9a-f]*|[0-9]+)$");
     /** Un nombre d'une IPv4 écrite en entier : sans zéro devant, d'au plus 255. */
     private static final Pattern BYTE = Pattern.compile("^(0|25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9][0-9]?)$");
+    /** Un segment de chemin « . » ou « .. », écrit aussi en {@code %2e} : l'URL standard le résout. */
+    private static final Pattern DOT_SEGMENT = Pattern.compile("^(\\.|%2[eE]){1,2}$");
 
     private final WorkspaceSourceRepository workspaceSources;
 
@@ -166,6 +168,42 @@ public class MissionSources {
             return "This address isn't on the public web (it is on a local or private network): it can't be a source.";
         }
         return null;
+    }
+
+    /**
+     * Une source de l'espace telle que l'espace la garde, et telle que l'écran et le dossier la montrent : le schéma et
+     * l'hôte en minuscules, sans le port par défaut ni l'ancre, un caractère hors ASCII écrit en {@code %XX}. Son chemin
+     * reste tel qu'il a été donné : sa fin dit si la source couvre ce qui est sous elle (« / »), et le runner comme le
+     * vérificateur en jugent sur ce texte (R159 de #570, M1). Null quand le chemin a un segment « . » ou « .. » : l'URL
+     * standard le résout, et le texte ne dirait plus ce que la source couvre. Pour une adresse que {@link #refusal} admet.
+     */
+    public static String normalized(String url) {
+        return normalized(url, false);
+    }
+
+    /**
+     * Ce qui fait de deux sources une seule adresse : leur forme gardée, le chemin vide d'un site devenant « / ».
+     * {@code https://x.com} et {@code https://x.com/} sont la même adresse, l'une sans ce qui est sous elle : l'espace n'en
+     * garde qu'une (R159 de #570, F7). Une adresse que {@link #normalized} ne garde pas se compare telle quelle.
+     */
+    public static String sameAddress(String url) {
+        String address = refusal(url) == null ? normalized(url, true) : null;
+        return address == null ? url : address;
+    }
+
+    private static String normalized(String url, boolean siteAsSlash) {
+        URI uri = URI.create(url.strip());
+        String path = uri.getRawPath() == null ? "" : uri.getRawPath();
+        for (String segment : path.split("/", -1)) {
+            if (DOT_SEGMENT.matcher(segment).matches()) return null;
+        }
+        String scheme = uri.getScheme().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        StringBuilder address = new StringBuilder(scheme).append("://").append(uri.getHost().toLowerCase(Locale.ROOT));
+        if (port != -1 && port != ("https".equals(scheme) ? 443 : 80)) address.append(':').append(port);
+        address.append(path.isEmpty() && siteAsSlash ? "/" : path);
+        if (uri.getRawQuery() != null) address.append('?').append(uri.getRawQuery());
+        return URI.create(address.toString()).toASCIIString();
     }
 
     /** Une IPv4 en quatre nombres décimaux, chacun écrit en entier. */

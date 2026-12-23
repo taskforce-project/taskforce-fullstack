@@ -58,21 +58,30 @@ public class WorkspaceSourceService {
         return response(ws, canEdit(ws, userId));
     }
 
-    /** Ajoute une source : une adresse du web public, une fois par espace. */
+    /**
+     * Ajoute une source : une adresse du web public, gardée sous sa forme usuelle ({@link MissionSources#normalized}), une
+     * fois par espace. {@code https://x.com} et {@code https://x.com/} sont une seule adresse (R159 de #570, F7).
+     */
     @Transactional
     public WorkspaceSourcesResponse add(String slug, Long userId, WorkspaceSourceRequest request) {
         Workspace ws = access.resolveAndAuthorizeOwner(slug, userId);
-        String url = request.url() == null ? "" : request.url().strip();
-        String refusal = MissionSources.refusal(url);
+        String given = request.url() == null ? "" : request.url().strip();
+        String refusal = MissionSources.refusal(given);
         if (refusal != null) {
             throw new BusinessException(refusal);
+        }
+        String url = MissionSources.normalized(given);
+        if (url == null) {
+            throw new BusinessException("Write the address without . or .. in its path.");
         }
         String note = request.note() == null || request.note().isBlank() ? null : request.note().strip();
         if (note != null && note.length() > 300) {
             throw new BusinessException("A note is 300 characters at most.");
         }
-        if (repository.existsByWorkspaceIdAndUrl(ws.getId(), url)) {
-            throw new BusinessException("This address is already one of your sources.");
+        String address = MissionSources.sameAddress(url);
+        if (repository.findByWorkspaceIdOrderByAddedAtAscIdAsc(ws.getId()).stream()
+            .anyMatch(s -> address.equals(MissionSources.sameAddress(s.getUrl())))) {
+            throw new BusinessException("This address is already one of your sources. To change what it covers, remove it first.");
         }
         if (repository.countByWorkspaceId(ws.getId()) >= MissionSources.MAX_WORKSPACE) {
             throw new BusinessException("Your workspace has " + MissionSources.MAX_WORKSPACE

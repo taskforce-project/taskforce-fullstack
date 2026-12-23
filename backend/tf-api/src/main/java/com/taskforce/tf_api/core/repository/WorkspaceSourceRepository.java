@@ -19,7 +19,5 @@ public interface WorkspaceSourceRepository extends JpaRepository<WorkspaceSource
 
     Optional<WorkspaceSource> findByIdAndWorkspaceId(Long id, Long workspaceId);
 
-    boolean existsByWorkspaceIdAndUrl(Long workspaceId, String url);
-
     long countByWorkspaceId(Long workspaceId);
 }

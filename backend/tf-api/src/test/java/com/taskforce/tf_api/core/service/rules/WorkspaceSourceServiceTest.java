@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -87,8 +85,6 @@ class WorkspaceSourceServiceTest {
             rows.add(source);
             return source;
         });
-        lenient().when(repository.existsByWorkspaceIdAndUrl(eq(3L), anyString()))
-            .thenAnswer(inv -> rows.stream().anyMatch(s -> s.getUrl().equals(inv.getArgument(1))));
         lenient().when(repository.countByWorkspaceId(3L)).thenAnswer(inv -> (long) rows.size());
     }
 
@@ -153,6 +149,43 @@ class WorkspaceSourceServiceTest {
         }
         assertThatThrownBy(() -> service.add("acme", ADMIN, new WorkspaceSourceRequest("https://one-more.example.com/", null)))
             .isInstanceOf(BusinessException.class).hasMessageContaining("100 sources");
+    }
+
+    @Test
+    @DisplayName("une source se garde sous sa forme usuelle, son chemin tel que donné : sa fin dit ce qu'elle couvre (R159 de #570, M1)")
+    void a_source_is_kept_in_its_usual_form() {
+        service.add("acme", ADMIN, new WorkspaceSourceRequest("HTTPS://Docs.Spring.IO:443/spring-boot/#install", null));
+        service.add("acme", ADMIN, new WorkspaceSourceRequest("https://GitHub.com", null));
+        service.add("acme", ADMIN, new WorkspaceSourceRequest("http://docs.example.com:8080/guide?lang=fr", null));
+        service.add("acme", ADMIN, new WorkspaceSourceRequest("https://docs.example.org/café/", null));
+
+        assertThat(rows).extracting(WorkspaceSource::getUrl).containsExactly("https://docs.spring.io/spring-boot/",
+            "https://github.com", "http://docs.example.com:8080/guide?lang=fr", "https://docs.example.org/caf%C3%A9/");
+        verify(audit).record(3L, ADMIN, WorkspaceSourceService.AUDIT_ACTION, "workspace_source", "2",
+            Map.of("change", "added", "url", "https://github.com"));
+    }
+
+    @Test
+    @DisplayName("une adresse n'entre qu'une fois, avec ou sans / final, quelle que soit sa casse ou son port (R159 de #570, F7)")
+    void one_address_once_with_or_without_its_slash() {
+        service.add("acme", ADMIN, new WorkspaceSourceRequest("https://x.example.com", null));
+
+        for (String url : List.of("https://x.example.com/", "https://X.Example.com:443", "https://x.example.com#top")) {
+            assertThatThrownBy(() -> service.add("acme", ADMIN, new WorkspaceSourceRequest(url, null)))
+                .as(url).isInstanceOf(BusinessException.class).hasMessageContaining("already one of your sources");
+        }
+        assertThat(rows).extracting(WorkspaceSource::getUrl).containsExactly("https://x.example.com");
+    }
+
+    @Test
+    @DisplayName("un chemin avec un segment . ou .. n'entre pas : le texte ne dirait plus ce que la source couvre")
+    void a_path_with_dot_segments_does_not_enter() {
+        for (String url : List.of("https://docs.example.com/a/../b", "https://docs.example.com/guide/.",
+            "https://docs.example.com/%2e%2E/", "https://docs.example.com/./x/")) {
+            assertThatThrownBy(() -> service.add("acme", ADMIN, new WorkspaceSourceRequest(url, null)))
+                .as(url).isInstanceOf(BusinessException.class).hasMessageContaining(". or ..");
+        }
+        verify(repository, never()).save(any());
     }
 
     @Test
