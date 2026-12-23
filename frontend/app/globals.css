@@ -134,7 +134,8 @@
   --sidebar-foreground: #f3f2f0;
 
   --primary:            #2f6bf6;
-  --primary-hover:      #4a80ff;
+  /* Sous la souris, le bleu fonce comme en clair : plus clair, il laissait au texte blanc 3,6:1 (WCAG AA : 4,5:1). */
+  --primary-hover:      #1f57e0;
   --primary-foreground: #ffffff;
   --secondary:          #1a1f33;
   --secondary-foreground: #f3f2f0;
