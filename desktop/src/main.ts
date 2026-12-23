@@ -173,11 +173,15 @@ async function main(): Promise<void> {
     account = undefined;
   }
   let welcome: BrowserWindow | null = null;
-  let refreshed: Promise<"valid" | "ended" | "offline"> = Promise.resolve("valid");
+  // La relecture du lancement, pendant que l'app démarre, est le premier renouvellement (cf. `startRenewal`) : la
+  // déconnexion l'attend comme les suivants. Elle a pu finir après la première lecture de la fenêtre (un réseau lent) :
+  // comme après chacun, l'interface relit ce que vaut la licence, et voit par exemple l'horloge remise d'accord par la
+  // licence neuve.
+  let refreshed: Promise<void> = Promise.resolve();
   if (!profile) {
     ({ profile, account, window: welcome } = await welcomeWindow(place));
     // Connecté à l'accueil : la licence de son équipe se demande tout de suite, pendant que l'app démarre.
-    if (account) refreshed = refreshAccount(profile, account);
+    if (account) refreshed = startRenewal(profile);
   } else if (account && (!account.profile || account.avatarUrl === undefined)) {
     // Compte connecté par une version qui ne gardait pas les réglages ou la photo du compte en ligne : on les relit
     // avant de démarrer, pour que l'app les reprenne dès ce lancement (hors ligne, elle démarre sans).
@@ -187,19 +191,19 @@ async function main(): Promise<void> {
       account = undefined;
     } else {
       account = settings.account() ?? account;
-      refreshed = Promise.resolve(state);
+      void startRenewal(profile, state === "valid" ? "renewed" : "offline");
     }
   } else if (account) {
-    refreshed = refreshAccount(profile, account);
+    refreshed = startRenewal(profile);
   }
   settings.touch(profile.id);
-  if (!(await openApp(profile, account, welcome, first, place))) return;
-  const outcome = await refreshed;
-  if (outcome === "ended") sessionEnded();
-  else if (account) startRenewal(profile, outcome === "valid" ? "renewed" : "offline");
-  // La relecture du lancement a pu finir après la première lecture de la fenêtre (un réseau lent) : comme après chaque
-  // renouvellement, l'interface relit ce que vaut la licence, et voit par exemple l'horloge remise d'accord par la neuve.
-  if (account && outcome !== "offline") licenseChanged();
+  if (!(await openApp(profile, account, welcome, first, place))) {
+    // La pile n'a pas démarré : rien ne se renouvelle derrière l'écran de l'échec. La relecture du lancement finit, et
+    // « continuer sans le compte » l'attend avant d'effacer la licence.
+    void renewal?.stop();
+    return;
+  }
+  await refreshed;
   powerMonitor.on("resume", () => void renewal?.wake());
   startUpdater();
   prepareVoiceInBackground();
@@ -252,9 +256,10 @@ async function updateLicense(profileId: string, sessionToken: string): Promise<L
 /**
  * La licence relue chaque jour tant que l'app tourne, au retour du réseau et au réveil du poste (conception §2.4),
  * avec le compte : l'interface relit ce qu'elle vaut après chaque relecture. Une session fermée en ligne détache le
- * compte et arrête le renouvellement.
+ * compte et arrête le renouvellement. Sans `first`, il commence par la relecture du lancement, tout de suite, et rend
+ * sa fin ; avec, elle est déjà faite et l'a donné.
  */
-function startRenewal(profile: Profile, first: RenewalOutcome): void {
+function startRenewal(profile: Profile, first?: RenewalOutcome): Promise<void> {
   void renewal?.stop();
   renewal = new LicenseRenewal(async () => {
     const account = settings.account();
@@ -264,7 +269,7 @@ function startRenewal(profile: Profile, first: RenewalOutcome): void {
     if (state !== "offline") licenseChanged();
     return state === "valid" ? "renewed" : state;
   }, () => net.isOnline());
-  renewal.start(first);
+  return renewal.start(first);
 }
 
 /** L'interface relit ce que vaut la licence (cf. license-store.ts) : la coque vient de la relire, ou de l'effacer. */
@@ -274,7 +279,9 @@ function licenseChanged(): void {
 
 /**
  * Le compte se détache du profil (déconnexion, autre travail, continuer sans le compte) : le renouvellement s'arrête, et
- * la relecture en cours finit d'abord ; la licence s'efface après elle, qui ne peut plus la réécrire.
+ * la relecture en cours finit d'abord, celle du lancement comprise ; la licence s'efface après elle, qui ne peut plus la
+ * réécrire, ni ranger le compte relu dans le profil ouvert ensuite. L'attente est bornée : la session, puis la licence,
+ * chacune en 20 secondes au plus (`ANSWER_TIMEOUT_MS`, account.ts).
  */
 function stopRenewal(): Promise<void> {
   const stopping = renewal?.stop() ?? Promise.resolve();

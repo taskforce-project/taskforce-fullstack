@@ -78,12 +78,14 @@ describe("the words of the desktop license", () => {
     expect(noticeText(t, { ...capped, plan: "TRIAL" })).toBe("Your team trial ends on 25 December 2026.")
     expect(cardLines(t, capped)).toEqual(["Analytical Engines, up to 5 people. You are a member.",
       "Ends on 25 December 2026.", keeps])
-    // Toujours un avertissement : l'offre n'a pas pu être vérifiée.
-    expect(noticeTone(capped)).toBe("warning")
-    // Une grâce qui finit avant l'offre demande toujours de se connecter.
+    // Une information, comme la fin prévue : le bandeau ne demande rien, se connecter ne garderait l'offre que jusqu'à
+    // ce même jour.
+    expect(noticeTone(capped)).toBe("info")
+    // Une grâce qui finit avant l'offre demande toujours de se connecter, en avertissement.
     const before = { ...capped, endsAt: "2027-03-31T10:00:00" }
     expect(noticeText(t, before)).toMatch(/Connect to the internet before 25 December 2026 to keep it\.$/)
     expect(validityLine(t, before)).toBe(noticeText(t, before))
+    expect(noticeTone(before)).toBe("warning")
   })
 
   it("says the plan ended only on its end date, and the date; offline too long before that", () => {

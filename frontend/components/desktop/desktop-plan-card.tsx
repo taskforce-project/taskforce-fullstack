@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -11,10 +11,12 @@ import { usePreferencesStore } from "@/lib/store/preferences-store"
 /**
  * L'offre du poste, dans Réglages > Compte de l'app desktop : gratuite pour une personne seule, l'équipe sinon, avec son
  * échéance (le CEO, 06/12/2026). La licence est vérifiée par le backend local, sans réseau. Des lignes fantômes le temps
- * de la lire, une ligne discrète si elle n'a pas pu l'être, avec de quoi la relire tout de suite. Relue après un échec,
- * l'offre prend le focus du bouton qui disparaît, au lieu de le laisser tomber sur la page entière, et vient dans la vue :
- * plus haute que la ligne qu'elle remplace, elle peut finir sous le bord des réglages. Sa marge de défilement garde son
- * anneau de focus entier dans la vue.
+ * de la lire, une ligne discrète si elle n'a pas pu l'être, avec de quoi la relire tout de suite. La ligne est une zone
+ * annoncée (`role="status"`) : elle dit la nouvelle lecture, le bouton inactif le temps qu'elle dure, puis un nouvel
+ * échec. Inactif, le bouton garde le focus (`aria-disabled`, pas `disabled`). Relue après un échec, l'offre prend le
+ * focus du bouton qui disparaît, au lieu de le laisser tomber sur la page entière, et vient dans la vue : plus haute que
+ * la ligne qu'elle remplace, elle peut finir sous le bord des réglages. Sa marge de défilement garde son anneau de focus
+ * entier dans la vue.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -23,6 +25,8 @@ export function DesktopPlanCard() {
   const load = useLicenseStore((s) => s.load)
   const plan = useRef<HTMLDivElement>(null)
   const retried = useRef(false)
+  // La nouvelle lecture demandée par la personne : en cours, puis son échec.
+  const [retry, setRetry] = useState<"reading" | "failed" | null>(null)
 
   useEffect(() => {
     void load()
@@ -36,15 +40,26 @@ export function DesktopPlanCard() {
   }, [status])
 
   const tryAgain = async () => {
+    if (retry === "reading") return
     retried.current = true
-    if ((await load()) === null) retried.current = false
+    setRetry("reading")
+    const read = await load()
+    if (read === null) retried.current = false
+    setRetry(read === null ? "failed" : null)
   }
 
   if (!status && failed) {
+    const reading = retry === "reading"
+    const line = reading ? t.tryingAgain : retry === "failed" ? t.stillUnreadable : t.unreadable
     return (
       <p className="text-sm text-muted-foreground">
-        {t.unreadable}{" "}
-        <Button variant="link" className="h-auto p-0 align-baseline text-ink-blue underline" onClick={() => void tryAgain()}>
+        <span role="status">{line}</span>{" "}
+        <Button
+          variant="link"
+          className="h-auto p-0 align-baseline text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
+          aria-disabled={reading || undefined}
+          onClick={() => void tryAgain()}
+        >
           {t.tryAgain}
         </Button>
       </p>

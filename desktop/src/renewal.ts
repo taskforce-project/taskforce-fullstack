@@ -33,9 +33,14 @@ export class LicenseRenewal {
     private readonly schedule: Schedule = timers,
   ) {}
 
-  /** Après le renouvellement du lancement, qui a donné `outcome`. */
-  start(outcome: RenewalOutcome): void {
+  /**
+   * Commence par la relecture du lancement, tout de suite, et rend sa fin : `stop` l'attend comme les suivantes. Avec
+   * `outcome`, elle est déjà faite et l'a donné.
+   */
+  start(outcome?: RenewalOutcome): Promise<void> {
+    if (outcome === undefined) return this.now();
     this.after(outcome);
+    return Promise.resolve();
   }
 
   /** Le réveil du poste : renouvelle tout de suite, une fois même si deux réveils se suivent. */
@@ -44,8 +49,8 @@ export class LicenseRenewal {
   }
 
   /**
-   * Arrête le renouvellement, et rend la relecture en cours une fois finie : le compte qui se détache n'efface sa licence
-   * qu'après elle, qui ne peut donc plus la réécrire (cf. la déconnexion, main.ts).
+   * Arrête le renouvellement, et rend la relecture en cours une fois finie, celle du lancement comprise : le compte qui
+   * se détache n'efface sa licence qu'après elle, qui ne peut donc plus la réécrire (cf. la déconnexion, main.ts).
    */
   stop(): Promise<void> {
     this.halt();
