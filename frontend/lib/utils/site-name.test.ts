@@ -1,8 +1,9 @@
-import { domainToUnicode } from "node:url"
+import { domainToASCII, domainToUnicode } from "node:url"
 
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { asciiHostOf, browserAddress, decodePunycode, hostWritten, mixesAlphabets, readableAddress, readsBack, unicodeHost } from "./site-name"
+import { asciiHostOf, browserAddress, decodePunycode, encodePunycode, hostWritten, mixesAlphabets, readableAddress, readsBack,
+  unicodeHost } from "./site-name"
 
 /**
  * Le nom d'un site tel qu'une personne le lit, et la forme ASCII que l'espace garde (R161 de #570, second tour). Les lettres
@@ -49,7 +50,45 @@ describe("unicodeHost", () => {
   })
 })
 
+describe("encodePunycode", () => {
+  it("encodes as the URL standard does, each label of the names people give", () => {
+    for (const host of ["xn--80ak6aa92e.com", "xn--gthub-n2e.com", "xn--e1afmkfd.xn--p1ai", "xn--mnchen-3ya.de", "xn--n3h.com",
+      "xn--r8jz45g.jp", "xn--hxajbheg2az3al.xn--jxalpdlp", "xn--egbpdaj6bu4bxfgehfvwxn"]) {
+      for (const label of host.split(".").filter((l) => l.startsWith("xn--"))) {
+        expect(encodePunycode(domainToUnicode(label))).toBe(label.slice(4))
+      }
+    }
+    expect(encodePunycode("b\u00fccher")).toBe("bcher-kva")
+    expect(domainToASCII("b\u00fccher.de")).toBe(`xn--${encodePunycode("b\u00fccher")}.de`)
+  })
+})
+
 describe("readsBack", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it("refuses xn--a even where the browser's URL reads it, as the Chromium of the app does (R161 of #595, second round, F1)", () => {
+    const Real = URL
+    // Chromium lit `https://xn--a/` sans erreur, là où Node le refuse.
+    vi.stubGlobal("URL", class extends Real {
+      constructor(url: string | URL, base?: string | URL) {
+        const lenient = /^https:\/\/xn--a\//i.test(String(url))
+        super(lenient ? "https://chromium.invalid/" : url, base)
+        if (lenient) Object.defineProperty(this, "hostname", { value: "xn--a" })
+      }
+    })
+    expect(new URL("https://xn--a/").hostname).toBe("xn--a")
+
+    expect(readsBack("xn--a")).toBe(false)
+    expect(unicodeHost("xn--a.example.com")).toBe("xn--a.example.com")
+    expect(readsBack("xn--bcher-kva")).toBe(true)
+    // Ni un nom qui ne se réencode pas à l'identique, ni un nom hors NFC, ni un caractère qu'aucun nom ne tient.
+    expect(readsBack(`xn--${encodePunycode("a\u0301\u00e9")}`)).toBe(false)
+    expect(readsBack(`xn--${encodePunycode("ab\u200bc\u00e9")}`)).toBe(false)
+    expect(readsBack(`xn--${encodePunycode("ab\ue000c")}`)).toBe(false)
+  })
+
   it("reads back an xn-- label the web reads, and no other (R159 of #595)", () => {
     expect(readsBack("xn--bcher-kva")).toBe(true)
     expect(readsBack("XN--BCHER-KVA")).toBe(true)

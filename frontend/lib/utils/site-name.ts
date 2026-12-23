@@ -71,13 +71,65 @@ export function decodePunycode(input: string): string | null {
   return String.fromCodePoint(...output)
 }
 
+/** Un chiffre de Punycode : 0 à 25 en `a` à `z`, 26 à 35 en `0` à `9`. */
+function digitChar(d: number): string {
+  return String.fromCharCode(d < 26 ? 0x61 + d : d + 22)
+}
+
+/** Un nom en Punycode (RFC 3492), sans son `xn--` : ce que le serveur réencode pour s'assurer qu'une étiquette se relit. */
+export function encodePunycode(input: string): string {
+  const points = Array.from(input, (char) => char.codePointAt(0) ?? 0)
+  let output = points.filter((p) => p < 0x80).map((p) => String.fromCharCode(p)).join("")
+  const basic = output.length
+  let handled = basic
+  if (basic > 0) output += "-"
+  let n = INITIAL_N
+  let delta = 0
+  let bias = INITIAL_BIAS
+  while (handled < points.length) {
+    const m = Math.min(...points.filter((p) => p >= n))
+    delta += (m - n) * (handled + 1)
+    n = m
+    for (const p of points) {
+      if (p < n) delta++
+      if (p !== n) continue
+      let q = delta
+      for (let k = BASE; ; k += BASE) {
+        const t = k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias
+        if (q < t) break
+        output += digitChar(t + ((q - t) % (BASE - t)))
+        q = Math.floor((q - t) / (BASE - t))
+      }
+      output += digitChar(q)
+      bias = adapt(delta, handled + 1, handled === basic)
+      delta = 0
+      handled++
+    }
+    delta++
+    n++
+  }
+  return output
+}
+
+const FORMAT = /\p{Cf}/u
+const UNFIT = /[\p{Cc}\p{Co}\p{Cs}\p{Zs}\p{Zl}\p{Zp}\p{Noncharacter_Code_Point}]/u
+
+/** Un caractère qu'aucun nom de site ne tient, comme le serveur en juge : de contrôle, de format hors les deux liants, privé, d'espace, un non-caractère. */
+function unfit(char: string): boolean {
+  return UNFIT.test(char) || (FORMAT.test(char) && char !== "\u200c" && char !== "\u200d")
+}
+
 /**
- * Une étiquette `xn--` que le web lit : elle se décode en un nom hors ASCII, et l'URL standard la relit à l'identique.
- * `xn--a` se décode en un caractère de contrôle, que le navigateur et le runner refusent (R159 de #595).
+ * Une étiquette `xn--` que le web lit, jugée comme le serveur la juge (R159 de #595) : elle se décode en un nom hors ASCII,
+ * qui se réencode à l'identique, en NFC, sans caractère qu'aucun nom ne tient ; et l'URL standard la relit à l'identique.
+ * `xn--a` se décode en un caractère de contrôle : refusée ici même là où l'URL du navigateur l'accepte, comme celle du
+ * Chromium de l'app, qui la lit sans erreur là où Node la refuse (R161 de #595, second tour, F1).
  */
 export function readsBack(label: string): boolean {
-  const decoded = decodePunycode(label.slice(4))
-  if (decoded === null || !/[^\x00-\x7f]/.test(decoded)) return false
+  const encoded = label.slice(4).toLowerCase()
+  const decoded = decodePunycode(encoded)
+  if (decoded === null || !/[^\x00-\x7f]/.test(decoded) || encodePunycode(decoded) !== encoded
+    || decoded.normalize("NFC") !== decoded || Array.from(decoded).some(unfit)) return false
   try {
     return new URL(`https://${label}/`).hostname === label.toLowerCase()
   } catch {

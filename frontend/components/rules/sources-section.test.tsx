@@ -148,6 +148,29 @@ describe("SourcesSection", () => {
     }
   })
 
+  it("xn--a gets one message, the refusal, even where the browser's URL reads it (R161 of #595, second round, F1)", async () => {
+    const Real = URL
+    // Chromium lit `https://xn--a/` sans erreur, là où Node le refuse.
+    vi.stubGlobal("URL", class extends Real {
+      constructor(url: string | URL, base?: string | URL) {
+        const lenient = /^https:\/\/xn--a\//i.test(String(url))
+        super(lenient ? "https://chromium.invalid/" : url, base)
+        if (lenient) Object.defineProperty(this, "hostname", { value: "xn--a" })
+      }
+    })
+    try {
+      render(<SourcesSection slug="acme" t={t} />)
+      await userEvent.type(screen.getByLabelText("Address"), "https://xn--a.example.com/")
+      await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("xn--a")
+      expect(screen.queryByText(t.sources.lookalike)).not.toBeInTheDocument()
+      expect(addSource).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("says which sites to trust before the address is written, and the field reads it out (R161 of #570, M1)", () => {
     render(<SourcesSection slug="acme" t={t} />)
 
