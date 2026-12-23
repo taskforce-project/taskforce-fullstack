@@ -226,18 +226,26 @@ export async function refresh(sessionToken: string): Promise<Account> {
   return readAccount(session?.account);
 }
 
+/** Ce que le service répond pour la licence : elle, ou `null` ; et, sans elle, quand l'offre de l'équipe a fini. */
+export interface LicenseAnswer {
+  license: unknown;
+  /** Un instant ISO-8601 en UTC : l'équipe a fini son offre à cette date, et la personne y est encore. */
+  ended: string | null;
+}
+
 /**
  * La licence de l'équipe du compte, signée par le service pour la session du poste (cf. license.ts) ; `null` quand le
- * compte n'est dans aucune équipe active, ce que le service dit par `"license": null`. Une réponse sans ce champ (vide,
- * `{}`, un 204) est un échec, comme le service injoignable : elle ne dit pas que le compte a quitté son équipe.
- * {@link SessionEndedError} si la session est fermée.
+ * compte n'est dans aucune équipe active, ce que le service dit par `"license": null`, avec la fin de son offre quand
+ * elle a fini (`ended`). Une réponse sans ce champ (vide, `{}`, un 204) est un échec, comme le service injoignable : elle
+ * ne dit pas que le compte a quitté son équipe. {@link SessionEndedError} si la session est fermée.
  */
-export async function license(sessionToken: string, timeoutMs = ANSWER_TIMEOUT_MS): Promise<unknown> {
+export async function license(sessionToken: string, timeoutMs = ANSWER_TIMEOUT_MS): Promise<LicenseAnswer> {
   const response = await api<unknown>("/api/auth/desktop/license", { token: sessionToken }, timeoutMs);
   if (response === null || typeof response !== "object" || !("license" in response)) {
     throw new Error("The TaskForce account service answered without a license");
   }
-  return response.license;
+  const ended = "ended" in response && typeof response.ended === "string" ? response.ended : null;
+  return { license: response.license, ended };
 }
 
 /** La période d'un abonnement d'équipe : 12 € HT par personne et par mois, ou 120 € HT par an. */

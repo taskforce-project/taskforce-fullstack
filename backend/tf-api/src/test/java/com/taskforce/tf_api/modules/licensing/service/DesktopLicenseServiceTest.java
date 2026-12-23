@@ -254,6 +254,23 @@ class DesktopLicenseServiceTest {
         writeEnded(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE), service);
         assertThat(statusAt("2028-01-01T10:00:00Z").state()).isEqualTo(LicenseState.LEFT);
 
+        // Un abonnement qui se renouvelait, arrêté net : sa trace n'a pas de fin, le service a dit laquelle.
+        Files.writeString(dir.resolve(DesktopLicenseService.ENDED_AT_FILE), "2027-03-20T00:00:00Z\n");
+        LicenseStatusResponse stopped = statusAt("2027-03-21T10:00:00Z");
+        assertThat(stopped.state()).isEqualTo(LicenseState.EXPIRED);
+        assertThat(stopped.endsAt()).isEqualTo(LocalDateTime.of(2027, 3, 20, 0, 0));
+        assertThat(stopped.renewsAt()).isNull();
+        // Une date à venir, ou illisible : rien ne dit l'offre finie.
+        Files.writeString(dir.resolve(DesktopLicenseService.ENDED_AT_FILE), "2099-01-01T00:00:00Z");
+        assertThat(statusAt("2027-03-21T10:00:00Z").state()).isEqualTo(LicenseState.LEFT);
+        Files.writeString(dir.resolve(DesktopLicenseService.ENDED_AT_FILE), "yesterday");
+        assertThat(statusAt("2027-03-21T10:00:00Z").state()).isEqualTo(LicenseState.LEFT);
+        // La trace qui a sa fin la garde.
+        writeEnded(license(at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), at("2027-03-10T00:00:00Z"), DEVICE),
+            service);
+        Files.writeString(dir.resolve(DesktopLicenseService.ENDED_AT_FILE), "2027-03-20T00:00:00Z");
+        assertThat(statusAt("2027-03-21T10:00:00Z").endsAt()).isEqualTo(LocalDateTime.of(2027, 3, 10, 0, 0));
+
         // Une licence rangée passe avant la trace.
         write(license(at("2027-04-01T10:00:00Z"), at("2027-05-01T10:00:00Z"), null, DEVICE), service);
         assertThat(statusAt("2027-04-02T10:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);

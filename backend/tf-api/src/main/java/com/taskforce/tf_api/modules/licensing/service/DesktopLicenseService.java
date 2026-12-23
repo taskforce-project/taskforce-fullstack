@@ -69,6 +69,12 @@ public class DesktopLicenseService {
     static final String SEEN_FILE = "license-seen.json";
     /** La licence que le service ne rend plus, gardée par la coque (desktop/src/license.ts). */
     static final String ENDED_FILE = "license-ended.json";
+    /**
+     * Quand l'offre de la trace a fini, d'après le service (son {@code ended}), que la coque écrit à côté : la trace d'un
+     * abonnement qui se renouvelait n'a pas de fin à elle. Non signé : il ne change que ce que l'app dit, jamais ce
+     * qu'elle ouvre.
+     */
+    static final String ENDED_AT_FILE = "license-ended-at.txt";
     /** Une licence tient en moins d'un kilo-octet : un fichier plus gros que cela n'en est pas une, et ne se lit pas. */
     static final long MAX_FILE_SIZE = 64 * 1024;
     private static final Set<PosixFilePermission> OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
@@ -101,7 +107,7 @@ public class DesktopLicenseService {
         Optional<License> license = read(file).filter(this::ofThisSession);
         if (license.isEmpty()) {
             return read(endedFile()).filter(this::ofThisSession)
-                .map(ended -> response(ended(ended, clock.instant())))
+                .map(ended -> response(ended(ended, endedAt(), clock.instant())))
                 .orElseGet(LicenseStatusResponse::free);
         }
         Instant now = clock.instant();
@@ -118,10 +124,33 @@ public class DesktopLicenseService {
         return !sessionHash.isEmpty() && license.device().equalsIgnoreCase(sessionHash);
     }
 
-    /** La trace d'une offre que le service ne rend plus : finie à sa date de fin, sinon la personne n'y est plus. */
-    static View ended(License license, Instant now) {
-        boolean over = license.endsAt() != null && !now.isBefore(license.endsAt());
-        return new View(over ? LicenseState.EXPIRED : LicenseState.LEFT, license, null);
+    /**
+     * La trace d'une offre que le service ne rend plus : finie à sa date de fin, ou, sans fin à elle, à celle que le
+     * service a dite ({@code endedAt}) ; sinon la personne n'y est plus.
+     */
+    static View ended(License license, Instant endedAt, Instant now) {
+        License traced = license.endsAt() == null && endedAt != null ? withEnd(license, endedAt) : license;
+        boolean over = traced.endsAt() != null && !now.isBefore(traced.endsAt());
+        return new View(over ? LicenseState.EXPIRED : LicenseState.LEFT, traced, null);
+    }
+
+    private static License withEnd(License license, Instant ends) {
+        return new License(license.subject(), license.organizationId(), license.organizationName(), license.role(),
+            license.plan(), license.seats(), license.issuedAt(), license.expiresAt(), ends, license.device(), null, false,
+            null);
+    }
+
+    /** La fin que le service a dite pour la trace, si la coque l'a écrite et qu'elle se lit. */
+    private Instant endedAt() {
+        Path ended = file == null ? null : file.resolveSibling(ENDED_AT_FILE);
+        try {
+            if (ended == null || !Files.isRegularFile(ended) || Files.size(ended) > 64) {
+                return null;
+            }
+            return Instant.parse(Files.readString(ended, StandardCharsets.UTF_8).strip());
+        } catch (IOException | DateTimeParseException e) {
+            return null;
+        }
     }
 
     /** L'état d'une licence de ce poste, et la fin de la grâce quand elle court. */

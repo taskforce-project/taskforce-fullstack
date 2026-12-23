@@ -112,7 +112,10 @@ class LicenseIssuerTest {
         signedIn();
         when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.empty());
 
-        assertThat(issuer(true).forSession(TOKEN)).hasValueSatisfying(response -> assertThat(response.license()).isNull());
+        assertThat(issuer(true).forSession(TOKEN)).hasValueSatisfying(response -> {
+            assertThat(response.license()).isNull();
+            assertThat(response.ended()).isNull();
+        });
     }
 
     @Test
@@ -210,7 +213,11 @@ class LicenseIssuerTest {
         signedIn();
         member(OrganizationPlan.TRIAL, LocalDateTime.of(2026, 12, 7, 9, 59));
 
-        assertThat(issuer(true).forSession(TOKEN)).hasValueSatisfying(response -> assertThat(response.license()).isNull());
+        assertThat(issuer(true).forSession(TOKEN)).hasValueSatisfying(response -> {
+            assertThat(response.license()).isNull();
+            // L'équipe y est encore, son offre finie : l'app dira qu'elle a fini, et quand.
+            assertThat(response.ended()).isEqualTo("2026-12-07T09:59:00Z");
+        });
     }
 
     @Test

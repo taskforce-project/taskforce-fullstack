@@ -78,7 +78,14 @@ public class LicenseIssuer {
         return sessions.userOf(sessionToken)
             .flatMap(users::findById)
             .map(user -> issue(user, sessionToken).map(DesktopLicenseResponse::of)
-                .orElseGet(() -> new DesktopLicenseResponse(null)));
+                .orElseGet(() -> new DesktopLicenseResponse(null, ended(user))));
+    }
+
+    /** La fin de l'offre finie de l'équipe de la personne, si elle y est encore : l'app la dit finie à cette date. */
+    private String ended(User user) {
+        return members.findWithOrganizationByUserId(user.getId())
+            .map(member -> member.getOrganization().getPaidUntil().toInstant(ZoneOffset.UTC).toString())
+            .orElse(null);
     }
 
     /** La licence signée d'une personne pour le poste de cette session, si son organisation est active. */

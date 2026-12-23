@@ -218,13 +218,18 @@ describe("session", () => {
     const envelope = { payload: "e30=", payloadType: "application/vnd.taskforce.license+json", signatures: [] };
     respond = () => ({ status: 200, body: { data: { license: envelope } } });
 
-    assert.deepEqual(await account.license("tfa_session"), envelope);
+    assert.deepEqual(await account.license("tfa_session"), { license: envelope, ended: null });
     assert.deepEqual(calls[0], { path: "/api/auth/desktop/license", body: { token: "tfa_session" } });
   });
 
   it("reads no license for an account without an active team, and tells when the session ended", async () => {
     respond = () => ({ status: 200, body: { data: { license: null } } });
-    assert.equal(await account.license("tfa_session"), null);
+    assert.deepEqual(await account.license("tfa_session"), { license: null, ended: null });
+    // L'équipe a fini son offre : le service dit quand, la coque le garde avec la trace.
+    respond = () => ({ status: 200, body: { data: { license: null, ended: "2027-01-31T00:00:00Z" } } });
+    assert.deepEqual(await account.license("tfa_session"), { license: null, ended: "2027-01-31T00:00:00Z" });
+    respond = () => ({ status: 200, body: { data: { license: null, ended: 7 } } });
+    assert.deepEqual(await account.license("tfa_session"), { license: null, ended: null });
 
     respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
     await assert.rejects(account.license("tfa_session"), account.SessionEndedError);
