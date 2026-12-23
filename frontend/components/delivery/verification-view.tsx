@@ -11,6 +11,7 @@ import type { MissionEvidence } from "@/lib/api/delivery-service"
 import { saveBlob } from "@/lib/api/project-service"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { appVersion } from "@/lib/app-version"
+import { commandParts, UNSEEN_CHIP } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { verificationPage, type DossierFile } from "@/lib/delivery/verification"
 import { checkRecord, type RecordCheck } from "@/lib/delivery/verification-check"
@@ -37,8 +38,21 @@ const TONE: Record<NonNullable<Line["tone"]>, string> = {
   agent: "",
 }
 
-/** Le texte d'une ligne, avec son lien quand il mène à GitHub (R159 P7). */
+/** Un texte lu, chaque caractère qui ne se voit pas, ou passe pour une lettre latine, par sa puce : celle de la carte et de la liste. */
+function MarkedText({ text }: Readonly<{ text: string }>) {
+  return <>{commandParts(text).map((part) => (part.kind === "text"
+    ? <span key={part.at}>{part.text}</span> : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>))}</>
+}
+
+/**
+ * Le texte d'une ligne, avec son lien quand il mène à GitHub (R159 P7), ou l'adresse lue marquée comme sur la carte d'une
+ * demande (R161 de #595, F2).
+ */
 function LineText({ line }: Readonly<{ line: Line }>) {
+  const at = line.marked ? line.text.indexOf(line.marked) : -1
+  if (line.marked && at >= 0) {
+    return <>{line.text.slice(0, at)}<MarkedText text={line.marked} />{line.text.slice(at + line.marked.length)}</>
+  }
   if (!line.link || !linkable(line.link) || !line.text.includes(line.link)) return <>{line.text}</>
   const [before, after] = line.text.split(line.link, 2)
   return (
@@ -106,7 +120,9 @@ function SectionLine({ line, t }: Readonly<{ line: Line; t: Texts }>) {
       {line.body && (
         <details className="text-xs">
           <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{line.bodyLabel ?? t.showDetails}</summary>
-          <p className="mt-1 whitespace-pre-wrap break-words border border-border bg-muted/40 p-2 leading-relaxed">{line.body}</p>
+          <p className="mt-1 whitespace-pre-wrap break-words border border-border bg-muted/40 p-2 leading-relaxed">
+            {line.marked ? <MarkedText text={line.body} /> : line.body}
+          </p>
         </details>
       )}
     </li>

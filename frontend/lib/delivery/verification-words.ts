@@ -1,4 +1,5 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
+import { unseenCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
@@ -47,6 +48,12 @@ export interface Line {
   readonly blocks?: readonly Block[]
   /** Une adresse que la ligne nomme : un lien seulement vers GitHub (R159 P7). */
   readonly link?: string
+  /**
+   * L'adresse ou la requête d'une lecture du web que la ligne nomme, et son long texte : chaque caractère qui ne se voit pas,
+   * ou passe pour une lettre latine, s'y montre par son code, comme sur la carte d'une demande et dans la liste des sources.
+   * Un sosie d'un site ne s'y lit plus pour lui (R161 de #595, F2).
+   */
+  readonly marked?: string
   /**
    * Une longue liste (les fichiers), repliée au-delà de `fold` lignes (R161 M1), et le bouton qui la déplie (`show`), qui
    * compte les seules lignes de la liste (R161 N7 du second tour de #552).
@@ -710,6 +717,17 @@ function outcomeOf(r: PageRead): "done" | "failed" | "refused" | "unanswered" {
   return r.ok ? "done" : "failed"
 }
 
+/**
+ * La ligne de ce qui est parti, son adresse ou sa requête marquée comme sur la carte d'une demande, puis ce que disent ses
+ * marques, quand il y en a (R161 de #595, F2). Un texte retenu pour un secret ne se montre pas : rien n'y est marqué.
+ */
+function marked(line: Line, r: PageRead, shown: string, t: Texts): Line[] {
+  if (r.withheld) return [line]
+  const codes = unseenCodes(r.what)
+  const said: Line[] = codes.length > 0 ? [{ text: fillText(t.read.marked, { codes: codes.join(", ") }), tone: "muted" }] : []
+  return [{ ...line, marked: shown }, ...said]
+}
+
 /** Les lignes d'une lecture : ce qui est parti, quand, d'où vient la page, ce que l'agent a reçu, et ce qui l'a jugée. */
 function readLines(r: PageRead, t: Texts): Line[] {
   const w = t.read
@@ -725,14 +743,14 @@ function readLines(r: PageRead, t: Texts): Line[] {
       : d.why === "tooLong" ? fillText(search ? w.notSearchedTooLong : w.notReadTooLong, { max })
       : fillText(search ? w.notSearchedRule : w.notReadRule,
         { reason: (d.rule?.reason ?? floorWords(d.ruleId, t) ?? fillText(w.ruleId, { id: d.ruleId ?? "?" })).replace(/\.$/, "") })
-    lines.push({ text: fillText(search ? w.searchRefused : w.pageRefused, { what: shown, date, reason }), tone: "warn",
-      ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    lines.push(...marked({ text: fillText(search ? w.searchRefused : w.pageRefused, { what: shown, date, reason }), tone: "warn",
+      ...(whole ? { body: whole, bodyLabel: label } : {}) }, r, shown, t))
     return lines
   }
   if (d?.kind === "asked" && d.answer !== "ALLOWED") {
     const words = d.answer === "DENIED" ? fillText(w.askedRefused, { who: whoWords(d.who, t) }) : d.answer === "EXPIRED" ? w.askedExpired : w.askedUnanswered
-    lines.push({ text: fillText(search ? w.askedSearch : w.askedPage, { what: shown, date, answer: words }), tone: "warn",
-      ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    lines.push(...marked({ text: fillText(search ? w.askedSearch : w.askedPage, { what: shown, date, answer: words }), tone: "warn",
+      ...(whole ? { body: whole, bodyLabel: label } : {}) }, r, shown, t))
     return lines
   }
   if (!r.ok) {
@@ -740,16 +758,16 @@ function readLines(r: PageRead, t: Texts): Line[] {
     // de TaskForce (R159 de #570, F5). Partie quand même, la lecture garde d'où vient la page et qui l'a accordée (R161 de
     // #570, F6).
     const status = !search && r.status !== null ? String(r.status) : null
-    lines.push({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, code: status ?? "" }),
-      tone: "warn", ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    lines.push(...marked({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, code: status ?? "" }),
+      tone: "warn", ...(whole ? { body: whole, bodyLabel: label } : {}) }, r, shown, t))
     if (status && r.statusText) lines.push({ text: fillText(w.siteWords, { text: r.statusText }), tone: "muted" })
     lines.push(...provenance(r, t))
     return lines
   }
   const results = r.results === null ? "" : r.results === 1 ? w.resultOne : fillText(w.results, { count: r.results })
   const size = r.bytes !== null ? fillText(w.size, { size: sizeWords(r.bytes) }) : ""
-  lines.push({ text: search ? fillText(w.searched, { what: shown, results, date }) : fillText(w.read, { what: shown, size, date }),
-    ...(whole ? { body: whole, bodyLabel: label } : {}) })
+  lines.push(...marked({ text: search ? fillText(w.searched, { what: shown, results, date }) : fillText(w.read, { what: shown, size, date }),
+    ...(whole ? { body: whole, bodyLabel: label } : {}) }, r, shown, t))
   lines.push(...provenance(r, t))
   if (r.received) {
     lines.push({ text: fillText(w.received, { chars: r.received.chars === null ? "?" : r.received.chars.toLocaleString("en-US"),

@@ -2766,6 +2766,8 @@ export const CONSTANTS_EN = {
       givenInTask: "Given in the task.",
       // A task's address whose site name isn't in ASCII, as the web reads it: a look-alike shows here (R161 of #570, second round).
       givenInTaskAscii: "Its site's name in ASCII, as the web reads it: {host}.",
+      // The address or query read, marked as on the card of a request and in the list of sources (R161 of #595, F2).
+      marked: "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: {codes}.",
       givenInWorkspace: "Given by {who}, in the workspace's sources.",
       found: "Found by the agent.",
       received: "What it received: {chars} characters, fingerprint {digest}.",

@@ -129,6 +129,12 @@ describe("2. What the agent read (ADR-032)", () => {
 
     expect(texts.filter((l) => l === "Given in the task.")).toHaveLength(2)
     expect(texts.filter((l) => l.startsWith("Its site's name in ASCII"))).toEqual(["Its site's name in ASCII, as the web reads it: xn--gthub-n2e.com."])
+    // L'adresse lue se montre comme dans la liste des sources et sur la carte d'une demande : la lettre qui passe pour une
+    // lettre latine, par son code, et la ligne qui le dit (R161 de #595, F2).
+    const lines = sectionLines(file, "read")
+    expect(lines.find((l) => l.text.startsWith(`Read ${lookalike}`))?.marked).toBe(lookalike)
+    expect(texts).toContain("Characters that don't show on screen, or that pass for Latin letters, are marked with their code: U+0456.")
+    expect(texts.filter((l) => l.startsWith("Characters that don't show"))).toHaveLength(1)
   })
 
   it("a long query shows its start, and the whole of it one click away, as a query (R161 of #570, F7)", () => {

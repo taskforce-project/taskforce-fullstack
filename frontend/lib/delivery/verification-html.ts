@@ -1,3 +1,4 @@
+import { commandParts } from "./approval-command"
 import { FOLD, linkable, type Block, type Line, type Section } from "./verification-words"
 
 /**
@@ -30,12 +31,14 @@ const STYLE = [
   "details.section{margin:1.25rem 0 .5rem;border-top:1px solid #ddd;padding-top:.5rem}details.section>summary{cursor:pointer;font-weight:600}",
   "p,li,summary{margin:.2rem 0;overflow-wrap:anywhere}.muted{color:#555;font-size:.9em}.warn{color:#8a4b00}.ok{color:#14532d}",
   ".agent{border-left:3px solid #999;padding-left:.6rem}.agent h3{font-size:.95em;margin:.5rem 0 .2rem}code{font-size:.9em}",
+  // La puce d'un caractère marqué, comme à l'écran : elle ne se coupe pas (R161 de #595, F2 et F5).
+  ".mark{background:#fef3c7;color:#854d0e;padding:0 .15em;margin:0 1px;border-radius:2px;white-space:nowrap}",
   "pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f6f6f6;padding:.6rem;font-size:.85em;border:1px solid #e5e5e5}",
   "header p{color:#444}a{color:#0b57d0;overflow-wrap:anywhere}ul{padding-left:1.2rem}",
   ".alert{border-left:4px solid #b91c1c;background:#fef2f2;padding:.5rem .75rem;margin:.5rem 0}header .alert p{color:#7f1d1d}.says{font-weight:600}",
   // Un dépliant se lit replié à l'écran ; à l'impression, sa copie ouverte le remplace (R161 O3 du troisième tour de #552).
   ".print{display:none}@media print{.print{display:block}details.fold{display:none}}",
-  "@media (prefers-color-scheme:dark){body{background:#141414;color:#eee}.muted{color:#aaa}.warn{color:#f0b35a}.ok{color:#86efac}pre{background:#1f1f1f;border-color:#333}details.section{border-color:#333}header p{color:#bbb}a{color:#8ab4f8}.alert{background:#2a0f0f;border-color:#ef4444}header .alert p{color:#fca5a5}}",
+  "@media (prefers-color-scheme:dark){body{background:#141414;color:#eee}.mark{background:#422006;color:#fde68a}.muted{color:#aaa}.warn{color:#f0b35a}.ok{color:#86efac}pre{background:#1f1f1f;border-color:#333}details.section{border-color:#333}header p{color:#bbb}a{color:#8ab4f8}.alert{background:#2a0f0f;border-color:#ef4444}header .alert p{color:#fca5a5}}",
 ].join("")
 
 /** L'en-tête du fichier : ce qui a été vérifié à l'export, par qui et quand, la phrase, et à qui la page s'adresse. */
@@ -55,7 +58,16 @@ export interface ExportHead {
   readonly howTo: readonly Line[]
 }
 
+/** Un texte lu, chaque caractère marqué par son code, comme à l'écran (R161 de #595, F2) ; le reste échappé. */
+function markedHtml(text: string): string {
+  return commandParts(text).map((part) => (part.kind === "text" ? escapeHtml(part.text) : `<span class="mark">${part.code}</span>`)).join("")
+}
+
 function lineText(line: Line): string {
+  const at = line.marked ? line.text.indexOf(line.marked) : -1
+  if (line.marked && at >= 0) {
+    return escapeHtml(line.text.slice(0, at)) + markedHtml(line.marked) + escapeHtml(line.text.slice(at + line.marked.length))
+  }
   const text = escapeHtml(line.text)
   if (!line.link || !linkable(line.link)) return text
   const link = escapeHtml(line.link)
@@ -95,7 +107,7 @@ function lineHtml(line: Line): string {
   const cls = line.tone && line.tone !== "agent" ? ` class="${line.tone}"` : ""
   // Un long texte du dossier (la description, le brief) se replie sous sa ligne.
   if (line.body) {
-    const body = `<pre>${escapeHtml(line.body)}</pre>`
+    const body = `<pre>${line.marked ? markedHtml(line.body) : escapeHtml(line.body)}</pre>`
     return folded(`<summary${cls}>${lineText(line)}</summary>`, body, `<p${cls}>${lineText(line)}</p>${body}`)
   }
   const parts = [`<p${cls}>${lineText(line)}</p>`]
