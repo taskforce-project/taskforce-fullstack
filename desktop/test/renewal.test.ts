@@ -2,9 +2,14 @@ import { strict as assert } from "node:assert";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, it } from "node:test";
+import { after, beforeEach, describe, it } from "node:test";
 
-import { endedLicenseFile, licenseFile, removeLicense } from "../src/license";
+// Avant les modules qui lisent `electron` : les réglages vont dans un dossier temporaire.
+import { USER_DATA } from "./fake-electron";
+import { ACCOUNT_SERVER } from "../src/account";
+import { endedLicenseFile, licenseFile, refreshWithLicense, removeLicense } from "../src/license";
+import { listOpening, type Profile } from "../src/profiles";
+import { settings, type Account } from "../src/settings";
 
 import {
   LicenseRenewal,
@@ -247,4 +252,78 @@ describe("the renewal of the license while the app runs", () => {
     await renewal.wake();
     assert.equal(online.calls(), 0);
   });
+});
+
+describe("the account read at launch, once the account leaves this work", () => {
+  const ADA: Account = { issuer: ACCOUNT_SERVER, subject: "kc-ada", email: "ada@example.com", givenName: "Ada",
+    familyName: "" };
+  beforeEach(() => rmSync(USER_DATA, { recursive: true, force: true }));
+  after(() => rmSync(USER_DATA, { recursive: true, force: true }));
+
+  /**
+   * La relecture du lancement comme main.ts la fait (`refreshAccount`) : le compte relu se range dans le profil ouvert.
+   * Il répond quand l'essai le dit.
+   */
+  function launchRead() {
+    let reads = 0;
+    let answer: (account: Account) => void = () => {};
+    const renew = async (): Promise<RenewalOutcome> => {
+      const known = settings.account();
+      if (!known) return "ended";
+      const state = await refreshWithLicense(
+        () => new Promise<Account>((resolve) => {
+          reads++;
+          answer = resolve;
+        }),
+        (fresh) => {
+          if (fresh.subject === known.subject) settings.setAccount(fresh);
+        },
+        async () => "stored",
+      );
+      return state === "valid" ? "renewed" : state;
+    };
+    return { renew, reads: () => reads, answer: (account: Account) => answer(account) };
+  }
+
+  // Après la relecture : la déconnexion détache le compte, l'ouverture d'un autre travail ouvre en plus celui-là (main.ts).
+  const leaving: [string, (other: Profile) => void][] = [
+    ["signing out", () => settings.unlinkAccount()],
+    ["opening another work", (other) => {
+      settings.unlinkAccount();
+      assert.equal(settings.openProfile(other.id)?.id, other.id);
+    }],
+  ];
+
+  for (const [how, detach] of leaving) {
+    it(`is not written back after ${how}: the work open then stays without it`, async () => {
+      const notes = settings.startWithoutAccount("Notes");
+      settings.signedIn(ADA, "tok-ada", "separate");
+      const time = fakeTime();
+      const read = launchRead();
+      const renewal = new LicenseRenewal(read.renew, () => true, time.schedule);
+      void renewal.start();
+      await time.settle();
+      assert.equal(read.reads(), 1);
+
+      // Le compte ne répond qu'après le début du départ, qui attend la relecture avant de détacher le compte.
+      const leave = (async () => {
+        await renewal.stop();
+        detach(notes);
+      })();
+      await time.settle();
+      read.answer({ ...ADA, email: "ada@new.example.com" });
+      await leave;
+      await time.settle();
+
+      assert.equal(settings.account(), undefined);
+      assert.equal(settings.secret("kc-ada", "sessionToken"), undefined);
+      // Le compte relu est allé au travail d'Ada, encore ouvert : il s'en souvient pour la prochaine connexion.
+      const works = settings.profiles();
+      assert.equal(works.find((work) => work.id === "kc-ada")?.account?.email, "ada@new.example.com");
+      // Le travail fait sans compte s'ouvre toujours sans connexion.
+      const other = works.find((work) => work.id === notes.id);
+      assert.ok(other);
+      assert.deepEqual(listOpening(other), { kind: "local", name: "Notes" });
+    });
+  }
 });

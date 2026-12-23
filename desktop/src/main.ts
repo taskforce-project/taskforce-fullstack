@@ -280,8 +280,8 @@ function licenseChanged(): void {
 /**
  * Le compte se détache du profil (déconnexion, autre travail, continuer sans le compte) : le renouvellement s'arrête, et
  * la relecture en cours finit d'abord, celle du lancement comprise ; la licence s'efface après elle, qui ne peut plus la
- * réécrire. L'attente est bornée : la session, puis la licence, chacune en 20 secondes au plus (`ANSWER_TIMEOUT_MS`,
- * account.ts).
+ * réécrire, ni ranger le compte relu dans le profil ouvert ensuite. L'attente est bornée : la session, puis la licence,
+ * chacune en 20 secondes au plus (`ANSWER_TIMEOUT_MS`, account.ts).
  */
 function stopRenewal(): Promise<void> {
   const stopping = renewal?.stop() ?? Promise.resolve();
