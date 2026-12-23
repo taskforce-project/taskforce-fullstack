@@ -38,7 +38,8 @@ case "${1:-}" in
     [ $# -eq 6 ] || usage
     email="$2"; name="$3"; plan="$4"; seats="$5"; days="$6"
     case "$plan" in TRIAL|GRANTED) ;; *) echo "[grant-license] the plan is TRIAL or GRANTED: TEAM comes from Stripe" >&2; exit 2 ;; esac
-    # The name is in the license, and the app shows it.
+    # The name is in the license, and the app shows it: a character at least that is not a space, a tab or a line
+    # break, the rule of the database (V138).
     [[ "$name" =~ [^[:space:]] ]] || { echo "[grant-license] the team needs a name" >&2; exit 2; }
     [ "${#name}" -le 120 ] || { echo "[grant-license] the team's name: 120 characters at most" >&2; exit 2; }
     # A team is two people at least, a trial or an offered plan as the plans that will be sold. A team of 2 seats may

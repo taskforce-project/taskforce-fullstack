@@ -9,6 +9,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -121,11 +123,21 @@ class OrganizationMemberRepositoryIntegrationTest extends AbstractIntegrationTes
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
-    @Test
-    @DisplayName("la base refuse une organisation sans nom : la licence et l'app le montrent")
-    void the_database_refuses_no_name() {
-        assertThatThrownBy(() -> jdbc.update("UPDATE organizations SET name = '  ' WHERE id = ?", engines.getId()))
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "\t", "\n", " \t\r\n "})
+    @DisplayName("la base refuse une organisation sans nom, ou au nom fait de blancs : la licence et l'app le montrent")
+    void the_database_refuses_no_name(String name) {
+        assertThatThrownBy(() -> jdbc.update("UPDATE organizations SET name = ? WHERE id = ?", name, engines.getId()))
             .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("la base garde un nom qui a des blancs autour de ses lettres")
+    void the_database_keeps_a_name_with_spaces_around() {
+        jdbc.update("UPDATE organizations SET name = ? WHERE id = ?", "\tAnalytical Engines ", engines.getId());
+
+        assertThat(jdbc.queryForObject("SELECT name FROM organizations WHERE id = ?", String.class, engines.getId()))
+            .isEqualTo("\tAnalytical Engines ");
     }
 
     @Test

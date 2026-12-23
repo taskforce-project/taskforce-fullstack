@@ -6,7 +6,9 @@
 CREATE TABLE organizations (
     id          BIGSERIAL    PRIMARY KEY,
     uuid        UUID         NOT NULL UNIQUE,
-    name        VARCHAR(120) NOT NULL CHECK (btrim(name) <> ''),
+    -- Un caractère au moins qui ne soit pas un blanc (espace, tabulation, retour à la ligne) : la licence le porte, l'app
+    -- le montre, et le backend du poste ne lit pas une licence au nom blanc.
+    name        VARCHAR(120) NOT NULL CHECK (name ~ '\S'),
     -- TRIAL (l'essai), GRANTED (attribuée à la main : le pilote), TEAM (payée).
     plan        VARCHAR(16)  NOT NULL CHECK (plan IN ('TRIAL', 'GRANTED', 'TEAM')),
     seats       INTEGER      NOT NULL CHECK (seats > 0),
