@@ -593,7 +593,7 @@ public class IssueGestures {
 
         if (changes.isEmpty()) {
             return new Gesture(named(before) + " already has these values: nothing changed.", ref(before, projectId, null),
-                List.of(), Map.of(), null);
+                List.of(), Map.of(), null, outsideOf(before));
         }
         IssueResponse after = changes.stream().allMatch(c -> "cycle".equals(c.field())) ? before
             : issueService.updateIssue(slug, projectId, issueId, request, userId);
@@ -604,7 +604,7 @@ public class IssueGestures {
         restore.put("key", after.getIdentifier());
         restore.put("fields", undo);
         return new Gesture("Updated " + named(after) + ": " + said(changes) + ".", ref(after, projectId, null), changes,
-            Map.of(), restore);
+            Map.of(), restore, outsideOf(after));
     }
 
     /** La colonne, par son nom (« To Do » est « Todo ») ou son id ; inconnue, l'erreur dit les colonnes du projet. */
@@ -903,7 +903,7 @@ public class IssueGestures {
         undo.put("key", issue.getIdentifier());
         undo.put("commentId", comment.getId());
         return new Gesture("Commented on " + named(issue) + ".", ref(issue, projectId, null), List.of(),
-            Map.of("comment", comment), undo);
+            Map.of("comment", comment), undo, outsideOf(issue));
     }
 
     /** Retire le commentaire que Cortex a écrit (« Undo ») ; déjà supprimé, la réponse le dit. */
@@ -944,7 +944,8 @@ public class IssueGestures {
         String column = doomed.issue().getStatus() == null ? "" : ", in " + doomed.issue().getStatus().getName() + ",";
         return new Gesture("Deleting " + named(doomed.issue()) + column + " removes it for good" + doomed.goesWith()
             + ". Archiving hides it from the board and can be undone. The person chooses on the card below, Archive or "
-            + "Delete: do not ask them to confirm in writing.", doomed.target(), List.of(), Map.of(), null);
+            + "Delete: do not ask them to confirm in writing.", doomed.target(), List.of(), Map.of(), null,
+            outsideOf(doomed.issue()));
     }
 
     /**
@@ -957,9 +958,11 @@ public class IssueGestures {
             throw new BusinessException(doomed.issue().getIdentifier() + " has a mission at work: wait for its result, "
                 + "or discard it, before deleting the issue.");
         }
+        // Ce que son titre tenait du dehors se lit avant qu'elle parte : après, l'issue n'est plus là pour le dire.
+        Set<String> outside = outsideOf(doomed.issue());
         issueService.deleteIssue(slug, requiredLong(args, "projectId"), doomed.issue().getId(), userId);
         return new Gesture("Deleted " + named(doomed.issue()) + doomed.goesWith() + ".", doomed.target(), List.of(),
-            Map.of(), null);
+            Map.of(), null, outside);
     }
 
     /** L'issue qu'on supprimerait, et ce qui partirait avec elle. */
@@ -1009,8 +1012,10 @@ public class IssueGestures {
         // Une mission déjà au travail sur l'issue : une deuxième partirait à côté (vérification du 02/11/2026).
         DeliveryRunResponse current = deliveryService.latestRun(slug, issueId, userId).orElse(null);
         if (current != null && ("QUEUED".equals(current.status()) || "RUNNING".equals(current.status()))) {
-            throw new BusinessException(named(issue) + " already has a mission at work: follow it with get_mission, or "
-                + "wait for its result before delegating again.");
+            // Par sa clé seule : un échec ne dit pas d'où vient ce qu'il redit, et son titre peut venir du dehors
+            // (ADR-032).
+            throw new BusinessException(issue.getIdentifier() + " already has a mission at work: follow it with "
+                + "get_mission, or wait for its result before delegating again.");
         }
         // D'où vient la mission, pour son dossier : Cortex dans la conversation, ou un client du serveur MCP (Claude Code).
         DeliveryService.Origin origin = CORTEX.equals(DelegatedAgent.current().orElse(null))
@@ -1019,7 +1024,8 @@ public class IssueGestures {
         deliveryRunner.execute(run.id());
         return new Gesture("Delegated " + named(issue) + " to " + provider.displayName() + ". It starts when the runner "
             + "picks it up; what it asks and its result come to the person on the card below.",
-            ref(issue, projectId, run.id()), List.of(), Map.of("mission", mission(run, List.of())), null);
+            ref(issue, projectId, run.id()), List.of(), Map.of("mission", mission(run, List.of())), null,
+            outsideOf(issue));
     }
 
     /**
@@ -1033,14 +1039,16 @@ public class IssueGestures {
         DeliveryRunResponse run = deliveryService.latestRun(slug, issueId, userId).orElse(null);
         if (run == null) {
             return new Gesture(named(issue) + " has no mission: nobody has delegated it to an agent yet.",
-                ref(issue, projectId, null), List.of(), Map.of(), null);
+                ref(issue, projectId, null), List.of(), Map.of(), null, outsideOf(issue));
         }
         List<DeliveryRunActivityResponse.Approval> waiting = "RUNNING".equals(run.status())
             ? activityService.activity(slug, run.id(), Integer.MAX_VALUE, userId).approvals().stream()
                 .filter(a -> "PENDING".equals(a.status())).toList()
             : List.of();
+        Set<String> outside = new LinkedHashSet<>(outsideOf(issue));
+        outside.addAll(byMission(run, waiting));
         return new Gesture("The mission on " + named(issue) + state(run, waiting), ref(issue, projectId, run.id()),
-            List.of(), Map.of("mission", mission(run, waiting)), null, byMission(run, waiting));
+            List.of(), Map.of("mission", mission(run, waiting)), null, outside);
     }
 
     /**
@@ -1156,6 +1164,21 @@ public class IssueGestures {
 
     private static String named(IssueResponse issue) {
         return issue.getIdentifier() + " \"" + issue.getTitle() + "\"";
+    }
+
+    /**
+     * Ce que le titre d'une issue, que la phrase d'un geste redit ({@link #named}), tient du dehors (ADR-032) : une issue
+     * importée d'un outil de l'entreprise ({@link CortexGate#IMPORTED}), ou dont un agent a écrit le texte par TaskForce
+     * ({@link CortexGate#WRITTEN_BY_AGENT}). Cortex le compte comme un contenu du dehors, comme l'issue à l'écran.
+     */
+    private Set<String> outsideOf(IssueResponse issue) {
+        if (issue == null || issue.getId() == null) return Set.of();
+        Issue found = issues.findById(issue.getId()).orElse(null);
+        if (found == null) return Set.of();
+        Set<String> outside = new LinkedHashSet<>();
+        if (found.getImportedFrom() != null) outside.add(CortexGate.IMPORTED);
+        if (found.isWrittenByAgent()) outside.add(CortexGate.WRITTEN_BY_AGENT);
+        return outside;
     }
 
     /** Les changements en une phrase : « column from Todo to In Progress; assignee from nobody to Pierre ». */

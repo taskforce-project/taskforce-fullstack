@@ -674,8 +674,10 @@ class IssueGesturesTest {
         when(providers.all()).thenReturn(List.of(claude));
         when(deliveryService.latestRun("acme", 5L, ME)).thenReturn(Optional.of(run(status, null, false, null)));
 
+        // Par sa clé seule : un échec ne dit pas d'où vient ce qu'il redit, et un titre peut venir du dehors (ADR-032).
         assertThatThrownBy(() -> gestures.delegate("acme", ME, args("{\"projectId\": 12, \"issueId\": 5}")))
-            .isInstanceOf(BusinessException.class).hasMessageContaining("already has a mission at work");
+            .isInstanceOf(BusinessException.class).hasMessageStartingWith("TF-12 already has a mission at work")
+            .hasMessageNotContaining("Fix login");
         verify(deliveryService, never()).delegate(any(), any(), any(), any(), any(), any());
     }
 
@@ -770,6 +772,41 @@ class IssueGesturesTest {
         assertThat(gesture.summary()).isEqualTo("TF-12 \"Fix login\" has no mission: nobody has delegated it to an agent yet.");
         assertThat(gesture.issue()).doesNotContainKey("runId");
         assertThat(gesture.forClient()).doesNotContainKey("mission");
+    }
+
+    @Test
+    @DisplayName("le titre que la phrase d'un geste redit, d'une issue importée ou écrite par un agent : un contenu du dehors")
+    void a_title_from_outside_counts_in_what_a_gesture_says() throws Exception {
+        doomed(null);
+        when(issues.findById(5L)).thenReturn(Optional.of(Issue.builder().id(5L).importedFrom("Linear").writtenByAgent(true)
+            .build()));
+        when(issueService.addComment(eq("acme"), eq(12L), eq(5L), any(CreateIssueCommentRequest.class), eq(ME)))
+            .thenReturn(IssueCommentResponse.builder().id(90L).build());
+        DeliveryAgentProvider claude = claude();
+        when(providers.all()).thenReturn(List.of(claude));
+        when(deliveryService.delegate("acme", 5L, "claude-code", null, ME, DeliveryService.Origin.MCP))
+            .thenReturn(run("QUEUED", null, false, null));
+        JsonNode onIssue = args("{\"projectId\": 12, \"issueId\": 5}");
+        JsonNode comment = args("{\"projectId\": 12, \"issueId\": 5, \"content\": \"Blocked on the API\"}");
+        Set<String> both = Set.of(CortexGate.IMPORTED, CortexGate.WRITTEN_BY_AGENT);
+
+        assertThat(gestures.update("acme", ME, args("{\"projectId\": 12, \"issueId\": 5, \"title\": \"Fix the login\"}"))
+            .outside()).isEqualTo(both);
+        assertThat(gestures.update("acme", ME, args("{\"projectId\": 12, \"issueId\": 5, \"title\": \"Fix login\"}"))
+            .outside()).isEqualTo(both);
+        assertThat(gestures.comment("acme", ME, comment).outside()).isEqualTo(both);
+        assertThat(gestures.mission("acme", ME, onIssue).outside()).isEqualTo(both);
+        assertThat(gestures.preview("delete_issue", "acme", ME, onIssue).outside()).isEqualTo(both);
+        assertThat(gestures.delete("acme", ME, onIssue).outside()).isEqualTo(both);
+        assertThat(gestures.delegate("acme", ME, onIssue).outside()).isEqualTo(both);
+        // Le titre, et ce que l'agent de la mission a écrit.
+        when(deliveryService.latestRun("acme", 5L, ME)).thenReturn(Optional.of(run("FAILED", null, false, "Crashed")));
+        assertThat(gestures.mission("acme", ME, onIssue).outside())
+            .containsExactly(CortexGate.IMPORTED, CortexGate.WRITTEN_BY_AGENT, CortexGate.MISSION_BY_AGENT);
+
+        // Une issue qu'une personne a écrite : rien du dehors.
+        when(issues.findById(5L)).thenReturn(Optional.of(Issue.builder().id(5L).build()));
+        assertThat(gestures.comment("acme", ME, comment).outside()).isEmpty();
     }
 
     // ------------------------------------------------------------------ supprimer (test du CEO du 02/11/2026)
