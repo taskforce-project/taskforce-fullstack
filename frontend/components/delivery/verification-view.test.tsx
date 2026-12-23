@@ -122,6 +122,23 @@ describe("VerificationView", () => {
     expect(within(read).getByText(/are marked with their code: U\+0456\.$/)).toBeInTheDocument()
   })
 
+  it("R159 de #598, M1 : un nom tout en cyrillique, de la liste large, se marque lettre par lettre sous .com", async () => {
+    const spoof = "https://\u043e\u0440\u0435\u043f\u0430\u0456.com/"
+    show(chained([
+      { type: "mission.started", data: { mission: 42, workspace: "acme", sources: [{ url: spoof, from: "task" }] } },
+      { type: "action.decided", actor: { kind: "rule", id: "fetch-web" }, data: { kind: "decision", tool: "WebFetch", effect: "allow",
+        facts: [{ tool: "WebFetch", actor: "agent", action: "web.fetch", url: spoof, host: "xn--80aj0afd9k.com", source: "provided" }] } },
+      { type: "action.result", actor: { kind: "agent", id: "claude-code" }, data: { kind: "read", tool: "WebFetch", text: spoof,
+        action: "web.fetch", url: spoof, source: "provided", ok: true, status: 200, bytes: 100 } },
+    ], { format: "taskforce-evidence/2" }), null)
+    await screen.findByText(/^Checked in this app on/)
+
+    const read = screen.getByRole("region", { name: t.sections.read })
+    fireEvent.click(within(read).getByRole("button", { name: `Show the details of ${t.sections.read}` }))
+    expect(within(read).getByText("U+043F").parentElement).toHaveTextContent("Read https://U+043EU+0440U+0435U+043FU+0430U+0456.com/")
+    expect(within(read).getByText(/are marked with their code: U\+043E, U\+0440, U\+0435, U\+043F, U\+0430, U\+0456\.$/)).toBeInTheDocument()
+  })
+
   it("R161 de #595, second tour, M1 : un vrai nom russe lu sur le web se montre tel quel, sans puce", async () => {
     const real = "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/"
     show(chained([

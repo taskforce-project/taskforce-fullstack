@@ -99,4 +99,22 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
     render(<ApprovalCommand tool="Bash" text={`curl ${real}`} open />)
     expect(screen.getByText(/are marked with their code: U\+0440, U\+0435\.$/)).toBeInTheDocument()
   })
+
+  it("une adresse toute en cyrillique se marque avec la liste large hors du domaine de son écriture, et une recherche aussi (R159 de #598, M1)", () => {
+    const spoof = "https://\u0475\u0456\u0455\u0430.com/login?id=1"
+    const { container, unmount } = render(<ApprovalCommand tool="WebFetch" text={spoof} open whole />)
+    expect(container.querySelector("pre code")?.textContent).toBe("https://U+0475U+0456U+0455U+0430.com/login?id=1")
+    expect(screen.getByText(/are marked with their code: U\+0475, U\+0456, U\+0455, U\+0430\.$/)).toBeInTheDocument()
+    unmount()
+
+    const query = "\u043a\u0430\u0440\u0442\u0430 moscow"
+    const search = render(<ApprovalCommand tool="WebSearch" text={query} open whole />)
+    expect(search.container.querySelector("pre code")?.textContent).toBe("U+043AU+0430U+0440U+0442U+0430 moscow")
+    search.unmount()
+
+    const home = "https://\u043a\u0430\u0440\u0442\u0430.ru/"
+    const { container: atHome } = render(<ApprovalCommand tool="WebFetch" text={home} open whole />)
+    expect(atHome.querySelector("pre code")?.textContent).toBe(home)
+    expect(screen.queryByText(/are marked with their code/)).toBeNull()
+  })
 })

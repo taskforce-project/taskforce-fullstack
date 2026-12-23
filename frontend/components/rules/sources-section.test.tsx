@@ -129,6 +129,45 @@ describe("SourcesSection", () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
+  it("a whole name in Cyrillic is marked in the list with the wide list of Chromium, not under its country's domain (R159 of #598, M1)", () => {
+    // xn--80aj0afd9k.com : « openai » tout en cyrillique, avec le n U+043F de la liste large ; xn--80aa2azak.ru : « karta » (carte,
+    // en russe) en cyrillique, sous .ru.
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://xn--80aj0afd9k.com/", note: null },
+      { ...SOURCE, id: 2, url: "https://xn--80aa2azak.ru/", note: null }], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const [spoof, real] = screen.getAllByRole("listitem")
+    expect(spoof).toHaveTextContent("https://U+043EU+0440U+0435U+043FU+0430U+0456.com/")
+    expect(spoof).toHaveTextContent("marked with their code: U+043E, U+0440, U+0435, U+043F, U+0430, U+0456.")
+    expect(real).toHaveTextContent("https://\u043a\u0430\u0440\u0442\u0430.ru/")
+    expect(real).not.toHaveTextContent("U+")
+  })
+
+  it("a whole name in Cyrillic is warned of before it is added, with either list, but not under its country's domain (R159 of #598, M1)", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    // Le v U+0475 de la liste stricte, le n U+043F de la liste large, sous .com.
+    for (const typed of ["https://\u0475\u0456\u0455\u0430.com/", "https://\u043e\u0440\u0435\u043f\u0430\u0456.com/",
+      "https://\u043a\u0430\u0440\u0442\u0430.com/"]) {
+      await userEvent.clear(address)
+      await userEvent.type(address, typed)
+      expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
+    }
+    await userEvent.clear(address)
+    await userEvent.type(address, "https://\u043a\u0430\u0440\u0442\u0430.ru/")
+    expect(screen.queryByText(t.sources.lookalike)).not.toBeInTheDocument()
+  })
+
+  it("a name that mixes Cyrillic and Greek without a Latin letter is warned of for the mix alone (R159 of #598, M1)", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+
+    // « privet » avec un epsilon grec : U+0438, U+0432 et U+03B5 ne sont dans aucune liste, la liste ne marque rien ; seul le
+    // mélange avertit.
+    await userEvent.type(screen.getByLabelText("Address"), "https://\u043f\u0440\u0438\u0432\u03b5\u0442.com/")
+    expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
+  })
+
   it("a whole name in Cyrillic whose every letter passes for a Latin one is warned of, typed as it reads", async () => {
     render(<SourcesSection slug="acme" t={t} />)
 

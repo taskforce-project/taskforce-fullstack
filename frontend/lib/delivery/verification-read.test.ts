@@ -137,6 +137,22 @@ describe("2. What the agent read (ADR-032)", () => {
     expect(texts.filter((l) => l.startsWith("Characters that don't show"))).toHaveLength(1)
   })
 
+  it("a whole name in Cyrillic is marked with Chromium's wide list, but not under its country's domain (R159 of #598, M1)", () => {
+    const spoof = "https://\u043a\u0430\u0440\u0442\u0430.com/"
+    const home = "https://\u043a\u0430\u0440\u0442\u0430.ru/"
+    const file = chained([
+      { type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [] } },
+      rule("fetch-web", "allow", 1, { action: "web.fetch", url: spoof, host: "xn--80aa2azak.com", source: "found" }),
+      read(1, { action: "web.fetch", url: spoof, source: "found", ok: true, status: 200, bytes: 100, received: received(100) }),
+      rule("fetch-web", "allow", 2, { action: "web.fetch", url: home, host: "xn--80aa2azak.ru", source: "found" }),
+      read(2, { action: "web.fetch", url: home, source: "found", ok: true, status: 200, bytes: 100, received: received(100) }),
+    ], { format: "taskforce-evidence/2" })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+
+    expect(texts.filter((l) => l.startsWith("Characters that don't show"))).toEqual([
+      "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: U+043A, U+0430, U+0440, U+0442."])
+  })
+
   it("a real Russian name read on the web is not marked: only a word whose every letter passes for Latin is (R161 of #595, second round, M1)", () => {
     const real = "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/"
     const file = chained([

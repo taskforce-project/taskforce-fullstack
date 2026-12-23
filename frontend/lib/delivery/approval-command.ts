@@ -4,6 +4,8 @@
 // son code, pour que le texte lu soit celui qui part.
 // ---------------------------------------------------------------------------
 
+import { hostWritten, unicodeHost } from "../utils/site-name"
+
 /** Ce qui se lit avant « Show all » : quelques lignes, et au plus ce nombre de caractères. */
 export const FOLD_LINES = 4
 export const FOLD_CHARS = 240
@@ -29,6 +31,8 @@ const LOOKALIKES: ReadonlySet<number> = new Set([
   0x0405, 0x0406, 0x0408, 0x0410, 0x0412, 0x0415, 0x041a, 0x041c, 0x041d, 0x041e, 0x0420, 0x0421, 0x0422, 0x0425, 0x04ae,
   0x0430, 0x0433, 0x0435, 0x043e, 0x0440, 0x0441, 0x0443, 0x0445, 0x0455, 0x0456, 0x0458, 0x04af, 0x04bb, 0x04cf, 0x0501,
   0x051b, 0x051d,
+  // Cyrillique, aussi net que sa lettre latine, que Chromium tient pour un sosie (R159 de #598, M1)
+  0x0461, 0x0475, 0x04bd, 0x050d, 0x0517,
   // Grec
   0x0391, 0x0392, 0x0395, 0x0396, 0x0397, 0x0399, 0x039a, 0x039c, 0x039d, 0x039f, 0x03a1, 0x03a4, 0x03a5, 0x03a7, 0x03b1,
   0x03b3, 0x03b9, 0x03bd, 0x03bf, 0x03c1, 0x03c5, 0x03f2, 0x03f3,
@@ -41,6 +45,38 @@ const LOOKALIKES: ReadonlySet<number> = new Set([
 /** Une lettre de la liste des sosies : d'une autre écriture, ou latine hors ASCII, elle se lit comme une lettre ASCII. */
 function twin(char: string): boolean {
   return LOOKALIKES.has(char.codePointAt(0) ?? 0)
+}
+
+/**
+ * La liste large, par écriture : les lettres dont un mot entier se lit comme un nom latin, celles de Chromium
+ * (`kWholeScriptConfusables`, components/url_formatter/spoof_checks/idn_spoof_checker.cc), et les domaines de premier
+ * niveau où l'écriture est chez elle, ceux de Chromium et ceux de son pays. Un domaine qui s'écrit dans l'écriture est
+ * aussi chez elle (`xn--p1ai` pour la Russie, `xn--qxam` pour la Grèce), comme dans Chromium (R159 de #598, M1).
+ */
+const WHOLE_SCRIPT: readonly { readonly script: RegExp; readonly letters: ReadonlySet<number>; readonly home: readonly string[] }[] = [
+  {
+    script: /\p{Script=Cyrillic}/u,
+    letters: new Set([0x0430, 0x0433, 0x0435, 0x043a, 0x043c, 0x043e, 0x043f, 0x0440, 0x0441, 0x0442, 0x0443, 0x0445, 0x044a,
+      0x044b, 0x044c, 0x044e, 0x0455, 0x0456, 0x0458, 0x045f, 0x0461, 0x0475, 0x04bb, 0x04bd, 0x04cf, 0x0501, 0x050d, 0x0517,
+      0x051b, 0x051d]),
+    home: ["bg", "by", "kz", "mk", "rs", "ru", "su", "ua", "uz"],
+  },
+  {
+    script: /\p{Script=Greek}/u,
+    letters: new Set([0x03b1, 0x03b7, 0x03b9, 0x03ba, 0x03bd, 0x03bf, 0x03c1, 0x03c4, 0x03c5, 0x03c9]),
+    home: ["cy", "gr"],
+  },
+  {
+    script: /\p{Script=Armenian}/u,
+    letters: new Set([0x0559, 0x0561, 0x0563, 0x0566, 0x0567, 0x056c, 0x0570, 0x0575, 0x0578, 0x057d, 0x0582, 0x0585]),
+    home: ["am"],
+  },
+]
+
+/** Une lettre de la liste large : un sosie, ou une lettre qui, avec d'autres de son écriture, écrit un nom latin. */
+function wideTwin(char: string): boolean {
+  const code = char.toLowerCase().codePointAt(0) ?? 0
+  return twin(char) || WHOLE_SCRIPT.some((entry) => entry.letters.has(code))
 }
 
 /**
@@ -80,9 +116,33 @@ function unseen(char: string, web: boolean): boolean {
     && (UNSEEN.test(char) || compatible(char) || apart(char) || (!web && twin(char)))
 }
 
-/** Une lettre qui passe pour une lettre latine : ASCII, sosie, forme de compatibilité, ou d'une écriture à part. */
-function passesForLatin(char: string): boolean {
-  return !LETTER.test(char) || ASCII_LETTER.test(char) || twin(char) || compatible(char) || apart(char)
+/**
+ * Une lettre qui passe pour une lettre latine : ASCII, sosie, forme de compatibilité, ou d'une écriture à part. `wide` : avec la
+ * liste large.
+ */
+function passesForLatin(char: string, wide: boolean): boolean {
+  return !LETTER.test(char) || ASCII_LETTER.test(char) || (wide ? wideTwin(char) : twin(char)) || compatible(char) || apart(char)
+}
+
+/**
+ * Le domaine de premier niveau d'une adresse, ou d'un nom de site écrit seul, lisible et en minuscules (`xn--p1ai`
+ * décodé) ; null pour une recherche, qui n'en a pas.
+ */
+function tldOf(text: string): string | null {
+  const trimmed = text.trim()
+  const host = hostWritten(trimmed) ?? (/^[^\s/?#@]+\.[^\s/?#@]+$/u.test(trimmed) ? trimmed.replace(/:[0-9]*$/, "") : null)
+  const label = host?.replace(/\.+$/, "").split(".").at(-1)
+  return label ? unicodeHost(label).toLowerCase() : null
+}
+
+/** Chaque lettre hors ASCII du mot est d'une écriture chez elle sous ce domaine. */
+function atHome(word: readonly string[], tld: string | null): boolean {
+  if (tld === null) return false
+  const foreign = word.filter((char) => LETTER.test(char) && !ASCII_LETTER.test(char))
+  return foreign.length > 0 && foreign.every((char) => {
+    const entry = WHOLE_SCRIPT.find((candidate) => candidate.script.test(char))
+    return entry !== undefined && (entry.home.includes(tld) || Array.from(tld).some((letter) => entry.script.test(letter)))
+  })
 }
 
 /**
@@ -93,17 +153,22 @@ function passesForLatin(char: string): boolean {
  * `web` : ce qui part pour le web, une adresse ou une recherche. Un sosie n'y trompe que dans un mot dont chaque lettre
  * passe pour latine, qui se lit alors comme un nom latin (UTS #39, sosie d'une écriture entière) : un vrai nom russe, bulgare
  * ou grec a presque toujours un sosie, mais aussi une lettre qui n'en a pas, et ne se marque pas (R161 de #595, second tour,
- * M1).
+ * M1). Deux listes, comme Chromium (R159 de #598, M1) : un mot tout entier dans la liste stricte se marque partout ; un mot
+ * tout entier dans la liste large se marque aussi, sauf sous un domaine où son écriture est chez elle (`tld`, voir
+ * {@link WHOLE_SCRIPT}). Une recherche n'a pas de domaine : la liste large y vaut toujours.
  */
-function markedAt(chars: readonly string[], web = false): Set<number> {
+function markedAt(chars: readonly string[], web = false, tld: string | null = null): Set<number> {
   const marked = new Set<number>()
   let word: number[] = []
   const close = (): void => {
-    if (word.some((i) => ASCII_LETTER.test(chars[i] ?? ""))) {
-      for (const i of word) if (LETTER.test(chars[i] ?? "") && !LATIN.test(chars[i] ?? "")) marked.add(i)
+    const letters = word.map((i) => chars[i] ?? "")
+    if (letters.some((char) => ASCII_LETTER.test(char))) {
+      word.forEach((i, k) => { if (LETTER.test(letters[k] ?? "") && !LATIN.test(letters[k] ?? "")) marked.add(i) })
     }
-    if (web && word.every((i) => passesForLatin(chars[i] ?? ""))) {
-      for (const i of word) if (twin(chars[i] ?? "")) marked.add(i)
+    if (web) {
+      const strict = letters.every((char) => passesForLatin(char, false))
+      const wide = !strict && letters.every((char) => passesForLatin(char, true)) && !atHome(letters, tld)
+      if (strict || wide) word.forEach((i, k) => { if (wideTwin(letters[k] ?? "")) marked.add(i) })
     }
     word = []
   }
@@ -140,7 +205,7 @@ export function webParts(text: string): CommandPart[] {
 
 function partsOf(text: string, web: boolean): CommandPart[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars, web)
+  const marked = markedAt(chars, web, web ? tldOf(text) : null)
   const parts: CommandPart[] = []
   let start = 0
   let run = ""
@@ -170,7 +235,7 @@ export function webCodes(text: string): string[] {
 
 function codesOf(text: string, web: boolean): string[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars, web)
+  const marked = markedAt(chars, web, web ? tldOf(text) : null)
   return [...new Set(chars.filter((_, i) => marked.has(i)).map(codeOf))]
 }
 
