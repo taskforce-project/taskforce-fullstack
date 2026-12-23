@@ -90,7 +90,11 @@ interface LicenseStore {
    * pour trop de demandes laisse la licence gardée, comme les relectures d'elles-mêmes, qui n'en disent rien.
    */
   checkPlan: () => Promise<PlanCheck>
-  /** La personne a vu la fin de l'attente : le dialogue repart du choix, l'erreur s'efface. */
+  /**
+   * La personne a vu la fin de l'attente : le dialogue repart du choix, l'erreur s'efface. Un paiement fait que Stripe
+   * n'a pas encore confirmé reste dit pendant son quart d'heure : rouvert, le dialogue ne propose pas de payer encore.
+   * Passé ce quart d'heure, il repart du choix ; le service refuse alors une autre page tant que le paiement attend.
+   */
   resetBilling: () => void
   /**
    * La personne recommence pendant l'attente, ou après elle : la relecture s'arrête, le dialogue rend le choix. La page
@@ -447,7 +451,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
     },
 
     resetBilling: () => {
-      if (get().payment === "waiting") return
+      if (get().payment === "waiting" || (get().payment === "confirming" && !paymentOver())) return
       set({ payment: "idle", billingError: null })
     },
 

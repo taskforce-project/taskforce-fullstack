@@ -372,6 +372,22 @@ describe("paying for the team from the desktop app", () => {
     store.getState().viewPayment(false)
   })
 
+  it("keeps a payment already made on screen when the dialog closes, for the quarter of an hour of its wait", async () => {
+    const time = monotonicTime()
+    shellWithBilling({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_WAIT_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+
+    store.getState().resetBilling()
+    expect(store.getState().payment).toBe("confirming")
+    // Passé le quart d'heure, le dialogue repart du choix : le service refuse encore une page tant que le paiement attend.
+    time.now += PAYMENT_WAIT_MS
+    store.getState().resetBilling()
+    expect(store.getState().payment).toBe("idle")
+  })
+
   it("reads the license again on its own only while the dialog is open, every 30 seconds", async () => {
     vi.useFakeTimers()
     const time = monotonicTime()

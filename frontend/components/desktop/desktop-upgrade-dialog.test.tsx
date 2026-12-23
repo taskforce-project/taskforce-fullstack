@@ -359,6 +359,26 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
   })
 
+  it("still says a payment already made is on its way when opened again, and offers no second payment", async () => {
+    const billing = installBridge()
+    billing.checkout.mockResolvedValue({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
+    const { DesktopUpgradeDialog, getLicenseStatus } = await load()
+    const user = userEvent.setup()
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    await screen.findByRole("heading", { name: "Your payment went through" })
+
+    await user.click(screen.getByRole("button", { name: "Close" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+
+    expect(await screen.findByRole("heading", { name: "Your payment went through" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Continue to payment" })).not.toBeInTheDocument()
+    expect(billing.checkout).toHaveBeenCalledTimes(1)
+  })
+
   it("reads the plan on its own while a payment is being confirmed, without saying so each time", async () => {
     const billing = installBridge()
     billing.checkout.mockResolvedValue({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
