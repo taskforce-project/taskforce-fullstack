@@ -31,6 +31,22 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     /** Si l'espace tient une issue importée d'un outil de l'entreprise (R158). */
     boolean existsByProjectWorkspaceIdAndImportedFromIsNotNull(Long workspaceId);
 
+    /** Si l'une de ces issues de l'espace a un texte qu'un agent a écrit par TaskForce (ADR-032). */
+    boolean existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(java.util.Collection<Long> ids, Long workspaceId);
+
+    /** Si le projet tient une issue dont un agent a écrit le texte par TaskForce (ADR-032). */
+    boolean existsByProjectIdAndWrittenByAgentTrue(Long projectId);
+
+    /** Si l'espace tient une issue dont un agent a écrit le texte par TaskForce (ADR-032). */
+    boolean existsByProjectWorkspaceIdAndWrittenByAgentTrue(Long workspaceId);
+
+    /** Si l'une de ces issues de l'espace tient un commentaire qu'un agent a écrit par TaskForce (V140, ADR-032). */
+    @Query("""
+        SELECT COUNT(c) > 0 FROM IssueComment c
+        WHERE c.issue.id IN :ids AND c.issue.project.workspace.id = :workspaceId AND c.writtenByAgent = true
+        """)
+    boolean existsCommentByAgent(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId);
+
     /** Ce que porte un projet, compté, et quand le plus récent a changé : une ligne par projet. */
     interface ProjectCount {
         Long getProjectId();

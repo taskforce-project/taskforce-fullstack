@@ -198,6 +198,11 @@ public class MissionEvidenceService {
         request.put("reporter", reporter);
         request.put("createdAt", utc(issue.getCreatedAt()));
         request.put("importedFrom", issue.getImportedFrom());
+        // Un agent a écrit son texte par TaskForce : le vérificateur cherche untrusted dès le début, comme pour une issue
+        // importée (ADR-032).
+        request.put("writtenByAgent", issue.isWrittenByAgent());
+        // Un agent a écrit un commentaire de la tâche : la mission lit le fil avec elle, le vérificateur aussi dès le début.
+        request.put("commentByAgent", issue.commentedByAgent());
         Map<String, Object> origin = new LinkedHashMap<>();
         origin.put("channel", run.getOrigin());
         origin.put("run", run.getOriginRunId());
@@ -1002,6 +1007,27 @@ public class MissionEvidenceService {
     @Transactional(readOnly = true)
     public boolean readTheWeb(Collection<Long> runIds) {
         return !runIds.isEmpty() && repository.existsWebReadIn(runIds);
+    }
+
+    /**
+     * Ce que la mission avait en main du dehors dès son départ, tel que son {@code mission.started} le dit : la tâche importée
+     * d'un autre outil, écrite en tout ou partie par un agent, ou l'un de ses commentaires écrit par un agent. Lu à la
+     * réclamation, comme le runner l'a reçu (R161 de #595, F1).
+     */
+    public record AtStart(String importedFrom, boolean writtenByAgent, boolean commentByAgent) {
+        /** Rien du dehors au départ, ou une mission sans dossier. */
+        public static final AtStart NONE = new AtStart(null, false, false);
+    }
+
+    /** {@link AtStart} de cette mission ; {@link AtStart#NONE} sans dossier. Un drapeau ne compte qu'en booléen JSON. */
+    @Transactional(readOnly = true)
+    public AtStart atStart(Long runId) {
+        return repository.findFirstByRunIdAndTypeOrderBySeqAsc(runId, "mission.started").map(started -> {
+            JsonNode request = parse(started.getData()).path("request");
+            String imported = request.path("importedFrom").asText(null);
+            return new AtStart(imported == null || imported.isBlank() ? null : imported,
+                request.path("writtenByAgent").booleanValue(), request.path("commentByAgent").booleanValue());
+        }).orElse(AtStart.NONE);
     }
 
     /**

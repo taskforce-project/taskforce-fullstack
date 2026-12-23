@@ -2,7 +2,7 @@
 
 import { useId, useState } from "react"
 
-import { commandParts, foldCommand, unseenCodes } from "@/lib/delivery/approval-command"
+import { commandParts, foldCommand, UNSEEN_CHIP, unseenCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 
@@ -28,7 +28,7 @@ function CommandText({ text }: Readonly<{ text: string }>) {
         <span key={n} data-line={n + 1} className={LINE}>
           {commandParts(line).map((part) => part.kind === "text"
             ? <span key={part.at}>{part.text}</span>
-            : <span key={part.at} className="mx-px rounded-[2px] bg-tint-yellow px-0.5 text-ink-yellow">{part.code}</span>)}
+            : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
           {n < lines.length - 1 && "\n"}
         </span>
       ))}

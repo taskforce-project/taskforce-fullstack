@@ -253,8 +253,9 @@ public class TrialAgentLoop {
         }
         CreateIssueCommentRequest comment = new CreateIssueCommentRequest();
         comment.setContent(clip(answer, MAX_COMMENT));
-        DelegatedAgent.actingAs(name,
-            () -> issueService.addComment(m.slug(), m.projectId(), m.issueId(), comment, m.userId()));
+        // Le commentaire d'un agent : qui lit ensuite le fil de l'issue le lit comme un contenu du dehors (ADR-032).
+        DelegatedAgent.actingAs(name, () -> DelegatedAgent.forTrialAgent(
+            () -> issueService.addComment(m.slug(), m.projectId(), m.issueId(), comment, m.userId())));
         int words = answer.split("\\s+").length;
         event(m, "text", null, "Answered in a comment on " + m.issueKey() + " (" + words + " words)", null, null);
         finish(m.runId(), new DeliveryPoll(DeliveryRunStatus.DONE, name + " answered in a comment on "

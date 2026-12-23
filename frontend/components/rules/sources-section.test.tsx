@@ -6,7 +6,7 @@ import { CONSTANTS_EN } from "@/lib/constants_en"
 import { useSourcesStore } from "@/lib/store/sources-store"
 import { SourcesSection } from "./sources-section"
 
-const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const { toast } = vi.hoisted(() => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }))
 vi.mock("sonner", () => ({ toast }))
 
 const t = CONSTANTS_EN.rules
@@ -20,7 +20,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   fetchSources.mockResolvedValue(null)
   useSourcesStore.setState({ sources: { sources: [SOURCE], canEdit: true, max: 100 }, slug: "acme", loadFailed: false, saving: false,
-    error: null, fetchSources, addSource, removeSource })
+    error: null, refusal: null, fetchSources, addSource, removeSource })
 })
 
 describe("SourcesSection", () => {
@@ -36,6 +36,13 @@ describe("SourcesSection", () => {
     await waitFor(() => expect(fetchSources).toHaveBeenCalledWith("acme"))
   })
 
+  it("says that a task's addresses are sources only when a person wrote them (R161 of #595, F6)", () => {
+    render(<SourcesSection slug="acme" t={t} />)
+
+    expect(screen.getByText("The web addresses a person writes in a task are also sources, for that task only, exactly as "
+      + "written. A task an agent wrote, or one imported from another tool, gives none.")).toBeInTheDocument()
+  })
+
   it("says what each source covers, as the verifier judges it: an address without a final / is that page only", () => {
     useSourcesStore.setState({ sources: { sources: [
       { ...SOURCE, id: 1, url: "https://github.com", note: null },
@@ -48,6 +55,70 @@ describe("SourcesSection", () => {
     expect(items[0]).toHaveTextContent("https://github.comThis page only")
     expect(items[1]).toHaveTextContent("https://docs.spring.io/spring-boot/?tab=1This page and every page under it")
     expect(items[2]).toHaveTextContent("https://docs.example.com/guideThis page only")
+  })
+
+  it("shows a site's name as people read it, then in grey the ASCII form the workspace keeps (R161 of #570, second round)", () => {
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://xn--bcher-kva.de/katalog/", note: null }], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    expect(screen.getByText("https://b\u00fccher.de/katalog/")).toBeInTheDocument()
+    expect(screen.getByText("In ASCII: xn--bcher-kva.de")).toBeInTheDocument()
+    // La croix nomme la source par la forme que l'espace garde, celle qu'un sosie ne peut pas imiter.
+    expect(screen.getByRole("button", { name: "Remove https://xn--bcher-kva.de/katalog/ from the sources" })).toBeInTheDocument()
+  })
+
+  it("marks the letters that pass for Latin ones, as the card of a request does", () => {
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://docs.xn--exmple-4nf.com/", note: null }], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const item = screen.getByRole("listitem")
+    expect(item).toHaveTextContent("https://docs.exU+0430mple.com/")
+    expect(item).toHaveTextContent("In ASCII: docs.xn--exmple-4nf.com")
+    expect(item).toHaveTextContent("pass for Latin letters, are marked with their code: U+0430.")
+    // La puce ne se coupe pas, même à 375 px, dans une adresse qui passe à la ligne n'importe où (R161 de #595, F5).
+    expect(screen.getByText("U+0430")).toHaveClass("whitespace-nowrap")
+  })
+
+  it("a name that mixes alphabets is warned of before it is added, and added all the same", async () => {
+    addSource.mockResolvedValue(true)
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://docs.ex\u0430mple.com/")
+    expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
+    expect(address).toHaveAccessibleDescription(`${t.sources.lookalike} ${t.sources.limit}`)
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.ex\u0430mple.com/", null))
+    expect(toast.warning).toHaveBeenCalledWith(t.sources.addedLookalike)
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("a look-alike in one alphabet is warned of too, as soon as a letter passes for a Latin one, even pasted in ASCII (R161 of #595, F4)", async () => {
+    addSource.mockResolvedValue(true)
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    // xn--80ak6aa92e.com : un nom tout en cyrillique dont chaque lettre passe pour latine, que la liste marque ensuite une à une.
+    await userEvent.type(address, "https://xn--80ak6aa92e.com/store/")
+    expect(screen.getByText("This site's name mixes alphabets, or has characters that pass for Latin letters or don't show, as a "
+      + "look-alike of another site does: check it is the site you mean.")).toBeInTheDocument()
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith("Source added. Its name mixes alphabets, or has characters "
+      + "that pass for Latin letters or don't show: check it is the site you mean."))
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("a Latin name, or one whose letters don't pass for Latin ones, is not warned of", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    for (const typed of ["https://b\u00fccher.de/", "https://\u10d1\u10d0\u10dc\u10d9\u10d8.ge/", "https://\u4f8b\u3048.jp/"]) {
+      await userEvent.clear(address)
+      await userEvent.type(address, typed)
+      expect(screen.queryByText(t.sources.lookalike)).not.toBeInTheDocument()
+    }
   })
 
   it("says which sites to trust before the address is written, and the field reads it out (R161 of #570, M1)", () => {
@@ -93,18 +164,93 @@ describe("SourcesSection", () => {
     await waitFor(() => expect(addSource).toHaveBeenCalledWith("acme", "https://docs.example.com/blog", null))
   })
 
-  it("a refused source keeps what was typed, and says why", async () => {
+  it("in a low window, the refusal and the warning come into view as they appear, from the keyboard too (R161 of #595, F3)", async () => {
+    const scrolled = vi.spyOn(Element.prototype, "scrollIntoView")
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://docs.ex\u0430mple.com/")
+    expect(scrolled.mock.contexts).toContain(screen.getByText(t.sources.lookalike))
+    // Une fois, quand il paraît : la frappe qui suit ne fait pas défiler la fenêtre.
+    expect(scrolled).toHaveBeenCalledTimes(1)
+    expect(scrolled).toHaveBeenCalledWith({ block: "nearest" })
+
+    await userEvent.clear(address)
+    await userEvent.type(address, "docs.example.com/blog")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+    expect(scrolled.mock.contexts).toContain(screen.getByRole("alert"))
+    expect(scrolled).toHaveBeenLastCalledWith({ block: "nearest" })
+    scrolled.mockRestore()
+  })
+
+  it("an address in https:// with a space gets its true reason, the character named, before anything is sent (R161 of #570, second round, N2)", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://docs.example.com/release notes/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    expect(screen.getByRole("alert")).toHaveTextContent("This address has a space after “https://docs.example.com/release”, which a "
+      + "web address can't hold as it is: write %20 in its place, or copy the address from your browser's address bar.")
+    expect(screen.getByRole("alert")).not.toHaveTextContent("https://, as in")
+    expect(address).toHaveAttribute("aria-invalid", "true")
+    expect(addSource).not.toHaveBeenCalled()
+  })
+
+  it("a source the server refuses keeps what was typed, and its reason stays under the field, not in a toast (R161 of #595, M2)", async () => {
+    const reason = "This address isn't on the public web (it is on a local or private network): it can't be a source."
     addSource.mockImplementation(async () => {
-      useSourcesStore.setState({ error: "This address isn't on the public web (it is on a local or private network): it can't be a source." })
+      useSourcesStore.setState({ error: reason, refusal: { reason, readOtherwise: false } })
+      return false
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "http://localhost:3000/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason)
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/as browsers read it/)
+    expect(address).toHaveAttribute("aria-invalid", "true")
+    expect(address).toHaveAccessibleDescription(expect.stringContaining(reason))
+    expect(address).toHaveValue("http://localhost:3000/")
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it("a name the server reads otherwise gets, under its refusal, the address as browsers read it, in ASCII (R161 of #595, M2)", async () => {
+    const reason = "This site's name has “\u00df”: some programs read it as “ss”, others keep it, and each reading is a different "
+      + "site. For the site with “ss”, write “ss”; for the site with “\u00df”, write its name in ASCII, as browsers read it (the form with xn--)."
+    addSource.mockImplementation(async () => {
+      useSourcesStore.setState({ error: reason, refusal: { reason, readOtherwise: true } })
+      return false
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://stra\u00dfe.de/guide/")
+    await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent(reason)
+    expect(alert).toHaveTextContent("The address in ASCII, as browsers read it: https://xn--strae-oqa.de/guide/")
+    expect(toast.error).not.toHaveBeenCalled()
+    // Il reste jusqu'à ce qu'on écrive.
+    await userEvent.type(address, "x")
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("a failure that isn't a refusal of the address is said in a toast, as before", async () => {
+    addSource.mockImplementation(async () => {
+      useSourcesStore.setState({ error: "Something went wrong", refusal: null })
       return false
     })
     render(<SourcesSection slug="acme" t={t} />)
 
-    await userEvent.type(screen.getByLabelText("Address"), "http://localhost:3000/")
+    await userEvent.type(screen.getByLabelText("Address"), "https://docs.example.com/")
     await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/isn't on the public web/)))
-    expect(screen.getByLabelText("Address")).toHaveValue("http://localhost:3000/")
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong"))
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
   it("an admin removes a source", async () => {
@@ -147,7 +293,7 @@ describe("SourcesSection", () => {
     await waitFor(() => expect(screen.getByText("0 of 100 sources")).toHaveFocus())
   })
 
-  it("the add that fills the list takes the form away: the focus goes to the count, not to the dialog", async () => {
+  it("the add that fills the list takes the form away: the focus goes to the sentence that says why, not to the dialog (R161 of #570, second round, N5)", async () => {
     useSourcesStore.setState({ sources: { sources: [SOURCE], canEdit: true, max: 2 } })
     addSource.mockImplementation(async (_slug: string, url: string) => {
       useSourcesStore.setState({ sources: { sources: [SOURCE, { ...SOURCE, id: 2, url, note: null }], canEdit: true, max: 2 } })
@@ -158,7 +304,7 @@ describe("SourcesSection", () => {
     await userEvent.type(screen.getByLabelText("Address"), "https://docs.example.com/")
     await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
 
-    await waitFor(() => expect(screen.getByText("2 of 2 sources")).toHaveFocus())
+    await waitFor(() => expect(screen.getByText("Your workspace has 2 sources, the most it can have: remove one to add another.")).toHaveFocus())
     expect(screen.queryByLabelText("Address")).not.toBeInTheDocument()
   })
 

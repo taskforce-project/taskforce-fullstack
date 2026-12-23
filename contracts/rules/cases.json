@@ -1069,7 +1069,7 @@
   ],
   "digest": {
     "description": "The digest of default.rules.json as it is, with or without null members and its own digest field.",
-    "expected": "sha256:ed874b1d970f612a4fb85122f507aa03d17b17c246879062809dee677be61174"
+    "expected": "sha256:1418f7204b9d6f5c45ef7e2c90e43608e9241938239184b70d5026938b14779d"
   },
   "issued": {
     "description": "A bundle in the form the server issues it: each rule's owner is the opaque id, in the workspace, of the person who answers for it (who: and 32 hex digits, or who:unknown), never their email; a company layer comes first, with its version and the digest of its stored rules. The runner recomputes this digest at claim time with the engine compiled from the server's, and refuses the bundle if it differs.",

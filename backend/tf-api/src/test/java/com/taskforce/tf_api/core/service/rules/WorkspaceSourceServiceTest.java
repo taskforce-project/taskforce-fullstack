@@ -137,6 +137,20 @@ class WorkspaceSourceServiceTest {
     }
 
     @Test
+    @DisplayName("un nom que les programmes lisent de deux façons se refuse avec son code : l'app y ajoute l'adresse en ASCII du navigateur (R161 de #595, M2)")
+    void a_name_read_otherwise_is_refused_with_its_code() {
+        String url = "https://stra\u00dfe.de/";
+        assertThatThrownBy(() -> service.add("acme", ADMIN, new WorkspaceSourceRequest(url, null)))
+            .isInstanceOf(BusinessException.class)
+            .hasMessage(com.taskforce.tf_api.core.service.delivery.MissionSources.refusal(url))
+            .hasFieldOrPropertyWithValue("errorCode", com.taskforce.tf_api.core.service.delivery.MissionSources.READ_OTHERWISE);
+        // Un autre refus garde le code de tous.
+        assertThatThrownBy(() -> service.add("acme", ADMIN, new WorkspaceSourceRequest("http://localhost:3000/", null)))
+            .isInstanceOf(BusinessException.class).hasFieldOrPropertyWithValue("errorCode", "BUSINESS_ERROR");
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("une adresse n'est qu'une fois dans les sources, et un espace en garde cent au plus")
     void once_and_a_hundred_at_most() {
         service.add("acme", ADMIN, new WorkspaceSourceRequest("https://docs.spring.io/spring-boot/", null));

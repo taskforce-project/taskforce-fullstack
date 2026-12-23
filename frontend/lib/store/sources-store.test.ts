@@ -11,7 +11,12 @@ vi.mock("../api/sources-service", () => ({
 
 vi.mock("../api/client", () => ({
   getErrorMessage: (err: unknown) => (err instanceof Error ? err.message : "Something went wrong"),
+  getErrorStatus: (err: unknown) => (err as { status?: number }).status,
+  getErrorCode: (err: unknown) => (err as { code?: string }).code,
 }))
+
+/** Une erreur de l'API telle que les fonctions du client la lisent : son statut, son code, sa raison. */
+const failed = (message: string, status?: number, code?: string) => Object.assign(new Error(message), { status, code })
 
 const LIST = {
   sources: [{ id: 1, url: "https://docs.spring.io/spring-boot/", note: null, addedBy: "Marie Martin", addedAt: "2026-12-06T09:00:00" }],
@@ -22,7 +27,7 @@ const LIST = {
 describe("useSourcesStore", () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    useSourcesStore.setState({ sources: null, slug: null, loadFailed: false, saving: false, error: null })
+    useSourcesStore.setState({ sources: null, slug: null, loadFailed: false, saving: false, error: null, refusal: null })
   })
 
   it("reads the sources of a workspace", async () => {
@@ -67,6 +72,28 @@ describe("useSourcesStore", () => {
 
     expect(await useSourcesStore.getState().addSource("acme", "http://localhost:3000/", null)).toBe(false)
     expect(useSourcesStore.getState()).toMatchObject({ saving: false, error: "This address isn't on the public web." })
+  })
+
+  it("keeps the server's refusal of an address, for under the field, and says when the name is read otherwise (R161 of #595, M2)", async () => {
+    const add = () => useSourcesStore.getState().addSource("acme", "https://stra\u00dfe.de/", null)
+
+    vi.mocked(service.addSource).mockRejectedValueOnce(failed("Two sites.", 400, "SITE_NAME_READ_OTHERWISE"))
+    expect(await add()).toBe(false)
+    expect(useSourcesStore.getState().refusal).toEqual({ reason: "Two sites.", readOtherwise: true })
+
+    vi.mocked(service.addSource).mockRejectedValueOnce(failed("Not the public web.", 400, "BUSINESS_ERROR"))
+    expect(await add()).toBe(false)
+    expect(useSourcesStore.getState().refusal).toEqual({ reason: "Not the public web.", readOtherwise: false })
+
+    // Une panne n'est pas un refus de l'adresse : elle se dit comme avant, et le refus d'avant s'efface.
+    vi.mocked(service.addSource).mockRejectedValueOnce(failed("Server down.", 503))
+    expect(await add()).toBe(false)
+    expect(useSourcesStore.getState()).toMatchObject({ refusal: null, error: "Server down." })
+    vi.mocked(service.addSource).mockRejectedValueOnce(failed("Two sites.", 400, "SITE_NAME_READ_OTHERWISE"))
+    await add()
+    vi.mocked(service.addSource).mockResolvedValueOnce(LIST)
+    expect(await add()).toBe(true)
+    expect(useSourcesStore.getState().refusal).toBeNull()
   })
 
   it("removes a source, or says why it couldn't", async () => {

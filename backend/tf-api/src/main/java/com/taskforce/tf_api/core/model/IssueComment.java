@@ -58,6 +58,15 @@ public class IssueComment {
     @Column(length = 128)
     private String model;
 
+    /**
+     * Un agent l'a écrit par TaskForce : par le serveur MCP, ou par la session déléguée d'une mission (V140). Une mission lit
+     * le fil de sa tâche avec elle, et Cortex celui d'une issue qu'il lit : comme le texte d'une tâche qu'un agent a écrit,
+     * c'est un contenu du dehors (ADR-032). La marque reste quand son auteur le change ensuite.
+     */
+    @Column(name = "written_by_agent", nullable = false)
+    @Builder.Default
+    private boolean writtenByAgent = false;
+
     @Column(name = "is_edited", nullable = false)
     @Builder.Default
     private boolean isEdited = false;

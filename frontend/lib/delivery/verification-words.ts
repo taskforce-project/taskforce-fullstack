@@ -1,7 +1,9 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
+import { unseenCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
+import { asciiHostOf } from "@/lib/utils/site-name"
 
 import {
   EMAIL, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageRead, type PageRule, type VerificationPage,
@@ -46,6 +48,12 @@ export interface Line {
   readonly blocks?: readonly Block[]
   /** Une adresse que la ligne nomme : un lien seulement vers GitHub (R159 P7). */
   readonly link?: string
+  /**
+   * L'adresse ou la requête d'une lecture du web que la ligne nomme, et son long texte : chaque caractère qui ne se voit pas,
+   * ou passe pour une lettre latine, s'y montre par son code, comme sur la carte d'une demande et dans la liste des sources.
+   * Un sosie d'un site ne s'y lit plus pour lui (R161 de #595, F2).
+   */
+  readonly marked?: string
   /**
    * Une longue liste (les fichiers), repliée au-delà de `fold` lignes (R161 M1), et le bouton qui la déplie (`show`), qui
    * compte les seules lignes de la liste (R161 N7 du second tour de #552).
@@ -424,11 +432,24 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
       ? fillText(v.webUntrustedImportedOne, { tool: web.importedFrom, seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedImported, { tool: web.importedFrom, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
       tone: "warn", alert: true })
+  } else if (web.untrusted.length > 0 && web.writtenByAgent) {
+    // Une tâche dont un agent a écrit le texte par TaskForce : un contenu du dehors dès le début aussi (ADR-032).
+    lines.push({ text: web.untrusted.length === 1
+      ? fillText(v.webUntrustedAgentOne, { seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrustedAgent, { count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
+      tone: "warn", alert: true })
+  } else if (web.untrusted.length > 0 && web.commentByAgent) {
+    // Un commentaire de la tâche qu'un agent a écrit par TaskForce : la mission lit le fil avec elle (ADR-032).
+    lines.push({ text: web.untrusted.length === 1
+      ? fillText(v.webUntrustedCommentOne, { seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrustedComment, { count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
+      tone: "warn", alert: true })
   } else if (web.untrusted.length > 0 && web.followUp !== null) {
     // Une reprise qui continue un contenu du dehors : la conversation qu'elle reprend, ce que sa chaîne a lu du web (B3).
     const reasons = v.webOutside as Record<string, string>
     const mission = web.followUp.of === null ? v.webFollowUpEarlier : fillText(v.webFollowUpMission, { run: web.followUp.of })
-    const outside = web.followUp.outside.map((reason) => reasons[reason] ?? reason).join(v.webOutsideAnd)
+    // Une raison d'un serveur plus récent se lit telle quelle, même un nom que tout objet porte (« constructor »).
+    const outside = web.followUp.outside.map((reason) => Object.hasOwn(reasons, reason) ? reasons[reason] : reason).join(v.webOutsideAnd)
     lines.push({ text: web.untrusted.length === 1
       ? fillText(v.webUntrustedFollowUpOne, { mission, outside, seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedFollowUp, { mission, outside, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
@@ -615,8 +636,15 @@ function request(page: VerificationPage, t: Texts): Line[] {
   if (r.issue) lines.push({ text: fillText(t.request.issue, { issue: r.issue }), tone: "muted" })
   if (r.description.state === "text") lines.push({ text: t.request.description, body: r.description.text, bodyLabel: t.showDescription })
   else lines.push(textLine(r.description, "description", t) ?? { text: t.request.noDescription, tone: "muted" })
-  if (r.writtenBy) lines.push({ text: fillText(t.request.writtenBy, { who: whoWords(r.writtenBy, t), date: when(r.writtenAt) }) })
+  // Un agent a écrit le texte de la tâche, en tout ou en partie : une seule ligne dit qui a écrit quoi, le compte au nom
+  // duquel la tâche s'est ouverte et l'agent qui en a écrit le texte. Deux lignes l'attribuaient à la personne puis à un agent
+  // (R161 de #595, M1).
+  if (r.writtenByAgent) {
+    lines.push({ text: r.writtenBy ? fillText(t.request.writtenByAgentFor, { who: whoWords(r.writtenBy, t), date: when(r.writtenAt) })
+      : t.request.writtenByAgent })
+  } else if (r.writtenBy) lines.push({ text: fillText(t.request.writtenBy, { who: whoWords(r.writtenBy, t), date: when(r.writtenAt) }) })
   if (r.importedFrom) lines.push({ text: fillText(t.request.imported, { source: r.importedFrom }) })
+  if (r.commentByAgent) lines.push({ text: t.request.commentByAgent })
   if (r.delegatedBy) lines.push({ text: fillText(t.request.delegatedBy, { who: whoWords(r.delegatedBy, t), date: when(r.delegatedAt) }) })
   const origins = t.request.origin as Record<string, string>
   if (r.origin && origins[r.origin]) lines.push({ text: fillText(origins[r.origin], { run: r.originRun ?? "?" }) })
@@ -660,13 +688,19 @@ function readWhat(r: PageRead, t: Texts): { shown: string; whole: string | null 
   return { shown: r.action === "web.search" ? `“${shown}”` : shown, whole: chars.length > READ_SHOWN ? r.what : null }
 }
 
-/** D'où vient la page d'une lecture partie, et qui l'a accordée quand elle a été demandée. */
+/**
+ * D'où vient la page d'une lecture partie, et qui l'a accordée quand elle a été demandée. Une adresse de la tâche dont le nom
+ * n'est pas en ASCII dit aussi la forme que le web lit : « given in the task » ne couvre pas un sosie (R161 de #570, second
+ * tour).
+ */
 function provenance(r: PageRead, t: Texts): Line[] {
   const w = t.read
   const lines: Line[] = []
   if (r.source) {
     lines.push({ text: r.source.kind === "task" ? w.givenInTask : r.source.kind === "workspace"
       ? fillText(w.givenInWorkspace, { who: whoWords(r.source.by, t) }) : w.found, tone: r.source.kind === "found" ? undefined : "muted" })
+    const ascii = r.source.kind === "task" ? asciiHostOf(r.what) : null
+    if (ascii !== null) lines.push({ text: fillText(w.givenInTaskAscii, { host: ascii }), tone: "muted" })
   }
   if (r.decision?.kind === "asked") lines.push({ text: fillText(w.askedAllowed, { who: whoWords(r.decision.who, t) }) })
   return lines
@@ -681,6 +715,17 @@ function outcomeOf(r: PageRead): "done" | "failed" | "refused" | "unanswered" {
   if (d?.kind === "refused") return "refused"
   if (d?.kind === "asked" && d.answer !== "ALLOWED") return d.answer === "DENIED" || d.answer === "EXPIRED" ? "refused" : "unanswered"
   return r.ok ? "done" : "failed"
+}
+
+/**
+ * La ligne de ce qui est parti, son adresse ou sa requête marquée comme sur la carte d'une demande, puis ce que disent ses
+ * marques, quand il y en a (R161 de #595, F2). Un texte retenu pour un secret ne se montre pas : rien n'y est marqué.
+ */
+function marked(line: Line, r: PageRead, shown: string, t: Texts): Line[] {
+  if (r.withheld) return [line]
+  const codes = unseenCodes(r.what)
+  const said: Line[] = codes.length > 0 ? [{ text: fillText(t.read.marked, { codes: codes.join(", ") }), tone: "muted" }] : []
+  return [{ ...line, marked: shown }, ...said]
 }
 
 /** Les lignes d'une lecture : ce qui est parti, quand, d'où vient la page, ce que l'agent a reçu, et ce qui l'a jugée. */
@@ -698,14 +743,14 @@ function readLines(r: PageRead, t: Texts): Line[] {
       : d.why === "tooLong" ? fillText(search ? w.notSearchedTooLong : w.notReadTooLong, { max })
       : fillText(search ? w.notSearchedRule : w.notReadRule,
         { reason: (d.rule?.reason ?? floorWords(d.ruleId, t) ?? fillText(w.ruleId, { id: d.ruleId ?? "?" })).replace(/\.$/, "") })
-    lines.push({ text: fillText(search ? w.searchRefused : w.pageRefused, { what: shown, date, reason }), tone: "warn",
-      ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    lines.push(...marked({ text: fillText(search ? w.searchRefused : w.pageRefused, { what: shown, date, reason }), tone: "warn",
+      ...(whole ? { body: whole, bodyLabel: label } : {}) }, r, shown, t))
     return lines
   }
   if (d?.kind === "asked" && d.answer !== "ALLOWED") {
     const words = d.answer === "DENIED" ? fillText(w.askedRefused, { who: whoWords(d.who, t) }) : d.answer === "EXPIRED" ? w.askedExpired : w.askedUnanswered
-    lines.push({ text: fillText(search ? w.askedSearch : w.askedPage, { what: shown, date, answer: words }), tone: "warn",
-      ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    lines.push(...marked({ text: fillText(search ? w.askedSearch : w.askedPage, { what: shown, date, answer: words }), tone: "warn",
+      ...(whole ? { body: whole, bodyLabel: label } : {}) }, r, shown, t))
     return lines
   }
   if (!r.ok) {
@@ -713,16 +758,16 @@ function readLines(r: PageRead, t: Texts): Line[] {
     // de TaskForce (R159 de #570, F5). Partie quand même, la lecture garde d'où vient la page et qui l'a accordée (R161 de
     // #570, F6).
     const status = !search && r.status !== null ? String(r.status) : null
-    lines.push({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, code: status ?? "" }),
-      tone: "warn", ...(whole ? { body: whole, bodyLabel: label } : {}) })
+    lines.push(...marked({ text: fillText(search ? w.searchFailed : status ? w.pageFailedStatus : w.pageFailed, { what: shown, date, code: status ?? "" }),
+      tone: "warn", ...(whole ? { body: whole, bodyLabel: label } : {}) }, r, shown, t))
     if (status && r.statusText) lines.push({ text: fillText(w.siteWords, { text: r.statusText }), tone: "muted" })
     lines.push(...provenance(r, t))
     return lines
   }
   const results = r.results === null ? "" : r.results === 1 ? w.resultOne : fillText(w.results, { count: r.results })
   const size = r.bytes !== null ? fillText(w.size, { size: sizeWords(r.bytes) }) : ""
-  lines.push({ text: search ? fillText(w.searched, { what: shown, results, date }) : fillText(w.read, { what: shown, size, date }),
-    ...(whole ? { body: whole, bodyLabel: label } : {}) })
+  lines.push(...marked({ text: search ? fillText(w.searched, { what: shown, results, date }) : fillText(w.read, { what: shown, size, date }),
+    ...(whole ? { body: whole, bodyLabel: label } : {}) }, r, shown, t))
   lines.push(...provenance(r, t))
   if (r.received) {
     lines.push({ text: fillText(w.received, { chars: r.received.chars === null ? "?" : r.received.chars.toLocaleString("en-US"),
