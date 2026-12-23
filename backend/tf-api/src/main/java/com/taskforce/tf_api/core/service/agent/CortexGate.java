@@ -236,7 +236,8 @@ public class CortexGate {
      * Le contenu du dehors que la réponse a sous les yeux, par les clés de son origine : {@link #IMPORTED} pour une issue
      * importée d'un outil de l'entreprise (séance n°22, R158), {@link #WRITTEN_BY_AGENT} pour une issue dont un agent a écrit
      * le texte par TaskForce (ADR-032). Sous les yeux : l'issue de l'écran, une issue jointe ou lue pour elle ; le tableau
-     * d'un projet, à l'écran ou joint, qui en tient une. Et {@link #COMMENT_BY_AGENT} pour une issue lue pour elle, dont
+     * d'un projet qui en tient une, joint, ou à l'écran, même quand une issue y est ouverte : l'écran montre alors aussi les
+     * titres du tableau ({@link ScreenContext#read}). Et {@link #COMMENT_BY_AGENT} pour une issue lue pour elle, dont
      * Cortex lit le fil, qui tient un commentaire qu'un agent a écrit. Vide quand rien n'en vient.
      */
     @Transactional(readOnly = true)
@@ -251,8 +252,15 @@ public class CortexGate {
         List<Long> ids = new ArrayList<>(issuesRead == null ? List.of() : issuesRead);
         seen.stream().map(Screen::issueId).forEach(ids::add);
         List<Long> wanted = ids.stream().filter(Objects::nonNull).distinct().toList();
-        List<Long> boards = seen.stream().filter(s -> s.issueId() == null).map(Screen::projectId).filter(Objects::nonNull)
-            .distinct().toList();
+        // Le tableau de l'écran, une issue ouverte ou non ; un tableau joint. Une issue jointe vient seule, sans son tableau.
+        List<Long> shown = new ArrayList<>();
+        if (!ctx.screen().isEmpty()) {
+            shown.add(ctx.screen().projectId());
+        }
+        if (attached != null) {
+            attached.stream().filter(s -> s.issueId() == null).map(Screen::projectId).forEach(shown::add);
+        }
+        List<Long> boards = shown.stream().filter(Objects::nonNull).distinct().toList();
         Set<String> outside = new LinkedHashSet<>();
         if (!wanted.isEmpty() && issues.existsByIdInAndProjectWorkspaceIdAndImportedFromIsNotNull(wanted, ctx.workspaceId())
             || boards.stream().anyMatch(issues::existsByProjectIdAndImportedFromIsNotNull)) {

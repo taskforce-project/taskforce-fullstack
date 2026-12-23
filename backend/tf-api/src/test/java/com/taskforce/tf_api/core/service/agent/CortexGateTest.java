@@ -329,6 +329,20 @@ class CortexGateTest {
     }
 
     @Test
+    @DisplayName("une issue ouverte sur un tableau : l'écran montre aussi les titres du tableau, qui comptent")
+    void the_board_of_an_open_issue_is_in_view() {
+        AgentContext onIssue = new AgentContext("acme", 1L, 7L, new Screen(30L, 350L));
+        when(issues.existsByProjectIdAndWrittenByAgentTrue(30L)).thenReturn(true);
+        when(issues.existsByProjectIdAndImportedFromIsNotNull(30L)).thenReturn(true);
+
+        // L'issue ouverte n'a rien du dehors ; une autre issue du tableau, si.
+        assertThat(gate.outsideInView(onIssue, List.of(), List.of()))
+            .containsExactly(CortexGate.IMPORTED, CortexGate.WRITTEN_BY_AGENT);
+        // Une issue jointe vient seule : son tableau n'est pas montré.
+        assertThat(gate.outsideInView(new AgentContext("acme", 1L, 7L), List.of(new Screen(30L, 350L)), null)).isEmpty();
+    }
+
+    @Test
     @DisplayName("la liste des issues : celles d'un projet nommé par sa clé, sinon l'espace ; un autre outil ne compte pas")
     void listing_issues_checks_the_project_or_the_workspace() {
         AgentContext ctx = new AgentContext("acme", 1L, 7L);
