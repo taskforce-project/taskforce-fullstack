@@ -152,7 +152,8 @@ export function SignupForm({
 
     setIsLoading(true);
     try {
-      setRegisterData(sanitizedData);
+      // Une inscription qui repart d'ici demande son propre code : celui d'avant, s'il y en a eu un, ne compte plus.
+      setRegisterData({ ...sanitizedData, codeSentTo: undefined });
       router.push("/auth/register/verification");
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);

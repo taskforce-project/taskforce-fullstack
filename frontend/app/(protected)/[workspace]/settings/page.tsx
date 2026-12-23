@@ -22,6 +22,7 @@ import { Switch } from "@/components/ui/switch"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useAuth } from "@/lib/contexts/auth-context"
 import { useUserStore } from "@/lib/store/user-store"
+import { profileChanges } from "@/lib/validation/profile-changes"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 import { DeleteConfirmDialog } from "@/components/dialogs/delete-confirm-dialog"
 import { useSettingsStore } from "@/lib/store/settings-store"
@@ -39,13 +40,17 @@ import { DesktopAiPanel } from "@/components/settings/desktop-ai-panel"
 import { EvalBankPanel } from "@/components/settings/eval-bank-panel"
 import { InstanceAiPanel } from "@/components/settings/instance-ai-panel"
 import { DesktopSessionsCard } from "@/components/settings/desktop-sessions-card"
+import { DataExport } from "@/components/settings/data-export"
 import { showUpdateState } from "@/components/desktop/desktop-update-toast"
+import { DesktopOtherWork } from "@/components/desktop/desktop-other-work"
+import { DesktopPlanCard } from "@/components/desktop/desktop-plan-card"
+import { DesktopSignInPrompt } from "@/components/desktop/desktop-sign-in-prompt"
 import { PasskeysCard } from "@/components/settings/passkeys-card"
 import { BrandLogo } from "@/components/ui/brand-logo"
 import { ProfileOverview } from "@/components/profile/profile-overview"
 import { MemberSkillsCard } from "@/components/members/member-skills-card"
 import { MemberAvailabilityCard } from "@/components/members/member-availability-card"
-import { exportMyData, deleteMyAccount, deleteMyAccountImmediately, restoreMyAccount } from "@/lib/api/gdpr-service"
+import { deleteMyAccount, deleteMyAccountImmediately, restoreMyAccount } from "@/lib/api/gdpr-service"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { getTwoFactorStatus, disableTwoFactor } from "@/lib/api/user-service"
 import { TwoFactorSetupDialog } from "@/components/dialogs/two-factor-setup-dialog"
@@ -61,8 +66,10 @@ import { USER_ROUTES } from "@/lib/config/api-routes"
 import { cn } from "@/lib/utils"
 import { notifyProgress } from "@/lib/notify"
 import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
-import { useDesktopTransferStore } from "@/lib/store/desktop-transfer-store"
+import { ACCOUNT_ONLY } from "@/lib/account-only"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
+import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
+import { useSettingsFocus } from "@/lib/hooks/use-settings-focus"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 export type SettingsSection =
@@ -147,16 +154,33 @@ function FormField({ label, hint, children }: Readonly<{ label: string; hint?: s
 /**
  * Section de réglages « façon Claude » : plus de carte encadrée - juste un titre, une description et le
  * contenu directement, séparés par un filet discret entre sections (retour user : « pas de cards à
- * l'intérieur, juste le contenu direct à droite »). Le variant danger garde un titre rouge pour l'alerte.
+ * l'intérieur, juste le contenu direct à droite »). Le variant danger garde un titre rouge pour l'alerte. Une section
+ * qu'un lien peut viser (cf. `useSettingsFocus`) donne la section et son titre : le titre peut alors prendre le focus.
  */
-function SectionCard({ title, description, children, danger = false }: Readonly<{ title: string; description?: string; children: React.ReactNode; danger?: boolean }>) {
+function SectionCard({ title, description, children, danger = false, target }: Readonly<{
+  title: string
+  description?: string
+  children: React.ReactNode
+  danger?: boolean
+  target?: { section: React.Ref<HTMLElement>; heading: React.Ref<HTMLHeadingElement> }
+}>) {
   return (
-    <section className={cn(
+    <section ref={target?.section} className={cn(
       "border-b pb-6 last:border-b-0 last:pb-0",
       danger ? "border-destructive/25" : "border-border/60"
     )}>
       <div className="mb-4">
-        <h3 className={cn("text-sm font-semibold", danger ? "text-destructive" : "text-foreground")}>{title}</h3>
+        <h3
+          ref={target?.heading}
+          tabIndex={target ? -1 : undefined}
+          className={cn(
+            "text-sm font-semibold",
+            danger ? "text-destructive" : "text-foreground",
+            target && "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+          )}
+        >
+          {title}
+        </h3>
         {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
       </div>
       {children}
@@ -240,20 +264,18 @@ function ProfilePanel() {
   }
 
   const handleSave = async () => {
+    const result = profileChanges({ firstName, lastName, displayName, avatarUrl }, user)
+    if ("refused" in result) {
+      toast.error(result.refused)
+      return
+    }
+    if (Object.keys(result.changes).length === 0) {
+      toast.info("No changes to save")
+      return
+    }
     setSaving(true)
     try {
-      const payload: Record<string, string> = {}
-      if (firstName !== user?.firstName)         payload.firstName   = firstName
-      if (lastName !== user?.lastName)           payload.lastName    = lastName
-      if (displayName !== user?.displayName)     payload.displayName = displayName
-      if (avatarUrl !== (user?.avatarUrl ?? "")) payload.avatarUrl   = avatarUrl
-
-      if (Object.keys(payload).length === 0) {
-        toast.info("No changes to save")
-        return
-      }
-
-      await updateProfile(payload)
+      await updateProfile(result.changes)
       await refreshUser()
       toast.success("Profile updated")
     } catch {
@@ -347,7 +369,7 @@ function ProfilePanel() {
           <FormField label="Display name" hint="Shown across Taskforce. Defaults to First + Last.">
             <StyledInput value={displayName} onChange={(e) => setDisplayName(e.target.value)} placeholder={`${firstName} ${lastName}`.trim() || "Display name"} />
           </FormField>
-          <FormField label="Email" hint="Managed via your identity provider.">
+          <FormField label="Email" hint={CONSTANTS_EN.accountPage.emailHint}>
             <StyledInput type="email" value={user?.email ?? ""} readOnly />
           </FormField>
           {/* Les champs « Role / Title » et « Skills » ont été RETIRÉS : ils n'étaient jamais chargés ni
@@ -375,27 +397,78 @@ function ProfilePanel() {
 }
 
 /**
- * Compte dans l'app desktop : le compte TaskForce vit en ligne (adresse, mot de passe, double authentification,
- * suppression), l'app ne garde que la session de cet ordinateur et les projets.
+ * Compte dans l'app desktop. Il est facultatif (le CEO, 06/12/2026) : sans lui, l'app propose de se connecter, ce qui
+ * relie un compte au travail de cet ordinateur ; avec lui, le compte vit en ligne (adresse, mot de passe, double
+ * authentification, suppression) et l'app ne garde que la session de cet ordinateur. Le travail ouvert porte un nom, et
+ * celui des autres personnes du poste se rouvre d'ici (R159, B1 de la PR 1).
  */
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
+  const t = usePreferencesStore((s) => s.t.desktopAccount)
+  const plan = usePreferencesStore((s) => s.t.desktopLicense)
+  const account = useDesktopAccountStore((s) => s.account)
+  const profiles = useDesktopAccountStore((s) => s.profiles)
+  const load = useDesktopAccountStore((s) => s.load)
+  const loadProfiles = useDesktopAccountStore((s) => s.loadProfiles)
+  const planCard = useRef<HTMLElement>(null)
+  const planTitle = useRef<HTMLHeadingElement>(null)
+  // Le compte et les profils lus : les cartes au-dessus de l'offre ont leur taille, l'offre ne bouge plus.
+  const [settled, setSettled] = useState(false)
+
+  useEffect(() => {
+    let current = true
+    void Promise.allSettled([load(), loadProfiles()]).then(() => {
+      if (current) setSettled(true)
+    })
+    return () => {
+      current = false
+    }
+  }, [load, loadProfiles])
+  // « See your plan », dans le bandeau de la licence, vise la carte de l'offre.
+  useSettingsFocus("plan", planCard, planTitle, settled)
+
+  const workName = profiles?.current ? (
+    <FormField label={t.workName} hint={t.workNameHint}>
+      <StyledInput aria-label={t.workName} value={profiles.current.name || t.unnamed} readOnly />
+    </FormField>
+  ) : null
+
   return (
     <div className="flex flex-col gap-4">
-      <SectionCard title="Account info" description="Your TaskForce account is online. Your projects stay on this computer.">
-        <div className="flex flex-col gap-5">
-          <FormField label="Email" hint="Change it, your password or two-step verification from your online account.">
-            <StyledInput type="email" value={user?.email ?? ""} readOnly />
-          </FormField>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => void desktopBridge()?.openAccountPage()}>
-              Manage account online
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => void logout()}>
-              Sign out of this computer
-            </Button>
+      {account?.signedIn === false && (
+        <SectionCard title={t.title} description={t.withoutAccount}>
+          <div className="flex flex-col gap-5">
+            {workName}
+            <DesktopSignInPrompt />
           </div>
-        </div>
+        </SectionCard>
+      )}
+      {account?.signedIn === true && (
+        <SectionCard title={t.infoTitle} description={t.infoDescription}>
+          <div className="flex flex-col gap-5">
+            <FormField label={t.email} hint={t.emailHint}>
+              <StyledInput type="email" aria-label={t.email} value={account.email || user?.email || ""} readOnly />
+            </FormField>
+            {workName}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={() => void desktopBridge()?.openAccountPage()}>
+                {t.manageOnline}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => void logout()}>
+                {t.signOut}
+              </Button>
+            </div>
+          </div>
+        </SectionCard>
+      )}
+      {profiles && profiles.others.length > 0 && (
+        <SectionCard title={t.otherWorkTitle} description={t.otherWorkDescription}>
+          <DesktopOtherWork others={profiles.others} />
+        </SectionCard>
+      )}
+      {/* L'offre du poste : gratuite pour une personne seule, l'équipe sinon (le CEO, 06/12/2026). */}
+      <SectionCard title={plan.title} description={plan.description} target={{ section: planCard, heading: planTitle }}>
+        <DesktopPlanCard />
       </SectionCard>
       <DesktopAppSection />
     </div>
@@ -475,8 +548,37 @@ function DesktopAppSection() {
   )
 }
 
+/** Le compte dans les réglages : son adresse, puis son effacement (la page du compte les montre à part). */
 function AccountPanel() {
+  return (
+    <div className="flex flex-col gap-4">
+      <AccountInfo />
+      <AccountDeletion />
+    </div>
+  )
+}
+
+/** L'adresse du compte, qui ne change pas. */
+export function AccountInfo() {
+  const { user } = useAuth()
+  const t = usePreferencesStore((s) => s.t.accountPage)
+
+  return (
+    <SectionCard title="Account info" description="Manage your login and account preferences.">
+      <div className="flex flex-col gap-5">
+        <FormField label="Email" hint={t.emailHint}>
+          <StyledInput type="email" aria-label="Email" value={user?.email ?? ""} readOnly />
+        </FormField>
+      </div>
+    </SectionCard>
+  )
+}
+
+/** L'effacement du compte (RGPD art. 17), planifié ou immédiat. La page du compte le met en dernier, après l'export. */
+export function AccountDeletion() {
   const { user, refreshUser, logout } = useAuth()
+  // Au service en ligne, le compte seul : aucun espace à supprimer ni à transmettre avec lui.
+  const t = usePreferencesStore((s) => s.t.accountPage)
   const [deleting, setDeleting] = useState(false)
   // Deux options d'effacement, au choix de l'utilisateur : planifier (grâce 30 j, récupérable) ou
   // supprimer immédiatement (irréversible). Le défaut sûr = planifier.
@@ -552,130 +654,132 @@ function AccountPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <SectionCard title="Account info" description="Manage your login and account preferences.">
-        <div className="flex flex-col gap-5">
-          <FormField label="Email" hint="Managed via your identity provider.">
-            <StyledInput type="email" value={user?.email ?? ""} readOnly />
-          </FormField>
-        </div>
-      </SectionCard>
-
-      <Zone
-        variant="danger"
-        title={scheduled ? "Account deletion scheduled" : "Delete account"}
-        description={
-          scheduled
-            ? "Your account is scheduled for deletion. You can restore it during the grace period."
-            : "Choose how to delete your account: schedule with a 30-day grace period, or delete immediately."
-        }
-      >
-        {scheduled ? (
-          <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-muted-foreground">
-              Scheduled for deletion
-              {purgeLabel ? <> on <span className="font-medium text-foreground">{purgeLabel}</span></> : null}.
-              Restore it before then to keep your workspaces and access.
-            </p>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleRestore}
-              disabled={restoring}
-              className="h-8 shrink-0 gap-2 border-shape-yellow/50 text-xs"
-            >
-              {restoring ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}
-              Restore account
-            </Button>
-          </div>
-        ) : (
-        <div className="flex flex-col gap-4">
-          <RadioGroup
-            value={mode}
-            onValueChange={(v) => setMode(v === "immediate" ? "immediate" : "schedule")}
-            className="flex flex-col gap-2"
+    <Zone
+      variant="danger"
+      title={scheduled ? "Account deletion scheduled" : "Delete account"}
+      description={
+        scheduled
+          ? "Your account is scheduled for deletion. You can restore it during the grace period."
+          : "Choose how to delete your account: schedule with a 30-day grace period, or delete immediately."
+      }
+    >
+      {scheduled ? (
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground">
+            Scheduled for deletion
+            {purgeLabel ? <> on <span className="font-medium text-foreground">{purgeLabel}</span></> : null}.{" "}
+            {ACCOUNT_ONLY ? t.restoreBefore : "Restore it before then to keep your workspaces and access."}
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={handleRestore}
+            disabled={restoring}
+            className="h-8 shrink-0 gap-2 border-shape-yellow/50 text-xs"
           >
-            <label
-              htmlFor="del-schedule"
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-                mode === "schedule" ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"
-              )}
-            >
-              <RadioGroupItem value="schedule" id="del-schedule" className="mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-foreground">
-                  Schedule deletion <span className="text-xs font-normal text-muted-foreground">(recommended)</span>
-                </p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  Your account stays restorable for a <span className="font-medium text-foreground">30-day grace period</span>.
-                  After that, solo workspaces are deleted and shared ones you own are handed over to their longest-standing member.
-                </p>
-              </div>
-            </label>
-
-            <label
-              htmlFor="del-immediate"
-              className={cn(
-                "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-                mode === "immediate" ? "border-destructive bg-destructive/5" : "border-border hover:bg-muted/40"
-              )}
-            >
-              <RadioGroupItem value="immediate" id="del-immediate" className="mt-0.5" />
-              <div>
-                <p className="text-sm font-medium text-foreground">Delete immediately</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground">Permanent and irreversible</span>, with no grace period.
-                  Your data is erased right now (GDPR Art. 17). Shared workspaces you own are still handed over so their work isn&apos;t lost.
-                </p>
-              </div>
-            </label>
-          </RadioGroup>
-
-          {/* Confirmation façon GitHub : il faut ressaisir son email, quel que soit le mode. */}
-          <div className="flex justify-end">
-            <DeleteConfirmDialog
-              title={immediate ? "Delete your account permanently?" : "Schedule account deletion?"}
-              description={
-                immediate
-                  ? "This permanently deletes your account right now. It cannot be undone."
-                  : "Your account will be scheduled for deletion after a 30-day grace period. You can restore it anytime before then."
-              }
-              details={
-                immediate ? (
-                  <ul className="list-disc space-y-1 pl-4">
-                    <li>Your account and personal data are <span className="font-medium text-foreground">erased immediately</span>, with no grace period.</li>
-                    <li>Your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted now</span>.</li>
-                    <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
-                    <li>You will be signed out. <span className="font-medium text-foreground">This cannot be undone.</span></li>
-                  </ul>
-                ) : (
-                  <ul className="list-disc space-y-1 pl-4">
-                    <li>Your access stays active during a <span className="font-medium text-foreground">30-day grace period</span> - you can restore the account until then.</li>
-                    <li>After that, your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted</span>.</li>
-                    <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
-                  </ul>
-                )
-              }
-              confirmLabel={immediate ? "Delete permanently" : "Schedule deletion"}
-              confirmText={user?.email ?? ""}
-              confirmTextLabel={
-                <>
-                  To confirm, type your email{" "}
-                  <span className="font-medium text-foreground">{user?.email}</span>
-                </>
-              }
-              onConfirm={immediate ? handleDeleteImmediate : handleDelete}
-            >
-              <Button variant="destructive" size="sm" className="h-8 shrink-0 text-xs" disabled={deleting}>
-                {immediate ? "Delete immediately" : "Schedule deletion"}
-              </Button>
-            </DeleteConfirmDialog>
-          </div>
+            {restoring ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}
+            Restore account
+          </Button>
         </div>
-        )}
-      </Zone>
-    </div>
+      ) : (
+      <div className="flex flex-col gap-4">
+        <RadioGroup
+          value={mode}
+          onValueChange={(v) => setMode(v === "immediate" ? "immediate" : "schedule")}
+          className="flex flex-col gap-2"
+        >
+          <label
+            htmlFor="del-schedule"
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+              mode === "schedule" ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"
+            )}
+          >
+            <RadioGroupItem value="schedule" id="del-schedule" className="mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-foreground">
+                Schedule deletion <span className="text-xs font-normal text-muted-foreground">(recommended)</span>
+              </p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Your account stays restorable for a <span className="font-medium text-foreground">30-day grace period</span>.{" "}
+                {ACCOUNT_ONLY
+                  ? t.scheduleAfter
+                  : "After that, solo workspaces are deleted and shared ones you own are handed over to their longest-standing member."}
+              </p>
+            </div>
+          </label>
+
+          <label
+            htmlFor="del-immediate"
+            className={cn(
+              "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
+              mode === "immediate" ? "border-destructive bg-destructive/5" : "border-border hover:bg-muted/40"
+            )}
+          >
+            <RadioGroupItem value="immediate" id="del-immediate" className="mt-0.5" />
+            <div>
+              <p className="text-sm font-medium text-foreground">Delete immediately</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Permanent and irreversible</span>, with no grace period.{" "}
+                {ACCOUNT_ONLY
+                  ? t.immediateErases
+                  : "Your data is erased right now (GDPR Art. 17). Shared workspaces you own are still handed over so their work isn't lost."}
+              </p>
+            </div>
+          </label>
+        </RadioGroup>
+
+        {/* Confirmation façon GitHub : il faut ressaisir son email, quel que soit le mode. */}
+        <div className="flex justify-end">
+          <DeleteConfirmDialog
+            title={immediate ? "Delete your account permanently?" : "Schedule account deletion?"}
+            description={
+              immediate
+                ? "This permanently deletes your account right now. It cannot be undone."
+                : "Your account will be scheduled for deletion after a 30-day grace period. You can restore it anytime before then."
+            }
+            details={
+              immediate ? (
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>Your account and personal data are <span className="font-medium text-foreground">erased immediately</span>, with no grace period.</li>
+                  {ACCOUNT_ONLY ? <li>{t.immediateSignsOut}</li> : (
+                    <>
+                      <li>Your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted now</span>.</li>
+                      <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
+                    </>
+                  )}
+                  <li>You will be signed out. <span className="font-medium text-foreground">This cannot be undone.</span></li>
+                </ul>
+              ) : (
+                <ul className="list-disc space-y-1 pl-4">
+                  <li>Your access stays active during a <span className="font-medium text-foreground">30-day grace period</span> - you can restore the account until then.</li>
+                  {ACCOUNT_ONLY ? <li>{t.scheduleSignsOut}</li> : (
+                    <>
+                      <li>After that, your solo workspaces and all their data are <span className="font-medium text-foreground">permanently deleted</span>.</li>
+                      <li>Shared workspaces you own are <span className="font-medium text-foreground">handed over to their longest-standing member</span>, so their work isn&apos;t lost.</li>
+                    </>
+                  )}
+                </ul>
+              )
+            }
+            confirmLabel={immediate ? "Delete permanently" : "Schedule deletion"}
+            confirmText={user?.email ?? ""}
+            confirmTextLabel={
+              <>
+                To confirm, type your email{" "}
+                <span className="font-medium text-foreground">{user?.email}</span>
+              </>
+            }
+            onConfirm={immediate ? handleDeleteImmediate : handleDelete}
+          >
+            <Button variant="destructive" size="sm" className="h-8 shrink-0 text-xs" disabled={deleting}>
+              {immediate ? "Delete immediately" : "Schedule deletion"}
+            </Button>
+          </DeleteConfirmDialog>
+        </div>
+      </div>
+      )}
+    </Zone>
   )
 }
 
@@ -1061,15 +1165,12 @@ function SecurityPanel() {
 }
 
 /**
- * Déplacer ou garder l'espace entier : son fichier (Brain OS et projets), l'import d'un tel fichier comme nouvel
- * espace, et dans l'app desktop la copie directe vers la webapp.
+ * Déplacer ou garder l'espace entier : son fichier (Brain OS et projets), et l'import d'un tel fichier comme nouvel
+ * espace, sur cet ordinateur ou sur un autre.
  */
 function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
   const router = useRouter()
   const importWorkspace = useWorkspaceStore((s) => s.importWorkspace)
-  const sendWorkspace = useDesktopTransferStore((s) => s.sendWorkspace)
-  const openWeb = useDesktopTransferStore((s) => s.openWeb)
-  const moving = useDesktopTransferStore((s) => s.moving)
   const [importing, setImporting] = useState(false)
 
   async function handleDownload() {
@@ -1095,18 +1196,6 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
     router.push(`/${workspace.slug}`)
   }
 
-  async function handleSend() {
-    const workspace = await sendWorkspace(slug)
-    if (!workspace) {
-      toast.error(useDesktopTransferStore.getState().error ?? "The workspace wasn't copied. Please try again.")
-      return
-    }
-    const url = workspace.url
-    toast.success(`"${workspace.name}" is in the web app`, url
-      ? { action: { label: "Open", onClick: () => openWeb(url) } }
-      : undefined)
-  }
-
   return (
     <SectionCard
       title="Move or back up this workspace"
@@ -1117,7 +1206,7 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
           <div>
             <p className="text-sm font-medium text-foreground">Workspace file</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Download it to keep a copy, or to open it in the {IS_DESKTOP ? "web app" : "desktop app"}.
+              Download it to keep a copy, or to open it {IS_DESKTOP ? "on another computer" : "in the desktop app"}.
             </p>
           </div>
           <Button variant="outline" size="sm" className="h-8 shrink-0 text-xs" onClick={() => void handleDownload()}>
@@ -1140,19 +1229,6 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
             />
           </label>
         </div>
-        {IS_DESKTOP && (
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-medium text-foreground">Copy to the web app</p>
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Creates a new workspace in the web app with all of this one. It stays on this computer too.
-              </p>
-            </div>
-            <Button size="sm" className="h-8 shrink-0 text-xs" disabled={moving !== null} onClick={() => void handleSend()}>
-              {moving !== null ? "Copying…" : "Copy"}
-            </Button>
-          </div>
-        )}
       </div>
     </SectionCard>
   )
@@ -1664,27 +1740,7 @@ function IntegrationsPanel() {
 // ---------------------------------------------------------------------------
 
 function PrivacyPanel() {
-  const [loading, setLoading] = useState(false)
   const setSection = useSettingsStore((s) => s.setSection)
-
-  const handleExport = async () => {
-    setLoading(true)
-    try {
-      const data = await exportMyData()
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement("a")
-      a.href = url
-      a.download = "taskforce-my-data.json"
-      a.click()
-      URL.revokeObjectURL(url)
-      toast.success("Your data has been exported (JSON download).")
-    } catch {
-      toast.error("Export failed. Try again or contact contact@taskforce-project.fr.")
-    } finally {
-      setLoading(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -1703,24 +1759,8 @@ function PrivacyPanel() {
         </p>
       </SectionCard>
 
-      <SectionCard title="Request your data" description="Receive a full export of all personal data we hold about you.">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-foreground">Export my data</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Download a JSON export of your personal data right away (GDPR Art. 20 - portability).
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="shrink-0 h-8 text-xs"
-            disabled={loading}
-            onClick={handleExport}
-          >
-            {loading ? "Exporting…" : "Export my data"}
-          </Button>
-        </div>
+      <SectionCard title="Request your data">
+        <DataExport description={CONSTANTS_EN.dataExport.settingsDescription} />
       </SectionCard>
 
       {IS_DESKTOP && (

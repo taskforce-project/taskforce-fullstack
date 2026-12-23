@@ -413,6 +413,25 @@ class DesktopSessionServiceTest {
         }
 
         @Test
+        @DisplayName("un nouveau mot de passe ferme tous les ordinateurs, et l'accord que l'app n'a pas encore échangé")
+        void a_new_password_closes_everything() {
+            DesktopSession windows = DesktopSession.builder().id(1L).user(ada).name("Windows").tokenHash("h1").build();
+            DesktopSession linux = DesktopSession.builder().id(2L).user(ada).name("Linux").tokenHash("h2").build();
+            when(sessionRepository.findByUserIdAndRevokedAtIsNullOrderByCreatedAtDesc(7L)).thenReturn(List.of(windows, linux));
+            when(userRepository.findById(8L)).thenReturn(Optional.of(
+                User.builder().id(8L).email("bob@example.com").keycloakId("kc-bob").isActive(true).build()));
+            String adas = authorize();
+            String bobs = query(service.authorize(8L, new DesktopAuthorizeRequest(CHALLENGE, REDIRECT, STATE))).get("code");
+
+            service.revokeAll(7L);
+
+            assertThat(List.of(windows, linux)).extracting(DesktopSession::getRevokedAt)
+                .containsOnly(LocalDateTime.of(2026, 10, 19, 20, 0));
+            assertThatThrownBy(() -> service.exchange(tokenRequest(adas))).isInstanceOf(BusinessException.class);
+            assertThat(service.exchange(tokenRequest(bobs)).token()).isNotNull();
+        }
+
+        @Test
         @DisplayName("la session d'un autre compte n'existe pas")
         void other_accounts_sessions() {
             when(sessionRepository.findByIdAndUserIdAndRevokedAtIsNull(9L, 7L)).thenReturn(Optional.empty());

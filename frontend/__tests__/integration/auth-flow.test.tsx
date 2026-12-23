@@ -292,10 +292,17 @@ describe('Integration Tests - Authentication Flow', () => {
       expect(authService.register).toHaveBeenCalledTimes(1);
       
       // Step 2: Verify OTP
-      const otpResponse = await authService.verifyOtp('newuser@example.com', '123456');
+      const signUp = {
+        email: 'newuser@example.com',
+        otpCode: '123456',
+        password: 'NewUser@2024!',
+        firstName: 'New',
+        lastName: 'User',
+      };
+      const otpResponse = await authService.verifyOtp(signUp);
       expect(otpResponse.verified).toBe(true);
       expect(otpResponse.authData).toBeDefined();
-      expect(authService.verifyOtp).toHaveBeenCalledWith('newuser@example.com', '123456');
+      expect(authService.verifyOtp).toHaveBeenCalledWith(signUp);
     });
   });
 

@@ -25,6 +25,12 @@ describe("DesktopLegal", () => {
   it("confidentialité : le modèle de voix vient de Hugging Face après le premier démarrage, et la date du changement est dite", () => {
     render(<DesktopLegal kind="privacy" />)
     expect(screen.getByText(/After its\s+first start, the app downloads the speech model once from Hugging Face/)).toBeInTheDocument()
-    expect(screen.getByText("Last updated: 9 November 2026.")).toBeInTheDocument()
+    expect(screen.getByText("Last updated: 15 December 2026.")).toBeInTheDocument()
+  })
+
+  it("confidentialité : le compte est facultatif, et il n'y a pas de webapp où copier le travail", () => {
+    render(<DesktopLegal kind="privacy" />)
+    expect(screen.getByText(/A TaskForce account is optional/)).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/web app/)
   })
 })

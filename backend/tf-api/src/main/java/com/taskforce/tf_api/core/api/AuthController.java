@@ -27,10 +27,12 @@ import com.taskforce.tf_api.core.dto.response.AuthResponse;
 import com.taskforce.tf_api.core.dto.response.RegisterResponse;
 import com.taskforce.tf_api.core.dto.response.VerifyOtpResponse;
 import com.taskforce.tf_api.core.service.AuthService;
+import com.taskforce.tf_api.shared.security.ClientAddress;
 import com.taskforce.tf_api.shared.security.HumanChallengeService;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 import com.taskforce.tf_api.shared.security.TurnstileService;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
+import com.taskforce.tf_api.shared.exception.PublicMessage;
 import com.taskforce.tf_api.shared.util.LogSafe;
 
 import jakarta.validation.Valid;
@@ -54,6 +56,7 @@ public class AuthController {
     private final HumanChallengeService humanChallengeService;
     private final TurnstileService turnstileService;
     private final RefreshTokenCookie refreshCookie;
+    private final ClientAddress clientAddress;
 
     @Value("${security.turnstile.site-key:}")
     private String turnstileSiteKey;
@@ -82,7 +85,7 @@ public class AuthController {
 
     /**
      * Inscription d'un nouvel utilisateur (Étape 1/2)
-     * Crée le compte dans Keycloak et envoie l'OTP
+     * Envoie un code à l'adresse ; le compte est créé à l'étape 2
      * POST /api/auth/register
      */
     @PostMapping("/register")
@@ -98,7 +101,7 @@ public class AuthController {
         // d'entrer dans le domaine. Le défi signé, lui, reste dans AuthService, où il garde
         // l'inscription elle-même.
         String refusTurnstile = turnstileService.verify(
-            request.getTurnstileToken(), clientIp(httpRequest));
+            request.getTurnstileToken(), clientAddress.of(httpRequest));
         if (refusTurnstile != null) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ApiResponse.error(refusTurnstile));
@@ -108,18 +111,18 @@ public class AuthController {
             RegisterResponse response = authService.register(request);
 
             return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Account created. Please verify your email.", response));
+                .body(ApiResponse.success("Sign-up received", response));
 
         } catch (Exception e) {
             log.error("Erreur lors de l'inscription : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
     /**
      * Vérification du code OTP et finalisation de l'inscription (Étape 2/2)
-     * Vérifie l'OTP et crée l'utilisateur en DB
+     * Vérifie le code et crée le compte
      * POST /api/auth/verify-otp
      */
     @PostMapping("/verify-otp")
@@ -138,7 +141,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de la vérification OTP : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
@@ -162,7 +165,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors du renvoi OTP : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
@@ -183,7 +186,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de la connexion : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
@@ -223,7 +226,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de la demande de réinitialisation : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
@@ -247,7 +250,7 @@ public class AuthController {
         } catch (Exception e) {
             log.error("Erreur lors de la réinitialisation du mot de passe : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
@@ -282,7 +285,7 @@ public class AuthController {
             // Refresh rejeté/expiré → purger le cookie (session morte) + 401.
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.clear().toString())
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
@@ -309,24 +312,8 @@ public class AuthController {
             // Même en cas d'erreur serveur, on efface le cookie de refresh côté client.
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .header(HttpHeaders.SET_COOKIE, refreshCookie.clear().toString())
-                .body(ApiResponse.error(e.getMessage()));
+                .body(ApiResponse.error(PublicMessage.of(e)));
         }
     }
 
-    /**
-     * Adresse de l'appelant, transmise à Turnstile pour affiner son jugement.
-     *
-     * <p>Derrière nginx, {@code getRemoteAddr()} renvoie l'adresse du proxy et non celle du visiteur :
-     * on lit donc {@code X-Forwarded-For} en priorité, en ne gardant que le <b>premier</b> élément —
-     * les suivants sont les proxys traversés. Cet en-tête est falsifiable par le client, mais
-     * l'enjeu ici est la qualité d'un signal anti-robot, pas une décision d'autorisation : au pire
-     * Turnstile juge sur une adresse erronée, et le refus reste fondé sur le jeton.</p>
-     */
-    private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
-    }
 }

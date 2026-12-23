@@ -103,7 +103,17 @@ class GdprServiceTest {
         u.setDeletionScheduledAt(LocalDateTime.now().minusDays(31));
         when(userRepository.findById(1L)).thenReturn(Optional.of(u));
         // 2 workspaces possédés : 10 (partagé) et 20 (solo).
-        when(jdbcTemplate.queryForList(anyString(), eq(Long.class), any())).thenReturn(List.of(10L, 20L));
+        when(jdbcTemplate.queryForList(org.mockito.ArgumentMatchers.contains("FROM workspaces"), eq(Long.class), any()))
+            .thenReturn(List.of(10L, 20L));
+        // Son équipe du service en ligne (30), dont elle est le membre OWNER, qui passe à son admin le plus ancien (77).
+        when(jdbcTemplate.query(org.mockito.ArgumentMatchers.startsWith("SELECT organization_id FROM organization_members"),
+            any(ResultSetExtractor.class), eq(1L))).thenReturn(30L);
+        when(jdbcTemplate.query(eq("SELECT id FROM organizations WHERE id = ? FOR UPDATE"), any(ResultSetExtractor.class),
+            eq(30L))).thenReturn(null);
+        when(jdbcTemplate.query(org.mockito.ArgumentMatchers.startsWith("SELECT role FROM organization_members"),
+            any(ResultSetExtractor.class), eq(1L), eq(30L))).thenReturn("OWNER");
+        when(jdbcTemplate.query(org.mockito.ArgumentMatchers.contains("ORDER BY role = 'ADMIN' DESC"), any(ResultSetExtractor.class),
+            eq(30L))).thenReturn(77L);
         // ws 10 → héritier 99 ; ws 20 → aucun (solo).
         when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), eq(10L), eq(1L))).thenReturn(99L);
         when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), eq(20L), eq(1L))).thenReturn(null);
@@ -123,6 +133,16 @@ class GdprServiceTest {
         // Passage de flambeau sur le partagé, suppression du solo.
         verify(jdbcTemplate).update("UPDATE workspaces SET owner_id = ? WHERE id = ?", 99L, 10L);
         verify(jdbcTemplate).update("DELETE FROM workspaces WHERE id = ?", 20L);
+        // L'équipe se verrouille et le rôle se relit après (deux membres qui s'effacent en même temps passent l'un après
+        // l'autre), la personne la quitte, puis son héritier en devient le propriétaire : une équipe n'a qu'un OWNER.
+        org.mockito.InOrder handover = org.mockito.Mockito.inOrder(jdbcTemplate);
+        handover.verify(jdbcTemplate).query(eq("SELECT id FROM organizations WHERE id = ? FOR UPDATE"),
+            any(ResultSetExtractor.class), eq(30L));
+        handover.verify(jdbcTemplate).query(org.mockito.ArgumentMatchers.startsWith("SELECT role FROM organization_members"),
+            any(ResultSetExtractor.class), eq(1L), eq(30L));
+        handover.verify(jdbcTemplate).update("DELETE FROM organization_members WHERE user_id = ?", 1L);
+        handover.verify(jdbcTemplate).update(org.mockito.ArgumentMatchers.startsWith("UPDATE organization_members SET role = 'OWNER'"),
+            eq(30L), eq(77L));
         // Anonymisation + purge marquée terminée + accès IdP coupé.
         assertThat(u.getEmail()).isEqualTo("deleted-1@anonymized.invalid");
         assertThat(u.getIsActive()).isFalse();

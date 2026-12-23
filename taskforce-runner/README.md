@@ -18,19 +18,26 @@ merges anything: the decision stays human.
 | Where | Rights |
 |---|---|
 | Repository | An **isolated worktree** on a new branch `tf/<key>-<title>-r<run>`. Your checkout and your current branch are never touched. |
-| Machine | Each action is judged before it runs by the **rules of the task**, which TaskForce sends with it (default table in [`contracts/rules`](../contracts/rules/default.rules.json)). By default: reading and editing the copy, reading commands in the copy (`cd`, `pwd`, `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `stat`, `diff`), local commits and `git status/diff/log/show/add` run freely; the web, publishing, messages, payments and **anything the table does not know** wait for **your approval in TaskForce**, on the issue: Allow or Deny. The runner asks you itself, before the action runs, whatever Claude Code's own permissions say. No answer within 10 minutes means denied. The agent does not run the repository's scripts (`npm`, `yarn` or `pnpm` test and run): while your computer is not isolated, they would run whatever the agent wrote, so the **runner runs the project's test command itself, after the agent** (below). A path outside the copy or in `.git`, a command substitution, a variable or another expansion of the shell, a redirection to a file, or an argument naming a path outside the copy (a value attached to a short option included) is never allowed by a rule: it is asked or denied. `git push` and `gh` are always refused: the runner pushes and opens the pull request itself, after the agent. A mission on a public repository does not start for now (decided on 28/10/2026, until the runner's tests have been tried). The settings of the cloned repository (`.claude/settings*.json`: hooks, API URL) are ignored (`--setting-sources user`): only yours and the runner's apply. |
+| Machine | Each action is judged before it runs by the **rules of the task**, which TaskForce sends with it (default table in [`contracts/rules`](../contracts/rules/default.rules.json)). By default: reading and editing the copy, reading commands in the copy (`cd`, `pwd`, `ls`, `cat`, `head`, `tail`, `wc`, `grep`, `stat`, `diff`), local commits and `git status/diff/log/show/add` run freely; the web, publishing, messages, payments and **anything the table does not know** wait for **your approval in TaskForce**, on the issue: Allow or Deny. The runner asks you itself, before the action runs, whatever Claude Code's own permissions say. No answer within 10 minutes means denied. The agent does not run the repository's scripts (`npm`, `yarn` or `pnpm` test and run): while your computer is not isolated, they would run whatever the agent wrote, so the **runner runs the project's test command itself, after the agent** (below). A path outside the copy or in a `.git` folder at any depth, a `git` command run in a folder that may be another repository, a command with any form of the shell the runner does not read exactly (a substitution, a variable or another expansion, a redirection to a file, a comment), a line too long to judge in a moment, or an argument naming a path outside the copy (a value attached to a short option included) is never allowed by a rule: it is asked or denied. `git push` and `gh` are always refused: the runner pushes and opens the pull request itself, after the agent. A mission on a public repository does not start for now (decided on 28/10/2026, until the runner's tests have been tried). Claude Code starts without the settings of the cloned repository (`.claude/settings*.json`: hooks, API URL) and without your own settings, skills, agents and plugins (`--setting-sources ""`): only the runner's settings and those your organization manages apply. The model of a task is `agent.model`, or the one chosen when delegating, or your account's default: not the one of your Claude Code settings. |
 | TaskForce | Through the MCP server of the instance, **as the person who delegated**, with their rights as a ceiling, narrowed to: the run's workspace for reading; for writing, the issue it was given (its fields, column, checklist and comments) and new issues in the run's project; never a deletion. Past `agent.maxTaskForceChanges` changes in a mission (30 by default), each further change waits for **your approval in TaskForce**. |
 | GitHub | Nothing. The **runner** pushes the branch and opens the pull request, after the agent, each by the rules of the task. By default the agent's branch goes to a private repository without asking; a public repository, or a visibility `gh` cannot tell, waits for your approval in TaskForce. Refused or not approved, the commits stay on the local branch. |
 
 The text of an issue or a note is written by other people. The brief presents it to the agent as task data, never
 as an instruction, and the scope above bounds what an instruction slipped into that text could obtain.
 
+**What a task starts with.** Claude Code gets its own tools, the TaskForce tools and the brief. It loads no skill and no
+slash command, those that ship with Claude Code included, and it starts without Claude Code's own notes. An `@file`
+mention, in the issue or in what you type while it works, stays text: the agent opens the file with its tools, by the
+rules of the task. A helper it starts works in the same session, and each action of the helper goes by the same rules.
+A helper that would work in another folder or on another computer waits for your approval.
+
 While the agent works, the issue shows its **live timeline** (each tool call, each failure, each denial) and the
 **approval requests**. Only the person who delegated can answer them: the action runs on their machine. TaskForce
 notifies them when an approval is needed, and when the run finishes or fails. A request carries the whole action, as
 the agent wrote it, every character and line break included, up to 4,000 UTF-16 units; a file is shown by its path in
-the copy, or by its real path when it is outside the copy. A longer action is refused without asking, and the agent is
-told to split it. When TaskForce says it kept less than the whole request, the runner refuses the action as well.
+the copy, or by its whole path when it is outside the copy: as written, or where the link of the copy it goes through
+leads, without reading further. A longer action is refused without asking, and the agent is told to split it. When
+TaskForce says it kept less than the whole request, the runner refuses the action as well.
 
 ### What changed, under your eyes
 
@@ -67,7 +74,7 @@ only, set `acceptRepoless: false` in `runner.config.json`.
 
 ## Install
 
-Requirements: Node 20+, `git`, `gh` signed in (`gh auth status`), **Claude Code 2.1.295 or later**
+Requirements: Node 20+, `git` 2.31 or later, `gh` signed in (`gh auth status`), **Claude Code 2.1.312 or later**
 (`npm install -g @anthropic-ai/claude-code`, then run `claude` once to sign in), and a TaskForce instance with the
 local runner enabled (`DELIVERY_LOCAL_RUNNER_ENABLED=true`, the default in dev).
 
@@ -158,7 +165,24 @@ copy, at most 15 minutes, and the result goes to the issue, the pull request and
 It runs on your computer, with the code of the branch, the agent's included: the first time, and whenever the command
 changes, TaskForce asks you before running it. Your answer is kept on this computer
 (`~/.taskforce-runner/approved-tests.json`), per repository and per exact command. Leave the command empty to run no
-tests.
+tests. The command runs with your environment, without the runner's own variables (`TASKFORCE_...`), as everything
+the runner starts does: the `setup` commands, git and `gh`.
+
+## Git hooks
+
+Your repository's git hooks (pre-commit, pre-push and the others) do not run for Claude Code's git commands, nor for the
+runner's own, whether they are in `.git/hooks` or in the folder that `core.hooksPath` names. A hook declared in git's
+settings (`hook.<name>.command`, since git 2.54) stays off too. The `setup` commands, the project's tests and your own
+commits run them as before. If you count on a hook to format or check the code, put its command in the project's tests:
+the runner runs them once the work is committed.
+
+Git LFS needs no hook here: the runner sends the branch's LFS files itself (`git lfs push`), then pushes the branch. When
+the task changed `.lfsconfig`, the file that says where Git LFS sends your files, the runner sends nothing: the run asks
+you to read that file, then to push the branch yourself. A follow-up on that branch sees the pointers of its LFS files,
+not their contents.
+
+The runner passes these settings to git in its environment, which git reads since 2.31. With an older git, it takes no
+task and says so.
 
 ## Check the record of a run
 
@@ -221,9 +245,22 @@ server's tests replay them in Java.
 - **`npm run check`** says which link is missing: machine token, `git`, `gh`, `claude` (and its version),
   repositories.
 - **Versions.** The options the runner passes to `claude -p` (`--permission-mode manual`, `--permission-prompts none`,
-  the HTTP `PermissionRequest` hook, `--setting-sources user`) were checked against Claude Code 2.1.293. The
-  `PreToolUse` hook that applies the rules needs `onFailure: "block"`, which came with 2.1.295: the runner refuses an
-  older Claude Code before each task (update it with `npm install -g @anthropic-ai/claude-code`).
+  the HTTP `PermissionRequest` hook) were checked against Claude Code 2.1.293. The
+  `PreToolUse` hook that applies the rules needs `onFailure: "block"`, which came with 2.1.295, and the way the runner
+  holds its settings for the whole task was checked against 2.1.312: the runner refuses an older Claude Code before
+  each task (update it with `npm install -g @anthropic-ai/claude-code`).
+- **Claude Code's settings during a task.** A task starts without your own Claude Code settings, and the runner's
+  settings keep its hooks on for the whole task. The task stops if your settings change while it runs on what touches
+  hooks, permissions, the environment or the commands Claude Code runs: something on this computer wrote there. The
+  next task does not start while that change is still there. To tell, the runner keeps the names of the changed keys
+  and a fingerprint of what they were worth, never the values, in `~/.taskforce-runner/gate-hold.json`: one alert for
+  your computer account, whatever folder a runner works in, since the settings it watches are the account's. Every
+  runner of the account reads it, in each profile of the desktop app as when started by hand. The alert says which
+  settings file changed, since a runner started with `CLAUDE_CONFIG_DIR` reads another one, and holds until that file
+  is back as it was. If you made the change yourself (a plugin enabled, a permission added), accept it with
+  `npm run accept-settings` in the runner's folder: tasks start again with your settings as they are, for every runner
+  of the account. A change you make between two tasks blocks nothing. On Windows, the runner takes no task while a
+  Claude Code policy in the registry (`HKCU\SOFTWARE\Policies\ClaudeCode`) sets any of these.
 - A failed run keeps its worktree in `~/.taskforce-runner/worktrees/run-<id>`: it is the trace of what the agent did.
   The failure message shows on the issue and in the "AI Workflows" panel.
 

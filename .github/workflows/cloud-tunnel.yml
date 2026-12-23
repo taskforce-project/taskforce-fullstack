@@ -1,0 +1,37 @@
+name: Cloud - Tunnel rules
+
+# What the internet reaches on the online service is decided by the Cloudflare tunnel's ingress rules
+# (ops/cloud/cloudflared.yml): on auth., only the taskforce-prod realm without its account console, and Keycloak's files;
+# the administration console and the master realm answer 404. This checks them with cloudflared itself, at the version
+# the service runs, including addresses written another way (encoded, dot segments, double slashes).
+
+on:
+  pull_request:
+    paths:
+      - 'ops/cloud/cloudflared.yml'
+      - 'ops/cloud/check-tunnel-rules.sh'
+      - 'docker-compose.cloud.yml'
+      - '.github/workflows/cloud-tunnel.yml'
+  push:
+    branches: [dev, main]
+    paths:
+      - 'ops/cloud/cloudflared.yml'
+      - 'ops/cloud/check-tunnel-rules.sh'
+      - 'docker-compose.cloud.yml'
+      - '.github/workflows/cloud-tunnel.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rules:
+    name: Tunnel ingress rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check every address against the rules
+        run: bash ops/cloud/check-tunnel-rules.sh

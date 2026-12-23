@@ -1,0 +1,63 @@
+name: Cloud - Service check
+
+# The online service itself, started on the runner with throwaway secrets: its databases, the backend's rights in
+# Keycloak, an account from sign-up to deletion, what the logs and the events keep of a person, and the daily encrypted
+# backup with its restoration (ops/cloud/check-service.sh). On Ubuntu 24.04 like the server: the same age and rclone.
+
+on:
+  pull_request:
+    paths:
+      - 'docker-compose.cloud.yml'
+      - 'ops/cloud/**'
+      - '!ops/cloud/README.md'
+      - 'keycloak/realms/prod/**'
+      - 'backend/tf-api/Dockerfile'
+      - 'backend/tf-api/src/main/resources/application*.yml'
+      - 'backend/tf-api/src/main/resources/db/migration/**'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/cloud/**'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/*Auth*.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/DesktopSession*.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/Gdpr*.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/Keycloak*.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/Otp*.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/core/service/RetentionScheduler.java'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/modules/licensing/**'
+      - 'backend/tf-api/src/main/java/com/taskforce/tf_api/shared/config/KeycloakConfig.java'
+      - '.github/workflows/cloud-service.yml'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloud-service-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Online service, from sign-up to restored backup
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install age and rclone, as on the server
+        run: sudo apt-get update -q && sudo apt-get install -yq age rclone
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the backend
+        uses: docker/build-push-action@v5
+        with:
+          context: ./backend/tf-api
+          load: true
+          tags: ghcr.io/taskforce-project/taskforce-fullstack/cloud-backend:check
+          cache-from: type=gha,scope=cloud-service-check
+          cache-to: type=gha,mode=max,scope=cloud-service-check
+
+      - name: Check the service
+        run: bash ops/cloud/check-service.sh

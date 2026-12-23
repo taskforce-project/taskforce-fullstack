@@ -66,6 +66,8 @@ export interface RunnerConfig {
   clientSecret: string;
   /** Dossier de travail du runner : worktrees et fichiers temporaires. */
   home: string;
+  /** Dossier de l'alerte de la porte : un pour le compte de l'ordinateur, quel que soit `home` ({@link gateHome}). */
+  gateHome: string;
   repos: Record<string, RepoConfig>;
   /**
    * Dépôt sans entrée dans `repos` : le runner le clone lui-même (avec le `gh` de la personne) dans son
@@ -133,7 +135,8 @@ function asStringArray(value: unknown, label: string): string[] {
 }
 
 /** Valide le contenu de `runner.config.json` (objet déjà parsé). Exporté pour les tests. */
-export function parseRunnerConfigFile(json: unknown): Omit<RunnerConfig, "apiUrl" | "clientId" | "clientSecret" | "home"> {
+export function parseRunnerConfigFile(json: unknown):
+  Omit<RunnerConfig, "apiUrl" | "clientId" | "clientSecret" | "home" | "gateHome"> {
   if (typeof json !== "object" || json === null) throw new Error("Configuration: a JSON object is expected");
   const cfg = json as Record<string, unknown>;
 
@@ -193,11 +196,36 @@ export function parseRunnerConfigFile(json: unknown): Omit<RunnerConfig, "apiUrl
   };
 }
 
-/** Charge `.env` + `runner.config.json` du paquet. `requireRepos=false` pour `--check`. */
-export function loadConfig(): RunnerConfig {
+/** Une variable du runner : son environnement d'abord, puis le `.env` du paquet. */
+function packageEnv(): (key: string) => string | undefined {
   const envPath = join(PACKAGE_ROOT, ".env");
   const fileEnv = existsSync(envPath) ? parseEnvFile(readFileSync(envPath, "utf8")) : {};
-  const env = (key: string): string | undefined => process.env[key] ?? fileEnv[key];
+  return (key: string): string | undefined => process.env[key] ?? fileEnv[key];
+}
+
+/** Le dossier du runner : ses worktrees et ses fichiers temporaires. L'app de bureau en donne un à chaque profil. */
+export function runnerHome(env: (key: string) => string | undefined = packageEnv()): string {
+  return env("TASKFORCE_RUNNER_HOME") ?? join(homedir(), ".taskforce-runner");
+}
+
+/**
+ * Le dossier de l'alerte de la porte (`gate-hold.json`), sans rien demander d'autre à la configuration : `--accept-settings`
+ * n'a besoin que de lui, et l'app de bureau le lance sans les identifiants du runner (N1, revue de #571).
+ *
+ * Un seul pour le compte de l'ordinateur, quel que soit le dossier du runner (F1, troisième tour de #571) : les réglages
+ * que la porte surveille sont ceux du compte (`~/.claude`, la politique du registre de l'utilisateur), pas ceux d'un
+ * profil. Le runner de chaque profil de l'app de bureau et un runner lancé à la main lisent donc la même alerte, et
+ * l'acceptent de même. Par défaut `~/.taskforce-runner`, le dossier qu'un runner lancé à la main prend déjà : hors des
+ * profils, et jamais `~/.claude`, qui est à Claude Code et que la porte surveille. `TASKFORCE_GATE_HOME` le change : l'app
+ * de bureau la passe au runner qu'elle lance, et les essais y mettent un dossier jetable, jamais le vrai.
+ */
+export function gateHome(env: (key: string) => string | undefined = packageEnv()): string {
+  return env("TASKFORCE_GATE_HOME") || join(homedir(), ".taskforce-runner");
+}
+
+/** Charge `.env` + `runner.config.json` du paquet. `requireRepos=false` pour `--check`. */
+export function loadConfig(): RunnerConfig {
+  const env = packageEnv();
 
   const apiUrl = (env("TASKFORCE_API_URL") ?? "http://localhost:8080/api").replace(/\/+$/, "");
   const clientId = env("TASKFORCE_RUNNER_CLIENT_ID") ?? "";
@@ -219,6 +247,7 @@ export function loadConfig(): RunnerConfig {
     apiUrl,
     clientId,
     clientSecret,
-    home: env("TASKFORCE_RUNNER_HOME") ?? join(homedir(), ".taskforce-runner"),
+    home: runnerHome(env),
+    gateHome: gateHome(env),
   };
 }

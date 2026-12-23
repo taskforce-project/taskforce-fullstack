@@ -31,14 +31,14 @@ describe("M2 : un point final ne change pas le site", () => {
 
   for (const url of ["https://pastebin.com./raw/x", "https://www.pastebin.com./raw/x", "https://pastebin.com.:443/raw/x"]) {
     it(`${url} : la règle du site la refuse, en première lecture`, () => {
-      const facts = toolFacts("WebFetch", { url, prompt: "p" }, WORK, []).map((f) => ({ ...f, actor: "agent" }));
+      const facts = toolFacts("WebFetch", { url, prompt: "p" }, WORK, WORK, []).map((f) => ({ ...f, actor: "agent" }));
       const decision = decideAll(BUNDLE, facts);
       assert.equal(`${decision.effect}/${decision.rule?.id}`, "deny/ws-no-paste");
     });
   }
 
   it("un autre site reste lu", () => {
-    const facts = toolFacts("WebFetch", { url: "https://docs.spring.io/spring-boot/", prompt: "p" }, WORK, [])
+    const facts = toolFacts("WebFetch", { url: "https://docs.spring.io/spring-boot/", prompt: "p" }, WORK, WORK, [])
       .map((f) => ({ ...f, actor: "agent" }));
     assert.equal(decideAll(BUNDLE, facts).effect, "allow");
   });

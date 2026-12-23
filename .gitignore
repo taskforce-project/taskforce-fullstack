@@ -11,6 +11,12 @@
 .env.dev
 .env.prod
 .env.test
+# Le service en ligne (docker-compose.cloud.yml) : ses secrets restent sur sa machine, l'identité du tunnel comprise.
+.env.cloud
+# La clé suivante des licences, et le fichier que license-key.sh écrit avant de le mettre en place (ops/cloud/README.md).
+.env.cloud.next
+.env.cloud*.license-key.*
+.cloudflared/
 *.dev
 *.prod
 *.env
@@ -22,6 +28,8 @@
 # ===========================
 docker-compose.override.yml
 .dockerignore
+# The front's, kept with the code: its image is built without the env files of a computer.
+!frontend/.dockerignore
 
 # ===========================
 # Nginx & SSL

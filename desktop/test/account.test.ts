@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 import { strict as assert } from "node:assert";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 
 type AccountModule = typeof import("../src/account");
@@ -11,9 +14,12 @@ interface Call {
   body: Record<string, unknown>;
 }
 
+/** Une réponse du faux service : un statut et un corps JSON, ou la main sur la réponse HTTP elle-même. */
+type Answer = { status: number; body: unknown } | ((res: ServerResponse) => void);
+
 let api: Server;
 let calls: Call[] = [];
-let respond: (call: Call) => { status: number; body: unknown } = () => ({ status: 500, body: {} });
+let respond: (call: Call) => Answer = () => ({ status: 500, body: {} });
 let account: AccountModule;
 
 const ADA = { subject: "kc-ada", email: "ada@example.com", givenName: "Ada", familyName: "Lovelace" };
@@ -30,8 +36,9 @@ before(async () => {
   api = createServer(async (req, res) => {
     const call = { path: req.url ?? "", body: await readBody(req) };
     calls.push(call);
-    const { status, body } = respond(call);
-    res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
+    const answer = respond(call);
+    if (typeof answer === "function") return answer(res);
+    res.writeHead(answer.status, { "Content-Type": "application/json" }).end(JSON.stringify(answer.body));
   });
   await new Promise<void>((resolve) => api.listen(0, "127.0.0.1", resolve));
   const port = (api.address() as { port: number }).port;
@@ -40,7 +47,10 @@ before(async () => {
   account = await import("../src/account");
 });
 
-after(() => api.close());
+after(() => {
+  api.closeAllConnections();
+  api.close();
+});
 
 beforeEach(() => {
   calls = [];
@@ -204,6 +214,37 @@ describe("session", () => {
     await assert.rejects(account.refresh("tfa_session"), account.SessionEndedError);
   });
 
+  it("asks for the license of the account, signed for this computer's session", async () => {
+    const envelope = { payload: "e30=", payloadType: "application/vnd.taskforce.license+json", signatures: [] };
+    respond = () => ({ status: 200, body: { data: { license: envelope } } });
+
+    assert.deepEqual(await account.license("tfa_session"), envelope);
+    assert.deepEqual(calls[0], { path: "/api/auth/desktop/license", body: { token: "tfa_session" } });
+  });
+
+  it("reads no license for an account without an active team, and tells when the session ended", async () => {
+    respond = () => ({ status: 200, body: { data: { license: null } } });
+    assert.equal(await account.license("tfa_session"), null);
+
+    respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
+    await assert.rejects(account.license("tfa_session"), account.SessionEndedError);
+  });
+
+  it("keeps the stored license when the service has no key to sign one (503)", async () => {
+    const { renewLicense } = await import("../src/license");
+    const dir = mkdtempSync(join(tmpdir(), "tf-license-503-"));
+    try {
+      const file = join(dir, "license.json");
+      writeFileSync(file, '{"payload":"kept"}');
+      respond = () => ({ status: 503, body: { success: false, message: "Licenses are not available on this service" } });
+
+      assert.equal(await renewLicense(file, () => account.license("tfa_session"), ""), "unreachable");
+      assert.equal(readFileSync(file, "utf8"), '{"payload":"kept"}');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("closes the session on sign-out", async () => {
     respond = () => ({ status: 200, body: { data: null } });
 
@@ -216,6 +257,83 @@ describe("session", () => {
     respond = () => ({ status: 503, body: {} });
 
     await assert.rejects(account.refresh("tfa_session"), /answered 503/);
+  });
+});
+
+describe("a license answer that is not the service's", () => {
+  // Le début d'une vraie réponse : le statut et les en-têtes, puis la moitié du corps.
+  const half = (res: ServerResponse) => {
+    res.writeHead(200, { "Content-Type": "application/json", "Content-Length": "400" });
+    res.write('{"success":true,"data":{"license":{"payload":"eyJ2Ijo');
+  };
+  const raw = (status: number, type: string, body: string) => (res: ServerResponse) =>
+    void res.writeHead(status, { "Content-Type": type }).end(body);
+  const answers: [string, (res: ServerResponse) => void][] = [
+    ["200, then the connection drops in the body", (res) => {
+      half(res);
+      setTimeout(() => res.socket?.destroy(), 50);
+    }],
+    ["200, then the body stalls past the time allowed", (res) => {
+      half(res);
+      setTimeout(() => res.socket?.destroy(), 2_000);
+    }],
+    ["200 with an HTML page", raw(200, "text/html", "<html><body>Sign in to the network</body></html>")],
+    ["200 with {}", raw(200, "application/json", "{}")],
+    ["200 with data but no license field", raw(200, "application/json", '{"success":true,"data":{}}')],
+    ["204 without a body", (res) => void res.writeHead(204).end()],
+  ];
+
+  /** Le compte relu et sa licence demandée, comme la coque le fait chaque jour, avec la licence que le poste avait. */
+  async function renewWith(answer: (res: ServerResponse) => void) {
+    const { refreshWithLicense, renewLicense } = await import("../src/license");
+    respond = (call) => (call.path === "/api/auth/desktop/session" ? { status: 200, body: { data: { account: ADA } } } : answer);
+    const dir = mkdtempSync(join(tmpdir(), "tf-license-answer-"));
+    try {
+      const file = join(dir, "license.json");
+      writeFileSync(file, '{"payload":"the license this computer has"}');
+      const started = Date.now();
+      const state = await refreshWithLicense(
+        () => account.refresh("tfa_session"),
+        () => {},
+        () => renewLicense(file, () => account.license("tfa_session", 300), ""),
+      );
+      return {
+        state,
+        took: Date.now() - started,
+        kept: existsSync(file) ? readFileSync(file, "utf8") : null,
+        trace: existsSync(join(dir, "license-ended.json")),
+      };
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  for (const [name, answer] of answers) {
+    it(`keeps the license and counts a failure: ${name}`, async () => {
+      const seen = await renewWith(answer);
+
+      assert.equal(seen.state, "offline");
+      assert.equal(seen.kept, '{"payload":"the license this computer has"}');
+      assert.equal(seen.trace, false);
+      // Un corps bloqué finit au délai, pas à la fin de la connexion.
+      assert.ok(seen.took < 1_500, `took ${seen.took} ms`);
+    });
+  }
+
+  it("puts the license aside on the service's own answer for an account without a team, and only on it", async () => {
+    const seen = await renewWith(raw(200, "application/json", '{"success":true,"data":{"license":null}}'));
+
+    assert.equal(seen.state, "valid");
+    assert.equal(seen.trace, true);
+  });
+
+  it("refuses an unreadable answer on the other routes too, and still takes a sign-out without a body", async () => {
+    respond = () => raw(200, "text/html", "<html></html>");
+    await assert.rejects(account.refresh("tfa_session"), /answer could not be read/);
+    respond = () => raw(200, "application/json", "{}");
+    await assert.rejects(account.refresh("tfa_session"), /no address/);
+    respond = () => (res) => void res.writeHead(204).end();
+    await account.revoke("tfa_session");
   });
 });
 

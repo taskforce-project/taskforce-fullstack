@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { runAgent } from "../src/agent.js";
-import type { Claim } from "../src/api.js";
+import { runAgent, unjudgedEvent } from "../src/agent.js";
+import type { Claim, RunnerEvent } from "../src/api.js";
 import type { ApprovalApi } from "../src/approvals.js";
 import { parseRunnerConfigFile, type RunnerConfig } from "../src/config.js";
-import type { EventSink } from "../src/events.js";
+import { EventRelay, type EventSink } from "../src/events.js";
+import { ConfigGuard, GATE_SILENT, SETTINGS_CHANGED } from "../src/guard.js";
 import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { run } from "../src/proc.js";
 
@@ -45,7 +46,7 @@ async function withAgent(body: (config: RunnerConfig, work: string) => Promise<v
   try {
     const base = parseRunnerConfigFile({});
     await body({
-      ...base, apiUrl: "http://localhost:1/api", clientId: "tf-runner-test", clientSecret: "s", home,
+      ...base, apiUrl: "http://localhost:1/api", clientId: "tf-runner-test", clientSecret: "s", home, gateHome: join(home, "gate"),
       agent: { ...base.agent, command: launcher(home), auth: "api-key" },
     }, home);
   } finally {
@@ -143,12 +144,146 @@ describe("la conversation avec l'agent, par son vrai processus (R140)", () => {
   });
 });
 
+describe("la porte cède pendant la mission : le runner arrête l'agent, et le dossier de preuve le dit", () => {
+  /** Un faux TaskForce qui garde les événements reçus. */
+  function recording(): { api: ApprovalApi & EventSink; events: RunnerEvent[] } {
+    const events: RunnerEvent[] = [];
+    return { events, api: { ...api, events: async (_runId, batch) => { events.push(...batch); } } };
+  }
+
+  it("une action lancée sans passer par la porte : l'agent s'arrête, le run finit en échec avec la raison", async () => {
+    await withAgent(async (config, work) => {
+      const { api: recorder, events } = recording();
+      const outcome = await runAgent(config, { ...claim, title: "skip-the-gate" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES,
+      }, recorder);
+      assert.equal(outcome.ok, false);
+      assert.equal(outcome.alarm, true);
+      assert.match(outcome.text, /^Claude Code tried to run Write without passing it to the mission's rules first/);
+      const decision = events.find((e) => e.kind === "decision" && e.rule === GATE_SILENT);
+      assert.equal(decision?.effect, "deny");
+      assert.equal(decision?.tool, "Write");
+      assert.ok(events.some((e) => e.kind === "error" && e.text === outcome.text));
+    });
+  });
+
+  /** Une chronologie qui ne sait pas dire un genre d'événement : elle lève une erreur. */
+  class FailingRelay extends EventRelay {
+    constructor(sink: EventSink, private readonly kind: RunnerEvent["kind"]) {
+      super(sink, claim.runId);
+    }
+
+    override push(events: RunnerEvent[]): void {
+      if (events.some((e) => e.kind === this.kind)) throw new Error(`cannot say a ${this.kind} event`);
+      super.push(events);
+    }
+  }
+
+  /** Les fichiers de la mission, dont celui qui porte son jeton : il n'en reste rien après elle. */
+  const left = (config: RunnerConfig): string[] => readdirSync(join(config.home, "tmp"));
+
+  it("la même action, que la chronologie ne sait pas dire : l'alarme part quand même, et le dossier marque l'étape", async () => {
+    await withAgent(async (config, work) => {
+      const { api: recorder, events } = recording();
+      const relay = new FailingRelay(recorder, "tool");
+      const outcome = await runAgent(config, { ...claim, title: "skip-the-gate" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, relay,
+      }, recorder);
+      await relay.close();
+      assert.equal(outcome.alarm, true, outcome.text);
+      assert.ok(events.some((e) => e.kind === "decision" && e.rule === GATE_SILENT && e.tool === "Write"));
+      assert.ok(events.some((e) => e.kind === "error" && e.text.startsWith("The runner could not read one step of Claude Code")));
+      assert.deepEqual(left(config), []);
+    });
+  });
+
+  it("un jugement qui lève une erreur : l'action est refusée, le dossier le dit, et l'alarme part quand même", async () => {
+    await withAgent(async (config, work) => {
+      const { api: recorder, events } = recording();
+      // Une règle sans conditions : le moteur refuse de juger.
+      const rules = { ...RULES, rules: [{ id: "no-when", effect: "allow" }] } as unknown as RulesBundle;
+      const outcome = await runAgent(config, { ...claim, title: "skip-the-gate" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules,
+      }, recorder);
+      assert.equal(outcome.alarm, true, outcome.text);
+      const decisions = events.filter((e) => e.kind === "decision").map(({ n: _n, ...event }) => event);
+      assert.deepEqual(decisions[0], unjudgedEvent("Write"));
+      assert.equal(decisions[1]?.rule, GATE_SILENT);
+      assert.deepEqual(left(config), []);
+    });
+  });
+
+  it("un départ qui échoue (le brief n'entre pas au dossier) : l'erreur se dit, et rien ne reste de la mission", async () => {
+    await withAgent(async (config, work) => {
+      await assert.rejects(runAgent(config, claim, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, relay: new FailingRelay(api, "brief"),
+      }, api), /cannot say a brief event/);
+      assert.deepEqual(left(config), []);
+    });
+  });
+
+  it("des réglages de la personne qui changent sur une clé de la porte : refusés, et la mission s'arrête", async () => {
+    await withAgent(async (config, work) => {
+      let user: Record<string, string> = {};
+      const guard = await ConfigGuard.begin({ readUser: () => user, readPolicy: async () => null });
+      user = { hooks: "[...]" };
+      const { api: recorder, events } = recording();
+      const outcome = await runAgent(config, { ...claim, title: "settings-change" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, guard,
+      }, recorder);
+      assert.equal(outcome.ok, false);
+      assert.equal(outcome.alarm, true);
+      assert.match(outcome.text, /settings on this computer changed during the mission \(hooks in /);
+      assert.ok(events.some((e) => e.kind === "decision" && e.rule === SETTINGS_CHANGED && e.effect === "deny"));
+    });
+  });
+
+  it("après l'alarme, le hook refuse toute action, le temps que Claude Code s'arrête (R159, revue de la porte, M2 b)", async () => {
+    await withAgent(async (config, work) => {
+      let user: Record<string, string> = {};
+      const guard = await ConfigGuard.begin({ readUser: () => user, readPolicy: async () => null });
+      user = { hooks: "[...]" };
+      const outcome = await runAgent(config, { ...claim, title: "settings-change then-act" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, guard,
+      }, api);
+      assert.equal(outcome.alarm, true);
+      // Une lecture dans la copie, que les règles laissent passer d'ordinaire : refusée, la mission s'arrêtant.
+      const after = JSON.parse(readFileSync(join(work, "after-alarm.json"), "utf8")) as { permissionDecision?: string; permissionDecisionReason?: string };
+      assert.equal(after.permissionDecision, "deny");
+      assert.match(after.permissionDecisionReason ?? "", /stopped this mission/);
+    });
+  });
+
+  it("des réglages qui changent hors de la porte (le modèle, le thème) : refusés pour la mission, qui continue", async () => {
+    await withAgent(async (config, work) => {
+      const guard = await ConfigGuard.begin({ readUser: () => ({}), readPolicy: async () => null });
+      const outcome = await runAgent(config, { ...claim, title: "settings-change" }, work, "token", {
+        mode: "repo", branch: "tf/web-12-r7", rules: RULES, guard,
+      }, api);
+      assert.equal(outcome.ok, true, outcome.text);
+      assert.equal(outcome.alarm, undefined);
+    });
+  });
+});
+
 describe("la sortie d'un processus", () => {
   it("un caractère coupé entre deux morceaux de la sortie reste entier", async () => {
     // « é » (2 octets) écrit en deux morceaux séparés dans le temps.
     const split = "process.stdout.write(Buffer.from([0xc3])); setTimeout(() => process.stdout.write(Buffer.from([0xa9, 0x0a])), 100);";
     const result = await run(process.execPath, ["-e", split], { timeoutMs: 30_000 });
     assert.equal(result.stdout, "é\n");
+  });
+
+  it("une ligne que l'appelant ne sait pas lire : le processus s'arrête, puis l'erreur lui revient", async () => {
+    const heard: number[] = [];
+    const started = performance.now();
+    await assert.rejects(run(process.execPath, ["-e", "setInterval(() => console.log(process.pid), 5);"], {
+      timeoutMs: 60_000,
+      onStdoutLine: (line) => { heard.push(Number(line)); throw new Error("not readable"); },
+    }), /not readable/);
+    assert.ok(performance.now() - started < 45_000, "stopped by the error, not by the time limit");
+    assert.equal(heard.length, 1); // plus rien ne lui passe après l'erreur
+    assert.throws(() => process.kill(heard[0] ?? 0, 0), { code: "ESRCH" });
   });
 });
 

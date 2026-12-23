@@ -66,13 +66,15 @@ The product is reserved as "TaskForce" (MSIX or PWA app). Each section of the su
 
 **Submission options**
 - Publishing: as soon as it passes certification, or by hand.
-- Notes for certification, to adapt; the test account is created by the publisher for the review, and its password
-  is written only in Partner Center, never here:
+- Notes for certification, to adapt; the account is optional since 06/12/2026, the reviewer can test everything
+  without one; a test account, if given, is created by the publisher and its password written only in Partner Center,
+  never here:
 
 > TaskForce is a desktop app (Electron). It runs its own database (PostgreSQL), API (Java) and interface (Node.js)
-> inside the package, on 127.0.0.1 only. Signing in needs a free TaskForce account: the app opens the sign-in page in
-> the default browser, which then sends the reviewer back to the app on 127.0.0.1. Test account: <email> /
-> <password>. The first start prepares the local database and takes a moment. runFullTrust: the app is a packaged
+> inside the package, on 127.0.0.1 only. No account is needed: type a name on the first screen and select "Get
+> started". Signing in with a free TaskForce account is optional, from Settings: the app opens the sign-in page in the
+> default browser, which then sends the reviewer back to the app on 127.0.0.1. The first start prepares the local
+> database and takes a moment. runFullTrust: the app is a packaged
 > Win32 desktop app that starts its bundled runtimes as child processes. Updates come from the Store; this version does
 > not update itself.
 

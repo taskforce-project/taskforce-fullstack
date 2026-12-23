@@ -21,6 +21,8 @@ import com.taskforce.tf_api.core.service.delivery.MissionEvidenceService;
 import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
 import com.taskforce.tf_api.util.AbstractIntegrationTest;
 
+import jakarta.persistence.EntityManager;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,6 +41,7 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
     @Autowired private GdprService gdprService;
     @Autowired private UserRepository userRepository;
     @Autowired private JdbcTemplate jdbcTemplate;
+    @Autowired private EntityManager entityManager;
     @Autowired private WorkspaceRepository workspaceRepository;
     @Autowired private WorkspaceMemberRepository workspaceMemberRepository;
 
@@ -66,12 +69,57 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         Map<String, Object> profile = (Map<String, Object>) export.get("profile");
         assertThat(profile.get("email")).isEqualTo("gdpr@it.dev");
         assertThat((java.util.List<?>) export.get("workspaceMemberships")).hasSize(1);
+        assertThat(export.get("twoStepVerification")).isEqualTo(Map.of("on", false));
         // Portabilité complète (C11.3) : le paquet inclut aussi compétences + temps saisi (listes présentes).
         assertThat(export).containsKeys("skillProfiles", "worklogs");
         assertThat(export.get("skillProfiles")).isInstanceOf(java.util.List.class);
         assertThat(export.get("worklogs")).isInstanceOf(java.util.List.class);
 
         verify(auditService).record(isNull(), eq(user.getId()), eq(AuditService.GDPR_EXPORT));
+    }
+
+    @Test
+    @DisplayName("exportMyData rend ce que le compte garde : passkeys, ordinateurs, double authentification, dates, jamais un secret")
+    void export_holds_what_the_account_keeps() {
+        User other = userRepository.save(User.builder()
+            .keycloakId("kc-other").email("other@it.dev").displayName("Other").isActive(true).build());
+        for (User person : java.util.List.of(user, other)) {
+            Long id = person.getId();
+            jdbcTemplate.update("UPDATE users SET passkey_handle = ? WHERE id = ?", "handle-" + id, id);
+            jdbcTemplate.update("INSERT INTO user_credentials (credential_id, user_entity_user_id, public_key, backup_eligible, "
+                + "backup_state, label, created, last_used) VALUES (?, ?, 'secret'::bytea, false, false, ?, '2026-12-01', "
+                + "'2026-12-02')", "secret-passkey-" + id, "handle-" + id, "Phone of " + person.getDisplayName());
+            jdbcTemplate.update("INSERT INTO desktop_sessions (user_id, name, token_hash, expires_at, last_used_at, created_at, "
+                + "updated_at) VALUES (?, ?, ?, now(), '2026-12-04', '2026-12-03', now())",
+                id, "Computer of " + person.getDisplayName(), "secret-token-" + id);
+            jdbcTemplate.update("INSERT INTO user_two_factor (user_id, secret, enabled, confirmed_at) VALUES (?, ?, true, "
+                + "'2026-12-05')", id, "SECRET-TOTP-" + id);
+            jdbcTemplate.update("INSERT INTO audit_logs (actor_user_id, action, created_at) VALUES (?, 'USER_LOGIN', "
+                + "'2026-12-06')", id);
+        }
+        // Un ordinateur déconnecté, gardé jusqu'au travail de nuit.
+        jdbcTemplate.update("INSERT INTO desktop_sessions (user_id, name, token_hash, expires_at, last_used_at, created_at, "
+            + "updated_at, revoked_at) VALUES (?, 'Old laptop', 'secret-old-token', now(), '2026-12-08', '2026-12-07', now(), "
+            + "'2026-12-09')", user.getId());
+        // Ce que la personne fait dans un espace est au journal de cet espace.
+        jdbcTemplate.update("INSERT INTO audit_logs (workspace_id, actor_user_id, action) VALUES (?, ?, 'ROLE_CHANGED')",
+            workspaceRepository.findBySlug("ws-gdpr").orElseThrow().getId(), user.getId());
+        entityManager.clear(); // lus à nouveau, avec ce que ces lignes viennent d'écrire
+
+        Map<String, Object> export = gdprService.exportMyData(user.getId());
+
+        assertThat(export.get("passkeys")).isEqualTo(java.util.List.of(
+            Map.of("name", "Phone of RGPD User", "addedAt", day(1), "lastUsedAt", day(2))));
+        assertThat(export.get("connectedComputers")).isEqualTo(java.util.List.of(
+            Map.of("name", "Computer of RGPD User", "signedInAt", day(3), "lastOpenedAt", day(4)),
+            Map.of("name", "Old laptop", "signedInAt", day(7), "lastOpenedAt", day(8), "signedOutAt", day(9))));
+        assertThat(export.get("twoStepVerification")).isEqualTo(Map.of("on", true, "turnedOnAt", day(5)));
+        assertThat(export.get("accountEvents")).isEqualTo(java.util.List.of(Map.of("event", "USER_LOGIN", "at", day(6))));
+        assertThat(export.toString()).doesNotContainIgnoringCase("secret").doesNotContain("Other");
+    }
+
+    private static java.time.LocalDateTime day(int dayOfDecember) {
+        return java.time.LocalDate.of(2026, 12, dayOfDecember).atStartOfDay();
     }
 
     @Test
@@ -104,6 +152,113 @@ class GdprServiceIntegrationTest extends AbstractIntegrationTest {
         gdprService.restoreMyAccount(user.getId());
 
         assertThat(userRepository.findById(user.getId()).orElseThrow().getDeletionScheduledAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("purgeAccount efface ce qui ouvrait le compte : passkeys, ordinateurs connectés, codes envoyés à l'adresse")
+    void purge_erases_what_opened_the_account() {
+        User other = userRepository.save(User.builder()
+            .keycloakId("kc-other").email("other@it.dev").displayName("Other").jobTitle("Designer").isActive(true).build());
+        jdbcTemplate.update("UPDATE users SET job_title = 'Engineer' WHERE id = ?", user.getId());
+        for (User person : java.util.List.of(user, other)) {
+            String handle = "handle-" + person.getId();
+            jdbcTemplate.update("UPDATE users SET passkey_handle = ? WHERE id = ?", handle, person.getId());
+            jdbcTemplate.update("INSERT INTO user_credentials (credential_id, user_entity_user_id, public_key, backup_eligible, "
+                + "backup_state, label) VALUES (?, ?, 'k'::bytea, false, false, 'Phone')", "cred-" + person.getId(), handle);
+            jdbcTemplate.update("INSERT INTO desktop_sessions (user_id, name, token_hash, expires_at, created_at, updated_at) "
+                + "VALUES (?, 'Windows', ?, now(), now(), now())", person.getId(), "hash-" + person.getId());
+            jdbcTemplate.update("INSERT INTO otp_verification (id, otp_code, otp_type, otp_status, email, attempts, max_attempts, "
+                + "expires_at, created_at) VALUES (gen_random_uuid(), '123456', 'PASSWORD_RESET', 'EXPIRED', ?, 0, 5, now(), now())",
+                person.getEmail());
+        }
+        entityManager.clear(); // lus à nouveau, avec ce que ces lignes viennent d'écrire
+
+        gdprService.deleteMyAccountImmediately(user.getId());
+        entityManager.flush();
+
+        assertThat(left("user_credentials", "user_entity_user_id", "handle-" + user.getId())).isZero();
+        assertThat(left("desktop_sessions", "user_id", user.getId())).isZero();
+        assertThat(left("otp_verification", "email", "gdpr@it.dev")).isZero();
+        assertThat(jdbcTemplate.queryForMap("SELECT job_title, passkey_handle FROM users WHERE id = ?", user.getId()))
+            .containsEntry("job_title", null)
+            .containsEntry("passkey_handle", null);
+        // Les autres gardent tout.
+        assertThat(left("user_credentials", "user_entity_user_id", "handle-" + other.getId())).isOne();
+        assertThat(left("desktop_sessions", "user_id", other.getId())).isOne();
+        assertThat(left("otp_verification", "email", "other@it.dev")).isOne();
+    }
+
+    /**
+     * Une équipe du service en ligne (modules/licensing), et ses membres avec leur rôle, du plus ancien au plus récent :
+     * son propriétaire est son membre OWNER.
+     */
+    private Long team(String name, Object... membersAndRoles) {
+        Long id = jdbcTemplate.queryForObject("INSERT INTO organizations (uuid, name, plan, seats, paid_until, "
+            + "created_at, updated_at) VALUES (gen_random_uuid(), ?, 'GRANTED', 5, '2027-03-31', now(), now()) RETURNING id",
+            Long.class, name);
+        for (int i = 0; i < membersAndRoles.length; i += 2) {
+            jdbcTemplate.update("INSERT INTO organization_members (organization_id, user_id, role, created_at, updated_at) "
+                + "VALUES (?, ?, ?, now() - make_interval(days => ?), now())",
+                id, ((User) membersAndRoles[i]).getId(), membersAndRoles[i + 1], 10 - i);
+        }
+        return id;
+    }
+
+    private User person(String name) {
+        return userRepository.save(User.builder()
+            .keycloakId("kc-" + name).email(name + "@it.dev").displayName(name).isActive(true).build());
+    }
+
+    @Test
+    @DisplayName("exportMyData rend l'équipe de la personne et son rôle, sans les autres membres")
+    void export_holds_the_team() {
+        User other = person("teammate");
+        team("Analytical Engines", other, "OWNER", user, "ADMIN");
+        entityManager.clear();
+
+        Map<String, Object> export = gdprService.exportMyData(user.getId());
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> team = (Map<String, Object>) export.get("team");
+        assertThat(team).containsEntry("name", "Analytical Engines").containsEntry("plan", "GRANTED")
+            .containsEntry("seats", 5).containsEntry("role", "ADMIN")
+            .containsEntry("until", java.time.LocalDate.of(2027, 3, 31).atStartOfDay()).containsKey("joinedAt");
+        assertThat(export.toString()).doesNotContain("teammate");
+        assertThat(gdprService.exportMyData(person("alone").getId())).containsEntry("team", null);
+    }
+
+    @Test
+    @DisplayName("purgeAccount : la personne quitte son équipe ; celle qu'elle possède passe à l'admin le plus ancien, ou s'efface")
+    void purge_leaves_or_hands_over_the_team() {
+        User member = person("member");
+        User admin = person("admin");
+        User newerAdmin = person("newer-admin");
+        Long shared = team("Shared", user, "OWNER", member, "MEMBER", admin, "ADMIN", newerAdmin, "ADMIN");
+        User owner = person("owner");
+        Long other = team("Other", owner, "OWNER");
+        User alone = person("alone-owner");
+        Long solo = team("Solo", alone, "OWNER");
+        entityManager.clear();
+
+        gdprService.deleteMyAccountImmediately(user.getId());
+        gdprService.deleteMyAccountImmediately(alone.getId());
+        entityManager.flush();
+
+        assertThat(left("organization_members", "user_id", user.getId())).isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT user_id FROM organization_members WHERE organization_id = ? "
+            + "AND role = 'OWNER'", Long.class, shared)).isEqualTo(admin.getId());
+        assertThat(jdbcTemplate.queryForList("SELECT u.email || ' ' || m.role FROM organization_members m JOIN users u "
+            + "ON u.id = m.user_id WHERE m.organization_id = ? ORDER BY u.email", String.class, shared))
+            .containsExactly("admin@it.dev OWNER", "member@it.dev MEMBER", "newer-admin@it.dev ADMIN");
+        assertThat(left("organizations", "id", solo)).isZero();
+        assertThat(left("organization_members", "user_id", alone.getId())).isZero();
+        // Une autre équipe ne bouge pas.
+        assertThat(left("organizations", "id", other)).isOne();
+        assertThat(left("organization_members", "user_id", owner.getId())).isOne();
+    }
+
+    private int left(String table, String column, Object value) {
+        return jdbcTemplate.queryForObject("SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Integer.class, value);
     }
 
     @Test

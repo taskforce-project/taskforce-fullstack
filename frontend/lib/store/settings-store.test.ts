@@ -5,7 +5,7 @@ import { useSettingsStore } from './settings-store';
 describe('settings-store', () => {
   beforeEach(() => {
     act(() => {
-      useSettingsStore.setState({ open: false, section: 'profile' });
+      useSettingsStore.setState({ open: false, section: 'profile', focus: null });
     });
   });
 
@@ -43,6 +43,33 @@ describe('settings-store', () => {
     expect(useSettingsStore.getState().open).toBe(false);
     // La section est gardée pour rouvrir au même endroit.
     expect(useSettingsStore.getState().section).toBe('security');
+  });
+
+  it('openSettings peut viser une carte de la section, jusqu’à ce qu’elle soit montrée', () => {
+    act(() => {
+      useSettingsStore.getState().openSettings('account', 'plan');
+    });
+
+    expect(useSettingsStore.getState()).toMatchObject({ open: true, section: 'account', focus: 'plan' });
+    act(() => {
+      useSettingsStore.getState().clearFocus();
+    });
+    expect(useSettingsStore.getState().focus).toBeNull();
+  });
+
+  it('ne vise plus la carte une fois fermé, sur une autre section, ou rouvert sans elle', () => {
+    for (const leave of [
+      () => useSettingsStore.getState().closeSettings(),
+      () => useSettingsStore.getState().setSection('profile'),
+      () => useSettingsStore.getState().openSettings('account'),
+      () => useSettingsStore.getState().openSettings(),
+    ]) {
+      act(() => {
+        useSettingsStore.getState().openSettings('account', 'plan');
+        leave();
+      });
+      expect(useSettingsStore.getState().focus).toBeNull();
+    }
   });
 
   it('setSection change la section sans toucher à l’ouverture', () => {

@@ -35,7 +35,7 @@ describe("B2 : une issue importée est un contenu du dehors dès le début", () 
   });
 
   it("la première page trouvée, sur des données de l'entreprise, se demande ; sans import, elle partait", () => {
-    const facts = toolFacts("WebFetch", { url: PAGE, prompt: "Read it" }, WORK, claim.sources);
+    const facts = toolFacts("WebFetch", { url: PAGE, prompt: "Read it" }, WORK, WORK, claim.sources);
     const imported = decideAll(DEFAULTS, Exposure.forMission("acme/website", "private", "notion").with(facts));
     assert.equal(`${imported.effect}/${imported.rule?.id}`, "ask/floor-three-at-once");
     const written = decideAll(DEFAULTS, Exposure.forMission("acme/website", "private", null).with(facts));

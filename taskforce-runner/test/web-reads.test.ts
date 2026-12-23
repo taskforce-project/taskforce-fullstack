@@ -69,7 +69,7 @@ describe("les sources fournies : une adresse de la tâche à l'identique, un sit
 describe("les faits d'une lecture du web : ce qui part, en entier", () => {
   it("une page : son adresse, son hôte, et si une personne l'a fournie, quand TaskForce donne les sources", () => {
     const url = "https://docs.spring.io/spring-boot/reference/";
-    assert.deepEqual(toolFacts("WebFetch", { url, prompt: "x" }, WORK, SOURCES),
+    assert.deepEqual(toolFacts("WebFetch", { url, prompt: "x" }, WORK, WORK, SOURCES),
       [{ action: "web.fetch", tool: "WebFetch", url, host: "docs.spring.io", source: "provided" }]);
     assert.deepEqual(toolFacts("WebFetch", { url, prompt: "x" }, WORK), [{ action: "web.fetch", tool: "WebFetch", url, host: "docs.spring.io" }]);
     // Une adresse que l'URL standard ne lit pas n'a pas d'hôte : le socle ne voit pas ce qui part, et la demande.

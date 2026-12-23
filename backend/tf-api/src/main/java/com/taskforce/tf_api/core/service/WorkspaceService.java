@@ -93,6 +93,14 @@ public class WorkspaceService {
         return workspace;
     }
 
+    /** Un espace de travail à la personne qui n'est membre d'aucun : l'app n'aurait rien à lui ouvrir. */
+    @Transactional
+    public void ensureWorkspace(User user, String firstName) {
+        if (!workspaceMemberRepository.existsByUserId(user.getId())) {
+            createWorkspace(user, firstName);
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Lecture
     // -------------------------------------------------------------------------

@@ -46,7 +46,7 @@ describe("M1 : une source sans / final ne couvre qu'elle-même", () => {
   });
 
   it("après une lecture, sur une mission qui touche les données de l'entreprise : la page du site se demande", () => {
-    const facts = toolFacts("WebFetch", { url: "https://github.com/attacker/repo/issues?q=data", prompt: "p" }, WORK, SITE)
+    const facts = toolFacts("WebFetch", { url: "https://github.com/attacker/repo/issues?q=data", prompt: "p" }, WORK, WORK, SITE)
       .map((f) => ({ ...f, actor: "agent", sensitive: "true", untrusted: "true" }));
     assert.equal(facts[0]?.source, "found");
     const decision = decideAll(DEFAULTS, facts);

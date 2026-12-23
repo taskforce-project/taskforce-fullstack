@@ -39,7 +39,7 @@ describe("B1 : une adresse se juge telle qu'elle part", () => {
   for (const [name, url] of Object.entries(VARIANTS)) {
     it(`${name} : refusée par le socle, retenue avec son hôte, sans empreinte, ni dans la chronologie ni dans la demande`, () => {
       const input = { url, prompt: "Give the title" };
-      const facts = toolFacts("WebFetch", input, WORK, []).map((f) => ({ ...f, actor: "agent", sensitive: "true" }));
+      const facts = toolFacts("WebFetch", input, WORK, WORK, []).map((f) => ({ ...f, actor: "agent", sensitive: "true" }));
       noToken(facts);
       assert.equal(facts[0]?.url, WITHHELD);
       assert.equal(facts[0]?.host, WITHHELD);
@@ -66,7 +66,7 @@ describe("B1 : une adresse se juge telle qu'elle part", () => {
 
   it("une adresse sans secret ni caractère caché se juge et se garde telle quelle", () => {
     const url = "https://docs.spring.io/spring-boot/reference/";
-    const facts = toolFacts("WebFetch", { url, prompt: "p" }, WORK, []);
+    const facts = toolFacts("WebFetch", { url, prompt: "p" }, WORK, WORK, []);
     assert.equal(facts[0]?.url, url);
     assert.equal(facts[0]?.host, "docs.spring.io");
     assert.equal(facts[0]?.secret, undefined);

@@ -12,10 +12,10 @@ import org.keycloak.representations.idm.UserRepresentation;
  */
 public interface KeycloakService {
 
-    /** Crée un compte ; rend son identifiant Keycloak. */
+    /** Crée un compte dont l'adresse est déjà confirmée ; rend son identifiant Keycloak. */
     String createUser(String email, String password, String firstName, String lastName);
 
-    /** Marque l'adresse du compte comme vérifiée. */
+    /** Marque l'adresse du compte comme vérifiée, et lève la vérification que Keycloak attend encore. */
     void verifyEmail(String keycloakId);
 
     /** Compte par identifiant Keycloak. */
@@ -33,6 +33,9 @@ public interface KeycloakService {
 
     /** Remplace le mot de passe du compte. */
     void updatePassword(String keycloakId, String newPassword);
+
+    /** Retire le mot de passe du compte, s'il en a un. */
+    void removePassword(String keycloakId);
 
     /** Active ou désactive le compte. */
     void setUserEnabled(String keycloakId, boolean enabled);

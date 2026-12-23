@@ -2,9 +2,12 @@ package com.taskforce.tf_api.core.api;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -15,14 +18,21 @@ import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.AuthService;
+import com.taskforce.tf_api.shared.security.ClientAddress;
 import com.taskforce.tf_api.shared.security.HumanChallengeService;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 import com.taskforce.tf_api.shared.security.SecurityConfig;
 import com.taskforce.tf_api.shared.security.TurnstileService;
 
+import jakarta.ws.rs.ProcessingException;
+
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -36,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * {@code AuthService} mocké ; on vérifie le contrat HTTP (enveloppe {@code ApiResponse}, 200/2xx/400).
  */
 @WebMvcTest(AuthController.class)
-@Import({SecurityConfig.class, RefreshTokenCookie.class})
+@Import({SecurityConfig.class, RefreshTokenCookie.class, ClientAddress.class})
 @ActiveProfiles("test")
 @DisplayName("AuthController (@WebMvcTest)")
 class AuthControllerWebMvcTest {
@@ -56,6 +66,10 @@ class AuthControllerWebMvcTest {
     private AuthResponse tokens() {
         return AuthResponse.builder().accessToken("a").refreshToken("r").tokenType("Bearer").build();
     }
+
+    /** Fin d'une inscription : le code reçu, avec le mot de passe et le nom du compte à créer. */
+    private static final String VERIFY_OTP =
+        "{\"email\":\"a@b.dev\",\"otpCode\":\"%s\",\"password\":\"%s\",\"firstName\":\"John\",\"lastName\":\"Doe\"}";
 
     @Test
     @DisplayName("POST /api/auth/login valide → 200 + tokens")
@@ -85,6 +99,17 @@ class AuthControllerWebMvcTest {
         mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\":\"a@b.dev\",\"password\":\"password1\",\"firstName\":\"John\",\"lastName\":\"Doe\"}"))
             .andExpect(status().is2xxSuccessful());
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/register : le contrôle anti-robot reçoit l'adresse de la connexion")
+    void register_checks_the_client_address() throws Exception {
+        mockMvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                .remoteAddress("203.0.113.5").header("X-Forwarded-For", "198.51.100.1")
+                .content("{\"email\":\"a@b.dev\",\"password\":\"password1\",\"firstName\":\"John\",\"lastName\":\"Doe\"}"))
+            .andExpect(status().is2xxSuccessful());
+
+        verify(turnstileService).verify(any(), eq("203.0.113.5"));
     }
 
     @Test
@@ -138,8 +163,30 @@ class AuthControllerWebMvcTest {
         when(authService.verifyOtpAndCompleteRegistration(any())).thenReturn(null);
 
         mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"a@b.dev\",\"otpCode\":\"123456\"}"))
+                .content(VERIFY_OTP.formatted("123456", "password1")))
             .andExpect(status().is2xxSuccessful());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"password", "firstName", "lastName"})
+    @DisplayName("POST /api/auth/verify-otp sans ce qu'il faut pour créer le compte → 400, sans toucher au code")
+    void verify_otp_incomplete_400(String missing) throws Exception {
+        String body = VERIFY_OTP.formatted("123456", "password1").replaceFirst("\"" + missing + "\"", "\"other\"");
+
+        mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/verify-otp avec un mot de passe trop court → 400, sans toucher au code")
+    void verify_otp_short_password_400() throws Exception {
+        mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
+                .content(VERIFY_OTP.formatted("123456", "short")))
+            .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(authService);
     }
 
     @Test
@@ -203,6 +250,66 @@ class AuthControllerWebMvcTest {
             .andExpect(jsonPath("$.success").value(false));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"register", "verify-otp", "resend-otp", "login", "forgot-password", "reset-password"})
+    @DisplayName("quand Keycloak ne répond pas, la personne lit que le service est indisponible, pas le détail de l'appel")
+    void identity_service_down_is_said_plainly(String route) throws Exception {
+        var down = new ProcessingException("RESTEASY004655: Unable to invoke request: java.net.SocketTimeoutException");
+        when(authService.register(any())).thenThrow(down);
+        when(authService.verifyOtpAndCompleteRegistration(any())).thenThrow(down);
+        when(authService.resendOtp(anyString())).thenThrow(down);
+        when(authService.login(any())).thenThrow(down);
+        doThrow(down).when(authService).forgotPassword(anyString());
+        doThrow(down).when(authService).resetPassword(anyString(), anyString(), anyString());
+
+        mockMvc.perform(post("/api/auth/" + route).contentType(MediaType.APPLICATION_JSON)
+                .content(VERIFY_OTP.formatted("123456", "password1").replace("}", ",\"newPassword\":\"password1\"}")))
+            .andExpect(status().is4xxClientError())
+            .andExpect(jsonPath("$.message").value("The identity service is unavailable. Please try again later."));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"register", "verify-otp", "resend-otp", "login", "forgot-password", "reset-password"})
+    @DisplayName("quand la base refuse une écriture, la personne lit le texte général, pas la requête")
+    void database_failure_is_not_shown(String route) throws Exception {
+        var refused = new DataIntegrityViolationException("could not execute statement [ERROR: duplicate key value "
+            + "violates unique constraint \"users_keycloak_id_key\"]; SQL [insert into users (email) values (?)]");
+        when(authService.register(any())).thenThrow(refused);
+        when(authService.verifyOtpAndCompleteRegistration(any())).thenThrow(refused);
+        when(authService.resendOtp(anyString())).thenThrow(refused);
+        when(authService.login(any())).thenThrow(refused);
+        doThrow(refused).when(authService).forgotPassword(anyString());
+        doThrow(refused).when(authService).resetPassword(anyString(), anyString(), anyString());
+
+        mockMvc.perform(post("/api/auth/" + route).contentType(MediaType.APPLICATION_JSON)
+                .content(VERIFY_OTP.formatted("123456", "password1").replace("}", ",\"newPassword\":\"password1\"}")))
+            .andExpect(status().is4xxClientError())
+            .andExpect(jsonPath("$.message").value("An unexpected error occurred. Please try again later."));
+    }
+
+    @Test
+    @DisplayName("une session qui ne se renouvelle pas faute de Keycloak le dit, sans l'adresse de Keycloak")
+    void refresh_token_identity_service_down_401() throws Exception {
+        when(authService.refreshToken(anyString())).thenThrow(new ProcessingException(
+            "RESTEASY004655: Unable to invoke request: org.apache.http.NoHttpResponseException: keycloak:8080 failed to respond"));
+
+        mockMvc.perform(post("/api/auth/refresh-token").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"refreshToken\":\"rt\"}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("The identity service is unavailable. Please try again later."));
+    }
+
+    @Test
+    @DisplayName("une déconnexion qui échoue dans la base le dit avec le texte général")
+    void logout_database_failure_400() throws Exception {
+        doThrow(new DataIntegrityViolationException("could not execute statement [ERROR: ...]; SQL [delete from refresh_tokens]"))
+            .when(authService).logout(anyString());
+
+        mockMvc.perform(post("/api/auth/logout").header("Authorization", "Bearer tok"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("An unexpected error occurred. Please try again later."));
+    }
+
     @Test
     @DisplayName("POST /api/auth/register email invalide (@Email) → 400")
     void register_invalid_email_400() throws Exception {
@@ -226,7 +333,7 @@ class AuthControllerWebMvcTest {
     @DisplayName("POST /api/auth/verify-otp code non numérique (@Pattern) → 400")
     void verify_otp_invalid_400() throws Exception {
         mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"a@b.dev\",\"otpCode\":\"ABCDEF\"}"))
+                .content(VERIFY_OTP.formatted("ABCDEF", "password1")))
             .andExpect(status().isBadRequest());
     }
 
@@ -236,9 +343,9 @@ class AuthControllerWebMvcTest {
         when(authService.verifyOtpAndCompleteRegistration(any())).thenThrow(new RuntimeException("OTP expiré"));
 
         mockMvc.perform(post("/api/auth/verify-otp").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"a@b.dev\",\"otpCode\":\"123456\"}"))
+                .content(VERIFY_OTP.formatted("123456", "password1")))
             .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.success").value(false));
+            .andExpect(jsonPath("$.message").value("OTP expiré"));
     }
 
     @Test

@@ -622,9 +622,12 @@ public class AiConversationService {
         return summaryOf(conversationRepository.save(conv));
     }
 
+    /** Supprime la conversation, ses messages et le dossier de chacune de ses réponses. */
     @Transactional
     public void delete(Long id, Long userId) {
         AiConversation conv = requireOwned(id, userId);
+        records.delete(messageRepository.findByConversationIdOrderByCreatedAtAsc(id).stream()
+            .map(AiConversationService::recordOf).filter(Objects::nonNull).toList());
         conversationRepository.delete(conv); // cascade DB → messages
     }
 

@@ -21,6 +21,13 @@ export const API_URL = trim(process.env.TF_DESKTOP_API_URL ?? "https://api.taskf
 /** Service de comptes d'où vient une session : un compte connecté ailleurs (développement, ancienne adresse) se reconnecte. */
 export const ACCOUNT_SERVER = API_URL;
 
+/**
+ * Les services de comptes que l'app connaît : l'actuel, dont l'annuaire a pu être refait (un compte y reçoit alors un
+ * autre identifiant), et ceux d'avant, aucun pour l'instant. Eux seuls rapprochent un compte d'un profil par l'adresse,
+ * et la personne le confirme (profiles.ts, `same-email`).
+ */
+export const KNOWN_ACCOUNT_SERVERS: readonly string[] = [ACCOUNT_SERVER];
+
 /** Ports de retour admis par l'API (`DesktopSessionService.CALLBACK_PORTS`), essayés dans l'ordre. */
 export const CALLBACK_PORTS = [47812, 47813, 47814, 47815];
 
@@ -67,18 +74,34 @@ export function readAccount(value: unknown, server: string = ACCOUNT_SERVER): Ac
   };
 }
 
-/** Appel à l'API du compte ; l'enveloppe `ApiResponse` est ouverte ici. */
-async function api<T>(path: string, body: Record<string, unknown>): Promise<T> {
+/** Le délai d'un appel au service de comptes, la lecture de la réponse comprise : un corps qui se bloque finit en échec. */
+export const ANSWER_TIMEOUT_MS = 20_000;
+
+/**
+ * Appel à l'API du compte ; l'enveloppe `ApiResponse` est ouverte ici. Un 2xx dont le corps ne se lit pas (coupé, bloqué
+ * jusqu'au délai, une page qui ne vient pas du service) est un échec, jamais une réponse vide. Un 204 n'a pas de corps :
+ * il rend `undefined`, que l'appelant refuse s'il attendait une réponse.
+ */
+async function api<T>(path: string, body: Record<string, unknown>, timeoutMs = ANSWER_TIMEOUT_MS): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
-  const payload = (await response.json().catch(() => ({}))) as { data?: T; message?: string };
-  if (response.status === 401) throw new SessionEndedError(payload.message || "The session ended: sign in again");
-  if (!response.ok) throw new Error(payload.message || `The TaskForce account service answered ${response.status}`);
-  return payload.data as T;
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => ({}))) as { message?: string } | null;
+    if (response.status === 401) throw new SessionEndedError(payload?.message || "The session ended: sign in again");
+    throw new Error(payload?.message || `The TaskForce account service answered ${response.status}`);
+  }
+  if (response.status === 204) return undefined as T;
+  let payload: { data?: T } | null;
+  try {
+    payload = (await response.json()) as { data?: T } | null;
+  } catch (error) {
+    throw new Error(`The TaskForce account service's answer could not be read: ${(error as Error).message}`);
+  }
+  return payload?.data as T;
 }
 
 const PAGE = (title: string, text: string) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -169,6 +192,20 @@ export async function signIn(openBrowser: (url: string) => Promise<void>, signUp
 export async function refresh(sessionToken: string): Promise<Account> {
   const session = await api<{ account?: unknown }>("/api/auth/desktop/session", { token: sessionToken });
   return readAccount(session?.account);
+}
+
+/**
+ * La licence de l'équipe du compte, signée par le service pour la session du poste (cf. license.ts) ; `null` quand le
+ * compte n'est dans aucune équipe active, ce que le service dit par `"license": null`. Une réponse sans ce champ (vide,
+ * `{}`, un 204) est un échec, comme le service injoignable : elle ne dit pas que le compte a quitté son équipe.
+ * {@link SessionEndedError} si la session est fermée.
+ */
+export async function license(sessionToken: string, timeoutMs = ANSWER_TIMEOUT_MS): Promise<unknown> {
+  const response = await api<unknown>("/api/auth/desktop/license", { token: sessionToken }, timeoutMs);
+  if (response === null || typeof response !== "object" || !("license" in response)) {
+    throw new Error("The TaskForce account service answered without a license");
+  }
+  return response.license;
 }
 
 /** Ferme la session côté compte ; sans réseau, l'app oublie quand même la session locale. */

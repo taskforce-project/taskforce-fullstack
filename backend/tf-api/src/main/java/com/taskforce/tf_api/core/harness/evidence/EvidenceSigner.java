@@ -182,8 +182,11 @@ public class EvidenceSigner {
         return PRIVATE_BEGIN + "\n" + body + "\n" + PRIVATE_END + "\n";
     }
 
-    /** Une clé privée Ed25519 en PKCS#8 : un bloc PEM {@code PRIVATE KEY}, ou son contenu en base64. */
-    static PrivateKey parsePrivate(String text) throws GeneralSecurityException {
+    /**
+     * Une clé privée Ed25519 en PKCS#8 : un bloc PEM {@code PRIVATE KEY}, ou son contenu en base64. Publique : la clé qui
+     * signe les licences du service en ligne se lit de la même façon (modules/licensing).
+     */
+    public static PrivateKey parsePrivate(String text) throws GeneralSecurityException {
         String body = text.strip();
         int begin = body.indexOf(PRIVATE_BEGIN);
         if (begin >= 0) {
@@ -210,7 +213,7 @@ public class EvidenceSigner {
      * La paire d'une clé privée : le JDK ne tire pas la clé publique d'une clé privée Ed25519, mais un générateur nourri
      * de ses 32 octets (la graine, RFC 8032) refait la même paire. La paire est vérifiée par une signature.
      */
-    static KeyPair fromPrivate(PrivateKey privateKey) throws GeneralSecurityException {
+    public static KeyPair fromPrivate(PrivateKey privateKey) throws GeneralSecurityException {
         if (!(privateKey instanceof EdECPrivateKey ed) || !"Ed25519".equalsIgnoreCase(ed.getParams().getName())) {
             throw new GeneralSecurityException("the key is not an Ed25519 key");
         }

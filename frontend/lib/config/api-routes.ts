@@ -122,6 +122,15 @@ export const DESKTOP_SESSION_ROUTES = {
 } as const;
 
 /**
+ * La licence du poste, dans l'app desktop : ce que vaut celle que le service a signée pour l'équipe du compte.
+ * Backend: @RequestMapping("/api/desktop/license") (profil desktop seulement)
+ */
+export const DESKTOP_LICENSE_ROUTES = {
+  /** GET = l'état de la licence (FREE sans équipe), son offre, son équipe et ses échéances. */
+  STATUS: "/api/desktop/license",
+} as const;
+
+/**
  * Jetons personnels de la personne connectée (lot 5) : ils ne servent qu'au serveur MCP de l'instance.
  * Backend: @RequestMapping("/api/users/me/tokens")
  */
