@@ -223,7 +223,8 @@ with floor 2, the first without); each page's `host` is the host of its `url`, a
 mission's sources give, recomputed with the same code (`verifier/sources.ts`); after the first reading, the earlier of
 the first decision that allows the agent to read the web and the first reading that returned something, or whose
 request a person allowed, whatever came of it, every action of the agent carries `untrusted`, and from the start when
-the task was imported from a company tool (`mission.started.request.importedFrom`), or when a follow-up starts with
+the task was imported from a company tool (`mission.started.request.importedFrom`), when an agent wrote its text through
+TaskForce (`mission.started.request.writtenByAgent`), or when a follow-up starts with
 content from outside in hand (`mission.started.outside`: `session`, the conversation of the earlier mission that it
 resumes; `web`, a reading of the web by a mission of its chain). A reading with no decision that judged it is said, a
 gap being able to explain it. A value withheld for a secret is compared to nothing. Faced with a newer format, it says one
