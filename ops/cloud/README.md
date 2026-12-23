@@ -625,6 +625,22 @@ on its line.
    end on a date less than two weeks away, from its page in the dashboard, then restart the app: the notice says when
    the team plan ends. A payment that fails brings the same notice, which then asks to update the card.
 
+**Before the live launch**, two settings that test mode does not show. An owner who pays while a trial or an offered
+plan still runs pays nothing until it ends: for the card networks, that is a free trial that turns into a payment, and
+they ask for both.
+
+- The reminder before the first payment. In the billing email settings
+  (`dashboard.stripe.com/settings/billing/automatic`), turn on the email sent before a trial ends, with the link to a
+  Stripe-hosted page, so that it says how to change the card or cancel. Stripe sends it 7 days before the end of the
+  trial, or at once for a shorter one. It sends none in test mode: check the setting, not the inbox.
+- The statement descriptor. In the account's public details (`dashboard.stripe.com/settings/business-details`), a
+  shortened descriptor of 10 characters at most, for example `TASKFORCE`. A statement has 22 characters, and on the
+  first payment after a trial Stripe writes `* TRIAL OVER` after the 10th: a longer descriptor loses its end. The
+  service sets no descriptor of its own: Stripe uses the product's if it has one, the account's otherwise.
+
+A plan given by hand lasts 366 days at most (`grant-license.sh`), so the end of a trial is always well within the two
+years that Stripe allows.
+
 ## If Oracle is not an option
 
 The same `docker-compose.cloud.yml` runs on any machine with Docker and 4 GB of memory. The cheapest paid one noted so
