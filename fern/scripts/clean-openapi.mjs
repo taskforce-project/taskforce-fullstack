@@ -169,7 +169,8 @@ const HIDE = new Set([
   // le secret du point de réception. Rien à documenter pour un consommateur de l'API.
   "stripe-webhook-controller",
   // Le paiement de l'équipe depuis l'app desktop (DesktopBillingController, POST /api/auth/desktop/billing/checkout et
-  // /portal), avec le jeton de sa session, comme la licence : le chemin de l'app, pas une API publique.
+  // /portal, avec le jeton de sa session, comme la licence, et GET /prices, que le dialogue du paiement montre) : le
+  // chemin de l'app, pas une API publique.
   "desktop-billing-controller",
 ]);
 // Ce que lisent le navigateur et les serveurs d'autorisation, pas une API à appeler : le retour après le consentement
