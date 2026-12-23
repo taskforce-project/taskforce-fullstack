@@ -1,6 +1,8 @@
 package com.taskforce.tf_api.modules.licensing.repository;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
+import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,6 +13,12 @@ import org.springframework.transaction.annotation.Transactional;
 import com.taskforce.tf_api.modules.licensing.domain.Organization;
 
 public interface OrganizationRepository extends JpaRepository<Organization, Long> {
+
+    /** L'équipe qu'un abonnement Stripe paie (V141). */
+    Optional<Organization> findByStripeSubscriptionId(String stripeSubscriptionId);
+
+    /** L'équipe d'un identifiant public : celui que la licence montre, et que le Checkout écrit sur l'abonnement. */
+    Optional<Organization> findByUuid(UUID uuid);
 
     /** Efface les organisations dont l'offre a fini avant cet instant (UTC) ; la base efface leurs membres avec elles. */
     @Modifying

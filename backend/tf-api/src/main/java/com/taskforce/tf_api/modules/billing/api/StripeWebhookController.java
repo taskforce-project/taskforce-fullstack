@@ -1,0 +1,91 @@
+package com.taskforce.tf_api.modules.billing.api;
+
+import java.io.IOException;
+import java.time.Clock;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Profile;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.taskforce.tf_api.modules.billing.service.StripeWebhookService;
+import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
+import com.taskforce.tf_api.modules.billing.stripe.StripeSettings;
+import com.taskforce.tf_api.modules.billing.stripe.StripeSignature;
+import com.taskforce.tf_api.shared.dto.ApiResponse;
+
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Le point de réception des webhooks de Stripe (conception, §4.3), ouvert sans jeton : la signature du corps, avec le
+ * secret du point de réception ({@code STRIPE_WEBHOOK_SECRET}), dit qu'il vient de Stripe. Le corps se lit en octets,
+ * tel que Stripe l'a signé. Une réponse hors 2xx fait relivrer l'événement par Stripe, pendant trois jours.
+ */
+@Slf4j
+@RestController
+@Profile("!desktop")
+@RequestMapping("/api/stripe")
+public class StripeWebhookController {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    private final StripeSettings settings;
+    private final StripeWebhookService webhooks;
+    private final Clock clock;
+
+    @Autowired
+    public StripeWebhookController(StripeSettings settings, StripeWebhookService webhooks) {
+        this(settings, webhooks, Clock.systemUTC());
+    }
+
+    StripeWebhookController(StripeSettings settings, StripeWebhookService webhooks, Clock clock) {
+        this.settings = settings;
+        this.webhooks = webhooks;
+        this.clock = clock;
+    }
+
+    /**
+     * POST /api/stripe/webhook : 200 une fois l'événement traité, ou déjà traité ; 400 si sa signature ne se vérifie pas ;
+     * 503 sans secret de webhook ; 502 si Stripe n'a pas répondu à la relecture de l'abonnement (Stripe relivre).
+     */
+    @PostMapping("/webhook")
+    public ResponseEntity<ApiResponse<String>> receive(
+        @RequestBody(required = false) byte[] payload,
+        @RequestHeader(name = "Stripe-Signature", required = false) String signature
+    ) {
+        if (!settings.webhooksReady()) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponse.error("Stripe webhooks are not set up on this service"));
+        }
+        if (!StripeSignature.verify(payload, signature, settings.webhookSecret(), clock)) {
+            log.warn("Stripe webhook refused: its signature does not verify");
+            return ResponseEntity.badRequest().body(ApiResponse.error("The signature of this event does not verify"));
+        }
+        JsonNode event;
+        try {
+            event = JSON.readTree(payload);
+        } catch (IOException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("This is not a Stripe event"));
+        }
+        if (event == null || !event.isObject()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("This is not a Stripe event"));
+        }
+        try {
+            StripeWebhookService.Outcome outcome = webhooks.handle(event);
+            return ResponseEntity.ok(ApiResponse.success(outcome.name()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("This is not a Stripe event"));
+        } catch (StripeApiException e) {
+            log.warn("Stripe event {} not handled, Stripe will send it again: {}", event.path("id").asText(""), e.getMessage());
+            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .body(ApiResponse.error("Stripe could not be read: send the event again"));
+        }
+    }
+}

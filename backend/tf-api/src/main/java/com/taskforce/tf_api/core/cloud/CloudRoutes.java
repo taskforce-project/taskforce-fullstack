@@ -71,6 +71,8 @@ public final class CloudRoutes {
         route(HttpMethod.GET, "/api/gdpr/export"),
         route(HttpMethod.DELETE, "/api/gdpr/account"),
         route(HttpMethod.POST, "/api/gdpr/account/restore"),
+        // Les webhooks de Stripe, ouverts sans jeton : leur signature dit qu'ils viennent de Stripe (modules/billing).
+        route(HttpMethod.POST, "/api/stripe/webhook"),
         // Les erreurs du navigateur, journalisées par le backend.
         route(HttpMethod.POST, "/api/logs/client"),
         // Le document de métadonnées client des connexions MCP de l'app desktop, que les éditeurs lisent à cette adresse

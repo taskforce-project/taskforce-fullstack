@@ -165,6 +165,9 @@ const HIDE = new Set([
   // poste (LicenseStatusController, GET /api/desktop/license, du profil desktop, dont la spec est coupée).
   "desktop-license-controller",
   "license-status-controller",
+  // Les webhooks de Stripe (StripeWebhookController, POST /api/stripe/webhook) : Stripe seul les appelle, signés avec
+  // le secret du point de réception. Rien à documenter pour un consommateur de l'API.
+  "stripe-webhook-controller",
 ]);
 // Ce que lisent le navigateur et les serveurs d'autorisation, pas une API à appeler : le retour après le consentement
 // OAuth d'un serveur MCP (une redirection), et nos documents de métadonnées client (CIMD). La fin d'une connexion,

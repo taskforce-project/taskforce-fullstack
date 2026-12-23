@@ -1,0 +1,154 @@
+package com.taskforce.tf_api.modules.billing.service;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.context.annotation.Profile;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.taskforce.tf_api.core.model.User;
+import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.modules.billing.stripe.StripeSubscription;
+import com.taskforce.tf_api.modules.licensing.domain.Organization;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationMember;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationPlan;
+import com.taskforce.tf_api.modules.licensing.domain.OrganizationRole;
+import com.taskforce.tf_api.modules.licensing.repository.OrganizationMemberRepository;
+import com.taskforce.tf_api.modules.licensing.repository.OrganizationRepository;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * Un abonnement Stripe s'écrit sur l'équipe qu'il paie, d'après ce qu'il est à présent ({@link SubscriptionTerms}).
+ * L'équipe se trouve par l'abonnement ; à son premier événement, par ce que le Checkout y a écrit : l'équipe qui existait
+ * (un essai, une offre donnée, une équipe finie qui reprend), ou la personne qui la crée en payant, et son nom. Un
+ * abonnement qui n'est pas celui d'une équipe (un autre produit du même compte Stripe) ne touche à rien.
+ *
+ * <p>Une équipe paie par un seul abonnement : un second, qui court en même temps (deux Checkout payés), n'est pas relié, et
+ * le journal dit de l'arrêter et de le rembourser dans le tableau de bord de Stripe.</p>
+ */
+@Slf4j
+@Service
+@Profile("!desktop")
+@RequiredArgsConstructor
+public class TeamSubscriptions {
+
+    static final int MAX_NAME = 120;
+    static final String DEFAULT_NAME = "Team";
+
+    private final OrganizationRepository organizations;
+    private final OrganizationMemberRepository members;
+    private final UserRepository users;
+
+    /** L'abonnement s'écrit sur son équipe ; faux quand il n'en a pas. */
+    @Transactional
+    public boolean apply(StripeSubscription subscription, Instant now) {
+        Optional<SubscriptionTerms> terms = SubscriptionTerms.of(subscription, now);
+        Optional<SubscriptionTerms> paying = terms.filter(SubscriptionTerms::paying);
+        Optional<Organization> team = organizations.findByStripeSubscriptionId(subscription.id())
+            .or(() -> paying.flatMap(t -> named(subscription)))
+            .or(() -> paying.flatMap(t -> created(subscription, t)));
+        if (team.isEmpty()) {
+            log.info("Stripe subscription {} ({}) is not one of a TaskForce team: ignored", subscription.id(),
+                subscription.status());
+            return false;
+        }
+        write(team.get(), subscription, terms);
+        organizations.save(team.get());
+        return true;
+    }
+
+    /** L'équipe que le Checkout a nommée, si elle peut prendre cet abonnement. */
+    private Optional<Organization> named(StripeSubscription subscription) {
+        String uuid = subscription.meta(StripeSubscription.ORGANIZATION);
+        if (uuid == null) {
+            return Optional.empty();
+        }
+        try {
+            return organizations.findByUuid(UUID.fromString(uuid)).filter(team -> free(team, subscription));
+        } catch (IllegalArgumentException e) {
+            log.warn("Stripe subscription {} names a team that is not one: {}", subscription.id(), uuid);
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * L'équipe de la personne qui a payé sans en avoir : créée à son nom, elle en est la propriétaire. Si elle a une équipe
+     * depuis, qu'elle gère et qui ne paie pas déjà, l'abonnement va à celle-ci.
+     */
+    private Optional<Organization> created(StripeSubscription subscription, SubscriptionTerms terms) {
+        String owner = subscription.meta(StripeSubscription.OWNER);
+        if (owner == null) {
+            return Optional.empty();
+        }
+        Optional<User> person = users.findByKeycloakId(owner)
+            .filter(user -> Boolean.TRUE.equals(user.getIsActive()) && !user.isPurged());
+        if (person.isEmpty()) {
+            log.error("Stripe subscription {} was paid for an account that no longer exists: cancel and refund it "
+                + "in the Stripe dashboard", subscription.id());
+            return Optional.empty();
+        }
+        Optional<OrganizationMember> membership = members.findWithOrganizationByUserId(person.get().getId());
+        if (membership.isPresent()) {
+            Organization team = membership.get().getOrganization();
+            boolean manages = membership.get().getRole() != OrganizationRole.MEMBER;
+            if (manages && free(team, subscription)) {
+                return Optional.of(team);
+            }
+            log.error("Stripe subscription {} was paid by someone whose team cannot take it: cancel and refund it in "
+                + "the Stripe dashboard", subscription.id());
+            return Optional.empty();
+        }
+        Organization team = organizations.save(Organization.builder()
+            .uuid(UUID.randomUUID())
+            .name(name(subscription.meta(StripeSubscription.TEAM)))
+            .plan(OrganizationPlan.TEAM)
+            .seats(Math.max(1, subscription.quantity()))
+            .paidUntil(terms.paidUntil())
+            .build());
+        members.save(OrganizationMember.builder().organization(team).user(person.get()).role(OrganizationRole.OWNER).build());
+        log.info("Team {} created by its first payment (subscription {})", team.getUuid(), subscription.id());
+        return Optional.of(team);
+    }
+
+    /** L'équipe peut prendre cet abonnement : elle n'en a pas d'autre qui court. */
+    private static boolean free(Organization team, StripeSubscription subscription) {
+        if (team.getStripeSubscriptionId() == null || team.getStripeSubscriptionId().equals(subscription.id())
+            || !team.hasRunningSubscription()) {
+            return true;
+        }
+        log.error("Team {} already pays with another subscription: subscription {} is a second one, cancel and refund "
+            + "it in the Stripe dashboard", team.getUuid(), subscription.id());
+        return false;
+    }
+
+    /** Le nom donné au Checkout : un caractère au moins qui ne soit pas un blanc, 120 au plus (V138). */
+    static String name(String asked) {
+        String name = asked == null ? "" : asked.strip();
+        if (name.isEmpty()) {
+            return DEFAULT_NAME;
+        }
+        return name.length() <= MAX_NAME ? name : name.substring(0, MAX_NAME).strip();
+    }
+
+    private static void write(Organization team, StripeSubscription subscription, Optional<SubscriptionTerms> terms) {
+        team.setStripeSubscriptionId(subscription.id());
+        if (subscription.customerId() != null) {
+            team.setStripeCustomerId(subscription.customerId());
+        }
+        team.setSubscriptionStatus(subscription.status());
+        terms.ifPresent(t -> {
+            if (t.paying()) {
+                team.setPlan(OrganizationPlan.TEAM);
+                if (subscription.quantity() > 0) {
+                    team.setSeats(subscription.quantity());
+                }
+            }
+            team.setPaidUntil(t.paidUntil());
+            team.setRenewsAt(t.renewsAt());
+        });
+    }
+}
