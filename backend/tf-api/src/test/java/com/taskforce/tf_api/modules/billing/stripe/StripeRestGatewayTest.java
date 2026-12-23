@@ -106,6 +106,9 @@ class StripeRestGatewayTest {
         assertThat(one("success_url")).isEqualTo("https://app.example/billing/done");
         assertThat(one("cancel_url")).isEqualTo("https://app.example/billing/cancelled");
         assertThat(one("allow_promotion_codes")).isEqualTo("true");
+        // La carte seule : aucun moyen de paiement qui rend l'abonnement actif avant que l'argent soit là.
+        assertThat(one("payment_method_types[0]")).isEqualTo("card");
+        assertThat(sent).doesNotContainKey("payment_method_types[1]");
         assertThat(one("client_reference_id")).isEqualTo("org-uuid");
         assertThat(one("customer_email")).isEqualTo("ada@example.org");
         assertThat(one("metadata[tf_organization]")).isEqualTo("org-uuid");

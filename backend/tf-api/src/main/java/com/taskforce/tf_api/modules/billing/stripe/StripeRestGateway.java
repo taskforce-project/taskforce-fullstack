@@ -71,6 +71,10 @@ public class StripeRestGateway implements StripeGateway {
         form.add("success_url", request.successUrl());
         form.add("cancel_url", request.cancelUrl());
         form.add("allow_promotion_codes", "true");
+        // La carte seule, et les portefeuilles qui la portent : sans ce champ, le Checkout prend les moyens choisis dans le
+        // tableau de bord, dont ceux qui se confirment des jours plus tard (un prélèvement SEPA) et rendent l'abonnement
+        // actif avant que l'argent soit là.
+        form.add("payment_method_types[0]", "card");
         if (request.clientReferenceId() != null) {
             form.add("client_reference_id", request.clientReferenceId());
         }
