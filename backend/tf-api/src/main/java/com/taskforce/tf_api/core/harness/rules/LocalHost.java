@@ -42,7 +42,18 @@ public final class LocalHost {
             return true;
         }
         return h.equals("localhost") || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal")
-            || h.endsWith(".home.arpa") || h.endsWith(".lan") || h.endsWith(".intranet") || h.endsWith(".corp");
+            || h.endsWith(".home.arpa") || h.endsWith(".lan") || h.endsWith(".intranet") || h.endsWith(".corp")
+            || reserved(h);
+    }
+
+    /**
+     * Des noms qui ne sont jamais publics (R159 de #570, F1) : {@code localhost.localdomain} et un réseau domestique
+     * ({@code .localdomain}, {@code .home}), les domaines réservés aux essais et aux exemples ({@code .test},
+     * {@code .example}, {@code .invalid}), le nom d'un service dans une grappe Kubernetes ({@code .svc}).
+     */
+    private static boolean reserved(String h) {
+        return h.endsWith(".localdomain") || h.endsWith(".home") || h.endsWith(".test") || h.endsWith(".example")
+            || h.endsWith(".invalid") || h.endsWith(".svc");
     }
 
     /** Les quatre nombres d'une IPv4 écrite en décimal, ou null. */
@@ -90,12 +101,25 @@ public final class LocalHost {
     /**
      * Une IPv6 locale : non précisée ({@code ::}), de bouclage ({@code ::1}), unique locale ({@code fc00::/7}), de lien ou
      * de site local ({@code fe80::/10}, {@code fec0::/10}), de multidiffusion ({@code ff00::/8}), ou une IPv4 locale
-     * écrite en IPv6. Une adresse qu'on ne sait pas lire compte comme locale.
+     * écrite en IPv6 : en fin d'adresse ({@code ::ffff:0:0/96} compris), par NAT64 ({@code 64:ff9b::/96} ; le reste de
+     * {@code 64:ff9b::/32}, d'usage local, l'est toujours) ou par 6to4 ({@code 2002::/16}), comme
+     * {@code 64:ff9b::a9fe:a9fe} vers 169.254.169.254 (R159 de #570, F1). Une adresse qu'on ne sait pas lire compte comme
+     * locale.
      */
     private static boolean ipv6Local(String address) {
         int[] g = groups(address);
         if (g == null) {
             return true;
+        }
+        if (g[0] == 0x64 && g[1] == 0xff9b) {
+            boolean wellKnown = g[2] == 0 && g[3] == 0 && g[4] == 0 && g[5] == 0;
+            return !wellKnown || ipv4Local(g[6] >> 8, g[6] & 0xff);
+        }
+        if (g[0] == 0x2002) {
+            return ipv4Local(g[1] >> 8, g[1] & 0xff);
+        }
+        if (g[0] == 0 && g[1] == 0 && g[2] == 0 && g[3] == 0 && g[4] == 0xffff && g[5] == 0) {
+            return ipv4Local(g[6] >> 8, g[6] & 0xff);
         }
         boolean zeros = true;
         for (int i = 0; i < 5; i++) {

@@ -86,15 +86,19 @@ class RulesFloorWebTest {
     @ValueSource(strings = {"localhost", "LOCALHOST.", "api.localhost", "printer.local", "metadata.google.internal", "nas.home.arpa",
         "jira", "127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.255", "192.168.1.1", "169.254.169.254", "100.64.0.1",
         "100.122.50.25", "0.0.0.0", "198.18.0.1", "224.0.0.1", "[::1]", "[::]", "[fd00::1]", "[fe80::1%25eth0]", "[fec0::1]",
-        "[ff02::1]", "[::ffff:7f00:1]", "[::ffff:a00:1]", "[::7f00:1]", "[not-an-address]", "[1::2::3]", "", "."})
+        "[ff02::1]", "[::ffff:7f00:1]", "[::ffff:a00:1]", "[::7f00:1]", "[not-an-address]", "[1::2::3]", "", ".",
+        // R159 de #570, F1 : des noms jamais publics, et une IPv4 locale écrite en IPv6 autrement.
+        "localhost.localdomain", "router.home", "app.test", "www.site.example", "x.invalid", "kubernetes.default.svc",
+        "[64:ff9b::a9fe:a9fe]", "[64:ff9b:1::a]", "[2002:7f00:1::]", "[2002:a9fe:a9fe::1]", "[::ffff:0:7f00:1]"})
     void localHosts(String host) {
         assertThat(LocalHost.is(host)).isTrue();
         assertThat(RulesFloor.classOf(page(host), 2)).isEqualTo(RulesFloor.IRREVERSIBLE);
     }
 
     @ParameterizedTest(name = "{0} est sur l'internet public")
-    @ValueSource(strings = {"docs.spring.io", "example.com", "xn--bcher-kva.example", "8.8.8.8", "172.32.0.1", "100.128.0.1",
-        "192.169.0.1", "[2606:4700::1111]", "[2001:db8::1]", "[::ffff:808:808]"})
+    @ValueSource(strings = {"docs.spring.io", "example.com", "xn--bcher-kva.com", "8.8.8.8", "172.32.0.1", "100.128.0.1",
+        "192.169.0.1", "[2606:4700::1111]", "[2001:db8::1]", "[::ffff:808:808]", "[64:ff9b::808:808]", "[2002:808:808::]",
+        "[::ffff:0:808:808]", "test.com", "home.example.com", "svc.io"})
     void publicHosts(String host) {
         assertThat(LocalHost.is(host)).isFalse();
         assertThat(RulesFloor.classOf(page(host), 2)).isEqualTo(RulesFloor.READ);
