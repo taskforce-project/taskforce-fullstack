@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest"
 import { fireEvent, render, screen } from "@testing-library/react"
 
 import { PickList } from "./pick-list"
+import { tokenContrast } from "@/lib/__tests__/contrast"
 import type { PickOption } from "@/lib/cortex/composer-picker"
 
 const ROW = 32
@@ -42,6 +43,26 @@ function Composer() {
     </>
   )
 }
+
+/** L'option active se voit : ce qu'Entrée va choisir est marqué d'un filet, pas seulement d'un fond voisin de la liste. */
+describe("The active option of the composer's list", () => {
+  it("is marked by a line at 3:1 at least on its own background and on the list, in both themes", () => {
+    render(<PickList id="pick" options={options} active={2} onPick={vi.fn()} onActive={vi.fn()} />)
+
+    const active = screen.getByRole("option", { selected: true })
+    const line = /shadow-\[inset_\d+px_0_0_(var\(--[\w-]+\))\]/.exec(active.className)?.[1]
+    const background = /(?:^|\s)bg-([\w-]+)(?:\s|$)/.exec(active.className)?.[1]
+    expect(line).toBeDefined()
+    expect(background).toBeDefined()
+    for (const theme of ["light", "dark"] as const) {
+      expect(tokenContrast(line!, `var(--${background})`, theme)).toBeGreaterThanOrEqual(3)
+      expect(tokenContrast(line!, "var(--popover)", theme)).toBeGreaterThanOrEqual(3)
+    }
+    for (const other of screen.getAllByRole("option", { selected: false })) {
+      expect(other.className).not.toMatch(/shadow-\[inset/)
+    }
+  })
+})
 
 /** La liste du compositeur suit l'option active au clavier, que le champ nomme sans quitter le focus. */
 describe("PickList", () => {
