@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { OTPForm } from './verification-form';
 import { toast } from 'sonner';
 import { authService } from '@/lib/api';
+import { lowestContrast, THEMES } from '@/lib/__tests__/contrast';
 
 // Mock dependencies
 const mockPush = vi.fn();
@@ -159,6 +160,15 @@ describe('OTPForm - Step 2: Verification', () => {
       render(<OTPForm />);
 
       expect(screen.getByRole('button', { name: /resend code/i })).toBeInTheDocument();
+    });
+
+    it('writes "Resend code" in a blue that reads on the page, in the light and dark themes', () => {
+      render(<OTPForm />);
+
+      const resend = screen.getByRole('button', { name: /resend code/i });
+      for (const theme of THEMES) {
+        expect(lowestContrast(resend, theme, ['background'])).toBeGreaterThanOrEqual(4.5);
+      }
     });
   });
 
