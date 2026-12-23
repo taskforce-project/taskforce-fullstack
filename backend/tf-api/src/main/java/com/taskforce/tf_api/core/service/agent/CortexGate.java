@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -77,6 +78,12 @@ public class CortexGate {
     /** La clé de l'origine d'une réponse qui a sous les yeux une issue importée d'un outil de l'entreprise (R158). */
     public static final String IMPORTED = "imported";
 
+    /**
+     * La clé de l'origine d'une réponse qui a sous les yeux une issue dont un agent a écrit le texte par TaskForce : un
+     * contenu du dehors comme une issue importée, que le dossier nomme pour ce qu'il est (ADR-032).
+     */
+    public static final String WRITTEN_BY_AGENT = "writtenByAgent";
+
     /** L'outil de l'espace qui rend le texte des issues. */
     private static final String LISTS_ISSUES = "list_issues";
 
@@ -107,9 +114,10 @@ public class CortexGate {
     }
 
     /**
-     * Ce qu'une réponse de Cortex a déjà lu (R158) : un contenu venu d'un outil de l'entreprise, écrit par n'importe qui
-     * ({@code untrusted}), et des données de l'espace ou de ses outils ({@code sensitive}). Les deux ensemble, une
-     * écriture ou une sortie attend une personne : le socle le décide, avec ces faits.
+     * Ce qu'une réponse de Cortex a déjà lu (R158) : un contenu venu d'un outil de l'entreprise, écrit par n'importe qui, ou
+     * qu'un agent a écrit par TaskForce ({@code untrusted}), et des données de l'espace ou de ses outils
+     * ({@code sensitive}). Les deux ensemble, une écriture ou une sortie attend une personne : le socle le décide, avec ces
+     * faits.
      */
     public static final class Exposure {
         private boolean untrusted;
@@ -122,8 +130,9 @@ public class CortexGate {
 
         /**
          * Ce que la réponse a reçu avant le premier outil : des notes, l'écran, une issue jointe sont des données de
-         * l'espace ; une issue importée d'un outil de l'entreprise sous ses yeux ({@link CortexGate#IMPORTED}) est un
-         * contenu du dehors (séance n°22, R158).
+         * l'espace ; une issue importée d'un outil de l'entreprise sous ses yeux ({@link CortexGate#IMPORTED}, séance n°22,
+         * R158), ou dont un agent a écrit le texte par TaskForce ({@link CortexGate#WRITTEN_BY_AGENT}, ADR-032), est un
+         * contenu du dehors.
          */
         public static Exposure of(Map<String, Object> origin) {
             Exposure exposure = new Exposure();
@@ -132,7 +141,7 @@ public class CortexGate {
                 boolean notes = served instanceof java.util.Collection<?> c && !c.isEmpty();
                 exposure.sensitive = notes || origin.containsKey("screen") || origin.containsKey("issue")
                     || origin.containsKey("attached");
-                if (Boolean.TRUE.equals(origin.get(IMPORTED))) {
+                if (Boolean.TRUE.equals(origin.get(IMPORTED)) || Boolean.TRUE.equals(origin.get(WRITTEN_BY_AGENT))) {
                     exposure.outside();
                 }
             }
@@ -153,8 +162,8 @@ public class CortexGate {
         }
 
         /**
-         * Un contenu importé d'un outil de l'entreprise est entré dans la réponse (séance n°22, R158) : écrit par
-         * n'importe qui dans cet outil, il vient du dehors, et ce sont des données de l'entreprise.
+         * Un contenu du dehors est entré dans la réponse : importé d'un outil de l'entreprise, où n'importe qui l'écrit
+         * (séance n°22, R158), ou écrit par un agent par TaskForce (ADR-032). Ce sont aussi des données de l'entreprise.
          */
         public void outside() {
             untrusted = true;
@@ -217,11 +226,13 @@ public class CortexGate {
     }
 
     /**
-     * Si ce que la réponse a sous les yeux tient une issue importée d'un outil de l'entreprise (séance n°22, R158) :
-     * l'issue de l'écran, une issue jointe ou lue pour elle ; le tableau d'un projet, à l'écran ou joint, qui en tient une.
+     * Le contenu du dehors que la réponse a sous les yeux, par les clés de son origine : {@link #IMPORTED} pour une issue
+     * importée d'un outil de l'entreprise (séance n°22, R158), {@link #WRITTEN_BY_AGENT} pour une issue dont un agent a écrit
+     * le texte par TaskForce (ADR-032). Sous les yeux : l'issue de l'écran, une issue jointe ou lue pour elle ; le tableau
+     * d'un projet, à l'écran ou joint, qui en tient une. Vide quand rien n'en vient.
      */
     @Transactional(readOnly = true)
-    public boolean importedInView(AgentContext ctx, List<Screen> attached, Collection<Long> issuesRead) {
+    public Set<String> outsideInView(AgentContext ctx, List<Screen> attached, Collection<Long> issuesRead) {
         List<Screen> seen = new ArrayList<>();
         if (!ctx.screen().isEmpty()) {
             seen.add(ctx.screen());
@@ -232,20 +243,27 @@ public class CortexGate {
         List<Long> ids = new ArrayList<>(issuesRead == null ? List.of() : issuesRead);
         seen.stream().map(Screen::issueId).forEach(ids::add);
         List<Long> wanted = ids.stream().filter(Objects::nonNull).distinct().toList();
-        if (!wanted.isEmpty() && issues.existsByIdInAndProjectWorkspaceIdAndImportedFromIsNotNull(wanted, ctx.workspaceId())) {
-            return true;
+        List<Long> boards = seen.stream().filter(s -> s.issueId() == null).map(Screen::projectId).filter(Objects::nonNull)
+            .distinct().toList();
+        Set<String> outside = new LinkedHashSet<>();
+        if (!wanted.isEmpty() && issues.existsByIdInAndProjectWorkspaceIdAndImportedFromIsNotNull(wanted, ctx.workspaceId())
+            || boards.stream().anyMatch(issues::existsByProjectIdAndImportedFromIsNotNull)) {
+            outside.add(IMPORTED);
         }
-        return seen.stream().filter(s -> s.issueId() == null).map(Screen::projectId).filter(Objects::nonNull).distinct()
-            .anyMatch(issues::existsByProjectIdAndImportedFromIsNotNull);
+        if (!wanted.isEmpty() && issues.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(wanted, ctx.workspaceId())
+            || boards.stream().anyMatch(issues::existsByProjectIdAndWrittenByAgentTrue)) {
+            outside.add(WRITTEN_BY_AGENT);
+        }
+        return outside;
     }
 
     /**
-     * Si l'outil de l'espace qui vient de lire a pu rendre une issue importée d'un outil de l'entreprise (R158) : la liste
-     * des issues d'un projet nommé par sa clé, ce projet ; sans projet, ou d'un projet nommé autrement, l'espace (dans le
-     * doute, un contenu du dehors).
+     * Si l'outil de l'espace qui vient de lire a pu rendre un contenu du dehors : une issue importée d'un outil de
+     * l'entreprise (R158), ou dont un agent a écrit le texte par TaskForce (ADR-032). La liste des issues d'un projet nommé
+     * par sa clé, ce projet ; sans projet, ou d'un projet nommé autrement, l'espace (dans le doute, un contenu du dehors).
      */
     @Transactional(readOnly = true)
-    public boolean readImported(AgentContext ctx, Map<String, String> facts, String argsJson) {
+    public boolean readOutside(AgentContext ctx, Map<String, String> facts, String argsJson) {
         if (facts == null || !LISTS_ISSUES.equals(facts.get("tool"))) {
             return false;
         }
@@ -255,10 +273,12 @@ public class CortexGate {
             Optional<Long> project = projects.findByWorkspaceIdAndIdentifier(ctx.workspaceId(),
                 named.asText().strip().toUpperCase(Locale.ROOT)).map(p -> p.getId());
             if (project.isPresent()) {
-                return issues.existsByProjectIdAndImportedFromIsNotNull(project.get());
+                return issues.existsByProjectIdAndImportedFromIsNotNull(project.get())
+                    || issues.existsByProjectIdAndWrittenByAgentTrue(project.get());
             }
         }
-        return issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(ctx.workspaceId());
+        return issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(ctx.workspaceId())
+            || issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(ctx.workspaceId());
     }
 
     /** Juge un outil : ses faits, puis la règle la plus stricte qui les couvre. */

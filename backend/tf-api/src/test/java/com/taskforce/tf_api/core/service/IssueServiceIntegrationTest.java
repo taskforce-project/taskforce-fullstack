@@ -1670,5 +1670,25 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
 
             assertThat(writtenByAgent(id)).isTrue();
         }
+
+        @Test
+        @DisplayName("ce que le socle de Cortex lit : une issue écrite par un agent, dans l'espace, son projet, son tableau")
+        void cortex_finds_an_issue_an_agent_wrote() {
+            Long byAMember = newIssueId("Fix the footer");
+            em.flush();
+            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byAMember), workspace.getId()))
+                .isFalse();
+            assertThat(issueRepository.existsByProjectIdAndWrittenByAgentTrue(project.getId())).isFalse();
+            assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isFalse();
+
+            Long byTheServer = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
+            em.flush();
+            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byAMember, byTheServer),
+                workspace.getId())).isTrue();
+            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byTheServer),
+                workspace.getId() + 1000)).isFalse();
+            assertThat(issueRepository.existsByProjectIdAndWrittenByAgentTrue(project.getId())).isTrue();
+            assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isTrue();
+        }
     }
 }

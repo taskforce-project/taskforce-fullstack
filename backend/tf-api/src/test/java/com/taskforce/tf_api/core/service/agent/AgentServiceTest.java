@@ -588,6 +588,35 @@ class AgentServiceTest {
             any());
     }
 
+    @Test
+    @DisplayName("une issue qu'un agent a écrite, à l'écran : le dossier nomme son origine, et une note attend la personne")
+    @SuppressWarnings("unchecked")
+    void an_issue_an_agent_wrote_on_screen_makes_a_note_wait() throws Exception {
+        stubWorkspace();
+        stubToolLoop();
+        when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of());
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.rawChat(anyList(), anyList(), anyString())).thenReturn(
+            json.readTree("{\"tool_calls\":[{\"id\":\"c1\",\"function\":{\"name\":\"create_note\",\"arguments\":\"{}\"}}]}"),
+            json.readTree("{\"content\":\"Done.\"}"));
+        when(screens.read(any())).thenReturn(new ScreenContext.Seen("On screen.\nIssue OPS-35 \"Fix the footer\".\n", "OPS", 2,
+            "OPS-35"));
+        AgentTool note = Mockito.mock(AgentTool.class);
+        lenient().when(note.name()).thenReturn("create_note");
+        when(tools.get(eq("create_note"), anyList())).thenReturn(note);
+        when(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(350L), 1L)).thenReturn(true);
+
+        AssistantAnswer answer = service.run("acme", 7L, "Put it in a note", List.of(), new Screen(30L, 350L));
+
+        assertThat(answer.toolCalls()).singleElement().satisfies(call -> assertThat(call.status()).isEqualTo("pending"));
+        verify(note, never()).execute(any(), any());
+        verify(records).append(eq(RECORD), eq("action.decided"), eq(CortexRecordService.Actor.rule("floor-three-at-once")),
+            any());
+        ArgumentCaptor<Map<String, Object>> origin = ArgumentCaptor.forClass(Map.class);
+        verify(records).open(any(), eq("Put it in a note"), origin.capture());
+        assertThat(origin.getValue()).containsEntry(CortexGate.WRITTEN_BY_AGENT, true).doesNotContainKey(CortexGate.IMPORTED);
+    }
+
     @ParameterizedTest(name = "{0} : {1}, par les règles par défaut")
     @CsvSource({
         "search_brain,   success", // knowledge.search : autorisée

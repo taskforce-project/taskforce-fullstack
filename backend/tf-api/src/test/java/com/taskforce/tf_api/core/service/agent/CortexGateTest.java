@@ -272,18 +272,46 @@ class CortexGateTest {
     }
 
     @Test
+    @DisplayName("une issue qu'un agent a écrite par TaskForce sous les yeux : un contenu du dehors aussi (ADR-032)")
+    void an_issue_an_agent_wrote_in_view_is_outside_content() {
+        CortexGate.Exposure exposure = CortexGate.Exposure.of(Map.of("screen", "the issue", CortexGate.WRITTEN_BY_AGENT, true));
+
+        assertThat(exposure.untrusted()).isTrue();
+        assertThat(exposure.sensitive()).isTrue();
+        assertThat(gate.judge(defaults, internal("create_issue"), "{}", exposure).ruleId()).isEqualTo("floor-three-at-once");
+        assertThat(CortexGate.WRITTEN_BY_AGENT).isEqualTo("writtenByAgent").isNotEqualTo(CortexGate.IMPORTED);
+    }
+
+    @Test
     @DisplayName("sous les yeux : l'issue de l'écran, une issue lue, le tableau d'un projet qui tient une issue importée")
     void what_is_in_view_is_checked_for_imported_issues() {
         when(issues.existsByIdInAndProjectWorkspaceIdAndImportedFromIsNotNull(List.of(12L, 350L), 1L)).thenReturn(true);
-        assertThat(gate.importedInView(new AgentContext("acme", 1L, 7L, new Screen(30L, 350L)), List.of(), List.of(12L)))
-            .isTrue();
+        assertThat(gate.outsideInView(new AgentContext("acme", 1L, 7L, new Screen(30L, 350L)), List.of(), List.of(12L)))
+            .containsExactly(CortexGate.IMPORTED);
 
         when(issues.existsByProjectIdAndImportedFromIsNotNull(31L)).thenReturn(false);
         when(issues.existsByProjectIdAndImportedFromIsNotNull(32L)).thenReturn(true);
         AgentContext onBoard = new AgentContext("acme", 1L, 7L, new Screen(31L, null));
-        assertThat(gate.importedInView(onBoard, List.of(), null)).isFalse();
-        assertThat(gate.importedInView(onBoard, List.of(new Screen(32L, null)), null)).isTrue();
-        assertThat(gate.importedInView(new AgentContext("acme", 1L, 7L), null, null)).isFalse();
+        assertThat(gate.outsideInView(onBoard, List.of(), null)).isEmpty();
+        assertThat(gate.outsideInView(onBoard, List.of(new Screen(32L, null)), null)).containsExactly(CortexGate.IMPORTED);
+        assertThat(gate.outsideInView(new AgentContext("acme", 1L, 7L), null, null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("une issue qu'un agent a écrite, à l'écran ou sur un tableau joint : son origine est la sienne, pas imported")
+    void an_issue_an_agent_wrote_is_named_by_its_origin() {
+        when(issues.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(350L), 1L)).thenReturn(true);
+        AgentContext onIssue = new AgentContext("acme", 1L, 7L, new Screen(30L, 350L));
+        assertThat(gate.outsideInView(onIssue, List.of(), List.of())).containsExactly(CortexGate.WRITTEN_BY_AGENT);
+
+        when(issues.existsByProjectIdAndWrittenByAgentTrue(32L)).thenReturn(true);
+        assertThat(gate.outsideInView(new AgentContext("acme", 1L, 7L), List.of(new Screen(32L, null)), null))
+            .containsExactly(CortexGate.WRITTEN_BY_AGENT);
+
+        // Une issue importée et une issue écrite par un agent : chacune sous le nom de son origine.
+        when(issues.existsByIdInAndProjectWorkspaceIdAndImportedFromIsNotNull(List.of(350L), 1L)).thenReturn(true);
+        assertThat(gate.outsideInView(onIssue, List.of(), List.of()))
+            .containsExactly(CortexGate.IMPORTED, CortexGate.WRITTEN_BY_AGENT);
     }
 
     @Test
@@ -294,10 +322,22 @@ class CortexGateTest {
         when(issues.existsByProjectIdAndImportedFromIsNotNull(30L)).thenReturn(true);
         when(issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(1L)).thenReturn(false);
 
-        assertThat(gate.readImported(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}")).isTrue();
-        assertThat(gate.readImported(ctx, Map.of("tool", "list_issues"), "{\"status\":\"Blocked\"}")).isFalse();
-        assertThat(gate.readImported(ctx, Map.of("tool", "search_brain"), "{}")).isFalse();
-        assertThat(gate.readImported(ctx, null, "{}")).isFalse();
+        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}")).isTrue();
+        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"status\":\"Blocked\"}")).isFalse();
+        assertThat(gate.readOutside(ctx, Map.of("tool", "search_brain"), "{}")).isFalse();
+        assertThat(gate.readOutside(ctx, null, "{}")).isFalse();
+    }
+
+    @Test
+    @DisplayName("la liste des issues d'un projet, ou de l'espace, qui en tient une qu'un agent a écrite : un contenu du dehors")
+    void listing_issues_an_agent_wrote_is_outside_content() {
+        AgentContext ctx = new AgentContext("acme", 1L, 7L);
+        when(projects.findByWorkspaceIdAndIdentifier(1L, "WEB")).thenReturn(Optional.of(Project.builder().id(30L).build()));
+        when(issues.existsByProjectIdAndWrittenByAgentTrue(30L)).thenReturn(true);
+        when(issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(1L)).thenReturn(true);
+
+        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}")).isTrue();
+        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{}")).isTrue();
     }
 
     @Test
