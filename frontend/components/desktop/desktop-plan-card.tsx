@@ -13,11 +13,17 @@ import { usePreferencesStore } from "@/lib/store/preferences-store"
  * échéance (le CEO, 06/12/2026). La licence est vérifiée par le backend local, sans réseau. Des lignes fantômes le temps
  * de la lire, une ligne discrète si elle n'a pas pu l'être, avec de quoi la relire tout de suite. La ligne est une zone
  * annoncée (`role="status"`) : elle dit la nouvelle lecture, le bouton inactif le temps qu'elle dure, puis un nouvel
- * échec. Inactif, le bouton garde le focus (`aria-disabled`, pas `disabled`). Relue après un échec, l'offre prend le
- * focus du bouton qui disparaît, au lieu de le laisser tomber sur la page entière, et vient dans la vue : plus haute que
- * la ligne qu'elle remplace, elle peut finir sous le bord des réglages. Sa marge de défilement garde son anneau de focus
- * entier dans la vue.
+ * échec, pas avant que la nouvelle lecture ait pu se lire (cf. {@link SHOW_READING_MS}). Inactif, le bouton garde le
+ * focus (`aria-disabled`, pas `disabled`). Relue après un échec, l'offre prend le focus du bouton qui disparaît, au lieu
+ * de le laisser tomber sur la page entière, et vient dans la vue : plus haute que la ligne qu'elle remplace, elle peut
+ * finir sous le bord des réglages. Sa marge de défilement garde son anneau de focus entier dans la vue.
  */
+/**
+ * Le temps que « Trying again… » reste au moins à l'écran : une lecture qui échoue tout de suite le remplacerait avant
+ * qu'on l'ait vu, et la ligne semblerait ne pas avoir bougé.
+ */
+export const SHOW_READING_MS = 600
+
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
   const status = useLicenseStore((s) => s.status)
@@ -43,8 +49,12 @@ export function DesktopPlanCard() {
     if (retry === "reading") return
     retried.current = true
     setRetry("reading")
+    const shown = new Promise((resolve) => setTimeout(resolve, SHOW_READING_MS))
     const read = await load()
-    if (read === null) retried.current = false
+    if (read === null) {
+      retried.current = false
+      await shown
+    }
     setRetry(read === null ? "failed" : null)
   }
 

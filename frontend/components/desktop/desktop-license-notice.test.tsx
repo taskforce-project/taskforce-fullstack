@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 vi.mock("@/lib/api/license-service", () => ({ getLicenseStatus: vi.fn() }))
@@ -259,6 +259,30 @@ describe("the license of the desktop app on screen", () => {
     await user.click(again)
     await waitFor(() => expect(line).toHaveTextContent("TaskForce still couldn't read your plan."))
     expect(getLicenseStatus).toHaveBeenCalledTimes(3)
+  })
+
+  it("keeps « Trying again… » on screen a moment when the read fails at once, then says it still cannot", async () => {
+    const { DesktopPlanCard, getLicenseStatus } = await load()
+    getLicenseStatus.mockRejectedValue(new Error("offline"))
+
+    render(<DesktopPlanCard />)
+
+    const again = await screen.findByRole("button", { name: "Try again" })
+    const line = screen.getByRole("status")
+    vi.useFakeTimers()
+    // À chaque essai, la lecture échoue aussitôt : la ligne dit la nouvelle lecture 600 ms, le bouton inactif, puis l'échec.
+    for (const reads of [2, 3]) {
+      fireEvent.click(again)
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      expect(getLicenseStatus).toHaveBeenCalledTimes(reads)
+      expect(line).toHaveTextContent("Trying again…")
+      await act(() => vi.advanceTimersByTimeAsync(599))
+      expect(line).toHaveTextContent("Trying again…")
+      expect(again).toHaveAttribute("aria-disabled", "true")
+      await act(() => vi.advanceTimersByTimeAsync(1))
+      expect(line).toHaveTextContent("TaskForce still couldn't read your plan.")
+      expect(again).not.toHaveAttribute("aria-disabled")
+    }
   })
 
   it("shows a free plan for a person on her own", async () => {
