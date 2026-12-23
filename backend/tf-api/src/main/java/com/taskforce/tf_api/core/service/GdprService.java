@@ -8,12 +8,14 @@ import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import com.taskforce.tf_api.core.event.PayerErasedEvent;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.IssueWorklogRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
@@ -45,6 +47,7 @@ public class GdprService {
     private final AuditService auditService;
     private final JdbcTemplate jdbcTemplate;
     private final MissionEvidenceService missionEvidence;
+    private final ApplicationEventPublisher events;
 
     /** Délai de grâce (jours) avant la purge réelle d'un compte dont la suppression a été demandée. */
     @Value("${taskforce.account.deletion-grace-days:30}")
@@ -160,9 +163,10 @@ public class GdprService {
             userId));
 
         // L'équipe de la personne sur le service en ligne (modules/licensing), qui fait la licence de son app desktop : son
-        // nom, son offre, ses sièges, sa fin, et le rôle de la personne. Pas les autres membres : ce sont leurs données.
+        // nom, son offre, ses sièges, sa fin ou son renouvellement, et le rôle de la personne. Pas les autres membres : ce
+        // sont leurs données.
         List<Map<String, Object>> team = jdbcTemplate.query(
-            "SELECT o.name, o.plan, o.seats, o.paid_until, m.role, m.created_at FROM organization_members m "
+            "SELECT o.name, o.plan, o.seats, o.paid_until, o.renews_at, m.role, m.created_at FROM organization_members m "
                 + "JOIN organizations o ON o.id = m.organization_id WHERE m.user_id = ?",
             (rs, n) -> {
                 Map<String, Object> row = new LinkedHashMap<>();
@@ -170,6 +174,7 @@ public class GdprService {
                 row.put("plan", rs.getString("plan"));
                 row.put("seats", rs.getInt("seats"));
                 row.put("until", date(rs, "paid_until"));
+                row.put("renewsAt", date(rs, "renews_at"));
                 row.put("role", rs.getString("role"));
                 row.put("joinedAt", date(rs, "created_at"));
                 return row;
@@ -358,6 +363,11 @@ public class GdprService {
      * propriétaire) passe à son membre le plus ancien, un admin d'abord, comme un espace de travail ; sans autre membre,
      * elle s'efface. La personne part d'abord : une équipe n'a qu'un OWNER (V138).
      *
+     * <p>L'abonnement Stripe d'une équipe est celui de sa propriétaire, qui seule le paie : sa carte, son adresse chez
+     * Stripe. Ses identifiants s'effacent de l'équipe, et l'abonnement qui court s'arrête chez Stripe après le commit
+     * ({@link PayerErasedEvent}). L'équipe passée à un héritier garde la période payée, sans renouvellement : l'avis de
+     * fin vient, et la nouvelle propriétaire paie à son tour pour continuer.</p>
+     *
      * <p>L'équipe se verrouille avant, et le rôle se relit après : deux membres qui s'effacent en même temps passent l'un
      * après l'autre, et le second voit ce que le premier a changé. Sinon l'héritier qui s'efface pendant qu'on lui passe
      * l'équipe la laisserait sans personne.</p>
@@ -375,6 +385,9 @@ public class GdprService {
         if (!"OWNER".equals(role)) {
             return;
         }
+        String subscription = jdbcTemplate.query("SELECT stripe_subscription_id FROM organizations WHERE id = ? "
+                + "AND subscription_status IN ('active', 'trialing', 'past_due', 'unpaid')",
+            rs -> rs.next() ? rs.getString(1) : null, team);
         Long heir = jdbcTemplate.query(
             "SELECT user_id FROM organization_members WHERE organization_id = ? "
                 + "ORDER BY role = 'ADMIN' DESC, created_at ASC, id ASC LIMIT 1",
@@ -382,8 +395,14 @@ public class GdprService {
         if (heir != null) {
             jdbcTemplate.update("UPDATE organization_members SET role = 'OWNER', updated_at = now() AT TIME ZONE 'UTC' "
                 + "WHERE organization_id = ? AND user_id = ?", team, heir);
+            jdbcTemplate.update("UPDATE organizations SET paid_until = COALESCE(renews_at, paid_until), renews_at = NULL, "
+                + "stripe_customer_id = NULL, stripe_subscription_id = NULL, subscription_status = NULL, "
+                + "updated_at = now() AT TIME ZONE 'UTC' WHERE id = ?", team);
         } else {
             jdbcTemplate.update("DELETE FROM organizations WHERE id = ?", team);
+        }
+        if (subscription != null) {
+            events.publishEvent(new PayerErasedEvent(subscription));
         }
     }
 

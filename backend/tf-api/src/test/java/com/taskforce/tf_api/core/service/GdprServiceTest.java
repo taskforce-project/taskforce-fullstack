@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.ResultSetExtractor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -44,13 +45,14 @@ class GdprServiceTest {
     @Mock private AuditService auditService;
     @Mock private JdbcTemplate jdbcTemplate;
     @Mock private MissionEvidenceService missionEvidence;
+    @Mock private ApplicationEventPublisher events;
 
     private GdprService service;
 
     @BeforeEach
     void setup() {
         service = new GdprService(userRepository, workspaceMemberRepository, issueWorklogRepository,
-            keycloakService, auditService, jdbcTemplate, missionEvidence);
+            keycloakService, auditService, jdbcTemplate, missionEvidence, events);
         ReflectionTestUtils.setField(service, "graceDays", 30);
     }
 
@@ -114,6 +116,9 @@ class GdprServiceTest {
             any(ResultSetExtractor.class), eq(1L), eq(30L))).thenReturn("OWNER");
         when(jdbcTemplate.query(org.mockito.ArgumentMatchers.contains("ORDER BY role = 'ADMIN' DESC"), any(ResultSetExtractor.class),
             eq(30L))).thenReturn(77L);
+        // Une équipe sans abonnement Stripe qui court : rien à arrêter chez Stripe.
+        when(jdbcTemplate.query(org.mockito.ArgumentMatchers.startsWith("SELECT stripe_subscription_id FROM organizations"),
+            any(ResultSetExtractor.class), eq(30L))).thenReturn(null);
         // ws 10 → héritier 99 ; ws 20 → aucun (solo).
         when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), eq(10L), eq(1L))).thenReturn(99L);
         when(jdbcTemplate.query(anyString(), any(ResultSetExtractor.class), eq(20L), eq(1L))).thenReturn(null);
@@ -143,6 +148,9 @@ class GdprServiceTest {
         handover.verify(jdbcTemplate).update("DELETE FROM organization_members WHERE user_id = ?", 1L);
         handover.verify(jdbcTemplate).update(org.mockito.ArgumentMatchers.startsWith("UPDATE organization_members SET role = 'OWNER'"),
             eq(30L), eq(77L));
+        // Ses identifiants Stripe s'effacent de l'équipe qu'elle laisse, qu'elle ait payé ou non.
+        handover.verify(jdbcTemplate).update(org.mockito.ArgumentMatchers.contains("stripe_customer_id = NULL"), eq(30L));
+        org.mockito.Mockito.verifyNoInteractions(events);
         // Anonymisation + purge marquée terminée + accès IdP coupé.
         assertThat(u.getEmail()).isEqualTo("deleted-1@anonymized.invalid");
         assertThat(u.getIsActive()).isFalse();
