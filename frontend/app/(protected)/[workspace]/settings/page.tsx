@@ -305,13 +305,15 @@ function ProfilePanel() {
                   className="h-14 w-14"
                   imageClassName="object-cover"
                 />
-                {/* Overlay camera au hover */}
+                {/* L'appareil photo sur l'image, sous la souris et au clavier : le bouton a un nom, et le focus le montre
+                    avec son anneau, comme le survol. */}
                 <button
                   type="button"
+                  aria-label={CONSTANTS_EN.settings.changePicture}
                   onClick={() => fileInputRef.current?.click()}
-                  className="absolute inset-0 rounded-full flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity"
+                  className="absolute inset-0 rounded-full flex items-center justify-center bg-black/50 opacity-0 outline-none group-hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background transition-opacity"
                 >
-                  <Camera className="h-4 w-4 text-white" />
+                  <Camera className="h-4 w-4 text-white" aria-hidden="true" />
                 </button>
                 <input
                   ref={fileInputRef}

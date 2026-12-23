@@ -59,3 +59,13 @@ describe("Settings, Profile: the names", () => {
     expect(mockToast.success).toHaveBeenCalledWith("Profile updated");
   });
 });
+
+describe("Settings, Profile: with the keyboard and a screen reader", () => {
+  it("names the button on the picture, which shows itself and its ring when it has the focus", () => {
+    render(<SettingsPanels active="profile" />);
+
+    const camera = screen.getByRole("button", { name: "Change profile picture" });
+    // Le bouton reste invisible au repos : le focus du clavier le montre, comme le survol de la souris.
+    expect(camera).toHaveClass("opacity-0", "focus-visible:opacity-100", "focus-visible:ring-2");
+  });
+});

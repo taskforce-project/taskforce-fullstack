@@ -925,6 +925,8 @@ export const CONSTANTS_EN = {
     team: "Team",
     displayName: "Display name",
     email: "Email",
+    // The camera on the profile picture, in Settings, Profile: it opens the file picker, as "Upload image" does.
+    changePicture: "Change profile picture",
     language: "Language",
     theme: "Theme",
     dangerZone: "Danger Zone",
