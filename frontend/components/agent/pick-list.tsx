@@ -56,7 +56,10 @@ export function PickList({ id, options, active, searching, onPick, onActive, cla
     const top = list.getBoundingClientRect().top + list.clientTop
     const bottom = top + list.clientHeight
     const box = option.getBoundingClientRect()
-    if (box.top < top) list.scrollTop -= top - box.top
+    // La première option d'un groupe ramène aussi le titre du groupe, juste au-dessus d'elle.
+    const before = option.previousElementSibling
+    const reach = before && before.getAttribute("role") !== "option" ? before.getBoundingClientRect().top : box.top
+    if (reach < top) list.scrollTop -= top - reach
     else if (box.bottom > bottom) list.scrollTop += box.bottom - bottom
   }, [activeDomId])
 
