@@ -371,6 +371,37 @@ class CortexGateTest {
     }
 
     @Test
+    @DisplayName("pourquoi le socle demande : d'où vient le contenu du dehors, dans les mots de la demande d'une mission (R161 de #595, second tour, M2)")
+    void the_floor_says_where_the_content_from_outside_came_from() throws Exception {
+        CortexGate.Verdict three = new CortexGate.Verdict(RulesEngine.ASK, "floor-three-at-once",
+            "This would act outside after reading content from outside, with your company's data at hand: a person decides.",
+            Map.of());
+        CortexGate.Exposure onScreen = CortexGate.Exposure.of(Map.of("screen", "On screen.", CortexGate.WRITTEN_BY_AGENT, true));
+
+        assertThat(CortexGate.askedWhy(three, onScreen)).isEqualTo("This would act outside, with your company's data at hand "
+            + "and content from outside in hand: an agent wrote all or part of an issue Cortex read, through TaskForce. A person "
+            + "decides.");
+        onScreen.outside(java.util.Set.of(CortexGate.MISSION_BY_AGENT));
+        assertThat(CortexGate.askedWhy(three, onScreen)).isEqualTo("This would act outside, with your company's data at hand "
+            + "and content from outside in hand: an agent wrote all or part of an issue Cortex read, through TaskForce, and the "
+            + "agent of a mission wrote what Cortex read of it. A person decides.");
+        CortexGate.Exposure connected = CortexGate.Exposure.none();
+        connected.after(external("notion", true), Map.of(), "success");
+        assertThat(CortexGate.askedWhy(three, connected)).endsWith("in hand: Cortex read what a connected tool returned, where "
+            + "anyone may have written it. A person decides.");
+        // Une issue importée, un commentaire d'agent sous les yeux.
+        assertThat(CortexGate.askedWhy(three, CortexGate.Exposure.of(Map.of(CortexGate.IMPORTED, true, CortexGate.COMMENT_BY_AGENT,
+            true)))).endsWith("in hand: an issue Cortex read was imported from another tool, where anyone may have written it, "
+            + "and an agent wrote one of the comments Cortex read, through TaskForce. A person decides.");
+        // Sans contenu du dehors nommé, ou pour une autre règle : la raison de la règle ; sans raison, rien.
+        assertThat(CortexGate.askedWhy(three, CortexGate.Exposure.none())).isEqualTo(three.reason());
+        assertThat(CortexGate.askedWhy(new CortexGate.Verdict(RulesEngine.ASK, "floor-irreversible",
+            "An action that can't be undone never runs without a person's decision.", Map.of()), onScreen))
+            .isEqualTo("An action that can't be undone never runs without a person's decision.");
+        assertThat(CortexGate.askedWhy(new CortexGate.Verdict(RulesEngine.ASK, "comment", "  ", Map.of()), onScreen)).isNull();
+    }
+
+    @Test
     @DisplayName("la phrase d'un geste qui redit ce qu'un agent a écrit : un contenu du dehors, qu'il l'ait faite ou montrée")
     void what_a_gesture_says_from_outside_counts() {
         AgentContext ctx = new AgentContext("acme", 1L, 7L);

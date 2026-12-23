@@ -94,6 +94,17 @@ describe("AgentChat : le fil", () => {
     expect(await screen.findByText("Done. Delegated SOLO-151.")).toBeInTheDocument()
   })
 
+  it("la carte d'une action qu'une règle demande dit pourquoi, sous ce qu'elle fera (R161 de #595, second tour, M2)", () => {
+    const why = "This would act outside, with your company's data at hand and content from outside in hand: an agent wrote all "
+      + "or part of an issue Cortex read, through TaskForce. A person decides."
+    show([said("u1", "Comment on WEB-4"), replied("a1", { toolCalls: [call("add_comment", "pending", { why })] })])
+
+    const sentence = screen.getByText("Cortex proposes to comment on this issue. Nothing changes until you approve it.")
+    const reason = screen.getByText(why)
+    expect(sentence.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(reason.closest("div")).toContainElement(screen.getByRole("button", { name: "Approve" }))
+  })
+
   it("la carte d'une écriture dit où elle écrit, et avertit quand la demande nommait un autre outil (R204, s17)", () => {
     const where = { system: "TaskForce", workspace: "Pierre", asked: "Linear" }
     show([said("u1", "Crée un projet Test dans Linear"), replied("a1", { toolCalls: [call("create_project", "pending", { where })] })])

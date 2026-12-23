@@ -613,6 +613,12 @@ class AgentServiceTest {
         AssistantAnswer answer = service.run("acme", 7L, "Where is the mission of TF-12? Put it in a note");
 
         assertThat(answer.toolCalls().stream().map(call -> call.status()).toList()).containsExactly("success", "pending");
+        // La carte dit pourquoi elle demande, et le modèle le lit pour le redire (R161 de #595, second tour, M2).
+        String why = "This would act outside, with your company's data at hand and content from outside in hand: the agent of "
+            + "a mission wrote what Cortex read of it. A person decides.";
+        assertThat(answer.toolCalls().get(1).why()).isEqualTo(why);
+        assertThat(answer.toolCalls().get(1).output()).contains("TaskForce asks first: " + why, "say why it waits");
+        assertThat(answer.toolCalls().get(0).why()).isNull();
         verify(note, never()).execute(any(), any());
         verify(records).append(eq(RECORD), eq("action.decided"), eq(CortexRecordService.Actor.rule("floor-three-at-once")),
             any());
@@ -642,7 +648,11 @@ class AgentServiceTest {
 
         AssistantAnswer answer = service.run("acme", 7L, "Put it in a note", List.of(), new Screen(30L, 350L));
 
-        assertThat(answer.toolCalls()).singleElement().satisfies(call -> assertThat(call.status()).isEqualTo("pending"));
+        assertThat(answer.toolCalls()).singleElement().satisfies(call -> {
+            assertThat(call.status()).isEqualTo("pending");
+            assertThat(call.why()).isEqualTo("This would act outside, with your company's data at hand and content from outside "
+                + "in hand: an agent wrote all or part of an issue Cortex read, through TaskForce. A person decides.");
+        });
         verify(note, never()).execute(any(), any());
         verify(records).append(eq(RECORD), eq("action.decided"), eq(CortexRecordService.Actor.rule("floor-three-at-once")),
             any());

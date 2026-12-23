@@ -193,25 +193,34 @@ public record AssistantAnswer(
      * {@code runId} de sa mission), dont la conversation montre les cartes (ADR-024). {@code questions} : ce que
      * TaskForce demande à la personne avant le geste (R115), deux questions au plus dans la même carte, avec un statut
      * question ; la carte montre leurs choix, et {@code ref} nomme alors la carte à laquelle les réponses se rattachent.
-     * {@code where} : où écrit l'appel, que sa carte dit avant le geste (R204) ; null pour une lecture.
+     * {@code where} : où écrit l'appel, que sa carte dit avant le geste (R204) ; null pour une lecture. {@code why} :
+     * pourquoi une règle demande l'accord de la personne, que sa carte dit (R161 de #595, second tour, M2) ; null sans
+     * règle qui demande.
      */
     public record AssistantToolCall(String name, String status, String input, String output, String record, String ref,
-                                    Map<String, Object> target, List<AssistantQuestion> questions, AssistantWhere where) {
+                                    Map<String, Object> target, List<AssistantQuestion> questions, AssistantWhere where,
+                                    String why) {
+        /** Un appel sans raison de règle : rien ne demande, ou une réponse d'avant. */
+        public AssistantToolCall(String name, String status, String input, String output, String record, String ref,
+                                 Map<String, Object> target, List<AssistantQuestion> questions, AssistantWhere where) {
+            this(name, status, input, output, record, ref, target, questions, where, null);
+        }
+
         /** Un appel dont la cible n'est pas dite : une lecture, ou une réponse d'avant R204. */
         public AssistantToolCall(String name, String status, String input, String output, String record, String ref,
                                  Map<String, Object> target, List<AssistantQuestion> questions) {
-            this(name, status, input, output, record, ref, target, questions, null);
+            this(name, status, input, output, record, ref, target, questions, null, null);
         }
 
         /** Un appel sans question de TaskForce. */
         public AssistantToolCall(String name, String status, String input, String output, String record, String ref,
                                  Map<String, Object> target) {
-            this(name, status, input, output, record, ref, target, null, null);
+            this(name, status, input, output, record, ref, target, null, null, null);
         }
 
         /** Un appel sans empreinte ni issue : une proposition, ou une réponse d'avant les gestes. */
         public AssistantToolCall(String name, String status, String input, String output, String record) {
-            this(name, status, input, output, record, null, null, null, null);
+            this(name, status, input, output, record, null, null, null, null, null);
         }
     }
 

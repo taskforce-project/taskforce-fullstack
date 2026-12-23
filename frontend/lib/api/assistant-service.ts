@@ -41,6 +41,11 @@ export interface AssistantToolCall {
   questions?: AssistantQuestion[] | null
   /** Où écrit l'action, que sa carte dit avant le geste (R204) ; absent d'une lecture et des réponses d'avant. */
   where?: AssistantWhere | null
+  /**
+   * Pourquoi une règle demande l'accord de la personne, que sa carte dit sous ce qu'elle fera (R161 de #595, second tour,
+   * M2) : la raison de la règle, ou d'où vient le contenu du dehors que Cortex a lu. Absent quand rien ne demande.
+   */
+  why?: string | null
 }
 /**
  * Où écrit une action (R204) : TaskForce, avec son espace, ou l'outil connecté ; et l'outil que la demande nommait quand

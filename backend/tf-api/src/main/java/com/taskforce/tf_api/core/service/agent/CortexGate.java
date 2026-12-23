@@ -24,6 +24,7 @@ import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
+import com.taskforce.tf_api.core.harness.rules.RulesFloor;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.repository.ProjectRepository;
@@ -96,6 +97,23 @@ public class CortexGate {
      */
     public static final String MISSION_BY_AGENT = "missionByAgent";
 
+    /**
+     * D'où vient un contenu du dehors qu'une réponse a lu d'un outil connecté, où n'importe qui écrit (R158) : seule la
+     * raison d'une demande le nomme, le dossier garde l'outil à son résultat.
+     */
+    public static final String CONNECTED_TOOL = "connectedTool";
+
+    /**
+     * Ce que dit la demande du socle d'un contenu du dehors, par son origine, dans les mots de la demande d'une mission
+     * (R161 de #595, F1) : la carte de Cortex le dit, et le modèle peut le redire (second tour, M2).
+     */
+    private static final Map<String, String> WHENCE = Map.of(
+        IMPORTED, "an issue Cortex read was imported from another tool, where anyone may have written it",
+        WRITTEN_BY_AGENT, "an agent wrote all or part of an issue Cortex read, through TaskForce",
+        COMMENT_BY_AGENT, "an agent wrote one of the comments Cortex read, through TaskForce",
+        MISSION_BY_AGENT, "the agent of a mission wrote what Cortex read of it",
+        CONNECTED_TOOL, "Cortex read what a connected tool returned, where anyone may have written it");
+
     /** L'outil de l'espace qui rend le texte des issues. */
     private static final String LISTS_ISSUES = "list_issues";
 
@@ -134,6 +152,8 @@ public class CortexGate {
     public static final class Exposure {
         private boolean untrusted;
         private boolean sensitive;
+        /** D'où vient le contenu du dehors, par les clés de son origine, dans l'ordre où il est entré. */
+        private final Set<String> whence = new LinkedHashSet<>();
 
         /** Rien de lu encore : un geste repris sur la réponse de la personne, une action accordée. */
         public static Exposure none() {
@@ -153,10 +173,11 @@ public class CortexGate {
                 boolean notes = served instanceof java.util.Collection<?> c && !c.isEmpty();
                 exposure.sensitive = notes || origin.containsKey("screen") || origin.containsKey("issue")
                     || origin.containsKey("attached");
-                if (Boolean.TRUE.equals(origin.get(IMPORTED)) || Boolean.TRUE.equals(origin.get(WRITTEN_BY_AGENT))
-                    || Boolean.TRUE.equals(origin.get(COMMENT_BY_AGENT))) {
-                    exposure.outside();
+                Set<String> seen = new LinkedHashSet<>();
+                for (String key : List.of(IMPORTED, WRITTEN_BY_AGENT, COMMENT_BY_AGENT)) {
+                    if (Boolean.TRUE.equals(origin.get(key))) seen.add(key);
                 }
+                if (!seen.isEmpty()) exposure.outside(seen);
             }
             return exposure;
         }
@@ -167,8 +188,7 @@ public class CortexGate {
                 return;
             }
             if (tool instanceof ExternalMcpTool) {
-                untrusted = true;
-                sensitive = true;
+                outside(Set.of(CONNECTED_TOOL));
             } else if (facts != null && WORKSPACE_READS.contains(facts.get("action"))) {
                 sensitive = true;
             }
@@ -177,10 +197,12 @@ public class CortexGate {
         /**
          * Un contenu du dehors est entré dans la réponse : importé d'un outil de l'entreprise, où n'importe qui l'écrit
          * (séance n°22, R158), ou écrit par un agent par TaskForce (ADR-032). Ce sont aussi des données de l'entreprise.
+         * {@code from} : d'où il vient, par les clés de son origine, que la raison d'une demande nomme.
          */
-        public void outside() {
+        public void outside(Collection<String> from) {
             untrusted = true;
             sensitive = true;
+            whence.addAll(from);
         }
 
         public boolean untrusted() {
@@ -190,6 +212,30 @@ public class CortexGate {
         public boolean sensitive() {
             return sensitive;
         }
+
+        /** D'où vient le contenu du dehors que la réponse a lu, par les clés de son origine ; vide sans contenu du dehors. */
+        public Set<String> whence() {
+            return java.util.Collections.unmodifiableSet(whence);
+        }
+    }
+
+    /**
+     * Pourquoi une règle demande l'accord de la personne, que la carte de Cortex dit et que le modèle peut redire (R161 de
+     * #595, second tour, M2) : la raison de la règle ; pour la demande du socle, d'où vient le contenu du dehors que la
+     * réponse a lu, dans les mots de la demande d'une mission (F1). Null sans raison.
+     */
+    public static String askedWhy(Verdict verdict, Exposure exposure) {
+        if (RulesFloor.THREE_AT_ONCE.id().equals(verdict.ruleId()) && exposure != null) {
+            List<String> said = new ArrayList<>(exposure.whence().stream().map(WHENCE::get).filter(Objects::nonNull)
+                .toList());
+            if (!said.isEmpty()) {
+                String last = said.removeLast();
+                return "This would act outside, with your company's data at hand and content from outside in hand: "
+                    + (said.isEmpty() ? last : String.join(", ", said) + ", and " + last) + ". A person decides.";
+            }
+        }
+        String reason = verdict.reason();
+        return reason == null || reason.isBlank() ? null : reason.strip();
     }
 
     /** Les règles de l'espace pour ce que la conversation a à l'écran ou pour son projet, lues une fois par réponse. */

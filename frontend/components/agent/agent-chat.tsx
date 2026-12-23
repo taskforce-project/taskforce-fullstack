@@ -130,6 +130,8 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
   return (
     <div className="my-2 flex flex-col gap-2 border border-shape-yellow/35 bg-shape-yellow/[0.06] p-2.5 text-xs">
       <ProposalSentence said={proposal(call.name, t, call.input)} />
+      {/* Pourquoi elle attend : la raison de la règle qui demande, ou d'où vient le contenu du dehors (R161 de #595, M2). */}
+      {call.why && <p className="whitespace-pre-wrap break-words text-muted-foreground">{call.why}</p>}
       {/* Où l'action écrit, avant le geste (R204) : TaskForce ou l'outil connecté, et l'outil demandé quand c'est ailleurs. */}
       <WriteTarget where={call.where} />
       {args.length > 0 && (

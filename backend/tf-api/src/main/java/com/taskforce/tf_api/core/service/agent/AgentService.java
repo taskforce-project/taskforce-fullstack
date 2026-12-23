@@ -294,7 +294,7 @@ public class AgentService {
         }
         String shown = outcome.input() != null ? outcome.input() : argsJson;
         return new AssistantToolCall(toolName, outcome.status(), shown, outcome.result(), record.toString(), outcome.ref(),
-            outcome.target(), card(outcome.questions()), kernel.where(tool, toolName));
+            outcome.target(), card(outcome.questions()), kernel.where(tool, toolName), outcome.why());
     }
 
     private void adoptProject(JsonNode conversation, String project, Long workspaceId, AgentContext ctx) {
@@ -697,7 +697,8 @@ public class AgentService {
         }
         String shown = outcome.input() != null ? outcome.input() : args.toString();
         List<AssistantToolCall> calls = List.of(new AssistantToolCall(last.tool(), outcome.status(), shown, outcome.result(),
-            kernel.recordRef(), outcome.ref(), outcome.target(), card(outcome.questions()), kernel.where(tool, last.tool())));
+            kernel.recordRef(), outcome.ref(), outcome.target(), card(outcome.questions()), kernel.where(tool, last.tool()),
+            outcome.why()));
         String text;
         if (outcome.questions() != null) {
             text = askedAnswer(asking(outcome.questions()), calls);
@@ -1147,11 +1148,11 @@ public class AgentService {
             // Le geste a trouvé ce qu'il lui faut : sa carte attend la personne, la réponse dit où décider (cardAnswer).
             if (!"pending".equals(outcome.status()) || outcome.target() == null) return answer;
             toolCalls.add(new AssistantToolCall(name, outcome.status(), input, outcome.result(), kernel.recordRef(),
-                outcome.ref(), outcome.target(), null, kernel.where(gesture, name)));
+                outcome.ref(), outcome.target(), null, kernel.where(gesture, name), outcome.why()));
             return answer;
         }
         toolCalls.add(new AssistantToolCall(name, outcome.status(), input, outcome.result(), kernel.recordRef(), outcome.ref(),
-            outcome.target(), card(outcome.questions()), kernel.where(gesture, name)));
+            outcome.target(), card(outcome.questions()), kernel.where(gesture, name), outcome.why()));
         return asking(outcome.questions());
     }
 
@@ -1276,12 +1277,18 @@ public class AgentService {
      * {@code input} : les arguments que la carte montre, quand le serveur les a résolus ; null, ceux de Cortex.
      * {@code ref} : l'empreinte d'un résultat réussi au dossier, que « Undo » nomme, ou de la carte de questions posée,
      * que la réponse nomme. {@code target} : l'issue d'un geste. {@code questions} : ce que TaskForce demande d'abord,
-     * deux questions au plus dans la même carte (R115) ; null sans question.
+     * deux questions au plus dans la même carte (R115) ; null sans question. {@code why} : pourquoi une règle demande
+     * l'accord de la personne, que sa carte dit ({@link CortexGate#askedWhy}) ; null sans règle qui demande.
      */
     private record ToolOutcome(String status, String result, String input, String ref, Map<String, Object> target,
-                               List<Question> questions) {
+                               List<Question> questions, String why) {
         ToolOutcome(String status, String result) {
-            this(status, result, null, null, null, null);
+            this(status, result, null, null, null, null, null);
+        }
+
+        ToolOutcome(String status, String result, String input, String ref, Map<String, Object> target,
+                    List<Question> questions) {
+            this(status, result, input, ref, target, questions, null);
         }
     }
 
@@ -1370,6 +1377,16 @@ public class AgentService {
 
     private static final String PROPOSED = "Action proposed to the user, waiting for their approval in the conversation. "
         + "Do not call this tool again; just summarize the action you propose.";
+
+    /**
+     * Ce que le modèle lit d'une action qu'une règle demande : proposée, et pourquoi, pour qu'il puisse le redire à la
+     * personne, comme sa carte le dit (R161 de #595, second tour, M2). Sans raison, comme avant.
+     */
+    private static String proposed(String why) {
+        return why == null ? PROPOSED : "Action proposed to the user, waiting for their approval in the conversation. "
+            + "TaskForce asks first: " + why + " Do not call this tool again; summarize the action you propose, and say why "
+            + "it waits for the user.";
+    }
 
     /**
      * Les outils dont Cortex prépare l'action au lieu de la faire, même quand les règles l'autorisent : une issue se relit
@@ -1511,7 +1528,8 @@ public class AgentService {
                     : step.apply(tool, name, argsJson);
                 String shown = outcome.input() != null ? outcome.input() : argsJson;
                 toolCalls.add(new AssistantToolCall(name, outcome.status(), shown, outcome.result(), step.recordRef(),
-                    outcome.ref(), outcome.target(), card(outcome.questions()), tool == null ? null : step.where(tool, name)));
+                    outcome.ref(), outcome.target(), card(outcome.questions()), tool == null ? null : step.where(tool, name),
+                    outcome.why()));
                 if (reading != null && tool != null && "success".equals(outcome.status())
                         && CortexGate.READS.contains(CortexGate.facts(tool).get("action"))) {
                     reading.tool(name);
@@ -1701,6 +1719,7 @@ public class AgentService {
             String result;
             String status = "success";
             String shown = null;
+            String why = null;
             CortexGesture.Done done = null;
             List<Question> asked = null;
             try {
@@ -1728,7 +1747,9 @@ public class AgentService {
                         // Ce qu'il manque au geste se demande avant elle (R115), et l'accord reprend l'issue de la carte.
                         String resolved = ask(tool, argsJson);
                         done = preview(tool, resolved);
-                        result = done == null ? PROPOSED : done.text() + " " + PROPOSED;
+                        // La carte dit pourquoi elle demande, et le modèle peut le redire (R161 de #595, second tour, M2).
+                        why = CortexGate.askedWhy(verdict, exposure);
+                        result = done == null ? proposed(why) : done.text() + " " + proposed(why);
                         status = "pending";
                         if (!resolved.equals(argsJson)) shown = resolved;
                     }
@@ -1782,13 +1803,13 @@ public class AgentService {
             // du dehors, la liste des issues ou la phrase d'un geste (ADR-032), et le dossier le nomme à son résultat.
             exposure.after(tool, judgedFacts, status);
             Set<String> outside = gate.outsideRead(ctx, judgedFacts, argsJson, status, done);
-            if (!outside.isEmpty()) exposure.outside();
+            if (!outside.isEmpty()) exposure.outside(outside);
             if (asked != null) {
                 return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked), null, asked);
             }
             String ref = result(name, status, result, done == null ? null : done.undo(), outside);
             return new ToolOutcome(status, result, shown, undoable(tool, status, done) ? ref : null,
-                done == null ? null : done.target(), null);
+                done == null ? null : done.target(), null, why);
         }
 
         /**
