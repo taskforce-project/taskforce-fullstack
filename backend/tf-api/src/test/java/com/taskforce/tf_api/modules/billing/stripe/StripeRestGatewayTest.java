@@ -210,6 +210,35 @@ class StripeRestGatewayTest {
     }
 
     @Test
+    @DisplayName("un prix se relit : montant par siège, devise, période et TVA ; un prix inconnu de Stripe n'en donne pas")
+    void a_price_is_read() {
+        stripe.expect(requestTo("https://api.stripe.com/v1/prices/price_month"))
+            .andExpect(method(HttpMethod.GET))
+            .andExpect(header("Authorization", "Bearer " + key))
+            .andRespond(withSuccess("""
+                {"id":"price_month","object":"price","active":true,"currency":"eur","unit_amount":1200,
+                 "billing_scheme":"per_unit","tax_behavior":"exclusive",
+                 "recurring":{"interval":"month","interval_count":1,"usage_type":"licensed"}}""",
+                MediaType.APPLICATION_JSON));
+        stripe.expect(requestTo("https://api.stripe.com/v1/prices/price_tiers"))
+            .andRespond(withSuccess("""
+                {"id":"price_tiers","object":"price","active":false,"currency":"eur","unit_amount":null,
+                 "billing_scheme":"tiered","recurring":{"interval":"month","interval_count":3,"usage_type":"metered"}}""",
+                MediaType.APPLICATION_JSON));
+        stripe.expect(requestTo("https://api.stripe.com/v1/prices/price_gone")).andRespond(withResourceNotFound());
+        stripe.expect(requestTo("https://api.stripe.com/v1/prices/price_odd"))
+            .andRespond(withSuccess("{\"id\":\"price_odd\",\"object\":\"product\"}", MediaType.APPLICATION_JSON));
+
+        assertThat(gateway().price("price_month")).contains(new StripePrice("price_month", true, "eur", 1200L,
+            BillingInterval.MONTH, "per_unit", "licensed", "exclusive"));
+        assertThat(gateway().price("price_tiers")).contains(new StripePrice("price_tiers", false, "eur", null, null,
+            "tiered", "metered", ""));
+        assertThat(gateway().price("price_gone")).isEmpty();
+        assertThat(gateway().price("price_odd")).isEmpty();
+        stripe.verify();
+    }
+
+    @Test
     @DisplayName("arrêter un abonnement : DELETE, tout de suite")
     void a_subscription_is_cancelled() {
         stripe.expect(requestTo("https://api.stripe.com/v1/subscriptions/sub_1"))

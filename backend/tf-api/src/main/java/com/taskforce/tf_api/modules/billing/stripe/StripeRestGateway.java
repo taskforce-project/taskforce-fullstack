@@ -163,6 +163,11 @@ public class StripeRestGateway implements StripeGateway {
         call(HttpMethod.DELETE, "/subscriptions/" + requireId(subscriptionId), null, "cancel a subscription");
     }
 
+    @Override
+    public Optional<StripePrice> price(String priceId) {
+        return call(HttpMethod.GET, "/prices/" + requireId(priceId), null, "read a price").flatMap(StripePrice::from);
+    }
+
     /** « Deleting customers removes all credit card details » (docs.stripe.com/api/customers/delete). */
     @Override
     public void deleteCustomer(String customerId) {

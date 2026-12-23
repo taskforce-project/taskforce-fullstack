@@ -76,19 +76,7 @@ public record StripeSubscription(
             item.path("quantity").asInt(0),
             text(item.path("price"), "id"),
             Map.copyOf(metadata),
-            interval(item.path("price").path("recurring"))));
-    }
-
-    /** La période d'un prix récurrent, une fois par mois ou par an ; une autre n'est pas celle d'une offre d'équipe. */
-    private static BillingInterval interval(JsonNode recurring) {
-        if (recurring.path("interval_count").asInt(1) != 1) {
-            return null;
-        }
-        return switch (recurring.path("interval").asText("")) {
-            case "month" -> BillingInterval.MONTH;
-            case "year" -> BillingInterval.YEAR;
-            default -> null;
-        };
+            BillingInterval.of(item.path("price").path("recurring"))));
     }
 
     /** Le client : son identifiant, ou l'objet entier quand la réponse l'a développé. */

@@ -57,6 +57,8 @@ public final class CloudRoutes {
         // jeton de la session dans le corps, comme la licence.
         route(HttpMethod.POST, "/api/auth/desktop/billing/checkout"),
         route(HttpMethod.POST, "/api/auth/desktop/billing/portal"),
+        // Ce que coûte un siège, que l'app montre avant le paiement, sans session.
+        route(HttpMethod.GET, "/api/auth/desktop/billing/prices"),
         // Le compte : la personne, la double authentification, les passkeys, les ordinateurs connectés à l'app desktop.
         // Ni le profil (nom, avatar), ni l'onboarding : la page du compte ne les montre pas.
         route(HttpMethod.GET, "/api/users/me"),

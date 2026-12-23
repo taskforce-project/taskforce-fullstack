@@ -8,9 +8,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -31,6 +34,7 @@ import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.modules.billing.service.AppReturn;
 import com.taskforce.tf_api.modules.billing.service.TeamBilling;
+import com.taskforce.tf_api.modules.billing.service.TeamPrices;
 import com.taskforce.tf_api.modules.billing.stripe.BillingInterval;
 import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
 import com.taskforce.tf_api.shared.security.JwtIdentityResolver;
@@ -48,6 +52,7 @@ class DesktopBillingControllerWebMvcTest {
     @Autowired private MockMvc mockMvc;
 
     @MockitoBean private TeamBilling billing;
+    @MockitoBean private TeamPrices prices;
     @MockitoBean private UserRepository userRepository;                        // JwtIdentityResolver
     @MockitoBean private WorkspaceRepository workspaceRepository;             // WorkspaceAccessInterceptor
     @MockitoBean private WorkspaceMemberRepository workspaceMemberRepository; // WorkspaceAccessInterceptor
@@ -64,6 +69,28 @@ class DesktopBillingControllerWebMvcTest {
         checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"YEAR\",\"seats\":3,\"team\":\"Engines\"}")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.url").value("https://checkout.stripe.com/c/pay/cs_1"));
+    }
+
+    @Test
+    @DisplayName("les prix d'un siège, sans session ; 503 tant que le service ne les a pas")
+    void the_prices() throws Exception {
+        when(prices.current()).thenReturn(Optional.of(new TeamPrices.Prices("eur", 1200, 12000, TeamPrices.Vat.ADDED)));
+        mockMvc.perform(get("/api/auth/desktop/billing/prices"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.currency").value("eur"))
+            .andExpect(jsonPath("$.data.monthly").value(1200))
+            .andExpect(jsonPath("$.data.yearly").value(12000))
+            .andExpect(jsonPath("$.data.vat").value("ADDED"));
+
+        when(prices.current()).thenReturn(Optional.of(new TeamPrices.Prices("eur", 1200, 12000, null)));
+        mockMvc.perform(get("/api/auth/desktop/billing/prices"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.vat").doesNotExist());
+
+        when(prices.current()).thenReturn(Optional.empty());
+        mockMvc.perform(get("/api/auth/desktop/billing/prices"))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.success").value(false));
     }
 
     @Test

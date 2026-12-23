@@ -65,6 +65,9 @@ public interface StripeGateway {
     /** L'abonnement tel qu'il est à présent ; vide s'il n'existe pas (un autre compte, un abonnement effacé). */
     Optional<StripeSubscription> subscription(String subscriptionId);
 
+    /** Un prix, s'il existe dans ce compte Stripe. */
+    Optional<StripePrice> price(String priceId);
+
     /** Arrête l'abonnement tout de suite, sans prorata : plus aucun paiement ne part. */
     void cancelNow(String subscriptionId);
 

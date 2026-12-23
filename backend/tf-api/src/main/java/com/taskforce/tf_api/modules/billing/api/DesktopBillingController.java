@@ -5,15 +5,18 @@ import java.util.function.Supplier;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.taskforce.tf_api.modules.billing.dto.BillingPageResponse;
+import com.taskforce.tf_api.modules.billing.dto.BillingPricesResponse;
 import com.taskforce.tf_api.modules.billing.dto.DesktopCheckoutRequest;
 import com.taskforce.tf_api.modules.billing.dto.DesktopPortalRequest;
 import com.taskforce.tf_api.modules.billing.service.TeamBilling;
+import com.taskforce.tf_api.modules.billing.service.TeamPrices;
 import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
 
@@ -33,6 +36,20 @@ import lombok.extern.slf4j.Slf4j;
 public class DesktopBillingController {
 
     private final TeamBilling billing;
+    private final TeamPrices prices;
+
+    /**
+     * GET /api/auth/desktop/billing/prices : ce que coûte un siège, tel que Stripe le facture, sans session : les prix ne
+     * sont à personne. 503 tant que le service ne les a pas lus, ou qu'ils ne sont pas ceux d'une offre d'équipe (le
+     * journal dit pourquoi) : l'app dit alors que Stripe montrera le montant.
+     */
+    @GetMapping("/prices")
+    public ResponseEntity<ApiResponse<BillingPricesResponse>> prices() {
+        return prices.current()
+            .map(found -> ResponseEntity.ok(ApiResponse.success(BillingPricesResponse.of(found))))
+            .orElseGet(() -> ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ApiResponse.error("The prices are not available right now")));
+    }
 
     /**
      * POST /api/auth/desktop/billing/checkout : l'adresse de la page de paiement. 401 si la session ne vaut plus ; 403 si
