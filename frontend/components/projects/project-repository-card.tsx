@@ -21,6 +21,7 @@ import { useDesktopToolsStore } from "@/lib/store/desktop-tools-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useIntegrationStore } from "@/lib/store/integration-store"
 import { useSettingsStore } from "@/lib/store/settings-store"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 
 type Mode = "link" | "create"
 
@@ -53,6 +54,7 @@ export function ProjectRepositoryCard({ workspace, projectId }: Readonly<{ works
   const [privateRepo, setPrivateRepo] = useState(true)
   const [saving, setSaving] = useState(false)
   const [confirmUnlink, setConfirmUnlink] = useState(false)
+  const focusReturn = useFocusReturn(confirmUnlink)
 
   const checking = IS_DESKTOP ? desktopGitHub === null : githubStatus === null
   const connected = IS_DESKTOP ? Boolean(desktopGitHub?.signedIn) : Boolean(githubStatus?.connected)
@@ -246,7 +248,7 @@ export function ProjectRepositoryCard({ workspace, projectId }: Readonly<{ works
       )}
 
       <AlertDialog open={confirmUnlink} onOpenChange={setConfirmUnlink}>
-        <AlertDialogContent>
+        <AlertDialogContent onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>Unlink {repoFullName}?</AlertDialogTitle>
             <AlertDialogDescription>

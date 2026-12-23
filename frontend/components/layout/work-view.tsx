@@ -33,6 +33,7 @@ import { elapsedMinutes, isActiveRun, isMine, runState } from "@/lib/window/miss
 import { verificationPath } from "@/lib/window/address"
 import { issuePath } from "@/lib/window/pane"
 import { proofLine, proofOf, type Proof } from "@/lib/window/work-view"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 
 /** Le rythme des relectures pendant que la mission tourne : son état et sa chronologie, puis son dossier. */
 const RUN_MS = 2_000
@@ -50,6 +51,7 @@ function StopMission({ slug, run, agent }: Readonly<{ slug: string; run: Deliver
   const stopRun = useDeliveryStore((s) => s.stopRun)
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
+  const focusReturn = useFocusReturn(asking)
 
   async function stop() {
     setBusy(true)
@@ -66,7 +68,7 @@ function StopMission({ slug, run, agent }: Readonly<{ slug: string; run: Deliver
         <Square className="size-3" aria-hidden="true" /> {t.action}
       </Button>
       <AlertDialog open={asking} onOpenChange={setAsking}>
-        <AlertDialogContent className="sm:max-w-[420px]">
+        <AlertDialogContent className="sm:max-w-[420px]" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t.title}</AlertDialogTitle>
             <AlertDialogDescription>{fillText(t.body, { agent })}</AlertDialogDescription>

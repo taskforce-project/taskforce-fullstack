@@ -52,6 +52,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useCreateProjectStore } from "@/lib/store/create-project-store"
 import { getProjectsHealthHistory, getWorkspaceProjectsActivity } from "@/lib/api/project-service"
@@ -298,7 +299,11 @@ function OperationRow({
       </TableCell>
       <TableCell className="hidden lg:table-cell">
         <div className="flex items-center gap-2">
-          <Progress value={pct} className="h-1.5 w-16" />
+          <Progress
+            value={pct}
+            className="h-1.5 w-16"
+            aria-label={CONSTANTS_EN.accessibility.progressOf.replace("{name}", project.name)}
+          />
           <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
         </div>
       </TableCell>
@@ -350,9 +355,10 @@ function OperationRow({
                 variant="ghost"
                 size="icon-sm"
                 className="text-muted-foreground"
+                aria-label={CONSTANTS_EN.projects.rowActions.replace("{name}", project.name)}
                 onClick={(e) => e.stopPropagation()}
               >
-                <MoreHorizontal className="size-4" />
+                <MoreHorizontal className="size-4" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
