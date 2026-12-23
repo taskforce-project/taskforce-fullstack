@@ -252,7 +252,7 @@ async function updateLicense(profileId: string, sessionToken: string): Promise<L
  * compte et arrête le renouvellement.
  */
 function startRenewal(profile: Profile, first: RenewalOutcome): void {
-  renewal?.stop();
+  void renewal?.stop();
   renewal = new LicenseRenewal(async () => {
     const account = settings.account();
     if (!account) return "ended";
@@ -264,6 +264,16 @@ function startRenewal(profile: Profile, first: RenewalOutcome): void {
     return state === "valid" ? "renewed" : state;
   }, () => net.isOnline());
   renewal.start(first);
+}
+
+/**
+ * Le compte se détache du profil (déconnexion, autre travail, continuer sans le compte) : le renouvellement s'arrête, et
+ * la relecture en cours finit d'abord ; la licence s'efface après elle, qui ne peut plus la réécrire.
+ */
+function stopRenewal(): Promise<void> {
+  const stopping = renewal?.stop() ?? Promise.resolve();
+  renewal = null;
+  return stopping;
 }
 
 /** Le compte se détache du profil : sa licence, liée à la session de ce poste, ne vaut plus et s'efface. */
@@ -659,8 +669,10 @@ function registerIpc(): void {
         return { ok: false, error: `This work is linked to ${opening.email}. Sign in with that account to open it.` };
       }
     }
+    const renewing = stopRenewal();
     const sessionToken = currentId && settings.account() ? settings.secret(currentId, "sessionToken") : undefined;
     if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
+    await renewing;
     forgetLicense(currentId);
     settings.unlinkAccount();
     if (!signedIn) settings.openProfile(target.id);
@@ -721,6 +733,7 @@ function registerIpc(): void {
     if (action === "quit") app.quit();
     else if (action === "logs") await shell.openPath(appLogDir());
     else if (action === "detach") {
+      await stopRenewal();
       forgetLicense(settings.profile()?.id);
       settings.continueWithoutAccount();
       log.info("Continuing without the account: its address belongs to another person of this work");
@@ -793,13 +806,15 @@ function registerIpc(): void {
     return settle(disconnectMcp(slug));
   });
   ipcMain.handle("desktop:sign-out", async () => {
+    const renewing = stopRenewal();
     const profile = stack?.profile ?? settings.profile();
     if (profile && settings.account()) {
       const sessionToken = settings.secret(profile.id, "sessionToken");
       if (sessionToken) await revoke(sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
     }
     // Le compte se détache avant le redémarrage : l'app rouverte, par la relance ou par l'installeur d'une mise à jour
-    // prête (cf. `restartApp`), rouvre le même travail, sans compte.
+    // prête (cf. `restartApp`), rouvre le même travail, sans compte. La licence s'efface après la relecture en cours.
+    await renewing;
     forgetLicense(profile?.id);
     settings.unlinkAccount();
     log.info("Signed out");

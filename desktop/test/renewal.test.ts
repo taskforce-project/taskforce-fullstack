@@ -1,5 +1,10 @@
 import { strict as assert } from "node:assert";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, it } from "node:test";
+
+import { endedLicenseFile, licenseFile, removeLicense } from "../src/license";
 
 import {
   LicenseRenewal,
@@ -149,6 +154,45 @@ describe("the renewal of the license while the app runs", () => {
     await time.advance(3 * RENEW_EVERY_MS);
     await renewal.wake();
     assert.equal(closed.calls(), 1);
+  });
+
+  it("stops on sign-out after the renewal in flight, which can then no longer write the license", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tf-renewal-sign-out-"));
+    try {
+      const file = licenseFile(dir);
+      const time = fakeTime();
+      let calls = 0;
+      let answer: () => void = () => {};
+      // La relecture du jour, partie : le service ne répond qu'après le début de la déconnexion.
+      const renew = () =>
+        new Promise<RenewalOutcome>((resolve) => {
+          calls++;
+          answer = () => {
+            writeFileSync(file, '{"payload":"renewed"}');
+            resolve("renewed");
+          };
+        });
+      const renewal = new LicenseRenewal(renew, () => true, time.schedule);
+      renewal.start("renewed");
+      void renewal.wake();
+
+      // La déconnexion (main.ts) : le renouvellement s'arrête, la licence s'efface une fois la relecture finie.
+      const signOut = (async () => {
+        await renewal.stop();
+        removeLicense(file);
+      })();
+      await time.settle();
+      answer();
+      await signOut;
+
+      assert.equal(existsSync(file), false);
+      assert.equal(existsSync(endedLicenseFile(file)), false);
+      await time.advance(3 * RENEW_EVERY_MS);
+      await renewal.wake();
+      assert.equal(calls, 1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("does nothing more once stopped", async () => {

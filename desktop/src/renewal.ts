@@ -2,7 +2,8 @@
  * Le renouvellement de la licence tant que l'app tourne (conception §2.4 : la licence se renouvelle chaque jour en
  * ligne). Un jour après un renouvellement réussi. Après un échec, dès que le réseau revient, ou toutes les 15 minutes
  * tant que le réseau est là sans que le service réponde. Au réveil du poste, tout de suite : un jour a pu passer pendant
- * son sommeil. Une session fermée en ligne arrête tout. Pur, sans Electron : le temps et le réseau sont donnés.
+ * son sommeil. Une session fermée en ligne arrête tout, comme le compte qui se détache du poste. Pur, sans Electron : le
+ * temps et le réseau sont donnés.
  */
 
 /** Ce qu'un renouvellement a donné : fait, impossible pour l'instant (hors ligne, service injoignable), ou la session fermée. */
@@ -42,7 +43,16 @@ export class LicenseRenewal {
     return this.now();
   }
 
-  stop(): void {
+  /**
+   * Arrête le renouvellement, et rend la relecture en cours une fois finie : le compte qui se détache n'efface sa licence
+   * qu'après elle, qui ne peut donc plus la réécrire (cf. la déconnexion, main.ts).
+   */
+  stop(): Promise<void> {
+    this.halt();
+    return this.running ?? Promise.resolve();
+  }
+
+  private halt(): void {
     this.stopped = true;
     this.clear();
   }
@@ -63,7 +73,7 @@ export class LicenseRenewal {
   private after(outcome: RenewalOutcome): void {
     if (this.stopped) return;
     if (outcome === "ended") {
-      this.stop();
+      this.halt();
     } else if (outcome === "renewed") {
       this.later(RENEW_EVERY_MS, () => void this.now());
     } else {
