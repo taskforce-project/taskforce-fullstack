@@ -197,6 +197,9 @@ async function main(): Promise<void> {
   const outcome = await refreshed;
   if (outcome === "ended") sessionEnded();
   else if (account) startRenewal(profile, outcome === "valid" ? "renewed" : "offline");
+  // La relecture du lancement a pu finir après la première lecture de la fenêtre (un réseau lent) : comme après chaque
+  // renouvellement, l'interface relit ce que vaut la licence, et voit par exemple l'horloge remise d'accord par la neuve.
+  if (account && outcome !== "offline") licenseChanged();
   powerMonitor.on("resume", () => void renewal?.wake());
   startUpdater();
   prepareVoiceInBackground();
@@ -258,12 +261,15 @@ function startRenewal(profile: Profile, first: RenewalOutcome): void {
     if (!account) return "ended";
     const state = await refreshAccount(profile, account);
     if (state === "ended") sessionEnded();
-    if (state !== "offline" && mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send("desktop:license-changed");
-    }
+    if (state !== "offline") licenseChanged();
     return state === "valid" ? "renewed" : state;
   }, () => net.isOnline());
   renewal.start(first);
+}
+
+/** L'interface relit ce que vaut la licence (cf. license-store.ts) : la coque vient de la relire, ou de l'effacer. */
+function licenseChanged(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("desktop:license-changed");
 }
 
 /**
