@@ -59,7 +59,7 @@ describe("les sources fournies : une adresse de la tâche à l'identique, un sit
   it("la source qui couvre une page, avec d'où elle vient et qui l'a donnée", () => {
     assert.equal(providedBy("https://docs.spring.io/spring-boot/x", SOURCES)?.by, "who:7c2e4a6b8d0f1e3a5c7b9d2f4a6c8e0b");
     assert.equal(providedBy("https://evil.example/", SOURCES), null);
-    assert.equal(hostOf("https://Docs.Spring.IO./x"), "docs.spring.io.");
+    assert.equal(hostOf("https://Docs.Spring.IO./x"), "docs.spring.io");
     assert.equal(hostOf("http://[::ffff:127.0.0.1]/"), "[::ffff:7f00:1]");
     assert.equal(hostOf("http://2130706433/"), "127.0.0.1");
     assert.equal(hostOf("not an address"), null);

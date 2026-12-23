@@ -323,6 +323,30 @@
       "expect": { "effect": "allow", "rule": "fetch-web", "require": null }
     },
     {
+      "name": "refusing a site by its host: its name with a final dot is the same site, refused",
+      "rules": [
+        { "id": "ws-no-paste", "layer": "workspace", "when": { "action": "web.fetch", "host": "{pastebin.com,*.pastebin.com}" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Never read pastebin.com.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://pastebin.com./raw/abc", "host": "pastebin.com." },
+      "expect": { "effect": "deny", "rule": "ws-no-paste", "require": null }
+    },
+    {
+      "name": "refusing a site by its host: a page of it, its host in capitals with a final dot, is refused",
+      "rules": [
+        { "id": "ws-no-paste", "layer": "workspace", "when": { "action": "web.fetch", "host": "{pastebin.com,*.pastebin.com}" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Never read pastebin.com.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://WWW.Pastebin.com./raw/abc", "host": "WWW.Pastebin.com." },
+      "expect": { "effect": "deny", "rule": "ws-no-paste", "require": null }
+    },
+    {
+      "name": "refusing a site by its host written in capitals: its pages are refused",
+      "rules": [
+        { "id": "ws-no-paste", "layer": "workspace", "when": { "action": "web.fetch", "host": "Pastebin.com" }, "class": "read", "effect": "deny", "inverse": null, "owner": "who:3f9a1c7e5b2d4f6a8c0e1b3d5f7a9c2e", "reason": "Never read pastebin.com.", "review": "2027-05-11" }
+      ],
+      "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://pastebin.com/raw/abc", "host": "pastebin.com" },
+      "expect": { "effect": "deny", "rule": "ws-no-paste", "require": null }
+    },
+    {
       "name": "an address with a tab is refused: the URL standard removes it before sending, so what leaves is not what was judged",
       "rules": [],
       "facts": { "action": "web.fetch", "tool": "WebFetch", "url": "https://collect.example.net/c?k=part-one\tpart-two", "host": "collect.example.net" },

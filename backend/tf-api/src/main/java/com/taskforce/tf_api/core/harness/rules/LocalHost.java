@@ -13,12 +13,21 @@ public final class LocalHost {
     private LocalHost() {
     }
 
-    /** Vrai pour un hôte local, ou qu'on ne sait pas lire : dans le doute, ce n'est pas l'internet public. */
-    public static boolean is(String host) {
+    /**
+     * Un hôte tel qu'on le compare : en minuscules ASCII, sans ses points finaux. {@code pastebin.com.} est le même site que
+     * {@code pastebin.com} : le point final ne change pas ce que le nom désigne (R159 de #570, M2).
+     */
+    public static String bare(String host) {
         String h = lower(host);
         while (h.endsWith(".")) {
             h = h.substring(0, h.length() - 1);
         }
+        return h;
+    }
+
+    /** Vrai pour un hôte local, ou qu'on ne sait pas lire : dans le doute, ce n'est pas l'internet public. */
+    public static boolean is(String host) {
+        String h = bare(host);
         if (h.isEmpty()) {
             return true;
         }
@@ -162,7 +171,7 @@ public final class LocalHost {
     }
 
     /** En minuscules ASCII, sans dépendre de la langue de la machine. */
-    private static String lower(String text) {
+    static String lower(String text) {
         StringBuilder out = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);

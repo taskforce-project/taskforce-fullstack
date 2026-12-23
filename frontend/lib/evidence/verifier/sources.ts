@@ -38,10 +38,13 @@ export function parsedUrl(address: string): URL | null {
   return url;
 }
 
-/** L'hôte d'une adresse tel que l'URL standard le donne (en minuscules, une IPv6 entre crochets), ou null. */
+/**
+ * L'hôte d'une adresse tel que l'URL standard le donne (en minuscules, une IPv6 entre crochets), sans ses points finaux,
+ * ou null. `pastebin.com.` est le site `pastebin.com` : une règle qui le nomme le vise aussi (R159 de #570, M2).
+ */
 export function hostOf(address: string): string | null {
-  const url = parsedUrl(address);
-  return url && url.hostname ? url.hostname : null;
+  const host = parsedUrl(address)?.hostname.replace(/\.+$/, "") ?? "";
+  return host ? host : null;
 }
 
 /**

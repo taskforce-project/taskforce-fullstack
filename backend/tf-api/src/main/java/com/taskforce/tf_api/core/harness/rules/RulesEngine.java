@@ -37,6 +37,12 @@ public final class RulesEngine {
     public static final String HARNESS_CHANGE = "harness.change";
 
     /**
+     * Le site d'une page : comparé sans la casse ni ses points finaux, le motif comme le fait. {@code pastebin.com.} est le
+     * site {@code pastebin.com}, et un motif écrit {@code Pastebin.com} le vise aussi (R159 de #570, M2 et F4).
+     */
+    private static final String HOST = "host";
+
+    /**
      * La règle qui l'emporte ; {@code rule} est nul quand aucune règle ne s'applique. {@code require} n'existe que pour
      * une décision de demander dont une règle désigne qui accorde, plusieurs signatures ou la séparation des rôles.
      */
@@ -72,7 +78,7 @@ public final class RulesEngine {
         new Field("server", Condition::server, false),
         new Field("sensitivity", Condition::sensitivity, true),
         new Field("actor", Condition::actor, true),
-        new Field("host", Condition::host, false),
+        new Field(HOST, Condition::host, false),
         new Field("source", Condition::source, true),
     };
 
@@ -181,7 +187,9 @@ public final class RulesEngine {
             if (actual == null) {
                 return false;
             }
-            boolean ok = field.equality() ? actual.equals(expected) : Glob.matches(expected, actual);
+            boolean ok = field.equality() ? actual.equals(expected)
+                : HOST.equals(field.name()) ? Glob.matches(LocalHost.lower(expected), LocalHost.bare(actual))
+                : Glob.matches(expected, actual);
             if (!ok) {
                 return false;
             }

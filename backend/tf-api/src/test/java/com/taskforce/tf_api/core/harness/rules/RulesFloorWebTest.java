@@ -101,6 +101,18 @@ class RulesFloorWebTest {
     }
 
     @Test
+    @DisplayName("un hôte se compare sans la casse ni ses points finaux : une règle de site le vise toujours (R159 de #570, M2 et F4)")
+    void aHostIsComparedWithoutCaseOrFinalDots() {
+        assertThat(LocalHost.bare("WWW.Pastebin.com..")).isEqualTo("www.pastebin.com");
+        assertThat(LocalHost.bare("docs.spring.io")).isEqualTo("docs.spring.io");
+        RulesBundle.Condition paste = new RulesBundle.Condition("web.fetch", null, null, null, null, null, null, null, null,
+            null, "Pastebin.com", null);
+        assertThat(RulesEngine.matches(paste, page("pastebin.com."))).isTrue();
+        assertThat(RulesEngine.matches(paste, page("PASTEBIN.COM"))).isTrue();
+        assertThat(RulesEngine.matches(paste, page("pastebin.community"))).isFalse();
+    }
+
+    @Test
     @DisplayName("un jeton dans une adresse se voit, même échappé une ou deux fois ; un échappement ordinaire, non")
     void escapedSecrets() {
         String token = "gh" + "p_" + "x".repeat(36);
