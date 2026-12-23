@@ -67,7 +67,7 @@ describe("TitleLine", () => {
   it("titles a new conversation, and offers no board without a project in view", () => {
     renderLine()
 
-    expect(screen.getByText("New conversation")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: "New conversation" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Show or hide the sidebar" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Board" })).toBeNull()
   })
@@ -79,7 +79,7 @@ describe("TitleLine", () => {
     })
     renderLine()
 
-    expect(screen.getByText("Plan the launch")).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 1, name: "Plan the launch" })).toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Board" }))
     expect(nav.push).toHaveBeenCalledWith("/acme/projects/3", { scroll: false })
   })

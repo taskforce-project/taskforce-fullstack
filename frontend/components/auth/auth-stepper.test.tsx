@@ -33,6 +33,15 @@ describe("AuthStepper", () => {
     expect(bar).toHaveAttribute("aria-valuetext", "Step 2 of 2: Verification");
   });
 
+  it("donne un nom à la barre de progression, que les lecteurs d'écran annoncent avec l'étape", () => {
+    render(<AuthStepper current={1} />);
+
+    expect(screen.getByRole("progressbar", { name: "Sign-up progress" })).toHaveAttribute(
+      "aria-valuetext",
+      "Step 1 of 2: Account",
+    );
+  });
+
   it("marque l'étape franchie, l'étape courante et celles à venir", () => {
     const { container } = render(<AuthStepper current={2} />);
     const segments = container.querySelectorAll(".auth-step-seg");

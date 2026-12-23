@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import type { LiveState } from "@/lib/hooks/use-project-live"
 import { fillText } from "@/lib/delivery/result-card"
+import { useFocusReturn } from "@/lib/hooks/use-focus-return"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useWorkflowViewStore } from "@/lib/store/workflow-view-store"
 import { cn } from "@/lib/utils"
@@ -120,9 +121,11 @@ export function LegendDialog() {
   const t = usePreferencesStore((s) => s.t.workflow)
   const open = useWorkflowViewStore((s) => s.legendOpen)
   const setOpen = useWorkflowViewStore((s) => s.setLegendOpen)
+  // Ouverte par « ? », sans déclencheur : fermée, elle rend le focus à ce qui l'avait.
+  const focusReturn = useFocusReturn(open)
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent size="md">
+      <DialogContent size="md" onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{t.legend}</DialogTitle>
           <DialogDescription className="sr-only">{t.legend}</DialogDescription>

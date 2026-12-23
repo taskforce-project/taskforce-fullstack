@@ -66,6 +66,14 @@ describe("Arrival", () => {
     expect(waiting).toBeInTheDocument()
   })
 
+  it("titles its parts one level under the window's title, the first heading of the page", () => {
+    useDeliveryStore.setState({ workspaceRuns: [run({})], openApprovals: [approval()] })
+    render(<Arrival slug="acme" />)
+
+    expect(screen.getByRole("heading", { level: 2, name: "Waiting for you" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { level: 2, name: "Suggestions" })).toBeInTheDocument()
+  })
+
   it("shows the number of requests at the right of a mission when several wait", async () => {
     useDeliveryStore.setState({ openApprovals: [approval({ requests: 4 })] })
     render(<Arrival slug="acme" />)

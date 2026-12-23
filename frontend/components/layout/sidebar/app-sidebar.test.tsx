@@ -42,6 +42,12 @@ const signal = (type: Signal["type"]) => ({ id: type, type, read: false }) as Si
 
 const renderBar = () => render(<SidebarProvider><AppSidebar /></SidebarProvider>)
 
+/** Une mesure en pixels d'une classe d'espacement de Tailwind : `w-6` donne 24. */
+const spacing = (element: HTMLElement, prefix: string) => {
+  const step = new RegExp(`(?:^|\\s)${prefix}-(\\d+(?:\\.\\d+)?)(?:\\s|$)`).exec(element.className)?.[1]
+  return step === undefined ? Number.NaN : Number(step) * 4
+}
+
 /** La barre de gauche (R121) : le travail et ses conversations, rangés par projet. */
 describe("AppSidebar", () => {
   const newConversation = vi.fn()
@@ -85,6 +91,15 @@ describe("AppSidebar", () => {
     expect(screen.queryByRole("img", { name: /Unread mentions/ })).toBeNull()
   })
 
+  it("is the window's navigation, a landmark named for screen readers, from the brand to the person", () => {
+    renderBar()
+
+    const bar = screen.getByRole("navigation", { name: "Sidebar" })
+    expect(bar).toHaveTextContent(/^TaskForce/)
+    expect(within(bar).getByRole("button", { name: "New conversation" })).toBeInTheDocument()
+    expect(within(bar).getByText("the person")).toBeInTheDocument()
+  })
+
   it("counts what truly waits: a notification of a request that no longer waits is not counted (R128)", () => {
     useDeliveryStore.setState({ openApprovals: [] })
     useNotificationStore.setState({ signals: Array.from({ length: 16 }, () => signal("agentApproval")) })
@@ -112,6 +127,17 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/acme/projects")
     fireEvent.click(screen.getByRole("button", { name: "New project" }))
     expect(openCreateProject).toHaveBeenCalled()
+  })
+
+  it("gives « New project » a target of 24 px at least, centred where the smaller one was", () => {
+    renderBar()
+
+    const add = screen.getByRole("button", { name: "New project" })
+    expect(add).toHaveClass("aspect-square")
+    expect(spacing(add, "w")).toBeGreaterThanOrEqual(24)
+    // Sur la ligne de « Projects » : 24 px sous le haut du groupe, 22 px de son bord droit.
+    expect(spacing(add, "top") + spacing(add, "w") / 2).toBe(24)
+    expect(spacing(add, "right") + spacing(add, "w") / 2).toBe(22)
   })
 
   // Une mission ouvre sa vue du travail dans le volet (R95, point 3).

@@ -8,6 +8,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AppFooter } from "@/components/layout/app-footer";
 import { SITE_URL } from "@/lib/config/urls";
+import { useAuth } from "@/lib/contexts/auth-context";
 
 /**
  * Coquille des pages d'authentification - **ecran scinde**.
@@ -27,6 +28,7 @@ export default function AuthLayout({
 }>) {
   const { theme, toggleTheme, t } = usePreferencesStore();
   const pathname = usePathname();
+  const { isAuthenticated, isLoading } = useAuth();
 
   // Preferences = stockage local : rendues cote serveur elles produiraient un ecart d'hydratation.
   // `useSyncExternalStore` (instantane serveur=false, client=true) evite un setState dans un effet.
@@ -36,7 +38,9 @@ export default function AuthLayout({
     () => false
   );
 
-  // Sur la connexion on propose l'inscription, partout ailleurs la connexion.
+  // Sur la connexion on propose l'inscription, partout ailleurs la connexion ; rien à qui est déjà connecté (l'accord de
+  // l'app desktop, par exemple), ni tant que la session n'est pas lue.
+  const offerOpposite = !isLoading && !isAuthenticated;
   const onLoginPage = pathname?.startsWith("/auth/login") ?? false;
   const opposite = onLoginPage
     ? { href: "/auth/register", label: t.auth.ui.createAccount }
@@ -114,9 +118,11 @@ export default function AuthLayout({
               </button>
             )}
 
-            <Link href={opposite.href} className="auth-cta-btn">
-              {opposite.label}
-            </Link>
+            {offerOpposite && (
+              <Link href={opposite.href} className="auth-cta-btn">
+                {opposite.label}
+              </Link>
+            )}
           </div>
         </header>
 

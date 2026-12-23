@@ -294,6 +294,7 @@ export const CONSTANTS_EN = {
       stepAccount: "Account",
       stepVerification: "Verification",
       stepAria: "Step {current} of {total}: {label}",
+      stepperLabel: "Sign-up progress",
       // Sign-up verification (OTP)
       verifyTitle: "Verification code",
       verifySentTo: "Code sent to {email}",
@@ -2075,7 +2076,8 @@ export const CONSTANTS_EN = {
   // The window (R119 to R122, session 18 of the Council): the left bar, the title line, the conversation, the pane and
   // the right panel. Its names enter the interface glossary (R22).
   window: {
-    // Left bar: the work and its conversations.
+    // Left bar: the work and its conversations. It is the window's navigation, named for screen readers.
+    sidebar: "Sidebar",
     newConversation: "New conversation",
     search: "Search",
     waitingForYou: "Waiting for you",

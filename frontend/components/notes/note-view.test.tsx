@@ -34,6 +34,14 @@ describe("NoteView", () => {
     expect(screen.getByRole("link", { name: "Open the original" })).toHaveAttribute("href", "https://example.org/doc")
   })
 
+  it("titles the note one level under the pane's title, with no first-level heading of its own", () => {
+    useNoteStore.setState({ notes: { [key]: note }, status: { [key]: "ready" } })
+    render(<NoteView id={5} />)
+
+    expect(screen.getByRole("heading", { level: 3, name: "Runbook" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
+  })
+
   it("a [[link]] opens its note in the pane, the conversation kept", async () => {
     findByTitle.mockResolvedValue(8)
     useNoteStore.setState({ notes: { [key]: note }, status: { [key]: "ready" } })
