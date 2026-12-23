@@ -177,7 +177,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
 
   it("says why the payment page did not open, and stays on the choice", async () => {
     const billing = installBridge()
-    billing.checkout.mockResolvedValue({ ok: false, error: "The team has 7 people: choose 7 seats or more" })
+    billing.checkout.mockResolvedValue({ ok: false, error: "Payments are not available on this service." })
     const { DesktopUpgradeDialog } = await load()
     const user = userEvent.setup()
     render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
@@ -185,8 +185,35 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
 
     await user.click(screen.getByRole("button", { name: "Continue to payment" }))
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("The team has 7 people: choose 7 seats or more")
+    expect(await screen.findByRole("alert")).toHaveTextContent("Payments are not available on this service.")
     expect(screen.getByRole("button", { name: "Continue to payment" })).toBeInTheDocument()
+    expect(screen.getByRole("spinbutton", { name: "Seats (people)" })).not.toHaveAttribute("aria-invalid")
+  })
+
+  it("marks the seats the service refused, says why on the field, and puts the focus there", async () => {
+    const billing = installBridge()
+    billing.checkout.mockResolvedValueOnce({ ok: false, error: "The team has 7 people: choose 7 seats or more.",
+      refusal: "TOO_FEW_SEATS" })
+    const { DesktopUpgradeDialog } = await load()
+    const user = userEvent.setup()
+    render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
+    await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+
+    const seats = screen.getByRole("spinbutton", { name: "Seats (people)" })
+    await waitFor(() => expect(seats).toHaveFocus())
+    expect(seats).toHaveAttribute("aria-invalid", "true")
+    expect(seats).toHaveAccessibleDescription(/^The team has 7 people: choose 7 seats or more\./)
+    // La phrase est au champ, qui a le focus : pas une seconde fois en alerte.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+
+    // Une nouvelle demande efface le refus.
+    await user.clear(seats)
+    await user.type(seats, "7")
+    await user.click(screen.getByRole("button", { name: "Continue to payment" }))
+    expect(billing.checkout).toHaveBeenLastCalledWith({ interval: "MONTH", seats: 7 })
+    expect(await screen.findByRole("heading", { name: "Finish paying in your browser" })).toBeInTheDocument()
   })
 
   it("says when the paid plan has arrived, without an empty line, and starts again from the choice once closed", async () => {

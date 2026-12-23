@@ -336,6 +336,9 @@ class TeamBillingTest {
         member(OrganizationRole.OWNER, null, null, 4);
 
         assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 3, null, null))).isEqualTo(Refusal.TOO_FEW_SEATS);
+        // L'app montre la phrase au champ des sièges, telle quelle : une phrase entière, avec son point.
+        assertThatThrownBy(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 3, null, null))
+            .hasMessage("The team has 4 people: choose 4 seats or more.");
         billing.checkout(TOKEN, BillingInterval.MONTH, 4, null, null);
         assertThat(sent().seats()).isEqualTo(4);
     }

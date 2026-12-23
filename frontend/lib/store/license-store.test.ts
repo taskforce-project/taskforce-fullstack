@@ -294,15 +294,18 @@ describe("paying for the team from the desktop app", () => {
     await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
     expect(store.getState().payment).toBe("received")
 
-    billing.checkout.mockResolvedValueOnce({ ok: false, error: "The team has 3 people: choose 3 seats or more" })
+    billing.checkout.mockResolvedValueOnce({ ok: false, error: "The team has 3 people: choose 3 seats or more.",
+      refusal: "TOO_FEW_SEATS" })
     store.getState().resetBilling()
     expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
-    expect(store.getState().billingError).toBe("The team has 3 people: choose 3 seats or more")
+    expect(store.getState().billingError).toBe("The team has 3 people: choose 3 seats or more.")
+    expect(store.getState().billingRefusal).toBe("TOO_FEW_SEATS")
     expect(store.getState().payment).toBe("idle")
 
     billing.checkout.mockRejectedValueOnce(new Error("no handler"))
     expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
     expect(store.getState().billingError).toBe("The payment page didn't open. Try again in a moment.")
+    expect(store.getState().billingRefusal).toBeNull()
     expect(store.getState().opening).toBe(false)
 
     // Le portail est la page de l'abonnement : son échec ne parle pas de paiement.
@@ -595,9 +598,9 @@ describe("paying for the team from the desktop app", () => {
     expect(billing.portal).toHaveBeenCalledTimes(1)
     expect(store.getState().billingError).toBeNull()
 
-    billing.portal.mockResolvedValueOnce({ ok: false, error: "This team has no subscription to manage" })
+    billing.portal.mockResolvedValueOnce({ ok: false, error: "This team has no subscription to manage." })
     expect(await store.getState().openPortal()).toBe(false)
-    expect(store.getState().billingError).toBe("This team has no subscription to manage")
+    expect(store.getState().billingError).toBe("This team has no subscription to manage.")
     expect(store.getState().opening).toBe(false)
   })
 

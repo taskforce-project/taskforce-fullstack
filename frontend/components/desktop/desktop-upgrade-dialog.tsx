@@ -36,6 +36,9 @@ import { cn } from "@/lib/utils"
 
 const LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground"
 
+/** Le refus du service pour moins de sièges que de personnes dans l'équipe (`TeamBilling.Refusal`). */
+const TOO_FEW_SEATS = "TOO_FEW_SEATS"
+
 /**
  * Passer l'équipe à l'abonnement, depuis Réglages > Compte de l'app desktop : la période, les sièges et, sans équipe, son
  * nom ; puis la page de paiement de Stripe s'ouvre dans le navigateur. Le dialogue attend ensuite la licence de l'équipe
@@ -63,6 +66,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const checking = useLicenseStore((s) => s.checking)
   const payment = useLicenseStore((s) => s.payment)
   const error = useLicenseStore((s) => s.billingError)
+  const refusal = useLicenseStore((s) => s.billingRefusal)
   const prices = useLicenseStore((s) => s.prices)
   const pricesRead = useLicenseStore((s) => s.pricesRead)
   const loadPrices = useLicenseStore((s) => s.loadPrices)
@@ -97,6 +101,9 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   }, [open, loadPrices])
 
   const seatCount = readSeats(seats)
+  // Le service a refusé ces sièges (moins que de personnes dans l'équipe) : sa phrase va au champ, qui se dit faux.
+  const seatsRefused = error !== null && refusal === TOO_FEW_SEATS
+  const seatsInvalid = (tried && seatCount === null) || seatsRefused
   const nameMissing = named && name.trim().length === 0
   // Un essai, une offre donnée ou une période héritée qui court : Stripe ne prend rien avant sa fin.
   const firstPayment = firstPaymentLine(t, status)
@@ -143,7 +150,9 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
     }
     if (opening) return
     setTeamExisted(!named)
-    await checkout({ interval: period, seats: seatCount, ...(named ? { team: name.trim() } : {}) })
+    const opened = await checkout({ interval: period, seats: seatCount, ...(named ? { team: name.trim() } : {}) })
+    // Les sièges refusés prennent le focus : la phrase du service, qui dit combien en prendre, se lit avec eux.
+    if (!opened && useLicenseStore.getState().billingRefusal === TOO_FEW_SEATS) seatsField.current?.focus()
   }
 
   if (!offered && !open) return null
@@ -231,12 +240,12 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
                 step={1}
                 className="w-32"
                 value={seats}
-                aria-invalid={(tried && seatCount === null) || undefined}
+                aria-invalid={seatsInvalid || undefined}
                 aria-describedby={`${ids}-seats-hint ${ids}-total`}
                 onChange={(event) => setSeats(event.target.value)}
               />
-              <p id={`${ids}-seats-hint`} className={cn("text-xs", tried && seatCount === null ? "text-destructive" : "text-muted-foreground")}>
-                {tried && seatCount === null ? t.seatsInvalid : t.seatsHint}
+              <p id={`${ids}-seats-hint`} className={cn("text-xs", seatsInvalid ? "text-destructive" : "text-muted-foreground")}>
+                {tried && seatCount === null ? t.seatsInvalid : seatsRefused ? error : t.seatsHint}
               </p>
             </div>
             <div className="flex flex-col gap-1">
@@ -246,7 +255,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
               {firstPayment && <p className="text-xs text-muted-foreground">{firstPayment}</p>}
               {note && <p className="text-xs text-muted-foreground">{note}</p>}
             </div>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {error && !seatsRefused && <p role="alert" className="text-sm text-destructive">{error}</p>}
             <DialogFooter>
               <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>{t.cancel}</Button>
               <Button type="submit" size="sm" aria-disabled={opening || undefined}>

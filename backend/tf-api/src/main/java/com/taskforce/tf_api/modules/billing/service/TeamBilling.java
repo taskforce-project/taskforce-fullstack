@@ -138,12 +138,12 @@ public class TeamBilling {
             team = owned(membership.get());
             if (team.hasRunningSubscription()) {
                 throw new BillingRefusedException(Refusal.ALREADY_PAYING,
-                    "This team already has a subscription: manage it from Settings, Account");
+                    "This team already has a subscription: manage it from Settings, Account.");
             }
             long people = members.countByOrganizationId(team.getId());
             if (seats < people) {
                 throw new BillingRefusedException(Refusal.TOO_FEW_SEATS,
-                    "The team has " + people + " people: choose " + people + " seats or more");
+                    "The team has " + people + " people: choose " + people + " seats or more.");
             }
             metadata.put(StripeSubscription.ORGANIZATION, team.getUuid().toString());
             customer = team.getStripeCustomerId();
@@ -190,7 +190,7 @@ public class TeamBilling {
             log.warn("Checkout session {} was paid, but its subscription {} has not reached the service: check the Stripe "
                 + "webhook", previous.get(), subscription);
             throw new BillingRefusedException(Refusal.PAYMENT_PENDING,
-                "Your payment went through: your team plan comes as soon as Stripe confirms it");
+                "Your payment went through: your team plan comes as soon as Stripe confirms it.");
         }
     }
 
@@ -209,9 +209,9 @@ public class TeamBilling {
         User person = person(sessionToken);
         Organization team = members.findWithOrganizationByUserId(person.getId())
             .map(this::owned)
-            .orElseThrow(() -> new BillingRefusedException(Refusal.NO_SUBSCRIPTION, "You have no team subscription"));
+            .orElseThrow(() -> new BillingRefusedException(Refusal.NO_SUBSCRIPTION, "You have no team subscription."));
         if (team.getStripeCustomerId() == null) {
-            throw new BillingRefusedException(Refusal.NO_SUBSCRIPTION, "This team has no subscription to manage");
+            throw new BillingRefusedException(Refusal.NO_SUBSCRIPTION, "This team has no subscription to manage.");
         }
         return stripe.createPortal(team.getStripeCustomerId(), settings.page("/billing/back") + AppReturn.query(back),
             settings.portalConfiguration());
@@ -219,7 +219,7 @@ public class TeamBilling {
 
     private User person(String sessionToken) {
         if (!settings.paymentsReady()) {
-            throw new BillingRefusedException(Refusal.UNAVAILABLE, "Payments are not available on this service");
+            throw new BillingRefusedException(Refusal.UNAVAILABLE, "Payments are not available on this service.");
         }
         return sessions.userOf(sessionToken)
             .flatMap(users::findById)
@@ -230,7 +230,7 @@ public class TeamBilling {
     private Organization owned(OrganizationMember membership) {
         if (membership.getRole() != OrganizationRole.OWNER) {
             throw new BillingRefusedException(Refusal.NOT_OWNER,
-                "Only the owner of the team pays for it and manages its subscription");
+                "Only the owner of the team pays for it and manages its subscription.");
         }
         return membership.getOrganization();
     }

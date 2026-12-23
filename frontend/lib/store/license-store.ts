@@ -37,6 +37,11 @@ interface LicenseStore {
   /** Ce qui a empêché la dernière page de Stripe de s'ouvrir, dit pour la personne ; la demande suivante l'efface. */
   billingError: string | null
   /**
+   * La raison que le service a nommée pour ce refus, avec `billingError` : `TOO_FEW_SEATS` fait marquer le champ des
+   * sièges par le dialogue.
+   */
+  billingRefusal: string | null
+  /**
    * Le paiement de l'équipe : attendu dans le navigateur (la licence se relit, cf. {@link PAYMENT_POLL_MS}), reçu (la
    * licence de l'équipe payée est là), pas encore arrivé au bout de l'attente (cf. {@link PAYMENT_WAIT_MS}), ou fait
    * mais pas encore confirmé : le service refuse une autre page tant qu'il n'a pas reçu l'abonnement de la précédente.
@@ -348,6 +353,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
 
     opening: false,
     billingError: null,
+    billingRefusal: null,
     payment: "idle",
     checking: false,
     prices: null,
@@ -376,7 +382,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
         return false
       }
       if (get().opening) return false
-      set({ opening: true, billingError: null })
+      set({ opening: true, billingError: null, billingRefusal: null })
       const result = await openPage(() => billing.checkout(choice), OPEN_FAILED)
       if (!result.ok && result.refusal === PAYMENT_PENDING) {
         // La page précédente est payée : une autre ferait payer deux fois. Le dialogue le dit, et relit à la demande.
@@ -385,7 +391,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
         return false
       }
       if (!result.ok) {
-        set({ opening: false, billingError: result.error })
+        set({ opening: false, billingError: result.error, billingRefusal: result.refusal ?? null })
         return false
       }
       stopPaymentTimer()
