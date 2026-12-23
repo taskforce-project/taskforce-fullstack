@@ -108,7 +108,7 @@ class DesktopLicenseControllerWebMvcTest {
 
         ask(TOKEN)
             .andExpect(status().isUnauthorized())
-            .andExpect(jsonPath("$.message").value("The session ended: sign in again"));
+            .andExpect(jsonPath("$.message").value("The session ended: sign in again."));
     }
 
     @Test

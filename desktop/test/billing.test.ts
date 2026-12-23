@@ -164,7 +164,7 @@ describe("the team's Stripe pages", () => {
         (error: unknown) => error instanceof account.ServiceRefusal && error.refusal === undefined, JSON.stringify(data));
     }
 
-    respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
+    respond = () => ({ status: 401, body: { message: "The session ended: sign in again." } });
     await assert.rejects(account.billingPortal("tfa_session"), account.SessionEndedError);
   });
 });

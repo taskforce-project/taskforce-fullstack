@@ -224,7 +224,7 @@ public class TeamBilling {
         return sessions.userOf(sessionToken)
             .flatMap(users::findById)
             .filter(user -> Boolean.TRUE.equals(user.getIsActive()) && !user.isPurged())
-            .orElseThrow(() -> new BillingRefusedException(Refusal.SESSION_ENDED, "The session ended: sign in again"));
+            .orElseThrow(() -> new BillingRefusedException(Refusal.SESSION_ENDED, "The session ended: sign in again."));
     }
 
     private Organization owned(OrganizationMember membership) {

@@ -42,7 +42,7 @@ public class DesktopSignInController {
         return sessions.refresh(request.token())
             .map(session -> ResponseEntity.ok(ApiResponse.success("Session valid", session)))
             .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("The session ended: sign in again")));
+                .body(ApiResponse.error("The session ended: sign in again.")));
     }
 
     /** POST /api/auth/desktop/revoke : ferme la session (déconnexion de l'app). */

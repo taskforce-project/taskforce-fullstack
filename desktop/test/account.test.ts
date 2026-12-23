@@ -234,9 +234,13 @@ describe("session", () => {
   });
 
   it("tells when the session ended online", async () => {
-    respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
+    respond = () => ({ status: 401, body: { message: "The session ended: sign in again." } });
 
     await assert.rejects(account.refresh("tfa_session"), account.SessionEndedError);
+    // Sans phrase du service, la sienne, entière, avec son point.
+    respond = () => ({ status: 401, body: {} });
+    await assert.rejects(account.refresh("tfa_session"),
+      (error: unknown) => error instanceof account.SessionEndedError && error.message === "The session ended: sign in again.");
   });
 
   it("asks for the license of the account, signed for this computer's session", async () => {
@@ -256,7 +260,7 @@ describe("session", () => {
     respond = () => ({ status: 200, body: { data: { license: null, ended: 7 } } });
     assert.deepEqual(await account.license("tfa_session"), { license: null, ended: null });
 
-    respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
+    respond = () => ({ status: 401, body: { message: "The session ended: sign in again." } });
     await assert.rejects(account.license("tfa_session"), account.SessionEndedError);
   });
 

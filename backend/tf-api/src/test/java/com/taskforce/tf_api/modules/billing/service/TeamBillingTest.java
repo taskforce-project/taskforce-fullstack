@@ -371,6 +371,9 @@ class TeamBillingTest {
     void an_ended_session() {
         when(sessions.userOf(TOKEN)).thenReturn(Optional.empty());
         assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))).isEqualTo(Refusal.SESSION_ENDED);
+        // L'app la montre telle quelle, sous le bouton : une phrase entière, avec son point, comme les autres refus.
+        assertThatThrownBy(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))
+            .hasMessage("The session ended: sign in again.");
 
         when(sessions.userOf(TOKEN)).thenReturn(Optional.of(1L));
         when(users.findById(1L)).thenReturn(Optional.of(User.builder().id(1L).keycloakId("kc-ada")

@@ -119,7 +119,7 @@ async function api<T>(path: string, body: Record<string, unknown>, timeoutMs = A
   });
   if (!response.ok) {
     const payload = (await response.json().catch(() => ({}))) as { message?: string } | null;
-    if (response.status === 401) throw new SessionEndedError(payload?.message || "The session ended: sign in again");
+    if (response.status === 401) throw new SessionEndedError(payload?.message || "The session ended: sign in again.");
     if (response.status === 429) throw new RateLimitedError("The TaskForce account service asked to wait (429)");
     throw new ServiceRefusal(
       payload?.message || `The TaskForce account service answered ${response.status}`,
