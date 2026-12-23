@@ -76,6 +76,22 @@ describe("the renewal of the license while the app runs", () => {
     assert.equal(online.calls(), 1);
   });
 
+  it("after a failure, renews at the next check once the network is back, well before the 15 minutes", async () => {
+    const time = fakeTime();
+    let network = false;
+    const online = service("renewed");
+    new LicenseRenewal(online.renew, () => network, time.schedule).start("offline");
+
+    // Le réseau revient 5 minutes après l'échec : la relance des 15 minutes est loin, le retour du réseau suffit.
+    await time.advance(5 * 60 * 1000);
+    assert.equal(online.calls(), 0);
+    network = true;
+    await time.advance(NETWORK_CHECK_MS - 1);
+    assert.equal(online.calls(), 0);
+    await time.advance(1);
+    assert.equal(online.calls(), 1);
+  });
+
   it("with the network there but no answer from the service, tries again every 15 minutes", async () => {
     const time = fakeTime();
     const down = service("offline");
