@@ -172,7 +172,14 @@ export async function signIn(openBrowser: (url: string) => Promise<void>, signUp
       reject(new Error("Sign-in timed out: try again"));
     }, 10 * 60_000);
     server.on("request", (req, res) => {
-      const url = new URL(req.url ?? "/", redirectUri);
+      // Une adresse illisible (`//[`, qu'une page quelconque peut faire envoyer) ne lève rien : refusée comme le reste.
+      let url: URL;
+      try {
+        url = new URL(req.url ?? "/", redirectUri);
+      } catch {
+        res.writeHead(404).end();
+        return;
+      }
       if (url.pathname !== "/callback") {
         res.writeHead(404).end();
         return;

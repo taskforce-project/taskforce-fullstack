@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -162,6 +162,31 @@ describe("signIn", () => {
     assert.equal(calls[0]?.path, "/api/auth/desktop/token");
     assert.equal(calls[0]?.body.redirectUri, pages[0]?.searchParams.get("redirect_uri"));
     assert.equal(typeof calls[0]?.body.deviceName, "string");
+  });
+
+  it("refuses a request it cannot read while it waits, and still takes the return", async () => {
+    respond = () => ({ status: 200, body: { data: { token: "tfa_session", account: ADA } } });
+    const refused: number[] = [];
+    const open = async (url: string) => {
+      const page = new URL(url);
+      const back = new URL(page.searchParams.get("redirect_uri") ?? "");
+      setImmediate(() => {
+        // Une page quelconque fait d'abord envoyer `GET //[` au port du retour, puis le vrai retour arrive.
+        const req = request({ host: "127.0.0.1", port: Number(back.port), path: "//[" }, (res) => {
+          refused.push(res.statusCode ?? 0);
+          res.resume();
+          void fetch(`${back.href}?code=c&state=${page.searchParams.get("state")}`).catch(() => undefined);
+        });
+        req.setTimeout(2_000, () => req.destroy());
+        req.on("error", () => undefined);
+        req.end();
+      });
+    };
+
+    const result = await account.signIn(open);
+
+    assert.deepEqual(refused, [404]);
+    assert.equal(result.sessionToken, "tfa_session");
   });
 
   it("asks the web app for its sign-up page when creating an account", async () => {

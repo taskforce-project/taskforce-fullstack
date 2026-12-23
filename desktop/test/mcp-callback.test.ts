@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { createServer, get, type IncomingMessage, type Server } from "node:http";
+import { createServer, get, request, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 
@@ -123,6 +123,28 @@ describe("McpCallback", () => {
       assert.match(early.body, /didn't finish/);
       const other = await fetchPage(`http://127.0.0.1:${port}/elsewhere`);
       assert.equal(other.status, 404);
+    } finally {
+      await callback.stop();
+    }
+  });
+
+  it("refuses a request it cannot read, and leaves nothing unanswered", async () => {
+    const port = await freePort();
+    const callback = new McpCallback(() => undefined, [port]);
+    try {
+      await callback.start();
+      // Une page quelconque peut faire envoyer `GET //[` au port : l'adresse ne se lit pas.
+      const status = await new Promise<number>((resolve, reject) => {
+        const req = request({ host: "127.0.0.1", port, path: "//[" }, (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        });
+        req.setTimeout(2_000, () => req.destroy(new Error("no answer")));
+        req.on("error", reject);
+        req.end();
+      });
+      assert.equal(status, 404);
+      assert.equal((await fetchPage(`http://127.0.0.1:${port}/elsewhere`)).status, 404);
     } finally {
       await callback.stop();
     }
