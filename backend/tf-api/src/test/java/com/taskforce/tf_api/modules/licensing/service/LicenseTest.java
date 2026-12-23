@@ -44,6 +44,36 @@ class LicenseTest {
     }
 
     @Test
+    @DisplayName("un abonnement qui se renouvelle porte « renews », un paiement échoué « payment », et se relisent")
+    void renews_and_payment_read_back() {
+        Instant iat = Instant.parse("2026-12-07T10:00:00Z");
+        License renewing = new License("kc-ada", null, "Analytical", OrganizationRole.ADMIN, OrganizationPlan.TEAM, 5, iat,
+            Instant.parse("2027-01-06T10:00:00Z"), null, "ab12", Instant.parse("2026-12-14T00:00:00Z"), false);
+        License unpaid = new License("kc-ada", null, "Analytical", OrganizationRole.ADMIN, OrganizationPlan.TEAM, 5, iat,
+            Instant.parse("2026-12-15T00:00:00Z"), Instant.parse("2026-12-15T00:00:00Z"), "ab12", null, true);
+
+        assertThat(renewing.toJson().path("renews").asText()).isEqualTo("2026-12-14T00:00:00Z");
+        assertThat(renewing.toJson().has("payment")).isFalse();
+        assertThat(License.from(renewing.toJson())).contains(renewing);
+        assertThat(unpaid.toJson().path("payment").asText()).isEqualTo("failed");
+        assertThat(unpaid.toJson().has("renews")).isFalse();
+        assertThat(License.from(unpaid.toJson())).contains(unpaid);
+    }
+
+    @Test
+    @DisplayName("une licence d'avant ces champs se lit sans eux ; mal formés, ils ne font pas tomber la licence")
+    void renews_and_payment_are_optional() {
+        License before = license(Instant.parse("2026-12-07T10:00:00Z"), Instant.parse("2027-01-06T10:00:00Z"), null);
+
+        assertThat(License.from(before.toJson())).hasValueSatisfying(license -> {
+            assertThat(license.renewsAt()).isNull();
+            assertThat(license.paymentFailed()).isFalse();
+        });
+        assertThat(License.from(before.toJson().put("renews", "next month").put("payment", "pending")))
+            .contains(before);
+    }
+
+    @Test
     @DisplayName("ne porte pas l'adresse de la personne : le compte se dit par son identifiant")
     void carries_no_address() {
         ObjectNode json = license(Instant.parse("2026-12-07T10:00:00Z"), Instant.parse("2027-01-06T10:00:00Z"), null).toJson();

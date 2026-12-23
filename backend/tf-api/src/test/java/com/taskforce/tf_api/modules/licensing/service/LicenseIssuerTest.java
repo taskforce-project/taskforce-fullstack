@@ -65,10 +65,19 @@ class LicenseIssuerTest {
     }
 
     private void member(OrganizationPlan plan, LocalDateTime paidUntil) {
-        Organization organization = Organization.builder().id(7L).uuid(ORG).name("Analytical Engines").plan(plan)
-            .seats(5).paidUntil(paidUntil).build();
+        member(Organization.builder().id(7L).uuid(ORG).name("Analytical Engines").plan(plan).seats(5).paidUntil(paidUntil)
+            .build());
+    }
+
+    private void member(Organization organization) {
         when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.of(
             OrganizationMember.builder().id(3L).organization(organization).user(ada).role(OrganizationRole.OWNER).build()));
+    }
+
+    /** Une équipe qui paie par Stripe, telle que les webhooks l'ont écrite. */
+    private static Organization paying(String status, LocalDateTime paidUntil, LocalDateTime renewsAt) {
+        return Organization.builder().id(7L).uuid(ORG).name("Analytical Engines").plan(OrganizationPlan.TEAM).seats(5)
+            .paidUntil(paidUntil).renewsAt(renewsAt).stripeSubscriptionId("sub_1").subscriptionStatus(status).build();
     }
 
     private void signedIn() {
@@ -137,6 +146,49 @@ class LicenseIssuerTest {
 
         assertThat(license.path("exp").asText()).isEqualTo("2026-12-17T00:00:00Z");
         assertThat(license.path("ends").asText()).isEqualTo("2026-12-17T00:00:00Z");
+    }
+
+    @Test
+    @DisplayName("un abonnement qui se renouvelle : pas de fin, son renouvellement, et 30 jours même au-delà de la période")
+    void a_renewing_subscription_has_no_end() {
+        signedIn();
+        member(paying("active", LocalDateTime.of(2026, 12, 21, 0, 0), LocalDateTime.of(2026, 12, 14, 0, 0)));
+
+        ObjectNode license = opened(issuer(true).forSession(TOKEN).orElseThrow());
+
+        assertThat(license.path("plan").asText()).isEqualTo("TEAM");
+        // Sans « ends », l'app ne prévient de rien : pas d'avis de fin chaque mois avant le renouvellement.
+        assertThat(license.has("ends")).isFalse();
+        assertThat(license.path("renews").asText()).isEqualTo("2026-12-14T00:00:00Z");
+        assertThat(license.path("exp").asText()).isEqualTo("2027-01-06T10:00:00Z");
+        assertThat(license.has("payment")).isFalse();
+    }
+
+    @Test
+    @DisplayName("un abonnement résilié : sa fin, comme une offre donnée, et plus de renouvellement")
+    void a_cancelled_subscription_has_its_end() {
+        signedIn();
+        member(paying("active", LocalDateTime.of(2026, 12, 14, 0, 0), null));
+
+        ObjectNode license = opened(issuer(true).forSession(TOKEN).orElseThrow());
+
+        assertThat(license.path("ends").asText()).isEqualTo("2026-12-14T00:00:00Z");
+        assertThat(license.path("exp").asText()).isEqualTo("2026-12-14T00:00:00Z");
+        assertThat(license.has("renews")).isFalse();
+        assertThat(license.has("payment")).isFalse();
+    }
+
+    @Test
+    @DisplayName("un paiement échoué : la fin de la grâce du paiement, et la licence le dit")
+    void a_failed_payment_says_so() {
+        signedIn();
+        member(paying("past_due", LocalDateTime.of(2026, 12, 15, 0, 0), null));
+
+        ObjectNode license = opened(issuer(true).forSession(TOKEN).orElseThrow());
+
+        assertThat(license.path("ends").asText()).isEqualTo("2026-12-15T00:00:00Z");
+        assertThat(license.path("payment").asText()).isEqualTo("failed");
+        assertThat(license.has("renews")).isFalse();
     }
 
     @Test

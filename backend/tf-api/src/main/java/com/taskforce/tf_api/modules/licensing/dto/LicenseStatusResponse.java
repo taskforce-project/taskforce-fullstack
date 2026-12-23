@@ -8,9 +8,12 @@ import com.taskforce.tf_api.modules.licensing.domain.LicenseState;
  * La licence du poste, telle que l'interface de l'app desktop la montre. Sans licence ({@link LicenseState#FREE}), seul
  * l'état est rempli. Les dates sont en UTC, sans fuseau, comme le reste de l'API.
  *
- * @param endsAt     la fin de l'offre, quand elle en a une (un essai, une attribution à la main)
- * @param expiresAt  la fin de la licence si elle n'est pas renouvelée
- * @param graceUntil la fin de la grâce, en {@link LicenseState#GRACE}
+ * @param endsAt        la fin de l'offre, quand elle en a une (un essai, une attribution à la main, un abonnement résilié
+ *                      ou impayé)
+ * @param expiresAt     la fin de la licence si elle n'est pas renouvelée
+ * @param graceUntil    la fin de la grâce, en {@link LicenseState#GRACE}
+ * @param renewsAt      le prochain renouvellement d'un abonnement qui se renouvelle
+ * @param paymentFailed le dernier paiement de l'abonnement a échoué : l'offre finit à {@code endsAt} s'il ne passe pas
  */
 public record LicenseStatusResponse(
     LicenseState state,
@@ -20,10 +23,12 @@ public record LicenseStatusResponse(
     Integer seats,
     LocalDateTime expiresAt,
     LocalDateTime endsAt,
-    LocalDateTime graceUntil
+    LocalDateTime graceUntil,
+    LocalDateTime renewsAt,
+    boolean paymentFailed
 ) {
 
     public static LicenseStatusResponse free() {
-        return new LicenseStatusResponse(LicenseState.FREE, null, null, null, null, null, null, null);
+        return new LicenseStatusResponse(LicenseState.FREE, null, null, null, null, null, null, null, null, false);
     }
 }

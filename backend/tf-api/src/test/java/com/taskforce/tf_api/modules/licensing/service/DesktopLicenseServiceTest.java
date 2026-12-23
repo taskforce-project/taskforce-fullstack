@@ -91,6 +91,35 @@ class DesktopLicenseServiceTest {
         assertThat(status.expiresAt()).isEqualTo(LocalDateTime.of(2027, 3, 31, 10, 0));
         assertThat(status.endsAt()).isNull();
         assertThat(status.graceUntil()).isNull();
+        assertThat(status.renewsAt()).isNull();
+        assertThat(status.paymentFailed()).isFalse();
+    }
+
+    @Test
+    @DisplayName("un abonnement qui se renouvelle dit son renouvellement, et n'annonce jamais de fin")
+    void a_renewing_subscription_is_never_announced() throws Exception {
+        write(new License("kc-ada", null, "Analytical Engines", OrganizationRole.OWNER, OrganizationPlan.TEAM, 5,
+            at("2027-03-01T10:00:00Z"), at("2027-03-31T10:00:00Z"), null, DEVICE, at("2027-03-05T00:00:00Z"), false), service);
+
+        // La veille du renouvellement, et le mois écoulé : actif, sans avis.
+        LicenseStatusResponse status = statusAt("2027-03-04T10:00:00Z");
+        assertThat(status.state()).isEqualTo(LicenseState.ACTIVE);
+        assertThat(status.renewsAt()).isEqualTo(LocalDateTime.of(2027, 3, 5, 0, 0));
+        assertThat(status.endsAt()).isNull();
+        assertThat(statusAt("2027-03-30T10:00:00Z").state()).isEqualTo(LicenseState.ACTIVE);
+    }
+
+    @Test
+    @DisplayName("un paiement échoué s'annonce tout de suite : la fin est dans moins de quatorze jours, et la cause se dit")
+    void a_failed_payment_is_announced_at_once() throws Exception {
+        write(new License("kc-ada", null, "Analytical Engines", OrganizationRole.OWNER, OrganizationPlan.TEAM, 5,
+            at("2027-03-02T10:00:00Z"), at("2027-03-15T00:00:00Z"), at("2027-03-15T00:00:00Z"), DEVICE, null, true), service);
+
+        LicenseStatusResponse status = statusAt("2027-03-02T11:00:00Z");
+
+        assertThat(status.state()).isEqualTo(LicenseState.ENDING);
+        assertThat(status.paymentFailed()).isTrue();
+        assertThat(status.endsAt()).isEqualTo(LocalDateTime.of(2027, 3, 15, 0, 0));
     }
 
     @Test
