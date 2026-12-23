@@ -586,8 +586,8 @@ installed app.
 **The test, end to end:**
 
 1. In the app, sign in, then Settings, Account, Upgrade to Team: Monthly, 2 seats, a team name, Continue to payment.
-2. On Stripe's page, pay with the card `4242 4242 4242 4242`, any date in the future and any CVC. The browser shows
-   "Thank you, your payment went through", and `stripe listen` the events, each answered 200.
+2. On Stripe's page, pay with the card `4242 4242 4242 4242`, any date in the future and any CVC. The browser says "Thank you",
+   and `stripe listen` shows the events, each answered 200.
 3. Within about ten seconds, the dialog says "Your team plan is active", and the card shows the Team plan and
    "Renews on" its date. There is no notice at the top of the window.
 4. Manage subscription opens the portal: the invoice is there. Switch to yearly, then cancel the subscription. Back in

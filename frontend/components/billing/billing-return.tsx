@@ -7,7 +7,8 @@ import { usePreferencesStore } from "@/lib/store/preferences-store"
 
 /**
  * Le retour de Stripe dans le navigateur : un passage, comme la fin de la connexion de l'app desktop. Le paiement ne se
- * lit pas ici : le service le reçoit de Stripe, et l'app desktop le montre. La page dit seulement d'y retourner.
+ * lit pas ici : le service le reçoit de Stripe, et l'app desktop le montre. La page dit seulement d'y retourner, sans
+ * affirmer que le paiement est passé : elle s'ouvre avant que Stripe le confirme, et n'importe qui peut la taper.
  */
 export function BillingReturn({ outcome }: Readonly<{ outcome: BillingOutcome }>) {
   const t = usePreferencesStore((s) => s.t.billingReturn)

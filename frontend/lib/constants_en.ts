@@ -570,8 +570,8 @@ export const CONSTANTS_EN = {
 
   // The pages Stripe sends the browser back to, after paying or managing the subscription (app/billing/[outcome]).
   billingReturn: {
-    doneTitle: "Thank you, your payment went through",
-    done: "Go back to TaskForce: your team plan appears there in a moment. You can close this tab.",
+    doneTitle: "Thank you",
+    done: "Go back to TaskForce: your team plan appears there as soon as Stripe confirms the payment. You can close this tab.",
     cancelledTitle: "The payment was cancelled",
     cancelled: "Nothing was charged. You can start again from TaskForce, in Settings, Account.",
     backTitle: "Your subscription is up to date",
