@@ -27,7 +27,7 @@ function keepStorage() {
 }
 
 const ACTIVE = { state: "ACTIVE" as const, plan: "TEAM" as const, organization: "Analytical Engines", role: "MEMBER" as const,
-  seats: 5, expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null }
+  seats: 5, expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
 
 describe("useLicenseStore", () => {
   beforeEach(() => {

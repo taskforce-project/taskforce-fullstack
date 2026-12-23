@@ -25,7 +25,7 @@ function keepStorage() {
 }
 
 const BASE = { plan: "TEAM" as const, organization: "Analytical Engines", role: "OWNER" as const, seats: 5,
-  expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null }
+  expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
 
 describe("the license of the desktop app on screen", () => {
   beforeEach(() => {
@@ -337,7 +337,7 @@ describe("the license of the desktop app on screen", () => {
   it("shows a free plan for a person on her own", async () => {
     const { DesktopPlanCard, getLicenseStatus } = await load()
     getLicenseStatus.mockResolvedValue({ state: "FREE", plan: null, organization: null, role: null, seats: null,
-      expiresAt: null, endsAt: null, graceUntil: null })
+      expiresAt: null, endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false })
 
     render(<DesktopPlanCard />)
 

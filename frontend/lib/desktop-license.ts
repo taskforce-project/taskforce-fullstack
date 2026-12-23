@@ -60,8 +60,12 @@ function graceEndsWithPlan(status: LicenseStatus): boolean {
   return parseServerDate(status.graceUntil).getTime() >= parseServerDate(status.endsAt).getTime()
 }
 
-/** La fin prévue de l'offre, ou de l'essai, avec sa date. */
+/**
+ * La fin prévue de l'offre, ou de l'essai, avec sa date. Un paiement échoué la dit avec ce qui l'évite : Stripe relance,
+ * et la carte mise à jour garde l'offre.
+ */
 function endingLine(t: Texts, status: LicenseStatus): string {
+  if (status.paymentFailed) return t.paymentFailed.replace("{date}", licenseDay(status.endsAt))
   return (status.plan === "TRIAL" ? t.endingTrial : t.ending).replace("{date}", licenseDay(status.endsAt))
 }
 
@@ -71,9 +75,12 @@ export function validityLine(t: Texts, status: LicenseStatus): string {
     case "FREE":
       return t.freeHint
     case "ACTIVE":
+      // L'abonnement qui se renouvelle dit quand, sans fin ; l'offre qui finit dit sa fin.
+      if (status.paymentFailed && status.endsAt) return endingLine(t, status)
+      if (status.renewsAt) return t.renewsOn.replace("{date}", licenseDay(status.renewsAt))
       return status.endsAt ? t.endsOn.replace("{date}", licenseDay(status.endsAt)) : t.renewed
     case "ENDING":
-      return t.endsOn.replace("{date}", licenseDay(status.endsAt))
+      return status.paymentFailed ? endingLine(t, status) : t.endsOn.replace("{date}", licenseDay(status.endsAt))
     case "GRACE":
       // Plafonnée par la fin de l'offre, la grâce ne promet pas de la garder : la carte dit la fin.
       return graceEndsWithPlan(status)

@@ -16,9 +16,9 @@ import {
 
 const t = CONSTANTS_EN.desktopLicense
 const FREE: LicenseStatus = { state: "FREE", plan: null, organization: null, role: null, seats: null, expiresAt: null,
-  endsAt: null, graceUntil: null }
+  endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
 const TEAM: LicenseStatus = { state: "ACTIVE", plan: "TEAM", organization: "Analytical Engines", role: "MEMBER", seats: 5,
-  expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null }
+  expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false }
 
 describe("the words of the desktop license", () => {
   it("says the plan is free without a license, and why that is enough", () => {
@@ -44,6 +44,28 @@ describe("the words of the desktop license", () => {
     const offered = { ...TEAM, plan: "GRANTED" as const, endsAt: "2027-03-31T00:00:00" }
     expect(validityLine(t, offered)).toBe(`Ends on ${licenseDay("2027-03-31T00:00:00")}.`)
     expect(noticeText(t, offered)).toBeNull()
+  })
+
+  it("says when a subscription renews, with no end and no notice", () => {
+    const renewing = { ...TEAM, renewsAt: "2027-01-31T00:00:00" }
+
+    expect(validityLine(t, renewing)).toBe(`Renews on ${licenseDay("2027-01-31T00:00:00")}.`)
+    expect(cardLines(t, renewing)).toEqual(["Analytical Engines, up to 5 people. You are a member.", "Renews on 31 January 2027."])
+    expect(noticeText(t, renewing)).toBeNull()
+    expect(keepsLine(t, renewing)).toBeNull()
+  })
+
+  it("says a failed payment, the end it brings and what avoids it, on the card and in the notice", () => {
+    const failed = { ...TEAM, state: "ENDING" as const, endsAt: "2027-01-14T00:00:00", paymentFailed: true }
+    const line = "The last payment for your team plan didn't go through. The plan ends on 14 January 2027 unless the card is updated."
+
+    expect(validityLine(t, failed)).toBe(line)
+    expect(noticeText(t, failed)).toBe(line)
+    expect(validityLine(t, { ...failed, state: "ACTIVE" })).toBe(line)
+    expect(noticeText(t, { ...failed, state: "GRACE", graceUntil: "2027-01-20T00:00:00" })).toBe(line)
+    // L'avis de fin ne vient que d'un abonnement résilié ou d'un paiement échoué : rien sans fin.
+    expect(validityLine(t, { ...failed, state: "ACTIVE", endsAt: null, renewsAt: "2027-01-31T00:00:00" }))
+      .toBe("Renews on 31 January 2027.")
   })
 
   it("warns before the end of the plan, two weeks ahead", () => {

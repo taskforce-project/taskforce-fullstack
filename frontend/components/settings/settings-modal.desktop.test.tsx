@@ -43,7 +43,8 @@ import { useLicenseStore } from "@/lib/store/license-store"
 import { useSettingsStore } from "@/lib/store/settings-store"
 
 const ENDING = { state: "ENDING" as const, plan: "GRANTED" as const, organization: "Analytical Engines", role: "MEMBER" as const,
-  seats: 5, expiresAt: "2027-01-06T10:00:00", endsAt: "2027-03-31T10:00:00", graceUntil: null }
+  seats: 5, expiresAt: "2027-01-06T10:00:00", endsAt: "2027-03-31T10:00:00", graceUntil: null,
+  renewsAt: null, paymentFailed: false }
 
 describe("See your plan, in the desktop app", () => {
   const scrolled: Element[] = []

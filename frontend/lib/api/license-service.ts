@@ -31,6 +31,10 @@ export interface LicenseStatus {
   expiresAt: string | null
   endsAt: string | null
   graceUntil: string | null
+  /** Le prochain renouvellement de l'abonnement de l'équipe, quand il se renouvelle : l'offre n'a alors pas de fin. */
+  renewsAt: string | null
+  /** Un paiement de l'abonnement a échoué, et Stripe le relance : l'offre finit à `endsAt` si rien ne change. */
+  paymentFailed: boolean
 }
 
 export async function getLicenseStatus(): Promise<LicenseStatus> {
