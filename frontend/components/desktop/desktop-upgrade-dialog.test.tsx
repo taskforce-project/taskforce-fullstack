@@ -216,8 +216,11 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     const { DesktopUpgradeDialog, useLicenseStore, getLicenseStatus } = await load()
     const user = userEvent.setup()
     useLicenseStore.setState({ payment: "waiting" })
+    getLicenseStatus.mockResolvedValue(TRIAL)
     render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
     await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
+    // Rouvert pendant l'attente, il relit la licence tout de suite : le paiement a pu arriver pendant qu'il était fermé.
+    await waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(1))
     await user.click(screen.getByRole("button", { name: "Close" }))
     expect(useLicenseStore.getState().payment).toBe("waiting")
 
@@ -231,7 +234,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     getLicenseStatus.mockResolvedValue({ ...TRIAL, plan: "TEAM", endsAt: null, renewsAt: "2027-01-31T00:00:00" })
     await user.click(screen.getByRole("button", { name: "Check again" }))
 
-    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
     expect(await screen.findByRole("heading", { name: "Your team plan is active" })).toBeInTheDocument()
     expect(screen.queryByText("Still nothing. Try again in a minute.")).not.toBeInTheDocument()
   })

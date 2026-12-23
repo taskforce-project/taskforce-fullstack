@@ -56,6 +56,11 @@ interface LicenseStore {
   checkPayment: () => Promise<boolean>
   /** La personne a vu la fin de l'attente : le dialogue repart du choix, l'erreur s'efface. */
   resetBilling: () => void
+  /**
+   * Le dialogue du paiement s'ouvre ou se ferme. Ouvert pendant l'attente, il relit la licence tout de suite, puis toutes
+   * les {@link PAYMENT_POLL_MS} ; fermé, l'attente ne relit plus qu'au retour sur la fenêtre.
+   */
+  viewPayment: (open: boolean) => void
 }
 
 /** Les fermetures retenues au plus : les plus anciennes partent. */
@@ -72,21 +77,33 @@ export const REREAD_AFTER_MS = 60_000
 let readAt = Number.NEGATIVE_INFINITY
 
 /**
- * Pendant que la personne paie, la licence se relit en ligne toutes les 10 secondes : la coque relit la session et la
- * licence à chaque fois, sous la limite du service (20 demandes par minute pour chacune).
+ * Pendant que la personne paie, la licence se relit en ligne quand la fenêtre revient au premier plan (elle revient du
+ * navigateur, où elle a payé), et toutes les 30 secondes tant que le dialogue du paiement est ouvert. Chaque relecture
+ * coûte deux demandes au service : la coque relit la session, puis la licence.
  */
-export const PAYMENT_POLL_MS = 10_000
+export const PAYMENT_POLL_MS = 30_000
 
 /** L'attente s'arrête au bout d'un quart d'heure : la licence payée vient de toute façon à la relecture du lendemain. */
 export const PAYMENT_WAIT_MS = 15 * 60_000
+
+/** Le retour sur la fenêtre (le focus, puis la page visible) ne relit qu'une fois : pas deux relectures pour un retour. */
+export const PAYMENT_BACK_GAP_MS = 5_000
 
 const NOT_IN_APP = "Only available in the TaskForce desktop app"
 const OPEN_FAILED = "The payment page didn't open. Try again in a moment."
 const PORTAL_FAILED = "The subscription page didn't open. Try again in a moment."
 
-/** La prochaine relecture de l'attente, et quand l'attente a commencé (monotone). */
+/** La prochaine relecture de l'attente, quand l'attente a commencé, et la dernière relecture (monotones). */
 let paymentTimer: ReturnType<typeof setTimeout> | null = null
 let paymentSince = 0
+let paymentCheckedAt = Number.NEGATIVE_INFINITY
+/** Le dialogue du paiement est ouvert : l'attente relit d'elle-même. */
+let paymentInView = false
+
+/** Le quart d'heure de l'attente est passé. */
+function paymentOver(): boolean {
+  return performance.now() - paymentSince >= PAYMENT_WAIT_MS
+}
 
 /** Le portail de Stripe s'est ouvert dans le navigateur : le prochain retour sur la fenêtre relit la licence en ligne. */
 let backFromPortal = false
@@ -105,125 +122,158 @@ async function openPage(open: () => Promise<DesktopBillingResult>, failed: strin
   }
 }
 
-export const useLicenseStore = create<LicenseStore>()(persist((set, get) => ({
-  status: null,
-  failed: false,
-  noticeDismissed: false,
-  dismissed: [],
-
-  load: async () => {
-    if (!IS_DESKTOP) return null
-    readAt = performance.now()
-    try {
-      const status = await getLicenseStatus()
-      set({ status, failed: false })
-      return status
-    } catch {
-      set({ failed: true })
-      return null
-    }
-  },
-
-  watch: () => {
-    if (!IS_DESKTOP) return () => {}
-    const reload = () => void get().load()
-    const back = () => {
-      if (backFromPortal) {
-        backFromPortal = false
-        void get().checkPayment()
-        return
-      }
-      if (get().status?.state !== "CLOCK" && performance.now() - readAt < REREAD_AFTER_MS) return
-      reload()
-    }
-    const visible = () => {
-      if (document.visibilityState === "visible") back()
-    }
-    window.addEventListener("focus", back)
-    document.addEventListener("visibilitychange", visible)
-    const stopShell = desktopBridge()?.onLicenseChanged?.(reload)
-    return () => {
-      window.removeEventListener("focus", back)
-      document.removeEventListener("visibilitychange", visible)
-      stopShell?.()
-    }
-  },
-
-  dismissNotice: (key) => set((s) => key === null
-    ? { noticeDismissed: true }
-    : { dismissed: [...s.dismissed.filter((other) => other !== key), key].slice(-MAX_DISMISSED) }),
-
-  opening: false,
-  billingError: null,
-  payment: "idle",
-  checking: false,
-
-  checkout: async (choice) => {
-    const billing = desktopBridge()?.billing
-    if (!billing) {
-      set({ billingError: NOT_IN_APP })
-      return false
-    }
-    if (get().opening) return false
-    set({ opening: true, billingError: null })
-    const result = await openPage(() => billing.checkout(choice), OPEN_FAILED)
-    if (!result.ok) {
-      set({ opening: false, billingError: result.error })
-      return false
-    }
+export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
+  /** La relecture suivante de l'attente, seulement si le dialogue est ouvert et que l'attente dure. */
+  const schedulePoll = () => {
     stopPaymentTimer()
-    paymentSince = performance.now()
-    set({ opening: false, payment: "waiting" })
-    const poll = async () => {
-      paymentTimer = null
-      if (get().payment !== "waiting") return
-      const paid = await get().checkPayment()
-      if (paid || get().payment !== "waiting") return
-      if (performance.now() - paymentSince >= PAYMENT_WAIT_MS) {
-        set({ payment: "late" })
+    if (!paymentInView || get().payment !== "waiting") return
+    paymentTimer = setTimeout(() => void poll(), PAYMENT_POLL_MS)
+  }
+  /** Une relecture de l'attente : le paiement arrivé, l'attente finie, ou la suivante. */
+  const poll = async () => {
+    paymentTimer = null
+    if (get().payment !== "waiting") return
+    if (paymentOver()) {
+      set({ payment: "late" })
+      return
+    }
+    const paid = await get().checkPayment()
+    if (paid || get().payment !== "waiting") return
+    if (paymentOver()) {
+      set({ payment: "late" })
+      return
+    }
+    schedulePoll()
+  }
+
+  return {
+    status: null,
+    failed: false,
+    noticeDismissed: false,
+    dismissed: [],
+
+    load: async () => {
+      if (!IS_DESKTOP) return null
+      readAt = performance.now()
+      try {
+        const status = await getLicenseStatus()
+        set({ status, failed: false })
+        return status
+      } catch {
+        set({ failed: true })
+        return null
+      }
+    },
+
+    watch: () => {
+      if (!IS_DESKTOP) return () => {}
+      const reload = () => void get().load()
+      const back = () => {
+        // La personne revient du navigateur pendant l'attente : une relecture, pas deux pour le focus et la page visible.
+        if (get().payment === "waiting") {
+          if (paymentOver()) set({ payment: "late" })
+          else if (performance.now() - paymentCheckedAt >= PAYMENT_BACK_GAP_MS) void poll()
+          return
+        }
+        if (backFromPortal) {
+          backFromPortal = false
+          void get().checkPayment()
+          return
+        }
+        if (get().status?.state !== "CLOCK" && performance.now() - readAt < REREAD_AFTER_MS) return
+        reload()
+      }
+      const visible = () => {
+        if (document.visibilityState === "visible") back()
+      }
+      window.addEventListener("focus", back)
+      document.addEventListener("visibilitychange", visible)
+      const stopShell = desktopBridge()?.onLicenseChanged?.(reload)
+      return () => {
+        window.removeEventListener("focus", back)
+        document.removeEventListener("visibilitychange", visible)
+        stopShell?.()
+      }
+    },
+
+    dismissNotice: (key) => set((s) => key === null
+      ? { noticeDismissed: true }
+      : { dismissed: [...s.dismissed.filter((other) => other !== key), key].slice(-MAX_DISMISSED) }),
+
+    opening: false,
+    billingError: null,
+    payment: "idle",
+    checking: false,
+
+    checkout: async (choice) => {
+      const billing = desktopBridge()?.billing
+      if (!billing) {
+        set({ billingError: NOT_IN_APP })
+        return false
+      }
+      if (get().opening) return false
+      set({ opening: true, billingError: null })
+      const result = await openPage(() => billing.checkout(choice), OPEN_FAILED)
+      if (!result.ok) {
+        set({ opening: false, billingError: result.error })
+        return false
+      }
+      stopPaymentTimer()
+      paymentSince = performance.now()
+      set({ opening: false, payment: "waiting" })
+      schedulePoll()
+      return true
+    },
+
+    openPortal: async () => {
+      const billing = desktopBridge()?.billing
+      if (!billing) {
+        set({ billingError: NOT_IN_APP })
+        return false
+      }
+      if (get().opening) return false
+      set({ opening: true, billingError: null })
+      const result = await openPage(() => billing.portal(), PORTAL_FAILED)
+      set({ opening: false, billingError: result.ok ? null : result.error })
+      if (result.ok) backFromPortal = true
+      return result.ok
+    },
+
+    checkPayment: async () => {
+      const billing = desktopBridge()?.billing
+      if (!billing) return false
+      paymentCheckedAt = performance.now()
+      set({ checking: true })
+      try {
+        await billing.refreshLicense()
+      } catch {
+        // Hors ligne, ou la coque n'a pas pu relire : la licence gardée se lit quand même, la relecture suivante réessaie.
+      }
+      const status = await get().load()
+      const paid = isPaidTeam(status)
+      set((s) => ({ checking: false, payment: paid && s.payment !== "idle" ? "received" : s.payment }))
+      if (paid) stopPaymentTimer()
+      return paid
+    },
+
+    resetBilling: () => {
+      if (get().payment === "waiting") return
+      set({ payment: "idle", billingError: null })
+    },
+
+    viewPayment: (open) => {
+      paymentInView = open
+      if (!open) {
+        stopPaymentTimer()
         return
       }
-      paymentTimer = setTimeout(() => void poll(), PAYMENT_POLL_MS)
-    }
-    paymentTimer = setTimeout(() => void poll(), PAYMENT_POLL_MS)
-    return true
-  },
-
-  openPortal: async () => {
-    const billing = desktopBridge()?.billing
-    if (!billing) {
-      set({ billingError: NOT_IN_APP })
-      return false
-    }
-    if (get().opening) return false
-    set({ opening: true, billingError: null })
-    const result = await openPage(() => billing.portal(), PORTAL_FAILED)
-    set({ opening: false, billingError: result.ok ? null : result.error })
-    if (result.ok) backFromPortal = true
-    return result.ok
-  },
-
-  checkPayment: async () => {
-    const billing = desktopBridge()?.billing
-    if (!billing) return false
-    set({ checking: true })
-    try {
-      await billing.refreshLicense()
-    } catch {
-      // Hors ligne, ou la coque n'a pas pu relire : la licence gardée se lit quand même, la relecture suivante réessaie.
-    }
-    const status = await get().load()
-    const paid = isPaidTeam(status)
-    set((s) => ({ checking: false, payment: paid && s.payment !== "idle" ? "received" : s.payment }))
-    if (paid) stopPaymentTimer()
-    return paid
-  },
-
-  resetBilling: () => {
-    if (get().payment === "waiting") return
-    set({ payment: "idle", billingError: null })
-  },
-}), {
+      // Une relecture en cours reprendra seule la suivante, dialogue ouvert.
+      if (get().payment !== "waiting" || get().checking) return
+      // Rouvert pendant l'attente : ce qui a pu arriver depuis la fermeture se lit tout de suite.
+      void poll()
+    },
+  }
+}, {
   name: "tf-license",
   storage: createJSONStorage(() => localStorage),
   partialize: (s) => ({ dismissed: s.dismissed }),

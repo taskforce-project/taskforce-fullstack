@@ -192,7 +192,9 @@ describe("paying for the team from the desktop app", () => {
     const billing = shellWithBilling()
     const { store, getLicenseStatus } = await loadStore()
     const { PAYMENT_POLL_MS } = await import("./license-store")
+    expect(PAYMENT_POLL_MS).toBe(30_000)
     getLicenseStatus.mockResolvedValueOnce(TRIAL).mockResolvedValueOnce(PAID)
+    store.getState().viewPayment(true)
 
     expect(await store.getState().checkout({ interval: "YEAR", seats: 3 })).toBe(true)
     expect(billing.checkout).toHaveBeenCalledWith({ interval: "YEAR", seats: 3 })
@@ -220,6 +222,7 @@ describe("paying for the team from the desktop app", () => {
     const { store, getLicenseStatus } = await loadStore()
     const { PAYMENT_POLL_MS, PAYMENT_WAIT_MS } = await import("./license-store")
     getLicenseStatus.mockResolvedValue(TRIAL)
+    store.getState().viewPayment(true)
 
     await store.getState().checkout({ interval: "MONTH", seats: 2 })
     for (let waited = 0; waited < PAYMENT_WAIT_MS; waited += PAYMENT_POLL_MS) {
@@ -228,7 +231,8 @@ describe("paying for the team from the desktop app", () => {
     }
     expect(store.getState().payment).toBe("late")
     const reads = billing.refreshLicense.mock.calls.length
-    expect(reads).toBe(PAYMENT_WAIT_MS / PAYMENT_POLL_MS)
+    // Le dialogue ouvert tout du long : une relecture toutes les 30 secondes, la dernière tombant sur la fin.
+    expect(reads).toBe(PAYMENT_WAIT_MS / PAYMENT_POLL_MS - 1)
     await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS * 3)
     expect(billing.refreshLicense).toHaveBeenCalledTimes(reads)
 
@@ -247,6 +251,7 @@ describe("paying for the team from the desktop app", () => {
     const { PAYMENT_POLL_MS } = await import("./license-store")
     getLicenseStatus.mockResolvedValue(PAID)
     billing.refreshLicense.mockRejectedValueOnce(new Error("offline"))
+    store.getState().viewPayment(true)
 
     await store.getState().checkout({ interval: "MONTH", seats: 2 })
     await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
@@ -267,6 +272,66 @@ describe("paying for the team from the desktop app", () => {
     billing.portal.mockRejectedValueOnce(new Error("no handler"))
     expect(await store.getState().openPortal()).toBe(false)
     expect(store.getState().billingError).toBe("The subscription page didn't open. Try again in a moment.")
+  })
+
+  it("reads the license again on its own only while the dialog is open, every 30 seconds", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    const billing = shellWithBilling()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_POLL_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    store.getState().viewPayment(true)
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+
+    time.now += PAYMENT_POLL_MS
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+
+    // Fermé : plus rien d'elle-même, même dix minutes.
+    store.getState().viewPayment(false)
+    time.now += 10 * 60_000
+    await vi.advanceTimersByTimeAsync(10 * 60_000)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    expect(store.getState().payment).toBe("waiting")
+
+    // Rouvert : une relecture tout de suite, puis toutes les 30 secondes.
+    store.getState().viewPayment(true)
+    await vi.waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(2))
+    time.now += PAYMENT_POLL_MS
+    await vi.advanceTimersByTimeAsync(PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
+    store.getState().viewPayment(false)
+  })
+
+  it("reads the license once when the window comes back during the wait, and for a quarter of an hour at most", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    const billing = shellWithBilling()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_WAIT_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    const stop = store.getState().watch()
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+
+    // Le dialogue fermé : rien sans retour sur la fenêtre.
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(billing.refreshLicense).not.toHaveBeenCalled()
+
+    // La personne revient du navigateur : le focus, puis la page visible, font une seule relecture.
+    time.now += 60_000
+    window.dispatchEvent(new Event("focus"))
+    document.dispatchEvent(new Event("visibilitychange"))
+    await vi.waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(1))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+
+    // Au-delà du quart d'heure, le retour dit le retard, sans relire.
+    time.now += PAYMENT_WAIT_MS
+    window.dispatchEvent(new Event("focus"))
+    expect(store.getState().payment).toBe("late")
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    stop()
   })
 
   it("reads the license online once when the window comes back from the customer portal", async () => {

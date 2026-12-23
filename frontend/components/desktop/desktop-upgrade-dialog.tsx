@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { Loader2 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -54,6 +54,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const checkout = useLicenseStore((s) => s.checkout)
   const checkPayment = useLicenseStore((s) => s.checkPayment)
   const resetBilling = useLicenseStore((s) => s.resetBilling)
+  const viewPayment = useLicenseStore((s) => s.viewPayment)
   const opening = useLicenseStore((s) => s.opening)
   const checking = useLicenseStore((s) => s.checking)
   const payment = useLicenseStore((s) => s.payment)
@@ -74,6 +75,12 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   const [teamExisted, setTeamExisted] = useState(false)
   const nameField = useRef<HTMLInputElement>(null)
   const seatsField = useRef<HTMLInputElement>(null)
+
+  // L'attente ne relit d'elle-même que dialogue ouvert ; fermé, au retour sur la fenêtre seulement (cf. license-store.ts).
+  useEffect(() => {
+    viewPayment(open)
+    return () => viewPayment(false)
+  }, [open, viewPayment])
 
   const seatCount = readSeats(seats)
   const nameMissing = named && name.trim().length === 0
