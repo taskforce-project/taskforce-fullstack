@@ -34,7 +34,7 @@ vi.mock('sonner', () => ({
 }));
 
 // Import après les mocks : c'est cet import qui enregistre les intercepteurs.
-const { apiClient, getErrorMessage, getRetryAfterSeconds, AI_TIMEOUT_MS } = await import('./client');
+const { apiClient, getErrorCode, getErrorMessage, getRetryAfterSeconds, AI_TIMEOUT_MS } = await import('./client');
 
 /**
  * Les gestionnaires sont capturés **une fois**, au chargement du module. Les lire ici plutôt que
@@ -403,6 +403,19 @@ describe('API Client', () => {
 
       expect(getErrorMessage(null)).toBe('Something went wrong');
       expect(getErrorMessage(undefined)).toBe('Something went wrong');
+    });
+  });
+
+  describe('getErrorCode', () => {
+    it("le code d'un refus de l'API (R161 de #595, M2), ou rien", () => {
+      vi.mocked(axios.isAxiosError).mockReturnValue(true);
+
+      expect(getErrorCode({ isAxiosError: true, response: { status: 400, data: { error: 'SITE_NAME_READ_OTHERWISE', message: 'No.' } } }))
+        .toBe('SITE_NAME_READ_OTHERWISE');
+      expect(getErrorCode({ isAxiosError: true, response: { status: 400, data: { error: 42 } } })).toBeUndefined();
+      expect(getErrorCode({ isAxiosError: true, response: undefined })).toBeUndefined();
+      vi.mocked(axios.isAxiosError).mockReturnValue(false);
+      expect(getErrorCode(new Error('down'))).toBeUndefined();
     });
   });
 

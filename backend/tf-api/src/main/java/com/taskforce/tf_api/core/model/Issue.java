@@ -149,6 +149,15 @@ public class Issue {
     @Column(name = "imported_from", length = 64)
     private String importedFrom;
 
+    /**
+     * Un agent a écrit son texte par TaskForce : par le serveur MCP, ou par la session déléguée d'une mission. Comme celui
+     * d'une issue importée, ce texte est un contenu du dehors : ses adresses ne deviennent pas des sources, et sa mission
+     * part avec untrusted (ADR-032 ; R159 de #570). La marque reste quand un membre change ensuite la tâche.
+     */
+    @Column(name = "written_by_agent", nullable = false)
+    @Builder.Default
+    private boolean writtenByAgent = false;
+
     /** Renseigné quand le statut passe en catégorie COMPLETED */
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
@@ -178,6 +187,14 @@ public class Issue {
     @OneToMany(mappedBy = "issue", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<IssueComment> comments = new ArrayList<>();
+
+    /**
+     * Si un agent a écrit l'un de ses commentaires par TaskForce (V140, ADR-032) : sa mission lit le fil avec elle, un
+     * contenu du dehors qu'elle a en main dès son début.
+     */
+    public boolean commentedByAgent() {
+        return comments.stream().anyMatch(IssueComment::isWrittenByAgent);
+    }
 
     @OneToMany(mappedBy = "issue", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default

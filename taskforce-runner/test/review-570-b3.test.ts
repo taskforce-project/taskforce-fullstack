@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 
 import type { FollowUp } from "../src/api.js";
 import { chain, decideAll, type EventInput, type RulesBundle } from "../src/harness/engine/rules-engine.js";
-import { Exposure } from "../src/harness/exposure.js";
+import { continuesOutside, Exposure } from "../src/harness/exposure.js";
 import { toolFacts } from "../src/harness/facts.js";
 import { verifyEvidence } from "../src/harness/verify.js";
 
@@ -73,6 +73,17 @@ describe("B3 : une reprise part avec le contenu du dehors de ce qu'elle continue
     assert.match(session.message, /\[KO\] Events 7, 9, 12: the mission continues mission 60 with the conversation it resumes in hand from its start, and these actions do not carry it as content from outside, so the floor could not ask about them\./);
     const both = await verifyEvidence(startedWith({ followUpOf: 60, comments: 1, outside: ["session", "web"] }));
     assert.match(both.message, /\[KO\] Events 7, 9, 12: the mission continues mission 60 with the conversation it resumes and what its chain read on the web in hand from its start/);
+  });
+
+  it("une raison que ce runner ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object (survivant d'af13)", async () => {
+    // Un serveur plus récent peut donner une autre raison : la reprise part avec untrusted quand même.
+    assert.equal(continuesOutside({ sessionId: null, outside: ["mail"] }), true);
+    assert.equal(continuesOutside({ sessionId: null, outside: ["constructor"] }), true);
+    assert.equal(resumed({ sessionId: null, outside: ["mail"] }), "true");
+    // Le vérificateur cherche untrusted dès le début, et la nomme telle quelle.
+    const verdict = await verifyEvidence(startedWith({ followUpOf: 60, comments: 1, outside: ["mail", "constructor"] }));
+    assert.match(verdict.message, /\[KO\] Events 7, 9, 12: the mission continues mission 60 with mail and constructor in hand from its start, and these actions do not carry it as content from outside/);
+    assert.doesNotMatch(verdict.message, /native code/);
   });
 
   it("une reprise sans contenu du dehors se juge comme une mission neuve, dès sa première lecture", async () => {

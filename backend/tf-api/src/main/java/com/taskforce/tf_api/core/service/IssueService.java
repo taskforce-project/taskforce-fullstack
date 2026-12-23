@@ -427,6 +427,8 @@ public class IssueService {
             .dueDate(request.getDueDate() != null ? LocalDate.parse(request.getDueDate()) : null)
             .storyPoints(request.getStoryPoints() != null && request.getStoryPoints() > 0 ? request.getStoryPoints() : null)
             .importedFrom(importedFrom)
+            // Écrite par un agent (le MCP de TaskForce, la session d'une mission) : son texte est un contenu du dehors.
+            .writtenByAgent(DelegatedAgent.agentWrites())
             .build();
 
         issue = issueRepository.save(issue);
@@ -530,16 +532,24 @@ public class IssueService {
         // Un glisser-déposer dans une colonne ne change que la position : rien à annoncer hors de l'écran.
         boolean positionOnly = isPositionOnly(request);
 
+        boolean textChanged = false;
         if (request.getTitle() != null && !request.getTitle().isBlank()) {
             String old = issue.getTitle();
             issue.setTitle(request.getTitle());
             if (!old.equals(issue.getTitle())) {
                 logActivity(issue, actor, IssueActivityType.TITLE_CHANGED, old, issue.getTitle());
+                textChanged = true;
             }
         }
         if (request.getDescription() != null) {
+            textChanged |= !request.getDescription().equals(issue.getDescription());
             issue.setDescription(request.getDescription());
             logActivity(issue, actor, IssueActivityType.DESCRIPTION_CHANGED, null, null);
+        }
+        // Un agent qui change le texte d'une tâche en fait un contenu du dehors ; un membre qui le change ensuite n'y peut
+        // rien : le texte garde ce que l'agent y a mis (ADR-032).
+        if (textChanged && DelegatedAgent.agentWrites()) {
+            issue.setWrittenByAgent(true);
         }
         if (request.getPriority() != null && !request.getPriority().equals(issue.getPriority())) {
             String old = issue.getPriority().name();
@@ -1027,6 +1037,9 @@ public class IssueService {
             // modèle qui le faisait parler (R123 : « Cortex · qwen3:8b »).
             .via(clip(DelegatedAgent.current().orElse(null), ACTIVITY_VIA_MAX))
             .model(agentModel(DelegatedAgent.current().orElse(null)))
+            // Un agent l'écrit (le serveur MCP, la session d'une mission, l'agent à l'essai) : un contenu du dehors pour qui
+            // lit le fil (ADR-032).
+            .writtenByAgent(DelegatedAgent.agentWrites())
             .build();
         comment = commentRepository.save(comment);
         logActivity(issue, author, IssueActivityType.COMMENT_ADDED, null, null);
@@ -1082,6 +1095,10 @@ public class IssueService {
 
         if (!comment.getAuthor().getId().equals(userId)) {
             throw new BusinessException("You can only edit your own comments");
+        }
+        // Un agent qui en change le texte le marque, pour de bon (ADR-032).
+        if (DelegatedAgent.agentWrites() && !java.util.Objects.equals(comment.getContent(), request.getContent())) {
+            comment.setWrittenByAgent(true);
         }
         comment.setContent(request.getContent());
         comment.setEdited(true);

@@ -587,6 +587,39 @@ class DeliveryActivityServiceTest {
     }
 
     @Test
+    void a_floor_ask_says_where_the_content_from_outside_comes_from_when_the_mission_started_with_it() {
+        // R161 de #595, F1 : la mission n'a rien lu du dehors, c'est la tâche elle-même qui en est un. La carte le dit, au lieu
+        // d'une lecture qui n'a pas eu lieu.
+        DeliveryRunApproval pending = approval(DeliveryApprovalStatus.PENDING, LocalDateTime.now().plusMinutes(5));
+        pending.setAction("issue.comment");
+        pending.setRuleId(com.taskforce.tf_api.core.harness.rules.RulesFloor.THREE_AT_ONCE.id());
+        pending.setRuleReason(com.taskforce.tf_api.core.harness.rules.RulesFloor.THREE_AT_ONCE.reason());
+        when(approvalRepository.findByRunIdOrderByCreatedAtAsc(100L)).thenReturn(List.of(pending));
+        String start = "This would act outside, with your company's data at hand and content from outside in hand since the "
+            + "mission started: ";
+
+        when(evidenceService.atStart(100L)).thenReturn(new MissionEvidenceService.AtStart(null, true, false));
+        assertThat(service.activity("acme", 100L, 0, 7L).approvals().get(0).reason()).isEqualTo(start
+            + "an agent wrote all or part of the task's text through TaskForce. A person decides.");
+        when(evidenceService.atStart(100L)).thenReturn(new MissionEvidenceService.AtStart("linear", false, true));
+        assertThat(service.activity("acme", 100L, 0, 7L).approvals().get(0).reason()).isEqualTo(start
+            + "the task was imported from linear, where anyone may have written it, and an agent wrote one of the task's "
+            + "comments through TaskForce. A person decides.");
+        when(evidenceService.atStart(100L)).thenReturn(new MissionEvidenceService.AtStart("linear", true, true));
+        assertThat(service.activity("acme", 100L, 0, 7L).approvals().get(0).reason())
+            .contains("written it, an agent wrote all or part of the task's text through TaskForce, and an agent wrote one of");
+        // Partie sans rien du dehors, la mission en a lu : la phrase du socle reste. Une autre règle garde la sienne, sans que le
+        // dossier soit lu.
+        when(evidenceService.atStart(100L)).thenReturn(MissionEvidenceService.AtStart.NONE);
+        assertThat(service.activity("acme", 100L, 0, 7L).approvals().get(0).reason())
+            .isEqualTo(com.taskforce.tf_api.core.harness.rules.RulesFloor.THREE_AT_ONCE.reason());
+        pending.setRuleId("search-web");
+        pending.setRuleReason("A web search leaves the machine.");
+        assertThat(service.activity("acme", 100L, 0, 7L).approvals().get(0).reason()).isEqualTo("A web search leaves the machine.");
+        verify(evidenceService, org.mockito.Mockito.times(4)).atStart(100L);
+    }
+
+    @Test
     void activity_requires_seeing_the_project() {
         org.mockito.Mockito.doThrow(new ForbiddenException("private project"))
             .when(visibilityGuard).assertCanView(any(Project.class), eq(8L));

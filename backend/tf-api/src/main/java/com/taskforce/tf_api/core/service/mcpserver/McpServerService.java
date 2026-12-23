@@ -23,6 +23,7 @@ import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.AuditService;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.security.DeliverySessionFilter;
 import com.taskforce.tf_api.core.security.PersonalTokenAuthenticator;
 import com.taskforce.tf_api.core.service.delivery.DeliverySessionScope;
@@ -179,7 +180,8 @@ public class McpServerService {
             if (refused != null) {
                 return result(id, toolError(refused));
             }
-            Object value = tool.handler().call(slug, userId, args);
+            // Ce que l'outil écrit, un agent l'a écrit : le texte d'une tâche devient un contenu du dehors (ADR-032).
+            Object value = DelegatedAgent.throughMcp(() -> tool.handler().call(slug, userId, args));
             log.info("MCP tool {} called in {} by user {}{}", LogSafe.of(name), LogSafe.of(slug), userId, via(principal));
             return result(id, toolResult(value));
         } catch (McpArgs.InvalidArgumentException e) {

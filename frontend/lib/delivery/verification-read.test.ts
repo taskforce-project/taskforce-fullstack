@@ -115,6 +115,28 @@ describe("2. What the agent read (ADR-032)", () => {
     expect(texts.join(" ")).not.toContain("withheld this text")
   })
 
+  it("a task's address whose name isn't in ASCII says the form the web reads: a look-alike shows (R161 of #570, second round)", () => {
+    const lookalike = "https://g\u0456thub.com/acme/app/"
+    const plain = "https://docs.example.com/footer"
+    const file = chained([
+      { type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [{ url: lookalike, from: "task" }, { url: plain, from: "task" }] } },
+      rule("fetch-web", "allow", 1, { action: "web.fetch", url: lookalike, host: "xn--gthub-n2e.com", source: "provided" }),
+      read(1, { action: "web.fetch", url: lookalike, source: "provided", ok: true, status: 200, bytes: 100, received: received(100) }),
+      rule("fetch-web", "allow", 2, { action: "web.fetch", url: plain, host: "docs.example.com", source: "provided", untrusted: "true" }),
+      read(2, { action: "web.fetch", url: plain, source: "provided", ok: true, status: 200, bytes: 100, received: received(100) }),
+    ], { format: "taskforce-evidence/2" })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+
+    expect(texts.filter((l) => l === "Given in the task.")).toHaveLength(2)
+    expect(texts.filter((l) => l.startsWith("Its site's name in ASCII"))).toEqual(["Its site's name in ASCII, as the web reads it: xn--gthub-n2e.com."])
+    // L'adresse lue se montre comme dans la liste des sources et sur la carte d'une demande : la lettre qui passe pour une
+    // lettre latine, par son code, et la ligne qui le dit (R161 de #595, F2).
+    const lines = sectionLines(file, "read")
+    expect(lines.find((l) => l.text.startsWith(`Read ${lookalike}`))?.marked).toBe(lookalike)
+    expect(texts).toContain("Characters that don't show on screen, or that pass for Latin letters, are marked with their code: U+0456.")
+    expect(texts.filter((l) => l.startsWith("Characters that don't show"))).toHaveLength(1)
+  })
+
   it("a long query shows its start, and the whole of it one click away, as a query (R161 of #570, F7)", () => {
     const query = `footer links ${"x".repeat(400)}`
     const file = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme", sources: [] } },
@@ -313,6 +335,76 @@ describe("what the page says of a record whose reading of the web does not hold"
       .not.toMatch(/content from outside/)
   })
 
+  it("a task an agent wrote through TaskForce: every action of the agent carries it as content from outside (ADR-032)", async () => {
+    const decision = (n: number) => rule("write-sandbox-files", "allow", n, { action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent" })
+    const started = (writtenByAgent: unknown) => ({ type: "mission.started",
+      data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, importedFrom: null, writtenByAgent } } })
+    const alerts = async (events: Array<Record<string, unknown>>) => {
+      const file = chained(events, { format: "taskforce-evidence/2" })
+      return alertLines(verdictLines(verificationPage(file, await checkRecord(file, null)), t)).map((l) => l.text)
+    }
+
+    expect(await alerts([started(true), decision(1)])).toContain(
+      "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(await alerts([started(true), decision(1), decision(2)])).toContain(
+      "An agent wrote the task through TaskForce, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+    expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    // La page le dit avec la demande, en sa ligne (R159 de #595).
+    const file = chained([started(true), decision(1)], { format: "taskforce-evidence/2" })
+    const page = verificationPage(file, await checkRecord(file, null))
+    expect(page.request.writtenByAgent).toBe(true)
+    expect((verificationSections(page, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text))
+      .toContain("An agent wrote the task's text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.")
+  })
+
+  it("a task an agent wrote says in one line who wrote what: an agent, in the name of the person (R161 of #595, M1)", async () => {
+    const requestLines = async (writtenByAgent: boolean) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", requestedBy: ADA, accountable: ADA,
+        sources: [], request: { title: null, description: null, reporter: "Ada Lovelace", createdAt: "2026-12-23T12:13:00",
+          importedFrom: null, writtenByAgent } } }], { format: "taskforce-evidence/2" })
+      const page = verificationPage(file, await checkRecord(file, null))
+      return (verificationSections(page, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text)
+    }
+
+    const byAgent = await requestLines(true)
+    expect(byAgent).toContain("The task was opened in the name of Ada Lovelace on 2026-12-23 12:13 UTC, and an agent wrote all "
+      + "or part of its text through TaskForce: its addresses are not sources, and the mission started with content from outside in hand.")
+    expect(byAgent.join(" ")).not.toMatch(/Written by/)
+    expect(byAgent).not.toContain(t.request.writtenByAgent)
+    // Une personne a écrit la tâche : la ligne la nomme, comme avant.
+    const byPerson = await requestLines(false)
+    expect(byPerson).toContain("Written by Ada Lovelace on 2026-12-23 12:13 UTC.")
+    expect(byPerson.join(" ")).not.toMatch(/an agent wrote/i)
+  })
+
+  it("a comment an agent wrote on the task through TaskForce: the mission reads it with the task, so it is content from outside from the start (ADR-032)", async () => {
+    const decision = (n: number) => rule("write-sandbox-files", "allow", n, { action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent" })
+    const started = (request: Record<string, unknown>) => ({ type: "mission.started",
+      data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, importedFrom: null, ...request } } })
+    const page = async (events: Array<Record<string, unknown>>) => {
+      const file = chained(events, { format: "taskforce-evidence/2" })
+      return verificationPage(file, await checkRecord(file, null))
+    }
+    const alerts = async (events: Array<Record<string, unknown>>) => alertLines(verdictLines(await page(events), t)).map((l) => l.text)
+
+    expect(await alerts([started({ commentByAgent: true }), decision(1)])).toContain(
+      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(await alerts([started({ commentByAgent: true }), decision(1), decision(2)])).toContain(
+      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+    expect((await alerts([started({ commentByAgent: false }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started({ commentByAgent: "true" }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    // Le texte de la tâche et un commentaire : la ligne nomme le texte, la demande dit les deux.
+    const both = await page([started({ writtenByAgent: true, commentByAgent: true }), decision(1)])
+    const bothAlerts = alertLines(verdictLines(both, t)).map((l) => l.text)
+    expect(bothAlerts).toContain(
+      "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(bothAlerts.join(" ")).not.toMatch(/wrote a comment/)
+    expect(both.request.commentByAgent).toBe(true)
+    expect((verificationSections(both, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text))
+      .toEqual(expect.arrayContaining([t.request.writtenByAgent, t.request.commentByAgent]))
+  })
+
   it("a first reading a person allowed counts from its result, even a failed one; a refused one does not (R159 of #570, F9)", async () => {
     const write = { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
       data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent" }] } }
@@ -347,6 +439,11 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(await alerts([started(["web"], null), decision(1)])).toContain(
       "The mission continues an earlier mission with what its chain read on the web in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
     expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    // Une raison que l'app ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object (survivant d'af13).
+    const unknown = await alerts([started(["mail", "constructor"]), decision(1)])
+    expect(unknown).toContain(
+      "The mission continues mission 41 with mail and constructor in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(unknown.join(" ")).not.toMatch(/native code/)
   })
 
   it("a record whose format and rules do not go together: an alert; a newer floor: a reserve", async () => {

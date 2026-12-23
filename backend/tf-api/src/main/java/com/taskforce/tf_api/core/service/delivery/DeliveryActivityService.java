@@ -23,6 +23,7 @@ import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
+import com.taskforce.tf_api.core.harness.rules.RulesFloor;
 import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.DeliveryRunApproval;
 import com.taskforce.tf_api.core.model.DeliveryRunApprovalSignature;
@@ -444,9 +445,31 @@ public class DeliveryActivityService {
         List<LocalDateTime> signedAt = allowed.stream().map(DeliveryRunApprovalSignature::getSignedAt).toList();
         return new DeliveryRunActivityResponse.Approval(a.getId(), a.getTool(), a.getSummary(), a.getStatus().name(),
             a.getCreatedAt(), a.getExpiresAt(), a.getDecidedAt(), displayName(a.getDecidedBy()),
-            canSign(run, a, userId), a.getAskedBy(), a.getAction(), a.getRuleId(), a.getRuleReason(), a.getScope(),
+            canSign(run, a, userId), a.getAskedBy(), a.getAction(), a.getRuleId(), reasonOf(run, a), a.getScope(),
             approvers.labels(require, workspaceId), require == null ? 1 : require.signatures(),
             require != null && require.separate(), signedBy, a.isBinding(), signedAt);
+    }
+
+    /**
+     * La raison qu'une demande donne à la personne : celle de sa règle. Le socle demande pour trois choses à la fois, dont un
+     * contenu du dehors : quand la mission est partie avec lui en main, la tâche elle-même ou l'un de ses commentaires, sa
+     * phrase dit d'où il vient, au lieu d'une lecture du dehors qui n'a peut-être pas eu lieu (R161 de #595, F1). L'agent a
+     * pu lire le web ensuite : la phrase reste vraie. Le dossier ne garde que la règle, jamais cette phrase.
+     */
+    private String reasonOf(DeliveryRun run, DeliveryRunApproval a) {
+        if (!RulesFloor.THREE_AT_ONCE.id().equals(a.getRuleId())) return a.getRuleReason();
+        MissionEvidenceService.AtStart start = evidenceService.atStart(run.getId());
+        List<String> whence = new ArrayList<>();
+        if (start.importedFrom() != null) {
+            whence.add("the task was imported from " + start.importedFrom() + ", where anyone may have written it");
+        }
+        if (start.writtenByAgent()) whence.add("an agent wrote all or part of the task's text through TaskForce");
+        if (start.commentByAgent()) whence.add("an agent wrote one of the task's comments through TaskForce");
+        if (whence.isEmpty()) return a.getRuleReason();
+        String last = whence.removeLast();
+        String said = whence.isEmpty() ? last : String.join(", ", whence) + ", and " + last;
+        return "This would act outside, with your company's data at hand and content from outside in hand since the mission "
+            + "started: " + said + ". A person decides.";
     }
 
     /** Autorise une fois, ou refuse, une action de l'agent. */

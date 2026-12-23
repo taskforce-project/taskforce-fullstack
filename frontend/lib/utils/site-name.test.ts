@@ -1,0 +1,134 @@
+import { domainToUnicode } from "node:url"
+
+import { describe, expect, it } from "vitest"
+
+import { asciiHostOf, browserAddress, decodePunycode, hostWritten, mixesAlphabets, readableAddress, readsBack, unicodeHost } from "./site-name"
+
+/**
+ * Le nom d'un site tel qu'une personne le lit, et la forme ASCII que l'espace garde (R161 de #570, second tour). Les lettres
+ * hors ASCII sont écrites par leur code : ce fichier ne trompe personne.
+ */
+
+const CYRILLIC_A = "\u0430"
+const CYRILLIC_I = "\u0456"
+
+describe("decodePunycode", () => {
+  it("decodes the labels of RFC 3492 and of the sources people give", () => {
+    expect(decodePunycode("bcher-kva")).toBe("b\u00fccher")
+    expect(decodePunycode("r8jz45g")).toBe("\u4f8b\u3048")
+    expect(decodePunycode("exmple-4nf")).toBe(`ex${CYRILLIC_A}mple`)
+    expect(decodePunycode("egbpdaj6bu4bxfgehfvwxn")).toBe(domainToUnicode("xn--egbpdaj6bu4bxfgehfvwxn"))
+    expect(decodePunycode("e1afmkfd")).toBe("\u043f\u0440\u0438\u043c\u0435\u0440")
+  })
+
+  it("decodes as the URL standard does, on the names it gives", () => {
+    for (const host of ["xn--80ak6aa92e.com", "xn--gthub-n2e.com", "xn--e1afmkfd.xn--p1ai", "xn--mnchen-3ya.de", "xn--n3h.com"]) {
+      expect(unicodeHost(host)).toBe(domainToUnicode(host))
+    }
+  })
+
+  it("gives up on a label that is not Punycode", () => {
+    expect(decodePunycode("b\u00fc-kva")).toBeNull()
+    expect(decodePunycode("abc!")).toBeNull()
+    expect(decodePunycode("99999999999")).toBeNull()
+    expect(decodePunycode("-")).toBeNull()
+  })
+})
+
+describe("unicodeHost", () => {
+  it("decodes each xn-- label and leaves the others, and one that does not decode, as they are", () => {
+    expect(unicodeHost("docs.xn--exmple-4nf.com")).toBe(`docs.ex${CYRILLIC_A}mple.com`)
+    expect(unicodeHost("docs.example.com")).toBe("docs.example.com")
+    expect(unicodeHost("xn--abc!.com")).toBe("xn--abc!.com")
+    expect(unicodeHost("xn--.com")).toBe("xn--.com")
+  })
+
+  it("leaves an xn-- label the web doesn't read as it is: xn--a decodes to a control character (R159 of #595)", () => {
+    expect(unicodeHost("xn--a.com")).toBe("xn--a.com")
+    expect(unicodeHost("docs.xn--abc-.com")).toBe("docs.xn--abc-.com")
+  })
+})
+
+describe("readsBack", () => {
+  it("reads back an xn-- label the web reads, and no other (R159 of #595)", () => {
+    expect(readsBack("xn--bcher-kva")).toBe(true)
+    expect(readsBack("XN--BCHER-KVA")).toBe(true)
+    expect(readsBack("xn--80ak6aa92e")).toBe(true)
+    expect(readsBack("xn--a")).toBe(false)
+    expect(readsBack("xn--abc-")).toBe(false)
+    expect(readsBack("xn--")).toBe(false)
+    expect(readsBack("xn--abc!")).toBe(false)
+  })
+})
+
+describe("readableAddress", () => {
+  it("reads a source's name as people do, and keeps its ASCII form when the two differ", () => {
+    expect(readableAddress("https://xn--bcher-kva.de/katalog/")).toEqual({ readable: "https://b\u00fccher.de/katalog/", ascii: "xn--bcher-kva.de" })
+    expect(readableAddress("https://ada@xn--bcher-kva.de:8443/a?b=1")).toEqual({
+      readable: "https://ada@b\u00fccher.de:8443/a?b=1", ascii: "xn--bcher-kva.de" })
+  })
+
+  it("leaves an address whose name already reads as it is", () => {
+    expect(readableAddress("https://docs.spring.io/spring-boot/")).toEqual({ readable: "https://docs.spring.io/spring-boot/", ascii: null })
+    // Un nom que le web ne lit pas reste tel qu'écrit, sans ligne « In ASCII » (R159 de #595).
+    expect(readableAddress("https://xn--a.com/")).toEqual({ readable: "https://xn--a.com/", ascii: null })
+    expect(readableAddress("not an address")).toEqual({ readable: "not an address", ascii: null })
+  })
+})
+
+describe("browserAddress", () => {
+  it("gives the address as browsers read it, its name in ASCII, for a name written out of ASCII (R161 of #595, M2)", () => {
+    expect(browserAddress("https://stra\u00dfe.de/")).toBe("https://xn--strae-oqa.de/")
+    expect(browserAddress(" https://\u0430\u0440\u0440\u04cf\u0435.com/store?id=1 ")).toBe("https://xn--80ak6aa92e.com/store?id=1")
+  })
+
+  it("says nothing of a name written in ASCII, or of an address browsers don't read", () => {
+    expect(browserAddress("https://xn--strae-oqa.de/")).toBeNull()
+    expect(browserAddress("https://ab\u200dcd.com/")).toBeNull()
+    expect(browserAddress("stra\u00dfe.de")).toBeNull()
+  })
+})
+
+describe("asciiHostOf", () => {
+  it("gives the ASCII form the web reads for a name written out of ASCII", () => {
+    expect(asciiHostOf(`https://g${CYRILLIC_I}thub.com/acme/app/`)).toBe("xn--gthub-n2e.com")
+    expect(asciiHostOf("https://B\u00dcCHER.de./katalog/")).toBe("xn--bcher-kva.de")
+  })
+
+  it("says nothing of a name written in ASCII, or of what does not read as an address", () => {
+    expect(asciiHostOf("https://github.com/acme/app/")).toBeNull()
+    expect(asciiHostOf("https://xn--bcher-kva.de/")).toBeNull()
+    expect(asciiHostOf("https://b\u00fccher.de:99999/")).toBeNull()
+    expect(asciiHostOf("b\u00fccher.de")).toBeNull()
+  })
+})
+
+describe("mixesAlphabets", () => {
+  it("a label with letters of two alphabets mixes them, written out or in ASCII", () => {
+    expect(mixesAlphabets(`docs.ex${CYRILLIC_A}mple.com`)).toBe(true)
+    expect(mixesAlphabets("docs.xn--exmple-4nf.com")).toBe(true)
+    expect(mixesAlphabets(`g${CYRILLIC_I}thub.com`)).toBe(true)
+    expect(mixesAlphabets("pay\u03c1al.com")).toBe(true)
+  })
+
+  it("a name in one alphabet per label, or in the mixes Japanese, Chinese and Korean use, does not", () => {
+    expect(mixesAlphabets("b\u00fccher.de")).toBe(false)
+    expect(mixesAlphabets("\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444")).toBe(false)
+    expect(mixesAlphabets("\u4f8b\u3048.jp")).toBe(false)
+    expect(mixesAlphabets("\u30c6\u30b9\u30c8tokyo\u6771\u4eac.jp")).toBe(false)
+    expect(mixesAlphabets("\ud55c\uad6d\u4e2d.kr")).toBe(false)
+    expect(mixesAlphabets("docs-2.example.com")).toBe(false)
+  })
+
+  it("a letter of an alphabet it does not list still mixes with Latin", () => {
+    expect(mixesAlphabets("ex\u{1E922}mple.com")).toBe(true)
+  })
+})
+
+describe("hostWritten", () => {
+  it("is the name as written, between a user name and a port", () => {
+    expect(hostWritten("https://ada@docs.example.com:8443/guide")).toBe("docs.example.com")
+    expect(hostWritten("https://")).toBeNull()
+    expect(hostWritten("docs.example.com")).toBeNull()
+  })
+})
