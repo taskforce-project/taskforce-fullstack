@@ -91,6 +91,15 @@ describe("AppSidebar", () => {
     expect(screen.queryByRole("img", { name: /Unread mentions/ })).toBeNull()
   })
 
+  it("is the window's navigation, a landmark named for screen readers, from the brand to the person", () => {
+    renderBar()
+
+    const bar = screen.getByRole("navigation", { name: "Sidebar" })
+    expect(bar).toHaveTextContent(/^TaskForce/)
+    expect(within(bar).getByRole("button", { name: "New conversation" })).toBeInTheDocument()
+    expect(within(bar).getByText("the person")).toBeInTheDocument()
+  })
+
   it("counts what truly waits: a notification of a request that no longer waits is not counted (R128)", () => {
     useDeliveryStore.setState({ openApprovals: [] })
     useNotificationStore.setState({ signals: Array.from({ length: 16 }, () => signal("agentApproval")) })

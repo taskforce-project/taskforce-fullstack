@@ -101,6 +101,15 @@ describe("CommandPalette", () => {
     expect(push).toHaveBeenCalledWith(href, { scroll: false })
   })
 
+  it("names its dialog, and leaves nothing on the page while it is closed", () => {
+    const { rerender } = render(<CommandPalette open={false} onOpenChange={vi.fn()} />)
+    expect(screen.queryByRole("heading")).toBeNull()
+    expect(document.body).toHaveTextContent(/^$/)
+
+    rerender(<CommandPalette open onOpenChange={vi.fn()} />)
+    expect(screen.getByRole("dialog", { name: "Search" })).toHaveAccessibleDescription("Search issues, projects, people, notes…")
+  })
+
   it("is 640 px wide with a footer that tells its keys", () => {
     render(<CommandPalette open onOpenChange={vi.fn()} />)
 

@@ -50,15 +50,16 @@ function CommandDialog({
 }) {
   return (
     <Dialog {...props}>
-      <DialogHeader className="sr-only">
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-      </DialogHeader>
       <DialogContent
         className={cn("overflow-hidden p-0", className)}
         showCloseButton={showCloseButton}
         onEscapeKeyDown={onEscapeKeyDown}
       >
+        {/* Dans le dialogue : hors de lui, son titre restait sur la page, palette fermée, hors de tout repère. */}
+        <DialogHeader className="sr-only">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </DialogHeader>
         {/* La palette (R141, « Le dessin », séance n°20) : un champ de 48 px, des lignes de 36 px. */}
         <Command
           {...commandProps}
