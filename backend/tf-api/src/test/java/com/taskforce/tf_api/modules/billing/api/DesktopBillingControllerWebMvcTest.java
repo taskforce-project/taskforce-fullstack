@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -28,6 +29,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.modules.billing.service.AppReturn;
 import com.taskforce.tf_api.modules.billing.service.TeamBilling;
 import com.taskforce.tf_api.modules.billing.stripe.BillingInterval;
 import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
@@ -57,7 +59,7 @@ class DesktopBillingControllerWebMvcTest {
     @Test
     @DisplayName("la page de paiement : son adresse, sans jeton d'accès")
     void the_checkout_page() throws Exception {
-        when(billing.checkout(TOKEN, BillingInterval.YEAR, 3, "Engines")).thenReturn("https://checkout.stripe.com/c/pay/cs_1");
+        when(billing.checkout(TOKEN, BillingInterval.YEAR, 3, "Engines", null)).thenReturn("https://checkout.stripe.com/c/pay/cs_1");
 
         checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"YEAR\",\"seats\":3,\"team\":\"Engines\"}")
             .andExpect(status().isOk())
@@ -67,12 +69,39 @@ class DesktopBillingControllerWebMvcTest {
     @Test
     @DisplayName("le portail : son adresse")
     void the_portal_page() throws Exception {
-        when(billing.portal(TOKEN)).thenReturn("https://billing.stripe.com/p/session/1");
+        when(billing.portal(TOKEN, null)).thenReturn("https://billing.stripe.com/p/session/1");
 
         mockMvc.perform(post("/api/auth/desktop/billing/portal").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + TOKEN + "\"}"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.data.url").value("https://billing.stripe.com/p/session/1"));
+    }
+
+    @Test
+    @DisplayName("le chemin de retour vers l'app passe au service tel quel ; une autre forme : 400, sans rien demander")
+    void the_way_back_to_the_app() throws Exception {
+        String key = "w".repeat(43);
+        when(billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, new AppReturn(47823, key)))
+            .thenReturn("https://checkout.stripe.com/c/pay/cs_1");
+        when(billing.portal(TOKEN, new AppReturn(47820, key))).thenReturn("https://billing.stripe.com/p/session/1");
+        String base = "{\"token\":\"" + TOKEN + "\",\"interval\":\"MONTH\",\"seats\":2";
+
+        checkout(base + ",\"returnPort\":47823,\"returnKey\":\"" + key + "\"}").andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/desktop/billing/portal").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + TOKEN + "\",\"returnPort\":47820,\"returnKey\":\"" + key + "\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.url").value("https://billing.stripe.com/p/session/1"));
+        verify(billing).checkout(TOKEN, BillingInterval.MONTH, 2, null, new AppReturn(47823, key));
+        verify(billing).portal(TOKEN, new AppReturn(47820, key));
+
+        checkout(base + ",\"returnPort\":3000,\"returnKey\":\"" + key + "\"}").andExpect(status().isBadRequest());
+        checkout(base + ",\"returnPort\":47820}").andExpect(status().isBadRequest());
+        checkout(base + ",\"returnKey\":\"" + key + "\"}").andExpect(status().isBadRequest());
+        checkout(base + ",\"returnPort\":47820,\"returnKey\":\"" + key + "@evil\"}").andExpect(status().isBadRequest());
+        mockMvc.perform(post("/api/auth/desktop/billing/portal").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + TOKEN + "\",\"returnPort\":47812,\"returnKey\":\"" + key + "\"}"))
+            .andExpect(status().isBadRequest());
+        verifyNoMoreInteractions(billing);
     }
 
     @Test
@@ -92,7 +121,7 @@ class DesktopBillingControllerWebMvcTest {
     @EnumSource(TeamBilling.Refusal.class)
     @DisplayName("chaque refus a son code, et sa raison pour l'app")
     void each_refusal_has_its_status(TeamBilling.Refusal refusal) throws Exception {
-        when(billing.checkout(anyString(), any(), anyInt(), any()))
+        when(billing.checkout(anyString(), any(), anyInt(), any(), any()))
             .thenThrow(new TeamBilling.BillingRefusedException(refusal, "the reason"));
 
         String body = checkout("{\"token\":\"" + TOKEN + "\",\"interval\":\"MONTH\",\"seats\":2}")
@@ -119,12 +148,12 @@ class DesktopBillingControllerWebMvcTest {
     @Test
     @DisplayName("Stripe refuse ou ne répond pas : 502, sans le message de Stripe")
     void stripe_down_answers_502() throws Exception {
-        when(billing.portal(TOKEN)).thenThrow(new StripeApiException("Stripe refused (500): internal detail"));
+        when(billing.portal(TOKEN, null)).thenThrow(new StripeApiException("Stripe refused (500): internal detail"));
 
         mockMvc.perform(post("/api/auth/desktop/billing/portal").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + TOKEN + "\"}"))
             .andExpect(status().isBadGateway())
             .andExpect(jsonPath("$.message").value("Stripe is not answering: try again in a moment"));
-        verify(billing).portal(TOKEN);
+        verify(billing).portal(TOKEN, null);
     }
 }

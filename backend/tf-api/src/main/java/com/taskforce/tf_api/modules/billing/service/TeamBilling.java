@@ -111,10 +111,11 @@ public class TeamBilling {
 
     /**
      * La page de paiement d'un abonnement d'équipe pour la personne de cette session : son équipe, ou celle qu'elle crée
-     * en payant, sous ce nom. Les sièges sont deux au moins, et jamais moins que les personnes de l'équipe.
+     * en payant, sous ce nom. Les sièges sont deux au moins, et jamais moins que les personnes de l'équipe. Avec
+     * {@code back}, les pages où Stripe renvoie le navigateur proposent de revenir à l'app.
      */
     @Transactional
-    public String checkout(String sessionToken, BillingInterval interval, int seats, String teamName) {
+    public String checkout(String sessionToken, BillingInterval interval, int seats, String teamName, AppReturn back) {
         User person = person(sessionToken);
         checkouts.lock(person.getId());
         Optional<OrganizationMember> membership = members.findWithOrganizationByUserId(person.getId());
@@ -144,7 +145,8 @@ public class TeamBilling {
         closePrevious(person, team);
         StripeGateway.Checkout session = stripe.createCheckout(new StripeGateway.CheckoutRequest(
             settings.priceFor(interval), seats, customer, customer == null ? person.getEmail() : null, reference, metadata,
-            settings.automaticTax(), settings.page("/billing/done"), settings.page("/billing/cancelled")));
+            settings.automaticTax(), settings.page("/billing/done") + AppReturn.query(back),
+            settings.page("/billing/cancelled") + AppReturn.query(back)));
         checkouts.remember(person.getId(), session.id(), LocalDateTime.now(clock));
         log.info("Checkout session {} opened for {} seats ({})", session.id(), seats, interval);
         return session.url();
@@ -183,7 +185,7 @@ public class TeamBilling {
 
     /** Le portail client de l'équipe de la personne : sa carte, ses factures, le passage au mensuel ou à l'année, la résiliation. */
     @Transactional(readOnly = true)
-    public String portal(String sessionToken) {
+    public String portal(String sessionToken, AppReturn back) {
         User person = person(sessionToken);
         Organization team = members.findWithOrganizationByUserId(person.getId())
             .map(this::owned)
@@ -191,7 +193,8 @@ public class TeamBilling {
         if (team.getStripeCustomerId() == null) {
             throw new BillingRefusedException(Refusal.NO_SUBSCRIPTION, "This team has no subscription to manage");
         }
-        return stripe.createPortal(team.getStripeCustomerId(), settings.page("/billing/back"), settings.portalConfiguration());
+        return stripe.createPortal(team.getStripeCustomerId(), settings.page("/billing/back") + AppReturn.query(back),
+            settings.portalConfiguration());
     }
 
     private User person(String sessionToken) {

@@ -99,7 +99,7 @@ class TeamBillingTest {
     void the_owner_pays_for_her_team() {
         member(OrganizationRole.OWNER, null, null, 2);
 
-        String url = billing.checkout(TOKEN, BillingInterval.YEAR, 3, "ignored");
+        String url = billing.checkout(TOKEN, BillingInterval.YEAR, 3, "ignored", null);
 
         assertThat(url).isEqualTo("https://checkout.stripe.com/c/pay/cs_1");
         StripeGateway.CheckoutRequest request = sent();
@@ -115,11 +115,23 @@ class TeamBillingTest {
     }
 
     @Test
+    @DisplayName("avec le chemin de retour de l'app, les pages où Stripe renvoie proposent d'y revenir")
+    void the_pages_back_lead_to_the_app() {
+        member(OrganizationRole.OWNER, null, null, 2);
+        String key = "r".repeat(43);
+
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, new AppReturn(47822, key));
+
+        assertThat(sent().successUrl()).isEqualTo("https://app.example/billing/done?port=47822&key=" + key);
+        assertThat(sent().cancelUrl()).isEqualTo("https://app.example/billing/cancelled?port=47822&key=" + key);
+    }
+
+    @Test
     @DisplayName("la page ouverte se retient, sous le verrou de la personne : la suivante la fermera")
     void the_page_is_remembered() {
         member(OrganizationRole.OWNER, null, null, 2);
 
-        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null);
 
         InOrder order = inOrder(checkouts, stripe);
         order.verify(checkouts).lock(1L);
@@ -136,7 +148,7 @@ class TeamBillingTest {
         when(stripe.checkout("cs_old")).thenReturn(Optional.of(new StripeGateway.CheckoutState("open", null)));
         when(stripe.expireCheckout("cs_old")).thenReturn(true);
 
-        assertThat(billing.checkout(TOKEN, BillingInterval.YEAR, 4, null)).isEqualTo("https://checkout.stripe.com/c/pay/cs_1");
+        assertThat(billing.checkout(TOKEN, BillingInterval.YEAR, 4, null, null)).isEqualTo("https://checkout.stripe.com/c/pay/cs_1");
 
         InOrder order = inOrder(stripe);
         order.verify(stripe).expireCheckout("cs_old");
@@ -150,9 +162,9 @@ class TeamBillingTest {
         when(checkouts.last(1L)).thenReturn(Optional.of("cs_old"));
         when(stripe.checkout("cs_old")).thenReturn(Optional.of(new StripeGateway.CheckoutState("expired", null)));
 
-        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null);
         when(stripe.checkout("cs_old")).thenReturn(Optional.empty());
-        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null);
 
         verify(stripe, never()).expireCheckout(anyString());
         verify(stripe, org.mockito.Mockito.times(2)).createCheckout(any());
@@ -166,7 +178,7 @@ class TeamBillingTest {
         when(stripe.checkout("cs_paid")).thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_paid")));
         when(stripe.subscription("sub_paid")).thenReturn(Optional.of(subscription("sub_paid", "active")));
 
-        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))).isEqualTo(Refusal.PAYMENT_PENDING);
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))).isEqualTo(Refusal.PAYMENT_PENDING);
         verify(stripe, never()).createCheckout(any());
         verify(checkouts, never()).remember(any(), anyString(), any());
     }
@@ -179,7 +191,7 @@ class TeamBillingTest {
         when(stripe.checkout("cs_paid")).thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_paid")));
         when(stripe.subscription("sub_paid")).thenReturn(Optional.of(subscription("sub_paid", "past_due")));
 
-        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, "Engines")))
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, "Engines", null)))
             .isEqualTo(Refusal.PAYMENT_PENDING);
     }
 
@@ -190,13 +202,13 @@ class TeamBillingTest {
         when(checkouts.last(1L)).thenReturn(Optional.of("cs_paid"));
         when(stripe.checkout("cs_paid")).thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_1")));
 
-        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null);
         assertThat(team.getStripeSubscriptionId()).isEqualTo("sub_1");
         verify(stripe, never()).subscription(anyString());
 
         when(stripe.checkout("cs_paid")).thenReturn(Optional.of(new StripeGateway.CheckoutState("complete", "sub_other")));
         when(stripe.subscription("sub_other")).thenReturn(Optional.of(subscription("sub_other", "incomplete_expired")));
-        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null);
 
         verify(stripe, org.mockito.Mockito.times(2)).createCheckout(any());
     }
@@ -211,7 +223,7 @@ class TeamBillingTest {
         when(stripe.expireCheckout("cs_old")).thenReturn(false);
         when(stripe.subscription("sub_paid")).thenReturn(Optional.of(subscription("sub_paid", "active")));
 
-        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))).isEqualTo(Refusal.PAYMENT_PENDING);
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))).isEqualTo(Refusal.PAYMENT_PENDING);
         verify(stripe, never()).createCheckout(any());
     }
 
@@ -223,7 +235,7 @@ class TeamBillingTest {
         when(stripe.checkout("cs_old")).thenReturn(Optional.of(new StripeGateway.CheckoutState("open", null)));
         when(stripe.expireCheckout("cs_old")).thenReturn(false);
 
-        assertThatThrownBy(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))
+        assertThatThrownBy(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))
             .isInstanceOf(StripeApiException.class);
         verify(stripe, never()).createCheckout(any());
     }
@@ -237,7 +249,7 @@ class TeamBillingTest {
     void a_team_that_paid_before_keeps_its_customer() {
         member(OrganizationRole.OWNER, "canceled", "cus_1", 2);
 
-        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null);
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null);
 
         assertThat(sent().customerId()).isEqualTo("cus_1");
         assertThat(sent().customerEmail()).isNull();
@@ -249,7 +261,7 @@ class TeamBillingTest {
     void without_a_team_she_creates_one() {
         when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.empty());
 
-        billing.checkout(TOKEN, BillingInterval.MONTH, 2, "  Analytical Engines ");
+        billing.checkout(TOKEN, BillingInterval.MONTH, 2, "  Analytical Engines ", null);
 
         StripeGateway.CheckoutRequest request = sent();
         assertThat(request.metadata()).containsEntry(StripeSubscription.OWNER, "kc-ada")
@@ -266,7 +278,7 @@ class TeamBillingTest {
             "price_year", true, "", "https://app.example"), stripe, sessions, users, members, checkouts, clock);
         when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.empty());
 
-        taxed.checkout(TOKEN, BillingInterval.MONTH, 2, "Engines");
+        taxed.checkout(TOKEN, BillingInterval.MONTH, 2, "Engines", null);
 
         assertThat(sent().automaticTax()).isTrue();
     }
@@ -275,11 +287,11 @@ class TeamBillingTest {
     @DisplayName("un admin ou un membre ne paie pas : seule la propriétaire paie et gère l'abonnement")
     void only_the_owner_pays() {
         member(OrganizationRole.ADMIN, null, "cus_1", 2);
-        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))).isEqualTo(Refusal.NOT_OWNER);
-        assertThat(refusal(() -> billing.portal(TOKEN))).isEqualTo(Refusal.NOT_OWNER);
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))).isEqualTo(Refusal.NOT_OWNER);
+        assertThat(refusal(() -> billing.portal(TOKEN, null))).isEqualTo(Refusal.NOT_OWNER);
 
         member(OrganizationRole.MEMBER, null, "cus_1", 2);
-        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))).isEqualTo(Refusal.NOT_OWNER);
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))).isEqualTo(Refusal.NOT_OWNER);
         verifyNoInteractions(stripe);
     }
 
@@ -288,7 +300,7 @@ class TeamBillingTest {
     void a_paying_team_uses_its_portal() {
         member(OrganizationRole.OWNER, "past_due", "cus_1", 2);
 
-        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.YEAR, 2, null))).isEqualTo(Refusal.ALREADY_PAYING);
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.YEAR, 2, null, null))).isEqualTo(Refusal.ALREADY_PAYING);
         verifyNoInteractions(stripe);
     }
 
@@ -297,8 +309,8 @@ class TeamBillingTest {
     void never_fewer_seats_than_people() {
         member(OrganizationRole.OWNER, null, null, 4);
 
-        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 3, null))).isEqualTo(Refusal.TOO_FEW_SEATS);
-        billing.checkout(TOKEN, BillingInterval.MONTH, 4, null);
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 3, null, null))).isEqualTo(Refusal.TOO_FEW_SEATS);
+        billing.checkout(TOKEN, BillingInterval.MONTH, 4, null, null);
         assertThat(sent().seats()).isEqualTo(4);
     }
 
@@ -307,18 +319,21 @@ class TeamBillingTest {
     void the_portal_of_the_team() {
         member(OrganizationRole.OWNER, "active", "cus_1", 2);
 
-        assertThat(billing.portal(TOKEN)).isEqualTo("https://billing.stripe.com/p/session/1");
+        assertThat(billing.portal(TOKEN, null)).isEqualTo("https://billing.stripe.com/p/session/1");
         verify(stripe).createPortal("cus_1", "https://app.example/billing/back", "");
+        String key = "p".repeat(43);
+        billing.portal(TOKEN, new AppReturn(47820, key));
+        verify(stripe).createPortal("cus_1", "https://app.example/billing/back?port=47820&key=" + key, "");
     }
 
     @Test
     @DisplayName("pas de portail sans abonnement, ni sans équipe")
     void no_portal_without_a_subscription() {
         member(OrganizationRole.OWNER, null, null, 1);
-        assertThat(refusal(() -> billing.portal(TOKEN))).isEqualTo(Refusal.NO_SUBSCRIPTION);
+        assertThat(refusal(() -> billing.portal(TOKEN, null))).isEqualTo(Refusal.NO_SUBSCRIPTION);
 
         when(members.findWithOrganizationByUserId(1L)).thenReturn(Optional.empty());
-        assertThat(refusal(() -> billing.portal(TOKEN))).isEqualTo(Refusal.NO_SUBSCRIPTION);
+        assertThat(refusal(() -> billing.portal(TOKEN, null))).isEqualTo(Refusal.NO_SUBSCRIPTION);
         verifyNoInteractions(stripe);
     }
 
@@ -326,12 +341,12 @@ class TeamBillingTest {
     @DisplayName("une session qui ne vaut plus, ou un compte purgé : il faut se reconnecter")
     void an_ended_session() {
         when(sessions.userOf(TOKEN)).thenReturn(Optional.empty());
-        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null))).isEqualTo(Refusal.SESSION_ENDED);
+        assertThat(refusal(() -> billing.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))).isEqualTo(Refusal.SESSION_ENDED);
 
         when(sessions.userOf(TOKEN)).thenReturn(Optional.of(1L));
         when(users.findById(1L)).thenReturn(Optional.of(User.builder().id(1L).keycloakId("kc-ada")
             .email(User.purgedEmail(1L)).isActive(false).build()));
-        assertThat(refusal(() -> billing.portal(TOKEN))).isEqualTo(Refusal.SESSION_ENDED);
+        assertThat(refusal(() -> billing.portal(TOKEN, null))).isEqualTo(Refusal.SESSION_ENDED);
         verifyNoInteractions(stripe);
     }
 
@@ -343,7 +358,7 @@ class TeamBillingTest {
 
         assertThat(unconfigured.available()).isFalse();
         assertThat(billing.available()).isTrue();
-        assertThatThrownBy(() -> unconfigured.checkout(TOKEN, BillingInterval.MONTH, 2, null))
+        assertThatThrownBy(() -> unconfigured.checkout(TOKEN, BillingInterval.MONTH, 2, null, null))
             .isInstanceOf(BillingRefusedException.class)
             .satisfies(e -> assertThat(((BillingRefusedException) e).refusal()).isEqualTo(Refusal.UNAVAILABLE));
         verifyNoInteractions(stripe, sessions);

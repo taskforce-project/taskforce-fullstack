@@ -10,9 +10,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.taskforce.tf_api.core.dto.request.DesktopSessionTokenRequest;
 import com.taskforce.tf_api.modules.billing.dto.BillingPageResponse;
 import com.taskforce.tf_api.modules.billing.dto.DesktopCheckoutRequest;
+import com.taskforce.tf_api.modules.billing.dto.DesktopPortalRequest;
 import com.taskforce.tf_api.modules.billing.service.TeamBilling;
 import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
@@ -38,11 +38,13 @@ public class DesktopBillingController {
      * POST /api/auth/desktop/billing/checkout : l'adresse de la page de paiement. 401 si la session ne vaut plus ; 403 si
      * la personne n'est pas la propriétaire de son équipe ; 409 si l'équipe paie déjà, a moins de sièges que de personnes,
      * ou si la page précédente est payée sans que son abonnement soit arrivé ; 503 si le service n'a pas ses réglages de
-     * Stripe ; 502 si Stripe refuse ou ne répond pas. Un refus nomme sa raison dans {@code data.refusal}.
+     * Stripe ; 502 si Stripe refuse ou ne répond pas ; 400 si le chemin de retour vers l'app n'en est pas un. Un refus
+     * nomme sa raison dans {@code data.refusal}.
      */
     @PostMapping("/checkout")
     public ResponseEntity<ApiResponse<BillingPageResponse>> checkout(@Valid @RequestBody DesktopCheckoutRequest request) {
-        return page(() -> billing.checkout(request.token(), request.interval(), request.seats(), request.team()));
+        return page(() -> billing.checkout(request.token(), request.interval(), request.seats(), request.team(),
+            request.appReturn()));
     }
 
     /**
@@ -50,8 +52,8 @@ public class DesktopBillingController {
      * les autres réponses comme le paiement.
      */
     @PostMapping("/portal")
-    public ResponseEntity<ApiResponse<BillingPageResponse>> portal(@Valid @RequestBody DesktopSessionTokenRequest request) {
-        return page(() -> billing.portal(request.token()));
+    public ResponseEntity<ApiResponse<BillingPageResponse>> portal(@Valid @RequestBody DesktopPortalRequest request) {
+        return page(() -> billing.portal(request.token(), request.appReturn()));
     }
 
     private ResponseEntity<ApiResponse<BillingPageResponse>> page(Supplier<String> url) {
