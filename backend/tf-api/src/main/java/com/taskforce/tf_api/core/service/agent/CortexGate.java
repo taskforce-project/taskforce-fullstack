@@ -90,6 +90,12 @@ public class CortexGate {
      */
     public static final String COMMENT_BY_AGENT = "commentByAgent";
 
+    /**
+     * La clé de l'origine d'une réponse qui a lu ce que l'agent d'une mission a écrit, par {@code get_mission} : ce qu'il
+     * demande, le message de son échec. Un contenu du dehors aussi (ADR-032).
+     */
+    public static final String MISSION_BY_AGENT = "missionByAgent";
+
     /** L'outil de l'espace qui rend le texte des issues. */
     private static final String LISTS_ISSUES = "list_issues";
 
@@ -278,27 +284,50 @@ public class CortexGate {
     }
 
     /**
-     * Si l'outil de l'espace qui vient de lire a pu rendre un contenu du dehors : une issue importée d'un outil de
-     * l'entreprise (R158), ou dont un agent a écrit le texte par TaskForce (ADR-032). La liste des issues d'un projet nommé
-     * par sa clé, ce projet ; sans projet, ou d'un projet nommé autrement, l'espace (dans le doute, un contenu du dehors).
+     * Ce qu'un outil de l'espace vient de rendre du dehors à la réponse, par les clés de son origine (ADR-032) : la liste
+     * des issues ({@link #readOutside}), ou la phrase d'un geste ({@link CortexGesture.Done#outside}), qu'il l'ait faite ou
+     * montrée sur sa carte. Le dossier garde ces clés au résultat de l'outil. Vide quand rien n'en vient, ou quand l'outil
+     * n'a rien rendu.
      */
     @Transactional(readOnly = true)
-    public boolean readOutside(AgentContext ctx, Map<String, String> facts, String argsJson) {
+    public Set<String> outsideRead(AgentContext ctx, Map<String, String> facts, String argsJson, String status,
+                                   CortexGesture.Done done) {
+        Set<String> outside = new LinkedHashSet<>();
+        if ("success".equals(status)) {
+            outside.addAll(readOutside(ctx, facts, argsJson));
+        }
+        if (done != null && ("success".equals(status) || "pending".equals(status))) {
+            outside.addAll(done.outside());
+        }
+        return outside;
+    }
+
+    /**
+     * Le contenu du dehors que l'outil de l'espace qui vient de lire a pu rendre, par les clés de son origine : une issue
+     * importée d'un outil de l'entreprise ({@link #IMPORTED}, R158), ou dont un agent a écrit le texte par TaskForce
+     * ({@link #WRITTEN_BY_AGENT}, ADR-032). La liste des issues d'un projet nommé par sa clé, ce projet ; sans projet, ou
+     * d'un projet nommé autrement, l'espace (dans le doute, un contenu du dehors). Vide pour un autre outil.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> readOutside(AgentContext ctx, Map<String, String> facts, String argsJson) {
         if (facts == null || !LISTS_ISSUES.equals(facts.get("tool"))) {
-            return false;
+            return Set.of();
         }
         JsonNode args = args(argsJson);
         JsonNode named = args == null ? null : args.get("project");
+        Set<String> outside = new LinkedHashSet<>();
         if (named != null && named.isTextual() && !named.asText().isBlank()) {
             Optional<Long> project = projects.findByWorkspaceIdAndIdentifier(ctx.workspaceId(),
                 named.asText().strip().toUpperCase(Locale.ROOT)).map(p -> p.getId());
             if (project.isPresent()) {
-                return issues.existsByProjectIdAndImportedFromIsNotNull(project.get())
-                    || issues.existsByProjectIdAndWrittenByAgentTrue(project.get());
+                if (issues.existsByProjectIdAndImportedFromIsNotNull(project.get())) outside.add(IMPORTED);
+                if (issues.existsByProjectIdAndWrittenByAgentTrue(project.get())) outside.add(WRITTEN_BY_AGENT);
+                return outside;
             }
         }
-        return issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(ctx.workspaceId())
-            || issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(ctx.workspaceId());
+        if (issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(ctx.workspaceId())) outside.add(IMPORTED);
+        if (issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(ctx.workspaceId())) outside.add(WRITTEN_BY_AGENT);
+        return outside;
     }
 
     /** Juge un outil : ses faits, puis la règle la plus stricte qui les couvre. */

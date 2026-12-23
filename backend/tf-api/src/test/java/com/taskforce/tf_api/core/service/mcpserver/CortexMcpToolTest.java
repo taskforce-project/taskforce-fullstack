@@ -298,6 +298,18 @@ class CortexMcpToolTest {
     }
 
     @Test
+    @DisplayName("ce que la phrase d'un geste tient du dehors arrive à Cortex avec elle")
+    void what_a_gesture_says_from_outside_reaches_cortex() {
+        when(gestures.mission(eq("acme"), eq(7L), any())).thenReturn(new IssueGestures.Gesture(
+            "The mission on TF-12 asks one thing.", Map.of("issueId", 5), List.of(), Map.of(), null,
+            java.util.Set.of(com.taskforce.tf_api.core.service.agent.CortexGate.MISSION_BY_AGENT)));
+
+        CortexGesture.Done done = ((CortexGesture) tool("get_mission")).perform(Map.of("issue", "TF-12"), ctx);
+
+        assertThat(done.outside()).containsExactly(com.taskforce.tf_api.core.service.agent.CortexGate.MISSION_BY_AGENT);
+    }
+
+    @Test
     @DisplayName("le registre de Cortex ajoute les gestes à ses outils, qui gardent la priorité sur un nom partagé")
     void the_registry_adds_the_gestures_after_cortex_tools() {
         AgentTool own = mock(AgentTool.class);

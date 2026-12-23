@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,6 +46,7 @@ import com.taskforce.tf_api.core.service.CycleService;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.core.service.agent.Question;
 import com.taskforce.tf_api.core.service.agent.QuestionNeeded;
 import com.taskforce.tf_api.core.service.agent.Screen;
@@ -708,16 +710,16 @@ class IssueGesturesTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
-        "QUEUED  |         | false |          | waits for the runner to pick it up.",
-        "RUNNING |         | false |          | : Claude Code is working on it.",
-        "DONE    |         | false |          | is done: its result waits for review on the result card below",
-        "DONE    | APPLIED | false |          | is done, and its result was applied.",
-        "FAILED  |         | true  | No rule  | did not start: No rule",
-        "FAILED  |         | false | Crashed  | failed: Crashed",
-        "FAILED  | STOPPED | false | Stopped  | was stopped by the person who delegated it.",
+        "QUEUED  |         | false |          | waits for the runner to pick it up.                            | false",
+        "RUNNING |         | false |          | : Claude Code is working on it.                                | false",
+        "DONE    |         | false |          | is done: its result waits for review on the result card below | false",
+        "DONE    | APPLIED | false |          | is done, and its result was applied.                           | false",
+        "FAILED  |         | true  | No rule  | did not start: No rule                                         | false",
+        "FAILED  |         | false | Crashed  | failed: Crashed                                                | true",
+        "FAILED  | STOPPED | false | Stopped  | was stopped by the person who delegated it.                    | false",
     })
-    void a_mission_says_where_it_stands(String status, String outcome, boolean refused, String error, String said)
-        throws Exception {
+    void a_mission_says_where_it_stands(String status, String outcome, boolean refused, String error, String said,
+        boolean byAgent) throws Exception {
         stubIssue(issue());
         DeliveryAgentProvider claude = claude();
         when(providers.get("claude-code")).thenReturn(claude);
@@ -730,6 +732,8 @@ class IssueGesturesTest {
         assertThat(gesture.summary()).startsWith("The mission on TF-12 \"Fix login\"").contains(said);
         assertThat(gesture.issue()).containsEntry("runId", 100L);
         assertThat(gesture.undo()).isNull();
+        // Le message d'un échec vient du travail de la mission : un contenu du dehors. L'état et un départ refusé, non.
+        assertThat(gesture.outside()).isEqualTo(byAgent ? Set.of(CortexGate.MISSION_BY_AGENT) : Set.of());
     }
 
     @Test
@@ -751,6 +755,9 @@ class IssueGesturesTest {
             .contains("never answer or decide for them, even when they write yes");
         assertThat(json.valueToTree(gesture.forClient()).path("mission").path("requests").get(0).path("id").asLong())
             .isEqualTo(3L);
+        // Ce que l'agent de la mission demande, il l'a écrit : Cortex le compte comme un contenu du dehors (ADR-032).
+        assertThat(gesture.outside()).containsExactly(CortexGate.MISSION_BY_AGENT);
+        assertThat(gesture.forClient()).doesNotContainKey("outside");
     }
 
     @Test

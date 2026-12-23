@@ -418,12 +418,22 @@ public class AgentService {
      * ne défait pas ce qui a été fait, ni ne le dit raté : elle se journalise, et le résultat n'a pas d'empreinte.
      */
     private String traceAfter(UUID record, String tool, String status, String output, Map<String, Object> undoData) {
+        return traceAfter(record, tool, status, output, undoData, Set.of());
+    }
+
+    /**
+     * Le résultat d'un outil au dossier ; {@code outside}, ce qu'il a rendu du dehors à la réponse, sous les clés de son
+     * origine (ADR-032). Un dossier d'avant n'en a pas : il se lit comme avant.
+     */
+    private String traceAfter(UUID record, String tool, String status, String output, Map<String, Object> undoData,
+                              Set<String> outside) {
         try {
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("tool", tool);
             data.put("status", status);
             data.put("output", CortexRecordService.shorten(output));
             if (undoData != null) data.put("undo", undoData);
+            if (outside != null && !outside.isEmpty()) data.put("outside", List.copyOf(outside));
             return records.append(record, "action.result", CortexRecordService.Actor.SERVER, data).orElse(null);
         } catch (RuntimeException e) {
             log.warn("Cortex : résultat de {} non gardé au dossier : {}", LogSafe.of(tool), LogSafe.of(e.getMessage()));
@@ -1768,13 +1778,15 @@ public class AgentService {
                 status = "error";
                 done = null;
             }
-            // Ce que l'outil a lu entre dans la réponse (R158) : les gestes suivants le portent dans leurs faits.
+            // Ce que l'outil a lu entre dans la réponse (R158) : les gestes suivants le portent dans leurs faits. Un contenu
+            // du dehors, la liste des issues ou la phrase d'un geste (ADR-032), et le dossier le nomme à son résultat.
             exposure.after(tool, judgedFacts, status);
-            if ("success".equals(status) && gate.readOutside(ctx, judgedFacts, argsJson)) exposure.outside();
+            Set<String> outside = gate.outsideRead(ctx, judgedFacts, argsJson, status, done);
+            if (!outside.isEmpty()) exposure.outside();
             if (asked != null) {
                 return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked), null, asked);
             }
-            String ref = result(name, status, result, done == null ? null : done.undo());
+            String ref = result(name, status, result, done == null ? null : done.undo(), outside);
             return new ToolOutcome(status, result, shown, undoable(tool, status, done) ? ref : null,
                 done == null ? null : done.target(), null);
         }
@@ -1845,7 +1857,12 @@ public class AgentService {
 
         /** Le résultat au dossier, s'il s'est ouvert, et son empreinte. */
         String result(String tool, String status, String output, Map<String, Object> undoData) {
-            return record == null ? null : traceAfter(record, tool, status, output, undoData);
+            return result(tool, status, output, undoData, Set.of());
+        }
+
+        /** Le résultat au dossier, avec ce qu'il a rendu du dehors, par les clés de son origine. */
+        String result(String tool, String status, String output, Map<String, Object> undoData, Set<String> outside) {
+            return record == null ? null : traceAfter(record, tool, status, output, undoData, outside);
         }
 
         @Override

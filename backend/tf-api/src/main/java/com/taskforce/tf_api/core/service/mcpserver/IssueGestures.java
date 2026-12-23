@@ -11,9 +11,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -55,6 +57,7 @@ import com.taskforce.tf_api.core.service.CycleService;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.core.service.agent.Question;
 import com.taskforce.tf_api.core.service.agent.QuestionNeeded;
 import com.taskforce.tf_api.core.service.agent.Screen;
@@ -148,10 +151,21 @@ public class IssueGestures {
     /**
      * Ce que rend un geste : la phrase qui le dit, l'issue qu'il touche ({@code issueId}, {@code projectId}, {@code key},
      * {@code title}, et {@code runId} de sa mission), ses changements, ce qu'un client lit en plus (le commentaire, la
-     * mission), et de quoi le défaire (R77), que seul le dossier de Cortex garde.
+     * mission), et de quoi le défaire (R77), que seul le dossier de Cortex garde. Et ce que la phrase tient du dehors, par
+     * les clés de son origine ({@link CortexGate#MISSION_BY_AGENT}) : Cortex le compte pour la suite de sa réponse (ADR-032).
      */
     public record Gesture(String summary, Map<String, Object> issue, List<Change> changes, Map<String, Object> detail,
-                          Map<String, Object> undo) {
+                          Map<String, Object> undo, Set<String> outside) {
+
+        public Gesture {
+            outside = outside == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(outside));
+        }
+
+        /** Un geste dont la phrase ne tient rien du dehors. */
+        public Gesture(String summary, Map<String, Object> issue, List<Change> changes, Map<String, Object> detail,
+                       Map<String, Object> undo) {
+            this(summary, issue, changes, detail, undo, Set.of());
+        }
 
         /** Ce que lit un client MCP : tout, sauf de quoi défaire le geste. Un geste sur un projet n'a pas d'issue. */
         public Map<String, Object> forClient() {
@@ -1026,7 +1040,18 @@ public class IssueGestures {
                 .filter(a -> "PENDING".equals(a.status())).toList()
             : List.of();
         return new Gesture("The mission on " + named(issue) + state(run, waiting), ref(issue, projectId, run.id()),
-            List.of(), Map.of("mission", mission(run, waiting)), null);
+            List.of(), Map.of("mission", mission(run, waiting)), null, byMission(run, waiting));
+    }
+
+    /**
+     * Ce que la phrase de {@link #state} redit de la mission, que son agent a écrit (ADR-032) : ce qu'il demande, et le
+     * message de son échec, que le runner tire de son travail. Pas ce que TaskForce dit lui-même : l'état, un départ refusé.
+     */
+    private static Set<String> byMission(DeliveryRunResponse run, List<DeliveryRunActivityResponse.Approval> waiting) {
+        boolean asks = "RUNNING".equals(run.status()) && !waiting.isEmpty();
+        boolean failed = !Set.of("QUEUED", "RUNNING", "DONE").contains(run.status()) && !"STOPPED".equals(run.outcome())
+            && !run.refused() && run.error() != null && !run.error().isBlank();
+        return asks || failed ? Set.of(CortexGate.MISSION_BY_AGENT) : Set.of();
     }
 
     /** Où en est la mission, en une phrase que l'agent redit ; ce que la personne seule décide est dit tel quel. */

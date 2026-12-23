@@ -350,10 +350,11 @@ class CortexGateTest {
         when(issues.existsByProjectIdAndImportedFromIsNotNull(30L)).thenReturn(true);
         when(issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(1L)).thenReturn(false);
 
-        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}")).isTrue();
-        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"status\":\"Blocked\"}")).isFalse();
-        assertThat(gate.readOutside(ctx, Map.of("tool", "search_brain"), "{}")).isFalse();
-        assertThat(gate.readOutside(ctx, null, "{}")).isFalse();
+        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}"))
+            .containsExactly(CortexGate.IMPORTED);
+        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"status\":\"Blocked\"}")).isEmpty();
+        assertThat(gate.readOutside(ctx, Map.of("tool", "search_brain"), "{}")).isEmpty();
+        assertThat(gate.readOutside(ctx, null, "{}")).isEmpty();
     }
 
     @Test
@@ -364,8 +365,26 @@ class CortexGateTest {
         when(issues.existsByProjectIdAndWrittenByAgentTrue(30L)).thenReturn(true);
         when(issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(1L)).thenReturn(true);
 
-        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}")).isTrue();
-        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{}")).isTrue();
+        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}"))
+            .containsExactly(CortexGate.WRITTEN_BY_AGENT);
+        assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{}")).containsExactly(CortexGate.WRITTEN_BY_AGENT);
+    }
+
+    @Test
+    @DisplayName("la phrase d'un geste qui redit ce qu'un agent a écrit : un contenu du dehors, qu'il l'ait faite ou montrée")
+    void what_a_gesture_says_from_outside_counts() {
+        AgentContext ctx = new AgentContext("acme", 1L, 7L);
+        CortexGesture.Done asks = new CortexGesture.Done("The mission on TF-12 asks one thing.", Map.of("issueId", 5), null,
+            java.util.Set.of(CortexGate.MISSION_BY_AGENT));
+        Map<String, String> facts = Map.of("tool", "get_mission", "action", "issue.read");
+
+        assertThat(gate.outsideRead(ctx, facts, "{}", "success", asks)).containsExactly(CortexGate.MISSION_BY_AGENT);
+        assertThat(gate.outsideRead(ctx, facts, "{}", "pending", asks)).containsExactly(CortexGate.MISSION_BY_AGENT);
+        // Un outil qui n'a rien rendu n'a rien lu ; un geste dont la phrase ne tient rien du dehors non plus.
+        assertThat(gate.outsideRead(ctx, facts, "{}", "error", asks)).isEmpty();
+        assertThat(gate.outsideRead(ctx, facts, "{}", "success",
+            new CortexGesture.Done("The mission on TF-12 waits for the runner.", Map.of("issueId", 5), null))).isEmpty();
+        assertThat(gate.outsideRead(ctx, facts, "{}", "success", null)).isEmpty();
     }
 
     @Test
