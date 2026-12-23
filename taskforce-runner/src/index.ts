@@ -167,7 +167,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     const visibility = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
     // Ce que la mission a en main pour le socle (R158) : les données de l'entreprise, le contenu d'une issue importée, le
     // contenu du dehors de ce qu'une reprise continue (B3), puis ce qu'elle prend du web.
-    const exposure = Exposure.forMission(claim.repoFullName, visibility, claim.importedFrom, claim.followUp, claim.writtenByAgent);
+    const exposure = Exposure.forMission(claim.repoFullName, visibility, claim.importedFrom, claim.followUp,
+      claim.writtenByAgent === true || claim.commentByAgent === true);
     // Le démarrage lui-même passe par les règles (R33 : pas de mission sur un dépôt public avant S1) : la première étape de
     // la préparation, une fois levée l'alerte d'une mission d'avant.
     const judgeStart = async (): Promise<void> => {

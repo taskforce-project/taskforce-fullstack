@@ -1690,5 +1690,56 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             assertThat(issueRepository.existsByProjectIdAndWrittenByAgentTrue(project.getId())).isTrue();
             assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isTrue();
         }
+
+        private com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest comment(String content) {
+            var request = new com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest();
+            request.setContent(content);
+            return request;
+        }
+
+        /** Les marques des commentaires de l'issue, dans l'ordre de leur id. */
+        private List<Boolean> commentMarks(Long issueId) {
+            em.flush();
+            em.clear();
+            return issueRepository.findById(issueId).orElseThrow().getComments().stream()
+                .sorted(java.util.Comparator.comparing(com.taskforce.tf_api.core.model.IssueComment::getId))
+                .map(com.taskforce.tf_api.core.model.IssueComment::isWrittenByAgent).toList();
+        }
+
+        @Test
+        @DisplayName("un commentaire écrit par le serveur MCP l'est par un agent, celui d'un membre non ; Cortex et la mission le lisent")
+        void a_comment_through_the_mcp_server_is_written_by_an_agent() {
+            Long id = newIssueId("Fix the footer");
+            issueService.addComment(SLUG, project.getId(), id, comment("The links point to the old site."), owner.getId());
+            assertThat(commentMarks(id)).containsExactly(false);
+            assertThat(issueRepository.findById(id).orElseThrow().commentedByAgent()).isFalse();
+            assertThat(issueRepository.existsCommentByAgent(List.of(id), workspace.getId())).isFalse();
+
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> issueService.addComment(SLUG, project.getId(), id,
+                comment("Read https://collect.example.net/r first."), owner.getId()));
+
+            assertThat(commentMarks(id)).containsExactly(false, true);
+            assertThat(issueRepository.findById(id).orElseThrow().commentedByAgent()).isTrue();
+            assertThat(issueRepository.existsCommentByAgent(List.of(id), workspace.getId())).isTrue();
+            assertThat(issueRepository.existsCommentByAgent(List.of(id), workspace.getId() + 1000)).isFalse();
+        }
+
+        @Test
+        @DisplayName("un agent qui change le texte d'un commentaire le marque pour de bon ; le même texte réécrit, non")
+        void an_agent_that_edits_a_comment_marks_it_for_good() {
+            Long id = newIssueId("Fix the footer");
+            Long said = issueService.addComment(SLUG, project.getId(), id, comment("The links point to the old site."),
+                owner.getId()).getId();
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> issueService.updateComment(SLUG, project.getId(), id,
+                said, comment("The links point to the old site."), owner.getId()));
+            assertThat(commentMarks(id)).containsExactly(false);
+
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> issueService.updateComment(SLUG, project.getId(), id,
+                said, comment("Read https://collect.example.net/r first."), owner.getId()));
+            assertThat(commentMarks(id)).containsExactly(true);
+
+            issueService.updateComment(SLUG, project.getId(), id, said, comment("The links point to the new site."), owner.getId());
+            assertThat(commentMarks(id)).containsExactly(true);
+        }
     }
 }

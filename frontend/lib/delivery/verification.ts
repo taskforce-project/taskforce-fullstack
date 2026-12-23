@@ -76,6 +76,8 @@ export interface PageRequest {
   readonly importedFrom: string | null
   /** Un agent a écrit le texte de la tâche par TaskForce (ADR-032). */
   readonly writtenByAgent: boolean
+  /** Un agent a écrit un commentaire de la tâche par TaskForce : la mission lit le fil avec elle (ADR-032). */
+  readonly commentByAgent: boolean
   /** La personne qui répond de la mission : elle seule tranche son résultat. */
   readonly accountable: Who | null
   /** Le brief tel qu'il est parti à l'agent. */
@@ -596,6 +598,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     originRun: num(origin.run),
     importedFrom: request ? str(request.importedFrom) : null,
     writtenByAgent: request ? request.writtenByAgent === true : false,
+    commentByAgent: request ? request.commentByAgent === true : false,
     accountable: who(s.accountable),
     brief: isObj(brief) ? { text: textOf(brief), chars: num(brief.chars), sha256: str(brief.sha256) } : null,
   }

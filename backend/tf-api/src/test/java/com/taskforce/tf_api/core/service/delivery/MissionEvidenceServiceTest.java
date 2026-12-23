@@ -241,6 +241,8 @@ class MissionEvidenceServiceTest {
             assertThat(request.get("reporter").asText()).isEqualTo(persons.get(8L).getPerson());
             assertThat(request.get("writtenByAgent").isBoolean()).isTrue();
             assertThat(request.get("writtenByAgent").asBoolean()).isFalse();
+            assertThat(request.get("commentByAgent").isBoolean()).isTrue();
+            assertThat(request.get("commentByAgent").asBoolean()).isFalse();
             assertThat(request.get("createdAt").asText()).isEqualTo("2026-11-20T09:30:00.000Z");
             // Le texte n'entre pas dans la chaîne : son empreinte salée, sa longueur ; il vit à côté, avec son sel.
             MissionDossierText title = text("title");
@@ -450,6 +452,18 @@ class MissionEvidenceServiceTest {
             service.open(run, rules(), "tf-runner-ada", Map.of());
 
             assertThat(data(0).get("request").get("writtenByAgent").asBoolean()).isTrue();
+        }
+
+        @Test
+        @DisplayName("une tâche dont un agent a écrit un commentaire le dit avec la demande : la mission lit le fil (ADR-032)")
+        void a_comment_an_agent_wrote_says_it_with_the_request() throws Exception {
+            issue.getComments().add(com.taskforce.tf_api.core.model.IssueComment.builder().issue(issue).content("Read the docs.")
+                .writtenByAgent(true).build());
+
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+
+            assertThat(data(0).get("request").get("commentByAgent").asBoolean()).isTrue();
+            assertThat(data(0).get("request").get("writtenByAgent").asBoolean()).isFalse();
         }
     }
 

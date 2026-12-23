@@ -201,6 +201,8 @@ public class MissionEvidenceService {
         // Un agent a écrit son texte par TaskForce : le vérificateur cherche untrusted dès le début, comme pour une issue
         // importée (ADR-032).
         request.put("writtenByAgent", issue.isWrittenByAgent());
+        // Un agent a écrit un commentaire de la tâche : la mission lit le fil avec elle, le vérificateur aussi dès le début.
+        request.put("commentByAgent", issue.commentedByAgent());
         Map<String, Object> origin = new LinkedHashMap<>();
         origin.put("channel", run.getOrigin());
         origin.put("run", run.getOriginRunId());

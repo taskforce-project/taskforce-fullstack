@@ -12,7 +12,8 @@ import { verifyEvidence } from "../src/harness/verify.js";
  * contenu du dehors, comme une issue importée (ADR-032) : la réclamation le dit (`writtenByAgent`), la mission part avec
  * `untrusted`, et le dossier le dit au début (`mission.started.request.writtenByAgent`), d'où le vérificateur cherche
  * `untrusted`. Le serveur ne fait pas des adresses de son titre et de sa description des sources (MissionSourcesTest,
- * LocalRunnerServiceTest).
+ * LocalRunnerServiceTest). Un commentaire qu'un agent a écrit porte la même marque : la mission lit le fil avec la tâche
+ * (`commentByAgent`, `mission.started.request.commentByAgent`).
  */
 
 const DEFAULTS = JSON.parse(readFileSync(new URL("../../contracts/rules/default.rules.json", import.meta.url), "utf8")) as RulesBundle;
@@ -64,5 +65,16 @@ describe("une tâche qu'un agent a écrite par TaskForce est un contenu du dehor
     for (const request of [{ writtenByAgent: false }, { writtenByAgent: "true" }, {}]) {
       assert.doesNotMatch((await verifyEvidence(requestWith(request))).message, /does not carry|do not carry/);
     }
+  });
+
+  it("un commentaire qu'un agent a écrit : le vérificateur cherche untrusted dès le début, et le dit pour ce qu'il est", async () => {
+    const verdict = await verifyEvidence(requestWith({ commentByAgent: true }));
+    assert.match(verdict.message, /\[KO\] Events 7, 9, 12: an agent wrote a comment on the task through TaskForce, which the mission reads with it, and these actions do not carry it as content from outside, so the floor could not ask about them\./);
+    for (const request of [{ commentByAgent: false }, { commentByAgent: "true" }]) {
+      assert.doesNotMatch((await verifyEvidence(requestWith(request))).message, /does not carry|do not carry/);
+    }
+    // Le texte de la tâche et un commentaire : la ligne nomme le texte.
+    assert.match((await verifyEvidence(requestWith({ writtenByAgent: true, commentByAgent: true }))).message,
+      /an agent wrote the task through TaskForce, and these actions/);
   });
 });

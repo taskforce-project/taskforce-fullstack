@@ -217,6 +217,7 @@ class LocalRunnerServiceTest {
             new MissionSources.Source("https://docs.spring.io/spring-boot/", "workspace", marie, added))));
         assertThat(claim.importedFrom()).isNull();
         assertThat(claim.writtenByAgent()).isFalse();
+        assertThat(claim.commentByAgent()).isFalse();
     }
 
     @Test
@@ -258,6 +259,24 @@ class LocalRunnerServiceTest {
         assertThat(claim.importedFrom()).isNull();
         assertThat(claim.sources()).isEmpty();
         verify(evidenceService).open(eq(queued), eq(RULES), eq("tf-runner-pierre"), any(), eq(List.of()));
+    }
+
+    @Test
+    @DisplayName("claim : une issue dont un agent a écrit un commentaire par TaskForce le dit : la mission lit le fil (ADR-032)")
+    void claim_of_an_issue_an_agent_commented() {
+        DeliveryRun queued = run(100L, DeliveryRunStatus.QUEUED, null, owner, null);
+        when(queued.getIssue().commentedByAgent()).thenReturn(true);
+        when(userRepository.findByEmail(OWNER_EMAIL)).thenReturn(Optional.of(owner));
+        when(runRepository.findClaimable(eq("claude-code"), eq(DeliveryRunStatus.QUEUED), eq(7L), any())).thenReturn(List.of(queued));
+        when(visibilityGuard.canWrite(any(Project.class), eq(7L))).thenReturn(true);
+        when(runRepository.claim(eq(100L), eq("tf-runner-pierre"), anyString(), any(), any(), any())).thenReturn(1);
+        when(rulesService.bundleFor(any(), any())).thenReturn(RULES);
+        when(runRepository.findById(100L)).thenReturn(Optional.of(queued));
+
+        RunnerClaimResponse claim = service.claim(RUNNER).orElseThrow();
+
+        assertThat(claim.commentByAgent()).isTrue();
+        assertThat(claim.writtenByAgent()).isFalse();
     }
 
     @Test

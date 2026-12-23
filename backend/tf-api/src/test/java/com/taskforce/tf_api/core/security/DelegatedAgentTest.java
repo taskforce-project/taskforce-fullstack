@@ -141,8 +141,10 @@ class DelegatedAgentTest {
             // l'échec remonte tel quel
         }
         assertThat(DelegatedAgent.agentWrites()).isFalse();
-        // Cortex dans la conversation écrit pour la personne qui le lui demande.
+        // Cortex dans la conversation écrit pour la personne qui le lui demande ; l'agent à l'essai, pour lui.
         assertThat(DelegatedAgent.actingAs("Cortex", DelegatedAgent::agentWrites)).isFalse();
+        assertThat(DelegatedAgent.actingAs("Cortex", () -> DelegatedAgent.forTrialAgent(DelegatedAgent::agentWrites))).isTrue();
+        assertThat(DelegatedAgent.agentWrites()).isFalse();
         // L'agent d'une mission, par sa session déléguée, sans le MCP.
         SecurityContextHolder.getContext().setAuthentication(token(person().claim(DeliverySessionFilter.RUN_CLAIM, 100L)));
         assertThat(DelegatedAgent.agentWrites()).isTrue();

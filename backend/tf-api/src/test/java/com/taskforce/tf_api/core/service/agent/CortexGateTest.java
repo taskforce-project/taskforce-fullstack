@@ -315,6 +315,20 @@ class CortexGateTest {
     }
 
     @Test
+    @DisplayName("une issue lue avec un commentaire qu'un agent a écrit : un contenu du dehors, sous son nom (ADR-032)")
+    void a_comment_an_agent_wrote_on_an_issue_read_is_outside_content() {
+        when(issues.existsCommentByAgent(List.of(12L), 1L)).thenReturn(true);
+        // L'issue lue pour la réponse : Cortex lit son fil ; celle de l'écran seule, non.
+        assertThat(gate.outsideInView(new AgentContext("acme", 1L, 7L, new Screen(30L, 350L)), List.of(), List.of(12L)))
+            .containsExactly(CortexGate.COMMENT_BY_AGENT);
+        assertThat(gate.outsideInView(new AgentContext("acme", 1L, 7L, new Screen(30L, 350L)), List.of(), List.of())).isEmpty();
+
+        CortexGate.Exposure exposure = CortexGate.Exposure.of(Map.of("issue", "the issue", CortexGate.COMMENT_BY_AGENT, true));
+        assertThat(exposure.untrusted()).isTrue();
+        assertThat(gate.judge(defaults, internal("create_issue"), "{}", exposure).ruleId()).isEqualTo("floor-three-at-once");
+    }
+
+    @Test
     @DisplayName("la liste des issues : celles d'un projet nommé par sa clé, sinon l'espace ; un autre outil ne compte pas")
     void listing_issues_checks_the_project_or_the_workspace() {
         AgentContext ctx = new AgentContext("acme", 1L, 7L);

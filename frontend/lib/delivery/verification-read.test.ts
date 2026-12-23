@@ -350,6 +350,33 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(page.request.writtenByAgent).toBe(true)
   })
 
+  it("a comment an agent wrote on the task through TaskForce: the mission reads it with the task, so it is content from outside from the start (ADR-032)", async () => {
+    const decision = (n: number) => rule("write-sandbox-files", "allow", n, { action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent" })
+    const started = (request: Record<string, unknown>) => ({ type: "mission.started",
+      data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, importedFrom: null, ...request } } })
+    const page = async (events: Array<Record<string, unknown>>) => {
+      const file = chained(events, { format: "taskforce-evidence/2" })
+      return verificationPage(file, await checkRecord(file, null))
+    }
+    const alerts = async (events: Array<Record<string, unknown>>) => alertLines(verdictLines(await page(events), t)).map((l) => l.text)
+
+    expect(await alerts([started({ commentByAgent: true }), decision(1)])).toContain(
+      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(await alerts([started({ commentByAgent: true }), decision(1), decision(2)])).toContain(
+      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+    expect((await alerts([started({ commentByAgent: false }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started({ commentByAgent: "true" }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    // Le texte de la tâche et un commentaire : la ligne nomme le texte, la demande dit les deux.
+    const both = await page([started({ writtenByAgent: true, commentByAgent: true }), decision(1)])
+    const bothAlerts = alertLines(verdictLines(both, t)).map((l) => l.text)
+    expect(bothAlerts).toContain(
+      "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+    expect(bothAlerts.join(" ")).not.toMatch(/wrote a comment/)
+    expect(both.request.commentByAgent).toBe(true)
+    expect((verificationSections(both, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text))
+      .toEqual(expect.arrayContaining([t.request.writtenByAgent, t.request.commentByAgent]))
+  })
+
   it("a first reading a person allowed counts from its result, even a failed one; a refused one does not (R159 of #570, F9)", async () => {
     const write = { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
       data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent" }] } }

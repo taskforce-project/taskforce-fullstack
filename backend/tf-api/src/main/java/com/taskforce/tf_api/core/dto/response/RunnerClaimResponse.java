@@ -32,6 +32,8 @@ import com.taskforce.tf_api.core.harness.rules.RulesBundle;
  *                         la tient pour un contenu du dehors dès le début (R158 ; R159 de #570, B2)
  * @param writtenByAgent   un agent a écrit le texte de la tâche par TaskForce (son serveur MCP, la session d'une
  *                         mission) : comme celui d'une issue importée, un contenu du dehors dès le début (ADR-032)
+ * @param commentByAgent   un agent a écrit un commentaire de la tâche par TaskForce : la mission lit le fil avec elle
+ *                         (get_issue), un contenu du dehors dès le début aussi (ADR-032)
  */
 public record RunnerClaimResponse(
     Long runId,
@@ -50,7 +52,8 @@ public record RunnerClaimResponse(
     FollowUp followUp,
     List<ProvidedSource> sources,
     String importedFrom,
-    boolean writtenByAgent
+    boolean writtenByAgent,
+    boolean commentByAgent
 ) {
 
     /** Une tâche neuve. */
@@ -58,7 +61,7 @@ public record RunnerClaimResponse(
                                String projectName, String workspaceSlug, String repoFullName, String model,
                                LocalDateTime sessionExpiresAt, RulesBundle rules, String testCommand) {
         this(runId, issueId, issueKey, title, description, projectId, projectName, workspaceSlug, repoFullName, model,
-            sessionExpiresAt, rules, testCommand, null, List.of(), null, false);
+            sessionExpiresAt, rules, testCommand, null, List.of(), null, false, false);
     }
 
     /** Une tâche, neuve ou reprise, sans source fournie. */
@@ -66,7 +69,7 @@ public record RunnerClaimResponse(
                                String projectName, String workspaceSlug, String repoFullName, String model,
                                LocalDateTime sessionExpiresAt, RulesBundle rules, String testCommand, FollowUp followUp) {
         this(runId, issueId, issueKey, title, description, projectId, projectName, workspaceSlug, repoFullName, model,
-            sessionExpiresAt, rules, testCommand, followUp, List.of(), null, false);
+            sessionExpiresAt, rules, testCommand, followUp, List.of(), null, false, false);
     }
 
     /**

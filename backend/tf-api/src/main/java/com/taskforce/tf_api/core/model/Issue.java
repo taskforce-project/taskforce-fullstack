@@ -188,6 +188,14 @@ public class Issue {
     @Builder.Default
     private List<IssueComment> comments = new ArrayList<>();
 
+    /**
+     * Si un agent a écrit l'un de ses commentaires par TaskForce (V141, ADR-032) : sa mission lit le fil avec elle, un
+     * contenu du dehors qu'elle a en main dès son début.
+     */
+    public boolean commentedByAgent() {
+        return comments.stream().anyMatch(IssueComment::isWrittenByAgent);
+    }
+
     @OneToMany(mappedBy = "issue", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<IssueActivity> activities = new ArrayList<>();

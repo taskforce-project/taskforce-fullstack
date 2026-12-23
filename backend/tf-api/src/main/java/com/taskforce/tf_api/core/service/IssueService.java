@@ -1037,6 +1037,9 @@ public class IssueService {
             // modèle qui le faisait parler (R123 : « Cortex · qwen3:8b »).
             .via(clip(DelegatedAgent.current().orElse(null), ACTIVITY_VIA_MAX))
             .model(agentModel(DelegatedAgent.current().orElse(null)))
+            // Un agent l'écrit (le serveur MCP, la session d'une mission, l'agent à l'essai) : un contenu du dehors pour qui
+            // lit le fil (ADR-032).
+            .writtenByAgent(DelegatedAgent.agentWrites())
             .build();
         comment = commentRepository.save(comment);
         logActivity(issue, author, IssueActivityType.COMMENT_ADDED, null, null);
@@ -1092,6 +1095,10 @@ public class IssueService {
 
         if (!comment.getAuthor().getId().equals(userId)) {
             throw new BusinessException("You can only edit your own comments");
+        }
+        // Un agent qui en change le texte le marque, pour de bon (ADR-032).
+        if (DelegatedAgent.agentWrites() && !java.util.Objects.equals(comment.getContent(), request.getContent())) {
+            comment.setWrittenByAgent(true);
         }
         comment.setContent(request.getContent());
         comment.setEdited(true);

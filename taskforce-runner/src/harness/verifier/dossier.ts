@@ -727,6 +727,11 @@ export interface WebCheck {
    */
   readonly writtenByAgent: boolean;
   /**
+   * Un agent a écrit un commentaire de la tâche par TaskForce, dans un dossier du second format : la mission lit le fil avec
+   * la tâche, un contenu du dehors dès le début aussi (ADR-032).
+   */
+  readonly commentByAgent: boolean;
+  /**
    * Une reprise qui part avec un contenu du dehors en main, dans un dossier du second format, comme son début le dit
    * (`mission.started.outside`) : la mission qu'elle continue (`of`, null si le début ne la nomme pas) et ce qu'elle a en
    * main (`session`, la conversation qu'elle reprend ; `web`, une lecture du web de sa chaîne) (R159 de #570, B3). Null sinon.
@@ -853,6 +858,8 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
     ? request.importedFrom : null;
   // Une tâche dont un agent a écrit le texte par TaskForce : un contenu du dehors dès le début aussi (ADR-032).
   const writtenByAgent = format === FORMAT_2 && isObj(request) && request.writtenByAgent === true;
+  // Une tâche dont un agent a écrit un commentaire par TaskForce : la mission lit le fil avec elle (ADR-032).
+  const commentByAgent = format === FORMAT_2 && isObj(request) && request.commentByAgent === true;
   // Une reprise qui continue un contenu du dehors, la conversation qu'elle reprend ou ce que sa chaîne a lu du web : il est là
   // dès le début aussi (B3). Une raison que ce vérificateur ne connaît pas compte autant.
   const begun = started ? dataOf(started) : null;
@@ -861,14 +868,14 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
     ? given.filter((reason): reason is string => typeof reason === "string" && reason.length > 0) : [];
   const parent: unknown = begun?.followUpOf;
   const followUp = outside.length > 0 ? { of: typeof parent === "number" ? parent : null, outside } : null;
-  const since = importedFrom !== null || writtenByAgent || followUp !== null ? started : first;
+  const since = importedFrom !== null || writtenByAgent || commentByAgent || followUp !== null ? started : first;
   const untrusted = since === undefined ? [] : kept.filter((e) => {
     const data = dataOf(e);
     return e.seq > since.seq && e.type === "action.decided" && data?.kind === "decision" && Array.isArray(data.facts)
       && data.facts.some((part) => isObj(part) && part.actor === "agent" && part.untrusted !== "true");
   }).map((e) => e.seq);
-  return { formatMismatch, newerFloor, differ, firstRead: first?.seq ?? null, importedFrom, writtenByAgent, followUp, untrusted, unjudged,
-    reads };
+  return { formatMismatch, newerFloor, differ, firstRead: first?.seq ?? null, importedFrom, writtenByAgent, commentByAgent, followUp,
+    untrusted, unjudged, reads };
 }
 
 /** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
@@ -1464,6 +1471,8 @@ function webLines(web: WebCheck): Line[] {
       ? `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: the task was imported from ${web.importedFrom}, written there by anyone, and ${one ? "this action does" : "these actions do"} not carry it as content from outside, so the floor could not ask about ${one ? "it" : "them"}.`
       : web.writtenByAgent
         ? `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: an agent wrote the task through TaskForce, and ${one ? "this action does" : "these actions do"} not carry it as content from outside, so the floor could not ask about ${one ? "it" : "them"}.`
+      : web.commentByAgent
+        ? `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: an agent wrote a comment on the task through TaskForce, which the mission reads with it, and ${one ? "this action does" : "these actions do"} not carry it as content from outside, so the floor could not ask about ${one ? "it" : "them"}.`
       : web.followUp !== null
         ? `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: the mission continues ${web.followUp.of === null ? "an earlier one" : `mission ${web.followUp.of}`} with ${outsideWords(web.followUp.outside)} in hand from its start, and ${one ? "this action does" : "these actions do"} not carry it as content from outside, so the floor could not ask about ${one ? "it" : "them"}.`
         : `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: after the agent read the web (event ${web.firstRead ?? -1}), ${one ? "this action does" : "these actions do"} not carry what it read, so the floor could not ask about ${one ? "it" : "them"}.` });

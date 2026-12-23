@@ -84,6 +84,12 @@ public class CortexGate {
      */
     public static final String WRITTEN_BY_AGENT = "writtenByAgent";
 
+    /**
+     * La clé de l'origine d'une réponse qui a lu une issue dont un agent a écrit un commentaire par TaskForce : Cortex lit le
+     * fil de l'issue qu'il lit, un contenu du dehors aussi (ADR-032).
+     */
+    public static final String COMMENT_BY_AGENT = "commentByAgent";
+
     /** L'outil de l'espace qui rend le texte des issues. */
     private static final String LISTS_ISSUES = "list_issues";
 
@@ -131,8 +137,8 @@ public class CortexGate {
         /**
          * Ce que la réponse a reçu avant le premier outil : des notes, l'écran, une issue jointe sont des données de
          * l'espace ; une issue importée d'un outil de l'entreprise sous ses yeux ({@link CortexGate#IMPORTED}, séance n°22,
-         * R158), ou dont un agent a écrit le texte par TaskForce ({@link CortexGate#WRITTEN_BY_AGENT}, ADR-032), est un
-         * contenu du dehors.
+         * R158), dont un agent a écrit le texte par TaskForce ({@link CortexGate#WRITTEN_BY_AGENT}, ADR-032), ou lue avec
+         * un commentaire qu'un agent a écrit ({@link CortexGate#COMMENT_BY_AGENT}), est un contenu du dehors.
          */
         public static Exposure of(Map<String, Object> origin) {
             Exposure exposure = new Exposure();
@@ -141,7 +147,8 @@ public class CortexGate {
                 boolean notes = served instanceof java.util.Collection<?> c && !c.isEmpty();
                 exposure.sensitive = notes || origin.containsKey("screen") || origin.containsKey("issue")
                     || origin.containsKey("attached");
-                if (Boolean.TRUE.equals(origin.get(IMPORTED)) || Boolean.TRUE.equals(origin.get(WRITTEN_BY_AGENT))) {
+                if (Boolean.TRUE.equals(origin.get(IMPORTED)) || Boolean.TRUE.equals(origin.get(WRITTEN_BY_AGENT))
+                    || Boolean.TRUE.equals(origin.get(COMMENT_BY_AGENT))) {
                     exposure.outside();
                 }
             }
@@ -229,7 +236,8 @@ public class CortexGate {
      * Le contenu du dehors que la réponse a sous les yeux, par les clés de son origine : {@link #IMPORTED} pour une issue
      * importée d'un outil de l'entreprise (séance n°22, R158), {@link #WRITTEN_BY_AGENT} pour une issue dont un agent a écrit
      * le texte par TaskForce (ADR-032). Sous les yeux : l'issue de l'écran, une issue jointe ou lue pour elle ; le tableau
-     * d'un projet, à l'écran ou joint, qui en tient une. Vide quand rien n'en vient.
+     * d'un projet, à l'écran ou joint, qui en tient une. Et {@link #COMMENT_BY_AGENT} pour une issue lue pour elle, dont
+     * Cortex lit le fil, qui tient un commentaire qu'un agent a écrit. Vide quand rien n'en vient.
      */
     @Transactional(readOnly = true)
     public Set<String> outsideInView(AgentContext ctx, List<Screen> attached, Collection<Long> issuesRead) {
@@ -253,6 +261,10 @@ public class CortexGate {
         if (!wanted.isEmpty() && issues.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(wanted, ctx.workspaceId())
             || boards.stream().anyMatch(issues::existsByProjectIdAndWrittenByAgentTrue)) {
             outside.add(WRITTEN_BY_AGENT);
+        }
+        List<Long> read = issuesRead == null ? List.of() : issuesRead.stream().filter(Objects::nonNull).distinct().toList();
+        if (!read.isEmpty() && issues.existsCommentByAgent(read, ctx.workspaceId())) {
+            outside.add(COMMENT_BY_AGENT);
         }
         return outside;
     }
