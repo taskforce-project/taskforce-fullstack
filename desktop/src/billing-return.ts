@@ -105,6 +105,8 @@ export class BillingReturn {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private port = 0;
   private key = "";
+  /** Les ouvertures et fermetures, l'une après l'autre : deux pages demandées ensemble ne laissent pas deux serveurs. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly onReturn: () => void,
@@ -116,8 +118,24 @@ export class BillingReturn {
    * Écoute pour la page qui s'ouvre, en fermant le retour de la précédente : rend le chemin à donner au service, ou
    * `null` si les ports sont tous pris (la page s'ouvre alors sans bouton de retour).
    */
-  async open(): Promise<AppReturn | null> {
-    await this.close();
+  open(): Promise<AppReturn | null> {
+    return this.inTurn(() => this.openNow());
+  }
+
+  /** Ferme le retour : la page n'a pas pu s'ouvrir, une autre s'ouvre, l'heure est passée, ou l'app s'arrête. */
+  close(): Promise<void> {
+    return this.inTurn(() => this.closeNow());
+  }
+
+  /** Une ouverture ou une fermeture, après celles demandées avant elle, même si l'une a échoué. */
+  private inTurn<T>(step: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(step, step);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+
+  private async openNow(): Promise<AppReturn | null> {
+    await this.closeNow();
     const server = createServer((req, res) => this.handle(req, res));
     const port = await listen(server, this.ports);
     if (port === null) return null;
@@ -129,8 +147,7 @@ export class BillingReturn {
     return { port, key: this.key };
   }
 
-  /** Ferme le retour : la page n'a pas pu s'ouvrir, une autre s'ouvre, l'heure est passée, ou l'app s'arrête. */
-  async close(): Promise<void> {
+  private async closeNow(): Promise<void> {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     const server = this.server;

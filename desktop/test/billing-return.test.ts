@@ -176,6 +176,21 @@ describe("the way back from a Stripe page", () => {
     assert.equal(returns, 0);
   });
 
+  it("opens two pages asked together one after the other, and leaves nothing listening once closed", async () => {
+    let returns = 0;
+    const free = await ports();
+    const back = made(new BillingReturn(() => returns++, free));
+
+    const [first, second] = await Promise.all([back.open(), back.open()]);
+    assert.ok(first);
+    assert.ok(second);
+    assert.equal((await ask(second.port, `${RETURN_PATH}?key=${second.key}`)).status, 200);
+    assert.equal(returns, 1);
+
+    await back.close();
+    for (const port of free) await assert.rejects(ask(port, `${RETURN_PATH}?key=${second.key}`));
+  });
+
   it("opens no way back when its ports are all taken: the page opens without the button", async () => {
     const [port] = await ports();
     const holder = made(new BillingReturn(() => undefined, [port]));
