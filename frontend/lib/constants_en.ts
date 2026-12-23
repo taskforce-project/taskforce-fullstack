@@ -556,7 +556,7 @@ export const CONSTANTS_EN = {
     continueToPayment: "Continue to payment",
     cancel: "Cancel",
     waitingTitle: "Finish paying in your browser",
-    waiting: "TaskForce updates your plan as soon as the payment arrives. You can close this window and keep working.",
+    waiting: "TaskForce updates your plan as soon as the payment arrives. You can close this and keep working.",
     waitingStatus: "Waiting for the payment…",
     receivedTitle: "Your team plan is active",
     received: "Everyone you add to the team gets it on their computer.",

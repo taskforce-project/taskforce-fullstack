@@ -75,6 +75,10 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     expect(billing.checkout).toHaveBeenCalledWith({ interval: "YEAR", seats: 3, team: "Engines" })
     expect(await screen.findByRole("heading", { name: "Finish paying in your browser" })).toBeInTheDocument()
     expect(screen.getByRole("status")).toHaveTextContent("Waiting for the payment…")
+    // Dans l'app desktop, la fenêtre est l'app : c'est le dialogue qui se ferme, pas elle.
+    const waiting = screen.getByRole("dialog", { name: "Finish paying in your browser" })
+    expect(waiting).toHaveAccessibleDescription(/You can close this and keep working\.$/)
+    expect(waiting).not.toHaveAccessibleDescription(/window/)
   })
 
   it("starts from the seats of the owner's team, without a name, and refuses seats the service would refuse", async () => {
