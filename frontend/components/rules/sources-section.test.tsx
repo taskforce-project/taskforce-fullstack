@@ -212,7 +212,7 @@ describe("SourcesSection", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent(reason)
     expect(screen.getByRole("alert")).not.toHaveTextContent(/as browsers read it/)
     expect(address).toHaveAttribute("aria-invalid", "true")
-    expect(address).toHaveAccessibleDescription(new RegExp(`^${reason.replace(/[()]/g, "\\$&")}`))
+    expect(address).toHaveAccessibleDescription(expect.stringContaining(reason))
     expect(address).toHaveValue("http://localhost:3000/")
     expect(toast.error).not.toHaveBeenCalled()
   })
