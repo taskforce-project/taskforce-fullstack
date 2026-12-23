@@ -61,6 +61,18 @@ function listen(server: Server, ports: readonly number[]): Promise<number | null
   });
 }
 
+/**
+ * L'adresse demandée, lue : une demande illisible (`//[`, qu'une page quelconque peut faire envoyer) ne lève rien dans
+ * la coque, elle est refusée comme le reste.
+ */
+function readTarget(target: string | undefined): URL | null {
+  try {
+    return new URL(target ?? "/", "http://127.0.0.1");
+  } catch {
+    return null;
+  }
+}
+
 /** Les deux clés sont les mêmes, comparées en temps constant. */
 function sameKey(given: string | null, key: string): boolean {
   if (given === null) return false;
@@ -115,8 +127,9 @@ export class BillingReturn {
   }
 
   private handle(req: IncomingMessage, res: ServerResponse): void {
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    const ok = this.server !== null
+    const url = readTarget(req.url);
+    const ok = url !== null
+      && this.server !== null
       && req.method === "GET"
       && url.pathname === RETURN_PATH
       && req.headers.host === `127.0.0.1:${this.port}`

@@ -13,6 +13,8 @@ function ask(port: number, path: string, method = "GET", host = `127.0.0.1:${por
       res.on("data", (chunk) => (body += chunk));
       res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
     });
+    // Une demande restée sans réponse échoue, au lieu de tenir l'essai jusqu'à son délai.
+    req.setTimeout(2_000, () => req.destroy(new Error("no answer")));
     req.on("error", reject);
     req.end();
   });
@@ -84,6 +86,20 @@ describe("the way back from a Stripe page", () => {
 
     assert.deepEqual(refused.map((answer) => answer.status), refused.map(() => 404));
     assert.equal(returns, 0);
+  });
+
+  it("refuses a request it cannot read, without throwing in the shell", async () => {
+    let returns = 0;
+    const back = made(new BillingReturn(() => returns++, await ports()));
+    const way = await back.open();
+    assert.ok(way);
+
+    // Une page quelconque peut faire envoyer `GET //[` au port : l'adresse ne se lit pas.
+    assert.equal((await ask(way.port, "//[")).status, 404);
+    assert.equal((await ask(way.port, `//[${RETURN_PATH}?key=${way.key}`)).status, 404);
+    assert.equal(returns, 0);
+    // Le retour sert encore.
+    assert.equal((await ask(way.port, `${RETURN_PATH}?key=${way.key}`)).status, 200);
   });
 
   it("stops at the next page, and after its time: the old key no longer brings anything back", async () => {
