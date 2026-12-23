@@ -164,6 +164,13 @@ class HarnessContractTest {
     }
 
     @Test
+    @DisplayName("chaque phrase de la table par défaut se lit telle quelle, sans renvoi aux notes de TaskForce (R161 de #570, second tour, N3)")
+    void defaultReasonsCarryNoInternalReference() {
+        contract("rules/default.rules.json").get("rules").forEach(rule -> assertThat(rule.get("reason").asText())
+            .as(rule.get("id").asText()).doesNotContainPattern("\\((?:R\\d+'?|ADR-\\d+|[BFMN]\\d+)\\)"));
+    }
+
+    @Test
     @DisplayName("la table par défaut embarquée dans le serveur est celle du contrat")
     void embeddedDefaultsMatchContract() throws IOException {
         try (var in = getClass().getClassLoader().getResourceAsStream("harness/default.rules.json")) {

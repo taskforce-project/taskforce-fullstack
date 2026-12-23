@@ -63,6 +63,10 @@ describe("contrat des règles : décisions avec la table par défaut", () => {
     for (const r of defaults.rules) assert.ok(winners.has(r.id), `${r.id} n'a aucun cas`);
   });
 
+  it("chaque phrase se lit telle quelle : aucun renvoi aux notes de TaskForce, comme « (ADR-032) » (R161 de #570, second tour, N3)", () => {
+    for (const r of defaults.rules) assert.doesNotMatch(r.reason, /\((?:R\d+'?|ADR-\d+|[BFMN]\d+)\)/, r.id);
+  });
+
   it("les identifiants de règle sont uniques", () => {
     const ids = defaults.rules.map((r) => r.id);
     assert.equal(new Set(ids).size, ids.length);
