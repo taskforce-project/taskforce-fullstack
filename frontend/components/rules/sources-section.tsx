@@ -46,12 +46,13 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
   }, [slug, fetchSources])
 
   // Au clavier, le focus va où il sert une fois l'enregistrement fini : les boutons sont désactivés pendant, et un retrait
-  // fait disparaître sa croix. Sans cela, il tombait sur le conteneur du dialogue (R161 de #570, F2).
+  // fait disparaître sa croix. Sans cela, il tombait sur le conteneur du dialogue (R161 de #570, F2). L'ajout qui remplit la
+  // liste ôte le formulaire : le focus va alors au compte.
   useEffect(() => {
     if (focusTo === null || saving || focused.current === focusTo) return
     focused.current = focusTo
     const cross = focusTo.to === "remove" ? crosses.current.get(focusTo.id) : undefined
-    const target = focusTo.to === "address" ? urlRef.current : (cross ?? countRef.current)
+    const target = (focusTo.to === "address" ? urlRef.current : cross) ?? countRef.current
     target?.focus()
   }, [focusTo, saving, list])
 
