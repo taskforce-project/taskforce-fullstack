@@ -347,6 +347,33 @@ describe("dans une recherche, un mot d'une seule lettre est un mot de la langue,
   })
 })
 
+describe("entre deux caractères chinois ou japonais, le point de ces langues ne se marque pas, sauf dans une adresse écrite "
+  + "avec son schéma (décision de main sur #598, second tour)", () => {
+  // « Beijing tianqi. mingtian », « Tokyo. Osaka shinkansen », « nihongo. tesuto », « jiage. bijiao ».
+  const BEIJING = "\u5317\u4eac\u5929\u6c14"
+  const TOMORROW = "\u660e\u5929"
+  const TOKYO = "\u6771\u4eac"
+  const OSAKA = "\u5927\u962a"
+  const DOTS = ["\u3002", "\uff0e", "\uff61"]
+
+  it.each(DOTS)("dans une recherche, %s entre deux caractères chinois ou japonais se lit tel quel", (dot) => {
+    expect(webCodes(`${BEIJING}${dot}${TOMORROW}`)).toEqual([])
+    expect(webCodes(`${TOKYO}${dot}${OSAKA} \u65b0\u5e79\u7dda`)).toEqual([])
+    expect(webCodes(`\u65e5\u672c\u8a9e${dot}\u30c6\u30b9\u30c8`)).toEqual([])
+    expect(webCodes(`\u30c6\u30b9\u30c8\u30fc${dot}\u3072\u3089\u304c\u306a login`)).toEqual([])
+  })
+
+  it.each(DOTS)("%s se marque toujours ailleurs : dans une adresse, et à côté d'autre chose", (dot) => {
+    const code = codeOf(dot)
+    expect(webCodes(`https://${TOKYO}${dot}${OSAKA}/`)).toEqual([code])
+    expect(webCodes(`\u898b\u308b https://${TOKYO}${dot}${OSAKA}/`)).toEqual([code])
+    expect(webCodes(`${TOKYO}${dot}com`)).toEqual([code])
+    expect(webCodes(`example${dot}${TOKYO} login`)).toEqual([code])
+    expect(webCodes(`${BEIJING} ${TOKYO}${dot}`)).toEqual([code])
+    expect(webCodes(`${OPENAI}${dot}com login`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456", code])
+  })
+})
+
 describe("un nom se coupe sur les points qu'un navigateur lit comme un point (UTS #46), et ces points se marquent sur le web "
   + "(R159 de #598, second tour, N1)", () => {
   const DOTS = ["\u3002", "\uff0e", "\uff61"]
