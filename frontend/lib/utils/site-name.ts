@@ -219,23 +219,44 @@ const TOGETHER: readonly (readonly string[])[] = [
 const SCRIPTS = ["Latin", "Cyrillic", "Greek", "Armenian", "Georgian", "Hebrew", "Arabic", "Syriac", "Thaana", "Devanagari",
   "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu", "Kannada", "Malayalam", "Sinhala", "Thai", "Lao", "Tibetan",
   "Myanmar", "Khmer", "Ethiopic", "Cherokee", "Han", "Hiragana", "Katakana", "Bopomofo", "Hangul", "Mongolian", "Tifinagh",
-  "Canadian_Aboriginal", "Lisu", "Coptic", "Osage", "Vai"].map((name) => ({ name, test: new RegExp(`\\p{Script=${name}}`, "u") }))
+  "Canadian_Aboriginal", "Lisu", "Coptic", "Osage", "Vai"].map((name) => ({
+  name,
+  own: new RegExp(`\\p{Script=${name}}`, "u"),
+  shared: new RegExp(`\\p{Script_Extensions=${name}}`, "u"),
+}))
 const LETTER = /\p{L}/u
+const COMMON = /[\p{Script=Common}\p{Script=Inherited}]/u
 
-/** L'écriture d'une lettre, ou `other` pour une écriture de plus. */
-function scriptOf(char: string): string {
-  return SCRIPTS.find((script) => script.test.test(char))?.name ?? "other"
+/**
+ * Les écritures d'une lettre : la sienne ; pour un signe commun à quelques écritures, celles où il sert (le trait
+ * d'allongement du japonais, U+30FC, le tatweel de l'arabe, U+0640 : UTS #39, ensembles d'écritures) ; `other` pour une
+ * écriture de plus.
+ */
+function scriptsOf(char: string): readonly string[] {
+  const own = SCRIPTS.find((script) => script.own.test(char))
+  if (own) return [own.name]
+  const shared = COMMON.test(char) ? SCRIPTS.filter((script) => script.shared.test(char)).map((script) => script.name) : []
+  return shared.length > 0 ? shared : ["other"]
 }
 
 /**
- * Le nom d'un site mêle des alphabets : une de ses étiquettes a des lettres de deux écritures, hors des mélanges qu'admet
- * UTS #39 (`exаmple` avec un а cyrillique, pas `例え`). Jugé sur le nom lisible : `xn--exmple-4nf` le mêle aussi.
+ * Une étiquette mêle des écritures : ses lettres ne tiennent ni dans une seule écriture ni dans l'un des mélanges qu'admet
+ * UTS #39 ({@link TOGETHER}). `example` écrit avec un a cyrillique les mêle, comme un nom cyrillique qui prend une lettre
+ * chinoise ; un nom japonais (kanji, kana, trait d'allongement) ou coréen avec des hanja ne les mêle pas. Exportée, pour
+ * qu'une étiquette se juge partout de même.
+ */
+export function mixesScripts(label: string): boolean {
+  const letters = Array.from(label).filter((char) => LETTER.test(char)).map(scriptsOf)
+  const fits = (group: readonly string[]): boolean => letters.every((scripts) => scripts.some((script) => group.includes(script)))
+  return !fits(["other"]) && !SCRIPTS.some((script) => fits([script.name])) && !TOGETHER.some(fits)
+}
+
+/**
+ * Le nom d'un site mêle des alphabets : une de ses étiquettes mêle des écritures ({@link mixesScripts}). Jugé sur le nom
+ * lisible : `xn--exmple-4nf` les mêle aussi.
  */
 export function mixesAlphabets(host: string): boolean {
-  return labelsOf(unicodeHost(host)).some((label) => {
-    const scripts = new Set(Array.from(label).filter((char) => LETTER.test(char)).map(scriptOf))
-    return scripts.size > 1 && !TOGETHER.some((allowed) => [...scripts].every((script) => allowed.includes(script)))
-  })
+  return labelsOf(unicodeHost(host)).some(mixesScripts)
 }
 
 /** Le nom d'une adresse telle qu'on l'écrit, pour en juger les alphabets ; null pour ce qui ne se lit pas comme une adresse. */

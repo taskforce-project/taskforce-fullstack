@@ -2,8 +2,8 @@ import { domainToASCII, domainToUnicode } from "node:url"
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { asciiHostOf, browserAddress, decodePunycode, encodePunycode, hostWritten, mixesAlphabets, readableAddress, readsBack,
-  unicodeHost } from "./site-name"
+import { asciiHostOf, browserAddress, decodePunycode, encodePunycode, hostWritten, mixesAlphabets, mixesScripts, readableAddress,
+  readsBack, unicodeHost } from "./site-name"
 
 /**
  * Le nom d'un site tel qu'une personne le lit, et la forme ASCII que l'espace garde (R161 de #570, second tour). Les lettres
@@ -212,6 +212,28 @@ describe("mixesAlphabets", () => {
   it.each(["\u3002", "\uff0e", "\uff61"])("judges each label between the dots browsers read, %s included (R159 of #598, second round, N1)", (dot) => {
     expect(mixesAlphabets(`docs${dot}ex${CYRILLIC_A}mple${dot}com`)).toBe(true)
     expect(mixesAlphabets(`\u043f\u0440\u0438\u043c\u0435\u0440${dot}com`)).toBe(false)
+  })
+
+  it("a sign shared by a few alphabets counts for each of them: the Japanese long vowel mark, full or half width, the Arabic "
+    + "tatweel, a Bopomofo tone mark", () => {
+    expect(mixesAlphabets("\u30b9\u30fc\u30d1\u30fc.jp")).toBe(false)
+    expect(mixesAlphabets("\u6771\u4eac\u30bf\u30ef\u30fc.jp")).toBe(false)
+    expect(mixesAlphabets("\uff97\uff70\uff92\uff9d.jp")).toBe(false)
+    expect(mixesAlphabets("sony\u30fc.jp")).toBe(false)
+    expect(mixesAlphabets("\u0645\u0640\u062b\u0627\u0644.com")).toBe(false)
+    expect(mixesAlphabets("\u6ce8\u97f3\u3113\u3128\u02cb\u3127\u3123.tw")).toBe(false)
+    // Le signe ne vaut que pour les écritures où il sert : avec du cyrillique, il les mêle.
+    expect(mixesAlphabets("\u0430\u0440\u0440\u04cf\u0435\u30fc.com")).toBe(true)
+  })
+})
+
+describe("mixesScripts", () => {
+  it("judges one label: Korean with hanja and Chinese with Bopomofo do not mix, a label with no letter does not either", () => {
+    expect(mixesScripts("\u97d3\u570b\u8a9e\ud55c\uad6d\uc5b4")).toBe(false)
+    expect(mixesScripts("\u6ce8\u97f3\u3113\u3128")).toBe(false)
+    expect(mixesScripts("2026-12")).toBe(false)
+    expect(mixesScripts("")).toBe(false)
+    expect(mixesScripts("\ud55c\uad6d\u3072\u3089")).toBe(true)
   })
 })
 
