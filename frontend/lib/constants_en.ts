@@ -548,10 +548,10 @@ export const CONSTANTS_EN = {
     // While Team is not on sale (lib/desktop-billing.ts, TEAM_ON_SALE): what it will bring, then where to say you're
     // interested. {email} is the address, shown as it is and linked with the subject filled in.
     teamComing: "Team will let several people work in the same projects, each with a role, and let another person approve a mission's work.",
-    teamContact: "It isn't on sale yet. Interested? Write to {email}.",
+    teamContact: "Team isn't on sale yet. Interested? Write to {email}.",
     copyAddress: "Copy address",
     copied: "Copied",
-    copyFailed: "Couldn't copy it. Select the address to copy it by hand.",
+    copyFailed: "Couldn't copy it. The address is selected: copy it by hand.",
     upgrade: "Upgrade to Team",
     payForTeam: "Pay for Team",
     manage: "Manage subscription",

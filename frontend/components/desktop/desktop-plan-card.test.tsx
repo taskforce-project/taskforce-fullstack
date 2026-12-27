@@ -58,7 +58,7 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
       expect(await screen.findByText(/^Team will let several people work in the same projects/)).toBeInTheDocument()
       const address = screen.getByRole("link", { name: "contact@taskforce-project.fr" })
       expect(address).toHaveAttribute("href", "mailto:contact@taskforce-project.fr?subject=TaskForce%20Team")
-      expect(address.parentElement).toHaveTextContent("It isn't on sale yet. Interested? Write to contact@taskforce-project.fr.")
+      expect(address.parentElement).toHaveTextContent("Team isn't on sale yet. Interested? Write to contact@taskforce-project.fr.")
       expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
       expect(screen.queryByRole("button", { name: "Continue to payment" })).not.toBeInTheDocument()
       unmount()
@@ -86,7 +86,8 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
       const { DesktopPlanCard } = await load({ ...TRIAL, state }, true, false)
       const { unmount } = render(<DesktopPlanCard />)
       const address = await screen.findByRole("link", { name: "contact@taskforce-project.fr" })
-      expect(address.parentElement).toHaveTextContent("It isn't on sale yet. Interested? Write to contact@taskforce-project.fr.")
+      // Seule, la ligne nomme ce qui n'est pas en vente : l'équipe, pas l'essai.
+      expect(address.parentElement).toHaveTextContent(/^Team isn't on sale yet\. Interested\? Write to contact@taskforce-project\.fr\./)
       expect(screen.queryByText(/^Team will let several people/)).not.toBeInTheDocument()
       unmount()
     }
@@ -120,7 +121,8 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     vi.useRealTimers()
     unmount()
 
-    // La copie refusée : rien ne dit « Copied », la zone dit de prendre l'adresse, qui reste là.
+    // La copie refusée : rien ne dit « Copied » ; la carte sélectionne l'adresse entière, et la zone, sur sa propre
+    // ligne, dit de la copier à la main.
     writeText.mockRejectedValue(new Error("Write permission denied."))
     installBridge()
     const again = await load(FREE, false, false)
@@ -128,9 +130,12 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     await act(async () => {
       fireEvent.click(await screen.findByRole("button", { name: "Copy address" }))
     })
-    expect(screen.getByText("Couldn't copy it. Select the address to copy it by hand.")).toHaveAttribute("role", "status")
+    const note = screen.getByText("Couldn't copy it. The address is selected: copy it by hand.")
+    expect(note).toHaveAttribute("role", "status")
+    expect(note).toHaveClass("block")
     expect(screen.queryByText("Copied")).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "contact@taskforce-project.fr" })).toBeInTheDocument()
+    expect(window.getSelection()?.toString()).toBe("contact@taskforce-project.fr")
     Reflect.deleteProperty(navigator, "clipboard")
   })
 

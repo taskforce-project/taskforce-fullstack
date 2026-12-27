@@ -244,13 +244,15 @@ export const COPIED_MS = 2000
 
 /**
  * Ce que l'équipe apportera, puis où écrire : l'adresse telle qu'elle est, en lien vers un e-mail à l'objet rempli, et
- * un bouton qui la copie, pour qui écrit depuis un webmail. Sa zone annoncée dit « Copied », ou que la copie n'a pas
- * marché : l'adresse reste alors à lire. Pendant un essai, seulement l'adresse.
+ * un bouton qui la copie, pour qui écrit depuis un webmail. Sa zone annoncée, sur sa propre ligne, dit « Copied ». Si la
+ * copie n'a pas marché, la carte sélectionne elle-même l'adresse, et la zone dit de la copier à la main. Pendant un
+ * essai, seulement l'adresse.
  */
 function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
   const [before, after = ""] = t.teamContact.split("{email}")
   const [copy, setCopy] = useState<"copied" | "failed" | null>(null)
+  const address = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
     if (copy !== "copied") return
     const timer = setTimeout(() => setCopy(null), COPIED_MS)
@@ -261,6 +263,8 @@ function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
       await navigator.clipboard.writeText(TEAM_CONTACT)
       setCopy("copied")
     } catch {
+      // Un glisser sur le lien le déplace, un double clic n'en prend qu'un mot : l'adresse se sélectionne ici, entière.
+      if (address.current) window.getSelection()?.selectAllChildren(address.current)
       setCopy("failed")
     }
   }
@@ -270,7 +274,7 @@ function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
       {!trialRunning && <p>{t.teamComing}</p>}
       <p>
         {before}
-        <a href={teamContactHref()} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+        <a ref={address} href={teamContactHref()} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
         {after}
         <Button
           type="button"
@@ -283,7 +287,7 @@ function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
         >
           {copy === "copied" ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
         </Button>
-        <span role="status" className="ml-1 text-xs">{copy && copyNote[copy]}</span>
+        <span role="status" className="block text-xs">{copy && copyNote[copy]}</span>
       </p>
     </div>
   )
