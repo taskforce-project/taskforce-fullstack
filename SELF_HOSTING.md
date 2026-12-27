@@ -89,6 +89,10 @@ If you add Google or GitHub to the realm as identity providers, a person may fir
 through one of them. TaskForce then removes the password you set: they sign in with that provider, or get a new
 password with **Forgot password?** or from you.
 
+Leave **Trust email** off for GitHub: the address it gives is then confirmed by email before it counts. Keep the
+realm's first login flow, Keycloak's default: an identity from a provider joins an existing account of the same
+address only from an email sent to that address, or with that account's password when there is no SMTP server.
+
 ## Passkeys
 
 People can add a passkey (Windows Hello, Touch ID, a phone or a security key) in Settings > Security, then sign in
