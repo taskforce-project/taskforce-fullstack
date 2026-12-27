@@ -28,9 +28,12 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.slf4j.LoggerFactory;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 
 import com.taskforce.tf_api.core.event.PayerErasedEvent;
 import com.taskforce.tf_api.modules.billing.stripe.StripeApiException;
@@ -43,7 +46,6 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
  * Hors de la transaction de l'essai, comme après le commit d'une purge ; chaque essai efface ses lignes.
  */
 @Import(ErasedPayerSubscriptions.class)
-@ExtendWith(OutputCaptureExtension.class)
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 @DisplayName("ErasedPayerSubscriptions : le client Stripe d'un compte effacé s'efface chez Stripe, repris jusqu'au succès")
 class ErasedPayerSubscriptionsTest extends AbstractIntegrationTest {
@@ -136,15 +138,27 @@ class ErasedPayerSubscriptionsTest extends AbstractIntegrationTest {
 
     @Test
     @DisplayName("une journée d'échecs (24 tentatives) : chaque échec devient une erreur au journal, qui dit quoi faire")
-    void a_day_of_failures_is_an_error(CapturedOutput output) {
+    void a_day_of_failures_is_an_error() {
         long id = erasure("cus_erase_stuck_day", "sub_erase_stuck_day");
         jdbc.update("UPDATE stripe_erasures SET attempts = 23 WHERE id = ?", id);
         doThrow(new StripeApiException("Stripe did not answer")).when(stripe).deleteCustomer("cus_erase_stuck_day");
-
-        erased.erase(new PayerErasedEvent(id));
+        // Le niveau se lit sur l'événement du journal : la console de l'application ne l'écrit pas.
+        Logger logger = (Logger) LoggerFactory.getLogger(ErasedPayerSubscriptions.class);
+        ListAppender<ILoggingEvent> logs = new ListAppender<>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            erased.erase(new PayerErasedEvent(id));
+        } finally {
+            logger.detachAppender(logs);
+        }
 
         assertThat(row(id)).containsEntry("attempts", 24);
-        assertThat(output).contains("ERROR").contains("is still not deleted after 24 attempts");
+        assertThat(logs.list).anySatisfy(line -> {
+            assertThat(line.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(line.getFormattedMessage()).contains("cus_erase_stuck_day")
+                .contains("is still not deleted after 24 attempts");
+        });
     }
 
     @Test
