@@ -1,15 +1,18 @@
 // The first sign-in through GitHub or Google, tried in a throwaway Keycloak that ops/check-first-login.sh starts and
 // configures with ops/kc-setup.sh. The rule it holds:
+// - a provider never creates an account: without an account of the same address, Keycloak says so, leads back to
+//   the app's sign-in and creates nothing. The realm file holds it alone, and a provider added later follows it;
 // - an identity from a provider never joins an existing account by itself: Keycloak asks, sends an email to the
 //   account's address, and only the link in that email joins them. A provider that vouches for its addresses, as
 //   Google does, changes nothing to that;
-// - the address GitHub gives is not taken as confirmed: a new account made through GitHub confirms it by email;
 // - without that email, nothing is joined and no session opens;
 // - someone already linked signs in as before, without any page.
 // GitHub, a provider like Google, and the mail server are fakes served by this file. Node.js 20 or later, no package.
 //
-//   node ops/check-first-login.mjs first   the first sign-ins
-//   node ops/check-first-login.mjs again   the same people, once kc-setup.sh has run again
+//   node ops/check-first-login.mjs imported   the realm as its file makes it, before kc-setup.sh
+//   node ops/check-first-login.mjs first      the first sign-ins, after kc-setup.sh
+//   node ops/check-first-login.mjs again      the same people, once kc-setup.sh has run again
+//   node ops/check-first-login.mjs settings   the settings of the realm REALM
 import http from 'node:http';
 import net from 'node:net';
 import { randomBytes } from 'node:crypto';
@@ -42,7 +45,11 @@ const GITHUB = {
   gina: { id: 1004, login: 'gina-gh', name: 'Gina Nomail', email: `gina.refused@${DOMAIN}` },
 };
 // The provider that vouches for its addresses (email_verified), as Google does.
-const TRUSTED = { frank: { sub: 'trusted-frank', name: 'Frank Existing', email: `frank@${DOMAIN}` } };
+const TRUSTED = {
+  frank: { sub: 'trusted-frank', name: 'Frank Existing', email: `frank@${DOMAIN}` },
+  henry: { sub: 'trusted-henry', name: 'Henry Newcomer', email: `henry@${DOMAIN}` },
+  ivan: { sub: 'trusted-ivan', name: 'Ivan Newcomer', email: `ivan@${DOMAIN}` },
+};
 // The accounts that exist before any provider, as the service creates them: address confirmed, with a password.
 const ACCOUNTS = ['carol', 'eve.refused', 'frank'].map((name) => `${name}@${DOMAIN}`);
 
@@ -332,27 +339,59 @@ function mailLink(to) {
   return link ? decode(link[0]) : null;
 }
 
+const FLOW = 'taskforce first broker login';
+const NO_ACCOUNT = 'No TaskForce account uses this address yet. Create one with your email address, then sign in with GitHub or Google.';
 const isConfirm = (page) => page.html && /value="linkAccount"/.test(page.html);
 const isLinkSent = (page) => page.text && /instructions to link/i.test(page.text);
-const isVerifySent = (page) => page.text && /verify your email address/i.test(page.text);
 const isSendError = (page) => page.text && /failed to send email/i.test(page.text);
+const isRefused = (page) => Boolean(page.text && page.text.includes(NO_ACCOUNT));
+const backLink = (page) => {
+  const href = page.html && (page.html.match(/<a[^>]*id="backToApplication"[^>]*href="([^"]+)"/) || [])[1];
+  return href ? decode(href) : null;
+};
 const seen = (page) => (page.code ? 'a session' : `the page "${(page.text || '').trim().slice(0, 140)}"`);
 
+// An account as the service creates it, once its address is proved by its code: confirmed, with a password.
+async function createAccount(email) {
+  if (await userOf(email)) return;
+  await admin('/users', {
+    method: 'POST',
+    body: JSON.stringify({
+      username: email,
+      email,
+      emailVerified: true,
+      enabled: true,
+      firstName: 'Existing',
+      lastName: 'Account',
+      credentials: [{ type: 'password', value: randomBytes(18).toString('base64url'), temporary: false }],
+    }),
+  });
+}
+
 // ---------------------------------------------------------------- the rule in Keycloak's settings
-async function settings() {
-  const github = await admin('/identity-provider/instances/github');
-  check('GitHub: its address is not taken as confirmed', github.trustEmail === false, `trustEmail=${github.trustEmail}`);
-  const flow = github.firstBrokerLoginFlowAlias;
-  const google = await admin('/identity-provider/instances/google');
-  check('Google: the same first sign-in', google.firstBrokerLoginFlowAlias === flow, google.firstBrokerLoginFlowAlias);
-  const steps = await admin(`/authentication/flows/${encodeURIComponent(flow)}/executions`);
-  const step = (match) => steps.find(match) || {};
-  check(`its first sign-in (${flow}) asks before joining an existing account`,
-    step((s) => s.providerId === 'idp-confirm-link').requirement === 'REQUIRED');
+// What the realm holds by itself: its file alone, before kc-setup.sh, and after it.
+async function realmRule(label) {
+  const realm = await admin('');
+  check(`${label}: the realm's first sign-in is ${FLOW}`, realm.firstBrokerLoginFlow === FLOW, realm.firstBrokerLoginFlow);
+  check('Keycloak\'s own sign-up page is closed: people sign up through TaskForce', realm.registrationAllowed === false,
+    `registrationAllowed=${realm.registrationAllowed}`);
+  const providers = await admin('/identity-provider/instances');
+  const elsewhere = providers.filter((p) => (p.firstBrokerLoginFlowAlias || realm.firstBrokerLoginFlow) !== FLOW);
+  check('every provider of the realm goes through it', elsewhere.length === 0,
+    elsewhere.map((p) => `${p.alias}: ${p.firstBrokerLoginFlowAlias}`).join(', '));
+  const steps = await admin(`/authentication/flows/${encodeURIComponent(FLOW)}/executions`);
+  const at = (match) => steps.findIndex(match);
+  const step = (match) => steps[at(match)] || {};
+  const detect = at((s) => s.providerId === 'idp-detect-existing-broker-user');
+  const handle = at((s) => / Handle Existing Account$/.test(s.displayName || ''));
+  check('no provider creates an account', step((s) => s.providerId === 'idp-create-user-if-unique').requirement === 'DISABLED');
+  check('it needs an account of the same address first',
+    detect >= 0 && steps[detect].requirement === 'REQUIRED' && handle > detect && steps[handle].requirement === 'REQUIRED');
+  check('it asks before joining that account', step((s) => s.providerId === 'idp-confirm-link').requirement === 'REQUIRED');
   check('then needs the email or the account\'s own password',
     step((s) => / Account verification options$/.test(s.displayName || '')).requirement === 'REQUIRED' &&
       step((s) => s.providerId === 'idp-email-verification').requirement === 'ALTERNATIVE');
-  check('and shows no profile page to a new account', step((s) => s.providerId === 'idp-review-profile').requirement === 'DISABLED');
+  check('and shows no profile page', step((s) => s.providerId === 'idp-review-profile').requirement === 'DISABLED');
   const flows = await admin('/authentication/flows');
   const joining = [];
   for (const top of flows) {
@@ -361,25 +400,47 @@ async function settings() {
     }
   }
   check('no flow of the realm joins an account by itself', joining.length === 0, joining.join(', '));
+  const actions = await admin('/authentication/required-actions');
+  const on = actions.filter((a) => ['CONFIGURE_TOTP', 'webauthn-register', 'UPDATE_PASSWORD'].includes(a.alias) && a.enabled);
+  check('Keycloak asks for no code, passkey or password of its own', on.length === 0, on.map((a) => a.alias).join(', '));
+  check('it still confirms addresses', actions.some((a) => a.alias === 'VERIFY_EMAIL' && a.enabled));
+  const [client] = await admin('/clients?clientId=taskforce-api');
+  check('its pages lead back to the app\'s sign-in', client && client.baseUrl === `${APP_URL}/auth/login`, client && client.baseUrl);
+}
+
+async function providerRule() {
+  const github = await admin('/identity-provider/instances/github');
+  check('GitHub: its address is not taken as confirmed', github.trustEmail === false, `trustEmail=${github.trustEmail}`);
+  const google = await admin('/identity-provider/instances/google');
+  check('Google: on the same first sign-in', (google.firstBrokerLoginFlowAlias || FLOW) === FLOW, google.firstBrokerLoginFlowAlias);
 }
 
 // ---------------------------------------------------------------- the people
-async function newAccountThroughGitHub() {
+// Someone without an account: Keycloak says so, leads back to the app, and creates nothing.
+async function noAccount(idp, as, email, label) {
+  const page = await new Browser(as).signIn(idp, as);
+  check(`${label}: Keycloak says no account uses the address`, isRefused(page) && !page.code, seen(page));
+  check('  and leads back to the app\'s sign-in', backLink(page) === `${APP_URL}/auth/login`, String(backLink(page)));
+  check('  and creates no account', !(await userOf(email)));
+}
+
+// The same person once the account exists: GitHub joins it through the email.
+async function accountFirstThenGitHub() {
+  await createAccount(GITHUB.dave.email);
   const browser = new Browser('dave');
   const first = await browser.signIn('github', 'dave');
-  check('a new account from GitHub: Keycloak first sends an email to confirm the address', isVerifySent(first) && !first.code, seen(first));
+  check('once the account is created, GitHub asks to join it', isConfirm(first) && !first.code, seen(first));
+  if (!isConfirm(first)) return;
+  const sent = await browser.submit(first, { submitAction: 'linkAccount' });
+  check('  and sends an email to its address', isLinkSent(sent) && !sent.code, seen(sent));
   const link = mailLink(GITHUB.dave.email);
-  check('the email arrives, with its link', Boolean(link));
-  if (!link) return;
+  if (!link) return wrong('  the email arrives');
   const after = await browser.open(link);
-  if (!after.code && after.html && /proceed|continue/i.test(after.text)) {
-    Object.assign(after, await browser.follow(after, /proceed|continue|here/i));
-  }
-  check('its link opens the session', Boolean(after.code), seen(after));
+  check('  its link joins them and opens the session', Boolean(after.code), seen(after));
   if (!after.code) return;
   const profile = await profileFor(after.code);
-  check('the service reads a confirmed address', profile.email === GITHUB.dave.email && profile.email_verified === true,
-    JSON.stringify({ email: profile.email, email_verified: profile.email_verified }));
+  const dave = await userOf(GITHUB.dave.email);
+  check('  on that account', profile.sub === dave.id && (await linksOf(GITHUB.dave.email)).includes('github'));
 }
 
 async function existingAccountThroughGitHub() {
@@ -438,9 +499,6 @@ async function noEmail() {
   const sent = await eve.submit(first, { submitAction: 'linkAccount' });
   check('an existing account whose email cannot leave: Keycloak says it failed', isSendError(sent) && !sent.code, seen(sent));
   check('and joins nothing', !(await linksOf(GITHUB.eve.email)).includes('github'));
-  const gina = await new Browser('gina').signIn('github', 'gina');
-  check('a new account whose email cannot leave: no session', !gina.code, seen(gina));
-  console.log(`      (it sees ${seen(gina)})`);
 }
 
 async function alreadyLinked() {
@@ -459,32 +517,28 @@ const phase = process.argv[2];
 await new Promise((resolve) => fake.listen(FAKE_PORT, FAKE_BIND, resolve));
 await new Promise((resolve) => smtp.listen(SMTP_PORT, FAKE_BIND, resolve));
 try {
-  await settings();
-  if (phase === 'first') {
-    for (const email of ACCOUNTS) {
-      if (!(await userOf(email))) {
-        await admin('/users', {
-          method: 'POST',
-          body: JSON.stringify({
-            username: email,
-            email,
-            emailVerified: true,
-            enabled: true,
-            firstName: 'Existing',
-            lastName: 'Account',
-            credentials: [{ type: 'password', value: randomBytes(18).toString('base64url'), temporary: false }],
-          }),
-        });
-      }
-    }
-    await newAccountThroughGitHub();
+  if (phase === 'imported') {
+    await realmRule('the realm file alone');
+    await noAccount('google', 'henry', TRUSTED.henry.email, 'Google without an account');
+  } else if (phase === 'first') {
+    await realmRule('after kc-setup.sh');
+    await providerRule();
+    for (const email of ACCOUNTS) await createAccount(email);
+    await noAccount('github', 'dave', GITHUB.dave.email, 'GitHub without an account');
+    await noAccount('github', 'gina', GITHUB.gina.email, 'GitHub without an account, whose email cannot leave');
+    await accountFirstThenGitHub();
     await existingAccountThroughGitHub();
     await existingAccountThroughTrustedProvider();
     await noEmail();
   } else if (phase === 'again') {
+    await realmRule('after kc-setup.sh again');
+    await providerRule();
     await alreadyLinked();
+    await noAccount('later', 'ivan', TRUSTED.ivan.email, 'a provider added by hand on Keycloak\'s own flow, without an account');
+  } else if (phase === 'settings') {
+    await realmRule(`the realm ${REALM}`);
   } else {
-    throw new Error('usage: node ops/check-first-login.mjs first|again');
+    throw new Error('usage: node ops/check-first-login.mjs imported|first|again|settings');
   }
 } catch (error) {
   wrong(error.stack || String(error));
