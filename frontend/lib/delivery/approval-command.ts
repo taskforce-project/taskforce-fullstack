@@ -4,7 +4,7 @@
 // son code, pour que le texte lu soit celui qui part.
 // ---------------------------------------------------------------------------
 
-import { encodePunycode, hostWritten, LABEL_DOT, labelsOf, READ_AS_DOT, unicodeHost } from "../utils/site-name"
+import { hostWritten, LABEL_DOT, labelsOf, READ_AS_DOT, unicodeHost } from "../utils/site-name"
 
 /** Ce qui se lit avant « Show all » : quelques lignes, et au plus ce nombre de caractères. */
 export const FOLD_LINES = 4
@@ -141,29 +141,6 @@ function tldOf(text: string): string | null {
 }
 
 /**
- * Les domaines de premier niveau qui font d'un mot d'une recherche un nom de site ({@link siteIn}) : les génériques
- * courants, ceux des pays, et ceux que des pays écrivent dans leur écriture (Russie, Bulgarie, Serbie, Ukraine, Biélorussie,
- * Kazakhstan, Macédoine du Nord, Mongolie, Grèce, Union européenne en grec, Arménie), en ASCII.
- */
-const KNOWN_TLDS: ReadonlySet<string> = new Set([
-  ..."com net org info biz edu gov mil int app dev page blog shop store online site website tech cloud xyz top club live news pro name mobi asia tel travel jobs museum aero coop cat post".split(" "),
-  ...("ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg "
-    + "ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gd ge gf gg gh gi "
-    + "gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw "
-    + "ky kz la lb lc li lk lr ls lt lu lv ly ma mc md me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng "
-    + "ni nl no np nr nu nz om pa pe pf pg ph pk pl pm pn pr ps pt pw py qa re ro rs ru rw sa sb sc sd se sg sh si sk sl sm sn "
-    + "so sr ss st su sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws "
-    + "ye yt za zm zw").split(" "),
-  "xn--p1ai", "xn--90ae", "xn--90a3ac", "xn--j1amh", "xn--90ais", "xn--80ao21a", "xn--d1alf", "xn--l1acc", "xn--qxam",
-  "xn--qxa6a", "xn--y9a3aq",
-])
-
-/** Un domaine de premier niveau de {@link KNOWN_TLDS}, écrit lisible ou en ASCII. */
-function knownTld(tld: string): boolean {
-  return KNOWN_TLDS.has(/^[\x00-\x7f]*$/.test(tld) ? tld : `xn--${encodePunycode(tld)}`)
-}
-
-/**
  * Comment se juge un mot du web : comme un nom de site, avec son domaine (null : il n'en a pas), ou comme un mot cherché.
  * `search` : le mot est dans une recherche, pas dans un texte qui est tout entier une adresse ou un nom de site.
  */
@@ -172,21 +149,28 @@ type Scope =
   | { readonly site: false; readonly search: true }
 const SEARCHED: Scope = { site: false, search: true }
 
+/** Ce qui ouvre un mot d'une recherche sans en être : parenthèses, crochets, guillemets droits, courbes ou chevrons. */
+const OPENING = /^[("'\u00ab\u201c\u2018\u201e\u201a[{<]+/u
+/** Ce qui le ferme : les mêmes, la ponctuation, les points de suspension, et un « 's » (`exemple.com's`). */
+const CLOSING = /(?:['\u2019]s|[)"'\u00bb\u201d\u2019\]}>.,;:!?\u2026])+$/u
+/** Un point d'un navigateur ({@link LABEL_DOT}) entre deux lettres ou chiffres : `exemple.com`, pas `exemple[.]com`. */
+const DOT_INSIDE = new RegExp(`[\\p{L}\\p{M}\\p{N}]${LABEL_DOT.source}[\\p{L}\\p{M}\\p{N}]`, "u")
+
 /**
- * Un mot d'une recherche qui a la forme d'un nom de site : `site:` puis un nom, ou un nom suivi d'un domaine connu
- * (`exemple.com`, `exemple.ru/page`, une adresse entière). Il se juge comme un nom de site, avec son domaine ; null pour un
- * autre mot.
+ * Un mot d'une recherche qui a la forme d'un nom de site : `site:` puis un nom, ou un mot qui a un point entre deux lettres
+ * ou chiffres, ce qui l'entoure ôté (`exemple.com`, `“exemple.bank”`, `exemple.com's`, `exemple.ru/page`, une adresse
+ * entière). Il se juge comme un nom de site, avec son domaine, quel qu'il soit (décision de main sur #598, second tour) ; null
+ * pour un autre mot.
  */
 function siteIn(token: string): Scope | null {
-  const bare = token.replace(/^[("'\u00ab[{<]+|[)"'\u00bb\]}>.,;!?]+$/gu, "")
+  const bare = token.replace(OPENING, "").replace(CLOSING, "")
   const named = /^site:/i.test(bare)
+  if (!named && !DOT_INSIDE.test(bare)) return null
   const rest = named ? bare.slice("site:".length) : bare
   const host = (hostWritten(rest) ?? /^[^/?#@]*/u.exec(rest)?.[0] ?? "").replace(/:[0-9]*$/, "").replace(FINAL_DOTS, "")
   const labels = labelsOf(host)
   const last = labels.length > 1 ? labels.at(-1) : undefined
-  const tld = last ? unicodeHost(last).toLowerCase() : null
-  if (named) return { site: true, tld, search: true }
-  return tld !== null && knownTld(tld) ? { site: true, tld, search: true } : null
+  return { site: true, tld: last ? unicodeHost(last).toLowerCase() : null, search: true }
 }
 
 /**

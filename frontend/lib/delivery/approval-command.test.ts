@@ -234,12 +234,12 @@ describe("deux listes, comme Chromium : la stricte partout, la large hors du dom
   })
 
   it("dans une recherche, un mot ne prend que la liste stricte, sauf s'il a la forme d'un nom de site : il se juge alors avec "
-    + "son domaine (décision de main sur #598)", () => {
+    + "son domaine (décisions de main sur #598)", () => {
     // Un vrai mot russe cherché se lit tel quel, seul ou avec d'autres ; un mot tout entier dans la liste stricte se marque.
     expect(webCodes(KARTA)).toEqual([])
     expect(webCodes(`${KARTA} moscow`)).toEqual([])
     expect(webCodes(`${VISA} login`)).toEqual(["U+0475", "U+0456", "U+0455", "U+0430"])
-    // Suivi d'un domaine connu, ou après site:, c'est un nom de site : la liste large vaut, hors du domaine de son écriture.
+    // Avec un point entre deux lettres, ou après site:, c'est un nom de site : la liste large vaut, hors du domaine de son écriture.
     expect(webCodes(`${KARTA}.com moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
     expect(webCodes(`login ${OPENAI}.com/pricing`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
     expect(webCodes(`moscow https://${KARTA}.com/x`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
@@ -249,8 +249,24 @@ describe("deux listes, comme Chromium : la stricte partout, la large hors du dom
     expect(webCodes(`price site:${KARTA}.ru`)).toEqual([])
     expect(webCodes(`${KARTA}.ru moscow`)).toEqual([])
     expect(webCodes(`${KARTA}.xn--p1ai moscow`)).toEqual([])
-    // Un point suivi d'autre chose qu'un domaine connu n'en fait pas un nom de site.
-    expect(webCodes(`${KARTA}.js moscow`)).toEqual([])
+    expect(webCodes(`${KARTA}.js moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+
+  it("dans une recherche, tout mot qui a un point entre deux lettres est un nom de site, quel que soit son domaine, et ce qui "
+    + "l'entoure ôté (décision de main sur #598, second tour, F2)", () => {
+    for (const search of [`${OPENAI}.exchange login`, `${OPENAI}.bank login`, `${OPENAI}.support/help login`,
+      `\u201c${OPENAI}.com\u201d login`, `\u201e${OPENAI}.com\u201c login`, `\u00ab${OPENAI}.com\u00bb login`,
+      `${OPENAI}.com\u2026 login`, `${OPENAI}.com's login`, `${OPENAI}.com\u2019s login`, `${OPENAI}.com's, login`,
+      `${OPENAI}.com-login help`, `[${OPENAI}.com] login`, `${OPENAI}.com: login`]) {
+      expect(webCodes(search)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
+    }
+    // Sous le domaine de son écriture, il se lit tel quel : les abréviations aussi (« t.e. », « i.t.d. », « p.ch. » en grec).
+    expect(webCodes(`\u201c${KARTA}.ru\u201d, ${KARTA}.ru's moscow`)).toEqual([])
+    expect(webCodes("\u0442.\u0435. \u0441\u043f\u043e\u0440\u0442, \u0438.\u0442.\u0434. \u03c0.\u03c7.")).toEqual([])
+    // Un point qui n'est pas entre deux lettres n'en fait pas un nom de site : le mot est cherché, avec la liste stricte.
+    expect(webCodes(`${OPENAI}[.]com login`)).toEqual([])
+    expect(webCodes(`${OPENAI}. login`)).toEqual([])
+    expect(webCodes(`.${OPENAI} login`)).toEqual([])
   })
 
   it("un mot qui a une lettre hors des deux listes se lit tel quel, partout", () => {
