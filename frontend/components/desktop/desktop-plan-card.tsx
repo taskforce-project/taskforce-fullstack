@@ -36,7 +36,8 @@ export const SHOW_READING_MS = 600
  * `billingAction`). Un admin ou un membre lit que la propriétaire s'en occupe. Dans le quart d'heure qui suit l'ouverture
  * du portail, la carte à l'écran relit l'offre en ligne d'elle-même (cf. `viewPlan`). Avec un compte connecté, « Check for
  * changes » la relit tout de suite, et dit dans sa zone annoncée qu'elle cherche, puis que l'offre est à jour, que le
- * service n'a pas répondu, ou qu'il demande d'attendre une minute.
+ * service n'a pas répondu, ou qu'il demande d'attendre une minute. Si elle trouve la session finie, le lien disparaît
+ * avec le compte : « Sign in again » prend son focus.
  *
  * Tant que l'équipe n'est pas en vente (`TEAM_ON_SALE`), la carte ne propose aucun paiement : à qui pourrait la prendre,
  * avec ou sans compte, elle dit ce que l'équipe apportera et l'adresse où dire son intérêt, lisible et sélectionnable,
@@ -61,6 +62,10 @@ export function DesktopPlanCard() {
   const signingIn = useDesktopAccountStore((s) => s.signingIn)
   const signInError = useDesktopAccountStore((s) => s.error)
   const plan = useRef<HTMLDivElement>(null)
+  const checkButton = useRef<HTMLButtonElement>(null)
+  const signInAgainButton = useRef<HTMLButtonElement>(null)
+  // « Check for changes » avait le focus quand la session s'est révélée finie : « Sign in again », qui le remplace, le prend.
+  const focusSignIn = useRef(false)
   const manageHint = useId()
   // Le focus était sur « Try again » quand la ligne a disparu : l'offre qui la remplace le prend.
   const focusWasOnRetry = useRef(false)
@@ -82,6 +87,12 @@ export function DesktopPlanCard() {
     viewPlan(true)
     return () => viewPlan(false)
   }, [viewPlan])
+
+  useLayoutEffect(() => {
+    if (check !== "ended" || !focusSignIn.current) return
+    focusSignIn.current = false
+    signInAgainButton.current?.focus()
+  }, [check])
 
   useLayoutEffect(() => {
     if (!status || !focusWasOnRetry.current) return
@@ -106,7 +117,10 @@ export function DesktopPlanCard() {
     const [found] = await Promise.all([checkPlan(), shown])
     // La session a pris fin en ligne : la coque a détaché le compte. Relu, il ne se dit plus connecté au-dessus, et
     // l'offre Équipe n'est plus proposée ; la ligne de la fin de session reste jusqu'à la reconnexion, qui relance l'app.
-    if (found === "ended") await loadAccount()
+    if (found === "ended") {
+      focusSignIn.current = document.activeElement === checkButton.current
+      await loadAccount()
+    }
     setCheck(found)
   }
 
@@ -163,6 +177,7 @@ export function DesktopPlanCard() {
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
           {signedIn && (
             <Button
+              ref={checkButton}
               variant="link"
               className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
               aria-disabled={check === "checking" || undefined}
@@ -181,6 +196,7 @@ export function DesktopPlanCard() {
           </span>
           {check === "ended" && (
             <Button
+              ref={signInAgainButton}
               variant="link"
               className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
               aria-disabled={signingIn || undefined}

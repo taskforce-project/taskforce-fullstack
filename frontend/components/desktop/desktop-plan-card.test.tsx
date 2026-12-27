@@ -206,6 +206,8 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     getLicenseStatus.mockResolvedValue(FREE)
     await user.click(screen.getByRole("button", { name: "Check for changes" }))
     expect(await screen.findByText("Your session on this computer has ended.")).toBe(screen.getByRole("status"))
+    // Le lien qui avait le focus est parti avec le compte : « Sign in again » le prend.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sign in again" })).toHaveFocus())
     expect(screen.queryByText("TaskForce couldn't reach the service. Try again in a moment.")).not.toBeInTheDocument()
     // La carte du compte, au-dessus, ne dit plus la personne connectée ; rien à payer ni à relire sans compte.
     expect(account).toHaveBeenCalled()
