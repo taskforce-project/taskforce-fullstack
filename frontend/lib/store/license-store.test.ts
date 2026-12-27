@@ -380,6 +380,30 @@ describe("paying for the team from the desktop app", () => {
     store.getState().viewPayment(false)
   })
 
+  it("counts the quarter of an hour of a payment already made from the refusal, not from the page opened before", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    const billing = shellWithBilling()
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_WAIT_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    store.getState().viewPayment(true)
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+
+    // Dix minutes après la page ouverte, une seconde demande : la première est payée, le service n'en ouvre pas d'autre.
+    await pass(time, 10 * 60_000)
+    billing.checkout.mockResolvedValueOnce({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
+    expect(await store.getState().checkout({ interval: "MONTH", seats: 2 })).toBe(false)
+    expect(store.getState().payment).toBe("confirming")
+    // La licence se relit toutes les 30 secondes pendant le quart d'heure qui suit le refus, puis plus d'elle-même.
+    const before = billing.refreshLicense.mock.calls.length
+    await pass(time, PAYMENT_WAIT_MS - 60_000)
+    expect(billing.refreshLicense.mock.calls.length - before).toBe(28)
+    await pass(time, 2 * 60_000)
+    expect(billing.refreshLicense.mock.calls.length - before).toBe(29)
+    store.getState().viewPayment(false)
+  })
+
   it("keeps a payment already made on screen when the dialog closes, for the quarter of an hour of its wait", async () => {
     const time = monotonicTime()
     shellWithBilling({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
