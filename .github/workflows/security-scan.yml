@@ -30,13 +30,28 @@ jobs:
       - name: 📥 Checkout
         uses: actions/checkout@v4
 
-      # Installation directe du binaire Trivy (script officiel). On n'utilise plus
-      # `aquasecurity/trivy-action` : certaines de ses versions épinglent en interne un `setup-trivy`
-      # supprimé (`v0.2.1` introuvable) — un bug de pin transitif qui cassait le job AVANT le scan,
-      # sans rapport avec une faille du code.
+      # Le binaire Trivy d'une version fixée, pris dans ses releases GitHub, et installé seulement si son empreinte
+      # SHA-256 est celle notée ici (le `digest` que GitHub donne pour l'archive de la release). Pas de script pris sur
+      # une branche, ni d'action qui en épingle une autre : une coupure, un fichier changé ou absent arrêtent le job
+      # ici, en le disant. Pour monter de version : la nouvelle version et le `digest` de son archive Linux-64bit
+      # (`gh api repos/aquasecurity/trivy/releases/tags/v<version>`).
       - name: ⬇️ Install Trivy
+        env:
+          TRIVY_VERSION: 0.76.2
+          TRIVY_SHA256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
         run: |
-          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+          archive="trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          url="https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/${archive}"
+          if ! curl -fsSL --retry 5 --retry-delay 10 --retry-all-errors --connect-timeout 20 --max-time 90 \
+              -o "$RUNNER_TEMP/$archive" "$url"; then
+            echo "::error::Trivy ${TRIVY_VERSION} could not be downloaded from $url after 6 attempts."
+            exit 1
+          fi
+          if ! echo "${TRIVY_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict --status; then
+            echo "::error::The Trivy ${TRIVY_VERSION} archive does not have its pinned SHA-256: nothing is installed."
+            exit 1
+          fi
+          sudo tar -xzf "$RUNNER_TEMP/$archive" -C /usr/local/bin trivy
           trivy --version
 
       # 1) Rapport COMPLET (CRITICAL→MEDIUM) → résumé + artefact, sans casser le build.
