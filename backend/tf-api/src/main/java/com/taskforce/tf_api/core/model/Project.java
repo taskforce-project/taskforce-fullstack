@@ -56,6 +56,24 @@ import lombok.Setter;
 @Builder
 public class Project {
 
+    /**
+     * La forme d'une clé de projet, le préfixe de ses issues (« WEB », « API-V2 »), quel que soit le chemin qui la crée :
+     * l'API, un agent par le MCP, l'import d'un outil ou d'un fichier (R159 de #598). Une clé d'issue la redit telle quelle,
+     * jusque dans la carte de Cortex : elle n'y porte ainsi que des capitales, des chiffres et des tirets.
+     */
+    public static final String KEY_PATTERN = "^[A-Z0-9][A-Z0-9-]*$";
+    public static final int KEY_MIN = 2;
+    public static final int KEY_MAX = 10;
+    /** Ce que dit un refus, pour que celui qui l'a écrite, une personne ou un agent, la corrige. */
+    public static final String KEY_FORM = "A project key has 2 to 10 capital letters, digits or hyphens, and starts with a "
+        + "letter or a digit, like WEB or API-V2.";
+    private static final java.util.regex.Pattern KEY = java.util.regex.Pattern.compile(KEY_PATTERN);
+
+    /** Une clé de cette forme ; null n'en est pas une. */
+    public static boolean isKey(String key) {
+        return key != null && key.length() >= KEY_MIN && key.length() <= KEY_MAX && KEY.matcher(key).matches();
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

@@ -1,4 +1,4 @@
-import { commandParts } from "./approval-command"
+import { webParts } from "./approval-command"
 import { FOLD, linkable, type Block, type Line, type Section } from "./verification-words"
 
 /**
@@ -60,7 +60,7 @@ export interface ExportHead {
 
 /** Un texte lu, chaque caractère marqué par son code, comme à l'écran (R161 de #595, F2) ; le reste échappé. */
 function markedHtml(text: string): string {
-  return commandParts(text).map((part) => (part.kind === "text" ? escapeHtml(part.text) : `<span class="mark">${part.code}</span>`)).join("")
+  return webParts(text).map((part) => (part.kind === "text" ? escapeHtml(part.text) : `<span class="mark">${part.code}</span>`)).join("")
 }
 
 function lineText(line: Line): string {

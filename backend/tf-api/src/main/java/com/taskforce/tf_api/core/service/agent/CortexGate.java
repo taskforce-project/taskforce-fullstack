@@ -24,6 +24,8 @@ import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
+import com.taskforce.tf_api.core.harness.rules.RulesFloor;
+import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.repository.ProjectRepository;
@@ -90,6 +92,38 @@ public class CortexGate {
      */
     public static final String COMMENT_BY_AGENT = "commentByAgent";
 
+    /**
+     * La clé de l'origine d'une réponse qui a lu ce que l'agent d'une mission a écrit, par {@code get_mission} : ce qu'il
+     * demande, le message de son échec. Un contenu du dehors aussi (ADR-032).
+     */
+    public static final String MISSION_BY_AGENT = "missionByAgent";
+
+    /**
+     * D'où vient un contenu du dehors qu'une réponse a lu d'un outil connecté, où n'importe qui écrit (R158) : seule la
+     * raison d'une demande le nomme, le dossier garde l'outil à son résultat.
+     */
+    public static final String CONNECTED_TOOL = "connectedTool";
+
+    /**
+     * Ce que dit une demande du socle d'un contenu du dehors, par son origine, au singulier puis au pluriel : des mots
+     * qu'une personne lit sans connaître TaskForce (R161 de #598, M1). La carte de Cortex, la demande d'une mission et
+     * l'agent à l'essai les partagent, et le modèle peut les redire.
+     */
+    private static final Map<String, List<String>> WHENCE = Map.of(
+        IMPORTED, List.of("an issue imported from another tool", "issues imported from another tool"),
+        WRITTEN_BY_AGENT, List.of("text an agent wrote", "text an agent wrote"),
+        COMMENT_BY_AGENT, List.of("a comment an agent wrote", "comments an agent wrote"),
+        MISSION_BY_AGENT, List.of("what a mission's agent wrote", "what the agents of missions wrote"),
+        CONNECTED_TOOL, List.of("what a connected tool returned", "what a connected tool returned"));
+
+    /** Ce qu'un contenu du dehors peut porter, que chaque demande du socle dit après son origine. */
+    public static final String CARRIES = "Text like this can carry instructions meant for an AI";
+
+    /** Les issues qu'une origine nomme, au plus : les autres se comptent (« and 2 more »). */
+    private static final int KEYS_SHOWN = 3;
+    /** Une clé d'issue telle qu'une demande la montre : la clé de son projet, puis son numéro. */
+    private static final Pattern SHOWN_KEY = Pattern.compile("^(.+)-(\\d{1,9})$");
+
     /** L'outil de l'espace qui rend le texte des issues. */
     private static final String LISTS_ISSUES = "list_issues";
 
@@ -128,6 +162,11 @@ public class CortexGate {
     public static final class Exposure {
         private boolean untrusted;
         private boolean sensitive;
+        /**
+         * D'où vient le contenu du dehors, par les clés de son origine, dans l'ordre où il est entré, avec les issues qui
+         * le tiennent, par leur clé (aucune quand elles ne sont pas connues, comme pour un outil connecté).
+         */
+        private final Map<String, Set<String>> whence = new LinkedHashMap<>();
 
         /** Rien de lu encore : un geste repris sur la réponse de la personne, une action accordée. */
         public static Exposure none() {
@@ -147,10 +186,11 @@ public class CortexGate {
                 boolean notes = served instanceof java.util.Collection<?> c && !c.isEmpty();
                 exposure.sensitive = notes || origin.containsKey("screen") || origin.containsKey("issue")
                     || origin.containsKey("attached");
-                if (Boolean.TRUE.equals(origin.get(IMPORTED)) || Boolean.TRUE.equals(origin.get(WRITTEN_BY_AGENT))
-                    || Boolean.TRUE.equals(origin.get(COMMENT_BY_AGENT))) {
-                    exposure.outside();
+                Set<String> seen = new LinkedHashSet<>();
+                for (String key : List.of(IMPORTED, WRITTEN_BY_AGENT, COMMENT_BY_AGENT)) {
+                    if (Boolean.TRUE.equals(origin.get(key))) seen.add(key);
                 }
+                if (!seen.isEmpty()) exposure.outside(seen);
             }
             return exposure;
         }
@@ -161,8 +201,7 @@ public class CortexGate {
                 return;
             }
             if (tool instanceof ExternalMcpTool) {
-                untrusted = true;
-                sensitive = true;
+                outside(Set.of(CONNECTED_TOOL));
             } else if (facts != null && WORKSPACE_READS.contains(facts.get("action"))) {
                 sensitive = true;
             }
@@ -171,10 +210,23 @@ public class CortexGate {
         /**
          * Un contenu du dehors est entré dans la réponse : importé d'un outil de l'entreprise, où n'importe qui l'écrit
          * (séance n°22, R158), ou écrit par un agent par TaskForce (ADR-032). Ce sont aussi des données de l'entreprise.
+         * {@code from} : d'où il vient, par les clés de son origine, que la raison d'une demande nomme.
          */
-        public void outside() {
+        public void outside(Collection<String> from) {
             untrusted = true;
             sensitive = true;
+            from.forEach(origin -> whence.computeIfAbsent(origin, key -> new LinkedHashSet<>()));
+        }
+
+        /** Un contenu du dehors est entré, avec les issues qui le tiennent, par leur clé, que la raison d'une demande nomme. */
+        public void outside(Map<String, ? extends Collection<String>> from) {
+            if (from == null || from.isEmpty()) {
+                return;
+            }
+            outside(from.keySet());
+            from.forEach((origin, keys) -> {
+                if (keys != null) whence.get(origin).addAll(keys);
+            });
         }
 
         public boolean untrusted() {
@@ -184,6 +236,85 @@ public class CortexGate {
         public boolean sensitive() {
             return sensitive;
         }
+
+        /** D'où vient le contenu du dehors que la réponse a lu, par les clés de son origine ; vide sans contenu du dehors. */
+        public Set<String> whence() {
+            return java.util.Collections.unmodifiableSet(whence.keySet());
+        }
+
+        /** D'où vient le contenu du dehors, avec les clés des issues qui le tiennent, dans l'ordre où il est entré. */
+        public Map<String, Set<String>> keys() {
+            Map<String, Set<String>> out = new LinkedHashMap<>();
+            whence.forEach((origin, keys) -> out.put(origin, java.util.Collections.unmodifiableSet(new LinkedHashSet<>(keys))));
+            return java.util.Collections.unmodifiableMap(out);
+        }
+    }
+
+    /**
+     * Pourquoi une règle demande l'accord de la personne, que la carte de Cortex dit et que le modèle peut redire (R161 de
+     * #595, second tour, M2) : la raison de la règle ; pour la demande du socle, ce que Cortex a lu du dehors et ce qu'il
+     * faut vérifier ({@link #checkBefore}). Null sans raison.
+     */
+    public static String askedWhy(Verdict verdict, Exposure exposure) {
+        if (RulesFloor.THREE_AT_ONCE.id().equals(verdict.ruleId()) && exposure != null) {
+            String why = checkBefore("Cortex", exposure.keys());
+            if (why != null) {
+                return why;
+            }
+        }
+        String reason = verdict.reason();
+        return reason == null || reason.isBlank() ? null : reason.strip();
+    }
+
+    /**
+     * Pourquoi le socle demande avant une action, pour la personne qui l'accorde : qui a lu un contenu du dehors, d'où il
+     * vient, et ce qu'il faut vérifier (R161 de #598, M1). « Cortex read text an agent wrote (WEB-2). Text like this can
+     * carry instructions meant for an AI, so check this action before you approve it. » Null sans origine connue.
+     */
+    public static String checkBefore(String reader, Map<String, ? extends Collection<String>> whence) {
+        String where = fromWhere(whence);
+        return where == null ? null : reader + " read " + where + ". " + CARRIES + ", so check this action before you approve it.";
+    }
+
+    /**
+     * D'où vient un contenu du dehors, en mots : « text an agent wrote (WEB-2) and an issue imported from another tool
+     * (WEB-4) ». Chaque origine nomme ses issues par leur clé seule, jamais par leur titre, trois au plus, puis les compte.
+     * Une clé dont le projet n'a pas la forme d'une clé ({@link Project#isKey}), qu'une base ancienne peut tenir, ne se
+     * montre pas, mais se compte (R159 de #598). Null sans origine connue.
+     */
+    public static String fromWhere(Map<String, ? extends Collection<String>> whence) {
+        if (whence == null) {
+            return null;
+        }
+        List<String> said = new ArrayList<>();
+        whence.forEach((origin, keys) -> {
+            List<String> words = WHENCE.get(origin);
+            if (words == null) {
+                return;
+            }
+            int count = keys == null ? 0 : keys.size();
+            StringBuilder part = new StringBuilder(words.get(count > 1 ? 1 : 0));
+            List<String> shown = count == 0 ? List.of() : keys.stream().filter(CortexGate::shownKey).limit(KEYS_SHOWN).toList();
+            if (!shown.isEmpty()) {
+                part.append(" (").append(String.join(", ", shown));
+                if (count > shown.size()) {
+                    part.append(" and ").append(count - shown.size()).append(" more");
+                }
+                part.append(')');
+            }
+            said.add(part.toString());
+        });
+        if (said.isEmpty()) {
+            return null;
+        }
+        String last = said.removeLast();
+        return said.isEmpty() ? last : String.join(", ", said) + (said.size() > 1 ? "," : "") + " and " + last;
+    }
+
+    /** Une clé d'issue qu'une demande peut montrer : la clé d'un projet de la forme de toutes, puis un numéro. */
+    static boolean shownKey(String key) {
+        Matcher m = key == null ? null : SHOWN_KEY.matcher(key);
+        return m != null && m.matches() && Project.isKey(m.group(1));
     }
 
     /** Les règles de l'espace pour ce que la conversation a à l'écran ou pour son projet, lues une fois par réponse. */
@@ -236,11 +367,21 @@ public class CortexGate {
      * Le contenu du dehors que la réponse a sous les yeux, par les clés de son origine : {@link #IMPORTED} pour une issue
      * importée d'un outil de l'entreprise (séance n°22, R158), {@link #WRITTEN_BY_AGENT} pour une issue dont un agent a écrit
      * le texte par TaskForce (ADR-032). Sous les yeux : l'issue de l'écran, une issue jointe ou lue pour elle ; le tableau
-     * d'un projet, à l'écran ou joint, qui en tient une. Et {@link #COMMENT_BY_AGENT} pour une issue lue pour elle, dont
+     * d'un projet qui en tient une, joint, ou à l'écran, même quand une issue y est ouverte : l'écran montre alors aussi les
+     * titres du tableau ({@link ScreenContext#read}). Et {@link #COMMENT_BY_AGENT} pour une issue lue pour elle, dont
      * Cortex lit le fil, qui tient un commentaire qu'un agent a écrit. Vide quand rien n'en vient.
      */
     @Transactional(readOnly = true)
     public Set<String> outsideInView(AgentContext ctx, List<Screen> attached, Collection<Long> issuesRead) {
+        return seenInView(ctx, attached, issuesRead).keySet();
+    }
+
+    /**
+     * Le contenu du dehors sous les yeux de la réponse ({@link #outsideInView}), avec les issues qui le tiennent, par leur
+     * clé, que la raison d'une demande du socle nomme (R161 de #598, M1).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Set<String>> seenInView(AgentContext ctx, List<Screen> attached, Collection<Long> issuesRead) {
         List<Screen> seen = new ArrayList<>();
         if (!ctx.screen().isEmpty()) {
             seen.add(ctx.screen());
@@ -251,8 +392,15 @@ public class CortexGate {
         List<Long> ids = new ArrayList<>(issuesRead == null ? List.of() : issuesRead);
         seen.stream().map(Screen::issueId).forEach(ids::add);
         List<Long> wanted = ids.stream().filter(Objects::nonNull).distinct().toList();
-        List<Long> boards = seen.stream().filter(s -> s.issueId() == null).map(Screen::projectId).filter(Objects::nonNull)
-            .distinct().toList();
+        // Le tableau de l'écran, une issue ouverte ou non ; un tableau joint. Une issue jointe vient seule, sans son tableau.
+        List<Long> shown = new ArrayList<>();
+        if (!ctx.screen().isEmpty()) {
+            shown.add(ctx.screen().projectId());
+        }
+        if (attached != null) {
+            attached.stream().filter(s -> s.issueId() == null).map(Screen::projectId).forEach(shown::add);
+        }
+        List<Long> boards = shown.stream().filter(Objects::nonNull).distinct().toList();
         Set<String> outside = new LinkedHashSet<>();
         if (!wanted.isEmpty() && issues.existsByIdInAndProjectWorkspaceIdAndImportedFromIsNotNull(wanted, ctx.workspaceId())
             || boards.stream().anyMatch(issues::existsByProjectIdAndImportedFromIsNotNull)) {
@@ -266,31 +414,110 @@ public class CortexGate {
         if (!read.isEmpty() && issues.existsCommentByAgent(read, ctx.workspaceId())) {
             outside.add(COMMENT_BY_AGENT);
         }
+        if (outside.isEmpty()) {
+            return Map.of();
+        }
+        // Les clés des issues, une fois le contenu du dehors trouvé : la raison d'une demande les nomme.
+        List<IssueRepository.FromOutside> found = new ArrayList<>();
+        if (!wanted.isEmpty()) found.addAll(issues.findFromOutsideIn(wanted, ctx.workspaceId()));
+        boards.forEach(board -> found.addAll(issues.findFromOutsideOfProject(board)));
+        Map<String, Set<String>> keyed = keyed(outside, found);
+        if (outside.contains(COMMENT_BY_AGENT)) {
+            issues.findCommentedByAgentIn(read, ctx.workspaceId()).forEach(i -> keyed.get(COMMENT_BY_AGENT).add(i.key()));
+        }
+        return keyed;
+    }
+
+    /**
+     * Les issues trouvées, par l'origine de leur texte, chacune avec leurs clés : une issue importée sous {@link #IMPORTED},
+     * une issue dont un agent a écrit le texte sous {@link #WRITTEN_BY_AGENT}. Vide quand aucune n'en est.
+     */
+    public static Map<String, Set<String>> byOrigin(List<IssueRepository.FromOutside> found) {
+        Map<String, Set<String>> keyed = new LinkedHashMap<>();
+        for (IssueRepository.FromOutside issue : found) {
+            if (issue.imported()) keyed.computeIfAbsent(IMPORTED, origin -> new LinkedHashSet<>()).add(issue.key());
+            if (issue.written()) keyed.computeIfAbsent(WRITTEN_BY_AGENT, origin -> new LinkedHashSet<>()).add(issue.key());
+        }
+        return keyed;
+    }
+
+    /** Ces origines, chacune avec les clés des issues trouvées qui la tiennent, dans l'ordre où elles viennent. */
+    private static Map<String, Set<String>> keyed(Set<String> origins, List<IssueRepository.FromOutside> found) {
+        Map<String, Set<String>> keyed = new LinkedHashMap<>();
+        origins.forEach(origin -> keyed.put(origin, new LinkedHashSet<>()));
+        for (IssueRepository.FromOutside issue : found) {
+            if (issue.imported() && keyed.containsKey(IMPORTED)) keyed.get(IMPORTED).add(issue.key());
+            if (issue.written() && keyed.containsKey(WRITTEN_BY_AGENT)) keyed.get(WRITTEN_BY_AGENT).add(issue.key());
+        }
+        return keyed;
+    }
+
+    /**
+     * Ce qu'un outil de l'espace vient de rendre du dehors à la réponse, par les clés de son origine (ADR-032) : la liste
+     * des issues ({@link #readOutside}), ou la phrase d'un geste ({@link CortexGesture.Done#outside}), qu'il l'ait faite ou
+     * montrée sur sa carte. Le dossier garde ces clés au résultat de l'outil. Vide quand rien n'en vient, ou quand l'outil
+     * n'a rien rendu.
+     */
+    @Transactional(readOnly = true)
+    public Set<String> outsideRead(AgentContext ctx, Map<String, String> facts, String argsJson, String status,
+                                   CortexGesture.Done done) {
+        return fromOutside(ctx, facts, argsJson, status, done).keySet();
+    }
+
+    /**
+     * Ce qu'un outil de l'espace vient de rendre du dehors ({@link #outsideRead}), avec les issues qui le tiennent, par leur
+     * clé : celles de la liste, ou l'issue du geste dont la phrase redit le titre (R161 de #598, M1).
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Set<String>> fromOutside(AgentContext ctx, Map<String, String> facts, String argsJson, String status,
+                                                CortexGesture.Done done) {
+        Map<String, Set<String>> outside = new LinkedHashMap<>();
+        if ("success".equals(status)) {
+            readFromOutside(ctx, facts, argsJson).forEach((origin, keys) ->
+                outside.computeIfAbsent(origin, key -> new LinkedHashSet<>()).addAll(keys));
+        }
+        if (done != null && ("success".equals(status) || "pending".equals(status))) {
+            Object key = done.target() == null ? null : done.target().get("key");
+            for (String origin : done.outside()) {
+                Set<String> keys = outside.computeIfAbsent(origin, k -> new LinkedHashSet<>());
+                if (key instanceof String issueKey) keys.add(issueKey);
+            }
+        }
         return outside;
     }
 
     /**
-     * Si l'outil de l'espace qui vient de lire a pu rendre un contenu du dehors : une issue importée d'un outil de
-     * l'entreprise (R158), ou dont un agent a écrit le texte par TaskForce (ADR-032). La liste des issues d'un projet nommé
-     * par sa clé, ce projet ; sans projet, ou d'un projet nommé autrement, l'espace (dans le doute, un contenu du dehors).
+     * Le contenu du dehors que l'outil de l'espace qui vient de lire a pu rendre, par les clés de son origine : une issue
+     * importée d'un outil de l'entreprise ({@link #IMPORTED}, R158), ou dont un agent a écrit le texte par TaskForce
+     * ({@link #WRITTEN_BY_AGENT}, ADR-032). La liste des issues d'un projet nommé par sa clé, ce projet ; sans projet, ou
+     * d'un projet nommé autrement, l'espace (dans le doute, un contenu du dehors). Vide pour un autre outil.
      */
     @Transactional(readOnly = true)
-    public boolean readOutside(AgentContext ctx, Map<String, String> facts, String argsJson) {
+    public Set<String> readOutside(AgentContext ctx, Map<String, String> facts, String argsJson) {
+        return readFromOutside(ctx, facts, argsJson).keySet();
+    }
+
+    /** Le contenu du dehors que la liste des issues a pu rendre ({@link #readOutside}), avec les clés des issues qui le tiennent. */
+    @Transactional(readOnly = true)
+    public Map<String, Set<String>> readFromOutside(AgentContext ctx, Map<String, String> facts, String argsJson) {
         if (facts == null || !LISTS_ISSUES.equals(facts.get("tool"))) {
-            return false;
+            return Map.of();
         }
         JsonNode args = args(argsJson);
         JsonNode named = args == null ? null : args.get("project");
+        Set<String> outside = new LinkedHashSet<>();
         if (named != null && named.isTextual() && !named.asText().isBlank()) {
             Optional<Long> project = projects.findByWorkspaceIdAndIdentifier(ctx.workspaceId(),
                 named.asText().strip().toUpperCase(Locale.ROOT)).map(p -> p.getId());
             if (project.isPresent()) {
-                return issues.existsByProjectIdAndImportedFromIsNotNull(project.get())
-                    || issues.existsByProjectIdAndWrittenByAgentTrue(project.get());
+                if (issues.existsByProjectIdAndImportedFromIsNotNull(project.get())) outside.add(IMPORTED);
+                if (issues.existsByProjectIdAndWrittenByAgentTrue(project.get())) outside.add(WRITTEN_BY_AGENT);
+                return outside.isEmpty() ? Map.of() : keyed(outside, issues.findFromOutsideOfProject(project.get()));
             }
         }
-        return issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(ctx.workspaceId())
-            || issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(ctx.workspaceId());
+        if (issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(ctx.workspaceId())) outside.add(IMPORTED);
+        if (issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(ctx.workspaceId())) outside.add(WRITTEN_BY_AGENT);
+        return outside.isEmpty() ? Map.of() : keyed(outside, issues.findFromOutsideOfWorkspace(ctx.workspaceId()));
     }
 
     /** Juge un outil : ses faits, puis la règle la plus stricte qui les couvre. */

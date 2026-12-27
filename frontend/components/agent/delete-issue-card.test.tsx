@@ -35,6 +35,14 @@ describe("DeleteIssueCard : supprimer une issue depuis la conversation", () => {
     useCortexStore.setState({ deletions: {}, done: [] });
   });
 
+  it("marks its buttons as the card's actions, which the conversation scrolls into view (R159 of #598, second round, F4)", () => {
+    show();
+
+    for (const name of ["Archive", "Delete"]) {
+      expect(screen.getByRole("button", { name }).closest("[data-card-actions]")).not.toBeNull();
+    }
+  });
+
   it("says the issue and what goes with it, and deletes nothing before a click", () => {
     show();
 

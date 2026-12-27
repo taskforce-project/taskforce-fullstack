@@ -4,6 +4,8 @@
 // son code, pour que le texte lu soit celui qui part.
 // ---------------------------------------------------------------------------
 
+import { hostWritten, LABEL_DOT, labelsOf, READ_AS_DOT, unicodeHost } from "../utils/site-name"
+
 /** Ce qui se lit avant « Show all » : quelques lignes, et au plus ce nombre de caractères. */
 export const FOLD_LINES = 4
 export const FOLD_CHARS = 240
@@ -29,6 +31,8 @@ const LOOKALIKES: ReadonlySet<number> = new Set([
   0x0405, 0x0406, 0x0408, 0x0410, 0x0412, 0x0415, 0x041a, 0x041c, 0x041d, 0x041e, 0x0420, 0x0421, 0x0422, 0x0425, 0x04ae,
   0x0430, 0x0433, 0x0435, 0x043e, 0x0440, 0x0441, 0x0443, 0x0445, 0x0455, 0x0456, 0x0458, 0x04af, 0x04bb, 0x04cf, 0x0501,
   0x051b, 0x051d,
+  // Cyrillique, aussi net que sa lettre latine, que Chromium tient pour un sosie (R159 de #598, M1)
+  0x0461, 0x0475, 0x04bd, 0x050d, 0x0517,
   // Grec
   0x0391, 0x0392, 0x0395, 0x0396, 0x0397, 0x0399, 0x039a, 0x039c, 0x039d, 0x039f, 0x03a1, 0x03a4, 0x03a5, 0x03a7, 0x03b1,
   0x03b3, 0x03b9, 0x03bd, 0x03bf, 0x03c1, 0x03c5, 0x03f2, 0x03f3,
@@ -38,13 +42,49 @@ const LOOKALIKES: ReadonlySet<number> = new Set([
   0x0131, 0x01c0, 0x0251, 0x0261, 0x0269, 0x1d04, 0x1d0f, 0x1d1c, 0x1d20, 0x1d21, 0x1d22, 0xa731,
 ])
 
+/** Une lettre de la liste des sosies : d'une autre écriture, ou latine hors ASCII, elle se lit comme une lettre ASCII. */
+function twin(char: string): boolean {
+  return LOOKALIKES.has(char.codePointAt(0) ?? 0)
+}
+
 /**
- * Un caractère hors ASCII qui se fait passer pour une lettre ou un chiffre latin : un sosie d'une autre écriture, ou une
- * forme de compatibilité (pleine chasse, lettre mathématique, `ℓ`) que NFKC ramène à de l'ASCII.
+ * La liste large, par écriture : les lettres dont un mot entier se lit comme un nom latin, celles de Chromium
+ * (`kWholeScriptConfusables`, components/url_formatter/spoof_checks/idn_spoof_checker.cc), et les domaines de premier
+ * niveau où l'écriture est chez elle, ceux de Chromium et ceux de son pays. Un domaine qui s'écrit dans l'écriture est
+ * aussi chez elle (`xn--p1ai` pour la Russie, `xn--qxam` pour la Grèce), comme dans Chromium (R159 de #598, M1).
  */
-function lookalike(char: string): boolean {
-  const code = char.codePointAt(0) ?? 0
-  return code > 0x7f && (LOOKALIKES.has(code) || /^[A-Za-z0-9]+$/.test(char.normalize("NFKC")))
+const WHOLE_SCRIPT: readonly { readonly script: RegExp; readonly letters: ReadonlySet<number>; readonly home: readonly string[] }[] = [
+  {
+    script: /\p{Script=Cyrillic}/u,
+    letters: new Set([0x0430, 0x0433, 0x0435, 0x043a, 0x043c, 0x043e, 0x043f, 0x0440, 0x0441, 0x0442, 0x0443, 0x0445, 0x044a,
+      0x044b, 0x044c, 0x044e, 0x0455, 0x0456, 0x0458, 0x045f, 0x0461, 0x0475, 0x04bb, 0x04bd, 0x04cf, 0x0501, 0x050d, 0x0517,
+      0x051b, 0x051d]),
+    home: ["bg", "by", "kz", "mk", "rs", "ru", "su", "ua", "uz"],
+  },
+  {
+    script: /\p{Script=Greek}/u,
+    letters: new Set([0x03b1, 0x03b7, 0x03b9, 0x03ba, 0x03bd, 0x03bf, 0x03c1, 0x03c4, 0x03c5, 0x03c9]),
+    home: ["cy", "gr"],
+  },
+  {
+    script: /\p{Script=Armenian}/u,
+    letters: new Set([0x0559, 0x0561, 0x0563, 0x0566, 0x0567, 0x056c, 0x0570, 0x0575, 0x0578, 0x057d, 0x0582, 0x0585]),
+    home: ["am"],
+  },
+]
+
+/** Une lettre de la liste large : un sosie, ou une lettre qui, avec d'autres de son écriture, écrit un nom latin. */
+function wideTwin(char: string): boolean {
+  const code = char.toLowerCase().codePointAt(0) ?? 0
+  return twin(char) || WHOLE_SCRIPT.some((entry) => entry.letters.has(code))
+}
+
+/**
+ * Une forme de compatibilité (pleine chasse, lettre mathématique, `ℓ`) que NFKC ramène à une lettre ou un chiffre ASCII :
+ * aucune langue ne s'écrit ainsi.
+ */
+function compatible(char: string): boolean {
+  return (char.codePointAt(0) ?? 0) > 0x7f && /^[A-Za-z0-9]+$/.test(char.normalize("NFKC"))
 }
 
 /**
@@ -62,28 +102,147 @@ const WORD = /[\p{L}\p{M}\p{N}]/u
 const LATIN = /\p{Script_Extensions=Latin}/u
 const ASCII_LETTER = /[A-Za-z]/
 
-/** Un caractère que l'écran ne montre pas pour ce qu'il est : invisible, sosie d'une lettre latine, ou d'une écriture à part. */
-function unseen(char: string): boolean {
+/** Une lettre d'une écriture que l'UAX #31 ne recommande pas. */
+function apart(char: string): boolean {
+  return LETTER.test(char) && !RECOMMENDED.test(char)
+}
+
+/**
+ * Un caractère que l'écran ne montre pas pour ce qu'il est : invisible, forme de compatibilité, lettre d'une écriture à
+ * part ; sauf sur le web (voir {@link markedAt}), sosie d'une lettre latine ; et sur le web, un point que le navigateur lit
+ * comme un point ({@link READ_AS_DOT}), que personne ne distingue du point à la lecture.
+ */
+function unseen(char: string, web: boolean): boolean {
   return char !== "\n" && char !== "\t" && char !== " "
-    && (UNSEEN.test(char) || lookalike(char) || (LETTER.test(char) && !RECOMMENDED.test(char)))
+    && (UNSEEN.test(char) || compatible(char) || apart(char) || (web ? READ_AS_DOT.test(char) : twin(char)))
+}
+
+/**
+ * Une lettre qui passe pour une lettre latine : ASCII, sosie, forme de compatibilité, ou d'une écriture à part. `wide` : avec la
+ * liste large.
+ */
+function passesForLatin(char: string, wide: boolean): boolean {
+  return !LETTER.test(char) || ASCII_LETTER.test(char) || (wide ? wideTwin(char) : twin(char)) || compatible(char) || apart(char)
+}
+
+/** Les points de la fin d'un nom (`exemple.com.`), quels qu'ils soient ({@link LABEL_DOT}). */
+const FINAL_DOTS = /[.\u3002\uFF0E\uFF61]+$/u
+
+/**
+ * Le domaine de premier niveau d'une adresse, ou d'un nom de site écrit seul, lisible et en minuscules (`xn--p1ai`
+ * décodé) ; null pour une recherche, qui n'en a pas. Le nom se coupe sur les points d'un navigateur ({@link labelsOf}).
+ */
+function tldOf(text: string): string | null {
+  const trimmed = text.trim()
+  const bare = new RegExp(`^[^\\s/?#@]+${LABEL_DOT.source}[^\\s/?#@]+$`, "u")
+  const host = hostWritten(trimmed) ?? (bare.test(trimmed) ? trimmed.replace(/:[0-9]*$/, "") : null)
+  const label = host === null ? undefined : labelsOf(host.replace(FINAL_DOTS, "")).at(-1)
+  return label ? unicodeHost(label).toLowerCase() : null
+}
+
+/**
+ * Comment se juge un mot du web : comme un nom de site, avec son domaine (null : il n'en a pas), ou comme un mot cherché.
+ * `search` : le mot est dans une recherche, pas dans un texte qui est tout entier une adresse ou un nom de site.
+ */
+type Scope =
+  | { readonly site: true; readonly tld: string | null; readonly search: boolean }
+  | { readonly site: false; readonly search: true }
+const SEARCHED: Scope = { site: false, search: true }
+
+/** Ce qui ouvre un mot d'une recherche sans en être : parenthèses, crochets, guillemets droits, courbes ou chevrons. */
+const OPENING = /^[("'\u00ab\u201c\u2018\u201e\u201a[{<]+/u
+/** Ce qui le ferme : les mêmes, la ponctuation, les points de suspension, et un « 's » (`exemple.com's`). */
+const CLOSING = /(?:['\u2019]s|[)"'\u00bb\u201d\u2019\]}>.,;:!?\u2026])+$/u
+/** Un point d'un navigateur ({@link LABEL_DOT}) entre deux lettres ou chiffres : `exemple.com`, pas `exemple[.]com`. */
+const DOT_INSIDE = new RegExp(`[\\p{L}\\p{M}\\p{N}]${LABEL_DOT.source}[\\p{L}\\p{M}\\p{N}]`, "u")
+
+/**
+ * Un mot d'une recherche qui a la forme d'un nom de site : `site:` puis un nom, ou un mot qui a un point entre deux lettres
+ * ou chiffres, ce qui l'entoure ôté (`exemple.com`, `“exemple.bank”`, `exemple.com's`, `exemple.ru/page`, une adresse
+ * entière). Il se juge comme un nom de site, avec son domaine, quel qu'il soit (décision de main sur #598, second tour) ; null
+ * pour un autre mot.
+ */
+function siteIn(token: string): Scope | null {
+  const bare = token.replace(OPENING, "").replace(CLOSING, "")
+  const named = /^site:/i.test(bare)
+  if (!named && !DOT_INSIDE.test(bare)) return null
+  const rest = named ? bare.slice("site:".length) : bare
+  const host = (hostWritten(rest) ?? /^[^/?#@]*/u.exec(rest)?.[0] ?? "").replace(/:[0-9]*$/, "").replace(FINAL_DOTS, "")
+  const labels = labelsOf(host)
+  const last = labels.length > 1 ? labels.at(-1) : undefined
+  return { site: true, tld: last ? unicodeHost(last).toLowerCase() : null, search: true }
+}
+
+/**
+ * Comment se juge chaque caractère d'un texte du web. Un texte qui est tout entier une adresse ou un nom de site se juge
+ * avec son domaine, quel qu'il soit : la liste des sources et une page lue n'en donnent pas d'autre. Dans une recherche, un
+ * mot qui a la forme d'un nom de site aussi ({@link siteIn}) ; les autres ne prennent que la liste stricte : un mot cherché
+ * n'est pas une adresse où l'on se fait tromper, et un vrai mot russe n'y est pas un sosie (décision de main sur #598).
+ */
+function scopesOf(text: string, chars: readonly string[]): (at: number) => Scope {
+  const whole = tldOf(text)
+  if (whole !== null) {
+    const site: Scope = { site: true, tld: whole, search: false }
+    return () => site
+  }
+  const scopes: Scope[] = []
+  let start = 0
+  const token = (end: number): void => {
+    const scope = siteIn(chars.slice(start, end).join("")) ?? SEARCHED
+    for (let i = start; i < end; i++) scopes[i] = scope
+  }
+  chars.forEach((char, i) => {
+    if (!/\s/u.test(char)) return
+    token(i)
+    scopes[i] = SEARCHED
+    start = i + 1
+  })
+  token(chars.length)
+  return (at) => scopes[at] ?? SEARCHED
+}
+
+/** Chaque lettre hors ASCII du mot est d'une écriture chez elle sous ce domaine. */
+function atHome(word: readonly string[], tld: string | null): boolean {
+  if (tld === null) return false
+  const foreign = word.filter((char) => LETTER.test(char) && !ASCII_LETTER.test(char))
+  return foreign.length > 0 && foreign.every((char) => {
+    const entry = WHOLE_SCRIPT.find((candidate) => candidate.script.test(char))
+    return entry !== undefined && (entry.home.includes(tld) || Array.from(tld).some((letter) => entry.script.test(letter)))
+  })
 }
 
 /**
  * Les caractères à marquer, par leur rang : ceux qui ne se voient pas pour ce qu'ils sont, et, dans un mot qui a des
  * lettres latines, chaque lettre d'une autre écriture : « кubectl » mêle un к cyrillique à des lettres latines, et le
  * mélange trompe même quand la lettre n'est sur aucune liste de sosies (UTS #39, détection des écritures mêlées).
+ *
+ * `web` : ce qui part pour le web, une adresse ou une recherche. Un sosie n'y trompe que dans un mot dont chaque lettre
+ * passe pour latine, qui se lit alors comme un nom latin (UTS #39, sosie d'une écriture entière) : un vrai nom russe, bulgare
+ * ou grec a presque toujours un sosie, mais aussi une lettre qui n'en a pas, et ne se marque pas (R161 de #595, second tour,
+ * M1). Deux listes, comme Chromium (R159 de #598, M1) : un mot tout entier dans la liste stricte se marque partout ; un mot
+ * tout entier dans la liste large se marque aussi, dans un nom de site, sauf sous un domaine où son écriture est chez elle
+ * (`scope`, voir {@link WHOLE_SCRIPT} et {@link scopesOf}) ; un mot cherché ne prend que la liste stricte. Dans une
+ * recherche, un mot d'une seule lettre ne se juge pas ainsi : c'est un mot de la langue (les prépositions russes et bulgares, la conjonction ukrainienne, l'article grec), pas un
+ * sosie (R159 de #598, second tour, F1).
  */
-function markedAt(chars: readonly string[]): Set<number> {
+function markedAt(chars: readonly string[], web = false, scope: (at: number) => Scope = () => SEARCHED): Set<number> {
   const marked = new Set<number>()
   let word: number[] = []
   const close = (): void => {
-    if (word.some((i) => ASCII_LETTER.test(chars[i] ?? ""))) {
-      for (const i of word) if (LETTER.test(chars[i] ?? "") && !LATIN.test(chars[i] ?? "")) marked.add(i)
+    const letters = word.map((i) => chars[i] ?? "")
+    if (letters.some((char) => ASCII_LETTER.test(char))) {
+      word.forEach((i, k) => { if (LETTER.test(letters[k] ?? "") && !LATIN.test(letters[k] ?? "")) marked.add(i) })
+    }
+    const judged = word.length > 0 ? scope(word[0] ?? 0) : SEARCHED
+    if (web && !(judged.search && word.length === 1)) {
+      const strict = letters.every((char) => passesForLatin(char, false))
+      const wide = !strict && judged.site && letters.every((char) => passesForLatin(char, true)) && !atHome(letters, judged.tld)
+      if (strict || wide) word.forEach((i, k) => { if (wideTwin(letters[k] ?? "")) marked.add(i) })
     }
     word = []
   }
   chars.forEach((char, i) => {
-    if (unseen(char)) marked.add(i)
+    if (unseen(char, web)) marked.add(i)
     if (WORD.test(char)) word.push(i)
     else close()
   })
@@ -105,8 +264,17 @@ export function codeOf(char: string): string {
 
 /** La commande en morceaux, caractère par caractère : jamais au milieu d'une paire de substitution. */
 export function commandParts(text: string): CommandPart[] {
+  return partsOf(text, false)
+}
+
+/** Une adresse ou une recherche du web en morceaux, comme une commande, ses sosies jugés mot par mot ({@link markedAt}). */
+export function webParts(text: string): CommandPart[] {
+  return partsOf(text, true)
+}
+
+function partsOf(text: string, web: boolean): CommandPart[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars)
+  const marked = markedAt(chars, web, web ? scopesOf(text, chars) : undefined)
   const parts: CommandPart[] = []
   let start = 0
   let run = ""
@@ -126,8 +294,17 @@ export function commandParts(text: string): CommandPart[] {
 
 /** Les codes des caractères marqués, chacun une fois, dans l'ordre où ils viennent. */
 export function unseenCodes(text: string): string[] {
+  return codesOf(text, false)
+}
+
+/** Les codes des caractères marqués d'une adresse ou d'une recherche du web ({@link webParts}). */
+export function webCodes(text: string): string[] {
+  return codesOf(text, true)
+}
+
+function codesOf(text: string, web: boolean): string[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars)
+  const marked = markedAt(chars, web, web ? scopesOf(text, chars) : undefined)
   return [...new Set(chars.filter((_, i) => marked.has(i)).map(codeOf))]
 }
 

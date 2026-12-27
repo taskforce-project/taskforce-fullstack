@@ -145,7 +145,7 @@ final class CortexMcpTool implements CortexGesture {
         Object value = DelegatedAgent.actingAs(IssueGestures.CORTEX,
             () -> tool.handler().call(ctx.slug(), ctx.userId(), resolved));
         if (value instanceof IssueGestures.Gesture gesture) {
-            return new Done(gesture.summary(), gesture.issue(), gesture.undo());
+            return new Done(gesture.summary(), gesture.issue(), gesture.undo(), gesture.outside());
         }
         return new Done(write(value), null, null);
     }
@@ -153,7 +153,7 @@ final class CortexMcpTool implements CortexGesture {
     @Override public Done preview(Map<String, Object> args, AgentContext ctx) {
         JsonNode resolved = resolved(args, ctx);
         IssueGestures.Gesture gesture = gestures.preview(tool.name(), ctx.slug(), ctx.userId(), resolved);
-        return gesture == null ? null : new Done(gesture.summary(), gesture.issue(), null);
+        return gesture == null ? null : new Done(gesture.summary(), gesture.issue(), null, gesture.outside());
     }
 
     /**

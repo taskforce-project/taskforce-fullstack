@@ -50,7 +50,7 @@ class ProjectRepoServiceTest {
 
     private Project projectInWorkspace(String slug) {
         Workspace ws = Workspace.builder().slug(slug).build();
-        return Project.builder().id(PROJECT_ID).workspace(ws).name("P").identifier("P").build();
+        return Project.builder().id(PROJECT_ID).workspace(ws).name("P").identifier("PP").build();
     }
 
     private ProjectRepoLinkRequest request(String mode, String repoName, String repoFullName) {

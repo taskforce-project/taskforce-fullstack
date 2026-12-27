@@ -11,9 +11,11 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -55,6 +57,7 @@ import com.taskforce.tf_api.core.service.CycleService;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.core.service.agent.Question;
 import com.taskforce.tf_api.core.service.agent.QuestionNeeded;
 import com.taskforce.tf_api.core.service.agent.Screen;
@@ -148,10 +151,21 @@ public class IssueGestures {
     /**
      * Ce que rend un geste : la phrase qui le dit, l'issue qu'il touche ({@code issueId}, {@code projectId}, {@code key},
      * {@code title}, et {@code runId} de sa mission), ses changements, ce qu'un client lit en plus (le commentaire, la
-     * mission), et de quoi le défaire (R77), que seul le dossier de Cortex garde.
+     * mission), et de quoi le défaire (R77), que seul le dossier de Cortex garde. Et ce que la phrase tient du dehors, par
+     * les clés de son origine ({@link CortexGate#MISSION_BY_AGENT}) : Cortex le compte pour la suite de sa réponse (ADR-032).
      */
     public record Gesture(String summary, Map<String, Object> issue, List<Change> changes, Map<String, Object> detail,
-                          Map<String, Object> undo) {
+                          Map<String, Object> undo, Set<String> outside) {
+
+        public Gesture {
+            outside = outside == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(outside));
+        }
+
+        /** Un geste dont la phrase ne tient rien du dehors. */
+        public Gesture(String summary, Map<String, Object> issue, List<Change> changes, Map<String, Object> detail,
+                       Map<String, Object> undo) {
+            this(summary, issue, changes, detail, undo, Set.of());
+        }
 
         /** Ce que lit un client MCP : tout, sauf de quoi défaire le geste. Un geste sur un projet n'a pas d'issue. */
         public Map<String, Object> forClient() {
@@ -265,13 +279,13 @@ public class IssueGestures {
             List<IssueResponse> pool = board ? candidates : visibleIssues(slug, userId);
             if (!writesAKey(request, pool)) {
                 IssueStatusResponse column = namedColumn(request, columnsOf(slug, userId, screen, pool), picked);
-                if (column != null) return inColumn(args, column, pool, request, candidates, screen, question);
+                if (column != null) return inColumn(slug, args, column, pool, request, candidates, screen, question);
             }
         }
         if (found != null) return found;
         List<IssueResponse> named = asked.isEmpty() ? List.of() : designated(candidates, asked);
         if (named.size() == 1) return resolvedTo(args, named.get(0));
-        throw new QuestionNeeded(whichIssue(question, named.isEmpty() ? candidates : named, screen));
+        throw whichIssue(slug, question, named.isEmpty() ? candidates : named, screen);
     }
 
     /**
@@ -279,8 +293,8 @@ public class IssueGestures {
      * titre (« supprime Ajouter la version LTS, celle qui est dans In review by AI ») ; sinon la question de TaskForce,
      * avec celles de la colonne en choix, ou l'écran quand la colonne est vide.
      */
-    private JsonNode inColumn(JsonNode args, IssueStatusResponse column, List<IssueResponse> pool, String request,
-                              List<IssueResponse> screenIssues, Screen screen, String question) {
+    private JsonNode inColumn(String slug, JsonNode args, IssueStatusResponse column, List<IssueResponse> pool,
+                              String request, List<IssueResponse> screenIssues, Screen screen, String question) {
         // Par son nom : sans tableau à l'écran, des projets différents ont des colonnes homonymes.
         String name = IssueFields.key(column.getName());
         List<IssueResponse> there = pool.stream()
@@ -294,7 +308,7 @@ public class IssueGestures {
         if (chosen.size() == 1) return resolvedTo(args, chosen.get(0));
         String why = chosen.isEmpty() ? "No issue is in " + column.getName() + ". "
             : chosen.size() + " issues are in " + column.getName() + ". ";
-        throw new QuestionNeeded(whichIssue(why + question, chosen.isEmpty() ? screenIssues : chosen, screen));
+        throw whichIssue(slug, why + question, chosen.isEmpty() ? screenIssues : chosen, screen);
     }
 
     /**
@@ -328,6 +342,23 @@ public class IssueGestures {
         out.put("projectId", issue.getProjectId());
         out.put("issueId", issue.getId());
         return out;
+    }
+
+    /**
+     * La question « laquelle ? », avec ces issues en choix, et ce que leurs titres redisent du dehors : une issue importée,
+     * ou dont un agent a écrit le texte, compte comme la phrase d'un geste qui la nomme ({@link #outsideOf}). Sans tableau
+     * à l'écran, les choix viennent de chaque projet que la personne voit, que rien d'autre ne compte (R159 de #598, F1).
+     */
+    private QuestionNeeded whichIssue(String slug, String question, List<IssueResponse> shown, Screen screen) {
+        return new QuestionNeeded(whichIssue(question, shown, screen), outsideAmong(slug, shown));
+    }
+
+    /** Les issues de ces choix venues du dehors, par l'origine de leur texte et leur clé ; vide quand aucune n'en est. */
+    private Map<String, Set<String>> outsideAmong(String slug, List<IssueResponse> shown) {
+        List<Long> ids = shown.stream().map(IssueResponse::getId).filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) return Map.of();
+        Long workspaceId = workspaces.findBySlug(slug).map(Workspace::getId).orElse(null);
+        return workspaceId == null ? Map.of() : CortexGate.byOrigin(issues.findFromOutsideIn(ids, workspaceId));
     }
 
     /** La question « laquelle ? », avec ces issues en choix : l'issue ouverte, quand elle en est, en défaut. */
@@ -579,7 +610,7 @@ public class IssueGestures {
 
         if (changes.isEmpty()) {
             return new Gesture(named(before) + " already has these values: nothing changed.", ref(before, projectId, null),
-                List.of(), Map.of(), null);
+                List.of(), Map.of(), null, outsideOf(before));
         }
         IssueResponse after = changes.stream().allMatch(c -> "cycle".equals(c.field())) ? before
             : issueService.updateIssue(slug, projectId, issueId, request, userId);
@@ -590,7 +621,7 @@ public class IssueGestures {
         restore.put("key", after.getIdentifier());
         restore.put("fields", undo);
         return new Gesture("Updated " + named(after) + ": " + said(changes) + ".", ref(after, projectId, null), changes,
-            Map.of(), restore);
+            Map.of(), restore, outsideOf(after));
     }
 
     /** La colonne, par son nom (« To Do » est « Todo ») ou son id ; inconnue, l'erreur dit les colonnes du projet. */
@@ -889,7 +920,7 @@ public class IssueGestures {
         undo.put("key", issue.getIdentifier());
         undo.put("commentId", comment.getId());
         return new Gesture("Commented on " + named(issue) + ".", ref(issue, projectId, null), List.of(),
-            Map.of("comment", comment), undo);
+            Map.of("comment", comment), undo, outsideOf(issue));
     }
 
     /** Retire le commentaire que Cortex a écrit (« Undo ») ; déjà supprimé, la réponse le dit. */
@@ -930,7 +961,8 @@ public class IssueGestures {
         String column = doomed.issue().getStatus() == null ? "" : ", in " + doomed.issue().getStatus().getName() + ",";
         return new Gesture("Deleting " + named(doomed.issue()) + column + " removes it for good" + doomed.goesWith()
             + ". Archiving hides it from the board and can be undone. The person chooses on the card below, Archive or "
-            + "Delete: do not ask them to confirm in writing.", doomed.target(), List.of(), Map.of(), null);
+            + "Delete: do not ask them to confirm in writing.", doomed.target(), List.of(), Map.of(), null,
+            outsideOf(doomed.issue()));
     }
 
     /**
@@ -943,9 +975,11 @@ public class IssueGestures {
             throw new BusinessException(doomed.issue().getIdentifier() + " has a mission at work: wait for its result, "
                 + "or discard it, before deleting the issue.");
         }
+        // Ce que son titre tenait du dehors se lit avant qu'elle parte : après, l'issue n'est plus là pour le dire.
+        Set<String> outside = outsideOf(doomed.issue());
         issueService.deleteIssue(slug, requiredLong(args, "projectId"), doomed.issue().getId(), userId);
         return new Gesture("Deleted " + named(doomed.issue()) + doomed.goesWith() + ".", doomed.target(), List.of(),
-            Map.of(), null);
+            Map.of(), null, outside);
     }
 
     /** L'issue qu'on supprimerait, et ce qui partirait avec elle. */
@@ -995,8 +1029,10 @@ public class IssueGestures {
         // Une mission déjà au travail sur l'issue : une deuxième partirait à côté (vérification du 02/11/2026).
         DeliveryRunResponse current = deliveryService.latestRun(slug, issueId, userId).orElse(null);
         if (current != null && ("QUEUED".equals(current.status()) || "RUNNING".equals(current.status()))) {
-            throw new BusinessException(named(issue) + " already has a mission at work: follow it with get_mission, or "
-                + "wait for its result before delegating again.");
+            // Par sa clé seule : un échec ne dit pas d'où vient ce qu'il redit, et son titre peut venir du dehors
+            // (ADR-032).
+            throw new BusinessException(issue.getIdentifier() + " already has a mission at work: follow it with "
+                + "get_mission, or wait for its result before delegating again.");
         }
         // D'où vient la mission, pour son dossier : Cortex dans la conversation, ou un client du serveur MCP (Claude Code).
         DeliveryService.Origin origin = CORTEX.equals(DelegatedAgent.current().orElse(null))
@@ -1005,7 +1041,8 @@ public class IssueGestures {
         deliveryRunner.execute(run.id());
         return new Gesture("Delegated " + named(issue) + " to " + provider.displayName() + ". It starts when the runner "
             + "picks it up; what it asks and its result come to the person on the card below.",
-            ref(issue, projectId, run.id()), List.of(), Map.of("mission", mission(run, List.of())), null);
+            ref(issue, projectId, run.id()), List.of(), Map.of("mission", mission(run, List.of())), null,
+            outsideOf(issue));
     }
 
     /**
@@ -1019,14 +1056,27 @@ public class IssueGestures {
         DeliveryRunResponse run = deliveryService.latestRun(slug, issueId, userId).orElse(null);
         if (run == null) {
             return new Gesture(named(issue) + " has no mission: nobody has delegated it to an agent yet.",
-                ref(issue, projectId, null), List.of(), Map.of(), null);
+                ref(issue, projectId, null), List.of(), Map.of(), null, outsideOf(issue));
         }
         List<DeliveryRunActivityResponse.Approval> waiting = "RUNNING".equals(run.status())
             ? activityService.activity(slug, run.id(), Integer.MAX_VALUE, userId).approvals().stream()
                 .filter(a -> "PENDING".equals(a.status())).toList()
             : List.of();
+        Set<String> outside = new LinkedHashSet<>(outsideOf(issue));
+        outside.addAll(byMission(run, waiting));
         return new Gesture("The mission on " + named(issue) + state(run, waiting), ref(issue, projectId, run.id()),
-            List.of(), Map.of("mission", mission(run, waiting)), null);
+            List.of(), Map.of("mission", mission(run, waiting)), null, outside);
+    }
+
+    /**
+     * Ce que la phrase de {@link #state} redit de la mission, que son agent a écrit (ADR-032) : ce qu'il demande, et le
+     * message de son échec, que le runner tire de son travail. Pas ce que TaskForce dit lui-même : l'état, un départ refusé.
+     */
+    private static Set<String> byMission(DeliveryRunResponse run, List<DeliveryRunActivityResponse.Approval> waiting) {
+        boolean asks = "RUNNING".equals(run.status()) && !waiting.isEmpty();
+        boolean failed = !Set.of("QUEUED", "RUNNING", "DONE").contains(run.status()) && !"STOPPED".equals(run.outcome())
+            && !run.refused() && run.error() != null && !run.error().isBlank();
+        return asks || failed ? Set.of(CortexGate.MISSION_BY_AGENT) : Set.of();
     }
 
     /** Où en est la mission, en une phrase que l'agent redit ; ce que la personne seule décide est dit tel quel. */
@@ -1131,6 +1181,21 @@ public class IssueGestures {
 
     private static String named(IssueResponse issue) {
         return issue.getIdentifier() + " \"" + issue.getTitle() + "\"";
+    }
+
+    /**
+     * Ce que le titre d'une issue, que la phrase d'un geste redit ({@link #named}), tient du dehors (ADR-032) : une issue
+     * importée d'un outil de l'entreprise ({@link CortexGate#IMPORTED}), ou dont un agent a écrit le texte par TaskForce
+     * ({@link CortexGate#WRITTEN_BY_AGENT}). Cortex le compte comme un contenu du dehors, comme l'issue à l'écran.
+     */
+    private Set<String> outsideOf(IssueResponse issue) {
+        if (issue == null || issue.getId() == null) return Set.of();
+        Issue found = issues.findById(issue.getId()).orElse(null);
+        if (found == null) return Set.of();
+        Set<String> outside = new LinkedHashSet<>();
+        if (found.getImportedFrom() != null) outside.add(CortexGate.IMPORTED);
+        if (found.isWrittenByAgent()) outside.add(CortexGate.WRITTEN_BY_AGENT);
+        return outside;
     }
 
     /** Les changements en une phrase : « column from Todo to In Progress; assignee from nobody to Pierre ». */
