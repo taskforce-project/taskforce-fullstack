@@ -219,27 +219,145 @@ const TOGETHER: readonly (readonly string[])[] = [
 const SCRIPTS = ["Latin", "Cyrillic", "Greek", "Armenian", "Georgian", "Hebrew", "Arabic", "Syriac", "Thaana", "Devanagari",
   "Bengali", "Gurmukhi", "Gujarati", "Oriya", "Tamil", "Telugu", "Kannada", "Malayalam", "Sinhala", "Thai", "Lao", "Tibetan",
   "Myanmar", "Khmer", "Ethiopic", "Cherokee", "Han", "Hiragana", "Katakana", "Bopomofo", "Hangul", "Mongolian", "Tifinagh",
-  "Canadian_Aboriginal", "Lisu", "Coptic", "Osage", "Vai"].map((name) => ({ name, test: new RegExp(`\\p{Script=${name}}`, "u") }))
+  "Canadian_Aboriginal", "Lisu", "Coptic", "Osage", "Vai"].map((name) => ({ name, own: new RegExp(`\\p{Script=${name}}`, "u") }))
 const LETTER = /\p{L}/u
+const COMMON = /[\p{Script=Common}\p{Script=Inherited}]/u
 
-/** L'écriture d'une lettre, ou `other` pour une écriture de plus. */
-function scriptOf(char: string): string {
-  return SCRIPTS.find((script) => script.test.test(char))?.name ?? "other"
+/**
+ * Les signes qu'une étiquette tient sans mêler ses écritures, chacun avec l'écriture où il sert : une liste fermée. Un signe
+ * de la liste ne compte pour son écriture que dans une étiquette qui en a une lettre ; ailleurs, et pour tout autre signe,
+ * il compte pour une écriture de plus. L'apostrophe de modification (U+02BC) n'en est pas : Chromium la refuse dans un nom,
+ * parce qu'elle se lit comme un guillemet.
+ */
+const SERVES: ReadonlyMap<string, readonly string[]> = new Map([
+  // Le trait d'allongement des kana, et sa forme demi-chasse : \u30e9\u30fc\u30e1\u30f3, \uff97\uff70\uff92\uff9d.
+  ["\u30fc", ["Hiragana", "Katakana"]],
+  ["\uff70", ["Hiragana", "Katakana"]],
+  // Les signes sonores demi-chasse des kana, que l'URL lit avec leur kana : \uff83\uff9e\uff70\uff80 se lit \u30c7\u30fc\u30bf.
+  ["\uff9e", ["Hiragana", "Katakana"]],
+  ["\uff9f", ["Hiragana", "Katakana"]],
+  // Le tatweel, qui allonge le trait d'un mot arabe ou syriaque : \u0645\u0640\u062b\u0627\u0644.
+  ["\u0640", ["Arabic", "Syriac"]],
+  // Les tons du bopomofo, qui suivent une syllabe : \u3113\u3128\u02cb.
+  ["\u02c7", ["Bopomofo"]],
+  ["\u02c9", ["Bopomofo"]],
+  ["\u02ca", ["Bopomofo"]],
+  ["\u02cb", ["Bopomofo"]],
+])
+
+const READ = new Map<string, string>()
+
+/**
+ * Un caractère tel que l'URL standard le lit dans un nom (UTS #46 : en minuscules, en NFC, une forme de compatibilité ramenée
+ * à la sienne) : le signe numéral grec U+0374 s'y lit U+02B9, un A pleine chasse se lit a. Un caractère que l'URL ne lit pas
+ * seul, comme un signe qui se combine : sa forme NFKC, en minuscules.
+ */
+export function readInHost(char: string): string {
+  if (/^[\x00-\x7f]*$/.test(char)) return char.toLowerCase()
+  const known = READ.get(char)
+  if (known !== undefined) return known
+  let read: string
+  try {
+    const host = new URL(`https://${char}/`).hostname
+    read = /^xn--/.test(host) ? decodePunycode(host.slice(4)) ?? char : host
+  } catch {
+    read = char.normalize("NFKC").toLowerCase()
+  }
+  READ.set(char, read)
+  return read
+}
+
+/** Les lettres que l'URL lit pour un caractère ({@link readInHost}). */
+function readLetters(char: string): string[] {
+  return Array.from(readInHost(char)).filter((letter) => LETTER.test(letter))
 }
 
 /**
- * Le nom d'un site mêle des alphabets : une de ses étiquettes a des lettres de deux écritures, hors des mélanges qu'admet
- * UTS #39 (`exаmple` avec un а cyrillique, pas `例え`). Jugé sur le nom lisible : `xn--exmple-4nf` le mêle aussi.
+ * Un signe : une lettre commune à plusieurs écritures, ou héritée (le signe numéral grec, l'apostrophe de modification, une
+ * lettre mathématique), écrite ainsi ou lue ainsi par l'URL.
+ */
+export function isSign(char: string): boolean {
+  const read = readLetters(char)
+  return (LETTER.test(char) && COMMON.test(char)) || (read.length > 0 && read.every((letter) => COMMON.test(letter)))
+}
+
+/** Les écritures où sert un signe de la liste fermée ({@link SERVES}) ; vide pour un autre caractère. */
+function servedBy(char: string): readonly string[] {
+  return SERVES.get(char) ?? []
+}
+
+/** Un signe de la liste fermée ({@link SERVES}). */
+export function isServingSign(char: string): boolean {
+  return servedBy(char).length > 0
+}
+
+/** Une lettre de l'étiquette, à son rang (en caractères) dans l'étiquette écrite, et les écritures pour lesquelles elle compte. */
+export interface JudgedLetter {
+  readonly at: number
+  readonly scripts: readonly string[]
+}
+
+/**
+ * Les écritures pour lesquelles compte chaque lettre : la sienne ; pour un signe de la liste ({@link SERVES}), l'écriture où il
+ * sert, si l'étiquette en a une lettre ; `other` pour une écriture de plus.
+ */
+function judged(letters: readonly { readonly at: number; readonly letter: string }[]): JudgedLetter[] {
+  const own = letters.map(({ letter }) => SCRIPTS.find((script) => script.own.test(letter))?.name)
+  const present = new Set(own.filter((name) => name !== undefined))
+  return letters.map(({ at, letter }, k) => {
+    const name = own[k]
+    if (name !== undefined) return { at, scripts: [name] }
+    const serves = servedBy(letter).filter((script) => present.has(script))
+    return { at, scripts: serves.length > 0 ? serves : ["other"] }
+  })
+}
+
+/**
+ * Les lettres d'une étiquette, chacune à son rang dans l'étiquette écrite, avec les écritures pour lesquelles elle compte
+ * ({@link judged}) : telles qu'elles sont écrites, et telles que l'URL standard les lit ({@link readInHost}).
+ */
+export function lettersOf(label: string): { readonly written: JudgedLetter[]; readonly read: JudgedLetter[] } {
+  const chars = Array.from(label)
+  return {
+    written: judged(chars.flatMap((letter, at) => (LETTER.test(letter) ? [{ at, letter }] : []))),
+    read: judged(chars.flatMap((char, at) => readLetters(char).map((letter) => ({ at, letter })))),
+  }
+}
+
+/** Des lettres qui ne tiennent ni dans une seule écriture ni dans l'un des mélanges qu'admet UTS #39 ({@link TOGETHER}). */
+function mixed(letters: readonly JudgedLetter[]): boolean {
+  const fits = (group: readonly string[]): boolean => letters.every(({ scripts }) => scripts.some((script) => group.includes(script)))
+  return !fits(["other"]) && !SCRIPTS.some((script) => fits([script.name])) && !TOGETHER.some(fits)
+}
+
+/**
+ * Une étiquette mêle des écritures, telle qu'elle est écrite ou telle que l'URL standard la lit ({@link lettersOf}) : une
+ * écriture du nom n'échappe jamais au jugement du nom que lit le navigateur. `example` écrit avec un a cyrillique les mêle,
+ * comme un nom cyrillique qui prend une lettre chinoise ou un signe hors de son écriture ; un nom japonais (kanji, kana, trait
+ * d'allongement) ou coréen avec des hanja ne les mêle pas. La même règle juge la liste des sources et le nom d'un site sur la
+ * carte d'une demande, la page de vérification et son export.
+ */
+export function mixesScripts(label: string): boolean {
+  const { written, read } = lettersOf(label)
+  return mixed(written) || mixed(read)
+}
+
+/**
+ * Le nom d'un site mêle des alphabets : une de ses étiquettes mêle des écritures ({@link mixesScripts}). Jugé sur le nom
+ * lisible : `xn--exmple-4nf` les mêle aussi.
  */
 export function mixesAlphabets(host: string): boolean {
-  return labelsOf(unicodeHost(host)).some((label) => {
-    const scripts = new Set(Array.from(label).filter((char) => LETTER.test(char)).map(scriptOf))
-    return scripts.size > 1 && !TOGETHER.some((allowed) => [...scripts].every((script) => allowed.includes(script)))
-  })
+  return labelsOf(unicodeHost(host)).some(mixesScripts)
 }
 
 /** Le nom d'une adresse telle qu'on l'écrit, pour en juger les alphabets ; null pour ce qui ne se lit pas comme une adresse. */
 export function hostWritten(address: string): string | null {
-  const host = siteOf(address)?.host ?? ""
-  return host ? host : null
+  return hostWrittenAt(address)?.host ?? null
+}
+
+/** Le nom de {@link hostWritten}, et où il commence dans l'adresse telle qu'elle est écrite (en unités UTF-16). */
+export function hostWrittenAt(address: string): { readonly at: number; readonly host: string } | null {
+  const site = siteOf(address)
+  if (!site?.host) return null
+  return { at: address.length - address.trimStart().length + site.head.length, host: site.host }
 }

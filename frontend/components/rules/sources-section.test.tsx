@@ -129,6 +129,26 @@ describe("SourcesSection", () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
+  it("a whole look-alike that takes a sign is warned of, and marked in the list with its sign, however the sign is written "
+    + "(R159 of #603)", async () => {
+    // xn--mqa75epa7ba27f.com : un nom cyrillique qui se lit comme un nom latin, suivi de l'apostrophe de modification ;
+    // xn--jqa73caha.com : un nom grec qui se lit comme un nom latin, suivi du prime, que l'URL lit aussi pour le signe numéral.
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://xn--mqa75epa7ba27f.com/", note: null },
+      { ...SOURCE, id: 2, url: "https://xn--jqa73caha.com/", note: null }], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+    const [apple, greek] = screen.getAllByRole("listitem")
+    expect(apple).toHaveTextContent("https://U+0430U+0440U+0440U+04CFU+0435U+02BC.com/")
+    expect(greek).toHaveTextContent("https://U+03BFU+03C1U+03C1U+03BFU+02B9.com/")
+
+    const address = screen.getByLabelText("Address")
+    for (const typed of ["https://\u0430\u0440\u0440\u04cf\u0435\u02bc.com/", "https://\u03bf\u03c1\u03c1\u03bf\u0374.com/",
+      "https://pa\u02c7ypal.com/"]) {
+      await userEvent.clear(address)
+      await userEvent.type(address, typed)
+      expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
+    }
+  })
+
   it("a whole name in Cyrillic is marked in the list with the wide list of Chromium, not under its country's domain (R159 of #598, M1)", () => {
     // xn--80aj0afd9k.com : « openai » tout en cyrillique, avec le n U+043F de la liste large ; xn--80aa2azak.ru : « karta » (carte,
     // en russe) en cyrillique, sous .ru.
