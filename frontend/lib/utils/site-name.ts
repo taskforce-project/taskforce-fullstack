@@ -242,8 +242,8 @@ function scriptsOf(char: string): readonly string[] {
 /**
  * Une étiquette mêle des écritures : ses lettres ne tiennent ni dans une seule écriture ni dans l'un des mélanges qu'admet
  * UTS #39 ({@link TOGETHER}). `example` écrit avec un a cyrillique les mêle, comme un nom cyrillique qui prend une lettre
- * chinoise ; un nom japonais (kanji, kana, trait d'allongement) ou coréen avec des hanja ne les mêle pas. Exportée, pour
- * qu'une étiquette se juge partout de même.
+ * chinoise ; un nom japonais (kanji, kana, trait d'allongement) ou coréen avec des hanja ne les mêle pas. La même règle
+ * juge la liste des sources et le nom d'un site sur la carte d'une demande, la page de vérification et son export.
  */
 export function mixesScripts(label: string): boolean {
   const letters = Array.from(label).filter((char) => LETTER.test(char)).map(scriptsOf)
@@ -261,6 +261,12 @@ export function mixesAlphabets(host: string): boolean {
 
 /** Le nom d'une adresse telle qu'on l'écrit, pour en juger les alphabets ; null pour ce qui ne se lit pas comme une adresse. */
 export function hostWritten(address: string): string | null {
-  const host = siteOf(address)?.host ?? ""
-  return host ? host : null
+  return hostWrittenAt(address)?.host ?? null
+}
+
+/** Le nom de {@link hostWritten}, et où il commence dans l'adresse telle qu'elle est écrite (en unités UTF-16). */
+export function hostWrittenAt(address: string): { readonly at: number; readonly host: string } | null {
+  const site = siteOf(address)
+  if (!site?.host) return null
+  return { at: address.length - address.trimStart().length + site.head.length, host: site.host }
 }

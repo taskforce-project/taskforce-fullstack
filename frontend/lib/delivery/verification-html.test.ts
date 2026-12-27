@@ -160,6 +160,15 @@ describe("la page exportée avec son dossier", () => {
       + '<span class="mark">U+043F</span><span class="mark">U+0430</span><span class="mark">U+0456</span><span class="mark">U+3002</span>com/</pre>')
   })
 
+  it("R159 de #602 : une étiquette dont les écritures ne vont pas ensemble se marque dans l'export comme à l'écran", () => {
+    const address = "https://\u0440\u0430\u0443\u0440\u0430\u4e28.com/"
+    const sections: Section[] = [{ id: "read", title: "2. What the agent read", lines: [
+      { text: `Read ${address} (1 KB), at 2026-12-06 10:42 UTC.`, marked: address, body: address }] }]
+    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: [] }, sections, "{}")
+    expect(html).toContain('<pre>https://<span class="mark">U+0440</span><span class="mark">U+0430</span><span class="mark">U+0443</span>'
+      + '<span class="mark">U+0440</span><span class="mark">U+0430</span><span class="mark">U+4E28</span>.com/</pre>')
+  })
+
   it("R161 de #595, second tour, M1 : un vrai nom russe se lit tel quel dans l'export, sans marque", () => {
     const address = "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/"
     const sections: Section[] = [{ id: "read", title: "2. What the agent read", lines: [

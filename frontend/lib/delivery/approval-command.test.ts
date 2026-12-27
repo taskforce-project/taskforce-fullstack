@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 
+import { hostWritten, mixesAlphabets } from "../utils/site-name"
+
 import { codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, unseenCodes, webCodes, webParts } from "./approval-command"
 
 describe("une lecture du web : son adresse ou sa requête ne se replie jamais (R159 de #570, M3)", () => {
@@ -395,5 +397,62 @@ describe("un nom se coupe sur les points qu'un navigateur lit comme un point (UT
 
   it("le point ASCII ne se marque pas", () => {
     expect(webCodes("https://example.com./docs")).toEqual([])
+  })
+})
+
+describe("une étiquette d'un nom de site dont les écritures ne vont pas ensemble se marque, avec la règle de la liste des "
+  + "sources (R159 de #602)", () => {
+  // Un nom cyrillique qui se lit comme un nom latin, et une lettre d'une autre écriture : chinoise, coréenne, japonaise,
+  // hébraïque, arabe, le trait d'allongement japonais.
+  const NAME = "\u0440\u0430\u0443\u0440\u0430"
+  const NAME_CODES = ["U+0440", "U+0430", "U+0443"]
+  const OTHERS = ["\u4e28", "\u4e36", "\u3163", "\u30ce", "\u05d5", "\u0627", "\u30fc"]
+
+  it.each(OTHERS)("chaque lettre non latine de l'étiquette avec %s se marque : adresse, nom écrit seul, mot cherché", (other) => {
+    const codes = [...NAME_CODES, codeOf(other)]
+    for (const text of [`https://${NAME}${other}.com/login`, `https://www.${NAME}${other}.ru/`, `${NAME}${other}.com`,
+      `${NAME}${other}.com login`, `site:${NAME}${other}.com`, `site:${NAME}${other}.com login`]) {
+      expect(webCodes(text)).toEqual(codes)
+    }
+    expect(webParts(`https://${NAME}${other}.com/`).filter((part) => part.kind === "unseen")).toHaveLength(6)
+    expect(mixesAlphabets(hostWritten(`https://${NAME}${other}.com/`) ?? "")).toBe(true)
+  })
+
+  it("un nom précédé de « site: » ou d'un schéma écrit sans « // » se juge comme lui", () => {
+    expect(webCodes("site:\u044f\u043d\u0434\u0435\u043a\u0441.\u0440\u0444")).toEqual([])
+    expect(webCodes(`https:${NAME}\u4e28.com/`)).toEqual([...NAME_CODES, "U+4E28"])
+  })
+
+  it("dans une adresse écrite avec son schéma, l'étiquette se juge entière, de part et d'autre d'un trait d'union", () => {
+    expect(webCodes(`https://${KARTA}-\u4e28.ru/`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442", "U+4E28"])
+    expect(webCodes(`https://${KARTA}-\u4e28.ru/ ${KARTA}`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442", "U+4E28"])
+    // Une lettre latine de l'étiquette ne se marque pas : le reste, si.
+    expect(webCodes(`https://${KARTA}-x.ru/`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+
+  it("chaque lettre marquée est à sa place, même après un caractère hors du plan de base", () => {
+    const parts = webParts(`https://\u{1F600}@${NAME}\u4e28.com/`)
+    expect(parts[0]).toEqual({ kind: "text", at: 0, text: "https://\u{1F600}@" })
+    expect(parts.filter((part) => part.kind === "unseen").map((part) => part.at)).toEqual([10, 11, 12, 13, 14, 15])
+    expect(parts.at(-1)).toEqual({ kind: "text", at: 16, text: ".com/" })
+    const searched = webParts(`go https://\u{1F600}@${NAME}\u4e28.com/`)
+    expect(searched.filter((part) => part.kind === "unseen").map((part) => part.at)).toEqual([13, 14, 15, 16, 17, 18])
+  })
+
+  it("ailleurs, elle se juge mot par mot : un nom de fichier ou de marque d'une recherche joint souvent deux écritures", () => {
+    expect(webCodes(`${KARTA}-\u4e28.ru`)).toEqual([])
+    expect(webCodes("\u043e\u0442\u0447\u0435\u0442_final.xlsx")).toEqual([])
+    expect(webCodes("T-\u0431\u0430\u043d\u043a.ru \u0432\u0445\u043e\u0434")).toEqual([])
+    expect(webCodes("\u03b2-carotene.pdf")).toEqual([])
+  })
+
+  it("les mélanges qu'admet UTS #39 restent sans marque : japonais, coréen avec des hanja, chinois avec du bopomofo, chacun "
+    + "avec du latin", () => {
+    for (const text of ["https://\u6771\u4eac\u30bf\u30ef\u30fc.jp/", "https://\u30b9\u30fc\u30d1\u30fc.jp/",
+      "https://\uff97\uff70\uff92\uff9d.jp/", "https://\u97d3\u570b\u8a9e\ud55c\uad6d\uc5b4.kr/",
+      "https://\u6ce8\u97f3\u3113\u3128.tw/", "https://sony-\u30bd\u30cb\u30fc.jp/", "https://lg-\uc804\uc790.com/",
+      "https://qq-\u97f3\u4e50.com/", "\u30b9\u30fc\u30d1\u30fc.jp \u55b6\u696d\u6642\u9593"]) {
+      expect(webCodes(text)).toEqual([])
+    }
   })
 })

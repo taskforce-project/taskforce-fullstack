@@ -2,8 +2,8 @@ import { domainToASCII, domainToUnicode } from "node:url"
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { asciiHostOf, browserAddress, decodePunycode, encodePunycode, hostWritten, mixesAlphabets, mixesScripts, readableAddress,
-  readsBack, unicodeHost } from "./site-name"
+import { asciiHostOf, browserAddress, decodePunycode, encodePunycode, hostWritten, hostWrittenAt, mixesAlphabets, mixesScripts,
+  readableAddress, readsBack, unicodeHost } from "./site-name"
 
 /**
  * Le nom d'un site tel qu'une personne le lit, et la forme ASCII que l'espace garde (R161 de #570, second tour). Les lettres
@@ -214,6 +214,12 @@ describe("mixesAlphabets", () => {
     expect(mixesAlphabets(`\u043f\u0440\u0438\u043c\u0435\u0440${dot}com`)).toBe(false)
   })
 
+  it("a name in one alphabet that takes a single letter of another mixes them, with no ASCII letter (R159 of #602)", () => {
+    for (const other of ["\u4e28", "\u4e36", "\u3163", "\u30ce", "\u05d5", "\u0627", "\u30fc", "\u03b9"]) {
+      expect(mixesAlphabets(`\u0440\u0430\u0443\u0440\u0430${other}.com`)).toBe(true)
+    }
+  })
+
   it("a sign shared by a few alphabets counts for each of them: the Japanese long vowel mark, full or half width, the Arabic "
     + "tatweel, a Bopomofo tone mark", () => {
     expect(mixesAlphabets("\u30b9\u30fc\u30d1\u30fc.jp")).toBe(false)
@@ -234,6 +240,13 @@ describe("mixesScripts", () => {
     expect(mixesScripts("2026-12")).toBe(false)
     expect(mixesScripts("")).toBe(false)
     expect(mixesScripts("\ud55c\uad6d\u3072\u3089")).toBe(true)
+  })
+})
+
+describe("hostWrittenAt", () => {
+  it("says where the name starts in the address as written, after the scheme and a user", () => {
+    expect(hostWrittenAt("  https://user@b\u00fccher.de:8443/x")).toEqual({ at: 15, host: "b\u00fccher.de" })
+    expect(hostWrittenAt("b\u00fccher.de")).toBeNull()
   })
 })
 

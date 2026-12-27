@@ -4,7 +4,7 @@
 // son code, pour que le texte lu soit celui qui part.
 // ---------------------------------------------------------------------------
 
-import { hostWritten, LABEL_DOT, labelsOf, READ_AS_DOT, unicodeHost } from "../utils/site-name"
+import { hostWritten, hostWrittenAt, LABEL_DOT, labelsOf, mixesScripts, READ_AS_DOT, unicodeHost } from "../utils/site-name"
 
 /** Ce qui se lit avant « Show all » : quelques lignes, et au plus ce nombre de caractères. */
 export const FOLD_LINES = 4
@@ -150,6 +150,32 @@ type Scope =
   | { readonly site: false; readonly search: true }
 const SEARCHED: Scope = { site: false, search: true }
 
+/**
+ * Un nom de site écrit dans un texte, sans port ni point final, et où il commence (en unités UTF-16). `address` : dans une
+ * adresse écrite avec son schéma (`https://`), pas un nom écrit seul ni un mot d'une recherche.
+ */
+interface Named {
+  readonly at: number
+  readonly host: string
+  readonly address: boolean
+}
+
+/** Comment se lit un texte du web : chacun de ses caractères ({@link Scope}), et les noms de site qu'il écrit, à leur rang. */
+interface Reading {
+  readonly scope: (at: number) => Scope
+  readonly hosts: readonly Named[]
+}
+const SEARCH_ONLY: Reading = { scope: () => SEARCHED, hosts: [] }
+
+/** Le nom de site d'une adresse, ou d'un texte qui commence par un nom (`exemple.ru/page`, `exemple.com:8443`). */
+function namedIn(text: string): Named {
+  const written = hostWrittenAt(text)
+  if (written) return { at: written.at, host: written.host.replace(FINAL_DOTS, ""), address: true }
+  const at = text.length - text.trimStart().length
+  const host = (/^[^\s/?#@]*/u.exec(text.slice(at))?.[0] ?? "").replace(/:[0-9]*$/, "").replace(FINAL_DOTS, "")
+  return { at, host, address: false }
+}
+
 /** Ce qui ouvre un mot d'une recherche sans en être : parenthèses, crochets, guillemets droits, courbes ou chevrons. */
 const OPENING = /^[("'\u00ab\u201c\u2018\u201e\u201a[{<]+/u
 /** Ce qui le ferme : les mêmes, la ponctuation, les points de suspension, et un « 's » (`exemple.com's`). */
@@ -160,37 +186,49 @@ const DOT_INSIDE = new RegExp(`[\\p{L}\\p{M}\\p{N}]${LABEL_DOT.source}[\\p{L}\\p
 /**
  * Un mot d'une recherche qui a la forme d'un nom de site : `site:` puis un nom, ou un mot qui a un point entre deux lettres
  * ou chiffres, ce qui l'entoure ôté (`exemple.com`, `“exemple.bank”`, `exemple.com's`, `exemple.ru/page`, une adresse
- * entière). Il se juge comme un nom de site, avec son domaine, quel qu'il soit (décision de main sur #598, second tour) ; null
- * pour un autre mot.
+ * entière). Il se juge comme un nom de site, avec son domaine, quel qu'il soit (décision de main sur #598, second tour), et
+ * le nom qu'il écrit avec lui ; null pour un autre mot.
  */
-function siteIn(token: string): Scope | null {
-  const bare = token.replace(OPENING, "").replace(CLOSING, "")
+function siteIn(token: string): { readonly scope: Scope; readonly named: Named } | null {
+  const opening = OPENING.exec(token)?.[0].length ?? 0
+  const bare = token.slice(opening).replace(CLOSING, "")
   const named = /^site:/i.test(bare)
   if (!named && !DOT_INSIDE.test(bare)) return null
-  const rest = named ? bare.slice("site:".length) : bare
+  const skip = named ? "site:".length : 0
+  const rest = bare.slice(skip)
   const host = (hostWritten(rest) ?? /^[^/?#@]*/u.exec(rest)?.[0] ?? "").replace(/:[0-9]*$/, "").replace(FINAL_DOTS, "")
   const labels = labelsOf(host)
   const last = labels.length > 1 ? labels.at(-1) : undefined
-  return { site: true, tld: last ? unicodeHost(last).toLowerCase() : null, search: true, address: hostWritten(rest) !== null }
+  const site = namedIn(rest)
+  return {
+    scope: { site: true, tld: last ? unicodeHost(last).toLowerCase() : null, search: true, address: site.address },
+    named: { ...site, at: opening + skip + site.at },
+  }
 }
 
 /**
- * Comment se juge chaque caractère d'un texte du web. Un texte qui est tout entier une adresse ou un nom de site se juge
- * avec son domaine, quel qu'il soit : la liste des sources et une page lue n'en donnent pas d'autre. Dans une recherche, un
- * mot qui a la forme d'un nom de site aussi ({@link siteIn}) ; les autres ne prennent que la liste stricte : un mot cherché
- * n'est pas une adresse où l'on se fait tromper, et un vrai mot russe n'y est pas un sosie (décision de main sur #598).
+ * Comment se juge chaque caractère d'un texte du web, et les noms de site qu'il écrit. Un texte qui est tout entier une
+ * adresse ou un nom de site se juge avec son domaine, quel qu'il soit : la liste des sources et une page lue n'en donnent
+ * pas d'autre. Dans une recherche, un mot qui a la forme d'un nom de site aussi ({@link siteIn}) ; les autres ne prennent
+ * que la liste stricte : un mot cherché n'est pas une adresse où l'on se fait tromper, et un vrai mot russe n'y est pas un
+ * sosie (décision de main sur #598).
  */
-function scopesOf(text: string, chars: readonly string[]): (at: number) => Scope {
+function readingOf(text: string, chars: readonly string[]): Reading {
+  const rank = (prefix: string): number => Array.from(prefix).length
   const whole = tldOf(text)
   if (whole !== null) {
     const site: Scope = { site: true, tld: whole, search: false, address: hostWritten(text) !== null }
-    return () => site
+    const named = namedIn(text)
+    return { scope: () => site, hosts: [{ ...named, at: rank(text.slice(0, named.at)) }] }
   }
   const scopes: Scope[] = []
+  const hosts: Named[] = []
   let start = 0
   const token = (end: number): void => {
-    const scope = siteIn(chars.slice(start, end).join("")) ?? SEARCHED
-    for (let i = start; i < end; i++) scopes[i] = scope
+    const word = chars.slice(start, end).join("")
+    const site = siteIn(word)
+    if (site) hosts.push({ ...site.named, at: start + rank(word.slice(0, site.named.at)) })
+    for (let i = start; i < end; i++) scopes[i] = site?.scope ?? SEARCHED
   }
   chars.forEach((char, i) => {
     if (!/\s/u.test(char)) return
@@ -199,7 +237,7 @@ function scopesOf(text: string, chars: readonly string[]): (at: number) => Scope
     start = i + 1
   })
   token(chars.length)
-  return (at) => scopes[at] ?? SEARCHED
+  return { scope: (at) => scopes[at] ?? SEARCHED, hosts }
 }
 
 /** Chaque lettre hors ASCII du mot est d'une écriture chez elle sous ce domaine. */
@@ -224,6 +262,10 @@ function plainDot(chars: readonly string[], at: number, judged: Scope): boolean 
     && !(judged.site && judged.address)
 }
 
+/** Ce qui sépare les étiquettes d'un nom ({@link LABEL_DOT}), et ses mots ; gardé par `split`. */
+const BETWEEN_LABELS = new RegExp(`(${LABEL_DOT.source})`, "u")
+const BETWEEN_WORDS = /([^\p{L}\p{M}\p{N}])/u
+
 /** Un nom de site dont le domaine s'écrit en ASCII (`com`, `co`), une fois lu : `xn--p1ai`, qui se lit en cyrillique, n'en est pas. */
 function inLatinSite(judged: Scope): boolean {
   return judged.site && judged.tld !== null && /^[\x00-\x7f]+$/.test(judged.tld)
@@ -239,14 +281,20 @@ function inLatinSite(judged: Scope): boolean {
  * ou grec a presque toujours un sosie, mais aussi une lettre qui n'en a pas, et ne se marque pas (R161 de #595, second tour,
  * M1). Deux listes, comme Chromium (R159 de #598, M1) : un mot tout entier dans la liste stricte se marque partout ; un mot
  * tout entier dans la liste large se marque aussi, dans un nom de site, sauf sous un domaine où son écriture est chez elle
- * (`scope`, voir {@link WHOLE_SCRIPT} et {@link scopesOf}) ; un mot cherché ne prend que la liste stricte. Dans une
+ * (`scope`, voir {@link WHOLE_SCRIPT} et {@link readingOf}) ; un mot cherché ne prend que la liste stricte. Dans une
  * recherche, un mot d'une seule lettre ne se juge pas ainsi : c'est un mot de la langue (les prépositions russes et bulgares, la conjonction ukrainienne, l'article grec), pas un
  * sosie (R159 de #598, second tour, F1). Sauf dans un nom de site dont le domaine s'écrit en ASCII : `x.com` écrit avec un x
  * cyrillique se lit comme le site latin ; une abréviation cyrillique à points (« t.e. ») garde l'exemption, son « domaine » est
  * cyrillique (N2 du même tour). Le point ordinaire entre deux caractères chinois ou japonais ne se marque pas, sauf dans une
  * adresse écrite avec son schéma ({@link plainDot}).
+ *
+ * Dans une adresse écrite avec son schéma, une étiquette du nom dont les écritures ne vont pas ensemble ({@link mixesScripts})
+ * se marque aussi, chacune de ses lettres qui n'est pas latine : la règle de la liste des sources. Un nom écrit seul ou un mot
+ * d'une recherche qui en a la forme se juge ainsi mot par mot, entre deux signes (trait d'union, souligné) : l'app ne
+ * distingue pas une recherche d'un mot d'un nom, un nom de fichier ou de marque y joint souvent deux écritures, et un mot
+ * qui se lit comme un nom latin s'y marque déjà.
  */
-function markedAt(chars: readonly string[], web = false, scope: (at: number) => Scope = () => SEARCHED): Set<number> {
+function markedAt(chars: readonly string[], web = false, { scope, hosts }: Reading = SEARCH_ONLY): Set<number> {
   const marked = new Set<number>()
   let word: number[] = []
   const close = (): void => {
@@ -268,6 +316,14 @@ function markedAt(chars: readonly string[], web = false, scope: (at: number) => 
     else close()
   })
   close()
+  for (const { at, host, address } of hosts) {
+    let from = at
+    for (const piece of host.split(address ? BETWEEN_LABELS : BETWEEN_WORDS)) {
+      const letters = Array.from(piece)
+      if (mixesScripts(piece)) letters.forEach((char, k) => { if (LETTER.test(char) && !LATIN.test(char)) marked.add(from + k) })
+      from += letters.length
+    }
+  }
   return marked
 }
 
@@ -295,7 +351,7 @@ export function webParts(text: string): CommandPart[] {
 
 function partsOf(text: string, web: boolean): CommandPart[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars, web, web ? scopesOf(text, chars) : undefined)
+  const marked = markedAt(chars, web, web ? readingOf(text, chars) : undefined)
   const parts: CommandPart[] = []
   let start = 0
   let run = ""
@@ -325,7 +381,7 @@ export function webCodes(text: string): string[] {
 
 function codesOf(text: string, web: boolean): string[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars, web, web ? scopesOf(text, chars) : undefined)
+  const marked = markedAt(chars, web, web ? readingOf(text, chars) : undefined)
   return [...new Set(chars.filter((_, i) => marked.has(i)).map(codeOf))]
 }
 

@@ -157,6 +157,23 @@ describe("VerificationView", () => {
       .toBeInTheDocument()
   })
 
+  it("R159 de #602 : une étiquette dont les écritures ne vont pas ensemble se marque lettre par lettre dans l'adresse lue", async () => {
+    const mixed = "https://\u0440\u0430\u0443\u0440\u0430\u4e28.com/"
+    show(chained([
+      { type: "mission.started", data: { mission: 42, workspace: "acme", sources: [{ url: mixed, from: "task" }] } },
+      { type: "action.decided", actor: { kind: "rule", id: "fetch-web" }, data: { kind: "decision", tool: "WebFetch", effect: "allow",
+        facts: [{ tool: "WebFetch", actor: "agent", action: "web.fetch", url: mixed, host: "xn--80aa0cbo8164i.com", source: "provided" }] } },
+      { type: "action.result", actor: { kind: "agent", id: "claude-code" }, data: { kind: "read", tool: "WebFetch", text: mixed,
+        action: "web.fetch", url: mixed, source: "provided", ok: true, status: 200, bytes: 100 } },
+    ], { format: "taskforce-evidence/2" }), null)
+    await screen.findByText(/^Checked in this app on/)
+
+    const read = screen.getByRole("region", { name: t.sections.read })
+    fireEvent.click(within(read).getByRole("button", { name: `Show the details of ${t.sections.read}` }))
+    expect(within(read).getByText("U+4E28").parentElement).toHaveTextContent("Read https://U+0440U+0430U+0443U+0440U+0430U+4E28.com/")
+    expect(within(read).getByText(/are marked with their code: U\+0440, U\+0430, U\+0443, U\+4E28\.$/)).toBeInTheDocument()
+  })
+
   it("R161 de #595, second tour, M1 : un vrai nom russe lu sur le web se montre tel quel, sans puce", async () => {
     const real = "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/"
     show(chained([
