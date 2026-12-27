@@ -149,4 +149,13 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
     expect(real.querySelector("pre code")?.textContent).toBe(japanese)
     expect(screen.queryByText(/are marked with their code/)).toBeNull()
   })
+
+  it("un sosie entier suivi d'un signe se marque, le signe avec lui ; le signe numéral grec comme le prime qu'il est pour l'URL "
+    + "(R159 de #603)", () => {
+    const apple = render(<ApprovalCommand tool="WebFetch" text={"https://\u0430\u0440\u0440\u04cf\u0435\u02bc.com/"} open whole />)
+    expect(apple.container.querySelector("pre code")?.textContent).toBe("https://U+0430U+0440U+0440U+04CFU+0435U+02BC.com/")
+    apple.unmount()
+    const { container } = render(<ApprovalCommand tool="WebFetch" text={"https://\u03bf\u03c1\u03c1\u03bf\u0374.com/"} open whole />)
+    expect(container.querySelector("pre code")?.textContent).toBe("https://U+03BFU+03C1U+03C1U+03BFU+0374.com/")
+  })
 })

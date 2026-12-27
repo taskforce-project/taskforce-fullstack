@@ -4,7 +4,9 @@
 // son code, pour que le texte lu soit celui qui part.
 // ---------------------------------------------------------------------------
 
-import { hostWritten, hostWrittenAt, LABEL_DOT, labelsOf, mixesScripts, READ_AS_DOT, unicodeHost } from "../utils/site-name"
+import {
+  hostWritten, hostWrittenAt, isServingSign, isSign, LABEL_DOT, labelsOf, lettersOf, mixesScripts, READ_AS_DOT, unicodeHost,
+} from "../utils/site-name"
 
 /** Ce qui se lit avant « Show all » : quelques lignes, et au plus ce nombre de caractères. */
 export const FOLD_LINES = 4
@@ -266,6 +268,19 @@ function plainDot(chars: readonly string[], at: number, judged: Scope): boolean 
 const BETWEEN_LABELS = new RegExp(`(${LABEL_DOT.source})`, "u")
 const BETWEEN_WORDS = /([^\p{L}\p{M}\p{N}])/u
 
+/**
+ * Les rangs d'un mot que juge la règle du mot entier : tous, sauf un signe de la liste fermée où qu'il soit, et un signe posé
+ * au bord ({@link isServingSign}, {@link isSign}). Un tel signe ne change jamais le verdict : `\u0430\u0440\u0440\u04cf\u0435`
+ * suivi d'une apostrophe de modification se juge comme sans elle.
+ */
+function judgedPart(letters: readonly string[]): number[] {
+  let first = 0
+  let last = letters.length - 1
+  while (first <= last && isSign(letters[first] ?? "")) first++
+  while (last >= first && isSign(letters[last] ?? "")) last--
+  return letters.flatMap((char, k) => (k >= first && k <= last && !isServingSign(char) ? [k] : []))
+}
+
 /** Un nom de site dont le domaine s'écrit en ASCII (`com`, `co`), une fois lu : `xn--p1ai`, qui se lit en cyrillique, n'en est pas. */
 function inLatinSite(judged: Scope): boolean {
   return judged.site && judged.tld !== null && /^[\x00-\x7f]+$/.test(judged.tld)
@@ -288,11 +303,14 @@ function inLatinSite(judged: Scope): boolean {
  * cyrillique (N2 du même tour). Le point ordinaire entre deux caractères chinois ou japonais ne se marque pas, sauf dans une
  * adresse écrite avec son schéma ({@link plainDot}).
  *
+ * Le mot entier se juge sans ses signes de la liste fermée, ni ceux de ses bords ({@link judgedPart}) : ils ne changent
+ * jamais le verdict, et se marquent avec le reste.
+ *
  * Dans une adresse écrite avec son schéma, une étiquette du nom dont les écritures ne vont pas ensemble ({@link mixesScripts})
- * se marque aussi, chacune de ses lettres qui n'est pas latine : la règle de la liste des sources. Un nom écrit seul ou un mot
- * d'une recherche qui en a la forme se juge ainsi mot par mot, entre deux signes (trait d'union, souligné) : l'app ne
- * distingue pas une recherche d'un mot d'un nom, un nom de fichier ou de marque y joint souvent deux écritures, et un mot
- * qui se lit comme un nom latin s'y marque déjà.
+ * se marque aussi, chacune de ses lettres qui ne compte pas pour le latin, un signe hors de son écriture compris : la règle de
+ * la liste des sources. Un nom écrit seul ou un mot d'une recherche qui en a la forme se juge ainsi mot par mot, entre deux
+ * séparateurs (trait d'union, souligné) : l'app ne distingue pas une recherche d'un mot d'un nom, un nom de fichier ou de
+ * marque y joint souvent deux écritures, et un mot qui se lit comme un nom latin s'y marque déjà.
  */
 function markedAt(chars: readonly string[], web = false, { scope, hosts }: Reading = SEARCH_ONLY): Set<number> {
   const marked = new Set<number>()
@@ -303,10 +321,14 @@ function markedAt(chars: readonly string[], web = false, { scope, hosts }: Readi
       word.forEach((i, k) => { if (LETTER.test(letters[k] ?? "") && !LATIN.test(letters[k] ?? "")) marked.add(i) })
     }
     const judged = word.length > 0 ? scope(word[0] ?? 0) : SEARCHED
-    if (web && !(judged.search && word.length === 1 && !inLatinSite(judged))) {
-      const strict = letters.every((char) => passesForLatin(char, false))
-      const wide = !strict && judged.site && letters.every((char) => passesForLatin(char, true)) && !atHome(letters, judged.tld)
-      if (strict || wide) word.forEach((i, k) => { if (wideTwin(letters[k] ?? "")) marked.add(i) })
+    const kept = judgedPart(letters)
+    const core = kept.map((k) => letters[k] ?? "")
+    if (web && !(judged.search && core.length === 1 && !inLatinSite(judged))) {
+      const strict = core.every((char) => passesForLatin(char, false))
+      const wide = !strict && judged.site && core.every((char) => passesForLatin(char, true)) && !atHome(core, judged.tld)
+      const twins = strict || wide ? kept.filter((k) => wideTwin(letters[k] ?? "")) : []
+      twins.forEach((k) => marked.add(word[k] ?? 0))
+      if (twins.length > 0) word.forEach((i, k) => { if (!kept.includes(k)) marked.add(i) })
     }
     word = []
   }
@@ -319,9 +341,11 @@ function markedAt(chars: readonly string[], web = false, { scope, hosts }: Readi
   for (const { at, host, address } of hosts) {
     let from = at
     for (const piece of host.split(address ? BETWEEN_LABELS : BETWEEN_WORDS)) {
-      const letters = Array.from(piece)
-      if (mixesScripts(piece)) letters.forEach((char, k) => { if (LETTER.test(char) && !LATIN.test(char)) marked.add(from + k) })
-      from += letters.length
+      if (mixesScripts(piece)) {
+        const { written, read } = lettersOf(piece)
+        for (const { at: k, scripts } of [...written, ...read]) if (!scripts.includes("Latin")) marked.add(from + k)
+      }
+      from += Array.from(piece).length
     }
   }
   return marked
