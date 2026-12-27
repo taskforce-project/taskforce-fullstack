@@ -364,16 +364,17 @@ describe("paying for the team from the desktop app", () => {
     expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
     window.dispatchEvent(new Event("focus"))
     await vi.waitFor(() => expect(billing.refreshLicense).toHaveBeenCalledTimes(2))
-    // Le quart d'heure passé, plus rien d'elle-même, dialogue ouvert compris ; la vue reste, « Check again » relit.
+    // Le quart d'heure passé, plus rien d'elle-même, dialogue ouvert compris ; la vue dit que la confirmation tarde, et
+    // « Check again » relit.
     time.now += PAYMENT_WAIT_MS
     store.getState().viewPayment(true)
     await vi.advanceTimersByTimeAsync(2 * PAYMENT_POLL_MS)
     expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
-    expect(store.getState().payment).toBe("confirming")
+    expect(store.getState().payment).toBe("unconfirmed")
     stop()
 
     expect(await store.getState().checkPayment()).toBe(false)
-    expect(store.getState().payment).toBe("confirming")
+    expect(store.getState().payment).toBe("unconfirmed")
     getLicenseStatus.mockResolvedValue(PAID)
     expect(await store.getState().checkPayment()).toBe(true)
     expect(store.getState().payment).toBe("received")
@@ -402,6 +403,39 @@ describe("paying for the team from the desktop app", () => {
     await pass(time, 2 * 60_000)
     expect(billing.refreshLicense.mock.calls.length - before).toBe(29)
     store.getState().viewPayment(false)
+  })
+
+  it("says the confirmation is late once the quarter of an hour is over, dialog open or not", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    const billing = shellWithBilling({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_WAIT_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    const stop = store.getState().watch()
+    store.getState().viewPayment(true)
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+
+    // Le dialogue ouvert : la relecture qui tombe après le quart d'heure le dit, sans relire.
+    await pass(time, PAYMENT_WAIT_MS - 30_000)
+    expect(store.getState().payment).toBe("confirming")
+    const read = billing.refreshLicense.mock.calls.length
+    await pass(time, 30_000)
+    expect(store.getState().payment).toBe("unconfirmed")
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(read)
+
+    // Fermé pendant le quart d'heure, puis rouvert ou retrouvé après lui : la même vue, sans relire.
+    for (const after of ["reopened", "back"] as const) {
+      store.getState().viewPayment(false)
+      billing.checkout.mockResolvedValueOnce({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
+      await store.getState().checkout({ interval: "MONTH", seats: 2 })
+      time.now += PAYMENT_WAIT_MS
+      if (after === "reopened") store.getState().viewPayment(true)
+      else window.dispatchEvent(new Event("focus"))
+      expect(store.getState().payment).toBe("unconfirmed")
+      expect(billing.refreshLicense).toHaveBeenCalledTimes(read)
+    }
+    stop()
   })
 
   it("keeps a payment already made on screen when the dialog closes, for the quarter of an hour of its wait", async () => {

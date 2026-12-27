@@ -346,7 +346,7 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
   it("says a payment already made is being confirmed, and offers to check it, not to pay again", async () => {
     const billing = installBridge()
     billing.checkout.mockResolvedValue({ ok: false, error: "Your payment went through", refusal: "PAYMENT_PENDING" })
-    const { DesktopUpgradeDialog, getLicenseStatus } = await load()
+    const { DesktopUpgradeDialog, useLicenseStore, getLicenseStatus } = await load()
     const user = userEvent.setup()
     getLicenseStatus.mockResolvedValue(TRIAL)
     render(<DesktopUpgradeDialog status={TRIAL} offered returnFocus={vi.fn()} />)
@@ -361,6 +361,15 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     await user.click(screen.getByRole("button", { name: "Check again" }))
     expect(await screen.findByText("Still nothing. Try again in a minute.")).toBeInTheDocument()
     expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+
+    // Passé le quart d'heure : plus de « within a few minutes », mais à qui écrire ; toujours rien à payer de nouveau.
+    act(() => useLicenseStore.setState({ payment: "unconfirmed" }))
+    expect(screen.getByRole("heading", { name: "Your payment went through" })).toBeInTheDocument()
+    expect(screen.getByText(/taking longer than usual/)).toHaveTextContent(
+      "Stripe is taking longer than usual to confirm it to TaskForce. You don't need to pay again: write to contact@taskforce-project.fr and we'll add your plan.")
+    expect(screen.queryByText(/within a few minutes/)).not.toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Check again" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Start again" })).not.toBeInTheDocument()
   })
 
   it("still says a payment already made is on its way when opened again, and offers no second payment", async () => {

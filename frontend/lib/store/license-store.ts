@@ -48,9 +48,11 @@ interface LicenseStore {
    * Le paiement de l'équipe : attendu dans le navigateur (la licence se relit, cf. {@link PAYMENT_POLL_MS}), reçu (la
    * licence de l'équipe payée est là), pas encore arrivé au bout de l'attente (cf. {@link PAYMENT_WAIT_MS}), ou fait
    * mais pas encore confirmé : le service refuse une autre page tant qu'il n'a pas reçu l'abonnement de la précédente.
-   * Fait sans être confirmé, la licence se relit comme pendant l'attente, et pour le même quart d'heure.
+   * Fait sans être confirmé, la licence se relit comme pendant l'attente, et pour le même quart d'heure ; passé ce
+   * quart d'heure, la confirmation tarde (`unconfirmed`) : la licence ne se relit plus qu'à la demande, et la vue dit à
+   * qui écrire.
    */
-  payment: "idle" | "waiting" | "received" | "late" | "confirming"
+  payment: "idle" | "waiting" | "received" | "late" | "confirming" | "unconfirmed"
   /** Relire la licence, une fois, pendant l'attente ou après elle. */
   checking: boolean
   /** Ce que coûte un siège, tel que Stripe le facture ; `null` tant qu'il n'est pas lu, ou que le service ne le dit pas. */
@@ -244,11 +246,13 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
     paymentTimer = setTimeout(() => void poll(), delay)
   }
   /**
-   * La fin du quart d'heure : l'attente du navigateur dit son retard ; le paiement fait garde sa vue, sans plus relire
-   * d'elle-même, et « Check again » relit encore.
+   * La fin du quart d'heure : l'attente du navigateur dit son retard ; le paiement fait dit que la confirmation tarde, et
+   * à qui écrire. Ni l'une ni l'autre ne relit plus d'elle-même ; « Check again » relit encore.
    */
   const endWait = () => {
-    if (get().payment === "waiting") set({ payment: "late" })
+    const { payment } = get()
+    if (payment === "waiting") set({ payment: "late" })
+    else if (payment === "confirming") set({ payment: "unconfirmed" })
   }
   /**
    * Une relecture de l'attente : le paiement arrivé, l'attente finie, ou la suivante. Celle d'un retour sur la fenêtre
@@ -344,7 +348,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       const reload = () => void get().load()
       const back = () => {
         // La personne revient du navigateur pendant l'attente : une relecture, pas deux pour le focus et la page visible.
-        if (get().payment === "waiting" || (get().payment === "confirming" && !paymentOver())) {
+        if (rereads(get().payment)) {
           if (paymentOver()) endWait()
           else if (backGapPassed()) void poll(true)
           return
@@ -369,7 +373,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
           void poll(true)
           return
         }
-        if (get().payment === "waiting") set({ payment: "late" })
+        endWait()
         backFromPortal = false
         void planPoll(true)
       }
@@ -486,7 +490,11 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
       }
       // Une relecture en cours reprendra seule la suivante, dialogue ouvert.
       if (!rereads(get().payment) || get().checking) return
-      if (get().payment === "confirming" && paymentOver()) return
+      // Rouvert après le quart d'heure : la vue dit que la confirmation tarde, sans relire d'elle-même.
+      if (paymentOver()) {
+        endWait()
+        return
+      }
       // Rouvert pendant l'attente : ce qui a pu arriver depuis la fermeture se lit tout de suite.
       void poll()
     },

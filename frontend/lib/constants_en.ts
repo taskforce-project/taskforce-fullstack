@@ -587,6 +587,7 @@ export const CONSTANTS_EN = {
     checkAgain: "Check again",
     confirmingTitle: "Your payment went through",
     confirming: "Stripe hasn't confirmed it to TaskForce yet. Your team plan appears as soon as it does, usually within a few minutes. You don't need to pay again.",
+    unconfirmed: "Stripe is taking longer than usual to confirm it to TaskForce. You don't need to pay again: write to contact@taskforce-project.fr and we'll add your plan.",
     checking: "Checking…",
     notYet: "Still nothing. Try again in a minute.",
     close: "Close",

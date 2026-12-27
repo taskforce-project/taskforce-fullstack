@@ -114,7 +114,7 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
   // La ligne du total, tant que les prix sont à lire ou lus : sans prix, rien à sa place, la phrase sur Stripe suffit.
   const showsTotal = prices !== null || !pricesRead
   // L'attente finie, ou le paiement fait que Stripe n'a pas encore confirmé : la licence se relit à la demande.
-  const onDemand = payment === "late" || payment === "confirming"
+  const onDemand = payment === "late" || payment === "confirming" || payment === "unconfirmed"
 
   const onOpenChange = (next: boolean) => {
     // Un paiement reçu dont le dialogue était fermé ne se redit pas : rouvert plus tard, il repart du choix.
@@ -279,11 +279,11 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
             <DialogHeader aria-live="polite" aria-atomic="true">
               <DialogTitle>
                 {payment === "received" ? t.receivedTitle : payment === "late" ? t.lateTitle
-                  : payment === "confirming" ? t.confirmingTitle : t.waitingTitle}
+                  : payment === "confirming" || payment === "unconfirmed" ? t.confirmingTitle : t.waitingTitle}
               </DialogTitle>
               <DialogDescription>
                 {payment === "received" ? (teamExisted ? t.receivedTeam : t.received) : payment === "late" ? t.late
-                  : payment === "confirming" ? t.confirming : t.waiting}
+                  : payment === "confirming" ? t.confirming : payment === "unconfirmed" ? t.unconfirmed : t.waiting}
               </DialogDescription>
             </DialogHeader>
             {payment !== "received" && (
