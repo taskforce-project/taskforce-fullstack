@@ -3,8 +3,10 @@ package com.taskforce.tf_api.core.dto.response;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.taskforce.tf_api.core.enums.ProjectStatus;
+import com.taskforce.tf_api.core.model.TextOrigin;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -69,5 +71,12 @@ public class ProjectResponse {
     private String testCommand;
 
     private LocalDateTime createdAt;
+
+    /**
+     * Le niveau du nom et de la description du projet (V142), pour ce que le serveur rend à un agent : jamais envoyé au
+     * client, jamais reçu de lui.
+     */
+    @JsonIgnore
+    private TextOrigin origin;
     private LocalDateTime updatedAt;
 }

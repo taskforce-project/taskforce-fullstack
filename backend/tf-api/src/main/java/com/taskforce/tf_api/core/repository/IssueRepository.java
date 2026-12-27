@@ -66,6 +66,25 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """)
     boolean existsCommentByAgent(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId);
 
+    /** Si l'une de ces issues de l'espace tient une ligne de checklist de ce niveau (V142) : un agent l'a écrite. */
+    @Query("""
+        SELECT COUNT(c) > 0 FROM Issue i JOIN IssueChecklistItem c ON c.issueId = i.id
+        WHERE i.id IN :ids AND i.project.workspace.id = :workspaceId AND c.origin = :level
+        """)
+    boolean existsChecklistAt(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId,
+                              @Param("level") TextOrigin level);
+
+    /** Ces issues de l'espace qui tiennent une ligne de checklist de ce niveau, par leur clé (V142). */
+    @Query("""
+        SELECT DISTINCT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
+               i.writtenByAgent AS writtenByAgent, i.textFromTitles AS textFromTitles
+        FROM Issue i JOIN i.project p JOIN IssueChecklistItem c ON c.issueId = i.id
+        WHERE i.id IN :ids AND p.workspace.id = :workspaceId AND c.origin = :level
+        ORDER BY p.identifier, i.sequenceNumber
+        """)
+    List<FromOutside> findChecklistAt(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId,
+                                      @Param("level") TextOrigin level);
+
     /**
      * Une issue dont le texte vient du dehors, par la clé de son projet et son numéro, et d'où il vient : importée d'un outil
      * de l'entreprise, ou écrite par un agent par TaskForce (ADR-032). La raison d'une demande du socle la nomme par sa clé

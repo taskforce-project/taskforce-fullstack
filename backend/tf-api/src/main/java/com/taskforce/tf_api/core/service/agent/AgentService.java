@@ -1096,7 +1096,13 @@ public class AgentService {
         // Un contenu du dehors sous les yeux de la réponse : une issue importée d'un outil de l'entreprise (séance n°22,
         // R158), une issue dont un agent a écrit le texte par TaskForce (ADR-032). Le socle le compte avant une écriture ou
         // une sortie, et le dossier le garde sous le nom de son origine.
-        Map<String, Set<String>> inView = gate.seenInView(ctx, joined, read == null ? List.of() : read.ids());
+        Map<String, Set<String>> inView = new LinkedHashMap<>(gate.seenInView(ctx, joined, read == null ? List.of() : read.ids()));
+        // Une note servie qu'un agent ou un autre outil a écrite (V142) : un contenu du dehors aussi. Les noms de projet sous
+        // les yeux valent leurs titres.
+        if (hits.stream().anyMatch(hit -> hit.getOrigin() == TextOrigin.TEXT)) {
+            inView.putIfAbsent(CortexGate.NOTE_FROM_OUTSIDE, new LinkedHashSet<>());
+        }
+        level.read(gate.namesInView(ctx, joined));
         inView.keySet().forEach(key -> origin.put(key, true));
         Kernel kernel = new Kernel(ctx, message, origin, workspace, level);
         // Les issues qui le tiennent, par leur clé : la raison d'une demande du socle les nomme (R161 de #598, M1).
@@ -1821,6 +1827,7 @@ public class AgentService {
             CortexGesture.Done done = null;
             List<Question> asked = null;
             Map<String, Set<String>> chosen = Map.of();
+            List<ToolReads.Seen> seen = new ArrayList<>();
             try {
                 CortexGate.Verdict verdict = judge(tool, argsJson);
                 if (verdict.denied()) {
@@ -1883,7 +1890,7 @@ public class AgentService {
                         done = cortexWrites(level.value(), model(), () -> gesture.perform(resolved, ctx));
                         result = done.text();
                     } else {
-                        result = cortexWrites(level.value(), model(), () -> tool.execute(args, ctx));
+                        result = ToolReads.during(() -> cortexWrites(level.value(), model(), () -> tool.execute(args, ctx)), seen::add);
                     }
                 }
             } catch (QuestionNeeded needed) {
@@ -1909,6 +1916,12 @@ public class AgentService {
                 all.addAll(more);
                 return all;
             }));
+            // Ce qu'un outil de lecture a rendu, à son niveau (V142) : une note, un projet décrit. Le niveau entre dans ce
+            // que la réponse a lu ; un texte du dehors, dans ce que le socle compte, et le dossier le nomme.
+            seen.forEach(rendered -> {
+                level.read(rendered.level());
+                rendered.whence().forEach(origin -> read.putIfAbsent(origin, new LinkedHashSet<>()));
+            });
             Set<String> outside = read.keySet();
             if (!outside.isEmpty()) exposure.outside(read);
             if (asked != null) {

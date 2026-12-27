@@ -26,6 +26,7 @@ import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
 import com.taskforce.tf_api.core.harness.rules.RulesFloor;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.repository.ProjectRepository;
@@ -93,6 +94,21 @@ public class CortexGate {
     public static final String COMMENT_BY_AGENT = "commentByAgent";
 
     /**
+     * La clé de l'origine d'une réponse qui a lu une issue dont un agent a écrit une ligne de checklist par TaskForce :
+     * Cortex lit la checklist de l'issue qu'il lit (V142).
+     */
+    public static final String CHECKLIST_BY_AGENT = "checklistByAgent";
+
+    /**
+     * La clé de l'origine d'une réponse qui a lu une note du Brain OS qu'un agent a écrite, qu'un import a apportée ou
+     * qu'un modèle a rédigée depuis un tel texte (V142).
+     */
+    public static final String NOTE_FROM_OUTSIDE = "noteFromOutside";
+
+    /** La clé de l'origine d'une réponse qui a lu la description d'un projet qu'un agent a écrite par TaskForce (V142). */
+    public static final String PROJECT_BY_AGENT = "projectByAgent";
+
+    /**
      * La clé de l'origine d'une réponse qui a lu ce que l'agent d'une mission a écrit, par {@code get_mission} : ce qu'il
      * demande, le message de son échec. Un contenu du dehors aussi (ADR-032).
      */
@@ -113,6 +129,9 @@ public class CortexGate {
         IMPORTED, List.of("an issue imported from another tool", "issues imported from another tool"),
         WRITTEN_BY_AGENT, List.of("text an agent wrote", "text an agent wrote"),
         COMMENT_BY_AGENT, List.of("a comment an agent wrote", "comments an agent wrote"),
+        CHECKLIST_BY_AGENT, List.of("a checklist item an agent wrote", "checklist items an agent wrote"),
+        NOTE_FROM_OUTSIDE, List.of("a note an agent or another tool wrote", "notes agents or other tools wrote"),
+        PROJECT_BY_AGENT, List.of("a project an agent described", "projects an agent described"),
         MISSION_BY_AGENT, List.of("what a mission's agent wrote", "what the agents of missions wrote"),
         CONNECTED_TOOL, List.of("what a connected tool returned", "what a connected tool returned"));
 
@@ -187,7 +206,8 @@ public class CortexGate {
                 exposure.sensitive = notes || origin.containsKey("screen") || origin.containsKey("issue")
                     || origin.containsKey("attached");
                 Set<String> seen = new LinkedHashSet<>();
-                for (String key : List.of(IMPORTED, WRITTEN_BY_AGENT, COMMENT_BY_AGENT)) {
+                for (String key : List.of(IMPORTED, WRITTEN_BY_AGENT, COMMENT_BY_AGENT, CHECKLIST_BY_AGENT,
+                        NOTE_FROM_OUTSIDE)) {
                     if (Boolean.TRUE.equals(origin.get(key))) seen.add(key);
                 }
                 if (!seen.isEmpty()) exposure.outside(seen);
@@ -414,6 +434,9 @@ public class CortexGate {
         if (!read.isEmpty() && issues.existsCommentByAgent(read, ctx.workspaceId())) {
             outside.add(COMMENT_BY_AGENT);
         }
+        if (!read.isEmpty() && issues.existsChecklistAt(read, ctx.workspaceId(), TextOrigin.TEXT)) {
+            outside.add(CHECKLIST_BY_AGENT);
+        }
         if (outside.isEmpty()) {
             return Map.of();
         }
@@ -425,7 +448,28 @@ public class CortexGate {
         if (outside.contains(COMMENT_BY_AGENT)) {
             issues.findCommentedByAgentIn(read, ctx.workspaceId()).forEach(i -> keyed.get(COMMENT_BY_AGENT).add(i.key()));
         }
+        if (outside.contains(CHECKLIST_BY_AGENT)) {
+            issues.findChecklistAt(read, ctx.workspaceId(), TextOrigin.TEXT)
+                .forEach(i -> keyed.get(CHECKLIST_BY_AGENT).add(i.key()));
+        }
         return keyed;
+    }
+
+    /**
+     * Le niveau des noms de projet que la réponse a sous les yeux (V142) : le projet de la conversation, le tableau de
+     * l'écran, un projet ou une issue joints. Ils n'en montrent que le nom : un projet qu'un agent a nommé ou décrit y vaut
+     * des titres, que les écritures de la réponse prennent ; aucune action de Cortex ne compose d'adresse, le socle n'a
+     * rien de plus à demander.
+     */
+    @Transactional(readOnly = true)
+    public TextOrigin namesInView(AgentContext ctx, List<Screen> attached) {
+        List<Long> ids = new ArrayList<>();
+        if (ctx.project() != null) ids.add(ctx.project());
+        if (!ctx.screen().isEmpty()) ids.add(ctx.screen().projectId());
+        if (attached != null) attached.stream().map(Screen::projectId).forEach(ids::add);
+        List<Long> wanted = ids.stream().filter(Objects::nonNull).distinct().toList();
+        return wanted.isEmpty() ? TextOrigin.PEOPLE
+            : TextOrigin.worst(projects.findOriginsIn(wanted, ctx.workspaceId())).titleOnly();
     }
 
     /**

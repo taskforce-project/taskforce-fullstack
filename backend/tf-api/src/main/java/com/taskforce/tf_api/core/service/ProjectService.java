@@ -749,6 +749,7 @@ public class ProjectService {
             .repoProvider(project.getRepoProvider())
             .repoFullName(project.getRepoFullName())
             .testCommand(project.getTestCommand())
+            .origin(project.getOrigin())
             .createdAt(project.getCreatedAt())
             .updatedAt(project.getUpdatedAt())
             .build();

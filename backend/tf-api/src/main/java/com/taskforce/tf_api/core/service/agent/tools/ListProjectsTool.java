@@ -16,6 +16,8 @@ import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.agent.AgentContext;
 import com.taskforce.tf_api.core.service.agent.AgentTool;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
+import com.taskforce.tf_api.core.service.agent.ToolReads;
 import com.taskforce.tf_api.shared.util.LogSafe;
 
 import lombok.RequiredArgsConstructor;
@@ -60,6 +62,9 @@ public class ListProjectsTool implements AgentTool {
         if (visible.isEmpty()) return "No project in this workspace.";
         StringBuilder sb = new StringBuilder("Projects (" + visible.size() + "):");
         for (ProjectResponse p : visible.stream().limit(MAX_PROJECTS).toList()) {
+            // Le niveau du nom et du but rendus (V142) : la réponse qui les lit le prend, et un projet qu'un agent a décrit,
+            // le socle le compte.
+            ToolReads.saw(CortexGate.PROJECT_BY_AGENT, p.getOrigin());
             sb.append("\n- ").append(p.getIdentifier()).append(" ").append(p.getName())
               .append(": ").append(p.getOpenIssues()).append("/").append(p.getTotalIssues()).append(" open")
               .append(timing(p, ctx))

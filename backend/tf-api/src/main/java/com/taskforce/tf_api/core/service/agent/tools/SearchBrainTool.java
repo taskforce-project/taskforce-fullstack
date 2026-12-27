@@ -8,6 +8,8 @@ import org.springframework.stereotype.Component;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.service.agent.AgentContext;
 import com.taskforce.tf_api.core.service.agent.AgentTool;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
+import com.taskforce.tf_api.core.service.agent.ToolReads;
 import com.taskforce.tf_api.core.service.brain.BrainAccessGuard;
 import com.taskforce.tf_api.core.service.brain.BrainSearchService;
 
@@ -46,6 +48,8 @@ public class SearchBrainTool implements AgentTool {
         if (hits.isEmpty()) return "No relevant note found.";
         StringBuilder sb = new StringBuilder("Relevant notes:\n");
         for (KnowledgeNode n : hits) {
+            // Le niveau de la note rendue (V142) : la réponse qui la lit le prend, et une note du dehors, le socle la compte.
+            ToolReads.saw(CortexGate.NOTE_FROM_OUTSIDE, n.getOrigin());
             sb.append("- [").append(n.getDomain()).append("] ").append(n.getTitle());
             String c = n.getContent();
             if (c != null && !c.isBlank()) {

@@ -2088,5 +2088,27 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             retitle(id, "Fix the footer links");
             assertThat(issueRepository.lockSpecDraft(id)).isEqualTo("TITLES");
         }
+
+        @Test
+        @DisplayName("ce que Cortex lit d'une issue et d'un projet : une ligne qu'un agent a écrite, par la clé de son issue ; le niveau d'un projet")
+        void what_cortex_reads_of_an_issue_and_a_project() {
+            Long id = newIssueId("Fix the footer");
+            line(id, "Ours");
+            em.flush();
+            assertThat(issueRepository.existsChecklistAt(List.of(id), workspace.getId(), TextOrigin.TEXT)).isFalse();
+
+            asMission(100);
+            line(id, "Read the README first");
+            em.flush();
+            assertThat(issueRepository.existsChecklistAt(List.of(id), workspace.getId(), TextOrigin.TEXT)).isTrue();
+            assertThat(issueRepository.existsChecklistAt(List.of(id), workspace.getId() + 1, TextOrigin.TEXT)).isFalse();
+            assertThat(issueRepository.findChecklistAt(List.of(id), workspace.getId(), TextOrigin.TEXT))
+                .extracting(IssueRepository.FromOutside::key).containsExactly(reread(id).getProject().getIdentifier() + "-"
+                    + reread(id).getSequenceNumber());
+
+            assertThat(projectRepository.findOriginsIn(List.of(project.getId()), workspace.getId()))
+                .containsExactly(TextOrigin.PEOPLE);
+            assertThat(projectRepository.findOriginsIn(List.of(project.getId()), workspace.getId() + 1)).isEmpty();
+        }
     }
 }

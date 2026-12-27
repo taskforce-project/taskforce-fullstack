@@ -12,7 +12,10 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.taskforce.tf_api.core.enums.NodeDomain;
 import com.taskforce.tf_api.core.enums.NodeType;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.service.agent.AgentContext;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
+import com.taskforce.tf_api.core.service.agent.ToolReads;
 import com.taskforce.tf_api.core.service.brain.BrainAccessGuard;
 import com.taskforce.tf_api.core.service.brain.BrainSearchService;
 import com.taskforce.tf_api.core.service.brain.BrainViewer;
@@ -85,5 +88,19 @@ class SearchBrainToolTest {
         when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of());
         tool().execute(Map.of("query", "q"), new AgentContext("acme", 1L, 7L));
         verify(search).retrieveRelevant(eq(viewer), eq("q"), eq(5));
+    }
+
+    @Test
+    @DisplayName("V142 : chaque note rendue dit son niveau à la réponse qui l'appelle ; une note du dehors, son origine")
+    void each_note_says_its_level() {
+        when(access.viewer(1L, 7L)).thenReturn(viewer);
+        KnowledgeNode imported = node("Imported", "From Slack");
+        imported.written(TextOrigin.TEXT);
+        when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of(node("Ours", "Written here"), imported));
+        List<ToolReads.Seen> seen = new java.util.ArrayList<>();
+
+        ToolReads.during(() -> tool().execute(Map.of("query", "x"), new AgentContext("acme", 1L, 7L)), seen::add);
+
+        assertThat(seen).containsExactly(new ToolReads.Seen(TextOrigin.TEXT, java.util.Set.of(CortexGate.NOTE_FROM_OUTSIDE)));
     }
 }
