@@ -188,6 +188,26 @@ class McpReadsTest {
     }
 
     @Test
+    @DisplayName("une réponse d'une autre forme compte, dans le doute, comme un texte du dehors : un champ qui manque, un "
+        + "élément d'un autre type")
+    void a_reply_of_another_shape_counts_as_outside() {
+        McpReads.Read unknown = new McpReads.Read(null, McpReads.UNKNOWN, McpReads.TEXT);
+        TaskforceMcpTools.ListedIssue ours = TaskforceMcpTools.ListedIssue.of(issue("WEB-5", TextOrigin.PEOPLE, false));
+
+        assertThat(of("list_issues", Map.of("issues", java.util.Arrays.asList(ours, null)))).containsExactly(unknown);
+        assertThat(of("list_my_issues", Map.of("issues", List.of(Map.of("key", "WEB-5"))))).containsExactly(unknown);
+        assertThat(of("list_issues", Map.of("total", 0))).containsExactly(unknown);
+        assertThat(of("list_projects", Map.of("projects", List.of("WEB")))).containsExactly(unknown);
+        assertThat(of("get_issue", Map.of("issue", issue("WEB-2", TextOrigin.PEOPLE, false)))).containsExactly(unknown);
+        assertThat(of("get_issue", Map.of("issue", issue("WEB-2", TextOrigin.PEOPLE, false), "checklist", List.of("Ours"),
+            "comments", List.of()))).containsExactly(unknown);
+        assertThat(of("create_issue", Map.of("id", 5))).containsExactly(unknown);
+        // La forme attendue, de personnes : rien.
+        assertThat(of("list_issues", Map.of("issues", List.of(ours)))).isEmpty();
+        assertThat(of("get_issue", read(issue("WEB-2", TextOrigin.PEOPLE, false)))).isEmpty();
+    }
+
+    @Test
     @DisplayName("un titre du dehors, lu seul, est coupé comme un titre ; celui de personnes, et celui de l'issue de la "
         + "mission, restent entiers")
     void a_title_from_outside_read_alone_is_cut() {

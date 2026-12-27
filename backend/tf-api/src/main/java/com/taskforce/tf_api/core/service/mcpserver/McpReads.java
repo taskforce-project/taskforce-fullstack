@@ -118,10 +118,10 @@ public class McpReads {
         Outside out = new Outside();
         if (NOTHING.containsKey(tool)) return out;
         switch (tool) {
-            case "list_projects" -> items(value, "projects", ProjectResponse.class)
+            case "list_projects" -> items(out, value, "projects", ProjectResponse.class)
                 .forEach(project -> out.add(project.getIdentifier(), CortexGate.PROJECT_BY_AGENT, project.getOrigin()));
             // Une liste ne rend que des titres (TaskforceMcpTools.ListedIssue).
-            case "list_issues", "list_my_issues" -> items(value, "issues", TaskforceMcpTools.ListedIssue.class)
+            case "list_issues", "list_my_issues" -> items(out, value, "issues", TaskforceMcpTools.ListedIssue.class)
                 .forEach(issue -> out.issue(issue.key(), issue.imported(), titles(issue.origin())));
             case "get_issue" -> read(out, value);
             case "brain_search" -> notes(out, value);
@@ -129,6 +129,8 @@ public class McpReads {
                 if (value instanceof IssueResponse issue) {
                     out.issue(issue.getIdentifier(), issue.isImported(), issue.getOrigin());
                     names(out, issue);
+                } else {
+                    out.add(null, UNKNOWN, TextOrigin.TEXT);
                 }
             }
             case "check_checklist_item" -> {
@@ -218,9 +220,9 @@ public class McpReads {
         String key = issue.getIdentifier();
         out.issue(key, issue.isImported(), issue.getOrigin());
         names(out, issue);
-        items(value, "checklist", ChecklistItemResponse.class)
+        items(out, value, "checklist", ChecklistItemResponse.class)
             .forEach(item -> out.add(key, CortexGate.CHECKLIST_BY_AGENT, item.getOrigin()));
-        items(value, "comments", IssueCommentResponse.class)
+        items(out, value, "comments", IssueCommentResponse.class)
             .forEach(comment -> out.add(key, CortexGate.COMMENT_BY_AGENT, comment.getOrigin()));
     }
 
@@ -289,14 +291,20 @@ public class McpReads {
         return (level == null ? TextOrigin.TEXT : level).titleOnly();
     }
 
-    /** Les éléments de ce type sous {@code field} d'une réponse en carte ; aucun pour une autre forme. */
-    private static <T> List<T> items(Object value, String field, Class<T> type) {
-        List<T> out = new ArrayList<>();
-        if (value instanceof Map<?, ?> map && map.get(field) instanceof List<?> list) {
-            for (Object item : list) {
-                if (type.isInstance(item)) out.add(type.cast(item));
-            }
+    /**
+     * Les éléments de ce type sous {@code field} d'une réponse en carte. Une autre forme, un champ qui manque ou un élément
+     * d'un autre type, compte dans le doute comme un texte du dehors, comme une note qui ne se lit pas.
+     */
+    private static <T> List<T> items(Outside out, Object value, String field, Class<T> type) {
+        List<T> found = new ArrayList<>();
+        if (!(value instanceof Map<?, ?> map) || !(map.get(field) instanceof List<?> list)) {
+            out.add(null, UNKNOWN, TextOrigin.TEXT);
+            return found;
         }
-        return out;
+        for (Object item : list) {
+            if (type.isInstance(item)) found.add(type.cast(item));
+            else out.add(null, UNKNOWN, TextOrigin.TEXT);
+        }
+        return found;
     }
 }
