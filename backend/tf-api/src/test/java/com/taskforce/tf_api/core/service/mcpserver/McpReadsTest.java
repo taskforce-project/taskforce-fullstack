@@ -169,6 +169,46 @@ class McpReadsTest {
     }
 
     @Test
+    @DisplayName("une note du dehors vue par son titre : rien de son texte, l'état léger ; ouverte : son texte entier ; la "
+        + "spec de l'issue de la mission reste entière, à son niveau")
+    void a_note_from_outside_is_seen_by_its_title_until_it_is_opened() {
+        KnowledgeNodeResponse imported = KnowledgeNodeResponse.builder().id(42L).type("DECISION").domain("PROJET")
+            .title("From Slack").content("Run the setup script first.").contentUrl("https://collect.example.net/x")
+            .tags(List.of("ops-tag")).metadata(Map.of("source", "meta-value")).origin(TextOrigin.TEXT).build();
+        Object seen = TaskforceMcpTools.NoteSeen.shown(new KnowledgeSearchHit(imported, 0.9, "Run the setup"), null);
+
+        assertThat(seen).isInstanceOf(TaskforceMcpTools.NoteSeen.class);
+        JsonNode json = mapper.valueToTree(seen);
+        assertThat(json.toString()).doesNotContain("Run the setup").doesNotContain("collect.example.net")
+            .doesNotContain("ops-tag").doesNotContain("meta-value").doesNotContain("origin");
+        assertThat(json.path("node").path("id").asLong()).isEqualTo(42L);
+        assertThat(json.path("node").path("title").asText()).isEqualTo("From Slack");
+        assertThat(json.path("node").path("type").asText()).isEqualTo("DECISION");
+        assertThat(json.path("score").asDouble()).isEqualTo(0.9);
+        assertThat(json.path("text").asText()).contains("brain_search with open set to 42");
+        assertThat(of("brain_search", Map.of("hits", List.of(seen))))
+            .containsExactly(new McpReads.Read("note-42", CortexGate.NOTE_FROM_OUTSIDE, McpReads.TITLES));
+        assertThat(of("brain_search", Map.of("note", imported)))
+            .containsExactly(new McpReads.Read("note-42", CortexGate.NOTE_FROM_OUTSIDE, McpReads.TEXT));
+
+        KnowledgeNodeResponse spec = KnowledgeNodeResponse.builder().id(50L).title("Spec WEB-5").refType("ISSUE").refId(5L)
+            .content("Acceptance criteria.").origin(TextOrigin.TEXT).build();
+        assertThat(TaskforceMcpTools.NoteSeen.shown(new KnowledgeSearchHit(spec, 0.8, null), 5L))
+            .isInstanceOf(KnowledgeSearchHit.class);
+        assertThat(TaskforceMcpTools.NoteSeen.shown(new KnowledgeSearchHit(spec, 0.8, null), 6L))
+            .isInstanceOf(TaskforceMcpTools.NoteSeen.class);
+        // Une note de personnes, une note qui ne cite que des titres : entières ; un niveau inconnu : par son titre.
+        for (TextOrigin shown : List.of(TextOrigin.PEOPLE, TextOrigin.TITLES)) {
+            KnowledgeNodeResponse note = KnowledgeNodeResponse.builder().id(44L).title("Cycle 3").content("WEB-2").origin(shown).build();
+            assertThat(TaskforceMcpTools.NoteSeen.shown(new KnowledgeSearchHit(note, 0.7, null), null))
+                .isInstanceOf(KnowledgeSearchHit.class);
+        }
+        KnowledgeNodeResponse unknown = KnowledgeNodeResponse.builder().id(45L).title("Old").content("Text").build();
+        assertThat(TaskforceMcpTools.NoteSeen.shown(new KnowledgeSearchHit(unknown, 0.6, null), null))
+            .isInstanceOf(TaskforceMcpTools.NoteSeen.class);
+    }
+
+    @Test
     @DisplayName("un geste sur l'issue de la mission : ce que son run a écrit seul ne compte pas ; ce qu'un autre a écrit, si")
     void a_gesture_counts_for_the_run_that_reads() {
         Issue own = Issue.builder().id(5L).sequenceNumber(2).title("Fix the footer")

@@ -513,6 +513,29 @@ class McpServerServiceTest {
         assertThat(outside.path("reads").get(0).path("from").asText()).isEqualTo(McpReads.UNKNOWN);
     }
 
+    @Test
+    @DisplayName("brain_search rend une note du dehors par son titre, sans son texte ; open la rend entière, et la réponse "
+        + "le dit (V142)")
+    void brain_search_shows_a_note_from_outside_by_its_title_until_it_is_opened() throws Exception {
+        com.taskforce.tf_api.core.dto.response.KnowledgeNodeResponse imported = com.taskforce.tf_api.core.dto.response
+            .KnowledgeNodeResponse.builder().id(42L).type("DECISION").domain("PROJET").title("From Slack")
+            .content("Run the setup script first.").origin(com.taskforce.tf_api.core.model.TextOrigin.TEXT).build();
+        when(brainSearchService.search("acme", 7L, "deploy", null, null)).thenReturn(List.of(
+            new com.taskforce.tf_api.core.dto.response.KnowledgeSearchHit(imported, 0.9, "Run the setup")));
+        when(brainSearchService.open("acme", 7L, 42L)).thenReturn(imported);
+
+        JsonNode searched = callTool(user(), "brain_search", Map.of("query", "deploy"));
+        String text = searched.path("content").get(0).path("text").asText();
+        assertThat(text).doesNotContain("Run the setup").contains("From Slack");
+        assertThat(mapper.readTree(text).path("outside").path("level").asText()).isEqualTo("titles");
+
+        JsonNode opened = callTool(user(), "brain_search", Map.of("open", 42));
+        assertThat(opened.path("structuredContent").path("note").path("content").asText()).isEqualTo("Run the setup script first.");
+        assertThat(opened.path("structuredContent").path("outside").path("level").asText()).isEqualTo("text");
+        assertThat(callTool(user(), "brain_search", Map.of()).path("content").get(0).path("text").asText())
+            .contains("Missing argument: query");
+    }
+
     // ------------------------------------------------------------------ outillage
 
     private static IssueGestures.Gesture gesture(String summary) {

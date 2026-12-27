@@ -70,12 +70,21 @@ public final class DelegatedAgent {
      * fait dans TaskForce entre au dossier de cette mission (TF-J2-7). Cortex n'en a pas.
      */
     public static Optional<Long> missionRun() {
+        return claim(DeliverySessionFilter.RUN_CLAIM);
+    }
+
+    /** L'issue de la mission de la session déléguée ; vide hors d'une mission (V142 : elle lit sa spec en entier). */
+    public static Optional<Long> missionIssue() {
+        return missionRun().isPresent() ? claim(DeliverySessionFilter.ISSUE_CLAIM) : Optional.empty();
+    }
+
+    private static Optional<Long> claim(String name) {
         if (!(SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token)) {
             return Optional.empty();
         }
-        Object run = token.getToken().getClaims().get(DeliverySessionFilter.RUN_CLAIM);
-        if (run instanceof Number number) return Optional.of(number.longValue());
-        if (run instanceof String text && text.matches("\\d{1,18}")) return Optional.of(Long.parseLong(text));
+        Object value = token.getToken().getClaims().get(name);
+        if (value instanceof Number number) return Optional.of(number.longValue());
+        if (value instanceof String text && text.matches("\\d{1,18}")) return Optional.of(Long.parseLong(text));
         return Optional.empty();
     }
 

@@ -122,9 +122,7 @@ public class McpReads {
             case "list_issues", "list_my_issues" -> items(value, "issues", TaskforceMcpTools.ListedIssue.class)
                 .forEach(issue -> out.issue(issue.key(), issue.imported(), titles(issue.origin())));
             case "get_issue" -> read(out, value);
-            case "brain_search" -> items(value, "hits", KnowledgeSearchHit.class).stream()
-                .filter(hit -> hit.getNode() != null)
-                .forEach(hit -> out.add("note-" + hit.getNode().getId(), CortexGate.NOTE_FROM_OUTSIDE, hit.getNode().getOrigin()));
+            case "brain_search" -> notes(out, value);
             case "create_issue" -> {
                 if (value instanceof IssueResponse issue) out.issue(issue.getIdentifier(), issue.isImported(), issue.getOrigin());
             }
@@ -180,6 +178,30 @@ public class McpReads {
             entry.put("from", read.from()).put("level", read.level());
         }
         return list;
+    }
+
+    /**
+     * Les notes d'une recherche : chacune à son niveau, une note vue par son titre seul à l'état léger
+     * ({@link TaskforceMcpTools.NoteSeen}) ; une note ouverte, entière, à son niveau.
+     */
+    private void notes(Outside out, Object value) {
+        if (value instanceof Map<?, ?> map && map.get("note") instanceof KnowledgeNodeResponse note) {
+            out.add("note-" + note.getId(), CortexGate.NOTE_FROM_OUTSIDE, note.getOrigin());
+            return;
+        }
+        if (!(value instanceof Map<?, ?> map) || !(map.get("hits") instanceof List<?> hits)) {
+            out.add(null, UNKNOWN, TextOrigin.TEXT);
+            return;
+        }
+        for (Object hit : hits) {
+            if (hit instanceof KnowledgeSearchHit full && full.getNode() != null) {
+                out.add("note-" + full.getNode().getId(), CortexGate.NOTE_FROM_OUTSIDE, full.getNode().getOrigin());
+            } else if (hit instanceof TaskforceMcpTools.NoteSeen seen) {
+                out.add("note-" + seen.node().id(), CortexGate.NOTE_FROM_OUTSIDE, titles(seen.origin()));
+            } else {
+                out.add(null, UNKNOWN, TextOrigin.TEXT);
+            }
+        }
     }
 
     /** L'issue lue, sa checklist et son fil : chacun en entier. */

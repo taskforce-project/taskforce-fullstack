@@ -16,10 +16,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.taskforce.tf_api.core.dto.response.KnowledgeNodeResponse;
 import com.taskforce.tf_api.core.dto.response.KnowledgeSearchHit;
+import com.taskforce.tf_api.core.enums.NodeStatus;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.KnowledgeNodeRepository;
 import com.taskforce.tf_api.core.service.EmbeddingClient;
+import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -78,6 +80,20 @@ public class BrainSearchService {
                     .node(BrainMapper.toNodeResponse(n)).score(hit.score()).build());
             }
             return out;
+        });
+    }
+
+    /**
+     * Une note que la personne lit, entière, pour un agent qui l'ouvre après l'avoir vue par son titre (V142) : une note
+     * cachée, ou qui n'est plus active, répond comme une note absente.
+     */
+    public KnowledgeNodeResponse open(String slug, Long userId, Long nodeId) {
+        Workspace ws = access.resolveAndAuthorize(slug, userId);
+        BrainViewer viewer = access.viewer(ws.getId(), userId);
+        return transactionTemplate.execute(status -> {
+            KnowledgeNode node = access.requireNode(nodeId, viewer);
+            if (node.getStatus() != NodeStatus.ACTIVE) throw new ResourceNotFoundException("Page not found: " + nodeId);
+            return BrainMapper.toNodeResponse(node);
         });
     }
 

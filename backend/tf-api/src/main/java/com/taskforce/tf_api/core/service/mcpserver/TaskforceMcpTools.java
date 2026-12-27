@@ -10,6 +10,7 @@ import static com.taskforce.tf_api.core.service.mcpserver.McpArgs.requiredLong;
 import static com.taskforce.tf_api.core.service.mcpserver.McpArgs.requiredString;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,9 +31,12 @@ import com.taskforce.tf_api.core.dto.request.UpdateChecklistItemRequest;
 import com.taskforce.tf_api.core.dto.response.AssistantAnswer;
 import com.taskforce.tf_api.core.dto.response.IssueResponse;
 import com.taskforce.tf_api.core.dto.response.IssueStatusResponse;
+import com.taskforce.tf_api.core.dto.response.KnowledgeNodeResponse;
+import com.taskforce.tf_api.core.dto.response.KnowledgeSearchHit;
 import com.taskforce.tf_api.core.dto.response.UserSummaryResponse;
 import com.taskforce.tf_api.core.enums.IssuePriority;
 import com.taskforce.tf_api.core.model.TextOrigin;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AnalyticsService;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectService;
@@ -159,16 +163,23 @@ public class TaskforceMcpTools {
 
             new McpTool("brain_search", "Search Brain OS",
                 "Search the notes of the workspace's Brain OS (decisions, architecture, conventions, known issues, processes). "
-                    + "Returns the most relevant notes with their content. Check it before acting.",
-                schema().string("query", "What you are looking for", true)
+                    + "Returns the most relevant notes with their content. A note an agent wrote, or that came from another "
+                    + "tool, comes with its title only: set open to its id to read it, if your task needs it. Check it before "
+                    + "acting.",
+                schema().string("query", "What you are looking for", false)
                     .integer("topK", "How many notes to return (1 to 20)", false)
                     .string("domain", "Only notes of this domain, for example ARCHITECTURE or DECISIONS", false)
+                    .integer("open", "The id of one note to read in full, instead of a search", false)
                     .build(),
                 true, "knowledge.search", "POST", args -> "brain/search",
                 (slug, userId, args) -> {
+                    Long open = optionalLong(args, "open");
+                    if (open != null) return Map.of("note", brainSearchService.open(slug, userId, open));
                     var hits = brainSearchService.search(slug, userId, requiredString(args, "query", 1000),
                         optionalInt(args, "topK", 1, 20), optionalString(args, "domain", 60));
-                    return Map.of("total", hits.size(), "hits", hits);
+                    Long own = DelegatedAgent.missionIssue().orElse(null);
+                    List<Object> shown = hits.stream().map(hit -> NoteSeen.shown(hit, own)).toList();
+                    return Map.of("total", shown.size(), "hits", shown);
                 }),
 
             new McpTool("create_issue", "Create issue",
@@ -335,6 +346,36 @@ public class TaskforceMcpTools {
                 issue.getStatus(), issue.getAssignee(), issue.getPriority(), issue.getDueDate(), issue.isImported(),
                 issue.getOrigin());
         }
+    }
+
+    /**
+     * Une note qu'un agent a écrite, ou venue d'un autre outil, telle que {@code brain_search} la rend (V142) : à sa place
+     * dans le classement, par son titre, son type, son domaine, sa date et son id, sans rien de son texte ni de ses
+     * étiquettes. L'agent l'ouvre s'il en a besoin ({@code open}) ; la voir ainsi ne donne que l'état léger.
+     */
+    public record NoteSeen(NoteTitle node, double score, String text, @JsonIgnore TextOrigin origin) {
+
+        /** Pourquoi le texte n'est pas montré, et comment l'ouvrir. */
+        static String hidden(Long id) {
+            return "Not shown: an agent wrote this note or it came from another tool, so its text can carry instructions "
+                + "meant for an AI. If your task needs it, call brain_search with open set to " + id + ".";
+        }
+
+        /**
+         * La note telle qu'une mission la voit : entière, sauf le texte entier du dehors ; la spec de l'issue de la mission
+         * reste entière, à son niveau : c'est son sujet.
+         */
+        static Object shown(KnowledgeSearchHit hit, Long ownIssue) {
+            KnowledgeNodeResponse node = hit.getNode();
+            if (node == null || !TextOrigin.whole(node.getOrigin())) return hit;
+            if (ownIssue != null && "ISSUE".equals(node.getRefType()) && ownIssue.equals(node.getRefId())) return hit;
+            return new NoteSeen(new NoteTitle(node.getId(), node.getType(), node.getDomain(), node.getTitle(),
+                node.getUpdatedAt()), hit.getScore(), hidden(node.getId()), node.getOrigin());
+        }
+    }
+
+    /** Ce qu'une note vue par son titre montre d'elle. */
+    public record NoteTitle(Long id, String type, String domain, String title, LocalDateTime updatedAt) {
     }
 
     /**

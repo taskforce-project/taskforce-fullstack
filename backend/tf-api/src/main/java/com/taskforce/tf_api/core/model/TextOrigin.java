@@ -36,6 +36,11 @@ public enum TextOrigin {
         return TEXT;
     }
 
+    /** Un texte entier du dehors : marqué en entier, ou d'un niveau inconnu. */
+    public static boolean whole(TextOrigin level) {
+        return level == null || level == TEXT;
+    }
+
     /** Un contenu du dehors, entier ou par ses titres. */
     public boolean marked() {
         return this != PEOPLE;
