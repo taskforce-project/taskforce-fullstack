@@ -7,6 +7,7 @@ import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
@@ -87,9 +88,10 @@ class ErasedPayerSubscriptionsTest extends AbstractIntegrationTest {
 
         erased.erase(new PayerErasedEvent(id));
 
+        // La ligne n'a qu'une page : rien d'autre chez Stripe, ni client effacé ni abonnement arrêté.
+        verify(stripe).checkout("cs_erase_open");
         verify(stripe).expireCheckout("cs_erase_open");
-        verify(stripe, never()).deleteCustomer(anyString());
-        verify(stripe, never()).cancelNow(anyString());
+        verifyNoMoreInteractions(stripe);
         assertThat(row(id)).isNull();
     }
 
