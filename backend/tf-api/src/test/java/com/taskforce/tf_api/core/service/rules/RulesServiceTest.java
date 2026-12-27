@@ -36,6 +36,7 @@ import com.taskforce.tf_api.core.harness.rules.RulesEngine;
 import com.taskforce.tf_api.core.model.HarnessRuleSet;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.ProjectMember;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.model.WorkspaceMember;
@@ -147,6 +148,22 @@ class RulesServiceTest {
     private RulesService.Saved save(RulesResponse.RuleDraft draft, long userId) {
         return service.add("acme", userId, new RuleDraftRequest(draft.text(), draft.scope(), draft.ref(), draft.rules(),
             draft.modelCases()));
+    }
+
+    @Test
+    @DisplayName("V142 : seuls les mots de la personne et des noms de personnes entrent dans l'appel ; un projet dont un agent a écrit le nom s'y dit par sa clé")
+    void aMarkedProjectNameStaysOutOfTheTranslation() {
+        accounting.setIdentifier("ACC");
+        org.mockito.ArgumentCaptor<String> layer = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(drafts.translate(eq(1L), eq(CEO_RULE), layer.capture(), any(), any())).thenReturn(ceoTranslation());
+
+        service.draft("acme", ADMIN, new RuleDraftRequest(CEO_RULE, "project", String.valueOf(PROJECT), null, null));
+        accounting.written(TextOrigin.TEXT);
+        service.draft("acme", ADMIN, new RuleDraftRequest(CEO_RULE, "project", String.valueOf(PROJECT), null, null));
+
+        assertThat(layer.getAllValues()).containsExactly(
+            "the project \"Accounting\" only (its repository and its issues)",
+            "the project with the key ACC only (its repository and its issues)");
     }
 
     @Test
