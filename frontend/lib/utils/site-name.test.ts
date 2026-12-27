@@ -2,8 +2,8 @@ import { domainToASCII, domainToUnicode } from "node:url"
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { asciiHostOf, browserAddress, decodePunycode, encodePunycode, hostWritten, mixesAlphabets, readableAddress, readsBack,
-  unicodeHost } from "./site-name"
+import { asciiHostOf, browserAddress, decodePunycode, encodePunycode, hostWritten, hostWrittenAt, lettersOf, mixesAlphabets, mixesScripts,
+  readableAddress, readInHost, readsBack, unicodeHost } from "./site-name"
 
 /**
  * Le nom d'un site tel qu'une personne le lit, et la forme ASCII que l'espace garde (R161 de #570, second tour). Les lettres
@@ -212,6 +212,89 @@ describe("mixesAlphabets", () => {
   it.each(["\u3002", "\uff0e", "\uff61"])("judges each label between the dots browsers read, %s included (R159 of #598, second round, N1)", (dot) => {
     expect(mixesAlphabets(`docs${dot}ex${CYRILLIC_A}mple${dot}com`)).toBe(true)
     expect(mixesAlphabets(`\u043f\u0440\u0438\u043c\u0435\u0440${dot}com`)).toBe(false)
+  })
+
+  it("a name in one alphabet that takes a single letter of another mixes them, with no ASCII letter (R159 of #602)", () => {
+    for (const other of ["\u4e28", "\u4e36", "\u3163", "\u30ce", "\u05d5", "\u0627", "\u30fc", "\u03b9"]) {
+      expect(mixesAlphabets(`\u0440\u0430\u0443\u0440\u0430${other}.com`)).toBe(true)
+    }
+  })
+
+  it("a sign of the closed list counts for the script where it serves, in a label that has a letter of it: the long vowel "
+    + "mark of kana, full or half width, the Arabic tatweel, a Bopomofo tone mark (R159 of #603)", () => {
+    expect(mixesAlphabets("\u30b9\u30fc\u30d1\u30fc.jp")).toBe(false)
+    expect(mixesAlphabets("\u6771\u4eac\u30bf\u30ef\u30fc.jp")).toBe(false)
+    expect(mixesAlphabets("\uff97\uff70\uff92\uff9d.jp")).toBe(false)
+    expect(mixesAlphabets("sony-\u30bd\u30cb\u30fc.jp")).toBe(false)
+    expect(mixesAlphabets("\u0645\u0640\u062b\u0627\u0644.com")).toBe(false)
+    expect(mixesAlphabets("\u6ce8\u97f3\u3113\u3128\u02cb\u3127\u3123.tw")).toBe(false)
+    expect(mixesAlphabets("\uff83\uff9e\uff70\uff80.jp")).toBe(false)
+    // Hors de son écriture, il compte pour une écriture de plus : avec du cyrillique, du latin, ou des seuls hanja.
+    expect(mixesAlphabets("\u0430\u0440\u0440\u04cf\u0435\u30fc.com")).toBe(true)
+    expect(mixesAlphabets("sony\u30fc.jp")).toBe(true)
+    expect(mixesAlphabets("pa\u02c7ypal.com")).toBe(true)
+    expect(mixesAlphabets("\u0440\u0430\u0443\u0440\u0430\u0640.com")).toBe(true)
+    expect(mixesAlphabets("\u4ef7\u683c\u02cb.com")).toBe(true)
+  })
+
+  it("any other sign shared by a few alphabets counts for one alphabet more: the modifier apostrophe, that Chromium refuses "
+    + "in a name, the low macron, the Greek numeral sign (R159 of #603)", () => {
+    expect(mixesAlphabets("\u0430\u0440\u0440\u04cf\u0435\u02bc.com")).toBe(true)
+    expect(mixesAlphabets("pa\u02bcypal.com")).toBe(true)
+    expect(mixesAlphabets("paypal\u02cd.com")).toBe(true)
+    expect(mixesAlphabets("\u03bf\u03c1\u03c1\u03bf\u0374.com")).toBe(true)
+    expect(mixesAlphabets("\u03bf\u03c1\u03c1\u03bf\u02b9.com")).toBe(true)
+    // Une lettre que l'URL lit comme une lettre du nom reste un signe telle qu'elle est écrite : le signe micro, lu mu.
+    expect(mixesAlphabets("\u03bf\u03c1\u03bf\u00b5.com")).toBe(true)
+    expect(mixesAlphabets("\u03bf\u03c1\u03bf\u03bc.com")).toBe(false)
+    // Un symbole que l'URL lit comme une lettre d'une autre écriture mêle les écritures du nom qu'elle lit.
+    expect(mixesAlphabets("\u0430\u0440\u0440\u04cf\u24d4.com")).toBe(true)
+    // Un nom ukrainien qui tient l'apostrophe de modification est averti : Chromium le montre en xn--.
+    expect(mixesAlphabets("\u043c\u02bc\u044f\u0441\u043e.\u0443\u043a\u0440")).toBe(true)
+  })
+})
+
+describe("mixesScripts", () => {
+  it("judges one label: Korean with hanja and Chinese with Bopomofo do not mix, a label with no letter does not either", () => {
+    expect(mixesScripts("\u97d3\u570b\u8a9e\ud55c\uad6d\uc5b4")).toBe(false)
+    expect(mixesScripts("\u6ce8\u97f3\u3113\u3128")).toBe(false)
+    expect(mixesScripts("2026-12")).toBe(false)
+    expect(mixesScripts("")).toBe(false)
+    expect(mixesScripts("\ud55c\uad6d\u3072\u3089")).toBe(true)
+  })
+})
+
+describe("readInHost", () => {
+  it("reads a character as the URL standard reads it in a name (R159 of #603)", () => {
+    expect(readInHost("\u0374")).toBe("\u02b9")
+    expect(readInHost("\uff70")).toBe("\u30fc")
+    expect(readInHost("\u0410")).toBe("\u0430")
+    expect(readInHost("\uff21")).toBe("a")
+    expect(readInHost("Q")).toBe("q")
+    // Seul, le signe sonore demi-chasse ne se lit pas dans un nom : sa forme NFKC, le signe qui se combine.
+    expect(readInHost("\uff9e")).toBe("\u3099")
+  })
+})
+
+describe("lettersOf", () => {
+  it("gives each letter its rank in the label as written, and the scripts it counts for, as written and as the URL reads it", () => {
+    const kana = [{ at: 0, scripts: ["Katakana"] }, { at: 1, scripts: ["Katakana"] }]
+    expect(lettersOf("\uff97\uff70-1")).toEqual({ written: kana, read: kana })
+    const sign = [{ at: 1, scripts: ["Latin"] }, { at: 2, scripts: ["other"] }]
+    expect(lettersOf("\u{1F600}a\u02c7")).toEqual({ written: sign, read: sign })
+    expect(lettersOf("\u3113\u02c7").written).toEqual([{ at: 0, scripts: ["Bopomofo"] }, { at: 1, scripts: ["Bopomofo"] }])
+    expect(lettersOf("\u3059\u30fc").written).toEqual([{ at: 0, scripts: ["Hiragana"] }, { at: 1, scripts: ["Hiragana"] }])
+    // Le signe sonore demi-chasse est un signe de la liste ; l'URL le lit comme un signe qui se combine, qui n'est pas une lettre.
+    expect(lettersOf("\uff83\uff9e")).toEqual({ written: kana, read: [{ at: 0, scripts: ["Katakana"] }] })
+    // Un symbole que l'URL lit comme une lettre compte comme elle : un e cerclé se lit e.
+    expect(lettersOf("\u0430\u24d4").read).toEqual([{ at: 0, scripts: ["Cyrillic"] }, { at: 1, scripts: ["Latin"] }])
+  })
+})
+
+describe("hostWrittenAt", () => {
+  it("says where the name starts in the address as written, after the scheme and a user", () => {
+    expect(hostWrittenAt("  https://user@b\u00fccher.de:8443/x")).toEqual({ at: 15, host: "b\u00fccher.de" })
+    expect(hostWrittenAt("b\u00fccher.de")).toBeNull()
   })
 })
 
