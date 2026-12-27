@@ -24,6 +24,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -101,6 +102,31 @@ public class KnowledgeNode extends AuditableEntity {
     /** Parent dans la hiérarchie récursive (projet → système → sous-système → … → note). */
     @Column(name = "parent_node_id")
     private Long parentNodeId;
+
+    /**
+     * D'où viennent le titre et le contenu de la note (V142) : un agent les a écrits par TaskForce, un import les a apportés,
+     * ou un modèle les a rédigés au niveau de ses entrées (la spec d'une issue, l'ingestion). Une mission qui la lit lit un
+     * contenu du dehors (ADR-032). Une colonne, que la requête qui remplace les métadonnées ne touche pas ; seul le serveur
+     * la pose, par {@link #written} et {@link #rewritten}.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origin", nullable = false, length = 10)
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    private TextOrigin origin = TextOrigin.PEOPLE;
+
+    /** Son titre ou son contenu vient de changer en partie, au niveau {@code level} : le pire des deux reste. */
+    public void written(TextOrigin level) {
+        origin = origin.worst(level);
+    }
+
+    /**
+     * Le serveur vient d'en réécrire le titre et le contenu tout entiers, depuis des entrées de niveau {@code level}
+     * (l'ingestion) : rien de l'ancien texte ne reste, la note prend ce niveau.
+     */
+    public void rewritten(TextOrigin level) {
+        origin = level;
+    }
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "metadata", nullable = false, columnDefinition = "jsonb")

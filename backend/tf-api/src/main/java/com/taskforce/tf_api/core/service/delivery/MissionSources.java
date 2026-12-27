@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.taskforce.tf_api.core.harness.rules.LocalHost;
 import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.WorkspaceSource;
 import com.taskforce.tf_api.core.repository.WorkspaceSourceRepository;
@@ -112,13 +113,14 @@ public class MissionSources {
      * Les sources d'une mission : les adresses de sa tâche, puis celles de son espace. Une issue importée d'un outil de
      * l'entreprise a été écrite par n'importe qui dans cet outil, un contenu du dehors (R158), comme une issue dont un agent
      * a écrit le texte par TaskForce : ni son titre ni sa description ne donnent de source, et le runner part avec le
-     * contenu de dehors en main (R159 de #570, B2). Les commentaires d'une reprise, écrits dans TaskForce par la personne
-     * qui reprend, en donnent toujours.
+     * contenu de dehors en main (R159 de #570, B2). Un texte qu'un modèle a rédigé depuis des titres marqués n'en donne pas
+     * non plus : aucune personne n'a fourni ses adresses (V142). Les commentaires d'une reprise, écrits dans TaskForce par
+     * la personne qui reprend, en donnent toujours.
      */
     @Transactional(readOnly = true)
     public List<Source> of(Issue issue, Long workspaceId, List<String> comments) {
         List<String> texts = new ArrayList<>();
-        if (issue.getImportedFrom() == null && !issue.isWrittenByAgent()) {
+        if (issue.textOrigin() == TextOrigin.PEOPLE) {
             texts.add(issue.getTitle());
             texts.add(issue.getDescription());
         }

@@ -427,9 +427,10 @@ public class IssueService {
             .dueDate(request.getDueDate() != null ? LocalDate.parse(request.getDueDate()) : null)
             .storyPoints(request.getStoryPoints() != null && request.getStoryPoints() > 0 ? request.getStoryPoints() : null)
             .importedFrom(importedFrom)
-            // Écrite par un agent (le MCP de TaskForce, la session d'une mission) : son texte est un contenu du dehors.
-            .writtenByAgent(DelegatedAgent.agentWrites())
             .build();
+        // Écrite par un agent (le MCP de TaskForce, la session d'une mission) : son texte est un contenu du dehors, sauf pour
+        // la mission qui l'a écrite (V142).
+        issue.textWritten(DelegatedAgent.writingOrigin(), DelegatedAgent.writingRun().orElse(null));
 
         issue = issueRepository.save(issue);
 
@@ -547,9 +548,10 @@ public class IssueService {
             logActivity(issue, actor, IssueActivityType.DESCRIPTION_CHANGED, null, null);
         }
         // Un agent qui change le texte d'une tâche en fait un contenu du dehors ; un membre qui le change ensuite n'y peut
-        // rien : le texte garde ce que l'agent y a mis (ADR-032).
-        if (textChanged && DelegatedAgent.agentWrites()) {
-            issue.setWrittenByAgent(true);
+        // rien : le texte garde ce que l'agent y a mis (ADR-032). Il reste celui de sa mission tant qu'elle seule l'écrit
+        // (V142).
+        if (textChanged) {
+            issue.textWritten(DelegatedAgent.writingOrigin(), DelegatedAgent.writingRun().orElse(null));
         }
         if (request.getPriority() != null && !request.getPriority().equals(issue.getPriority())) {
             String old = issue.getPriority().name();
@@ -715,6 +717,9 @@ public class IssueService {
             .done(false)
             .position((int) checklistRepository.countByIssueId(issueId))
             .build();
+        // Écrite par un agent, ou rédigée par un modèle : un contenu du dehors pour qui la lit, sauf pour la mission qui l'a
+        // écrite (V142).
+        item.written(DelegatedAgent.writingOrigin(), DelegatedAgent.writingRun().orElse(null));
         return ChecklistItemResponse.from(checklistRepository.save(item));
     }
 
@@ -728,7 +733,10 @@ public class IssueService {
         Issue issue = assertWritableChecklistScope(slug, projectId, issueId, userId);
         IssueChecklistItem item = checklistRepository.findByIdAndIssueId(itemId, issueId)
             .orElseThrow(() -> new ResourceNotFoundException("Checklist item not found"));
-        if (request.getContent() != null && !request.getContent().isBlank()) {
+        if (request.getContent() != null && !request.getContent().isBlank()
+            && !request.getContent().trim().equals(item.getContent())) {
+            // Comme le texte d'une tâche : la marque reste, et le run ne reste que si sa mission seule l'écrit (V142).
+            item.written(DelegatedAgent.writingOrigin(), DelegatedAgent.writingRun().orElse(null));
             item.setContent(request.getContent().trim());
         }
         boolean toggled = request.getDone() != null && request.getDone() != item.isDone();
@@ -1038,9 +1046,10 @@ public class IssueService {
             .via(clip(DelegatedAgent.current().orElse(null), ACTIVITY_VIA_MAX))
             .model(agentModel(DelegatedAgent.current().orElse(null)))
             // Un agent l'écrit (le serveur MCP, la session d'une mission, l'agent à l'essai) : un contenu du dehors pour qui
-            // lit le fil (ADR-032).
-            .writtenByAgent(DelegatedAgent.agentWrites())
             .build();
+        // Un agent l'écrit (le serveur MCP, la session d'une mission, l'agent à l'essai) : un contenu du dehors pour qui lit
+        // le fil (ADR-032), sauf pour la mission qui l'a écrit (V142).
+        comment.written(DelegatedAgent.writingOrigin(), DelegatedAgent.writingRun().orElse(null));
         comment = commentRepository.save(comment);
         logActivity(issue, author, IssueActivityType.COMMENT_ADDED, null, null);
         IssueCommentResponse created = toCommentResponse(comment);
@@ -1096,9 +1105,10 @@ public class IssueService {
         if (!comment.getAuthor().getId().equals(userId)) {
             throw new BusinessException("You can only edit your own comments");
         }
-        // Un agent qui en change le texte le marque, pour de bon (ADR-032).
-        if (DelegatedAgent.agentWrites() && !java.util.Objects.equals(comment.getContent(), request.getContent())) {
-            comment.setWrittenByAgent(true);
+        // Un agent qui en change le texte le marque, pour de bon (ADR-032) ; le run ne reste que si sa mission seule
+        // l'écrit (V142).
+        if (!java.util.Objects.equals(comment.getContent(), request.getContent())) {
+            comment.written(DelegatedAgent.writingOrigin(), DelegatedAgent.writingRun().orElse(null));
         }
         comment.setContent(request.getContent());
         comment.setEdited(true);

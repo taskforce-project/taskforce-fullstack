@@ -53,12 +53,14 @@ import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.OAuthState;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.repository.IntegrationRepository;
 import com.taskforce.tf_api.core.repository.IssueGitHubLinkRepository;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.repository.KnowledgeNodeRepository;
 import com.taskforce.tf_api.core.repository.OAuthStateRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.brain.BrainSearchService;
 import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
@@ -655,6 +657,7 @@ public class GitHubIntegrationService implements ProjectRepoHost {
                     node.setTitle(title);
                     node.setContent(content);
                     node.setMetadata(metadata);
+                    node.written(TextOrigin.TEXT); // toujours un import (V142)
                     node.setUpdatedBy(String.valueOf(userId));
                     nodeRepository.save(node);
                     brainSearch.markForReindex(node.getId()); // l'issue a pu changer : vecteur recalculé en tâche de fond
@@ -669,7 +672,8 @@ public class GitHubIntegrationService implements ProjectRepoHost {
                     .tags(List.of("github", "external"))
                     .metadata(metadata)
                     .build();
-                knowledgeService.createNode(workspaceSlug, userId, req); // embed + link-sync inclus
+                // Un import : un contenu du dehors, au niveau que pose le serveur (V142). Embed + link-sync inclus.
+                DelegatedAgent.drafted(TextOrigin.TEXT, () -> knowledgeService.createNode(workspaceSlug, userId, req));
                 created++;
             }
         }

@@ -26,6 +26,7 @@ import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
@@ -162,8 +163,9 @@ public class LocalRunnerService {
                 followUp,
                 sources.stream().map(s -> new RunnerClaimResponse.ProvidedSource(s.url(), s.from())).toList(),
                 issue.getImportedFrom(),
-                issue.isWrittenByAgent(),
-                issue.commentedByAgent());
+                issue.writtenOrigin() == TextOrigin.TEXT,
+                issue.commentedByAgent(),
+                issue.writtenOrigin() == TextOrigin.TITLES);
 
             String externalRef = "runner:" + runner.clientId() + ":" + UUID.randomUUID();
             int won = runRepository.claim(runId, runner.clientId(), externalRef, now,

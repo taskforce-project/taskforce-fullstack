@@ -33,6 +33,7 @@ import com.taskforce.tf_api.core.model.IssueStatus;
 import com.taskforce.tf_api.core.model.IssueType;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.CycleIssueRepository;
@@ -355,6 +356,7 @@ class BrainIngestionServiceTest {
         givenSprint();
         givenNoExistingNode();
         KnowledgeNode spec = mock(KnowledgeNode.class);
+        lenient().when(spec.getOrigin()).thenReturn(TextOrigin.PEOPLE);
         when(spec.getTitle()).thenReturn("Spec — WEB-1 Login cassé");
         when(nodeRepository.findFirstByWorkspaceIdAndRefTypeAndRefId(WS, NodeRefType.ISSUE, 1L))
             .thenReturn(Optional.of(spec)); // prime sur le stub générique « aucun node » posé au-dessus
@@ -498,6 +500,7 @@ class BrainIngestionServiceTest {
     /** Projet mocke rattache a {@link #projectRepository} ; description variable (peut etre null). */
     private Project givenProject(String description) {
         Project p = mock(Project.class);
+        lenient().when(p.getOrigin()).thenReturn(TextOrigin.PEOPLE);
         when(p.getId()).thenReturn(PROJECT_ID);
         when(p.getName()).thenReturn("Refonte Web");
         when(p.getIdentifier()).thenReturn("WEB");
@@ -646,6 +649,7 @@ class BrainIngestionServiceTest {
 
     private Cycle cycle(CycleStatus status) {
         Project project = mock(Project.class);
+        lenient().when(project.getOrigin()).thenReturn(TextOrigin.PEOPLE);
         lenient().when(project.getIdentifier()).thenReturn("WEB");
         lenient().when(project.getName()).thenReturn("Web App");
         return Cycle.builder()

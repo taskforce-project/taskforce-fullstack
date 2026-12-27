@@ -21,6 +21,7 @@ import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.IssueType;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.ProjectLabel;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.repository.IssueTypeRepository;
@@ -155,5 +156,70 @@ class IssueAiServiceTest {
     void issue_wrong_project() {
         assertThatThrownBy(() -> service.generateSpec("acme", 99L, 10L, 9L, false))
             .isInstanceOf(ResourceNotFoundException.class);
+        org.mockito.Mockito.verify(issueRepository, org.mockito.Mockito.never())
+            .recordSpecDraft(any(), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    // ── D'où vient un brouillon de spec, et ce qu'en garde l'approbation (V142) ──
+
+    private com.taskforce.tf_api.core.model.KnowledgeNode note(TextOrigin origin) {
+        com.taskforce.tf_api.core.model.KnowledgeNode node = org.mockito.Mockito.mock(com.taskforce.tf_api.core.model.KnowledgeNode.class);
+        when(node.getOrigin()).thenReturn(origin);
+        when(node.getTitle()).thenReturn("Note");
+        when(node.getContent()).thenReturn("Context.");
+        return node;
+    }
+
+    @Test
+    @DisplayName("un brouillon garde le pire de ce que le modèle lit : le texte de l'issue et chaque note du contexte")
+    void a_draft_records_the_worst_of_its_inputs() {
+        when(llm.isConfigured()).thenReturn(false);
+        service.generateSpec("acme", 1L, 10L, 9L, false);
+        org.mockito.Mockito.verify(issueRepository).recordSpecDraft(10L, "PEOPLE");
+
+        List<BrainSearchService.ScoredNode> hits = List.of(new BrainSearchService.ScoredNode(note(TextOrigin.PEOPLE), 0.9),
+            new BrainSearchService.ScoredNode(note(TextOrigin.TITLES), 0.8));
+        when(search.retrieveRelevantScored(any(), any(), anyInt())).thenReturn(hits);
+        service.generateSpec("acme", 1L, 10L, 9L, false);
+        org.mockito.Mockito.verify(issueRepository).recordSpecDraft(10L, "TITLES");
+
+        issue.textWritten(TextOrigin.TEXT, null);
+        service.generateSpec("acme", 1L, 10L, 9L, false);
+        org.mockito.Mockito.verify(issueRepository).recordSpecDraft(10L, "TEXT");
+    }
+
+    /** Le niveau sous lequel chaque copie de la spec s'écrit, lu au moment où elle s'écrit. */
+    private java.util.Map<String, TextOrigin> approveWith(String drafted) {
+        java.util.Map<String, TextOrigin> levels = new java.util.LinkedHashMap<>();
+        when(issueRepository.lockSpecDraft(10L)).thenReturn(drafted);
+        when(knowledgeService.createNode(any(), any(), any())).thenAnswer(inv -> {
+            levels.put("note", com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin());
+            return com.taskforce.tf_api.core.dto.response.KnowledgeNodeResponse.builder().id(3L).build();
+        });
+        when(issueService.updateIssue(any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            levels.put("description", com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin());
+            return null;
+        });
+        when(issueService.addChecklistItem(any(), any(), any(), any(), any())).thenAnswer(inv -> {
+            levels.put("checklist", com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin());
+            return null;
+        });
+        service.approveSpec("acme", 1L, 10L, 9L, new com.taskforce.tf_api.core.dto.request.ApproveSpecRequest(
+            "## Context, edited by a person", null, List.of("Step 1"), true, true, null, null, null, null, false));
+        org.mockito.Mockito.verify(issueRepository, org.mockito.Mockito.atLeastOnce()).clearSpecDraft(10L);
+        return levels;
+    }
+
+    @Test
+    @DisplayName("l'approbation écrit la note et ses copies au niveau du brouillon, même retouché ; un brouillon inconnu compte comme un texte")
+    void the_approval_writes_at_the_drafts_level() {
+        assertThat(approveWith("PEOPLE")).containsOnly(
+            java.util.Map.entry("note", TextOrigin.PEOPLE), java.util.Map.entry("description", TextOrigin.PEOPLE),
+            java.util.Map.entry("checklist", TextOrigin.PEOPLE));
+        assertThat(approveWith("TITLES").values()).containsOnly(TextOrigin.TITLES).hasSize(3);
+        assertThat(approveWith("TEXT").values()).containsOnly(TextOrigin.TEXT).hasSize(3);
+        assertThat(approveWith(null).values()).containsOnly(TextOrigin.TEXT).hasSize(3);
+        // Hors de l'approbation, rien ne reste du niveau du brouillon.
+        assertThat(com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin()).isEqualTo(TextOrigin.PEOPLE);
     }
 }

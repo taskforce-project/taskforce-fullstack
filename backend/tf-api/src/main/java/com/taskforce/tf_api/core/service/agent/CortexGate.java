@@ -406,8 +406,8 @@ public class CortexGate {
             || boards.stream().anyMatch(issues::existsByProjectIdAndImportedFromIsNotNull)) {
             outside.add(IMPORTED);
         }
-        if (!wanted.isEmpty() && issues.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(wanted, ctx.workspaceId())
-            || boards.stream().anyMatch(issues::existsByProjectIdAndWrittenByAgentTrue)) {
+        if (!wanted.isEmpty() && issues.existsWrittenIn(wanted, ctx.workspaceId())
+            || boards.stream().anyMatch(issues::existsWrittenInProject)) {
             outside.add(WRITTEN_BY_AGENT);
         }
         List<Long> read = issuesRead == null ? List.of() : issuesRead.stream().filter(Objects::nonNull).distinct().toList();
@@ -511,12 +511,12 @@ public class CortexGate {
                 named.asText().strip().toUpperCase(Locale.ROOT)).map(p -> p.getId());
             if (project.isPresent()) {
                 if (issues.existsByProjectIdAndImportedFromIsNotNull(project.get())) outside.add(IMPORTED);
-                if (issues.existsByProjectIdAndWrittenByAgentTrue(project.get())) outside.add(WRITTEN_BY_AGENT);
+                if (issues.existsWrittenInProject(project.get())) outside.add(WRITTEN_BY_AGENT);
                 return outside.isEmpty() ? Map.of() : keyed(outside, issues.findFromOutsideOfProject(project.get()));
             }
         }
         if (issues.existsByProjectWorkspaceIdAndImportedFromIsNotNull(ctx.workspaceId())) outside.add(IMPORTED);
-        if (issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(ctx.workspaceId())) outside.add(WRITTEN_BY_AGENT);
+        if (issues.existsWrittenInWorkspace(ctx.workspaceId())) outside.add(WRITTEN_BY_AGENT);
         return outside.isEmpty() ? Map.of() : keyed(outside, issues.findFromOutsideOfWorkspace(ctx.workspaceId()));
     }
 

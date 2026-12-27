@@ -1,0 +1,53 @@
+package com.taskforce.tf_api.core.model;
+
+import java.util.Collection;
+import java.util.Objects;
+
+/**
+ * D'où vient un texte qu'un agent lit par TaskForce (ADR-032, V142), du moins sûr au plus sûr : {@link #TEXT}, un texte
+ * qu'un agent a écrit, qu'un import a apporté, ou qu'un modèle a rédigé depuis un tel texte ; {@link #TITLES}, un texte
+ * qu'un modèle a rédigé depuis des titres ou des noms seuls, dont l'un était marqué ; {@link #PEOPLE}, un texte de
+ * personnes. Un texte écrit par plusieurs prend le pire de ses auteurs ({@link #worst}), et son niveau ne descend jamais :
+ * une personne qui le modifie garde la marque. Seul le serveur le pose, jamais un champ du client.
+ */
+public enum TextOrigin {
+    PEOPLE,
+    TITLES,
+    TEXT;
+
+    /** Le pire des deux : celui qui demande le plus de prudence à qui lit. */
+    public TextOrigin worst(TextOrigin other) {
+        return other == null || other.ordinal() <= ordinal() ? this : other;
+    }
+
+    /** Le pire de tous, {@link #PEOPLE} pour aucun. */
+    public static TextOrigin worst(Collection<TextOrigin> origins) {
+        return origins.stream().filter(Objects::nonNull).reduce(PEOPLE, TextOrigin::worst);
+    }
+
+    /** Un contenu du dehors, entier ou par ses titres. */
+    public boolean marked() {
+        return this != PEOPLE;
+    }
+
+    /**
+     * Ce que vaut le titre seul d'un texte de ce niveau, lu sans le reste (une liste d'issues, la note d'un cycle) : un
+     * titre marqué donne l'état léger, jamais le texte entier.
+     */
+    public TextOrigin titleOnly() {
+        return this == PEOPLE ? PEOPLE : TITLES;
+    }
+
+    /**
+     * Le run gardé à côté de la marque d'un texte qui vient d'être écrit, son niveau d'avant ({@code before}) et son run
+     * d'avant ({@code run}) donnés : la mission qui écrit ({@code writer}), si le texte n'avait pas de marque ou ne portait
+     * que la sienne ; sinon aucun, et le texte compte comme un contenu du dehors pour toutes les missions, la sienne
+     * comprise. Une personne, ou un agent hors d'une mission ({@code writer} nul), n'en laisse aucun : la mission ne relit
+     * plus seulement ce qu'elle a écrit.
+     */
+    public static Long runAfter(TextOrigin before, Long run, Long writer) {
+        if (writer == null) return null;
+        if (before == null || !before.marked()) return writer;
+        return writer.equals(run) ? run : null;
+    }
+}

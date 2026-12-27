@@ -1194,7 +1194,7 @@ public class IssueGestures {
         if (found == null) return Set.of();
         Set<String> outside = new LinkedHashSet<>();
         if (found.getImportedFrom() != null) outside.add(CortexGate.IMPORTED);
-        if (found.isWrittenByAgent()) outside.add(CortexGate.WRITTEN_BY_AGENT);
+        if (found.writtenOrigin().marked()) outside.add(CortexGate.WRITTEN_BY_AGENT);
         return outside;
     }
 

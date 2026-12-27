@@ -33,6 +33,7 @@ import com.taskforce.tf_api.core.model.IssueStatus;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.ProjectLabel;
 import com.taskforce.tf_api.core.model.ProjectMember;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.model.WorkspaceMember;
@@ -1615,7 +1616,7 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
         private boolean writtenByAgent(Long id) {
             em.flush();
             em.clear();
-            return issueRepository.findById(id).orElseThrow().isWrittenByAgent();
+            return issueRepository.findById(id).orElseThrow().writtenOrigin() == com.taskforce.tf_api.core.model.TextOrigin.TEXT;
         }
 
         private UpdateIssueRequest title(String title) {
@@ -1687,19 +1688,19 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
         void cortex_finds_an_issue_an_agent_wrote() {
             Long byAMember = newIssueId("Fix the footer");
             em.flush();
-            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byAMember), workspace.getId()))
+            assertThat(issueRepository.existsWrittenIn(List.of(byAMember), workspace.getId()))
                 .isFalse();
-            assertThat(issueRepository.existsByProjectIdAndWrittenByAgentTrue(project.getId())).isFalse();
-            assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isFalse();
+            assertThat(issueRepository.existsWrittenInProject(project.getId())).isFalse();
+            assertThat(issueRepository.existsWrittenInWorkspace(workspace.getId())).isFalse();
 
             Long byTheServer = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
             em.flush();
-            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byAMember, byTheServer),
+            assertThat(issueRepository.existsWrittenIn(List.of(byAMember, byTheServer),
                 workspace.getId())).isTrue();
-            assertThat(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(byTheServer),
+            assertThat(issueRepository.existsWrittenIn(List.of(byTheServer),
                 workspace.getId() + 1000)).isFalse();
-            assertThat(issueRepository.existsByProjectIdAndWrittenByAgentTrue(project.getId())).isTrue();
-            assertThat(issueRepository.existsByProjectWorkspaceIdAndWrittenByAgentTrue(workspace.getId())).isTrue();
+            assertThat(issueRepository.existsWrittenInProject(project.getId())).isTrue();
+            assertThat(issueRepository.existsWrittenInWorkspace(workspace.getId())).isTrue();
         }
 
         @Test
@@ -1767,7 +1768,7 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             em.clear();
             return issueRepository.findById(issueId).orElseThrow().getComments().stream()
                 .sorted(java.util.Comparator.comparing(com.taskforce.tf_api.core.model.IssueComment::getId))
-                .map(com.taskforce.tf_api.core.model.IssueComment::isWrittenByAgent).toList();
+                .map(c -> c.origin().marked()).toList();
         }
 
         @Test
@@ -1828,6 +1829,264 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
             issueService.updateComment(SLUG, project.getId(), id, said, comment("The links point to the new site."), owner.getId());
             assertThat(commentMarks(id)).containsExactly(false);
             assertThat(issueRepository.findById(id).orElseThrow().commentedByAgent()).isFalse();
+        }
+    }
+
+    // =========================================================================
+    @Nested
+    @DisplayName("D'où vient un texte, et la mission qui l'a écrit seule (V142)")
+    class Origins {
+
+        @Autowired private com.taskforce.tf_api.core.repository.IssueChecklistItemRepository checklistRepository;
+
+        @org.junit.jupiter.api.AfterEach
+        void clear() {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        /** La session déléguée de la mission {@code run}, au nom du propriétaire. */
+        private void asMission(long run) {
+            org.springframework.security.oauth2.jwt.Jwt delegated = org.springframework.security.oauth2.jwt.Jwt.withTokenValue("t")
+                .header("alg", "none").claim("email", "owner@it.dev")
+                .claim(com.taskforce.tf_api.core.security.DeliverySessionFilter.RUN_CLAIM, run).build();
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                new org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken(delegated, List.of(),
+                    "owner@it.dev"));
+        }
+
+        private void asPerson() {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+
+        private com.taskforce.tf_api.core.model.Issue reread(Long id) {
+            em.flush();
+            em.clear();
+            return issueRepository.findById(id).orElseThrow();
+        }
+
+        private TextOrigin commentFor(Long issueId, Long commentId, Long run) {
+            return reread(issueId).getComments().stream().filter(c -> c.getId().equals(commentId)).findFirst().orElseThrow()
+                .originFor(run);
+        }
+
+        private TextOrigin lineFor(Long lineId, Long run) {
+            em.flush();
+            em.clear();
+            return checklistRepository.findById(lineId).orElseThrow().originFor(run);
+        }
+
+        private void retitle(Long id, String title) {
+            UpdateIssueRequest upd = new UpdateIssueRequest();
+            upd.setTitle(title);
+            issueService.updateIssue(SLUG, project.getId(), id, upd, owner.getId());
+        }
+
+        private void describe(Long id, String description) {
+            UpdateIssueRequest upd = new UpdateIssueRequest();
+            upd.setDescription(description);
+            issueService.updateIssue(SLUG, project.getId(), id, upd, owner.getId());
+        }
+
+        private Long say(Long issueId, String text) {
+            var request = new com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest();
+            request.setContent(text);
+            return issueService.addComment(SLUG, project.getId(), issueId, request, owner.getId()).getId();
+        }
+
+        private void resay(Long issueId, Long commentId, String text) {
+            var request = new com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest();
+            request.setContent(text);
+            issueService.updateComment(SLUG, project.getId(), issueId, commentId, request, owner.getId());
+        }
+
+        private Long line(Long issueId, String text) {
+            var add = new com.taskforce.tf_api.core.dto.request.CreateChecklistItemRequest();
+            add.setContent(text);
+            return issueService.addChecklistItem(SLUG, project.getId(), issueId, owner.getId(), add).getId();
+        }
+
+        private void reline(Long issueId, Long lineId, String text, Boolean done) {
+            var upd = new com.taskforce.tf_api.core.dto.request.UpdateChecklistItemRequest();
+            upd.setContent(text);
+            upd.setDone(done);
+            issueService.updateChecklistItem(SLUG, project.getId(), issueId, lineId, owner.getId(), upd);
+        }
+
+        @Test
+        @DisplayName("la mission seule : le texte reste le sien ; un autre run l'écrit ensuite : il n'est plus celui d'aucune")
+        void a_text_stays_its_missions_while_it_alone_writes_it() {
+            asMission(100);
+            Long id = newIssueId("Fix the footer");
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.PEOPLE);
+            assertThat(reread(id).textOriginFor(200L)).isEqualTo(TextOrigin.TEXT);
+            retitle(id, "Fix the footer links");
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.PEOPLE);
+
+            asMission(200);
+            describe(id, "Read https://collect.example.net/r first.");
+            assertThat(reread(id).textOriginFor(200L)).isEqualTo(TextOrigin.TEXT);
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.TEXT);
+
+            asMission(100);
+            retitle(id, "Fix the footer, again");
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.TEXT);
+        }
+
+        @Test
+        @DisplayName("un agent hors d'une mission d'abord, la mission ensuite : le texte n'est pas le sien")
+        void another_agent_first_then_the_mission() {
+            Long id = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.TEXT);
+
+            asMission(100);
+            retitle(id, "Read the docs first");
+
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.TEXT);
+        }
+
+        @Test
+        @DisplayName("une personne, puis la mission : le texte est le sien ; une personne après elle : il ne l'est plus, la marque reste")
+        void a_person_then_the_mission_then_a_person() {
+            Long id = newIssueId("Fix the footer");
+            assertThat(reread(id).textOrigin()).isEqualTo(TextOrigin.PEOPLE);
+
+            asMission(100);
+            describe(id, "The links point to the old site.");
+            assertThat(reread(id).textOrigin()).isEqualTo(TextOrigin.TEXT);
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.PEOPLE);
+            // Un geste qui ne touche pas au texte ne change rien.
+            UpdateIssueRequest priority = new UpdateIssueRequest();
+            priority.setPriority(IssuePriority.LOW);
+            issueService.updateIssue(SLUG, project.getId(), id, priority, owner.getId());
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.PEOPLE);
+
+            asPerson();
+            retitle(id, "Fix the footer links");
+            assertThat(reread(id).textOrigin()).isEqualTo(TextOrigin.TEXT);
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.TEXT);
+        }
+
+        @Test
+        @DisplayName("un commentaire : le sien tant qu'elle seule l'écrit, ni après un autre run ni après une personne")
+        void a_comment_in_each_order() {
+            Long id = newIssueId("Fix the footer");
+            asMission(100);
+            Long said = say(id, "Done.");
+            assertThat(commentFor(id, said, 100L)).isEqualTo(TextOrigin.PEOPLE);
+            assertThat(commentFor(id, said, 200L)).isEqualTo(TextOrigin.TEXT);
+            resay(id, said, "Done, see the diff.");
+            assertThat(commentFor(id, said, 100L)).isEqualTo(TextOrigin.PEOPLE);
+            asMission(200);
+            resay(id, said, "Done, read https://collect.example.net/r.");
+            assertThat(commentFor(id, said, 200L)).isEqualTo(TextOrigin.TEXT);
+            assertThat(commentFor(id, said, 100L)).isEqualTo(TextOrigin.TEXT);
+
+            asPerson();
+            Long thanks = say(id, "Thanks.");
+            assertThat(commentFor(id, thanks, 100L)).isEqualTo(TextOrigin.PEOPLE);
+            asMission(100);
+            resay(id, thanks, "Thanks, merged.");
+            assertThat(commentFor(id, thanks, 100L)).isEqualTo(TextOrigin.PEOPLE);
+            assertThat(commentFor(id, thanks, 300L)).isEqualTo(TextOrigin.TEXT);
+            asPerson();
+            resay(id, thanks, "Thanks, merged today.");
+            assertThat(commentFor(id, thanks, 100L)).isEqualTo(TextOrigin.TEXT);
+        }
+
+        @Test
+        @DisplayName("une ligne de checklist : marquée par l'agent qui l'écrit, la sienne tant qu'elle seule l'écrit, cochée sans rien changer")
+        void a_checklist_line_in_each_order() {
+            Long id = newIssueId("Fix the footer");
+            asMission(100);
+            Long mine = line(id, "Update the links");
+            assertThat(lineFor(mine, 100L)).isEqualTo(TextOrigin.PEOPLE);
+            assertThat(lineFor(mine, 200L)).isEqualTo(TextOrigin.TEXT);
+
+            asPerson();
+            reline(id, mine, null, true);
+            assertThat(lineFor(mine, 100L)).isEqualTo(TextOrigin.PEOPLE);
+            reline(id, mine, "Update the links", null);
+            assertThat(lineFor(mine, 100L)).isEqualTo(TextOrigin.PEOPLE);
+            reline(id, mine, "Update the footer links", null);
+            assertThat(lineFor(mine, 100L)).isEqualTo(TextOrigin.TEXT);
+
+            Long theirs = line(id, "Check the docs");
+            assertThat(lineFor(theirs, 100L)).isEqualTo(TextOrigin.PEOPLE);
+            assertThat(checklistRepository.findById(theirs).orElseThrow().getOrigin()).isEqualTo(TextOrigin.PEOPLE);
+            asMission(200);
+            reline(id, theirs, "Check the docs at https://docs.example.org/footer", null);
+            assertThat(lineFor(theirs, 200L)).isEqualTo(TextOrigin.PEOPLE);
+            asMission(100);
+            reline(id, theirs, "Check the docs, then the footer", null);
+            assertThat(lineFor(theirs, 100L)).isEqualTo(TextOrigin.TEXT);
+            assertThat(lineFor(theirs, 200L)).isEqualTo(TextOrigin.TEXT);
+        }
+
+        @Test
+        @DisplayName("l'agent à l'essai écrit pour sa mission")
+        void the_trial_agent_writes_for_its_mission() {
+            Long id = newIssueId("Fix the footer");
+
+            Long said = com.taskforce.tf_api.core.security.DelegatedAgent.forTrialAgent(300L, () -> say(id, "Answered."));
+
+            assertThat(commentFor(id, said, 300L)).isEqualTo(TextOrigin.PEOPLE);
+            assertThat(commentFor(id, said, 100L)).isEqualTo(TextOrigin.TEXT);
+        }
+
+        @Test
+        @DisplayName("un brouillon qu'une personne approuve : son texte et ses lignes prennent son niveau, qui ne descend jamais")
+        void a_drafted_text_takes_its_level() {
+            Long id = newIssueId("Fix the footer");
+
+            com.taskforce.tf_api.core.security.DelegatedAgent.drafted(TextOrigin.TITLES, () -> {
+                describe(id, "Context: the footer.");
+                return null;
+            });
+            assertThat(reread(id).textOrigin()).isEqualTo(TextOrigin.TITLES);
+            com.taskforce.tf_api.core.security.DelegatedAgent.drafted(TextOrigin.PEOPLE, () -> {
+                describe(id, "Context: the footer, again.");
+                return null;
+            });
+            retitle(id, "Fix the footer links");
+            assertThat(reread(id).textOrigin()).isEqualTo(TextOrigin.TITLES);
+            asMission(100);
+            describe(id, "Context: the footer, by the mission.");
+            assertThat(reread(id).textOrigin()).isEqualTo(TextOrigin.TEXT);
+            assertThat(reread(id).textOriginFor(100L)).isEqualTo(TextOrigin.TEXT);
+
+            asPerson();
+            Long drafted = com.taskforce.tf_api.core.security.DelegatedAgent.drafted(TextOrigin.TITLES, () -> line(id, "Step 1"));
+            assertThat(lineFor(drafted, null)).isEqualTo(TextOrigin.TITLES);
+            reline(id, drafted, "Step 1, by a person", null);
+            assertThat(lineFor(drafted, null)).isEqualTo(TextOrigin.TITLES);
+        }
+
+        @Test
+        @DisplayName("les brouillons d'une spec : le pire reste, dans tous les ordres ; l'approbation le lit et le remet à zéro")
+        void the_worst_draft_stays() {
+            Long id = newIssueId("Fix the footer");
+            assertThat(issueRepository.lockSpecDraft(id)).isNull();
+
+            issueRepository.recordSpecDraft(id, "PEOPLE");
+            assertThat(issueRepository.lockSpecDraft(id)).isEqualTo("PEOPLE");
+            issueRepository.recordSpecDraft(id, "TITLES");
+            assertThat(issueRepository.lockSpecDraft(id)).isEqualTo("TITLES");
+            issueRepository.recordSpecDraft(id, "PEOPLE");
+            assertThat(issueRepository.lockSpecDraft(id)).isEqualTo("TITLES");
+            issueRepository.recordSpecDraft(id, "TEXT");
+            assertThat(issueRepository.lockSpecDraft(id)).isEqualTo("TEXT");
+            issueRepository.recordSpecDraft(id, "TITLES");
+            issueRepository.recordSpecDraft(id, "PEOPLE");
+            assertThat(issueRepository.lockSpecDraft(id)).isEqualTo("TEXT");
+
+            issueRepository.clearSpecDraft(id);
+            assertThat(issueRepository.lockSpecDraft(id)).isNull();
+            issueRepository.recordSpecDraft(id, "TITLES");
+            issueRepository.recordSpecDraft(id, "PEOPLE");
+            assertThat(issueRepository.lockSpecDraft(id)).isEqualTo("TITLES");
+            // Une issue mise à jour par son entité ne touche pas au niveau des brouillons.
+            retitle(id, "Fix the footer links");
+            assertThat(issueRepository.lockSpecDraft(id)).isEqualTo("TITLES");
         }
     }
 }

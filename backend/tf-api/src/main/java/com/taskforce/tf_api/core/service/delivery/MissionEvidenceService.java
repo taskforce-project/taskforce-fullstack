@@ -50,6 +50,7 @@ import com.taskforce.tf_api.core.model.MissionDossierSeal;
 import com.taskforce.tf_api.core.model.MissionDossierText;
 import com.taskforce.tf_api.core.model.MissionPerson;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.repository.DeliveryRunEvidenceRepository;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
@@ -200,7 +201,9 @@ public class MissionEvidenceService {
         request.put("importedFrom", issue.getImportedFrom());
         // Un agent a écrit son texte par TaskForce : le vérificateur cherche untrusted dès le début, comme pour une issue
         // importée (ADR-032).
-        request.put("writtenByAgent", issue.isWrittenByAgent());
+        request.put("writtenByAgent", issue.writtenOrigin() == TextOrigin.TEXT);
+        // Un modèle l'a rédigé depuis des titres marqués, et une personne l'a approuvé : l'état léger, gardé à part (V142).
+        if (issue.writtenOrigin() == TextOrigin.TITLES) request.put("textFromTitles", true);
         // Un agent a écrit un commentaire de la tâche : la mission lit le fil avec elle, le vérificateur aussi dès le début.
         // L'agent à l'essai ne compte pas les siens, et son dossier le dit comme lui (R159 de #598, M2).
         request.put("commentByAgent", TrialAgentProvider.KEY.equals(run.getProviderKey())

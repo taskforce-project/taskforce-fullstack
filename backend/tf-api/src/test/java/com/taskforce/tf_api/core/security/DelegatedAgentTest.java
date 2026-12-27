@@ -12,6 +12,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import com.taskforce.tf_api.core.model.TextOrigin;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -143,13 +145,69 @@ class DelegatedAgentTest {
         assertThat(DelegatedAgent.agentWrites()).isFalse();
         // Cortex dans la conversation écrit pour la personne qui le lui demande ; l'agent à l'essai, pour lui.
         assertThat(DelegatedAgent.actingAs("Cortex", DelegatedAgent::agentWrites)).isFalse();
-        assertThat(DelegatedAgent.actingAs("Cortex", () -> DelegatedAgent.forTrialAgent(DelegatedAgent::agentWrites))).isTrue();
+        assertThat(DelegatedAgent.actingAs("Cortex", () -> DelegatedAgent.forTrialAgent(7L, DelegatedAgent::agentWrites))).isTrue();
         assertThat(DelegatedAgent.agentWrites()).isFalse();
         // L'agent d'une mission, par sa session déléguée, sans le MCP.
         SecurityContextHolder.getContext().setAuthentication(token(person().claim(DeliverySessionFilter.RUN_CLAIM, 100L)));
         assertThat(DelegatedAgent.agentWrites()).isTrue();
         SecurityContextHolder.getContext().setAuthentication(token(person()));
         assertThat(DelegatedAgent.agentWrites()).isFalse();
+    }
+
+    @Test
+    @DisplayName("la mission qui écrit : celle de la session déléguée ou de l'agent à l'essai, aucune hors d'une mission (V142)")
+    void the_mission_that_writes() {
+        // Hors d'une mission, aucun run, même par le serveur MCP.
+        assertThat(DelegatedAgent.writingRun()).isEmpty();
+        assertThat(DelegatedAgent.throughMcp(DelegatedAgent::writingRun)).isEmpty();
+        // L'agent à l'essai écrit pour sa mission, pendant l'action seulement, même après un échec.
+        assertThat(DelegatedAgent.forTrialAgent(7L, DelegatedAgent::writingRun)).contains(7L);
+        assertThat(DelegatedAgent.forTrialAgent(7L, () -> DelegatedAgent.forTrialAgent(null, DelegatedAgent::writingRun))).isEmpty();
+        try {
+            DelegatedAgent.forTrialAgent(7L, () -> { throw new IllegalStateException("boom"); });
+        } catch (IllegalStateException expected) {
+            // l'échec remonte tel quel
+        }
+        assertThat(DelegatedAgent.writingRun()).isEmpty();
+        // La session déléguée d'une mission passe avant l'agent à l'essai.
+        SecurityContextHolder.getContext().setAuthentication(token(person().claim(DeliverySessionFilter.RUN_CLAIM, 100L)));
+        assertThat(DelegatedAgent.writingRun()).contains(100L);
+        assertThat(DelegatedAgent.forTrialAgent(7L, DelegatedAgent::writingRun)).contains(100L);
+    }
+
+    @Test
+    @DisplayName("le niveau de ce qui s'écrit : un agent, le brouillon qu'une personne approuve, sinon des personnes (V142)")
+    void the_level_of_what_is_written() {
+        assertThat(DelegatedAgent.writingOrigin()).isEqualTo(TextOrigin.PEOPLE);
+        assertThat(DelegatedAgent.throughMcp(DelegatedAgent::writingOrigin)).isEqualTo(TextOrigin.TEXT);
+        assertThat(DelegatedAgent.forTrialAgent(7L, DelegatedAgent::writingOrigin)).isEqualTo(TextOrigin.TEXT);
+        assertThat(DelegatedAgent.actingAs("Cortex", DelegatedAgent::writingOrigin)).isEqualTo(TextOrigin.PEOPLE);
+        // Un brouillon : son niveau, jamais moins qu'un agent qui écrit, et le pire de deux brouillons imbriqués.
+        assertThat(DelegatedAgent.drafted(TextOrigin.TITLES, DelegatedAgent::writingOrigin)).isEqualTo(TextOrigin.TITLES);
+        assertThat(DelegatedAgent.drafted(TextOrigin.PEOPLE, DelegatedAgent::writingOrigin)).isEqualTo(TextOrigin.PEOPLE);
+        assertThat(DelegatedAgent.drafted(null, DelegatedAgent::writingOrigin)).isEqualTo(TextOrigin.TEXT);
+        assertThat(DelegatedAgent.drafted(TextOrigin.TITLES, () -> DelegatedAgent.throughMcp(DelegatedAgent::writingOrigin)))
+            .isEqualTo(TextOrigin.TEXT);
+        assertThat(DelegatedAgent.drafted(TextOrigin.TITLES, () -> DelegatedAgent.drafted(TextOrigin.PEOPLE,
+            DelegatedAgent::writingOrigin))).isEqualTo(TextOrigin.TITLES);
+        try {
+            DelegatedAgent.drafted(TextOrigin.TEXT, () -> { throw new IllegalStateException("boom"); });
+        } catch (IllegalStateException expected) {
+            // l'échec remonte tel quel
+        }
+        assertThat(DelegatedAgent.writingOrigin()).isEqualTo(TextOrigin.PEOPLE);
+        // Une réécriture entière par le serveur : pendant l'action seulement.
+        assertThat(DelegatedAgent.rewriting()).isFalse();
+        assertThat(DelegatedAgent.rewrite(TextOrigin.TITLES, () -> DelegatedAgent.rewriting()
+            && DelegatedAgent.writingOrigin() == TextOrigin.TITLES)).isTrue();
+        assertThat(DelegatedAgent.drafted(TextOrigin.PEOPLE, DelegatedAgent::rewriting)).isFalse();
+        try {
+            DelegatedAgent.rewrite(TextOrigin.PEOPLE, () -> { throw new IllegalStateException("boom"); });
+        } catch (IllegalStateException expected) {
+            // l'échec remonte tel quel
+        }
+        assertThat(DelegatedAgent.rewriting()).isFalse();
+        assertThat(DelegatedAgent.writingOrigin()).isEqualTo(TextOrigin.PEOPLE);
     }
 
     @Test

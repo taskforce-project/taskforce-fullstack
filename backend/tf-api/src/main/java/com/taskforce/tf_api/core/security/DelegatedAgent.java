@@ -8,6 +8,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
+import com.taskforce.tf_api.core.model.TextOrigin;
+
 /**
  * L'agent qui agit pour la personne, quand la requête passe par la session déléguée d'une mission (ADR-013) : le
  * principal est alors celui du délégant, posé par {@link DeliverySessionFilter} avec le nom de l'agent du run. Les
@@ -32,6 +34,12 @@ public final class DelegatedAgent {
      * l'agent à l'essai.
      */
     private static final ThreadLocal<Boolean> AGENT = new ThreadLocal<>();
+    /** Le run de l'agent à l'essai qui écrit dans ce fil ({@link #forTrialAgent}). */
+    private static final ThreadLocal<Long> TRIAL_RUN = new ThreadLocal<>();
+    /** Le niveau de ce qu'un modèle a rédigé et qu'une personne écrit dans ce fil ({@link #drafted}). */
+    private static final ThreadLocal<TextOrigin> DRAFTED = new ThreadLocal<>();
+    /** Dans ce fil, le serveur réécrit une note tout entière depuis des entrées connues ({@link #rewrite}). */
+    private static final ThreadLocal<Boolean> REWRITE = new ThreadLocal<>();
 
     private DelegatedAgent() {}
 
@@ -81,11 +89,79 @@ public final class DelegatedAgent {
 
     /**
      * Fait {@code action} pour l'agent à l'essai (R51), une mission que TaskForce mène lui-même, sans session déléguée : ce
-     * qu'elle écrit, un agent l'a écrit ({@link #agentWrites}), comme pour l'agent d'une mission. Ne vaut que pendant
-     * l'action, dans ce fil.
+     * qu'elle écrit, un agent l'a écrit ({@link #agentWrites}), pour la mission {@code runId} ({@link #writingRun}), comme
+     * pour l'agent d'une mission. Ne vaut que pendant l'action, dans ce fil.
      */
-    public static <T> T forTrialAgent(Supplier<T> action) {
-        return agentWriting(action);
+    public static <T> T forTrialAgent(Long runId, Supplier<T> action) {
+        Long before = TRIAL_RUN.get();
+        if (runId == null) TRIAL_RUN.remove();
+        else TRIAL_RUN.set(runId);
+        try {
+            return agentWriting(action);
+        } finally {
+            if (before == null) TRIAL_RUN.remove();
+            else TRIAL_RUN.set(before);
+        }
+    }
+
+    /**
+     * La mission pour laquelle un agent écrit dans ce fil : celle de la session déléguée ({@link #missionRun}), ou celle de
+     * l'agent à l'essai ({@link #forTrialAgent}) ; vide hors d'une mission, comme pour un outil du serveur MCP appelé sans
+     * session déléguée.
+     */
+    public static Optional<Long> writingRun() {
+        Optional<Long> mission = missionRun();
+        return mission.isPresent() ? mission : Optional.ofNullable(TRIAL_RUN.get());
+    }
+
+    /**
+     * Fait {@code action} pour un texte qu'un modèle a rédigé depuis des entrées de niveau {@code level} (la spec d'une
+     * issue, une note de l'ingestion) : ce qu'elle écrit prend au moins ce niveau ({@link #writingOrigin}), même quand une
+     * personne l'approuve. Ne vaut que pendant l'action, dans ce fil ; le niveau d'un brouillon imbriqué ne fait pas
+     * oublier le pire de l'autre.
+     */
+    public static <T> T drafted(TextOrigin level, Supplier<T> action) {
+        TextOrigin before = DRAFTED.get();
+        TextOrigin now = level == null ? TextOrigin.TEXT : level.worst(before);
+        DRAFTED.set(now);
+        try {
+            return action.get();
+        } finally {
+            if (before == null) DRAFTED.remove();
+            else DRAFTED.set(before);
+        }
+    }
+
+    /**
+     * Fait {@code action} pour le serveur qui réécrit une note tout entière, titre et contenu, depuis des entrées de niveau
+     * {@code level} (l'ingestion) : rien de l'ancien texte ne reste, et la note prend ce niveau ({@link #rewriting}). Une
+     * personne qui envoie un titre et un contenu complets ne réécrit pas : elle modifie, et le pire reste.
+     */
+    public static <T> T rewrite(TextOrigin level, Supplier<T> action) {
+        Boolean before = REWRITE.get();
+        REWRITE.set(Boolean.TRUE);
+        try {
+            return drafted(level, action);
+        } finally {
+            if (before == null) REWRITE.remove();
+            else REWRITE.set(before);
+        }
+    }
+
+    /** Si le serveur réécrit, dans ce fil, une note tout entière ({@link #rewrite}). */
+    public static boolean rewriting() {
+        return Boolean.TRUE.equals(REWRITE.get());
+    }
+
+    /**
+     * Le niveau de ce qui s'écrit dans ce fil (V142) : {@link TextOrigin#TEXT} quand un agent l'écrit ({@link #agentWrites}),
+     * le niveau du brouillon qu'une personne approuve ({@link #drafted}), sinon {@link TextOrigin#PEOPLE}. Seul le serveur
+     * le pose : aucun champ du client n'y entre.
+     */
+    public static TextOrigin writingOrigin() {
+        if (agentWrites()) return TextOrigin.TEXT;
+        TextOrigin drafted = DRAFTED.get();
+        return drafted == null ? TextOrigin.PEOPLE : drafted;
     }
 
     private static <T> T agentWriting(Supplier<T> action) {

@@ -34,6 +34,7 @@ import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
@@ -200,7 +201,7 @@ public class TrialAgentLoop {
         Mission mission = new Mission(runId, issue.getId(), project.getId(), project.getWorkspace().getId(),
             project.getWorkspace().getSlug(), run.getStartedBy().getId(), person, run.getStartedBy().getEmail(),
             run.getModel(), project.getIdentifier() + "-" + issue.getSequenceNumber(), rules, issue.getImportedFrom(),
-            issue.isWrittenByAgent(), commentedByAnotherAgent(issue));
+            issue.writtenOrigin() == TextOrigin.TEXT, commentedByAnotherAgent(issue));
         runRepository.recordRules(runId, rules.version(), rules.digest());
         // Le dossier s'ouvre avec la demande telle qu'elle part et le paquet de règles de la mission (TF-J2-7).
         runRepository.findById(runId).ifPresent(fresh -> evidence.open(fresh, rules, null, Map.of()));
@@ -305,7 +306,7 @@ public class TrialAgentLoop {
         CreateIssueCommentRequest comment = new CreateIssueCommentRequest();
         comment.setContent(clip(answer, MAX_COMMENT));
         // Le commentaire d'un agent : qui lit ensuite le fil de l'issue le lit comme un contenu du dehors (ADR-032).
-        DelegatedAgent.actingAs(name, () -> DelegatedAgent.forTrialAgent(
+        DelegatedAgent.actingAs(name, () -> DelegatedAgent.forTrialAgent(m.runId(),
             () -> issueService.addComment(m.slug(), m.projectId(), m.issueId(), comment, m.userId())));
         int words = answer.split("\\s+").length;
         event(m, "text", null, "Answered in a comment on " + m.issueKey() + " (" + words + " words)", null, null);

@@ -274,7 +274,7 @@ class TrialAgentLoopTest {
     void aTaskWithContentFromOutsideIsNotAnsweredAlone(String how) {
         switch (how) {
             case "imported" -> run.getIssue().setImportedFrom("linear");
-            case "written" -> run.getIssue().setWrittenByAgent(true);
+            case "written" -> run.getIssue().textWritten(com.taskforce.tf_api.core.model.TextOrigin.TEXT, null);
             default -> run.getIssue().getComments().add(IssueComment.builder().id(2L).writtenByAgent(true).build());
         }
         answers("An answer.");
@@ -334,7 +334,7 @@ class TrialAgentLoopTest {
         assertThat(finished().status()).isEqualTo(DeliveryRunStatus.DONE);
         // La base dit du commentaire qu'un agent l'a écrit, sous le nom de l'agent à l'essai.
         assertThat(run.getIssue().getComments()).singleElement().satisfies(comment -> {
-            assertThat(comment.isWrittenByAgent()).isTrue();
+            assertThat(comment.origin()).isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.TEXT);
             assertThat(comment.getVia()).isEqualTo("Cortex · qwen3:8b");
         });
         assertThat(run.getIssue().commentedByAgent()).isTrue();

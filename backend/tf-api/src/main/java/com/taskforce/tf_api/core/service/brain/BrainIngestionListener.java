@@ -51,8 +51,9 @@ public class BrainIngestionListener {
             CycleFacts facts = ingestion.collectCycleFacts(event.cycleId());
             if (facts == null) return;
             String synthesis = ingestion.synthesize(event.workspaceId(), facts);
-            ingestion.writeCycleNode(
-                event.workspaceSlug(), event.workspaceId(), event.userId(), event.cycleId(), synthesis, true);
+            // La note prend aussi le niveau des faits que le modèle a lus pour sa synthèse (V142).
+            ingestion.writeCycleNode(event.workspaceSlug(), event.workspaceId(), event.userId(), event.cycleId(), synthesis,
+                facts.origin(), true);
         } catch (Exception ex) {
             log.warn("Ingestion Brain OS KO pour le cycle {} : {}", event.cycleId(), ex.getMessage(), ex);
         }

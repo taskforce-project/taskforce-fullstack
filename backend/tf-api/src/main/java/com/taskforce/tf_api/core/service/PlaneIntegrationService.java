@@ -17,9 +17,11 @@ import com.taskforce.tf_api.core.enums.IntegrationProvider;
 import com.taskforce.tf_api.core.model.Integration;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Workspace;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.repository.IntegrationRepository;
 import com.taskforce.tf_api.core.repository.KnowledgeNodeRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.PlaneClient.PlaneProject;
 import com.taskforce.tf_api.core.service.PlaneClient.PlaneWorkItem;
 import com.taskforce.tf_api.core.service.brain.BrainAccessGuard;
@@ -122,6 +124,7 @@ public class PlaneIntegrationService {
                     node.setTitle(title);
                     node.setContent(content);
                     node.setMetadata(metadata);
+                    node.written(TextOrigin.TEXT); // toujours un import (V142)
                     node.setUpdatedBy(String.valueOf(userId));
                     nodeRepository.save(node);
                     search.markForReindex(node.getId()); // contenu susceptible d'avoir changé : vecteur recalculé en tâche de fond
@@ -136,7 +139,8 @@ public class PlaneIntegrationService {
                     .tags(List.of("plane", "external"))
                     .metadata(metadata)
                     .build();
-                knowledgeService.createNode(slug, userId, req); // embed + link-sync inclus
+                // Un import : un contenu du dehors, au niveau que pose le serveur (V142). Embed + link-sync inclus.
+                DelegatedAgent.drafted(TextOrigin.TEXT, () -> knowledgeService.createNode(slug, userId, req));
                 created++;
             }
         }

@@ -23,10 +23,12 @@ import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.IssueType;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.ProjectLabel;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.repository.IssueTypeRepository;
 import com.taskforce.tf_api.core.repository.ProjectLabelRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AiMeter;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.SmartAssignService;
@@ -77,9 +79,12 @@ public class IssueAiService {
     // 1. Génération (aucune écriture — brouillon soumis à l'humain)
     // =========================================================================
 
-    /** Ce que le modèle doit savoir de l'issue, lu en base avant l'appel (aucune entité gardée ouverte). */
+    /**
+     * Ce que le modèle doit savoir de l'issue, lu en base avant l'appel (aucune entité gardée ouverte) ; {@code origin}, d'où
+     * vient son texte, que le modèle lit en entier (V142).
+     */
     private record IssueFacts(String identifier, String title, String description, String typeName,
-                              String priority, List<String> projectLabels, List<String> projectTypes) {
+                              String priority, List<String> projectLabels, List<String> projectTypes, TextOrigin origin) {
         String text() {
             return (title + "\n" + (description != null ? description : "")).trim();
         }
@@ -93,11 +98,16 @@ public class IssueAiService {
                 issue.getType() != null ? issue.getType().getName() : null,
                 issue.getPriority() != null ? issue.getPriority().name() : null,
                 projectLabelRepository.findByProjectIdOrderByNameAsc(projectId).stream().map(ProjectLabel::getName).toList(),
-                issueTypeRepository.findByProjectIdOrderByName(projectId).stream().map(IssueType::getName).toList());
+                issueTypeRepository.findByProjectIdOrderByName(projectId).stream().map(IssueType::getName).toList(),
+                issue.textOrigin());
         });
 
         List<ScoredNode> scored = search.retrieveRelevantScored(access.viewer(ws.getId(), userId), facts.text(), RAG_TOPK);
         List<KnowledgeNode> hits = scored.stream().map(ScoredNode::node).toList();
+        // La provenance du brouillon (V142) : le pire de ce que le modèle lit, le texte de l'issue et chaque note du contexte,
+        // gardé pour l'approbation, qu'il vienne du modèle ou du repli sans lui.
+        TextOrigin origin = facts.origin().worst(TextOrigin.worst(hits.stream().map(KnowledgeNode::getOrigin).toList()));
+        transactionTemplate.executeWithoutResult(status -> issueRepository.recordSpecDraft(issueId, origin.name()));
         List<SimilarNode> similar = scored.stream()
             .map(s -> new SimilarNode(s.node().getId(), s.node().getTitle(),
                 s.node().getDomain() != null ? s.node().getDomain().name() : null, s.score()))
@@ -138,44 +148,12 @@ public class IssueAiService {
         Workspace ws = access.resolveAndAuthorize(slug, userId);
         KnowledgeNodeResponse saved = transactionTemplate.execute(status -> {
             Issue issue = resolveIssue(ws, projectId, issueId);
-            String ref = identifier(issue);
-
-            Map<String, Object> metadata = new LinkedHashMap<>();
-            metadata.put("issueId", issueId);
-            metadata.put("issueIdentifier", ref);
-            metadata.put("generatedBy", "ai");
-            if (req.executionPrompt() != null && !req.executionPrompt().isBlank()) {
-                metadata.put("executionPrompt", req.executionPrompt());
-            }
-
-            CreateKnowledgeNodeRequest node = CreateKnowledgeNodeRequest.builder()
-                .type("SPEC")
-                .domain("ENGINEERING")
-                .title(truncate("Spec " + ref + ": " + issue.getTitle(), 300))
-                .content(assembleContent(req))
-                .refType("ISSUE")
-                .refId(issueId)
-                .tags(List.of("spec", "ai-generated"))
-                .metadata(metadata)
-                .build();
-
-            KnowledgeNodeResponse created = knowledgeService.createNode(slug, userId, node);
-
-            // ── Persistance SUR l'issue (l'IA a écrit le ticket, l'humain valide) ──
-            if (req.applyToIssue()) {
-                applyToIssue(slug, projectId, issueId, userId, req);
-            }
-
-            // Suivi d'avancement : le découpage IA devient la checklist de l'issue.
-            if (req.addChecklist() && req.breakdown() != null) {
-                for (String step : req.breakdown()) {
-                    if (step == null || step.isBlank()) continue;
-                    CreateChecklistItemRequest item = new CreateChecklistItemRequest();
-                    item.setContent(truncate(step.trim(), 500));
-                    issueService.addChecklistItem(slug, projectId, issueId, userId, item);
-                }
-            }
-            return created;
+            // Le niveau des brouillons rédigés depuis la dernière approbation, même si la personne a retouché le texte ;
+            // aucun brouillon connu (une spec d'avant, un appel sans brouillon) : un texte marqué (V142).
+            String drafted = issueRepository.lockSpecDraft(issueId);
+            issueRepository.clearSpecDraft(issueId);
+            TextOrigin level = drafted == null ? TextOrigin.TEXT : TextOrigin.valueOf(drafted);
+            return DelegatedAgent.drafted(level, () -> approved(slug, projectId, issueId, userId, req, issue));
         });
 
         // Assignation intelligente sur l'issue enrichie, après le commit : elle appelle le modèle, aucune
@@ -184,6 +162,49 @@ public class IssueAiService {
             autoAssign(slug, projectId, issueId, userId);
         }
         return saved;
+    }
+
+    /** La note de la spec et ses copies sur l'issue, au niveau du brouillon approuvé ({@link DelegatedAgent#drafted}). */
+    private KnowledgeNodeResponse approved(String slug, Long projectId, Long issueId, Long userId, ApproveSpecRequest req,
+                                           Issue issue) {
+        String ref = identifier(issue);
+
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("issueId", issueId);
+        metadata.put("issueIdentifier", ref);
+        metadata.put("generatedBy", "ai");
+        if (req.executionPrompt() != null && !req.executionPrompt().isBlank()) {
+            metadata.put("executionPrompt", req.executionPrompt());
+        }
+
+        CreateKnowledgeNodeRequest node = CreateKnowledgeNodeRequest.builder()
+            .type("SPEC")
+            .domain("ENGINEERING")
+            .title(truncate("Spec " + ref + ": " + issue.getTitle(), 300))
+            .content(assembleContent(req))
+            .refType("ISSUE")
+            .refId(issueId)
+            .tags(List.of("spec", "ai-generated"))
+            .metadata(metadata)
+            .build();
+
+        KnowledgeNodeResponse created = knowledgeService.createNode(slug, userId, node);
+
+        // ── Persistance SUR l'issue (l'IA a écrit le ticket, l'humain valide) ──
+        if (req.applyToIssue()) {
+            applyToIssue(slug, projectId, issueId, userId, req);
+        }
+
+        // Suivi d'avancement : le découpage IA devient la checklist de l'issue.
+        if (req.addChecklist() && req.breakdown() != null) {
+            for (String step : req.breakdown()) {
+                if (step == null || step.isBlank()) continue;
+                CreateChecklistItemRequest item = new CreateChecklistItemRequest();
+                item.setContent(truncate(step.trim(), 500));
+                issueService.addChecklistItem(slug, projectId, issueId, userId, item);
+            }
+        }
+        return created;
     }
 
     /** Écrit la spec (description), le type, les labels, l'effort et la priorité directement sur l'issue. */

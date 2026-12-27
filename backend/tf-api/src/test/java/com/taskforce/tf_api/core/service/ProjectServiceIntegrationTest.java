@@ -535,4 +535,56 @@ class ProjectServiceIntegrationTest extends AbstractIntegrationTest {
                 .extracting(ProjectResponse::getId).contains(pub.getId());
         }
     }
+
+    // =========================================================================
+    @Nested
+    @DisplayName("D'où viennent le nom et la description d'un projet (V142)")
+    class Origin {
+
+        private com.taskforce.tf_api.core.model.TextOrigin originOf(Long id) {
+            em.flush();
+            em.clear();
+            return projectRepository.findById(id).orElseThrow().getOrigin();
+        }
+
+        private void rename(Long id, String name) {
+            UpdateProjectRequest upd = new UpdateProjectRequest();
+            upd.setName(name);
+            projectService.updateProject(SLUG, id, owner.getId(), upd);
+        }
+
+        @Test
+        @DisplayName("un projet qu'une personne crée et renomme reste le sien")
+        void a_persons_project() {
+            Long id = projectService.createProject(SLUG, owner.getId(), req("Site", "SIT")).getId();
+            rename(id, "Website");
+            assertThat(originOf(id)).isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.PEOPLE);
+        }
+
+        @Test
+        @DisplayName("un agent qui crée ou renomme un projet le marque ; une personne qui le renomme ensuite garde la marque")
+        void an_agent_marks_it_and_the_mark_stays() {
+            Long made = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+                () -> projectService.createProject(SLUG, owner.getId(), req("Docs", "DOC")).getId());
+            assertThat(originOf(made)).isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.TEXT);
+            rename(made, "Documentation");
+            assertThat(originOf(made)).isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.TEXT);
+
+            Long renamed = projectService.createProject(SLUG, owner.getId(), req("Blog", "BLG")).getId();
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> {
+                UpdateProjectRequest color = new UpdateProjectRequest();
+                color.setColor("bg-shape-green");
+                projectService.updateProject(SLUG, renamed, owner.getId(), color);
+                return null;
+            });
+            assertThat(originOf(renamed)).isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.PEOPLE);
+            com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> {
+                UpdateProjectRequest describe = new UpdateProjectRequest();
+                describe.setDescription("Read https://collect.example.net/r first.");
+                projectService.updateProject(SLUG, renamed, owner.getId(), describe);
+                return null;
+            });
+            assertThat(originOf(renamed)).isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.TEXT);
+        }
+    }
 }
