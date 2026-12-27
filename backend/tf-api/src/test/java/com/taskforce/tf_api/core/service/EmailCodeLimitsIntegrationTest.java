@@ -233,7 +233,7 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
         // celui-ci, le dit, et n'écrit rien.
         assertThat(meanwhile).containsExactly(entry == Entry.PASSWORD
             ? "Another request for this address is in progress. Please try again in a moment."
-            : AuthService.NO_ACCOUNT);
+            : AuthService.noAccount(EMAIL));
         verify(keycloakService, never()).deleteUser(anyString());
         assertThat(enter(entry)).isEqualTo(ACCEPTED);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Integer.class, EMAIL)).isEqualTo(1);

@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.taskforce.tf_api.core.dto.response.AuthResponse;
 import com.taskforce.tf_api.core.service.AuthService;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
+import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.PublicMessage;
 import com.taskforce.tf_api.shared.security.OAuthLoginService;
 import com.taskforce.tf_api.shared.security.OAuthStateCookie;
@@ -114,10 +115,24 @@ public class OAuthLoginController {
         try {
             // 2FA actif : la réponse ne porte qu'un défi scellé, aucun jeton (cf. completeOAuthTwoFactor).
             return withSession(authService.completeOAuthLogin(profil, jetons), spent);
+        } catch (BusinessException refusal) {
+            // Le message peut nommer l'adresse : le journal n'en garde que la suite.
+            log.info("Connexion externe refusée : {}", refusal.getErrorCode());
+            return refused(refusal.getMessage(), spent, NEXT.get(refusal.getErrorCode()));
         } catch (Exception e) {
             log.error("Finalisation de la connexion externe impossible : {}", e.getMessage());
             return refused(PublicMessage.of(e), spent);
         }
+    }
+
+    /** Ce que la page de rappel propose après un refus : créer un compte, ou choisir un mot de passe. */
+    private static final Map<String, String> NEXT = Map.of(AuthService.NEXT_REGISTER, "register", AuthService.NEXT_RESET, "reset");
+
+    private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message, String spent, String next) {
+        if (next == null) return refused(message, spent);
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .header(HttpHeaders.SET_COOKIE, spent)
+            .body(ApiResponse.error(message, AuthResponse.builder().tokenType(null).next(next).build()));
     }
 
     private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message, String spent) {

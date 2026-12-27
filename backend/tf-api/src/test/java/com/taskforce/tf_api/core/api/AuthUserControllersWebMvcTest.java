@@ -25,6 +25,7 @@ import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.AuthService;
 import com.taskforce.tf_api.core.service.TwoFactorService;
 import com.taskforce.tf_api.core.service.UserService;
+import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.security.JwtIdentityResolver;
 import com.taskforce.tf_api.shared.security.OAuthLoginService;
 import com.taskforce.tf_api.core.dto.response.AuthResponse;
@@ -157,6 +158,35 @@ class AuthUserControllersWebMvcTest {
                 .content("{\"code\":\"c\",\"state\":\"s\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value(said));
+    }
+
+    @ParameterizedTest(name = "{0} : {1}")
+    @CsvSource({"SIGN_IN_NEXT_REGISTER, register", "SIGN_IN_NEXT_RESET, reset"})
+    @DisplayName("POST oauth callback : un refus dit ce qui aide ensuite, sans jeton")
+    void oauth_callback_refusal_saysWhatHelpsNext(String code, String next) throws Exception {
+        providerAnswers();
+        when(authService.completeOAuthLogin(any(), any())).thenThrow(new BusinessException(code, "Refused."));
+
+        mockMvc.perform(post("/api/auth/oauth/callback")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"c\",\"state\":\"s\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Refused."))
+            .andExpect(jsonPath("$.data.next").value(next))
+            .andExpect(jsonPath("$.data.accessToken").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("POST oauth callback : un refus sans suite connue ne porte aucune donnée")
+    void oauth_callback_otherRefusal_carriesNoData() throws Exception {
+        providerAnswers();
+        when(authService.completeOAuthLogin(any(), any())).thenThrow(new BusinessException("Refused."));
+
+        mockMvc.perform(post("/api/auth/oauth/callback")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"c\",\"state\":\"s\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     @ParameterizedTest(name = "{0}")

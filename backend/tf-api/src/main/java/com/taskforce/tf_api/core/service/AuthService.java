@@ -62,11 +62,18 @@ public class AuthService {
     private final DesktopSessionService desktopSessionService;
 
     /**
-     * Ce que lit la personne qui arrive par GitHub ou Google sans compte TaskForce : un fournisseur ne crée jamais de
-     * compte. Keycloak dit la même phrase quand il ne trouve aucun compte à cette adresse (thème {@code taskforce}).
+     * Ce que lit la personne qui arrive par GitHub ou Google sans compte TaskForce, avec l'adresse que le fournisseur
+     * donne : un fournisseur ne crée jamais de compte. Keycloak dit la même phrase quand il ne trouve aucun compte à cette
+     * adresse (thème {@code taskforce}, {@code federatedIdentityUnavailableMessage}).
      */
-    public static final String NO_ACCOUNT = "No TaskForce account uses this address yet. "
-        + "Create one with your email address, then sign in with GitHub or Google.";
+    public static String noAccount(String email) {
+        return "No TaskForce account uses " + email + " yet. "
+            + "Create an account with this address, then sign in with GitHub or Google.";
+    }
+
+    /** Après un refus de connexion externe, ce qui aide ensuite : créer un compte, ou choisir un mot de passe. */
+    public static final String NEXT_REGISTER = "SIGN_IN_NEXT_REGISTER";
+    public static final String NEXT_RESET = "SIGN_IN_NEXT_RESET";
 
     /** Ce que Keycloak refuse dans un prénom ou un nom. */
     private static final Pattern NOT_IN_A_NAME = Pattern.compile("[<>&\"$%!#?§,;:*~/\\\\|^=\\[\\]{}()\\p{Cntrl}]");
@@ -320,6 +327,12 @@ public class AuthService {
      * Ce qu'il reste à faire sur un compte qui n'est pas prêt. Ne se dit qu'à qui tient le compte : son mot de passe, ou
      * une identité GitHub ou Google déjà liée à lui.
      */
+    private BusinessException notReady(UserRepresentation account) {
+        String next = replaceable(account) ? NEXT_REGISTER : emailService.isEnabled() ? NEXT_RESET : "BUSINESS_ERROR";
+        return new BusinessException(next, whatIsMissing(account));
+    }
+
+    /** Le texte de {@link #notReady}, que la connexion par mot de passe dit aussi. */
     private String whatIsMissing(UserRepresentation account) {
         if (replaceable(account)) {
             return "Your email address isn't confirmed yet. Sign up with this address to confirm it.";
@@ -538,7 +551,7 @@ public class AuthService {
      * <h3>Un fournisseur ne crée jamais de compte</h3>
      * On s'inscrit par son adresse et un code ({@link #register}). GitHub ou Google ouvrent ensuite ce compte, une fois
      * reliés à lui dans Keycloak, qui le demande d'abord par un e-mail à l'adresse du compte (ou, sans serveur d'e-mails,
-     * par son mot de passe). Une identité que TaskForce ne connaît pas est refusée ({@link #NO_ACCOUNT}) : aucun compte
+     * par son mot de passe). Une identité que TaskForce ne connaît pas est refusée ({@link #noAccount}) : aucun compte
      * n'est créé et aucun jeton n'est rendu. Un compte connu ne s'ouvre que si Keycloak dit son adresse confirmée.
      *
      * <h3>Résolution par adresse, et pourquoi</h3>
@@ -568,13 +581,13 @@ public class AuthService {
         User user = userRepository.findByEmail(email).or(() -> findAccount(keycloakId, email))
             .orElseThrow(() -> {
                 log.info("Connexion externe refusée : aucun compte TaskForce à cette adresse");
-                return new BusinessException(NO_ACCOUNT);
+                return new BusinessException(NEXT_REGISTER, noAccount(email));
             });
 
         // Seul un compte dont Keycloak dit l'adresse confirmée s'ouvre.
         Object verifiedClaim = profil.get("email_verified");
         if (!Boolean.TRUE.equals(verifiedClaim) && !"true".equalsIgnoreCase(str(verifiedClaim))) {
-            throw new BusinessException(whatIsMissing(keycloakService.getUserById(keycloakId)));
+            throw notReady(keycloakService.getUserById(keycloakId));
         }
 
         if (!user.getIsActive()) {

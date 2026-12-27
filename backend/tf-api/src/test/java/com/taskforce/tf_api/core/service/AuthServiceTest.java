@@ -1082,8 +1082,9 @@ class AuthServiceTest {
 
             assertThatThrownBy(() -> authService.completeOAuthLogin(unknown, jetons))
                 .isInstanceOf(BusinessException.class)
-                .hasMessage("No TaskForce account uses this address yet. "
-                    + "Create one with your email address, then sign in with GitHub or Google.");
+                .hasMessage("No TaskForce account uses " + TEST_EMAIL + " yet. "
+                    + "Create an account with this address, then sign in with GitHub or Google.")
+                .extracting("errorCode").isEqualTo(AuthService.NEXT_REGISTER);
 
             verify(userRepository, never()).save(any(User.class));
             verifyNoInteractions(keycloakService, auditService, workspaceService, twoFactorService);
@@ -1109,7 +1110,8 @@ class AuthServiceTest {
 
             assertThatThrownBy(() -> authService.completeOAuthLogin(unconfirmed, jetons))
                 .isInstanceOf(BusinessException.class)
-                .hasMessage("Your account needs one more step. Reset your password to finish setting it up.");
+                .hasMessage("Your account needs one more step. Reset your password to finish setting it up.")
+                .extracting("errorCode").isEqualTo(AuthService.NEXT_RESET);
 
             verifyNoInteractions(auditService, workspaceService);
         }
