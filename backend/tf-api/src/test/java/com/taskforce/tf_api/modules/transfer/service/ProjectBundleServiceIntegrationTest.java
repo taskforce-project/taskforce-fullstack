@@ -390,22 +390,18 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("import d'un fichier que la personne dit sien, ou du transfert direct de l'app : ses niveaux sont gardés")
+    @DisplayName("import d'un fichier que la personne dit sien : ses niveaux sont gardés")
     void a_file_the_person_says_is_hers_keeps_its_levels() throws IOException {
         jdbc.update("UPDATE issues SET written_by_agent = true WHERE id = :i", Map.of("i", childIssue));
         jdbc.update("UPDATE issue_checklist_items SET origin = 'TITLES' WHERE issue_id = :i", Map.of("i", parentIssue));
-        Path file = exported();
 
-        for (Map.Entry<String, BundleSource> answer
-                : Map.of("bundle-target", BundleSource.MINE, "bundle-source", BundleSource.TRANSFER).entrySet()) {
-            long imported = service.importBundle(answer.getKey(), owner.getId(), file, answer.getValue());
+        long imported = service.importBundle("bundle-target", owner.getId(), exported(), BundleSource.MINE);
 
-            assertThat(importedFrom(imported)).as(answer.getValue().name()).containsExactly(null, null, null);
-            assertThat(jdbc.queryForList("SELECT written_by_agent FROM issues WHERE project_id = :p ORDER BY sequence_number",
-                Map.of("p", imported), Boolean.class)).containsExactly(false, true, false);
-            assertThat(one("SELECT origin FROM projects WHERE id = :p", imported)).isEqualTo("PEOPLE");
-            assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TITLES");
-        }
+        assertThat(importedFrom(imported)).containsExactly(null, null, null);
+        assertThat(jdbc.queryForList("SELECT written_by_agent FROM issues WHERE project_id = :p ORDER BY sequence_number",
+            Map.of("p", imported), Boolean.class)).containsExactly(false, true, false);
+        assertThat(one("SELECT origin FROM projects WHERE id = :p", imported)).isEqualTo("PEOPLE");
+        assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TITLES");
     }
 
     @Test

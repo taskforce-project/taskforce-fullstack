@@ -53,9 +53,9 @@ class CloudRouteFilterTest {
         "GET, /api/users/me/%74okens",
         "GET, /api/users/me/%74%6f%6b%65%6e%73",
         "POST, /api/users/me/%74okens",
-        "POST, /api/auth/desktop/%74ransfer/workspace-import",
-        "POST, /api/auth/desktop/transfe%72/workspace-import",
-        "POST, /api/auth/desktop/transfer%2Fworkspace-import",
+        "POST, /api/auth/%72unner/token",
+        "POST, /api/auth/runne%72/token",
+        "POST, /api/auth/runner%2Ftoken",
         // Une route ouverte écrite avec un caractère encodé : aucune route du compte n'en a besoin.
         "GET, /api/users/m%65",
         "GET, /api/users/me/%32fa"
