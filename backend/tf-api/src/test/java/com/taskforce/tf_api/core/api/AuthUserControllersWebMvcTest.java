@@ -107,7 +107,8 @@ class AuthUserControllersWebMvcTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"c\",\"state\":\"bad\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
             .andExpect(status().isBadRequest())
-            .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.containsString("Max-Age=0")));
+            // Le cookie reste : la connexion commencée dans un autre onglet peut encore finir.
+            .andExpect(header().doesNotExist("Set-Cookie"));
         verify(oauthLoginService, never()).exchangeCode(any(), any());
     }
 
@@ -173,7 +174,8 @@ class AuthUserControllersWebMvcTest {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value("Refused."))
             .andExpect(jsonPath("$.data.next").value(next))
-            .andExpect(jsonPath("$.data.accessToken").doesNotExist());
+            .andExpect(jsonPath("$.data.accessToken").doesNotExist())
+            .andExpect(header().doesNotExist("Set-Cookie"));
     }
 
     @Test

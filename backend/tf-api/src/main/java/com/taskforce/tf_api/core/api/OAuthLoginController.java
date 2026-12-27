@@ -88,56 +88,56 @@ public class OAuthLoginController {
             .body(ApiResponse.success("Authorization URL generated", Map.of("authUrl", authUrl)));
     }
 
-    /** Échange du code d'autorisation contre une session TaskForce. L'état ne sert qu'une fois : son cookie part. */
+    /**
+     * Échange du code d'autorisation contre une session TaskForce. Le cookie de l'état part quand la connexion réussit, et
+     * seulement alors : un refus le laisse, et la connexion commencée dans un autre onglet du navigateur peut encore finir.
+     */
     @PostMapping("/callback")
     public ResponseEntity<ApiResponse<AuthResponse>> callback(
         @RequestBody CallbackRequest request,
         @CookieValue(name = OAuthStateCookie.NAME, required = false) String browser
     ) {
-        String spent = stateCookie.clear().toString();
         if (!oauthLoginService.isStateValid(request.state(), browser)) {
             // Message volontairement identique quelle que soit la cause (état absent, falsifié,
             // expiré, venu d'un autre navigateur) : détailler renseignerait un attaquant sur sa tentative.
             log.warn("Rappel de connexion externe refusé : état anti-CSRF invalide.");
-            return refused("The sign-in expired or is invalid. Please start again.", spent);
+            return refused("The sign-in expired or is invalid. Please start again.");
         }
 
         Map<String, Object> jetons = oauthLoginService.exchangeCode(request.code(), request.redirectUri());
         if (jetons == null || jetons.get("access_token") == null) {
-            return refused("External sign-in failed. Please start again.", spent);
+            return refused("External sign-in failed. Please start again.");
         }
 
         Map<String, Object> profil = oauthLoginService.fetchUserInfo(String.valueOf(jetons.get("access_token")));
         if (profil == null) {
-            return refused("The identity provider returned an unreadable profile.", spent);
+            return refused("The identity provider returned an unreadable profile.");
         }
 
         try {
             // 2FA actif : la réponse ne porte qu'un défi scellé, aucun jeton (cf. completeOAuthTwoFactor).
-            return withSession(authService.completeOAuthLogin(profil, jetons), spent);
+            return withSession(authService.completeOAuthLogin(profil, jetons), stateCookie.clear().toString());
         } catch (BusinessException refusal) {
             // Le message peut nommer l'adresse : le journal n'en garde que la suite.
             log.info("Connexion externe refusée : {}", refusal.getErrorCode());
-            return refused(refusal.getMessage(), spent, NEXT.get(refusal.getErrorCode()));
+            return refused(refusal.getMessage(), NEXT.get(refusal.getErrorCode()));
         } catch (Exception e) {
             log.error("Finalisation de la connexion externe impossible : {}", e.getMessage());
-            return refused(PublicMessage.of(e), spent);
+            return refused(PublicMessage.of(e));
         }
     }
 
     /** Ce que la page de rappel propose après un refus : créer un compte, ou choisir un mot de passe. */
     private static final Map<String, String> NEXT = Map.of(AuthService.NEXT_REGISTER, "register", AuthService.NEXT_RESET, "reset");
 
-    private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message, String spent, String next) {
-        if (next == null) return refused(message, spent);
+    private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message, String next) {
+        if (next == null) return refused(message);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .header(HttpHeaders.SET_COOKIE, spent)
             .body(ApiResponse.error(message, AuthResponse.builder().tokenType(null).next(next).build()));
     }
 
-    private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message, String spent) {
+    private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .header(HttpHeaders.SET_COOKIE, spent)
             .body(ApiResponse.error(message));
     }
 
