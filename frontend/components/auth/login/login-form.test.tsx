@@ -329,6 +329,25 @@ describe('LoginForm Component', () => {
       });
     });
 
+    it('offers the password reset when the account has one more step', async () => {
+      const { toast } = await import('sonner');
+      const { SignInRefused } = await import('@/lib/api/auth-service');
+      mockLogin.mockRejectedValue(new SignInRefused('Your account needs one more step.', 'reset'));
+      const user = userEvent.setup();
+      render(<LoginForm />);
+
+      await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+      await user.type(screen.getByLabelText(/^password$/i), 'Password123!');
+      await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalled());
+      const options = vi.mocked(toast.error).mock.calls.at(-1)?.[1] as { description: string; action: { label: string; onClick: () => void } };
+      expect(options.description).toBe('Your account needs one more step.');
+      expect(options.action.label).toBe('Reset password');
+      options.action.onClick();
+      expect(mockPush).toHaveBeenCalledWith('/auth/forgot-password');
+    });
+
     it('should show fallback error message when error has no message', async () => {
       const { toast } = await import('sonner');
       mockLogin.mockRejectedValue(new Error('')); // Erreur sans message

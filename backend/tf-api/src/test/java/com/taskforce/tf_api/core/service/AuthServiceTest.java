@@ -628,6 +628,27 @@ class AuthServiceTest {
         }
 
         @Test
+        @DisplayName("avec un serveur de courrier, un compte de Keycloak inconnu de TaskForce ne s'ouvre pas par son mot de passe")
+        void login_ofAnAccountUnknownToTaskForce_isFinishedByReset_whenMailCanLeave() {
+            // Un mot de passe posé par quelqu'un d'autre avant que l'adresse ne soit confirmée : il n'ouvre rien.
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenReturn(keycloakToken);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.empty());
+            when(emailService.isEnabled()).thenReturn(true);
+
+            assertThatThrownBy(() -> authService.login(loginRequest))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Your account needs one more step. Reset your password to finish setting it up.")
+                .extracting("errorCode").isEqualTo(AuthService.NEXT_RESET);
+
+            verify(userRepository, never()).save(any(User.class));
+            verify(keycloakService, never()).removeIdentityLinks(anyString());
+            verify(keycloakService, never()).logoutUser(anyString());
+            verify(keycloakService, never()).closeOtherSessions(anyString(), anyString());
+            verifyNoInteractions(workspaceService);
+        }
+
+        @Test
         @DisplayName("un compte de Keycloak inconnu de TaskForce ne garde que la session de cette connexion")
         void login_ofAnAccountUnknownToTaskForce_keepsOnlyThisSession() {
             String token = new PlainJWT(new JWTClaimsSet.Builder().claim("sid", "session-1").build()).serialize();
@@ -959,7 +980,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("une adresse qui n'était pas confirmée, sans passkey ni compte TaskForce : Keycloak seul est nettoyé")
+        @DisplayName("une adresse qui n'était pas confirmée, sans passkey ni compte TaskForce : nettoyée, puis reprise dans TaskForce")
         void resetPassword_ofAnUnconfirmedAccountWithoutPasskey() {
             keycloakUser.setEmailVerified(null);
             when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
@@ -971,7 +992,27 @@ class AuthServiceTest {
             verify(keycloakService).removeOtherCredentials(TEST_KEYCLOAK_ID);
             verify(keycloakService).logoutUser(TEST_KEYCLOAK_ID);
             verify(userRepository, never()).deletePasskeys(anyString());
+            verify(userRepository).save(userCaptor.capture());
+            assertThat(userCaptor.getValue().getKeycloakId()).isEqualTo(TEST_KEYCLOAK_ID);
             verifyNoInteractions(desktopSessionService);
+        }
+
+        @Test
+        @DisplayName("une adresse confirmée que TaskForce ne connaît pas : le code la prouve, et le compte, fini, ne garde que le nouveau mot de passe")
+        void resetPassword_ofAConfirmedAccountUnknownToTaskForce_finishesIt() {
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.empty());
+
+            authService.resetPassword(TEST_EMAIL, TEST_OTP_CODE, "NewPassword123!");
+
+            var order = inOrder(keycloakService, userRepository);
+            order.verify(keycloakService).updatePassword(TEST_KEYCLOAK_ID, "NewPassword123!");
+            order.verify(keycloakService).removeIdentityLinks(TEST_KEYCLOAK_ID);
+            order.verify(keycloakService).removeOtherCredentials(TEST_KEYCLOAK_ID);
+            order.verify(keycloakService).logoutUser(TEST_KEYCLOAK_ID);
+            order.verify(userRepository).save(userCaptor.capture());
+            assertThat(userCaptor.getValue().getEmail()).isEqualTo(TEST_EMAIL);
+            assertThat(userCaptor.getValue().getIsActive()).isTrue();
         }
 
         @ParameterizedTest(name = "« {0} » « {1} », {2} : « {3} » « {4} »")

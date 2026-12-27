@@ -75,6 +75,16 @@ public class AuthService {
     public static final String NEXT_REGISTER = "SIGN_IN_NEXT_REGISTER";
     public static final String NEXT_RESET = "SIGN_IN_NEXT_RESET";
 
+    /** Un compte qu'il reste à finir par « Forgot password? », qui prouve l'adresse puis le finit ({@link #resetPassword}). */
+    static final String FINISH_BY_RESET = "Your account needs one more step. Reset your password to finish setting it up.";
+
+    /** La suite qu'un refus propose, pour la réponse de l'API ({@code data.next}) ; {@code null} s'il n'en propose aucune. */
+    public static AuthResponse nextStepOf(BusinessException refusal) {
+        String next = NEXT_REGISTER.equals(refusal.getErrorCode()) ? "register"
+            : NEXT_RESET.equals(refusal.getErrorCode()) ? "reset" : null;
+        return next == null ? null : AuthResponse.builder().tokenType(null).next(next).build();
+    }
+
     /** Ce que Keycloak refuse dans un prénom ou un nom. */
     private static final Pattern NOT_IN_A_NAME = Pattern.compile("[<>&\"$%!#?§,;:*~/\\\\|^=\\[\\]{}()\\p{Cntrl}]");
 
@@ -212,24 +222,18 @@ public class AuthService {
             throw new BusinessException(whatIsMissing(keycloakUser));
         }
 
-        // Récupérer ou créer l'utilisateur dans notre DB
-        // Just-in-time provisioning : si l'utilisateur existe dans Keycloak mais pas dans notre DB,
-        // on le crée automatiquement (cas des utilisateurs créés directement dans Keycloak)
+        // Un compte de Keycloak que TaskForce ne connaît pas encore. Quand un courrier peut partir, son mot de passe ne
+        // suffit pas : il a pu être posé par quelqu'un d'autre avant que l'adresse ne soit confirmée. « Forgot password? »
+        // prouve l'adresse, puis finit le compte en ne gardant que le nouveau mot de passe. Sans courrier, l'administrateur
+        // qui l'a préparé répond de l'adresse, et le compte s'ouvre par son mot de passe.
         KeycloakTokenResponse thisSignIn = kcToken;
         User user = findOrReserve(keycloakUser.getEmail(),
                 () -> findAccount(keycloakUser.getId(), keycloakUser.getEmail()))
             .orElseGet(() -> {
-                log.info("Utilisateur {} trouvé dans Keycloak mais pas dans la DB. Création automatique...", 
-                    keycloakUser.getEmail());
-                
-                User newUser = User.builder()
-                    .keycloakId(keycloakUser.getId())
-                    .email(keycloakUser.getEmail())
-                    .isActive(true)
-                    .displayName(buildDisplayName(keycloakUser.getFirstName(), keycloakUser.getLastName()))
-                    .build();
-
-                User saved = userRepository.save(newUser);
+                if (emailService.isEnabled()) {
+                    throw new BusinessException(NEXT_RESET, FINISH_BY_RESET);
+                }
+                User saved = adopt(keycloakUser);
                 keepOnlyThisSignIn(keycloakUser.getId(), thisSignIn);
                 return saved;
             });
@@ -259,6 +263,17 @@ public class AuthService {
      * ou Google partent, et ses autres sessions se ferment : seule reste celle de cette connexion. Si son jeton ne la nomme
      * pas, toutes se ferment, et la personne se reconnecte quand ce jeton expire.
      */
+    /** Le compte TaskForce d'un compte de Keycloak qu'il ne connaissait pas : le seul endroit qui en crée un ainsi. */
+    private User adopt(UserRepresentation keycloakUser) {
+        log.info("Compte de Keycloak {} repris dans TaskForce", LogSafe.of(keycloakUser.getEmail()));
+        return userRepository.save(User.builder()
+            .keycloakId(keycloakUser.getId())
+            .email(keycloakUser.getEmail())
+            .isActive(true)
+            .displayName(buildDisplayName(keycloakUser.getFirstName(), keycloakUser.getLastName()))
+            .build());
+    }
+
     private void keepOnlyThisSignIn(String keycloakId, KeycloakTokenResponse kcToken) {
         keycloakService.removeIdentityLinks(keycloakId);
         String session = claimOrNull(kcToken.getAccessToken(), "sid");
@@ -339,7 +354,7 @@ public class AuthService {
         }
         if (emailService.isEnabled()) {
             // « Mot de passe oublié » complète les noms et confirme l'adresse (resetPassword) : il finit le compte.
-            return "Your account needs one more step. Reset your password to finish setting it up.";
+            return FINISH_BY_RESET;
         }
         // Sans courrier, un administrateur finit le compte dans la console. Un mot de passe suffit à un compte qui a ses
         // noms et une adresse confirmée ; sinon il lui faut aussi les régler (SELF_HOSTING.md).
@@ -425,8 +440,9 @@ public class AuthService {
      * 1. Vérifie le code OTP
      * 2. Complète un prénom ou un nom manquant, change le mot de passe dans Keycloak, confirme l'adresse et ferme les
      *    sessions ouvertes, ordinateurs compris : le compte est alors prêt, comme le dit la connexion qui envoie ici
-     *    ({@link #whatIsMissing}). Un compte dont l'adresse n'était pas confirmée ne garde que le nouveau mot de passe : ses
-     *    liens vers GitHub ou Google, ses passkeys et ses autres identifiants partent
+     *    ({@link #whatIsMissing}). Un compte dont l'adresse n'était pas confirmée, ou que TaskForce ne connaissait pas, ne
+     *    garde que le nouveau mot de passe : ses liens vers GitHub ou Google, ses passkeys et ses autres identifiants
+     *    partent. Un compte que TaskForce ne connaissait pas y est ensuite repris : la connexion l'ouvre
      * 3. Invalide tous les OTP en attente
      */
     public void resetPassword(String email, String otpCode, String newPassword) {
@@ -436,23 +452,25 @@ public class AuthService {
 
         // Récupérer l'utilisateur Keycloak
         UserRepresentation keycloakUser = keycloakService.getUserByEmail(email);
+        String address = keycloakUser.getEmail() != null ? keycloakUser.getEmail() : email;
+        Optional<User> known = findOrReserve(address, () -> findAccount(keycloakUser.getId(), address));
         boolean unconfirmed = !Boolean.TRUE.equals(keycloakUser.isEmailVerified());
         completeNames(keycloakUser, email);
 
         // Changer le mot de passe dans Keycloak
         keycloakService.updatePassword(keycloakUser.getId(), newPassword);
-        if (unconfirmed) {
+        if (unconfirmed || known.isEmpty()) {
             keycloakService.removeIdentityLinks(keycloakUser.getId());
             keycloakService.removeOtherCredentials(keycloakUser.getId());
         }
         keycloakService.verifyEmail(keycloakUser.getId());
         keycloakService.logoutUser(keycloakUser.getId());
-        userRepository.findByKeycloakId(keycloakUser.getId()).ifPresent(user -> {
+        known.ifPresentOrElse(user -> {
             desktopSessionService.revokeAll(user.getId());
             if (unconfirmed && user.getPasskeyHandle() != null) {
                 userRepository.deletePasskeys(user.getPasskeyHandle());
             }
-        });
+        }, () -> adopt(keycloakUser));
 
         // Invalider tous les OTP en attente pour cet email
         otpService.invalidateAllPendingOtps(email);
@@ -550,8 +568,8 @@ public class AuthService {
      *
      * <h3>Un fournisseur ne crée jamais de compte</h3>
      * On s'inscrit par son adresse et un code ({@link #register}). GitHub ou Google ouvrent ensuite ce compte, une fois
-     * reliés à lui dans Keycloak, qui le demande d'abord par un e-mail à l'adresse du compte (ou, sans serveur d'e-mails,
-     * par son mot de passe). Une identité que TaskForce ne connaît pas est refusée ({@link #noAccount}) : aucun compte
+     * reliés à lui dans Keycloak, qui demande d'abord le mot de passe de ce compte, dans le navigateur qui veut le lien.
+     * Une identité que TaskForce ne connaît pas est refusée ({@link #noAccount}) : aucun compte
      * n'est créé et aucun jeton n'est rendu. Un compte connu ne s'ouvre que si Keycloak dit son adresse confirmée.
      *
      * <h3>Résolution par adresse, et pourquoi</h3>

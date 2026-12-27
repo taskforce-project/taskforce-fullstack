@@ -127,6 +127,17 @@ describe('authService - API Service', () => {
 
       await expect(authService.login(credentials)).rejects.toThrow('Invalid credentials');
     });
+
+    it('says what helps next when the account has one more step', async () => {
+      vi.mocked(client.apiClient.post).mockRejectedValueOnce(
+        Object.assign(new Error('Finish it.'), { response: { status: 401, data: { message: 'Finish it.', data: { next: 'reset' } } } }),
+      );
+
+      const refusal = await authService.login({ email: 'a@b.co', password: 'x' }).catch((error: unknown) => error);
+
+      expect(refusal).toBeInstanceOf(SignInRefused);
+      expect((refusal as SignInRefused).next).toBe('reset');
+    });
   });
 
   describe('register', () => {

@@ -18,6 +18,7 @@ import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.AuthService;
+import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.security.ClientAddress;
 import com.taskforce.tf_api.shared.security.HumanChallengeService;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
@@ -248,6 +249,31 @@ class AuthControllerWebMvcTest {
                 .content("{\"email\":\"a@b.dev\",\"password\":\"secret\"}"))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.success").value(false));
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/login d'un compte à finir : le refus dit la suite reset")
+    void login_refusal_saysWhatHelpsNext() throws Exception {
+        when(authService.login(any())).thenThrow(new BusinessException(AuthService.NEXT_RESET, "Finish it."));
+
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"a@b.dev\",\"password\":\"secret\"}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("Finish it."))
+            .andExpect(jsonPath("$.data.next").value("reset"))
+            .andExpect(jsonPath("$.data.accessToken").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("POST /api/auth/login refusé sans suite : rien dans data")
+    void login_refusal_withoutNextStep() throws Exception {
+        when(authService.login(any())).thenThrow(new BusinessException("BUSINESS_ERROR", "Not yet."));
+
+        mockMvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"a@b.dev\",\"password\":\"secret\"}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("Not yet."))
+            .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     @ParameterizedTest(name = "{0}")

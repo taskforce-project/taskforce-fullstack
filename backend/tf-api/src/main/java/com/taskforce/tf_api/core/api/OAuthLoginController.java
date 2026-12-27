@@ -118,22 +118,14 @@ public class OAuthLoginController {
             // 2FA actif : la réponse ne porte qu'un défi scellé, aucun jeton (cf. completeOAuthTwoFactor).
             return withSession(authService.completeOAuthLogin(profil, jetons), stateCookie.clear().toString());
         } catch (BusinessException refusal) {
-            // Le message peut nommer l'adresse : le journal n'en garde que la suite.
+            // Le message peut nommer l'adresse : le journal n'en garde que la suite. La page de rappel propose ce qui aide.
             log.info("Connexion externe refusée : {}", refusal.getErrorCode());
-            return refused(refusal.getMessage(), NEXT.get(refusal.getErrorCode()));
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(refusal.getMessage(), AuthService.nextStepOf(refusal)));
         } catch (Exception e) {
             log.error("Finalisation de la connexion externe impossible : {}", e.getMessage());
             return refused(PublicMessage.of(e));
         }
-    }
-
-    /** Ce que la page de rappel propose après un refus : créer un compte, ou choisir un mot de passe. */
-    private static final Map<String, String> NEXT = Map.of(AuthService.NEXT_REGISTER, "register", AuthService.NEXT_RESET, "reset");
-
-    private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message, String next) {
-        if (next == null) return refused(message);
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ApiResponse.error(message, AuthResponse.builder().tokenType(null).next(next).build()));
     }
 
     private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message) {

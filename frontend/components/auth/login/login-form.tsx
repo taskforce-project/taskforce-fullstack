@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useAuth } from "@/lib/contexts/auth-context"
-import type { AuthResponse } from "@/lib/api/auth-service"
+import { SignInRefused, type AuthResponse } from "@/lib/api/auth-service"
 import { afterSignInPath } from "@/lib/auth/desktop-handoff"
 import { passkeyAutofillAvailable, passkeysSupported } from "@/lib/auth/passkeys"
 import { getRegisterData } from "@/lib/auth/register-storage"
@@ -184,7 +184,11 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
         return
       }
       const errorMessage = error instanceof Error ? error.message : String(error)
-      toast.error(t.common.error, { description: errorMessage || t.auth.errors.loginFailed })
+      // Un compte à finir : « Forgot password? » prouve l'adresse et le finit.
+      const reset = error instanceof SignInRefused && error.next === "reset"
+        ? { action: { label: t.auth.ui.resetPassword, onClick: () => router.push("/auth/forgot-password") } }
+        : {}
+      toast.error(t.common.error, { description: errorMessage || t.auth.errors.loginFailed, ...reset })
     } finally {
       setIsLoading(false)
     }
