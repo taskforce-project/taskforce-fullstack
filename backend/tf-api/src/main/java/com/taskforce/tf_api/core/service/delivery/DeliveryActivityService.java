@@ -471,15 +471,27 @@ public class DeliveryActivityService {
     /**
      * Le contenu du dehors qu'une mission avait en main dès son départ (F1), par son origine, avec la clé de sa tâche : la
      * tâche importée, son texte ou l'un de ses commentaires écrits par un agent. Vide quand la mission n'en avait pas : la
-     * raison de la règle vaut alors. L'agent à l'essai le dit aussi quand il s'arrête sans poster.
+     * raison de la règle vaut alors.
      */
     static Map<String, Set<String>> outsideSinceStart(String key, String importedFrom, boolean writtenByAgent,
                                                       boolean commentByAgent) {
+        return outsideSinceStart(key, importedFrom, writtenByAgent, commentByAgent, false, Set.of());
+    }
+
+    /**
+     * Le même, avec ce que la mission lit encore de sa tâche (V142) : une ligne de sa checklist qu'un agent a écrite, et les
+     * notes du dehors qu'elle lit en entier, chacune par sa clé ({@code note-<id>}), qui ne se montre pas. L'agent à
+     * l'essai le dit quand il s'arrête sans poster, et en tire {@code untrusted}.
+     */
+    static Map<String, Set<String>> outsideSinceStart(String key, String importedFrom, boolean writtenByAgent,
+                                                      boolean commentByAgent, boolean checklistByAgent, Set<String> notes) {
         Map<String, Set<String>> whence = new LinkedHashMap<>();
         Set<String> task = key == null ? Set.of() : Set.of(key);
         if (importedFrom != null) whence.put(CortexGate.IMPORTED, task);
         if (writtenByAgent) whence.put(CortexGate.WRITTEN_BY_AGENT, task);
         if (commentByAgent) whence.put(CortexGate.COMMENT_BY_AGENT, task);
+        if (checklistByAgent) whence.put(CortexGate.CHECKLIST_BY_AGENT, task);
+        if (notes != null && !notes.isEmpty()) whence.put(CortexGate.NOTE_FROM_OUTSIDE, notes);
         return whence;
     }
 
