@@ -100,6 +100,9 @@ JAVA_HOME=/path/to/jdk-21 TF_POSTGRES_BUNDLE=/path/to/postgres-bundle.zip npm ru
 npm start
 ```
 
+The team plan is not on sale in the published app: its plan card says what Team will bring and where to write. Build
+the interface with `NEXT_PUBLIC_TEAM_ON_SALE=true` as well to get the payment instead, as the payment trial does.
+
 `TF_POSTGRES_BUNDLE` is the archive of the `desktop-postgres` workflow for your system. On Windows the same step
 compiles `pgcmd.exe` with the C# compiler of .NET Framework, which every Windows has, and prepares the empty cluster of
 the Store version. Variables read by a development build:

@@ -7,7 +7,7 @@ import { Loader2 } from "lucide-react"
 import { DesktopUpgradeDialog } from "@/components/desktop/desktop-upgrade-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { billingAction, ownerManagesLine } from "@/lib/desktop-billing"
+import { billingAction, ownerManagesLine, TEAM_CONTACT, teamContactHref } from "@/lib/desktop-billing"
 import { cardLines, planName } from "@/lib/desktop-license"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { useLicenseStore, type PlanCheck } from "@/lib/store/license-store"
@@ -37,6 +37,10 @@ export const SHOW_READING_MS = 600
  * du portail, la carte à l'écran relit l'offre en ligne d'elle-même (cf. `viewPlan`). Avec un compte connecté, « Check for
  * changes » la relit tout de suite, et dit dans sa zone annoncée qu'elle cherche, puis que l'offre est à jour, que le
  * service n'a pas répondu, ou qu'il demande d'attendre une minute.
+ *
+ * Tant que l'équipe n'est pas en vente (`TEAM_ON_SALE`), la carte ne propose aucun paiement : à qui pourrait la prendre,
+ * avec ou sans compte, elle dit ce que l'équipe apportera et l'adresse où dire son intérêt, lisible et sélectionnable,
+ * en lien vers un e-mail dont l'objet est rempli.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -132,7 +136,9 @@ export function DesktopPlanCard() {
       </div>
     )
   }
-  const action = signedIn ? billingAction(status) : null
+  // Payer ou gérer demande un compte ; dire son intérêt, non.
+  const offer = billingAction(status)
+  const action = signedIn || offer === "contact" ? offer : null
   const ownerManages = ownerManagesLine(t, status)
   // Le paiement arrivé remplace le bouton du dialogue par « Manage subscription » : fermé, le dialogue rend le focus à
   // l'offre, qui dit la nouvelle.
@@ -188,6 +194,7 @@ export function DesktopPlanCard() {
           {check === "ended" && signInError && !signingIn && <span role="alert" className="text-destructive">{signInError}</span>}
         </p>
       )}
+      {action === "contact" && <TeamContact />}
       {signedIn && <DesktopUpgradeDialog status={status} offered={action === "subscribe"} returnFocus={focusPlan} />}
       {action === "manage" && (
         <div className="flex flex-col gap-1.5">
@@ -208,6 +215,22 @@ export function DesktopPlanCard() {
           {billingError && <p role="alert" className="text-sm text-destructive">{billingError}</p>}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Ce que l'équipe apportera, puis où écrire : l'adresse telle qu'elle est, en lien vers un e-mail à l'objet rempli. */
+function TeamContact() {
+  const t = usePreferencesStore((s) => s.t.desktopLicense)
+  const [before, after = ""] = t.teamContact.split("{email}")
+  return (
+    <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+      <p>{t.teamComing}</p>
+      <p>
+        {before}
+        <a href={teamContactHref()} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+        {after}
+      </p>
     </div>
   )
 }

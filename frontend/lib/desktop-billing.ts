@@ -18,8 +18,24 @@ export const MAX_SEATS = 9999
 /** Le nom d'une équipe, au plus (la base, V138). */
 export const MAX_TEAM_NAME = 120
 
-/** Ce que la carte propose : prendre l'abonnement d'équipe, ou gérer celui que l'équipe paie. */
-export type BillingAction = "subscribe" | "manage"
+/**
+ * L'offre Équipe est en vente : la carte propose de la payer. Éteinte par défaut (Pierre, 27/12/2026 : pas de vente avant
+ * les validations à plusieurs) ; une construction l'allume par `NEXT_PUBLIC_TEAM_ON_SALE=true`, figée au build comme
+ * toute `NEXT_PUBLIC_*` : le kit d'essai du paiement le fait. Éteinte, la carte dit ce que l'équipe apportera et où écrire,
+ * et un abonnement qui court se gère toujours.
+ */
+export const TEAM_ON_SALE = process.env.NEXT_PUBLIC_TEAM_ON_SALE === "true"
+
+/** L'adresse où dire son intérêt pour l'équipe, lisible sur la carte, et l'objet déjà rempli de l'e-mail. */
+export const TEAM_CONTACT = "contact@taskforce-project.fr"
+export const TEAM_CONTACT_SUBJECT = "TaskForce Team"
+export const teamContactHref = (): string => `mailto:${TEAM_CONTACT}?subject=${encodeURIComponent(TEAM_CONTACT_SUBJECT)}`
+
+/**
+ * Ce que la carte propose : prendre l'abonnement d'équipe, gérer celui que l'équipe paie, ou, l'offre hors vente, écrire
+ * pour dire son intérêt.
+ */
+export type BillingAction = "subscribe" | "manage" | "contact"
 
 /**
  * Seule la propriétaire paie l'équipe et gère son abonnement (cf. `TeamBilling`) : sans équipe (ou après l'avoir quittée),
@@ -28,8 +44,19 @@ export type BillingAction = "subscribe" | "manage"
  * abonnement qui court (héritée d'une propriétaire effacée, ou dont l'abonnement est fini) n'a rien à gérer : sa
  * propriétaire la paie. Un admin ou un membre n'a rien à payer. Hors ligne trop longtemps, ou l'horloge en retard, la
  * licence demande d'abord de se reconnecter.
+ *
+ * Hors vente (`onSale` faux), qui pourrait s'abonner lit où écrire (« contact »), sauf qui a déjà une équipe offerte ou
+ * payée qui court : rien ne lui est proposé. Un abonnement qui court se gère encore.
  */
-export function billingAction(status: LicenseStatus): BillingAction | null {
+export function billingAction(status: LicenseStatus, onSale: boolean = TEAM_ON_SALE): BillingAction | null {
+  const action = saleAction(status)
+  if (onSale || action !== "subscribe") return action
+  const teamRunning = (status.plan === "GRANTED" || status.plan === "TEAM")
+    && (status.state === "ACTIVE" || status.state === "ENDING" || status.state === "GRACE")
+  return teamRunning ? null : "contact"
+}
+
+function saleAction(status: LicenseStatus): "subscribe" | "manage" | null {
   switch (status.state) {
     case "FREE":
     case "LEFT":
