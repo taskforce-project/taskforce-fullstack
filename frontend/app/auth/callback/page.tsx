@@ -143,9 +143,13 @@ function OAuthCallbackInner() {
         <AlertCircle className="mx-auto h-8 w-8" style={{ color: "var(--accent-red)" }} />
         <h1 className="auth-title mt-3">{t.auth.ui.callbackFailedTitle}</h1>
         <p className="auth-subtitle">{erreur}</p>
-        <p className="mt-5 text-xs">
+        {/* GitHub et Google ne créent pas de compte : sans compte, on s'inscrit par son adresse, puis on revient. */}
+        <p className="mt-5 flex justify-center gap-4 text-xs">
           <Link href="/auth/login" className="auth-link">
             {t.auth.ui.callbackBackToLogin}
+          </Link>
+          <Link href="/auth/register" className="auth-link">
+            {t.auth.ui.createAccount}
           </Link>
         </p>
       </div>

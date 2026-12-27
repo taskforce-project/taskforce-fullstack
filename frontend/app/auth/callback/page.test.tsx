@@ -96,4 +96,13 @@ describe("OAuth callback page", () => {
     expect(await screen.findByText("Expired sign-in")).toBeInTheDocument();
     expect(screen.queryByPlaceholderText("000000")).not.toBeInTheDocument();
   });
+
+  it("leads someone without an account to the sign-up, and back to the sign-in", async () => {
+    mockOauthCallback.mockRejectedValue(new Error("No TaskForce account uses this address yet."));
+
+    render(<OAuthCallbackPage />);
+
+    expect(await screen.findByRole("link", { name: CONSTANTS_EN.auth.ui.createAccount })).toHaveAttribute("href", "/auth/register");
+    expect(screen.getByRole("link", { name: CONSTANTS_EN.auth.ui.callbackBackToLogin })).toHaveAttribute("href", "/auth/login");
+  });
 });
