@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { authService } from './auth-service';
+import { authService, SignInRefused } from './auth-service';
 import * as client from './client';
 import { AUTH_ROUTES } from '../config/api-routes';
 import { getRegisterData, setRegisterData } from '../auth/register-storage';
@@ -521,7 +521,25 @@ describe('authService - couverture OAuth / challenge / fallbacks / garde-fous', 
 
   it('oauthCallback propage une erreur', async () => {
     vi.mocked(client.apiClient.post).mockRejectedValue(new Error('bad-code'));
-    await expect(authService.oauthCallback({ code: 'c', state: 's', redirectUri: 'r' })).rejects.toThrow('bad-code');
+    const refusal = authService.oauthCallback({ code: 'c', state: 's', redirectUri: 'r' });
+    await expect(refusal).rejects.toThrow('bad-code');
+    await expect(refusal).rejects.not.toBeInstanceOf(SignInRefused);
+  });
+
+  it.each(['register', 'reset'] as const)('oauthCallback dit la suite « %s » que le refus propose', async (next) => {
+    vi.mocked(client.apiClient.post).mockRejectedValue(
+      Object.assign(new Error('Refused.'), { response: { status: 400, data: { message: 'Refused.', data: { next } } } }),
+    );
+    const refusal = authService.oauthCallback({ code: 'c', state: 's', redirectUri: 'r' });
+    await expect(refusal).rejects.toBeInstanceOf(SignInRefused);
+    await expect(refusal).rejects.toMatchObject({ message: 'Refused.', next });
+  });
+
+  it('oauthCallback ignore une suite inconnue', async () => {
+    vi.mocked(client.apiClient.post).mockRejectedValue(
+      Object.assign(new Error('Refused.'), { response: { status: 400, data: { message: 'Refused.', data: { next: 'elsewhere' } } } }),
+    );
+    await expect(authService.oauthCallback({ code: 'c', state: 's', redirectUri: 'r' })).rejects.not.toBeInstanceOf(SignInRefused);
   });
 
   it("oauthCallback ne persiste rien quand le 2FA est requis (OSS-1.1)", async () => {
