@@ -435,6 +435,9 @@ describe("paying for the team from the desktop app", () => {
       expect(store.getState().payment).toBe("unconfirmed")
       expect(billing.refreshLicense).toHaveBeenCalledTimes(read)
     }
+    // Fermé de nouveau : le dialogue rouvert le redit, au lieu de reproposer de payer.
+    store.getState().resetBilling()
+    expect(store.getState().payment).toBe("unconfirmed")
     stop()
   })
 
