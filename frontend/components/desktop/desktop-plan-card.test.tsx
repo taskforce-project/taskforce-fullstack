@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import type { LicenseStatus } from "@/lib/api/license-service"
@@ -22,9 +22,13 @@ function installBridge() {
   return billing
 }
 
-/** La carte, sa licence lue du backend local (simulé) et le compte du moment, connecté ou non. */
-async function load(status: LicenseStatus, signedIn = true) {
+/**
+ * La carte, sa licence lue du backend local (simulé) et le compte du moment, connecté ou non ; l'équipe en vente, comme
+ * dans le kit d'essai du paiement, sauf si le cas dit le contraire.
+ */
+async function load(status: LicenseStatus, signedIn = true, onSale = true) {
   vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
+  if (onSale) vi.stubEnv("NEXT_PUBLIC_TEAM_ON_SALE", "true")
   vi.resetModules()
   const service = await import("@/lib/api/license-service")
   vi.mocked(service.getLicenseStatus).mockResolvedValue(status)
@@ -42,6 +46,92 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     vi.useRealTimers()
     vi.unstubAllEnvs()
     delete (window as Window & { taskforceDesktop?: unknown }).taskforceDesktop
+  })
+
+  it("offers no payment while Team is not on sale: it says what Team will bring and where to write, with or without an account", async () => {
+    for (const signedIn of [true, false]) {
+      installBridge()
+      const { DesktopPlanCard } = await load(FREE, signedIn, false)
+
+      const { unmount } = render(<DesktopPlanCard />)
+
+      expect(await screen.findByText(/^Team will let several people work in the same projects/)).toBeInTheDocument()
+      const address = screen.getByRole("link", { name: "contact@taskforce-project.fr" })
+      expect(address).toHaveAttribute("href", "mailto:contact@taskforce-project.fr?subject=TaskForce%20Team")
+      expect(address.parentElement).toHaveTextContent("It isn't on sale yet. Interested? Write to contact@taskforce-project.fr.")
+      expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+      expect(screen.queryByRole("button", { name: "Continue to payment" })).not.toBeInTheDocument()
+      unmount()
+    }
+  })
+
+  it("says where to write to the owner of a trial too, and still lets the owner of a paid team manage it", async () => {
+    installBridge()
+    const trial = await load(TRIAL, true, false)
+    const { unmount } = render(<trial.DesktopPlanCard />)
+    expect(await screen.findByRole("link", { name: "contact@taskforce-project.fr" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+    unmount()
+
+    installBridge()
+    const paid = await load(PAID, true, false)
+    render(<paid.DesktopPlanCard />)
+    expect(await screen.findByRole("button", { name: "Manage subscription" })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "contact@taskforce-project.fr" })).not.toBeInTheDocument()
+  })
+
+  it("tells the owner of a running trial only where to write: she already has what Team brings", async () => {
+    for (const state of ["ACTIVE", "ENDING", "GRACE"] as const) {
+      installBridge()
+      const { DesktopPlanCard } = await load({ ...TRIAL, state }, true, false)
+      const { unmount } = render(<DesktopPlanCard />)
+      const address = await screen.findByRole("link", { name: "contact@taskforce-project.fr" })
+      expect(address.parentElement).toHaveTextContent("It isn't on sale yet. Interested? Write to contact@taskforce-project.fr.")
+      expect(screen.queryByText(/^Team will let several people/)).not.toBeInTheDocument()
+      unmount()
+    }
+
+    // Fini, l'essai ne donne plus l'équipe : la carte redit ce qu'elle apportera.
+    installBridge()
+    const ended = await load({ ...TRIAL, state: "EXPIRED" }, true, false)
+    render(<ended.DesktopPlanCard />)
+    expect(await screen.findByText(/^Team will let several people work in the same projects/)).toBeInTheDocument()
+  })
+
+  it("copies the address for whoever writes from a webmail, says so, and says when it could not", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    installBridge()
+    const { DesktopPlanCard } = await load(FREE, false, false)
+    const { COPIED_MS } = await import("./desktop-plan-card")
+    const { unmount } = render(<DesktopPlanCard />)
+
+    const copy = await screen.findByRole("button", { name: "Copy address" })
+    expect(copy).toHaveAttribute("title", "Copy address")
+    vi.useFakeTimers()
+    await act(async () => {
+      fireEvent.click(copy)
+    })
+    expect(writeText).toHaveBeenCalledWith("contact@taskforce-project.fr")
+    // Dit dans une zone annoncée, puis retiré.
+    expect(screen.getByText("Copied")).toHaveAttribute("role", "status")
+    await act(() => vi.advanceTimersByTimeAsync(COPIED_MS))
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument()
+    vi.useRealTimers()
+    unmount()
+
+    // La copie refusée : rien ne dit « Copied », la zone dit de prendre l'adresse, qui reste là.
+    writeText.mockRejectedValue(new Error("Write permission denied."))
+    installBridge()
+    const again = await load(FREE, false, false)
+    render(<again.DesktopPlanCard />)
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Copy address" }))
+    })
+    expect(screen.getByText("Couldn't copy it. Select the address to copy it by hand.")).toHaveAttribute("role", "status")
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "contact@taskforce-project.fr" })).toBeInTheDocument()
+    Reflect.deleteProperty(navigator, "clipboard")
   })
 
   it("offers the team plan to a signed-in person without a team", async () => {
@@ -170,6 +260,8 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     getLicenseStatus.mockResolvedValue(FREE)
     await user.click(screen.getByRole("button", { name: "Check for changes" }))
     expect(await screen.findByText("Your session on this computer has ended.")).toBe(screen.getByRole("status"))
+    // Le lien qui avait le focus est parti avec le compte : « Sign in again » le prend.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sign in again" })).toHaveFocus())
     expect(screen.queryByText("TaskForce couldn't reach the service. Try again in a moment.")).not.toBeInTheDocument()
     // La carte du compte, au-dessus, ne dit plus la personne connectée ; rien à payer ni à relire sans compte.
     expect(account).toHaveBeenCalled()
@@ -196,7 +288,7 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
 
     render(<DesktopPlanCard />)
 
-    expect(await screen.findByText("Your team's owner manages its plan and its payment.")).toBeInTheDocument()
+    expect(await screen.findByText("Your team's owner manages its plan.")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Manage subscription" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
   })

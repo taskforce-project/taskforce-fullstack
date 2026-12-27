@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { CONSTANTS_EN } from "./constants_en"
 import type { LicenseStatus } from "./api/license-service"
@@ -14,6 +14,7 @@ import {
   ownerManagesLine,
   readSeats,
   seatPriceLine,
+  teamContactHref,
   totalLine,
   upgradeLabel,
 } from "./desktop-billing"
@@ -24,43 +25,95 @@ const FREE: LicenseStatus = { state: "FREE", plan: null, organization: null, rol
 const TRIAL: LicenseStatus = { state: "ACTIVE", plan: "TRIAL", organization: "Analytical Engines", role: "OWNER", seats: 5,
   expiresAt: "2027-01-06T10:00:00", endsAt: "2027-01-20T00:00:00", graceUntil: null, renewsAt: null, paymentFailed: false }
 const PAID: LicenseStatus = { ...TRIAL, plan: "TEAM", endsAt: null, renewsAt: "2027-01-31T00:00:00" }
+/** Ce que la carte propose quand l'équipe est en vente (le kit d'essai du paiement). */
+const sell = (status: LicenseStatus) => billingAction(status, true)
+
+describe("the team plan while it is not on sale", () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  /** `TEAM_ON_SALE` est figé au chargement, comme au build : chaque cas recharge le module avec son environnement. */
+  async function load(flag?: string) {
+    if (flag !== undefined) vi.stubEnv("NEXT_PUBLIC_TEAM_ON_SALE", flag)
+    vi.resetModules()
+    return import("./desktop-billing")
+  }
+
+  it("is off unless the build turns it on, and the card then follows it", async () => {
+    const off = await load()
+    expect(off.TEAM_ON_SALE).toBe(false)
+    expect(off.billingAction(FREE)).toBe("contact")
+    expect((await load("false")).TEAM_ON_SALE).toBe(false)
+    expect((await load("1")).TEAM_ON_SALE).toBe(false)
+    const on = await load("true")
+    expect(on.TEAM_ON_SALE).toBe(true)
+    expect(on.billingAction(FREE)).toBe("subscribe")
+  })
+
+  it("says where to write to anyone who could take it, and offers nothing to whoever already has a team", () => {
+    const off = (status: LicenseStatus) => billingAction(status, false)
+    expect(off(FREE)).toBe("contact")
+    expect(off({ ...FREE, state: "LEFT", organization: "Analytical Engines", role: "MEMBER" })).toBe("contact")
+    expect(off(TRIAL)).toBe("contact")
+    expect(off({ ...TRIAL, state: "ENDING" })).toBe("contact")
+    expect(off({ ...PAID, state: "EXPIRED" })).toBe("contact")
+    expect(off({ ...TRIAL, state: "EXPIRED", role: null })).toBe("contact")
+    // Une équipe offerte, ou payée sans abonnement, qui court : rien à proposer.
+    expect(off({ ...TRIAL, plan: "GRANTED" })).toBeNull()
+    expect(off({ ...TRIAL, plan: "GRANTED", state: "GRACE" })).toBeNull()
+    expect(off({ ...PAID, renewsAt: null, endsAt: "2027-01-31T00:00:00", interval: null, state: "ENDING" })).toBeNull()
+    // Un abonnement qui court se gère toujours, résiliation comprise.
+    expect(off(PAID)).toBe("manage")
+    expect(off({ ...PAID, state: "ENDING", paymentFailed: true })).toBe("manage")
+    // Les autres rôles, ou une licence à reconnecter : comme en vente.
+    expect(off({ ...TRIAL, role: "MEMBER" })).toBeNull()
+    expect(off({ ...PAID, state: "EXPIRED", role: "ADMIN" })).toBeNull()
+    expect(off({ ...PAID, state: "LAPSED" })).toBeNull()
+    expect(off({ ...TRIAL, state: "CLOCK" })).toBeNull()
+  })
+
+  it("writes to the contact address with the subject filled in", () => {
+    expect(teamContactHref()).toBe("mailto:contact@taskforce-project.fr?subject=TaskForce%20Team")
+    expect(t.teamContact.split("{email}")).toHaveLength(2)
+    expect(t.teamComing).not.toMatch(/€|\$|price|pay|20\d\d/i)
+  })
+})
 
 describe("who pays for the team, and how much", () => {
   it("offers the subscription to someone without a team, and to the owner of a trial, a granted or an ended plan", () => {
-    expect(billingAction(FREE)).toBe("subscribe")
-    expect(billingAction({ ...FREE, state: "LEFT", organization: "Analytical Engines", role: "MEMBER" })).toBe("subscribe")
-    expect(billingAction(TRIAL)).toBe("subscribe")
-    expect(billingAction({ ...TRIAL, plan: "GRANTED", state: "ENDING" })).toBe("subscribe")
-    expect(billingAction({ ...TRIAL, state: "GRACE" })).toBe("subscribe")
-    expect(billingAction({ ...PAID, state: "EXPIRED" })).toBe("subscribe")
-    expect(billingAction({ ...PAID, state: "EXPIRED", role: null })).toBe("subscribe")
+    expect(sell(FREE)).toBe("subscribe")
+    expect(sell({ ...FREE, state: "LEFT", organization: "Analytical Engines", role: "MEMBER" })).toBe("subscribe")
+    expect(sell(TRIAL)).toBe("subscribe")
+    expect(sell({ ...TRIAL, plan: "GRANTED", state: "ENDING" })).toBe("subscribe")
+    expect(sell({ ...TRIAL, state: "GRACE" })).toBe("subscribe")
+    expect(sell({ ...PAID, state: "EXPIRED" })).toBe("subscribe")
+    expect(sell({ ...PAID, state: "EXPIRED", role: null })).toBe("subscribe")
   })
 
   it("lets the owner of a paid team manage it, and nobody else pay or manage", () => {
-    expect(billingAction(PAID)).toBe("manage")
-    expect(billingAction({ ...PAID, interval: "MONTH" })).toBe("manage")
-    expect(billingAction({ ...PAID, state: "ENDING", paymentFailed: true })).toBe("manage")
+    expect(sell(PAID)).toBe("manage")
+    expect(sell({ ...PAID, interval: "MONTH" })).toBe("manage")
+    expect(sell({ ...PAID, state: "ENDING", paymentFailed: true })).toBe("manage")
     // Un paiement échoué, ou résilié jusqu'à sa fin : plus de renouvellement, l'abonnement court, la propriétaire le gère.
-    expect(billingAction({ ...PAID, state: "ENDING", renewsAt: null, endsAt: "2027-01-15T00:00:00", paymentFailed: true,
+    expect(sell({ ...PAID, state: "ENDING", renewsAt: null, endsAt: "2027-01-15T00:00:00", paymentFailed: true,
       interval: "MONTH" })).toBe("manage")
-    expect(billingAction({ ...PAID, renewsAt: null, endsAt: "2027-01-31T00:00:00", interval: "YEAR" })).toBe("manage")
-    expect(billingAction({ ...PAID, role: "ADMIN" })).toBeNull()
-    expect(billingAction({ ...TRIAL, role: "MEMBER" })).toBeNull()
-    expect(billingAction({ ...PAID, state: "EXPIRED", role: "MEMBER" })).toBeNull()
+    expect(sell({ ...PAID, renewsAt: null, endsAt: "2027-01-31T00:00:00", interval: "YEAR" })).toBe("manage")
+    expect(sell({ ...PAID, role: "ADMIN" })).toBeNull()
+    expect(sell({ ...TRIAL, role: "MEMBER" })).toBeNull()
+    expect(sell({ ...PAID, state: "EXPIRED", role: "MEMBER" })).toBeNull()
     // Hors ligne trop longtemps, ou l'horloge en retard : se reconnecter d'abord.
-    expect(billingAction({ ...PAID, state: "LAPSED" })).toBeNull()
-    expect(billingAction({ ...TRIAL, state: "CLOCK" })).toBeNull()
+    expect(sell({ ...PAID, state: "LAPSED" })).toBeNull()
+    expect(sell({ ...TRIAL, state: "CLOCK" })).toBeNull()
   })
 
   it("lets the heir of a paid team pay for it before its end, since it has no subscription left to manage", () => {
     // La propriétaire qui payait a été effacée : l'équipe garde la période payée, sans abonnement.
     const inherited = { ...PAID, renewsAt: null, endsAt: "2027-01-31T00:00:00", interval: null }
-    expect(billingAction(inherited)).toBe("subscribe")
-    expect(billingAction({ ...inherited, state: "ENDING" })).toBe("subscribe")
-    expect(billingAction({ ...inherited, interval: undefined })).toBe("subscribe")
+    expect(sell(inherited)).toBe("subscribe")
+    expect(sell({ ...inherited, state: "ENDING" })).toBe("subscribe")
+    expect(sell({ ...inherited, interval: undefined })).toBe("subscribe")
     expect(upgradeLabel(t, inherited)).toBe("Pay for Team")
     expect(upgradeLabel(t, { ...inherited, state: "EXPIRED" })).toBe("Upgrade to Team")
-    expect(billingAction({ ...inherited, role: "ADMIN" })).toBeNull()
+    expect(sell({ ...inherited, role: "ADMIN" })).toBeNull()
   })
 
   it("says the first payment waits for the end of the plan the team has, if Stripe can wait that long", () => {
@@ -94,7 +147,7 @@ describe("who pays for the team, and how much", () => {
   })
 
   it("tells an admin or a member that the owner manages the plan", () => {
-    expect(ownerManagesLine(t, { ...PAID, role: "MEMBER" })).toBe("Your team's owner manages its plan and its payment.")
+    expect(ownerManagesLine(t, { ...PAID, role: "MEMBER" })).toBe("Your team's owner manages its plan.")
     expect(ownerManagesLine(t, { ...TRIAL, role: "ADMIN", state: "EXPIRED" })).toBe(t.ownerManages)
     expect(ownerManagesLine(t, PAID)).toBeNull()
     expect(ownerManagesLine(t, FREE)).toBeNull()
