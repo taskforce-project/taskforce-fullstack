@@ -83,13 +83,14 @@ TaskForce sends sign-up codes, invitations and password resets by email. Without
   setting up their account. Turning **Email verified** on is your word for that address: TaskForce sends it no code.
 
 With an SMTP server, fill the `MAIL_*` values in `.env`, set `SIGNUP_EMAIL_VERIFICATION=true` and run
-`docker compose up -d`.
+`docker compose up -d`. An account you prepare in the console is then finished by its owner: the first sign-in asks
+them to use **Forgot password?**, whose code proves the address, and the account keeps only the new password.
 
 If you add Google or GitHub to the realm as identity providers, they open accounts that exist: a provider never
-creates one. People sign up with their email address, or sign in once with the password of an account you prepared,
-then sign in with GitHub or Google. The first time, Keycloak joins that identity to the account of the same address
-only from an email sent to that address, or with the account's password when there is no SMTP server. Someone without
-an account reads that they need to create one first.
+creates one. People sign up with their email address, or open an account you prepared (with its password, or through
+**Forgot password?** when there is an SMTP server), then sign in with GitHub or Google. The first time, Keycloak joins that identity to the account of the same address
+only once the person types that account's password, in the browser that signs in; its **Forgot password?** leads to
+TaskForce's. Someone without an account reads that they need to create one first.
 
 A new instance gets this from the realm file: its first login flow, `taskforce first broker login`, is the realm's,
 and a provider you add follows it. Leave **Trust email** off for GitHub. If you set up Keycloak by hand, use that flow
