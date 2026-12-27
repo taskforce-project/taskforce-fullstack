@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 
-import { Loader2 } from "lucide-react"
+import { Check, Copy, Loader2 } from "lucide-react"
 
 import { DesktopUpgradeDialog } from "@/components/desktop/desktop-upgrade-dialog"
 import { Button } from "@/components/ui/button"
@@ -41,8 +41,8 @@ export const SHOW_READING_MS = 600
  *
  * Tant que l'équipe n'est pas en vente (`TEAM_ON_SALE`), la carte ne propose aucun paiement : à qui pourrait la prendre,
  * avec ou sans compte, elle dit ce que l'équipe apportera et l'adresse où dire son intérêt, lisible et sélectionnable,
- * en lien vers un e-mail dont l'objet est rempli. À la propriétaire d'un essai qui court, qui a déjà ce que l'équipe
- * apporte, seulement l'adresse.
+ * en lien vers un e-mail dont l'objet est rempli, avec un bouton qui la copie. À la propriétaire d'un essai qui court,
+ * qui a déjà ce que l'équipe apporte, seulement l'adresse.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -239,13 +239,32 @@ export function DesktopPlanCard() {
 /** Les états d'une licence qui court encore. */
 const runningStates = new Set(["ACTIVE", "ENDING", "GRACE"])
 
+/** Le temps que « Copied » reste dit. */
+export const COPIED_MS = 2000
+
 /**
- * Ce que l'équipe apportera, puis où écrire : l'adresse telle qu'elle est, en lien vers un e-mail à l'objet rempli.
- * Pendant un essai, seulement l'adresse.
+ * Ce que l'équipe apportera, puis où écrire : l'adresse telle qu'elle est, en lien vers un e-mail à l'objet rempli, et
+ * un bouton qui la copie, pour qui écrit depuis un webmail. Sa zone annoncée dit « Copied », ou que la copie n'a pas
+ * marché : l'adresse reste alors à lire. Pendant un essai, seulement l'adresse.
  */
 function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
   const [before, after = ""] = t.teamContact.split("{email}")
+  const [copy, setCopy] = useState<"copied" | "failed" | null>(null)
+  useEffect(() => {
+    if (copy !== "copied") return
+    const timer = setTimeout(() => setCopy(null), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copy])
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(TEAM_CONTACT)
+      setCopy("copied")
+    } catch {
+      setCopy("failed")
+    }
+  }
+  const copyNote = { copied: t.copied, failed: t.copyFailed }
   return (
     <div className="flex flex-col gap-1 text-sm text-muted-foreground">
       {!trialRunning && <p>{t.teamComing}</p>}
@@ -253,6 +272,18 @@ function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
         {before}
         <a href={teamContactHref()} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
         {after}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="ml-1 size-6 align-middle"
+          title={t.copyAddress}
+          aria-label={t.copyAddress}
+          onClick={() => void copyAddress()}
+        >
+          {copy === "copied" ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+        </Button>
+        <span role="status" className="ml-1 text-xs">{copy && copyNote[copy]}</span>
       </p>
     </div>
   )

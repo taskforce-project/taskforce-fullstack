@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { act, render, screen, waitFor } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 import type { LicenseStatus } from "@/lib/api/license-service"
@@ -96,6 +96,42 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     const ended = await load({ ...TRIAL, state: "EXPIRED" }, true, false)
     render(<ended.DesktopPlanCard />)
     expect(await screen.findByText(/^Team will let several people work in the same projects/)).toBeInTheDocument()
+  })
+
+  it("copies the address for whoever writes from a webmail, says so, and says when it could not", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true })
+    installBridge()
+    const { DesktopPlanCard } = await load(FREE, false, false)
+    const { COPIED_MS } = await import("./desktop-plan-card")
+    const { unmount } = render(<DesktopPlanCard />)
+
+    const copy = await screen.findByRole("button", { name: "Copy address" })
+    expect(copy).toHaveAttribute("title", "Copy address")
+    vi.useFakeTimers()
+    await act(async () => {
+      fireEvent.click(copy)
+    })
+    expect(writeText).toHaveBeenCalledWith("contact@taskforce-project.fr")
+    // Dit dans une zone annoncée, puis retiré.
+    expect(screen.getByText("Copied")).toHaveAttribute("role", "status")
+    await act(() => vi.advanceTimersByTimeAsync(COPIED_MS))
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument()
+    vi.useRealTimers()
+    unmount()
+
+    // La copie refusée : rien ne dit « Copied », la zone dit de prendre l'adresse, qui reste là.
+    writeText.mockRejectedValue(new Error("Write permission denied."))
+    installBridge()
+    const again = await load(FREE, false, false)
+    render(<again.DesktopPlanCard />)
+    await act(async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Copy address" }))
+    })
+    expect(screen.getByText("Couldn't copy it. Select the address to copy it by hand.")).toHaveAttribute("role", "status")
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "contact@taskforce-project.fr" })).toBeInTheDocument()
+    Reflect.deleteProperty(navigator, "clipboard")
   })
 
   it("offers the team plan to a signed-in person without a team", async () => {
