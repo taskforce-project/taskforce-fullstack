@@ -473,7 +473,9 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
     },
 
     resetBilling: () => {
-      if (get().payment === "waiting" || (get().payment === "confirming" && !paymentOver())) return
+      // Un paiement fait que Stripe tarde à confirmer reste dit : rouvert, le dialogue ne repropose pas de payer.
+      const payment = get().payment
+      if (payment === "waiting" || payment === "unconfirmed" || (payment === "confirming" && !paymentOver())) return
       set({ payment: "idle", billingError: null })
     },
 
