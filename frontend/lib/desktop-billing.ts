@@ -19,8 +19,8 @@ export const MAX_SEATS = 9999
 export const MAX_TEAM_NAME = 120
 
 /**
- * L'offre Équipe est en vente : la carte propose de la payer. Éteinte par défaut (Pierre, 27/12/2026 : pas de vente avant
- * les validations à plusieurs) ; une construction l'allume par `NEXT_PUBLIC_TEAM_ON_SALE=true`, figée au build comme
+ * L'offre Équipe est en vente : la carte propose de la payer. Éteinte par défaut, car pas de vente avant les
+ * validations à plusieurs ; une construction l'allume par `NEXT_PUBLIC_TEAM_ON_SALE=true`, figée au build comme
  * toute `NEXT_PUBLIC_*` : le kit d'essai du paiement le fait. Éteinte, la carte dit ce que l'équipe apportera et où écrire,
  * et un abonnement qui court se gère toujours.
  */
