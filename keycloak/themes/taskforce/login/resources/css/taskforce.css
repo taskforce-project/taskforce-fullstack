@@ -13,6 +13,9 @@
   --tf-accent: #2f6bf6;
   --tf-accent-hover: #2457d0;
   --tf-accent-ink: #ffffff;
+  /* Les liens ont leur couleur : celle des boutons ne se lit pas assez sur le fond sombre (4,5:1 au moins). */
+  --tf-link: #2f6bf6;
+  --tf-link-hover: #2457d0;
   --tf-error: #b42318;
   --tf-error-bg: #fef3f2;
   --tf-ok: #067647;
@@ -29,6 +32,8 @@
     --tf-line: #262b33;
     --tf-field: #0e1116;
     --tf-accent-hover: #4b80f7;
+    --tf-link: #6b9bff;
+    --tf-link-hover: #93b4ff;
     --tf-error: #f97066;
     --tf-error-bg: #2a1614;
     --tf-ok: #47cd89;
@@ -241,16 +246,18 @@ a:focus-visible {
 .login-pf-page a,
 #kc-registration a,
 #kc-form-options a {
-  color: var(--tf-accent);
+  color: var(--tf-link);
   font-weight: 500;
 }
 
 .login-pf-page a:hover {
-  color: var(--tf-accent-hover);
+  color: var(--tf-link-hover);
 }
 
+/* Le texte des cartes : la règle de PatternFly sur « .card-pf p » l'emporterait sur « .instruction » seule. */
 #kc-form-options .checkbox label,
 .login-pf-page .help-block,
+.login-pf-page .card-pf p,
 .login-pf-page .instruction {
   color: var(--tf-muted);
   font-weight: 400;
