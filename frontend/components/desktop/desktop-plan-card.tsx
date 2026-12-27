@@ -41,7 +41,8 @@ export const SHOW_READING_MS = 600
  *
  * Tant que l'équipe n'est pas en vente (`TEAM_ON_SALE`), la carte ne propose aucun paiement : à qui pourrait la prendre,
  * avec ou sans compte, elle dit ce que l'équipe apportera et l'adresse où dire son intérêt, lisible et sélectionnable,
- * en lien vers un e-mail dont l'objet est rempli.
+ * en lien vers un e-mail dont l'objet est rempli. À la propriétaire d'un essai qui court, qui a déjà ce que l'équipe
+ * apporte, seulement l'adresse.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -210,7 +211,7 @@ export function DesktopPlanCard() {
           {check === "ended" && signInError && !signingIn && <span role="alert" className="text-destructive">{signInError}</span>}
         </p>
       )}
-      {action === "contact" && <TeamContact />}
+      {action === "contact" && <TeamContact trialRunning={status.plan === "TRIAL" && runningStates.has(status.state)} />}
       {signedIn && <DesktopUpgradeDialog status={status} offered={action === "subscribe"} returnFocus={focusPlan} />}
       {action === "manage" && (
         <div className="flex flex-col gap-1.5">
@@ -235,13 +236,19 @@ export function DesktopPlanCard() {
   )
 }
 
-/** Ce que l'équipe apportera, puis où écrire : l'adresse telle qu'elle est, en lien vers un e-mail à l'objet rempli. */
-function TeamContact() {
+/** Les états d'une licence qui court encore. */
+const runningStates = new Set(["ACTIVE", "ENDING", "GRACE"])
+
+/**
+ * Ce que l'équipe apportera, puis où écrire : l'adresse telle qu'elle est, en lien vers un e-mail à l'objet rempli.
+ * Pendant un essai, seulement l'adresse.
+ */
+function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
   const [before, after = ""] = t.teamContact.split("{email}")
   return (
     <div className="flex flex-col gap-1 text-sm text-muted-foreground">
-      <p>{t.teamComing}</p>
+      {!trialRunning && <p>{t.teamComing}</p>}
       <p>
         {before}
         <a href={teamContactHref()} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>

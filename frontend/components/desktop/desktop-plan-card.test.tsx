@@ -80,6 +80,24 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     expect(screen.queryByRole("link", { name: "contact@taskforce-project.fr" })).not.toBeInTheDocument()
   })
 
+  it("tells the owner of a running trial only where to write: she already has what Team brings", async () => {
+    for (const state of ["ACTIVE", "ENDING", "GRACE"] as const) {
+      installBridge()
+      const { DesktopPlanCard } = await load({ ...TRIAL, state }, true, false)
+      const { unmount } = render(<DesktopPlanCard />)
+      const address = await screen.findByRole("link", { name: "contact@taskforce-project.fr" })
+      expect(address.parentElement).toHaveTextContent("It isn't on sale yet. Interested? Write to contact@taskforce-project.fr.")
+      expect(screen.queryByText(/^Team will let several people/)).not.toBeInTheDocument()
+      unmount()
+    }
+
+    // Fini, l'essai ne donne plus l'équipe : la carte redit ce qu'elle apportera.
+    installBridge()
+    const ended = await load({ ...TRIAL, state: "EXPIRED" }, true, false)
+    render(<ended.DesktopPlanCard />)
+    expect(await screen.findByText(/^Team will let several people work in the same projects/)).toBeInTheDocument()
+  })
+
   it("offers the team plan to a signed-in person without a team", async () => {
     installBridge()
     const { DesktopPlanCard } = await load(FREE)
