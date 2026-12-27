@@ -163,7 +163,15 @@ export class McpCallback {
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    // Une adresse illisible (`//[`, qu'une page quelconque peut faire envoyer) ne laisse pas de rejet sans réponse :
+    // refusée comme le reste.
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://127.0.0.1");
+    } catch {
+      res.writeHead(404).end();
+      return;
+    }
     if (req.method !== "GET" || url.pathname !== MCP_CALLBACK_PATH) {
       res.writeHead(404).end();
       return;

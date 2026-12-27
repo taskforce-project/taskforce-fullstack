@@ -24,6 +24,11 @@ class CloudRoutesTest {
         "POST, /api/auth/desktop/session",
         "POST, /api/auth/desktop/revoke",
         "POST, /api/auth/desktop/license",
+        // Le paiement de l'équipe : sans ces routes, le service en ligne répondrait 404 au bouton et à Stripe.
+        "POST, /api/auth/desktop/billing/checkout",
+        "POST, /api/auth/desktop/billing/portal",
+        "GET, /api/auth/desktop/billing/prices",
+        "POST, /api/stripe/webhook",
         // Le compte.
         "GET, /api/users/me",
         "POST, /api/users/me/2fa/setup",

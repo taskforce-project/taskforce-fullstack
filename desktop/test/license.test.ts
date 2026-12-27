@@ -7,6 +7,7 @@ import { after, before, describe, it } from "node:test";
 
 import { SessionEndedError } from "../src/account";
 import {
+  endedAtFile,
   endedLicenseFile,
   licenseFile,
   licenseKeys,
@@ -147,7 +148,33 @@ describe("the license of this computer", () => {
     writeFileSync(file, "not json");
     const fresh = signed(service, { v: 1, plan: "TRIAL" });
 
-    assert.equal(await renewLicense(file, () => Promise.resolve(fresh), service.publicKey), "stored");
+    assert.equal(await renewLicense(file, () => Promise.resolve({ license: fresh, ended: null }), service.publicKey),
+      "stored");
     assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), fresh);
+  });
+
+  it("keeps the end the service gives next to the trace, for a plan that renewed and then stopped", async () => {
+    const renewing = signed(service, { v: 1, plan: "TEAM" });
+    storeLicense(file, renewing, service.publicKey);
+    const endedAt = endedAtFile(file);
+
+    assert.equal(await renewLicense(file, () => Promise.resolve({ license: null, ended: "2027-01-31T00:00:00Z" }),
+      service.publicKey), "removed");
+    assert.deepEqual(JSON.parse(readFileSync(endedLicenseFile(file), "utf8")), renewing);
+    assert.equal(readFileSync(endedAt, "utf8"), "2027-01-31T00:00:00Z");
+    // Ce qui n'est pas un instant ne s'écrit pas ; sans trace, rien à dater.
+    storeLicense(file, null, service.publicKey, "next week");
+    assert.equal(readFileSync(endedAt, "utf8"), "2027-01-31T00:00:00Z");
+
+    // Une licence neuve efface la date avec la trace ; le compte qui se détache aussi.
+    storeLicense(file, renewing, service.publicKey);
+    assert.equal(existsSync(endedAt), false);
+    removeLicense(file);
+    storeLicense(file, null, service.publicKey, "2027-01-31T00:00:00Z");
+    assert.equal(existsSync(endedAt), false);
+    storeLicense(file, renewing, service.publicKey);
+    storeLicense(file, null, service.publicKey, "2027-01-31T00:00:00Z");
+    removeLicense(file);
+    assert.equal(existsSync(endedAt), false);
   });
 });

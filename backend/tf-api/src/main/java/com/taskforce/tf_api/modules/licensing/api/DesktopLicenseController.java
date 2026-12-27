@@ -42,6 +42,6 @@ public class DesktopLicenseController {
         return issuer.forSession(request.token())
             .map(license -> ResponseEntity.ok(ApiResponse.success(license)))
             .orElseGet(() -> ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(ApiResponse.error("The session ended: sign in again")));
+                .body(ApiResponse.error("The session ended: sign in again.")));
     }
 }

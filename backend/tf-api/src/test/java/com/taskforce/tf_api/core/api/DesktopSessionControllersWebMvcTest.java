@@ -125,7 +125,8 @@ class DesktopSessionControllersWebMvcTest {
 
         when(sessions.refresh(TOKEN)).thenReturn(Optional.empty());
         mockMvc.perform(post("/api/auth/desktop/session").contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"" + TOKEN + "\"}"))
-            .andExpect(status().isUnauthorized());
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.message").value("The session ended: sign in again."));
     }
 
     static Stream<Arguments> unreadable_bodies() {

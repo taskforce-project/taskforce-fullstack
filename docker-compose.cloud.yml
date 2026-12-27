@@ -155,6 +155,14 @@ services:
       # .env.cloud (ops/cloud/README.md, étape 10). Sans elle, le service ne rend aucune licence. La variable seule : le
       # backend lirait aussi un fichier (TF_LICENSE_SIGNING_KEY_FILE), qui n'est ni passé ni monté ici.
       TF_LICENSE_SIGNING_KEY: ${TF_LICENSE_SIGNING_KEY:-}
+      # Le paiement des équipes par Stripe (ops/cloud/README.md, « 11. Stripe in test mode ») : la clé secrète, le secret du
+      # webhook et les deux prix par siège, que le CEO pose dans .env.cloud. Vides, le paiement n'est pas proposé.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      STRIPE_PRICE_TEAM_MONTHLY: ${STRIPE_PRICE_TEAM_MONTHLY:-}
+      STRIPE_PRICE_TEAM_YEARLY: ${STRIPE_PRICE_TEAM_YEARLY:-}
+      STRIPE_AUTOMATIC_TAX: ${STRIPE_AUTOMATIC_TAX:-false}
+      STRIPE_PORTAL_CONFIGURATION: ${STRIPE_PORTAL_CONFIGURATION:-}
       # La JVM tient dans sa limite ci-dessous.
       JAVA_OPTS: "-Xmx512m -Xms128m -XX:+UseSerialGC -Duser.timezone=UTC"
     depends_on:
