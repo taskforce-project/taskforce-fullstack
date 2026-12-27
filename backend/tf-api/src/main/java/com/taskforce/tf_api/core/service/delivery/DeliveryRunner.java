@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Map;
-import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -337,7 +336,7 @@ public class DeliveryRunner {
     }
 
     /**
-     * Déplace l'issue du run vers une colonne (créée si absente : custom, non-défaut, supprimable).
+     * Déplace l'issue du run vers une colonne (créée si absente : custom, non-défaut, supprimable, {@link #addStatus}).
      * Best-effort : un échec de déplacement ne casse pas la mise à jour du run.
      */
     private void moveIssueTo(DeliveryRun run, String name, IssueStatusCategory category, String color) {
@@ -349,7 +348,7 @@ public class DeliveryRunner {
             }
             IssueStatus status = issueStatusRepository
                 .findByProjectIdAndName(project.getId(), name)
-                .orElseGet(() -> createStatus(project, name, category, color));
+                .orElseGet(() -> addStatus(project, name, category, color));
             issue.setStatus(status);
             issueRepository.save(issue);
         } catch (Exception e) {
@@ -358,22 +357,15 @@ public class DeliveryRunner {
         }
     }
 
-    /** Crée une colonne de statut à la fin du board (position max + 1), custom et supprimable. */
-    private IssueStatus createStatus(Project project, String name, IssueStatusCategory category, String color) {
-        int maxPos = issueStatusRepository.findByProjectIdOrderByPosition(project.getId()).stream()
-            .map(IssueStatus::getPosition)
-            .filter(Objects::nonNull)
-            .mapToInt(Short::intValue)
-            .max()
-            .orElse(0);
-        IssueStatus status = IssueStatus.builder()
-            .project(project)
-            .name(name)
-            .category(category)
-            .color(color)
-            .position((short) (maxPos + 1))
-            .isDefault(false)
-            .build();
-        return issueStatusRepository.save(status);
+    /**
+     * Ajoute une colonne de statut à la fin du board (position max + 1), custom et supprimable, puis la relit. Plusieurs
+     * missions du projet qui finissent à la fois l'ajoutent chacune, trois en attente qui expirent ensemble par exemple : la
+     * première l'écrit, les autres attendent sur l'index unique puis n'écrivent rien et relisent la sienne. Elles échouaient
+     * sur {@code uq_issue_status_name}, et la fiche qui les relisait répondait 500.
+     */
+    private IssueStatus addStatus(Project project, String name, IssueStatusCategory category, String color) {
+        issueStatusRepository.addIfAbsent(project.getId(), name, category.name(), color, LocalDateTime.now());
+        return issueStatusRepository.findByProjectIdAndName(project.getId(), name)
+            .orElseThrow(() -> new IllegalStateException("Column '" + name + "' is missing right after it was added"));
     }
 }
