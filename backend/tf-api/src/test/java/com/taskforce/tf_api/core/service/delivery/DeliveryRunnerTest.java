@@ -2,7 +2,6 @@ package com.taskforce.tf_api.core.service.delivery;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
 
@@ -94,9 +93,8 @@ class DeliveryRunnerTest {
         DeliveryAgentProvider provider = mock(DeliveryAgentProvider.class);
         when(provider.poll(eq("ref-41"), any())).thenReturn(poll);
         when(registry.get("claude-code")).thenReturn(provider);
-        lenient().when(issueStatusRepository.findByProjectIdAndName(eq(400L), anyString())).thenReturn(Optional.empty());
-        lenient().when(issueStatusRepository.findByProjectIdOrderByPosition(400L)).thenReturn(List.of());
-        lenient().when(issueStatusRepository.save(any(IssueStatus.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(issueStatusRepository.findByProjectIdAndName(eq(400L), anyString()))
+            .thenReturn(Optional.empty(), Optional.of(IssueStatus.builder().id(9L).build()));
 
         runner.refresh(41L);
 
@@ -131,10 +129,9 @@ class DeliveryRunnerTest {
         when(push.poll(eq("ref-10"), any())).thenReturn(
             new DeliveryPoll(DeliveryRunStatus.DONE, "Pull request opened", "https://example.com/pull/10", null));
         when(registry.get("push")).thenReturn(push);
-        // Colonne « In review by AI » absente -> créée
-        when(issueStatusRepository.findByProjectIdAndName(100L, "In review by AI")).thenReturn(Optional.empty());
-        when(issueStatusRepository.findByProjectIdOrderByPosition(100L)).thenReturn(List.of());
-        when(issueStatusRepository.save(any(IssueStatus.class))).thenAnswer(inv -> inv.getArgument(0));
+        // Colonne « In review by AI » absente -> ajoutée, puis relue
+        when(issueStatusRepository.findByProjectIdAndName(100L, "In review by AI"))
+            .thenReturn(Optional.empty(), Optional.of(IssueStatus.builder().id(9L).build()));
 
         runner.execute(10L);
 
@@ -144,7 +141,7 @@ class DeliveryRunnerTest {
         assertThat(run.getResultUrl()).isEqualTo("https://example.com/pull/10");
         verify(issue).setStatus(any(IssueStatus.class));       // issue déplacée
         verify(issueRepository).save(issue);
-        verify(issueStatusRepository).save(any(IssueStatus.class)); // colonne créée
+        verify(issueStatusRepository).addIfAbsent(eq(100L), eq("In review by AI"), eq("STARTED"), eq("#f99bc3"), any()); // colonne ajoutée
         // Partie, puis finie : le topic des missions du projet le dit les deux fois (R166).
         verify(feed, times(2)).run(run);
     }
@@ -167,9 +164,8 @@ class DeliveryRunnerTest {
         when(sync.dispatch(eq(20L), any())).thenReturn(new DeliveryDispatch(
             "ref-1", new DeliveryPoll(DeliveryRunStatus.DONE, "resume sync", "http://x", null)));
         when(registry.get("sync")).thenReturn(sync);
-        when(issueStatusRepository.findByProjectIdAndName(200L, "In review by AI")).thenReturn(Optional.empty());
-        when(issueStatusRepository.findByProjectIdOrderByPosition(200L)).thenReturn(List.of());
-        when(issueStatusRepository.save(any(IssueStatus.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(issueStatusRepository.findByProjectIdAndName(200L, "In review by AI"))
+            .thenReturn(Optional.empty(), Optional.of(IssueStatus.builder().id(9L).build()));
 
         runner.execute(20L);
 
@@ -224,9 +220,8 @@ class DeliveryRunnerTest {
         DeliveryRun run = DeliveryRun.builder()
             .id(31L).issue(issue).providerKey("claude-code").status(DeliveryRunStatus.RUNNING).build();
         when(runRepository.findById(31L)).thenReturn(Optional.of(run));
-        when(issueStatusRepository.findByProjectIdAndName(300L, "In review by AI")).thenReturn(Optional.empty());
-        when(issueStatusRepository.findByProjectIdOrderByPosition(300L)).thenReturn(List.of());
-        when(issueStatusRepository.save(any(IssueStatus.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(issueStatusRepository.findByProjectIdAndName(300L, "In review by AI"))
+            .thenReturn(Optional.empty(), Optional.of(IssueStatus.builder().id(9L).build()));
 
         DeliveryPoll done = new DeliveryPoll(DeliveryRunStatus.DONE, "PR opened", "https://github.com/o/r/pull/1", null);
         runner.complete(31L, done);
@@ -394,9 +389,8 @@ class DeliveryRunnerTest {
         when(registry.get("claude-code")).thenReturn(provider);
         lenient().when(runRepository.expireUnclaimed(eq(40L), anyString(), any(),
             eq(DeliveryRunStatus.QUEUED), eq(DeliveryRunStatus.FAILED))).thenReturn(closedRows);
-        lenient().when(issueStatusRepository.findByProjectIdAndName(400L, "Blocked")).thenReturn(Optional.empty());
-        lenient().when(issueStatusRepository.findByProjectIdOrderByPosition(400L)).thenReturn(List.of());
-        lenient().when(issueStatusRepository.save(any(IssueStatus.class))).thenAnswer(inv -> inv.getArgument(0));
+        lenient().when(issueStatusRepository.findByProjectIdAndName(400L, "Blocked"))
+            .thenReturn(Optional.empty(), Optional.of(IssueStatus.builder().id(9L).build()));
 
         runner.refresh(40L);
 

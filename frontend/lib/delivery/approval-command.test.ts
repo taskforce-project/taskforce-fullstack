@@ -326,11 +326,51 @@ describe("dans une recherche, un mot d'une seule lettre est un mot de la langue,
     expect(webCodes("\uff41 login")).toEqual(["U+FF41"])
   })
 
+  it("dans un nom de site cherché dont le domaine s'écrit en ASCII, un mot d'une seule lettre se juge aussi (N2 du même tour)", () => {
+    // « x.com » et « o.co » écrits avec un x et un o cyrilliques.
+    expect(webCodes("\u0445.com login")).toEqual(["U+0445"])
+    expect(webCodes("\u0445.com/login")).toEqual(["U+0445"])
+    expect(webCodes("\u043e.co login")).toEqual(["U+043E"])
+    expect(webCodes("x.com \u0445.com")).toEqual(["U+0445"])
+    // Une abréviation à points, dont le « domaine » est cyrillique, se lit telle quelle : « g.Moskva pogoda », « r.Volga ».
+    expect(webCodes("\u0433.\u041c\u043e\u0441\u043a\u0432\u0430 \u043f\u043e\u0433\u043e\u0434\u0430")).toEqual([])
+    expect(webCodes("\u0440.\u0412\u043e\u043b\u0433\u0430 \u043a\u0430\u0440\u0442\u0430")).toEqual([])
+    // site: puis une lettre, sans domaine, reste un mot de la langue.
+    expect(webCodes("site:\u0441 login")).toEqual([])
+  })
+
   it("dans un texte qui est tout entier une adresse ou un nom de site, un mot d'une seule lettre se juge comme les autres", () => {
     expect(webCodes("https://\u0441.com/")).toEqual(["U+0441"])
     expect(webCodes("https://example.com/\u0441")).toEqual(["U+0441"])
     expect(webCodes("\u0441\uff0ecom")).toEqual(["U+0441", "U+FF0E"])
     expect(webCodes(`https://${KARTA}.ru\uff0e/\u0441`)).toEqual(["U+FF0E", "U+0441"])
+  })
+})
+
+describe("entre deux caractères chinois ou japonais, le point de ces langues ne se marque pas, sauf dans une adresse écrite "
+  + "avec son schéma (décision de main sur #598, second tour)", () => {
+  // « Beijing tianqi. mingtian », « Tokyo. Osaka shinkansen », « nihongo. tesuto », « jiage. bijiao ».
+  const BEIJING = "\u5317\u4eac\u5929\u6c14"
+  const TOMORROW = "\u660e\u5929"
+  const TOKYO = "\u6771\u4eac"
+  const OSAKA = "\u5927\u962a"
+  const DOTS = ["\u3002", "\uff0e", "\uff61"]
+
+  it.each(DOTS)("dans une recherche, %s entre deux caractères chinois ou japonais se lit tel quel", (dot) => {
+    expect(webCodes(`${BEIJING}${dot}${TOMORROW}`)).toEqual([])
+    expect(webCodes(`${TOKYO}${dot}${OSAKA} \u65b0\u5e79\u7dda`)).toEqual([])
+    expect(webCodes(`\u65e5\u672c\u8a9e${dot}\u30c6\u30b9\u30c8`)).toEqual([])
+    expect(webCodes(`\u30c6\u30b9\u30c8\u30fc${dot}\u3072\u3089\u304c\u306a login`)).toEqual([])
+  })
+
+  it.each(DOTS)("%s se marque toujours ailleurs : dans une adresse, et à côté d'autre chose", (dot) => {
+    const code = codeOf(dot)
+    expect(webCodes(`https://${TOKYO}${dot}${OSAKA}/`)).toEqual([code])
+    expect(webCodes(`\u898b\u308b https://${TOKYO}${dot}${OSAKA}/`)).toEqual([code])
+    expect(webCodes(`${TOKYO}${dot}com`)).toEqual([code])
+    expect(webCodes(`example${dot}${TOKYO} login`)).toEqual([code])
+    expect(webCodes(`${BEIJING} ${TOKYO}${dot}`)).toEqual([code])
+    expect(webCodes(`${OPENAI}${dot}com login`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456", code])
   })
 })
 
