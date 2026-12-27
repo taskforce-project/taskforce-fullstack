@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# A team plan given by hand, before Stripe (ops/cloud/README.md, step 10): a trial, or a plan offered to the pilot. The
-# person must have a TaskForce account, made in the desktop app or on the account pages, so that the service knows the
-# address. Run on the service's machine, from the repository.
+# A team plan given by hand (ops/cloud/README.md, step 10): a trial, or a plan offered to the pilot. A team that pays
+# through Stripe is not changed here: its subscription is, in the Stripe dashboard. The person must have a TaskForce
+# account, made in the desktop app or on the account pages, so that the service knows the address. Run on the service's
+# machine, from the repository.
 #   bash ops/cloud/grant-license.sh grant <owner email> <team name> <TRIAL|GRANTED> <seats, 2 or more> <days, 366 at most>
 #   bash ops/cloud/grant-license.sh add <member email> <owner email> [MEMBER|ADMIN]
 #   bash ops/cloud/grant-license.sh remove <member email>
@@ -55,6 +56,18 @@ case "${1:-}" in
       exit 2
     }
     require_person "$email"
+    # A team that pays through Stripe keeps what its subscription says: the next webhook would undo a plan given here,
+    # and the owner pays for the seats. Once its subscription has ended, a plan can be given again.
+    paying="$(psql_run -tA -v email="$email" <<'SQL'
+SELECT o.name FROM organizations o JOIN organization_members m ON m.organization_id = o.id AND m.role = 'OWNER'
+JOIN users u ON u.id = m.user_id
+WHERE lower(u.email) = lower(:'email') AND o.subscription_status IN ('active', 'trialing', 'past_due', 'unpaid');
+SQL
+)"
+    if [ -n "$paying" ]; then
+      echo "[grant-license] the team $paying pays through Stripe: change its subscription in the Stripe dashboard, or give a plan once it has ended" >&2
+      exit 1
+    fi
     # A person is in one team only: a member of another team leaves it first.
     elsewhere="$(psql_run -tA -v email="$email" <<'SQL'
 SELECT o.name FROM organization_members m JOIN organizations o ON o.id = m.organization_id JOIN users u ON u.id = m.user_id
@@ -152,7 +165,7 @@ SQL
   show)
     psql_run <<'SQL'
 SELECT o.name AS team, o.plan, o.seats, to_char(o.paid_until, 'YYYY-MM-DD HH24:MI') AS "until (UTC)",
-       u.email AS person, m.role
+       coalesce(o.subscription_status, '') AS stripe, u.email AS person, m.role
 FROM organizations o
 JOIN organization_members m ON m.organization_id = o.id
 JOIN users u ON u.id = m.user_id

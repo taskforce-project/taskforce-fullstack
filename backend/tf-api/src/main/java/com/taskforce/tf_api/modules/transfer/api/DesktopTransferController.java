@@ -145,7 +145,7 @@ public class DesktopTransferController {
     /** La session de l'app n'est plus valable : 401, l'app demande de se reconnecter. */
     static final class SessionEndedException extends RuntimeException {
         SessionEndedException() {
-            super("The session ended: sign in again");
+            super("The session ended: sign in again.");
         }
     }
 

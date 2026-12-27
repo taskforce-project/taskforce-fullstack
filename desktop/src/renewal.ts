@@ -6,8 +6,11 @@
  * temps et le réseau sont donnés.
  */
 
-/** Ce qu'un renouvellement a donné : fait, impossible pour l'instant (hors ligne, service injoignable), ou la session fermée. */
-export type RenewalOutcome = "renewed" | "offline" | "ended";
+/**
+ * Ce qu'un renouvellement a donné : fait, impossible pour l'instant (hors ligne, service injoignable), refusé pour trop
+ * de demandes (comme hors ligne), ou la session fermée.
+ */
+export type RenewalOutcome = "renewed" | "offline" | "limited" | "ended";
 
 /** Programme `run` dans `ms` millisecondes, et rend de quoi l'annuler. */
 export type Schedule = (run: () => void, ms: number) => () => void;
@@ -24,7 +27,7 @@ const timers: Schedule = (run, ms) => {
 
 export class LicenseRenewal {
   private cancel: (() => void) | null = null;
-  private running: Promise<void> | null = null;
+  private running: Promise<RenewalOutcome> | null = null;
   private stopped = false;
 
   constructor(
@@ -38,13 +41,16 @@ export class LicenseRenewal {
    * `outcome`, elle est déjà faite et l'a donné.
    */
   start(outcome?: RenewalOutcome): Promise<void> {
-    if (outcome === undefined) return this.now();
+    if (outcome === undefined) return this.now().then(() => undefined);
     this.after(outcome);
     return Promise.resolve();
   }
 
-  /** Le réveil du poste : renouvelle tout de suite, une fois même si deux réveils se suivent. */
-  wake(): Promise<void> {
+  /**
+   * Le réveil du poste, ou l'interface qui relit l'offre : renouvelle tout de suite, une fois même si deux demandes se
+   * suivent, et rend ce que la relecture a donné. Arrêté, rien ne se relit : `ended`.
+   */
+  wake(): Promise<RenewalOutcome> {
     return this.now();
   }
 
@@ -54,7 +60,7 @@ export class LicenseRenewal {
    */
   stop(): Promise<void> {
     this.halt();
-    return this.running ?? Promise.resolve();
+    return this.running?.then(() => undefined) ?? Promise.resolve();
   }
 
   private halt(): void {
@@ -62,8 +68,8 @@ export class LicenseRenewal {
     this.clear();
   }
 
-  private now(): Promise<void> {
-    if (this.stopped) return Promise.resolve();
+  private now(): Promise<RenewalOutcome> {
+    if (this.stopped) return Promise.resolve("ended");
     if (this.running) return this.running;
     this.clear();
     this.running = this.renew()
@@ -71,6 +77,7 @@ export class LicenseRenewal {
       .then((outcome) => {
         this.running = null;
         this.after(outcome);
+        return outcome;
       });
     return this.running;
   }

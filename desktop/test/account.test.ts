@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, request, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -164,6 +164,31 @@ describe("signIn", () => {
     assert.equal(typeof calls[0]?.body.deviceName, "string");
   });
 
+  it("refuses a request it cannot read while it waits, and still takes the return", async () => {
+    respond = () => ({ status: 200, body: { data: { token: "tfa_session", account: ADA } } });
+    const refused: number[] = [];
+    const open = async (url: string) => {
+      const page = new URL(url);
+      const back = new URL(page.searchParams.get("redirect_uri") ?? "");
+      setImmediate(() => {
+        // Une page quelconque fait d'abord envoyer `GET //[` au port du retour, puis le vrai retour arrive.
+        const req = request({ host: "127.0.0.1", port: Number(back.port), path: "//[" }, (res) => {
+          refused.push(res.statusCode ?? 0);
+          res.resume();
+          void fetch(`${back.href}?code=c&state=${page.searchParams.get("state")}`).catch(() => undefined);
+        });
+        req.setTimeout(2_000, () => req.destroy());
+        req.on("error", () => undefined);
+        req.end();
+      });
+    };
+
+    const result = await account.signIn(open);
+
+    assert.deepEqual(refused, [404]);
+    assert.equal(result.sessionToken, "tfa_session");
+  });
+
   it("asks the web app for its sign-up page when creating an account", async () => {
     respond = () => ({ status: 200, body: { data: { token: "tfa_new", account: ADA } } });
     const { open, pages } = browser((page) => `${page.searchParams.get("redirect_uri")}?code=c&state=${page.searchParams.get("state")}`);
@@ -209,24 +234,33 @@ describe("session", () => {
   });
 
   it("tells when the session ended online", async () => {
-    respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
+    respond = () => ({ status: 401, body: { message: "The session ended: sign in again." } });
 
     await assert.rejects(account.refresh("tfa_session"), account.SessionEndedError);
+    // Sans phrase du service, la sienne, entière, avec son point.
+    respond = () => ({ status: 401, body: {} });
+    await assert.rejects(account.refresh("tfa_session"),
+      (error: unknown) => error instanceof account.SessionEndedError && error.message === "The session ended: sign in again.");
   });
 
   it("asks for the license of the account, signed for this computer's session", async () => {
     const envelope = { payload: "e30=", payloadType: "application/vnd.taskforce.license+json", signatures: [] };
     respond = () => ({ status: 200, body: { data: { license: envelope } } });
 
-    assert.deepEqual(await account.license("tfa_session"), envelope);
+    assert.deepEqual(await account.license("tfa_session"), { license: envelope, ended: null });
     assert.deepEqual(calls[0], { path: "/api/auth/desktop/license", body: { token: "tfa_session" } });
   });
 
   it("reads no license for an account without an active team, and tells when the session ended", async () => {
     respond = () => ({ status: 200, body: { data: { license: null } } });
-    assert.equal(await account.license("tfa_session"), null);
+    assert.deepEqual(await account.license("tfa_session"), { license: null, ended: null });
+    // L'équipe a fini son offre : le service dit quand, la coque le garde avec la trace.
+    respond = () => ({ status: 200, body: { data: { license: null, ended: "2027-01-31T00:00:00Z" } } });
+    assert.deepEqual(await account.license("tfa_session"), { license: null, ended: "2027-01-31T00:00:00Z" });
+    respond = () => ({ status: 200, body: { data: { license: null, ended: 7 } } });
+    assert.deepEqual(await account.license("tfa_session"), { license: null, ended: null });
 
-    respond = () => ({ status: 401, body: { message: "The session ended: sign in again" } });
+    respond = () => ({ status: 401, body: { message: "The session ended: sign in again." } });
     await assert.rejects(account.license("tfa_session"), account.SessionEndedError);
   });
 
@@ -242,6 +276,28 @@ describe("session", () => {
       assert.equal(readFileSync(file, "utf8"), '{"payload":"kept"}');
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("asks for the seat prices without a session, and passes on only prices of the right shape", async () => {
+    const prices = { currency: "eur", monthly: 1200, yearly: 12000, vat: "ADDED" };
+    respond = () => ({ status: 200, body: { data: prices } });
+    assert.deepEqual(await account.billingPrices(), prices);
+    assert.equal(calls[0].path, "/api/auth/desktop/billing/prices");
+    assert.deepEqual(calls[0].body, {});
+
+    respond = () => ({ status: 200, body: { data: { currency: "eur", monthly: 1200, yearly: 12000 } } });
+    assert.deepEqual(await account.billingPrices(), { currency: "eur", monthly: 1200, yearly: 12000, vat: null });
+    respond = () => ({ status: 503, body: { success: false, message: "The prices are not available right now" } });
+    assert.equal(await account.billingPrices(), null);
+    respond = () => (res) => res.writeHead(200, { "Content-Type": "application/json" }).end("not json");
+    assert.equal(await account.billingPrices(), null);
+
+    for (const odd of [
+      null, "12", { ...prices, currency: "EUR" }, { ...prices, currency: "euro" }, { ...prices, monthly: 0 },
+      { ...prices, yearly: 12.5 }, { ...prices, monthly: "1200" }, { ...prices, vat: "SOMETIMES" },
+    ]) {
+      assert.equal(account.readPrices(odd), null, JSON.stringify(odd));
     }
   });
 
@@ -319,6 +375,18 @@ describe("a license answer that is not the service's", () => {
       assert.ok(seen.took < 1_500, `took ${seen.took} ms`);
     });
   }
+
+  it("keeps the session and the license when the service asks to wait (429), and says it apart from offline", async () => {
+    const limited = raw(429, "application/json", '{"error":"Too Many Requests","retryAfterSeconds":30}');
+    const seen = await renewWith(limited);
+    assert.equal(seen.state, "limited");
+    assert.equal(seen.kept, '{"payload":"the license this computer has"}');
+    assert.equal(seen.trace, false);
+
+    respond = () => limited;
+    await assert.rejects(account.refresh("tfa_session"), account.RateLimitedError);
+    await assert.rejects(account.license("tfa_session"), account.RateLimitedError);
+  });
 
   it("puts the license aside on the service's own answer for an account without a team, and only on it", async () => {
     const seen = await renewWith(raw(200, "application/json", '{"success":true,"data":{"license":null}}'));

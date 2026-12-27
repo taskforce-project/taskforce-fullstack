@@ -18,14 +18,23 @@ import { join } from "node:path";
 import {
   ACCOUNT_SERVER,
   accountPageUrl,
+  type BillingPage,
+  billingError,
+  billingPortal,
+  billingPrices,
+  checkout,
   KNOWN_ACCOUNT_SERVERS,
   license,
+  readCheckoutChoice,
   refresh,
   revoke,
+  ServiceRefusal,
+  SessionEndedError,
   signIn,
   signInError,
 } from "./account";
 import { aiEnvironment, keySlot, parseAiInput, type AiState } from "./ai";
+import { BillingReturn, type AppReturn } from "./billing-return";
 import { BACKUPS } from "./backup";
 import { connectMcp, disconnectMcp, isPersonalToken, isWorkspaceSlug, mcpConnection } from "./claude";
 import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoFullName, listRepos } from "./github";
@@ -134,6 +143,26 @@ function bringToFront(): void {
 }
 
 /**
+ * Le retour d'une page de Stripe, par son bouton « Return to TaskForce » : la fenêtre de l'app revient au premier plan,
+ * et l'interface relit l'offre en ligne. Windows ne laisse une app revenir devant le navigateur que si elle passe un
+ * instant au-dessus des autres fenêtres.
+ */
+function returnFromStripe(): void {
+  const window = mainWindow;
+  if (!window || window.isDestroyed()) return;
+  log.info("Back from a Stripe page");
+  if (window.isMinimized()) window.restore();
+  window.setAlwaysOnTop(true);
+  window.show();
+  window.setAlwaysOnTop(false);
+  window.focus();
+  window.webContents.send("desktop:billing-return");
+}
+
+/** Le retour des pages de Stripe, ouvert à l'ouverture de chacune (cf. billing-return.ts). */
+const billingReturn = new BillingReturn(returnFromStripe);
+
+/**
  * Le retour d'une connexion à un outil : la fenêtre de l'app revient au premier plan, sur la page du retour, où l'app,
  * connectée, finit la connexion (seule la personne qui l'a lancée le peut), comme sur le web. Une page de l'app
  * seulement : un chemin sur l'origine de la fenêtre.
@@ -229,7 +258,7 @@ function initialPlace(): Point | null {
  * session a été fermée en ligne (page du compte, expirée, compte désactivé), le compte se détache du profil.
  * `offline` aussi quand le compte a répondu mais pas la route de la licence : son renouvellement est à refaire.
  */
-async function refreshAccount(profile: Profile, account: Account): Promise<"valid" | "ended" | "offline"> {
+async function refreshAccount(profile: Profile, account: Account): Promise<"valid" | "ended" | "offline" | "limited"> {
   const sessionToken = settings.secret(profile.id, "sessionToken");
   if (!sessionToken) return "ended";
   return refreshWithLicense(
@@ -267,10 +296,39 @@ function startRenewal(profile: Profile, first?: RenewalOutcome): Promise<void> {
     if (!account) return "ended";
     const state = await refreshAccount(profile, account);
     if (state === "ended") sessionEnded();
-    if (state !== "offline") licenseChanged();
+    // Hors ligne, ou le service qui demande d'attendre : rien n'a changé, l'interface n'a rien à relire.
+    if (state !== "offline" && state !== "limited") licenseChanged();
     return state === "valid" ? "renewed" : state;
   }, () => net.isOnline());
   return renewal.start(first);
+}
+
+/**
+ * Ouvre dans le navigateur une page de Stripe demandée au service avec la session du poste, avec le chemin de retour
+ * vers l'app que la coque ouvre pour elle (cf. billing-return.ts), fermé si la page ne s'ouvre pas. Une session fermée
+ * en ligne se dit par la relecture du compte, comme chaque jour : le compte se détache du poste.
+ */
+async function openBillingPage(
+  what: string,
+  kind: BillingPage,
+  page: (sessionToken: string, back: AppReturn | null) => Promise<string>,
+): Promise<{ ok: true } | { ok: false; error: string; refusal?: string }> {
+  const profile = stack?.profile ?? settings.profile();
+  const sessionToken = profile && settings.account() ? settings.secret(profile.id, "sessionToken") : undefined;
+  if (!sessionToken) return { ok: false, error: "Sign in to your TaskForce account first." };
+  const back = await billingReturn.open();
+  try {
+    await shell.openExternal(await page(sessionToken, back));
+    log.info(`${what} opened in the browser${back ? "" : ", without a way back: the return ports are in use"}`);
+    return { ok: true };
+  } catch (error) {
+    void billingReturn.close();
+    log.warn(`${what} failed: ${(error as Error).message}`);
+    if (error instanceof SessionEndedError) void renewal?.wake();
+    // La raison que le service nomme passe à l'interface : un paiement déjà fait s'y attend, au lieu de se refaire.
+    const refusal = error instanceof ServiceRefusal ? error.refusal : undefined;
+    return { ok: false, error: billingError((error as Error).message, kind), ...(refusal ? { refusal } : {}) };
+  }
 }
 
 /** L'interface relit ce que vaut la licence (cf. license-store.ts) : la coque vient de la relire, ou de l'effacer. */
@@ -639,6 +697,20 @@ function registerIpc(): void {
     };
   });
   ipcMain.handle("desktop:account-page", () => shell.openExternal(accountPageUrl()));
+  // Payer l'équipe du compte : la page de paiement de Stripe, ou son portail client, dans le navigateur (conception §3.4).
+  // La licence ne vient pas de la page : le service la rend une fois que Stripe lui a dit le paiement, et l'interface
+  // demande à la coque de la relire (`desktop:license-refresh`) pendant qu'elle attend.
+  ipcMain.handle("desktop:billing-checkout", async (_event, input: unknown) => {
+    const choice = readCheckoutChoice(input);
+    if (!choice) return { ok: false, error: "Choose monthly or yearly, and 2 seats or more." };
+    return openBillingPage("Checkout", "checkout", (sessionToken, back) => checkout(sessionToken, choice, back));
+  });
+  ipcMain.handle("desktop:billing-portal", () => openBillingPage("Billing portal", "portal", billingPortal));
+  // Ce que coûte un siège, tel que Stripe le facture : le dialogue du paiement le montre, ou dit que Stripe le montrera.
+  ipcMain.handle("desktop:billing-prices", () => billingPrices());
+  // Relire la licence tout de suite, comme au réveil du poste : l'interface attend celle du paiement, ou la personne a
+  // demandé si son offre a changé. Rend ce que la relecture a donné, que la carte de l'offre dit.
+  ipcMain.handle("desktop:license-refresh", async () => (renewal ? renewal.wake() : "offline"));
   // Le compte du profil ouvert, lu à l'instant : une session fermée en ligne l'a peut-être détaché depuis le lancement.
   ipcMain.handle("desktop:account", () => {
     const account = settings.account();
@@ -928,6 +1000,7 @@ app.on("before-quit", (event) => {
 });
 
 app.on("window-all-closed", () => app.quit());
+app.on("will-quit", () => void billingReturn.close());
 
 /**
  * Une erreur que rien n'attendait : l'écran de la coque la dit comme un démarrage manqué, avec ses actions ; la pile, si

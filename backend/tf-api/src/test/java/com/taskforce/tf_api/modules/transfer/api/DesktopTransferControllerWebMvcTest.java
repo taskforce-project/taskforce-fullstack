@@ -150,7 +150,7 @@ class DesktopTransferControllerWebMvcTest {
         mockMvc.perform(post("/api/auth/desktop/transfer/projects").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + TOKEN + "\"}"))
             .andExpect(status().isUnauthorized())
-            .andExpect(jsonPath("$.message").value("The session ended: sign in again"));
+            .andExpect(jsonPath("$.message").value("The session ended: sign in again."));
         mockMvc.perform(post("/api/auth/desktop/transfer/import").param("workspace", "acme")
                 .header(DesktopTransferController.SESSION_HEADER, TOKEN).contentType("application/zip").content(ZIP))
             .andExpect(status().isUnauthorized());

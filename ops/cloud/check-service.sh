@@ -251,6 +251,20 @@ refused "the seats are a number of a few digits" '9999 at most' grant "$PERSON" 
 if grant grant "$PERSON" "Analytical Engines" TRIAL 2 30 > "$WORK/grant.log" 2>&1; then ok "a team plan is given by hand"; else
   wrong "the team plan was not given: $(tail -n 1 "$WORK/grant.log")"
 fi
+# A team that pays through Stripe is not changed by hand: the next webhook would undo it.
+service_db "update organizations set subscription_status = 'past_due' where name = 'Analytical Engines'" > /dev/null
+if grant grant "$PERSON" "Analytical Engines" GRANTED 3 30 > "$WORK/grant.log" 2>&1; then
+  wrong "a team that pays through Stripe was changed by hand"
+else
+  expect "a team that pays through Stripe is not changed by hand" "1 TRIAL 2" \
+    "$(grep -c 'pays through Stripe' "$WORK/grant.log" || true) $(service_db "select plan || ' ' || seats from organizations where name = 'Analytical Engines'")"
+fi
+service_db "update organizations set subscription_status = 'canceled' where name = 'Analytical Engines'" > /dev/null
+if grant grant "$PERSON" "Analytical Engines" TRIAL 2 30 > "$WORK/grant.log" 2>&1; then
+  ok "once its subscription has ended, a plan is given again"
+else
+  wrong "a team whose subscription ended was not given a plan: $(tail -n 1 "$WORK/grant.log")"
+fi
 # A person is in one team only: a member of a team is not given another one, and leaves the first with remove.
 service_db "insert into users (keycloak_id, email) values ('colleague', 'colleague@example.com')" > /dev/null
 grant add colleague@example.com "$PERSON" > "$WORK/grant.log" 2>&1 || wrong "the colleague did not join: $(tail -n 1 "$WORK/grant.log")"

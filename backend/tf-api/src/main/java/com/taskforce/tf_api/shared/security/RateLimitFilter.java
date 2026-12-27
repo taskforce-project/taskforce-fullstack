@@ -47,6 +47,7 @@ import com.taskforce.tf_api.shared.util.LogSafe;
  *  - /api/auth/refresh-token      → 20 req / 60 s  (clients silencieux fréquents)
  *  - /api/auth/desktop/session    → 20 req / 60 s  (l'app de bureau vérifie sa session)
  *  - /api/auth/desktop/license    → 20 req / 60 s, à part (l'app de bureau relit sa licence avec sa session)
+ *  - /api/auth/desktop/billing/** → 10 req / 60 s  (chaque demande ouvre une session chez Stripe)
  *  - endpoints IA (smart-assign)  → 20 req / 60 s
  *  - autres endpoints             → 200 req / 60 s (protection DDoS léger)
  */
@@ -159,7 +160,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 || path.startsWith("/api/auth/runner/")
                 || path.startsWith("/api/auth/passkey/login")
                 || path.startsWith("/api/auth/desktop/token")
-                || path.startsWith("/api/auth/desktop/revoke")) {
+                || path.startsWith("/api/auth/desktop/revoke")
+                // Le paiement et le portail ouvrent chacun une session chez Stripe : pas plus qu'une connexion.
+                || path.startsWith("/api/auth/desktop/billing/")) {
             return RateProfile.AUTH_STRICT;
         }
         if (path.startsWith("/api/auth/refresh-token") || path.startsWith("/api/auth/desktop/session")) {

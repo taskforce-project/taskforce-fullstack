@@ -224,3 +224,16 @@ ai:
 licensing:
   signing-key: ${TF_LICENSE_SIGNING_KEY:}
   signing-key-file: ${TF_LICENSE_SIGNING_KEY_FILE:}
+
+# Le paiement des équipes par Stripe (modules/billing) : tout vient de l'environnement, rien n'est dans le dépôt. En
+# développement, des clés du mode test de Stripe, dans le .env.dev du poste (ops/cloud/README.md, « 11. Stripe in test mode »).
+# Sans clé ou sans prix, le paiement n'est pas proposé ; sans secret de webhook, les webhooks sont refusés. La TVA
+# automatique et la collecte du numéro de TVA restent éteintes tant que le statut fiscal du vendeur ne les demande pas.
+billing:
+  stripe:
+    secret-key: ${STRIPE_SECRET_KEY:}
+    webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
+    price-team-monthly: ${STRIPE_PRICE_TEAM_MONTHLY:}
+    price-team-yearly: ${STRIPE_PRICE_TEAM_YEARLY:}
+    automatic-tax: ${STRIPE_AUTOMATIC_TAX:false}
+    portal-configuration: ${STRIPE_PORTAL_CONFIGURATION:}

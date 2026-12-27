@@ -186,10 +186,12 @@ const nextConfig: NextConfig = {
     ]
     // App desktop : la connexion, l'inscription et les invitations se passent hors de l'interface (coque, compte en
     // ligne), et les pages de membres et d'équipes n'y existent pas (on y travaille seul avec ses agents). Un lien
-    // resté vers l'une d'elles ramène à l'app.
+    // resté vers l'une d'elles ramène à l'app. Le retour de Stripe aussi : il s'ouvre dans le navigateur, sur le service
+    // en ligne.
     const desktopAbsent = IS_DESKTOP
       ? [
           "/auth/:path*",
+          "/billing/:path*",
           "/invitations/:path*",
           "/:workspace/members/:path*",
           "/:workspace/projects/:id/teams",
