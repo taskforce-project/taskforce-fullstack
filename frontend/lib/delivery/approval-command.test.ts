@@ -275,6 +275,40 @@ describe("deux listes, comme Chromium : la stricte partout, la large hors du dom
   })
 })
 
+describe("ce que les essais ne tenaient pas encore (R159 de #598, second tour, F4)", () => {
+  it("un texte qui est tout entier une adresse se juge avec son domaine, quel qu'il soit ; un nom écrit seul aussi, port compris", () => {
+    expect(webCodes(`https://${OPENAI}.exchange/login`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
+    expect(webCodes(`https://${OPENAI}.exchange/\u0441`)).toEqual([...["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"], "U+0441"])
+    expect(webCodes(`${KARTA}.ru:8443`)).toEqual([])
+    expect(webCodes(`${KARTA}.com:8443`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+
+  it("la liste large vaut en capitales", () => {
+    // « OPENAI » en capitales cyrilliques : le P de \u041f n'est que dans la liste large, par sa minuscule.
+    expect(webCodes("https://\u041e\u0420\u0415\u041f\u0410\u0406.com/"))
+      .toEqual(["U+041E", "U+0420", "U+0415", "U+041F", "U+0410", "U+0406"])
+  })
+
+  it("dans une recherche : site: en capitales, le port d'un nom de site, et toute espace entre deux mots", () => {
+    expect(webCodes(`SITE:${KARTA} login`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    // Le domaine d'un nom cherché se lit en minuscules, comme celui d'une adresse.
+    expect(webCodes(`${KARTA}.RU moscow`)).toEqual([])
+    expect(webCodes(`${KARTA}.ru:443 login`)).toEqual([])
+    expect(webCodes(`${KARTA}.com:443 login`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`${KARTA}\texample.com`)).toEqual([])
+    expect(webCodes(`${KARTA}\u00a0example.com`)).toEqual(["U+00A0"])
+    expect(webCodes(`${KARTA}\u3000example.com`)).toEqual(["U+3000"])
+  })
+
+  it("dans une recherche, ce qui entoure un nom de site s'ôte avant de lire site: et son domaine", () => {
+    // Un guillemet courbe avant site:, des points de suspension après le domaine de son écriture.
+    expect(webCodes(`\u201csite:${KARTA}\u201d login`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`\u2018site:${KARTA}\u2019 login`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`${KARTA}.ru\u2026 moscow`)).toEqual([])
+    expect(webCodes(`${KARTA}.com\u2026 moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+})
+
 describe("dans une recherche, un mot d'une seule lettre est un mot de la langue, pas un sosie (R159 de #598, second tour, F1)", () => {
   it("une vraie recherche de plusieurs mots, russe, ukrainienne, bulgare ou grecque, se lit telle quelle", () => {
     // « kofe s molokom », « dom u morya », « a takzhe », « kava i chai », « kafe s mlyako », « o kairos stin athina ».

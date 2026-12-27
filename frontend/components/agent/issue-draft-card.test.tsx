@@ -77,6 +77,13 @@ describe("IssueDraftCard : l'issue que Cortex prépare (R78)", () => {
     expect(listProjectMembers).toHaveBeenCalledWith("acme", 3);
   });
 
+  it("marks its buttons as the card's actions, which the conversation scrolls into view (R159 of #598, second round, F4)", async () => {
+    render(<IssueDraftCard slug="acme" call={call({ project: "WEB", title: "Pricing page" })} />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Create issue" })).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Create issue" }).closest("[data-card-actions]")).not.toBeNull();
+  });
+
   it("shows the person asking when the server resolved \"me\" to their e-mail (replay of 1.8.0)", async () => {
     render(<IssueDraftCard slug="acme" call={call({ project: "WEB", title: "T", assignee: "pierre@acme.dev" })} />);
 
