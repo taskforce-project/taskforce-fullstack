@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.taskforce.tf_api.core.dto.response.WorkspaceResponse;
@@ -24,6 +25,7 @@ import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.service.WorkspaceService;
+import com.taskforce.tf_api.modules.transfer.service.BundleSource;
 import com.taskforce.tf_api.modules.transfer.service.ProjectBundleService;
 import com.taskforce.tf_api.modules.transfer.service.WorkspaceBundleService;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
@@ -38,6 +40,10 @@ import lombok.RequiredArgsConstructor;
  * Fichier d'espace TaskForce : téléchargement d'un espace entier (son Brain OS et tous ses projets), et création d'un
  * nouvel espace à partir d'un tel fichier. C'est ainsi que tout le travail d'une personne passe de la webapp à l'app
  * desktop et inversement. Comme pour un projet, le fichier voyage tel quel ({@code application/zip}).
+ *
+ * <p>L'import demande d'où vient le fichier ({@code from}) : {@code mine} s'il vient du propre TaskForce de la personne,
+ * et ses niveaux sont gardés ; sans réponse, ou {@code someone-else}, ses textes comptent comme un contenu du dehors
+ * pour les agents ({@link BundleSource}).</p>
  */
 @RestController
 @RequestMapping("/api/workspaces")
@@ -60,10 +66,14 @@ public class WorkspaceBundleController {
 
     @PostMapping(value = "/import", consumes = {ProjectBundleController.ZIP, "application/x-zip-compressed",
         MediaType.APPLICATION_OCTET_STREAM_VALUE})
-    public ResponseEntity<ApiResponse<WorkspaceResponse>> importWorkspace(@AuthenticationPrincipal Jwt jwt,
-                                                                        HttpServletRequest request) throws IOException {
+    public ResponseEntity<ApiResponse<WorkspaceResponse>> importWorkspace(
+        @RequestParam(name = "from", required = false) String from,
+        @AuthenticationPrincipal Jwt jwt,
+        HttpServletRequest request
+    ) throws IOException {
         Long userId = resolveUserId(jwt);
-        Workspace workspace = receive(request, file -> bundleService.importBundle(userId, file));
+        BundleSource source = BundleSource.answered(from);
+        Workspace workspace = receive(request, file -> bundleService.importBundle(userId, file, source));
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.success("Workspace imported", workspaceService.getWorkspaceBySlug(workspace.getSlug(), userId)));
     }

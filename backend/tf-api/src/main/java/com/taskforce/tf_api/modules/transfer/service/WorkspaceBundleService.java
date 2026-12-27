@@ -46,6 +46,7 @@ import com.taskforce.tf_api.core.repository.ProjectRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.core.service.AuditService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
 import com.taskforce.tf_api.core.service.WorkspaceService;
 import com.taskforce.tf_api.core.service.brain.BrainAccessGuard;
@@ -67,7 +68,9 @@ import lombok.extern.slf4j.Slf4j;
  * {@code projects/<id>/} (un fichier de projet par projet) et {@code brain-files/<nom>} (les fichiers que les pages du
  * Brain OS montrent). Comme pour un projet, le fichier n'est jamais cru sur parole : identifiants renumérotés,
  * références des pages (projet, ticket, cycle) passées par la correspondance des projets importés, adresses des
- * fichiers réécrites, identifiant unique des pages tiré à neuf, vecteurs de recherche laissés de côté (recalculés).</p>
+ * fichiers réécrites, identifiant unique des pages tiré à neuf, vecteurs de recherche laissés de côté (recalculés).
+ * Et ses textes comptent comme un contenu du dehors pour les agents, sauf si la personne dit qu'il vient de son propre
+ * TaskForce ({@link BundleSource}, {@link ImportedLevels}) : sa réponse se garde au journal avec l'import.</p>
  */
 @Slf4j
 @Service
@@ -107,6 +110,7 @@ public class WorkspaceBundleService {
     private final UserRepository userRepository;
     private final ObjectStorage objectStorage;
     private final ImportedPeople importedPeople;
+    private final AuditService audit;
 
     /** Fichier d'espace prêt à écrire. */
     public record Export(String fileName, byte[] manifest, Map<Long, ProjectBundleService.Export> projects, Long workspaceId,
@@ -273,11 +277,14 @@ public class WorkspaceBundleService {
      * Crée, pour la personne, un nouvel espace à partir d'un fichier d'espace : elle en est propriétaire, et il reçoit
      * les projets et le Brain OS du fichier. Tout ou rien : un échec n'en laisse aucune trace, fichiers compris.
      *
+     * @param source d'où vient le fichier, selon la personne qui l'importe : le niveau de ses textes en dépend, et le
+     *               journal garde sa réponse avec l'import
      * @return le nouvel espace
      */
     @Transactional
-    public Workspace importBundle(Long userId, Path file) {
+    public Workspace importBundle(Long userId, Path file, BundleSource source) {
         User importer = userRepository.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        ProjectBundleService.answeredByAPerson(source);
         try (ZipFile zip = new ZipFile(file.toFile())) {
             ProjectBundleService.checkEntryCount(zip);
             ObjectNode manifest = readManifest(zip);
@@ -288,11 +295,13 @@ public class WorkspaceBundleService {
             for (JsonNode projectId : manifest.path("projects")) {
                 String prefix = PROJECTS + projectId.asLong() + "/";
                 if (projectId.isIntegralNumber() && zip.getEntry(prefix + ProjectBundle.MANIFEST) != null) {
-                    ProjectBundleService.Imported imported = projects.importProject(workspace, userId, zip, prefix);
+                    ProjectBundleService.Imported imported = projects.importProject(workspace, userId, zip, prefix, source);
                     imported.ids().forEach((table, map) -> ids.computeIfAbsent(table, t -> new HashMap<>()).putAll(map));
                 }
             }
-            new BrainImporter(workspace, importer, manifest, zip, ids).run();
+            new BrainImporter(workspace, importer, manifest, zip, ids, new ImportedLevels(source, manifest.path("tables"))).run();
+            audit.recordWithin(workspace.getId(), userId, AuditService.WORKSPACE_IMPORTED, "Workspace",
+                String.valueOf(workspace.getId()), Map.of("from", source.answer()));
             log.info("Espace {} importé par l'utilisateur {} ({} projet(s))", workspace.getId(), userId,
                 ids.getOrDefault("projects", Map.of()).size());
             return workspace;
@@ -368,18 +377,21 @@ public class WorkspaceBundleService {
         private final ObjectNode manifest;
         private final ZipFile zip;
         private final Map<String, Map<Long, Long>> ids;
+        private final ImportedLevels levels;
         private final Map<Long, Long> people = new HashMap<>();
         private final Map<Long, Long> nodes = new HashMap<>();
         private final Map<Long, Long> parents = new HashMap<>();
         private final List<String> uploaded = new ArrayList<>();
         private Long brainId;
 
-        BrainImporter(Workspace workspace, User importer, ObjectNode manifest, ZipFile zip, Map<String, Map<Long, Long>> ids) {
+        BrainImporter(Workspace workspace, User importer, ObjectNode manifest, ZipFile zip, Map<String, Map<Long, Long>> ids,
+                      ImportedLevels levels) {
             this.workspace = workspace;
             this.importer = importer;
             this.manifest = manifest;
             this.zip = zip;
             this.ids = ids;
+            this.levels = levels;
         }
 
         void run() throws IOException {
@@ -463,6 +475,7 @@ public class WorkspaceBundleService {
                     }
                 });
             }
+            levels.note(row);
             Long newId = projects.insertRow("knowledge_nodes", columns, row, true, "");
             if (oldId != null && newId != null) {
                 nodes.put(oldId, newId);

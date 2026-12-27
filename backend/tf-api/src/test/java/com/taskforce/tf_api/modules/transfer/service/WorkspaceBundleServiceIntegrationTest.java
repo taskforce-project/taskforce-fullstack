@@ -16,16 +16,24 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.taskforce.tf_api.core.enums.WorkspaceRole;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
@@ -33,6 +41,8 @@ import com.taskforce.tf_api.core.model.WorkspaceMember;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
+import com.taskforce.tf_api.core.service.AuditService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
 import com.taskforce.tf_api.core.service.WorkspaceService;
@@ -48,8 +58,17 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
  */
 @DisplayName("WorkspaceBundleService (intégration Postgres)")
 @Import({WorkspaceBundleService.class, ProjectBundleService.class, ServerImportedPeople.class, ProjectVisibilityGuard.class,
-    BrainAccessGuard.class})
+    BrainAccessGuard.class, AuditService.class, WorkspaceBundleServiceIntegrationTest.Cfg.class})
 class WorkspaceBundleServiceIntegrationTest extends AbstractIntegrationTest {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @TestConfiguration
+    static class Cfg {
+        @Bean ObjectMapper objectMapper() {
+            return new ObjectMapper();
+        }
+    }
 
     private static final byte[] PHOTO = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
     private static final String FILE = "0f1e2d3c4b5a69788796a5b4c3d2e1f0-board.png";
@@ -180,7 +199,7 @@ class WorkspaceBundleServiceIntegrationTest extends AbstractIntegrationTest {
         Path file = exported(mate.getId());
         assertThat(file.getFileName().toString()).matches("acme-ws-\\d{4}-\\d{2}-\\d{2}\\.taskforce-workspace\\.zip");
 
-        Workspace copy = service.importBundle(owner.getId(), file);
+        Workspace copy = service.importBundle(owner.getId(), file, BundleSource.SOMEONE_ELSE);
 
         assertThat(copy.getId()).isNotEqualTo(acme.getId());
         assertThat(copy.getName()).isEqualTo("Acme");
@@ -216,6 +235,84 @@ class WorkspaceBundleServiceIntegrationTest extends AbstractIntegrationTest {
         assertThat(stored.get("brain/" + copy.getId() + "/" + FILE)).isEqualTo(PHOTO);
     }
 
+    /** Le même fichier d'espace, avec un {@code workspace.json} changé à la main. */
+    private Path rewritten(Path file, java.util.function.Consumer<ObjectNode> change) throws IOException {
+        Path copy = tmp.resolve("changed-" + file.getFileName());
+        try (ZipInputStream in = new ZipInputStream(Files.newInputStream(file));
+             ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(copy))) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                byte[] bytes = in.readAllBytes();
+                if (WorkspaceBundleService.MANIFEST.equals(entry.getName())) {
+                    ObjectNode manifest = (ObjectNode) JSON.readTree(bytes);
+                    change.accept(manifest);
+                    bytes = manifest.toString().getBytes(StandardCharsets.UTF_8);
+                }
+                out.putNextEntry(new ZipEntry(entry.getName()));
+                out.write(bytes);
+                out.closeEntry();
+            }
+        }
+        return copy;
+    }
+
+    private String originOf(Workspace workspace, String title) {
+        return jdbc.queryForObject("SELECT origin FROM knowledge_nodes WHERE workspace_id = :w AND title = :t",
+            Map.of("w", workspace.getId(), "t", title), String.class);
+    }
+
+    private String answerOf(Workspace workspace) throws IOException {
+        Map<String, Object> entry = jdbc.queryForMap("SELECT actor_user_id, details FROM audit_logs "
+            + "WHERE action = 'WORKSPACE_IMPORTED' AND entity_id = :e", Map.of("e", String.valueOf(workspace.getId())));
+        assertThat(entry.get("actor_user_id")).isEqualTo(owner.getId());
+        return JSON.readTree((String) entry.get("details")).path("from").asText();
+    }
+
+    @Test
+    @DisplayName("un espace de quelqu'un d'autre, ou sans réponse : notes, projets et issues comptent comme du dehors")
+    void a_workspace_from_someone_else_is_outside_whatever_it_says() throws IOException {
+        Workspace copy = service.importBundle(owner.getId(), exported(mate.getId()), BundleSource.SOMEONE_ELSE);
+
+        assertThat(jdbc.queryForList("SELECT DISTINCT origin FROM knowledge_nodes WHERE workspace_id = :w",
+            Map.of("w", copy.getId()), String.class)).containsExactly("TEXT");
+        assertThat(jdbc.queryForList("SELECT origin FROM projects WHERE workspace_id = :w", Map.of("w", copy.getId()),
+            String.class)).containsExactly("TEXT");
+        assertThat(count("SELECT count(*) FROM issues i JOIN projects p ON p.id = i.project_id "
+            + "WHERE p.workspace_id = :w AND i.imported_from IS NULL", copy.getId())).isZero();
+        assertThat(answerOf(copy)).isEqualTo("someone-else");
+    }
+
+    @Test
+    @DisplayName("un espace que la personne dit sien : les niveaux des notes sont gardés, jamais sous la règle de V142")
+    void a_workspace_the_person_says_is_hers_keeps_the_levels_of_its_notes() throws IOException {
+        Path file = rewritten(exported(mate.getId()), manifest -> {
+            for (JsonNode node : manifest.path("tables").path("knowledge_nodes")) {
+                if ("Fix login notes".equals(node.path("title").asText())) {
+                    ((ObjectNode) node).remove("origin");
+                }
+            }
+        });
+
+        Workspace copy = service.importBundle(owner.getId(), file, BundleSource.MINE);
+
+        assertThat(originOf(copy, "Onboarding")).isEqualTo("PEOPLE");
+        // Rédigée par un modèle (metadata.generatedBy) : le remplissage de V142 l'aurait mise à TEXT.
+        assertThat(originOf(copy, "Handbook")).isEqualTo("TEXT");
+        // Le fichier ne dit pas son niveau.
+        assertThat(originOf(copy, "Fix login notes")).isEqualTo("TEXT");
+        assertThat(jdbc.queryForList("SELECT origin FROM projects WHERE workspace_id = :w", Map.of("w", copy.getId()),
+            String.class)).containsExactly("PEOPLE");
+        assertThat(answerOf(copy)).isEqualTo("mine");
+    }
+
+    @Test
+    @DisplayName("un agent qui importe un espace ne peut pas dire qu'il vient de son TaskForce")
+    void an_agent_cannot_say_the_workspace_is_its_own() throws IOException {
+        Path file = exported(mate.getId());
+
+        assertThatThrownBy(() -> DelegatedAgent.throughMcp(() -> service.importBundle(owner.getId(), file, BundleSource.MINE)))
+            .isInstanceOf(BusinessException.class).hasMessage(BundleSource.NO_PERSON);
+    }
+
     @Test
     @DisplayName("seuls les membres de l'espace l'exportent")
     void only_members_export() {
@@ -236,7 +333,7 @@ class WorkspaceBundleServiceIntegrationTest extends AbstractIntegrationTest {
         }
 
         for (Path file : new Path[] {text, project}) {
-            assertThatThrownBy(() -> service.importBundle(owner.getId(), file))
+            assertThatThrownBy(() -> service.importBundle(owner.getId(), file, BundleSource.SOMEONE_ELSE))
                 .isInstanceOf(BusinessException.class).hasMessage(WorkspaceBundleService.NOT_A_BUNDLE);
         }
     }
