@@ -163,9 +163,14 @@ function knownTld(tld: string): boolean {
   return KNOWN_TLDS.has(/^[\x00-\x7f]*$/.test(tld) ? tld : `xn--${encodePunycode(tld)}`)
 }
 
-/** Comment se juge un mot du web : comme un nom de site, avec son domaine (null : il n'en a pas), ou comme un mot cherché. */
-type Scope = { readonly site: true; readonly tld: string | null } | { readonly site: false }
-const SEARCHED: Scope = { site: false }
+/**
+ * Comment se juge un mot du web : comme un nom de site, avec son domaine (null : il n'en a pas), ou comme un mot cherché.
+ * `search` : le mot est dans une recherche, pas dans un texte qui est tout entier une adresse ou un nom de site.
+ */
+type Scope =
+  | { readonly site: true; readonly tld: string | null; readonly search: boolean }
+  | { readonly site: false; readonly search: true }
+const SEARCHED: Scope = { site: false, search: true }
 
 /**
  * Un mot d'une recherche qui a la forme d'un nom de site : `site:` puis un nom, ou un nom suivi d'un domaine connu
@@ -180,8 +185,8 @@ function siteIn(token: string): Scope | null {
   const labels = labelsOf(host)
   const last = labels.length > 1 ? labels.at(-1) : undefined
   const tld = last ? unicodeHost(last).toLowerCase() : null
-  if (named) return { site: true, tld }
-  return tld !== null && knownTld(tld) ? { site: true, tld } : null
+  if (named) return { site: true, tld, search: true }
+  return tld !== null && knownTld(tld) ? { site: true, tld, search: true } : null
 }
 
 /**
@@ -193,7 +198,7 @@ function siteIn(token: string): Scope | null {
 function scopesOf(text: string, chars: readonly string[]): (at: number) => Scope {
   const whole = tldOf(text)
   if (whole !== null) {
-    const site: Scope = { site: true, tld: whole }
+    const site: Scope = { site: true, tld: whole, search: false }
     return () => site
   }
   const scopes: Scope[] = []
@@ -232,7 +237,9 @@ function atHome(word: readonly string[], tld: string | null): boolean {
  * ou grec a presque toujours un sosie, mais aussi une lettre qui n'en a pas, et ne se marque pas (R161 de #595, second tour,
  * M1). Deux listes, comme Chromium (R159 de #598, M1) : un mot tout entier dans la liste stricte se marque partout ; un mot
  * tout entier dans la liste large se marque aussi, dans un nom de site, sauf sous un domaine où son écriture est chez elle
- * (`scope`, voir {@link WHOLE_SCRIPT} et {@link scopesOf}) ; un mot cherché ne prend que la liste stricte.
+ * (`scope`, voir {@link WHOLE_SCRIPT} et {@link scopesOf}) ; un mot cherché ne prend que la liste stricte. Dans une
+ * recherche, un mot d'une seule lettre ne se juge pas ainsi : c'est un mot de la langue (les prépositions russes et bulgares, la conjonction ukrainienne, l'article grec), pas un
+ * sosie (R159 de #598, second tour, F1).
  */
 function markedAt(chars: readonly string[], web = false, scope: (at: number) => Scope = () => SEARCHED): Set<number> {
   const marked = new Set<number>()
@@ -243,7 +250,7 @@ function markedAt(chars: readonly string[], web = false, scope: (at: number) => 
       word.forEach((i, k) => { if (LETTER.test(letters[k] ?? "") && !LATIN.test(letters[k] ?? "")) marked.add(i) })
     }
     const judged = word.length > 0 ? scope(word[0] ?? 0) : SEARCHED
-    if (web) {
+    if (web && !(judged.search && word.length === 1)) {
       const strict = letters.every((char) => passesForLatin(char, false))
       const wide = !strict && judged.site && letters.every((char) => passesForLatin(char, true)) && !atHome(letters, judged.tld)
       if (strict || wide) word.forEach((i, k) => { if (wideTwin(letters[k] ?? "")) marked.add(i) })

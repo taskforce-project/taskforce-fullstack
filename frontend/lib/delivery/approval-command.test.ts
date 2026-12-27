@@ -259,6 +259,31 @@ describe("deux listes, comme Chromium : la stricte partout, la large hors du dom
   })
 })
 
+describe("dans une recherche, un mot d'une seule lettre est un mot de la langue, pas un sosie (R159 de #598, second tour, F1)", () => {
+  it("une vraie recherche de plusieurs mots, russe, ukrainienne, bulgare ou grecque, se lit telle quelle", () => {
+    // « kofe s molokom », « dom u morya », « a takzhe », « kava i chai », « kafe s mlyako », « o kairos stin athina ».
+    for (const search of ["\u043a\u043e\u0444\u0435 \u0441 \u043c\u043e\u043b\u043e\u043a\u043e\u043c",
+      "\u0434\u043e\u043c \u0443 \u043c\u043e\u0440\u044f", "\u0430 \u0442\u0430\u043a\u0436\u0435",
+      "\u043a\u0430\u0432\u0430 \u0456 \u0447\u0430\u0439", "\u043a\u0430\u0444\u0435 \u0441 \u043c\u043b\u044f\u043a\u043e",
+      "\u03bf \u03ba\u03b1\u03b9\u03c1\u03cc\u03c2 \u03c3\u03c4\u03b7\u03bd \u03b1\u03b8\u03ae\u03bd\u03b1", "\u0441"]) {
+      expect(webCodes(search)).toEqual([])
+    }
+  })
+
+  it("un mot de plus d'une lettre s'y juge toujours, et un caractère qui ne se voit pas s'y marque toujours", () => {
+    expect(webCodes(`${VISA} login`)).toEqual(["U+0475", "U+0456", "U+0455", "U+0430"])
+    expect(webCodes("\u0441\u043e login")).toEqual(["U+0441", "U+043E"])
+    expect(webCodes("\uff41 login")).toEqual(["U+FF41"])
+  })
+
+  it("dans un texte qui est tout entier une adresse ou un nom de site, un mot d'une seule lettre se juge comme les autres", () => {
+    expect(webCodes("https://\u0441.com/")).toEqual(["U+0441"])
+    expect(webCodes("https://example.com/\u0441")).toEqual(["U+0441"])
+    expect(webCodes("\u0441\uff0ecom")).toEqual(["U+0441", "U+FF0E"])
+    expect(webCodes(`https://${KARTA}.ru\uff0e/\u0441`)).toEqual(["U+FF0E", "U+0441"])
+  })
+})
+
 describe("un nom se coupe sur les points qu'un navigateur lit comme un point (UTS #46), et ces points se marquent sur le web "
   + "(R159 de #598, second tour, N1)", () => {
   const DOTS = ["\u3002", "\uff0e", "\uff61"]
