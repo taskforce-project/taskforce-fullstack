@@ -1488,6 +1488,7 @@ public class IssueService {
             .updatedAt(issue.getUpdatedAt())
             .origin(issue.textOriginFor(DelegatedAgent.writingRun().orElse(null)))
             .imported(issue.getImportedFrom() != null)
+            .projectOrigin(issue.getProject().getOrigin())
             .build();
     }
 
@@ -1498,6 +1499,8 @@ public class IssueService {
             .identifier(issue.getProject().getIdentifier() + "-" + issue.getSequenceNumber())
             .title(issue.getTitle())
             .status(toStatusResponse(issue.getStatus()))
+            .origin(issue.textOriginFor(DelegatedAgent.writingRun().orElse(null)))
+            .imported(issue.getImportedFrom() != null)
             .build();
     }
 

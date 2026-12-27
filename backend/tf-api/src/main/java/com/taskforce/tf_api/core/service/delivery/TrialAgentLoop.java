@@ -457,7 +457,9 @@ public class TrialAgentLoop {
                 .append(c.getCreatedAt() == null ? "" : ", " + c.getCreatedAt().format(DAY)).append(": ")
                 .append(clip(c.getContent().strip(), MAX_TEXT).replace("\n", "\n  ")).append('\n'));
         }
-        sb.append("\nProject: ").append(issue.getProjectName() == null ? "(unnamed)" : issue.getProjectName()).append('\n');
+        // Le nom du projet, coupé comme un titre quand il vient du dehors (V142).
+        sb.append("\nProject: ").append(issue.getProjectName() == null ? "(unnamed)"
+            : TextOrigin.titleShown(issue.getProjectOrigin(), issue.getProjectName())).append('\n');
         if (!others.isEmpty()) {
             sb.append("Other issues of the project:\n");
             others.forEach(other -> sb.append("- ").append(other.getIdentifier()).append(' ').append(other.getTitle())

@@ -146,6 +146,9 @@ public class LocalRunnerService {
             // l'espace. Les mêmes partent avec la mission et entrent à son dossier.
             List<MissionSources.Source> sources = missionSources.of(issue, project.getWorkspace().getId(),
                 followUp == null ? List.of() : followUp.comments().stream().map(RunnerClaimResponse.Comment::text).toList());
+            // Le nom du projet, que le brief cite (V142) : un nom du dehors y entre coupé comme un titre, à l'état léger. Un
+            // niveau inconnu compte comme marqué.
+            TextOrigin projectLevel = project.getOrigin() == null ? TextOrigin.TEXT : project.getOrigin();
             RunnerClaimResponse claim = new RunnerClaimResponse(
                 runId,
                 issue.getId(),
@@ -153,7 +156,7 @@ public class LocalRunnerService {
                 issue.getTitle(),
                 issue.getDescription(),
                 project.getId(),
-                project.getName(),
+                TextOrigin.titleShown(projectLevel, project.getName()),
                 project.getWorkspace().getSlug(),
                 project.getRepoFullName(),
                 candidate.getModel(),
@@ -165,7 +168,8 @@ public class LocalRunnerService {
                 issue.getImportedFrom(),
                 issue.writtenOrigin() == TextOrigin.TEXT,
                 issue.commentedByAgent(),
-                issue.writtenOrigin() == TextOrigin.TITLES);
+                issue.writtenOrigin() == TextOrigin.TITLES,
+                projectLevel.marked());
 
             String externalRef = "runner:" + runner.clientId() + ":" + UUID.randomUUID();
             int won = runRepository.claim(runId, runner.clientId(), externalRef, now,

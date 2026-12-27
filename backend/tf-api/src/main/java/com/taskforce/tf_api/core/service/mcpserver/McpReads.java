@@ -19,6 +19,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.taskforce.tf_api.core.dto.response.ChecklistItemResponse;
 import com.taskforce.tf_api.core.dto.response.IssueCommentResponse;
 import com.taskforce.tf_api.core.dto.response.IssueResponse;
+import com.taskforce.tf_api.core.dto.response.IssueSummaryResponse;
 import com.taskforce.tf_api.core.dto.response.KnowledgeNodeResponse;
 import com.taskforce.tf_api.core.dto.response.KnowledgeSearchHit;
 import com.taskforce.tf_api.core.dto.response.ProjectResponse;
@@ -125,7 +126,10 @@ public class McpReads {
             case "get_issue" -> read(out, value);
             case "brain_search" -> notes(out, value);
             case "create_issue" -> {
-                if (value instanceof IssueResponse issue) out.issue(issue.getIdentifier(), issue.isImported(), issue.getOrigin());
+                if (value instanceof IssueResponse issue) {
+                    out.issue(issue.getIdentifier(), issue.isImported(), issue.getOrigin());
+                    names(out, issue);
+                }
             }
             case "check_checklist_item" -> {
                 if (value instanceof ChecklistItemResponse item) {
@@ -205,7 +209,7 @@ public class McpReads {
         }
     }
 
-    /** L'issue lue, sa checklist et son fil : chacun en entier. */
+    /** L'issue lue, sa checklist et son fil : chacun en entier ; le nom de son projet et le titre de son parent. */
     private void read(Outside out, Object value) {
         if (!(value instanceof Map<?, ?> map) || !(map.get("issue") instanceof IssueResponse issue)) {
             out.add(null, UNKNOWN, TextOrigin.TEXT);
@@ -213,10 +217,27 @@ public class McpReads {
         }
         String key = issue.getIdentifier();
         out.issue(key, issue.isImported(), issue.getOrigin());
+        names(out, issue);
         items(value, "checklist", ChecklistItemResponse.class)
             .forEach(item -> out.add(key, CortexGate.CHECKLIST_BY_AGENT, item.getOrigin()));
         items(value, "comments", IssueCommentResponse.class)
             .forEach(comment -> out.add(key, CortexGate.COMMENT_BY_AGENT, comment.getOrigin()));
+    }
+
+    /**
+     * Ce qu'une issue rend encore par leur nom seul : le nom de son projet et le titre de son parent, chacun à l'état léger
+     * quand il vient du dehors ({@link TaskforceMcpTools#named}).
+     */
+    private static void names(Outside out, IssueResponse issue) {
+        out.add(projectKey(issue.getIdentifier()), CortexGate.PROJECT_BY_AGENT, titles(issue.getProjectOrigin()));
+        IssueSummaryResponse parent = issue.getParent();
+        if (parent != null) out.issue(parent.getIdentifier(), parent.isImported(), titles(parent.getOrigin()));
+    }
+
+    /** La clé du projet d'une issue, depuis la sienne ({@code WEB-12} : {@code WEB}). */
+    private static String projectKey(String issueKey) {
+        int dash = issueKey == null ? -1 : issueKey.lastIndexOf('-');
+        return dash > 0 ? issueKey.substring(0, dash) : null;
     }
 
     /**

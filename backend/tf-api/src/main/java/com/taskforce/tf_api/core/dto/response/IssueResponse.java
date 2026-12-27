@@ -78,4 +78,8 @@ public class IssueResponse {
     /** Importée d'un outil de l'entreprise (V126) : pour le serveur seul, comme son niveau. */
     @JsonIgnore
     private boolean imported;
+
+    /** Le niveau de son projet (V142), dont elle rend le nom : pour le serveur seul, comme son niveau. */
+    @JsonIgnore
+    private TextOrigin projectOrigin;
 }

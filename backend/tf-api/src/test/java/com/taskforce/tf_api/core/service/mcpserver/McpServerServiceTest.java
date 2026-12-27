@@ -457,7 +457,8 @@ class McpServerServiceTest {
 
     private void anIssue(com.taskforce.tf_api.core.model.TextOrigin origin, boolean imported) {
         when(issueService.getIssue("acme", 12L, 5L, 7L)).thenReturn(IssueResponse.builder().id(5L).identifier("WEB-5")
-            .title("Fix the footer").origin(origin).imported(imported).build());
+            .title("Fix the footer").origin(origin).imported(imported)
+            .projectOrigin(com.taskforce.tf_api.core.model.TextOrigin.PEOPLE).build());
         when(issueService.listChecklist("acme", 12L, 5L, 7L)).thenReturn(List.of());
         when(issueService.listComments("acme", 12L, 5L, 7L)).thenReturn(List.of());
     }

@@ -37,6 +37,8 @@ import com.taskforce.tf_api.core.harness.rules.RulesBundle;
  * @param textFromTitles   un modèle a rédigé le texte de la tâche depuis des titres seuls dont l'un était marqué, et une
  *                         personne l'a approuvé (la spec d'une issue, V142) : la mission part avec l'état léger, celui d'un
  *                         titre marqué. Faux quand {@code writtenByAgent} le dit déjà en entier
+ * @param projectNameMarked le nom du projet vient du dehors (un agent l'a écrit, ou un import l'a apporté) : le brief le
+ *                         cite, coupé comme un titre, et la mission part avec l'état léger, comme pour {@code textFromTitles}
  */
 public record RunnerClaimResponse(
     Long runId,
@@ -57,7 +59,8 @@ public record RunnerClaimResponse(
     String importedFrom,
     boolean writtenByAgent,
     boolean commentByAgent,
-    boolean textFromTitles
+    boolean textFromTitles,
+    boolean projectNameMarked
 ) {
 
     /** Une tâche neuve. */
@@ -65,7 +68,7 @@ public record RunnerClaimResponse(
                                String projectName, String workspaceSlug, String repoFullName, String model,
                                LocalDateTime sessionExpiresAt, RulesBundle rules, String testCommand) {
         this(runId, issueId, issueKey, title, description, projectId, projectName, workspaceSlug, repoFullName, model,
-            sessionExpiresAt, rules, testCommand, null, List.of(), null, false, false, false);
+            sessionExpiresAt, rules, testCommand, null, List.of(), null, false, false, false, false);
     }
 
     /** Une tâche, neuve ou reprise, sans source fournie. */
@@ -73,7 +76,7 @@ public record RunnerClaimResponse(
                                String projectName, String workspaceSlug, String repoFullName, String model,
                                LocalDateTime sessionExpiresAt, RulesBundle rules, String testCommand, FollowUp followUp) {
         this(runId, issueId, issueKey, title, description, projectId, projectName, workspaceSlug, repoFullName, model,
-            sessionExpiresAt, rules, testCommand, followUp, List.of(), null, false, false, false);
+            sessionExpiresAt, rules, testCommand, followUp, List.of(), null, false, false, false, false);
     }
 
     /**

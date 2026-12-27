@@ -31,6 +31,7 @@ import com.taskforce.tf_api.core.dto.request.UpdateChecklistItemRequest;
 import com.taskforce.tf_api.core.dto.response.AssistantAnswer;
 import com.taskforce.tf_api.core.dto.response.IssueResponse;
 import com.taskforce.tf_api.core.dto.response.IssueStatusResponse;
+import com.taskforce.tf_api.core.dto.response.IssueSummaryResponse;
 import com.taskforce.tf_api.core.dto.response.KnowledgeNodeResponse;
 import com.taskforce.tf_api.core.dto.response.KnowledgeSearchHit;
 import com.taskforce.tf_api.core.dto.response.UserSummaryResponse;
@@ -128,7 +129,7 @@ public class TaskforceMcpTools {
                 (slug, userId, args) -> {
                     long projectId = requiredLong(args, "projectId");
                     long issueId = requiredLong(args, "issueId");
-                    var issue = issueService.getIssue(slug, projectId, issueId, userId);
+                    var issue = named(issueService.getIssue(slug, projectId, issueId, userId));
                     var checklist = issueService.listChecklist(slug, projectId, issueId, userId);
                     var comments = issueService.listComments(slug, projectId, issueId, userId);
                     Map<String, Object> out = new LinkedHashMap<>();
@@ -201,7 +202,7 @@ public class TaskforceMcpTools {
                     request.setAssigneeId(optionalLong(args, "assigneeId"));
                     request.setStatusId(optionalLong(args, "statusId"));
                     request.setDueDate(optionalDate(args, "dueDate"));
-                    return issueService.createIssue(slug, requiredLong(args, "projectId"), request, userId);
+                    return named(issueService.createIssue(slug, requiredLong(args, "projectId"), request, userId));
                 }),
 
             new McpTool("update_issue", "Update issue",
@@ -333,19 +334,43 @@ public class TaskforceMcpTools {
     }
 
     /**
-     * Une issue dans une liste : les champs que la liste annonce, et de son texte, son titre seul (V142). D'où vient son
-     * texte reste au serveur, pour ce que la réponse rend du dehors ({@link McpReads}).
+     * Une issue dans une liste : les champs que la liste annonce, et de son texte, son titre seul (V142), coupé quand il
+     * vient du dehors ({@link TextOrigin#titleShown}) ; celui de l'issue de la mission reste entier. D'où vient son texte
+     * reste au serveur, pour ce que la réponse rend du dehors ({@link McpReads}).
      */
     public record ListedIssue(Long id, String key, Long projectId, String title, IssueStatusResponse status,
                               UserSummaryResponse assignee, IssuePriority priority, LocalDate dueDate,
                               @JsonIgnore boolean imported, @JsonIgnore TextOrigin origin) {
 
         static ListedIssue of(IssueResponse issue) {
+            return of(issue, null);
+        }
+
+        /** L'issue, dans la liste que lit la mission de l'issue {@code own} (nulle hors d'une mission). */
+        static ListedIssue of(IssueResponse issue, Long own) {
             if (issue == null) return null;
-            return new ListedIssue(issue.getId(), issue.getIdentifier(), issue.getProjectId(), issue.getTitle(),
+            String title = own != null && own.equals(issue.getId()) ? issue.getTitle()
+                : TextOrigin.titleShown(issue.getOrigin(), issue.getTitle());
+            return new ListedIssue(issue.getId(), issue.getIdentifier(), issue.getProjectId(), title,
                 issue.getStatus(), issue.getAssignee(), issue.getPriority(), issue.getDueDate(), issue.isImported(),
                 issue.getOrigin());
         }
+    }
+
+    /**
+     * Ce qu'une issue rend par leur nom seul, tel qu'un agent le lit (V142) : le nom de son projet et le titre de son
+     * parent, coupés quand ils viennent du dehors ({@link TextOrigin#titleShown}) ; le titre de l'issue de la mission reste
+     * entier. {@link McpReads} les compte à l'état léger.
+     */
+    static IssueResponse named(IssueResponse issue) {
+        if (issue == null) return null;
+        issue.setProjectName(TextOrigin.titleShown(issue.getProjectOrigin(), issue.getProjectName()));
+        IssueSummaryResponse parent = issue.getParent();
+        Long own = DelegatedAgent.missionIssue().orElse(null);
+        if (parent != null && !(own != null && own.equals(parent.getId()))) {
+            parent.setTitle(TextOrigin.titleShown(parent.getOrigin(), parent.getTitle()));
+        }
+        return issue;
     }
 
     /**
@@ -369,8 +394,9 @@ public class TaskforceMcpTools {
             KnowledgeNodeResponse node = hit.getNode();
             if (node == null || !TextOrigin.whole(node.getOrigin())) return hit;
             if (ownIssue != null && "ISSUE".equals(node.getRefType()) && ownIssue.equals(node.getRefId())) return hit;
-            return new NoteSeen(new NoteTitle(node.getId(), node.getType(), node.getDomain(), node.getTitle(),
-                node.getUpdatedAt()), hit.getScore(), hidden(node.getId()), node.getOrigin());
+            return new NoteSeen(new NoteTitle(node.getId(), node.getType(), node.getDomain(),
+                TextOrigin.titleShown(node.getOrigin(), node.getTitle()), node.getUpdatedAt()), hit.getScore(),
+                hidden(node.getId()), node.getOrigin());
         }
     }
 
@@ -386,7 +412,8 @@ public class TaskforceMcpTools {
     }
 
     private static List<ListedIssue> listed(List<IssueResponse> issues) {
-        return issues.stream().map(ListedIssue::of).toList();
+        Long own = DelegatedAgent.missionIssue().orElse(null);
+        return issues.stream().map(issue -> ListedIssue.of(issue, own)).toList();
     }
 
     public Optional<McpTool> find(String name) {

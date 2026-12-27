@@ -54,6 +54,19 @@ public enum TextOrigin {
         return this == PEOPLE ? PEOPLE : TITLES;
     }
 
+    /** Ce qu'un titre ou un nom du dehors montre de lui quand il compte comme un titre seul : ses premiers caractères. */
+    public static final int TITLE_SHOWN = 120;
+
+    /**
+     * Un titre ou un nom de niveau {@code level}, tel qu'un agent le lit seul, sans le reste de son texte : entier quand des
+     * personnes l'ont écrit ; coupé à {@link #TITLE_SHOWN} caractères sinon, avec des points de suite, pour qu'un titre du
+     * dehors reste un titre. Un niveau inconnu compte comme marqué.
+     */
+    public static String titleShown(TextOrigin level, String title) {
+        if (level == PEOPLE || title == null || title.codePointCount(0, title.length()) <= TITLE_SHOWN) return title;
+        return title.substring(0, title.offsetByCodePoints(0, TITLE_SHOWN)) + "\u2026";
+    }
+
     /**
      * Le run gardé à côté de la marque d'un texte qui vient d'être écrit, son niveau d'avant ({@code before}) et son run
      * d'avant ({@code run}) donnés : la mission qui écrit ({@code writer}), si le texte n'avait pas de marque ou ne portait
