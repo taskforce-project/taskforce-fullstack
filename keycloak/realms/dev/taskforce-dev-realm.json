@@ -1,7 +1,7 @@
 {
   "realm": "taskforce-dev",
   "enabled": true,
-  "displayName": "Taskforce Development",
+  "displayName": "TaskForce",
   "loginTheme": "taskforce",
   "registrationAllowed": false,
   "resetPasswordAllowed": true,

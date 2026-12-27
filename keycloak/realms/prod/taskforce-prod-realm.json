@@ -1,9 +1,9 @@
 {
   "realm": "taskforce-prod",
   "enabled": true,
-  "displayName": "Taskforce Production",
+  "displayName": "TaskForce",
   "loginTheme": "taskforce",
-  "displayNameHtml": "<div class=\"kc-logo-text\"><span>Taskforce</span></div>",
+  "displayNameHtml": "<div class=\"kc-logo-text\"><span>TaskForce</span></div>",
   "accessTokenLifespan": 300,
   "accessTokenLifespanForImplicitFlow": 600,
   "ssoSessionIdleTimeout": 28800,

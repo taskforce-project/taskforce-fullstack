@@ -83,10 +83,13 @@ node -e '
     const on = (realm.requiredActions || []).filter((a) => ["CONFIGURE_TOTP", "webauthn-register", "UPDATE_PASSWORD"].includes(a.alias) && a.enabled);
     const client = realm.clients.find((c) => c.clientId === "taskforce-api");
     const ok = flow(realm) === flow(prod) && Array.isArray(realm.requiredActions) && on.length === 0 &&
-      realm.registrationAllowed === false && client.baseUrl === back;
-    console.log((ok ? "ok    " : "FAIL  ") + file + ": the same first sign-in, none of those actions of Keycloak, no sign-up page of its own, the way back to its app");
+      realm.registrationAllowed === false && client.baseUrl === back && realm.displayName === "TaskForce";
+    console.log((ok ? "ok    " : "FAIL  ") + file + ": the same first sign-in, none of those actions of Keycloak, no sign-up page of its own, the way back to its app, named TaskForce");
     if (!ok) wrong += 1;
   }
+  const named = prod.displayName === "TaskForce" && !/Taskforce/.test(prod.displayNameHtml || "");
+  console.log((named ? "ok    " : "FAIL  ") + "prod/taskforce-prod-realm.json: named TaskForce");
+  if (!named) wrong += 1;
   process.exit(wrong ? 1 : 0);
 ' "$(host_path "$ROOT")" || FAILED=1
 
@@ -110,6 +113,10 @@ K create identity-provider/instances -r "$REALM" -s alias=later -s providerId=oi
   -s config.clientId=trusted-client -s config.clientSecret="$TRUSTED_SECRET" -s config.clientAuthMethod=client_secret_post \
   -s config.validateSignature=false -s 'config.defaultScope=openid email profile' > /dev/null 2>&1
 
+# Names an administrator chose: kc-setup.sh keeps them.
+K update "realms/$REALM" -s 'displayName=Acme sign-in' > /dev/null
+K update identity-provider/instances/github -r "$REALM" -s 'displayName=GitHub Enterprise' > /dev/null
+
 echo "--- ops/kc-setup.sh again, without any secret"
 KC_CONTAINER="$NAME" bash "$ROOT/ops/kc-setup.sh"
 
@@ -130,6 +137,7 @@ node -e '
   for (const key of ["firstBrokerLoginFlow", "authenticationFlows", "authenticatorConfig", "requiredActions", "users"]) delete realm[key];
   for (const client of realm.clients) delete client.baseUrl;
   realm.registrationAllowed = true;
+  realm.displayName = "Taskforce Production";
   process.stdout.write(JSON.stringify(realm));
 ' "$(host_path "$ROOT/keycloak/realms/prod/taskforce-prod-realm.json")" "$INSTALLED" \
   | docker exec -i "$NAME" /opt/keycloak/bin/kcadm.sh create realms -f - > /dev/null

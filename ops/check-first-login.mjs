@@ -370,9 +370,10 @@ async function createAccount(email) {
 
 // ---------------------------------------------------------------- the rule in Keycloak's settings
 // What the realm holds by itself: its file alone, before kc-setup.sh, and after it.
-async function realmRule(label) {
+async function realmRule(label, name = 'TaskForce') {
   const realm = await admin('');
   check(`${label}: the realm's first sign-in is ${FLOW}`, realm.firstBrokerLoginFlow === FLOW, realm.firstBrokerLoginFlow);
+  check(`its pages and emails name it "${name}"`, realm.displayName === name, `displayName=${realm.displayName}`);
   check('Keycloak\'s own sign-up page is closed: people sign up through TaskForce', realm.registrationAllowed === false,
     `registrationAllowed=${realm.registrationAllowed}`);
   const providers = await admin('/identity-provider/instances');
@@ -408,11 +409,13 @@ async function realmRule(label) {
   check('its pages lead back to the app\'s sign-in', client && client.baseUrl === `${APP_URL}/auth/login`, client && client.baseUrl);
 }
 
-async function providerRule() {
+async function providerRule(githubName = 'GitHub') {
   const github = await admin('/identity-provider/instances/github');
   check('GitHub: its address is not taken as confirmed', github.trustEmail === false, `trustEmail=${github.trustEmail}`);
+  check(`  and its pages and emails name it "${githubName}"`, github.displayName === githubName, `displayName=${github.displayName}`);
   const google = await admin('/identity-provider/instances/google');
   check('Google: on the same first sign-in', (google.firstBrokerLoginFlowAlias || FLOW) === FLOW, google.firstBrokerLoginFlowAlias);
+  check('  and named "Google"', google.displayName === 'Google', `displayName=${google.displayName}`);
 }
 
 // ---------------------------------------------------------------- the people
@@ -531,8 +534,9 @@ try {
     await existingAccountThroughTrustedProvider();
     await noEmail();
   } else if (phase === 'again') {
-    await realmRule('after kc-setup.sh again');
-    await providerRule();
+    // Names an administrator chose stay.
+    await realmRule('after kc-setup.sh again', 'Acme sign-in');
+    await providerRule('GitHub Enterprise');
     await alreadyLinked();
     await noAccount('later', 'ivan', TRUSTED.ivan.email, 'a provider added by hand on Keycloak\'s own flow, without an account');
   } else if (phase === 'settings') {

@@ -10,6 +10,7 @@
 #   c'est le mot de passe du compte qui les joint) ;
 # - le realm et chacun de ses fournisseurs passent par ce flow, y compris un fournisseur ajouté plus tard ;
 # - la page d'inscription de Keycloak reste fermée : on s'inscrit par TaskForce ;
+# - ses pages et ses e-mails disent « TaskForce », « GitHub » et « Google », sauf un nom qu'un administrateur a choisi ;
 # - une personne déjà liée se connecte comme avant, sans aucune page de Keycloak.
 # Essayé sur un Keycloak jetable avec de faux fournisseurs : ops/check-first-login.sh (CI : Keycloak - First sign-in).
 #
@@ -157,6 +158,21 @@ else
   echo "[kc-setup] la page d'inscription de Keycloak : fermée"
 fi
 
+# ---- Le nom que ses pages et ses e-mails donnent au realm : « TaskForce », sauf un nom choisi par un administrateur ----
+# Seuls un nom vide et les anciens noms des fichiers de realm sont remplacés.
+SHOWN="$(K get "realms/$REALM" --fields displayName --format csv --noquotes | tr -d '\r')"
+case "$SHOWN" in
+  ""|"Taskforce"|"Taskforce Production"|"Taskforce Development")
+    K update "realms/$REALM" -s displayName=TaskForce >/dev/null
+    echo "[kc-setup] nom du realm : « TaskForce » (était « $SHOWN »)" ;;
+  TaskForce) echo "[kc-setup] nom du realm : « TaskForce »" ;;
+  *) echo "[kc-setup] nom du realm : « $SHOWN », gardé" ;;
+esac
+OLD_HTML='<div class="kc-logo-text"><span>Taskforce</span></div>'
+if [ "$(K get "realms/$REALM" --fields displayNameHtml --format csv --noquotes | tr -d '\r')" = "$OLD_HTML" ]; then
+  K update "realms/$REALM" -s 'displayNameHtml=<div class="kc-logo-text"><span>TaskForce</span></div>' >/dev/null
+fi
+
 # ---- Les actions de Keycloak que TaskForce n'utilise pas sont éteintes ----
 # Les codes à usage unique et les passkeys vivent dans TaskForce, et le mot de passe s'y change : Keycloak n'en
 # demande aucun. VERIFY_EMAIL reste : c'est par elle que Keycloak tient une adresse pour confirmée.
@@ -182,12 +198,17 @@ else
 fi
 
 # ---- IdP (create-or-update, idempotent) ----
-# ensure_idp <alias> <provider> <scope> <trustEmail> <client id> <secret>
+# ensure_idp <alias> <provider> <scope> <trustEmail> <client id> <secret> <nom affiché>
 ensure_idp(){
-  local alias="$1" provider="$2" scope="$3" trust="$4" cid="$5" secret="$6" action
+  local alias="$1" provider="$2" scope="$3" trust="$4" cid="$5" secret="$6" name="$7" action
   local rule=(-s "trustEmail=$trust" -s "firstBrokerLoginFlowAlias=$FLOW_NAME")
   local exists=false
   if K get "identity-provider/instances/$alias" -r "$REALM" >/dev/null 2>&1; then exists=true; fi
+  # Sans nom, Keycloak écrit l'alias avec une capitale (« Github ») : le nom s'écrit, sauf celui qu'un administrateur a choisi.
+  if ! $exists || [ -z "$(K get "identity-provider/instances/$alias" -r "$REALM" --fields displayName --format csv --noquotes \
+      | tr -d '\r')" ]; then
+    rule+=(-s "displayName=$name")
+  fi
   if [ -n "$cid" ] && [ -n "$secret" ]; then
     local base=(-s "providerId=$provider" -s enabled=true -s storeToken=false "${rule[@]}" \
           -s "config.clientId=$cid" -s "config.clientSecret=$secret" -s "config.defaultScope=$scope")
@@ -204,8 +225,8 @@ ensure_idp(){
   fi
   echo "[kc-setup] IdP '$alias' ($provider) : $action, trustEmail=$trust, flow '$FLOW_NAME'"
 }
-ensure_idp github github "user:email read:user" false "${GITHUB_IDP_CLIENT_ID:-}" "${GITHUB_IDP_CLIENT_SECRET:-}"
-ensure_idp google google "openid profile email" true "${GOOGLE_IDP_CLIENT_ID:-}" "${GOOGLE_IDP_CLIENT_SECRET:-}"
+ensure_idp github github "user:email read:user" false "${GITHUB_IDP_CLIENT_ID:-}" "${GITHUB_IDP_CLIENT_SECRET:-}" GitHub
+ensure_idp google google "openid profile email" true "${GOOGLE_IDP_CLIENT_ID:-}" "${GOOGLE_IDP_CLIENT_SECRET:-}" Google
 
 # ---- Chaque fournisseur du realm passe par ce flow, ceux qu'on ajoute à la main compris ----
 K get identity-provider/instances -r "$REALM" --fields alias,firstBrokerLoginFlowAlias --format csv --noquotes | tr -d '\r' \
