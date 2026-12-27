@@ -72,6 +72,8 @@ class McpServerServiceTest {
     @Mock private com.taskforce.tf_api.core.repository.WorkspaceMemberRepository members;
     @Mock private com.taskforce.tf_api.core.repository.WorkspaceRepository workspaces;
     @Mock private com.taskforce.tf_api.core.service.AuditService audit;
+    @Mock private com.taskforce.tf_api.core.repository.IssueRepository issueRepository;
+    @Mock private com.taskforce.tf_api.core.repository.DeliveryRunRepository runRepository;
 
     private McpServerService service;
 
@@ -80,7 +82,8 @@ class McpServerServiceTest {
         TaskforceMcpTools tools = new TaskforceMcpTools(mapper, projectService, issueService, smartAssignService,
             brainSearchService, analyticsService, agentService, gestures, projectGestures);
         service = new McpServerService(tools, mapper, userRepository, identityResolver,
-            new com.taskforce.tf_api.core.harness.rules.HarnessRulesService(ruleSets, members, com.taskforce.tf_api.core.service.TestPersonIds.inMemory()), workspaces, audit);
+            new com.taskforce.tf_api.core.harness.rules.HarnessRulesService(ruleSets, members, com.taskforce.tf_api.core.service.TestPersonIds.inMemory()), workspaces, audit,
+            new McpReads(issueRepository, runRepository, mapper));
         lenient().when(workspaces.findBySlug("acme")).thenReturn(Optional.of(com.taskforce.tf_api.core.model.Workspace.builder()
             .id(3L).slug("acme").owner(User.builder().id(1L).email("owner@taskforce.dev").build()).build()));
         // Sans clé d'issue, les arguments passent tels quels ; les gestes répondent par leur phrase.
@@ -448,6 +451,66 @@ class McpServerServiceTest {
         JsonNode result = callTool(personalToken(), "list_projects", Map.of());
 
         assertThat(result.path("structuredContent").path("total").asInt()).isZero();
+    }
+
+    // ------------------------------------------------------------------ ce qu'une réponse rend du dehors (V142)
+
+    private void anIssue(com.taskforce.tf_api.core.model.TextOrigin origin, boolean imported) {
+        when(issueService.getIssue("acme", 12L, 5L, 7L)).thenReturn(IssueResponse.builder().id(5L).identifier("WEB-5")
+            .title("Fix the footer").origin(origin).imported(imported).build());
+        when(issueService.listChecklist("acme", 12L, 5L, 7L)).thenReturn(List.of());
+        when(issueService.listComments("acme", 12L, 5L, 7L)).thenReturn(List.of());
+    }
+
+    @Test
+    @DisplayName("la réponse porte au premier niveau de son texte ce qu'elle rend du dehors ; rien quand tout vient de personnes")
+    void the_reply_carries_what_it_returns_from_outside() throws Exception {
+        anIssue(com.taskforce.tf_api.core.model.TextOrigin.TEXT, true);
+
+        JsonNode result = callTool(user(), "get_issue", Map.of("projectId", 12, "issueId", 5));
+
+        JsonNode text = mapper.readTree(result.path("content").get(0).path("text").asText());
+        assertThat(text.path("outside").path("level").asText()).isEqualTo("text");
+        assertThat(text.path("outside").path("reads").get(0).path("key").asText()).isEqualTo("WEB-5");
+        assertThat(text.path("outside").path("reads").get(0).path("from").asText())
+            .isEqualTo(com.taskforce.tf_api.core.service.agent.CortexGate.IMPORTED);
+        assertThat(result.path("structuredContent").path("outside").path("level").asText()).isEqualTo("text");
+        // Le niveau reste au serveur : la réponse ne le porte qu'ici.
+        assertThat(text.path("issue").has("origin")).isFalse();
+        assertThat(text.path("issue").has("imported")).isFalse();
+
+        anIssue(com.taskforce.tf_api.core.model.TextOrigin.PEOPLE, false);
+        JsonNode clean = callTool(user(), "get_issue", Map.of("projectId", 12, "issueId", 5));
+        assertThat(mapper.readTree(clean.path("content").get(0).path("text").asText()).has("outside")).isFalse();
+    }
+
+    @Test
+    @DisplayName("le dossier de la mission garde chaque lecture de sa session ; l'appel d'une personne n'y entre pas")
+    void a_missions_reads_are_kept_for_its_run() {
+        anIssue(com.taskforce.tf_api.core.model.TextOrigin.TITLES, false);
+
+        callTool(delegated(), "get_issue", Map.of("projectId", 12, "issueId", 5));
+        callTool(user(), "get_issue", Map.of("projectId", 12, "issueId", 5));
+
+        ArgumentCaptor<String> origins = ArgumentCaptor.forClass(String.class);
+        verify(runRepository).recordRead(eq(100L), eq("get_issue"), origins.capture(), any());
+        assertThat(origins.getValue()).contains("\"WEB-5\"").contains("\"titles\"");
+    }
+
+    @Test
+    @DisplayName("dans le doute, quand ce qu'elle rend ne se lit pas, la réponse rend un texte du dehors")
+    void a_reply_that_cannot_be_read_counts_as_outside() throws Exception {
+        when(smartAssignService.recommend("acme", 12L, 5L, 7L))
+            .thenReturn(com.taskforce.tf_api.core.dto.response.SmartAssignResponse.builder().strategy("rules").build());
+        when(issueRepository.findById(5L)).thenThrow(new IllegalStateException("database down"));
+
+        // En session déléguée : aucune règle ne couvre la recommandation, que le runner demande ; une personne, elle, s'arrête.
+        JsonNode result = callTool(delegated(), "smart_assign", Map.of("projectId", 12, "issueId", 5));
+
+        assertThat(result.path("isError").asBoolean()).isFalse();
+        JsonNode outside = mapper.readTree(result.path("content").get(0).path("text").asText()).path("outside");
+        assertThat(outside.path("level").asText()).isEqualTo("text");
+        assertThat(outside.path("reads").get(0).path("from").asText()).isEqualTo(McpReads.UNKNOWN);
     }
 
     // ------------------------------------------------------------------ outillage

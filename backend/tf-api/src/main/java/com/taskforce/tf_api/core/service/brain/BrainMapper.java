@@ -43,6 +43,7 @@ public final class BrainMapper {
             .createdAt(n.getCreatedAt())
             .updatedAt(n.getUpdatedAt())
             .createdBy(n.getCreatedBy())
+            .origin(n.getOrigin())
             .build();
     }
 

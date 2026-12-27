@@ -1486,6 +1486,8 @@ public class IssueService {
             .pinned(Boolean.TRUE.equals(issue.getPinned()))
             .createdAt(issue.getCreatedAt())
             .updatedAt(issue.getUpdatedAt())
+            .origin(issue.textOriginFor(DelegatedAgent.writingRun().orElse(null)))
+            .imported(issue.getImportedFrom() != null)
             .build();
     }
 
@@ -1530,6 +1532,7 @@ public class IssueService {
             .isEdited(c.isEdited())
             .createdAt(c.getCreatedAt())
             .updatedAt(c.getUpdatedAt())
+            .origin(c.originFor(DelegatedAgent.writingRun().orElse(null)))
             .build();
     }
 

@@ -9,6 +9,7 @@ import static com.taskforce.tf_api.core.service.mcpserver.McpArgs.requiredBoolea
 import static com.taskforce.tf_api.core.service.mcpserver.McpArgs.requiredLong;
 import static com.taskforce.tf_api.core.service.mcpserver.McpArgs.requiredString;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import java.util.function.Supplier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -26,7 +28,11 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.taskforce.tf_api.core.dto.request.CreateIssueRequest;
 import com.taskforce.tf_api.core.dto.request.UpdateChecklistItemRequest;
 import com.taskforce.tf_api.core.dto.response.AssistantAnswer;
+import com.taskforce.tf_api.core.dto.response.IssueResponse;
+import com.taskforce.tf_api.core.dto.response.IssueStatusResponse;
+import com.taskforce.tf_api.core.dto.response.UserSummaryResponse;
 import com.taskforce.tf_api.core.enums.IssuePriority;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.service.AnalyticsService;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectService;
@@ -107,7 +113,7 @@ public class TaskforceMcpTools {
                     .build(),
                 true, READ, "GET", args -> "projects/" + requiredLong(args, "projectId") + "/issues",
                 (slug, userId, args) -> limited("issues", args,
-                    () -> issueService.listIssues(slug, requiredLong(args, "projectId"), userId))),
+                    () -> listed(issueService.listIssues(slug, requiredLong(args, "projectId"), userId)))),
 
             new McpTool("get_issue", "Get issue with context",
                 "Read one issue with its context: title, full description, status, priority, assignee, due date, its "
@@ -143,7 +149,7 @@ public class TaskforceMcpTools {
                 schema().integer("limit", "How many issues to return (default " + DEFAULT_LIMIT + ", at most " + MAX_LIMIT + ")", false)
                     .build(),
                 true, READ, "GET", args -> "my-issues",
-                (slug, userId, args) -> limited("issues", args, () -> issueService.listMyIssues(slug, userId))),
+                (slug, userId, args) -> limited("issues", args, () -> listed(issueService.listMyIssues(slug, userId)))),
 
             new McpTool("workspace_kpis", "Workspace KPIs",
                 "Health of the workspace: resolved issues, velocity, work in progress, issues at risk. Optionally for one project.",
@@ -305,17 +311,41 @@ public class TaskforceMcpTools {
                 false, null, "POST", args -> "assistant",
                 (slug, userId, args) -> {
                     AssistantAnswer answer = agentService.run(slug, userId, requiredString(args, "message", 4000));
-                    Map<String, Object> out = new LinkedHashMap<>();
-                    out.put("answer", answer.answer());
-                    out.put("mode", answer.mode());
-                    out.put("sources", answer.sources() != null ? answer.sources() : List.of());
-                    return out;
+                    return new CortexReply(answer.answer(), answer.mode(),
+                        answer.sources() != null ? answer.sources() : List.of(), answer.origin());
                 })
         );
     }
 
     public List<McpTool> all() {
         return tools;
+    }
+
+    /**
+     * Une issue dans une liste : les champs que la liste annonce, et de son texte, son titre seul (V142). D'où vient son
+     * texte reste au serveur, pour ce que la réponse rend du dehors ({@link McpReads}).
+     */
+    public record ListedIssue(Long id, String key, Long projectId, String title, IssueStatusResponse status,
+                              UserSummaryResponse assignee, IssuePriority priority, LocalDate dueDate,
+                              @JsonIgnore boolean imported, @JsonIgnore TextOrigin origin) {
+
+        static ListedIssue of(IssueResponse issue) {
+            if (issue == null) return null;
+            return new ListedIssue(issue.getId(), issue.getIdentifier(), issue.getProjectId(), issue.getTitle(),
+                issue.getStatus(), issue.getAssignee(), issue.getPriority(), issue.getDueDate(), issue.isImported(),
+                issue.getOrigin());
+        }
+    }
+
+    /**
+     * Ce que Cortex répond à un agent : sa réponse, son mode, les notes sur lesquelles il s'est appuyé ; et le niveau de ce
+     * qu'il a lu (V142), qui reste au serveur.
+     */
+    public record CortexReply(String answer, String mode, List<?> sources, @JsonIgnore TextOrigin origin) {
+    }
+
+    private static List<ListedIssue> listed(List<IssueResponse> issues) {
+        return issues.stream().map(ListedIssue::of).toList();
     }
 
     public Optional<McpTool> find(String name) {

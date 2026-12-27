@@ -4,6 +4,9 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.taskforce.tf_api.core.model.TextOrigin;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -36,4 +39,11 @@ public class KnowledgeNodeResponse {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private String createdBy;
+
+    /**
+     * Le niveau de la note (V142) : pour ce que le serveur rend à un agent, jamais envoyé au client, jamais reçu de
+     * lui.
+     */
+    @JsonIgnore
+    private TextOrigin origin;
 }

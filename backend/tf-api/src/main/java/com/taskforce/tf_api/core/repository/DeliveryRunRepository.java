@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
 import com.taskforce.tf_api.core.model.DeliveryRun;
@@ -155,4 +156,38 @@ public interface DeliveryRunRepository extends JpaRepository<DeliveryRun, Long> 
 
     /** Run d'un provider « pull » retrouvé par son handle (posé au claim). */
     Optional<DeliveryRun> findByExternalRef(String externalRef);
+
+    /**
+     * Une lecture de la mission {@code runId} par le serveur MCP (V142) : la ligne de l'outil compte un appel de plus, et
+     * garde, sans doublon, les textes du dehors que ses réponses ont rendus ({@code origins}, un tableau JSON).
+     */
+    @Modifying
+    @Transactional
+    @Query(nativeQuery = true, value = """
+        INSERT INTO delivery_run_reads (run_id, tool, calls, origins, created_at, updated_at)
+        VALUES (:runId, :tool, 1, CAST(:origins AS jsonb), :at, :at)
+        ON CONFLICT (run_id, tool) DO UPDATE SET
+            calls = delivery_run_reads.calls + 1,
+            origins = (SELECT COALESCE(jsonb_agg(DISTINCT e), CAST('[]' AS jsonb))
+                       FROM jsonb_array_elements(delivery_run_reads.origins || EXCLUDED.origins) AS e),
+            updated_at = EXCLUDED.updated_at
+        """)
+    int recordRead(@Param("runId") Long runId, @Param("tool") String tool, @Param("origins") String origins,
+                   @Param("at") LocalDateTime at);
+
+    /** Ce qu'une mission a lu par le serveur MCP : un outil, ses appels, les textes du dehors qu'il a rendus. */
+    interface RunRead {
+        String getTool();
+
+        Integer getCalls();
+
+        String getOrigins();
+    }
+
+    /** Les lectures de la mission {@code runId} par le serveur MCP, un outil par ligne (V142). */
+    @Query(nativeQuery = true, value = """
+        SELECT tool AS tool, calls AS calls, CAST(origins AS text) AS origins
+        FROM delivery_run_reads WHERE run_id = :runId ORDER BY tool
+        """)
+    List<RunRead> findReads(@Param("runId") Long runId);
 }

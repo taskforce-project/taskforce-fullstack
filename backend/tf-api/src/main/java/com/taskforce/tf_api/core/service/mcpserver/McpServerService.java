@@ -69,6 +69,7 @@ public class McpServerService {
     private final HarnessRulesService rulesService;
     private final WorkspaceRepository workspaces;
     private final AuditService audit;
+    private final McpReads reads;
 
     /**
      * Réponse HTTP d'un message : statut et corps JSON déjà sérialisé ({@code null} = pas de corps, 202).
@@ -182,8 +183,12 @@ public class McpServerService {
             }
             // Ce que l'outil écrit, un agent l'a écrit : le texte d'une tâche devient un contenu du dehors (ADR-032).
             Object value = DelegatedAgent.throughMcp(() -> tool.handler().call(slug, userId, args));
+            // Ce que la réponse rend du dehors (V142) : elle le porte, et le dossier de la mission le garde, une ligne par
+            // outil, appel après appel.
+            McpReads.Outside outside = outsideOf(tool.name(), args, value);
+            delegated.flatMap(DelegatedScope::run).ifPresent(run -> reads.record(run, tool.name(), outside));
             log.info("MCP tool {} called in {} by user {}{}", LogSafe.of(name), LogSafe.of(slug), userId, via(principal));
-            return result(id, toolResult(value));
+            return result(id, toolResult(value, outside));
         } catch (McpArgs.InvalidArgumentException e) {
             return result(id, toolError(e.getMessage()));
         } catch (ForbiddenException | AccessDeniedException e) {
@@ -232,10 +237,26 @@ public class McpServerService {
         return null;
     }
 
-    private ObjectNode toolResult(Object value) {
+    /** Ce que la réponse rend du dehors ; dans le doute, quand cela ne se lit pas, un texte du dehors. */
+    private McpReads.Outside outsideOf(String tool, JsonNode args, Object value) {
+        try {
+            return reads.of(tool, args, value);
+        } catch (RuntimeException e) {
+            log.warn("MCP tool {}: what it returned from outside is not known: {}", LogSafe.of(tool), LogSafe.of(e.toString()));
+            return McpReads.doubt();
+        }
+    }
+
+    private ObjectNode toolResult(Object value, McpReads.Outside outside) {
         ObjectNode out = mapper.createObjectNode();
         // Un geste rend sa phrase, l'issue et ses changements ; de quoi le défaire ne sort pas du backend.
         JsonNode tree = mapper.valueToTree(value instanceof IssueGestures.Gesture gesture ? gesture.forClient() : value);
+        // Ce qu'elle rend du dehors, au premier niveau du texte : le runner le lit là, le modèle aussi (V142).
+        if (!outside.isEmpty()) {
+            ObjectNode top = tree.isObject() ? (ObjectNode) tree : mapper.createObjectNode().set("result", tree);
+            top.set("outside", reads.json(outside));
+            tree = top;
+        }
         out.putArray("content").addObject().put("type", "text").put("text", write(tree));
         if (tree.isObject()) out.set("structuredContent", tree);
         out.put("isError", false);
@@ -294,6 +315,13 @@ public class McpServerService {
             return Optional.of(new DelegatedScope(principal.getClaim(DeliverySessionFilter.RUN_CLAIM),
                 principal.getClaimAsString(DeliverySessionFilter.WORKSPACE_CLAIM),
                 id(principal, DeliverySessionFilter.PROJECT_CLAIM), id(principal, DeliverySessionFilter.ISSUE_CLAIM)));
+        }
+
+        /** La mission de la session, par son id ; vide quand le principal n'en dit pas un. */
+        Optional<Long> run() {
+            if (runId instanceof Number number) return Optional.of(number.longValue());
+            if (runId instanceof String text && text.matches("\\d{1,18}")) return Optional.of(Long.parseLong(text));
+            return Optional.empty();
         }
 
         private static Long id(Jwt principal, String claim) {

@@ -1933,6 +1933,35 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
         }
 
         @Test
+        @DisplayName("ce que le serveur rend dit le niveau pour la mission qui lit : le sien, celui d'une personne ; d'une autre, du dehors")
+        void what_the_server_returns_says_the_level_for_the_run_that_reads() {
+            asMission(100);
+            Long id = newIssueId("Fix the footer");
+            line(id, "Read the README");
+            say(id, "Done?");
+            em.flush();
+            em.clear();
+
+            assertThat(issueService.getIssue(SLUG, project.getId(), id, owner.getId()).getOrigin()).isEqualTo(TextOrigin.PEOPLE);
+            assertThat(issueService.listChecklist(SLUG, project.getId(), id, owner.getId()))
+                .extracting(com.taskforce.tf_api.core.dto.response.ChecklistItemResponse::getOrigin).containsExactly(TextOrigin.PEOPLE);
+            assertThat(issueService.listComments(SLUG, project.getId(), id, owner.getId()))
+                .extracting(com.taskforce.tf_api.core.dto.response.IssueCommentResponse::getOrigin).containsExactly(TextOrigin.PEOPLE);
+
+            asMission(200);
+            IssueResponse other = issueService.getIssue(SLUG, project.getId(), id, owner.getId());
+            assertThat(other.getOrigin()).isEqualTo(TextOrigin.TEXT);
+            assertThat(other.isImported()).isFalse();
+            assertThat(issueService.listChecklist(SLUG, project.getId(), id, owner.getId()))
+                .extracting(com.taskforce.tf_api.core.dto.response.ChecklistItemResponse::getOrigin).containsExactly(TextOrigin.TEXT);
+            assertThat(issueService.listComments(SLUG, project.getId(), id, owner.getId()))
+                .extracting(com.taskforce.tf_api.core.dto.response.IssueCommentResponse::getOrigin).containsExactly(TextOrigin.TEXT);
+
+            asPerson();
+            assertThat(issueService.getIssue(SLUG, project.getId(), id, owner.getId()).getOrigin()).isEqualTo(TextOrigin.TEXT);
+        }
+
+        @Test
         @DisplayName("un agent hors d'une mission d'abord, la mission ensuite : le texte n'est pas le sien")
         void another_agent_first_then_the_mission() {
             Long id = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(() -> newIssueId("Read the docs"));
