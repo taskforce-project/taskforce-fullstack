@@ -28,6 +28,7 @@ import com.taskforce.tf_api.core.dto.response.ConversationDtos.MessageDto;
 import com.taskforce.tf_api.core.dto.response.ConversationDtos.MessageFile;
 import com.taskforce.tf_api.core.model.AiConversation;
 import com.taskforce.tf_api.core.model.AiMessage;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.repository.AiConversationRepository;
 import com.taskforce.tf_api.core.repository.AiMessageRepository;
 import com.taskforce.tf_api.core.repository.ProjectRepository;
@@ -84,6 +85,8 @@ public class AiConversationService {
     private static final String ANSWER_RECORD = "answerRecord";
     /** Les issues dont parlait une demande, jointes ou reprises de la conversation (R204) : elles restent son sujet. */
     private static final String SUBJECTS = "subjects";
+    /** Le niveau de ce que la réponse avait lu (V142), que ce que Cortex écrit prend tant qu'elle repart au modèle. */
+    private static final String ORIGIN = "origin";
     /** Les messages relus pour retrouver la dernière carte préparée. */
     private static final int CARD_LOOKBACK = 12;
 
@@ -140,6 +143,7 @@ public class AiConversationService {
         reading.remove(CARD);
         reading.remove(ANSWER_RECORD);
         reading.remove(SUBJECTS);
+        reading.remove(ORIGIN);
         if (reading.isEmpty()) return null;
         try {
             return JSON.convertValue(reading, AssistantRead.class);
@@ -164,10 +168,22 @@ public class AiConversationService {
         Object kept = message.getReading() == null ? null : message.getReading().get(CARD);
         if (kept == null) return null;
         try {
-            return JSON.convertValue(kept, LastCard.class);
+            LastCard card = JSON.convertValue(kept, LastCard.class);
+            return card == null ? null : new LastCard(card.tool(), card.input(), originOf(message));
         } catch (IllegalArgumentException unreadable) {
             return null;
         }
+    }
+
+    /**
+     * Le niveau de ce qu'un message donne à lire au modèle (V142) : une demande vient de la personne, ses fichiers joints
+     * compris ; une réponse garde le sien, et une réponse qui ne le garde pas (d'avant V142) compte comme un contenu du
+     * dehors.
+     */
+    static TextOrigin originOf(AiMessage message) {
+        if ("user".equals(message.getRole())) return TextOrigin.PEOPLE;
+        Object kept = message.getReading() == null ? null : message.getReading().get(ORIGIN);
+        return TextOrigin.kept(kept instanceof String level ? level : null);
     }
 
     /**
@@ -264,9 +280,10 @@ public class AiConversationService {
         if (summary == null) {
             return chosen(kept, budget, 0);
         }
-        save(conversationId, summary, pending.uptoId());
+        TextOrigin condensed = condensedOrigin(kept, pending.count());
+        save(conversationId, summary, pending.uptoId(), condensed);
         return chosen(new Kept(kept.workspaceId(), summary, kept.messages().subList(pending.count(), kept.messages().size()),
-            kept.acts()), budget, pending.count());
+            kept.acts(), condensed), budget, pending.count());
     }
 
     /**
@@ -306,7 +323,7 @@ public class AiConversationService {
             throw new BusinessException(NOT_COMPACTED);
         }
         String written = summary.strip();
-        save(conversationId, written, pending.uptoId());
+        save(conversationId, written, pending.uptoId(), condensedOrigin(kept, pending.count()));
         appendMessage(conversationId, "assistant", written, COMPACT_MODE, 0, null,
             new AssistantRead(List.of(), List.of(), List.of(), 0, new ContextRead(pending.count(), 0, 0)));
         // Ce qui partira maintenant : le résumé, et les messages que la compaction n'a pas pris.
@@ -323,7 +340,18 @@ public class AiConversationService {
      * Ce qu'il y a à envoyer : le résumé courant, les messages au-delà de son filigrane, et ce que chaque réponse a fait,
      * par message, tel que son dossier le garde (R204).
      */
-    private record Kept(Long workspaceId, String summary, List<AiMessage> messages, Map<Long, List<Act>> acts) {}
+    private record Kept(Long workspaceId, String summary, List<AiMessage> messages, Map<Long, List<Act>> acts,
+                        TextOrigin summaryOrigin) {}
+
+    /**
+     * Le niveau d'un résumé qui condense le résumé d'avant et les {@code count} premiers messages gardés (V142) : le pire de
+     * ce qu'il résume.
+     */
+    private static TextOrigin condensedOrigin(Kept kept, int count) {
+        TextOrigin level = kept.summaryOrigin();
+        for (AiMessage message : kept.messages().subList(0, count)) level = level.worst(originOf(message));
+        return level;
+    }
 
     /** Une compaction à faire : son prompt, sa longueur, ce qu'elle condense et le dernier message couvert (null : aucun). */
     private record Condensation(String prompt, int words, int count, Long uptoId) {}
@@ -337,8 +365,11 @@ public class AiConversationService {
         List<AiMessage> messages = messageRepository.findByConversationIdAndIdGreaterThanOrderByIdAsc(conversationId, upto)
             .stream().filter(AiConversationService::reachedTheModel).toList();
         String summary = conv.getSummary();
-        return new Kept(conv.getWorkspaceId(), summary == null || summary.isBlank() ? null : summary, messages,
-            actsOf(messages));
+        boolean summarized = summary != null && !summary.isBlank();
+        // Un résumé d'avant V142 ne dit pas d'où vient ce qu'il condense : un contenu du dehors.
+        TextOrigin origin = !summarized ? TextOrigin.PEOPLE
+            : conv.getSummaryOrigin() == null ? TextOrigin.TEXT : conv.getSummaryOrigin();
+        return new Kept(conv.getWorkspaceId(), summarized ? summary : null, messages, actsOf(messages), origin);
     }
 
     /**
@@ -543,10 +574,11 @@ public class AiConversationService {
         }
     }
 
-    private void save(Long conversationId, String summary, Long uptoId) {
+    private void save(Long conversationId, String summary, Long uptoId, TextOrigin origin) {
         transactionTemplate.executeWithoutResult(status ->
             conversationRepository.findById(conversationId).ifPresent(conv -> {
                 conv.setSummary(summary);
+                conv.setSummaryOrigin(origin);
                 if (uptoId != null) {
                     conv.setSummaryUptoId(uptoId);
                 }
@@ -562,6 +594,8 @@ public class AiConversationService {
         List<Map<String, Object>> out = new ArrayList<>();
         int room = budget.historyRoom();
         int leftOut = 0;
+        // Le pire niveau de ce qui part (V142) : le résumé quand il part, puis chaque message gardé.
+        TextOrigin origin = TextOrigin.PEOPLE;
         if (kept.summary() != null) {
             Map<String, Object> summary = summaryMessage(kept.summary());
             int size = tokensOf(summary);
@@ -573,12 +607,16 @@ public class AiConversationService {
             if (size <= room) {
                 out.add(summary);
                 room -= size;
+                origin = kept.summaryOrigin();
             }
         }
         int[] sizes = sizes(kept.messages(), kept.acts());
         int keep = ContextBudget.keepNewest(sizes, room);
-        kept.messages().subList(sizes.length - keep, sizes.length).forEach(message -> out.add(llmMessage(message, kept.acts())));
-        return new TurnHistory.Fitted(out, summarized, leftOut + sizes.length - keep);
+        for (AiMessage message : kept.messages().subList(sizes.length - keep, sizes.length)) {
+            out.add(llmMessage(message, kept.acts()));
+            origin = origin.worst(originOf(message));
+        }
+        return new TurnHistory.Fitted(out, summarized, leftOut + sizes.length - keep, origin);
     }
 
     // ── Écriture ────────────────────────────────────────────────────────────────
@@ -687,9 +725,20 @@ public class AiConversationService {
     @Transactional
     public void appendAnswer(Long conversationId, String content, String mode, long tokens, String model, AssistantRead read,
                              LastCard card, String record) {
+        appendAnswer(conversationId, content, mode, tokens, model, read, card, record, null);
+    }
+
+    /**
+     * La même réponse, avec le niveau de ce qu'elle avait lu (V142), que le serveur seul pose : ce que Cortex écrit le prend
+     * tant qu'elle repart au modèle. Sans lui, elle compte comme un contenu du dehors.
+     */
+    @Transactional
+    public void appendAnswer(Long conversationId, String content, String mode, long tokens, String model, AssistantRead read,
+                             LastCard card, String record, TextOrigin origin) {
         Map<String, Object> reading = read == null ? new HashMap<>() : JSON.convertValue(read, READING);
         if (card != null) reading.put(CARD, Map.of("tool", card.tool(), "input", card.input() == null ? "{}" : card.input()));
         if (record != null && reading.get("record") == null) reading.put(ANSWER_RECORD, record);
+        if (origin != null) reading.put(ORIGIN, origin.name());
         append(conversationId, "assistant", content, mode, tokens, model, reading.isEmpty() ? null : reading);
     }
 

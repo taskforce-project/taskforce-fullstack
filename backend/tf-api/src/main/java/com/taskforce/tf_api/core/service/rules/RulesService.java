@@ -565,10 +565,14 @@ public class RulesService {
         return connections.findByWorkspaceId(ws.getId()).stream().map(c -> c.getConnectorKey()).distinct().sorted().toList();
     }
 
+    /**
+     * La couche d'une règle, dite au modèle qui la traduit. Seuls les mots de la personne et des noms de personnes entrent
+     * dans l'appel, et elle valide la règle : un projet dont un agent a écrit le nom se dit par sa clé (V142).
+     */
     private static String layerWords(Context context, LayerKey key) {
         return switch (key.scope()) {
             case WORKSPACE -> "the whole workspace";
-            case PROJECT -> "the project \"" + context.nameOf(key) + "\" only (its repository and its issues)";
+            case PROJECT -> "the project " + context.projectWords(key) + " only (its repository and its issues)";
             case PROCESS -> "the process \"" + key.ref() + "\" only";
             // La couche d'ADMIN vaut aussi pour les propriétaires, comme role:admin parmi ceux qui accordent.
             case ROLE -> "ADMIN".equals(key.ref()) ? "the work of the workspace's admins and owners, and of their agents"
@@ -744,6 +748,14 @@ public class RulesService {
         String nameOf(User user) {
             if (user == null) return null;
             return user.getDisplayName() == null || user.getDisplayName().isBlank() ? user.getEmail() : user.getDisplayName();
+        }
+
+        /** Le projet d'une couche pour le modèle : son nom entre guillemets, ou sa clé quand un agent a écrit son nom. */
+        String projectWords(LayerKey key) {
+            Project p = projects.get(Long.valueOf(key.ref()));
+            if (p == null) return "\"null\"";
+            if (!p.getOrigin().marked()) return "\"" + p.getName() + "\"";
+            return Project.isKey(p.getIdentifier()) ? "with the key " + p.getIdentifier() : "the person chose";
         }
 
         String nameOf(LayerKey key) {

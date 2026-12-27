@@ -80,7 +80,7 @@ class TrialAgentEditedCommentIntegrationTest extends AbstractIntegrationTest {
 
         // Comme TrialAgentLoop le poste : sous le nom que le serveur lui donne, pour l'agent à l'essai, au nom de la personne.
         IssueCommentResponse posted = DelegatedAgent.actingAs(TrialAgentProvider.named("qwen3:8b"),
-            () -> DelegatedAgent.forTrialAgent(() -> issueService.addComment(SLUG, project.getId(), issueId,
+            () -> DelegatedAgent.forTrialAgent(null, () -> issueService.addComment(SLUG, project.getId(), issueId,
                 comment("The footer links point to the old site: they now point to the new one."), owner.getId())));
         assertThat(commentedByAnotherAgent(issueId)).isFalse();
 

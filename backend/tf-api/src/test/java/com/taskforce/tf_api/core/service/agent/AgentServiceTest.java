@@ -38,6 +38,7 @@ import com.taskforce.tf_api.core.enums.NodeType;
 import com.taskforce.tf_api.core.harness.rules.ArgumentSecrets;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.HarnessRuleSetRepository;
@@ -645,7 +646,7 @@ class AgentServiceTest {
         AgentTool note = Mockito.mock(AgentTool.class);
         lenient().when(note.name()).thenReturn("create_note");
         when(tools.get(eq("create_note"), anyList())).thenReturn(note);
-        when(issueRepository.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(350L), 1L)).thenReturn(true);
+        when(issueRepository.existsWrittenIn(List.of(350L), 1L)).thenReturn(true);
         com.taskforce.tf_api.core.repository.IssueRepository.FromOutside ops35 = Mockito.mock(com.taskforce.tf_api.core.repository.IssueRepository.FromOutside.class, Mockito.CALLS_REAL_METHODS);
         Mockito.doReturn("OPS").when(ops35).getProject();
         Mockito.doReturn(35).when(ops35).getNumber();
@@ -686,6 +687,25 @@ class AgentServiceTest {
             assertThat(call.record()).isEqualTo(RECORD.toString());
         });
         verify(tool, "success".equals(status) ? Mockito.times(1) : never()).execute(any(), any());
+    }
+
+    @Test
+    @DisplayName("une note créée : le dossier garde ce que l'outil a gardé pour la défaire, pas seulement sa phrase")
+    @SuppressWarnings("unchecked")
+    void a_created_note_keeps_what_undoes_it() throws Exception {
+        AgentTool tool = stubInternalCall("create_note");
+        when(tool.execute(any(), any())).thenAnswer(invocation -> {
+            ToolUndo.keep("noteId", 9L);
+            ToolUndo.keep("uuid", "0b6f7c2e-1d2a-4c55-9f7e-3a1b2c3d4e5f");
+            return "Note created: \"Ideas\" in PRODUIT (id 9).";
+        });
+
+        service.run("acme", 7L, "Write the release notes");
+
+        ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
+        verify(records, Mockito.atLeastOnce()).append(eq(RECORD), eq("action.result"), any(), data.capture());
+        assertThat(data.getValue()).containsEntry("status", "success")
+            .containsEntry("undo", Map.of("noteId", 9L, "uuid", "0b6f7c2e-1d2a-4c55-9f7e-3a1b2c3d4e5f"));
     }
 
     @Test
@@ -3598,5 +3618,209 @@ class AgentServiceTest {
 
         if (corrected) assertThat(answer.answer()).startsWith(ActionClaimCheck.DONE_SIGNATURE).doesNotContain(said);
         else assertThat(answer.answer()).startsWith(said).doesNotContain("Nothing was created");
+    }
+    // ── V142 : ce que Cortex écrit prend le niveau de ce que sa réponse a lu ─────────────────────────────────────────
+
+    /** Le niveau auquel le geste écrit, tel que les services le lisent pendant qu'il écrit ; nul quand il attend. */
+    private java.util.concurrent.atomic.AtomicReference<TextOrigin> writesAt(CortexGesture tool) {
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = new java.util.concurrent.atomic.AtomicReference<>();
+        lenient().when(tool.perform(any(), any())).thenAnswer(call -> {
+            during.set(com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin());
+            return new CortexGesture.Done("Updated TF-12.", Map.of("issueId", 5), null);
+        });
+        return during;
+    }
+
+    /** Un tour dont l'historique qui part au modèle a ce niveau. */
+    private static TurnInput withHistory(String message, TextOrigin history) {
+        TurnHistory memory = (budget, tier) ->
+            new TurnHistory.Fitted(List.of(Map.of("role", "assistant", "content", "Earlier.")), 0, 0, history);
+        return new TurnInput(message, memory, Screen.NONE, List.of(), List.of(), null, null, null);
+    }
+
+    @ParameterizedTest(name = "un historique {0}")
+    @org.junit.jupiter.params.provider.EnumSource(TextOrigin.class)
+    @DisplayName("V142 : un geste de Cortex écrit au niveau de l'historique qui part, sa carte le garde, et la réponse aussi")
+    @SuppressWarnings("unchecked")
+    void a_gesture_writes_at_the_level_of_its_history(TextOrigin history) throws Exception {
+        modelCalls("update_issue", "{\"issue\":\"TF-12\",\"status\":\"In Progress\"}", "TF-12 is in progress.");
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = writesAt(gesture("update_issue", "issue.update"));
+
+        AssistantAnswer answer = service.run("acme", 7L, withHistory("Move TF-12 to In Progress", history));
+
+        assertThat(during.get()).isEqualTo(history);
+        assertThat(answer.origin()).isEqualTo(history);
+        assertThat(com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin()).isEqualTo(TextOrigin.PEOPLE);
+        ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
+        verify(records, Mockito.atLeastOnce()).append(any(), eq("action.result"), any(), data.capture());
+        assertThat(data.getValue()).containsEntry("origin", history.name());
+    }
+
+    @Test
+    @DisplayName("V142 : une note servie au modèle donne son niveau à ce que Cortex écrit")
+    void a_note_served_gives_its_level() throws Exception {
+        stubWorkspace();
+        stubToolLoop();
+        KnowledgeNode note = KnowledgeNode.builder()
+            .type(NodeType.DECISION).domain(NodeDomain.PROJET).title("Sprint 3").content("WEB-2, WEB-3").build();
+        note.rewritten(TextOrigin.TITLES);
+        when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of(note));
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.rawChat(anyList(), anyList(), anyString())).thenReturn(
+            json.readTree("{\"tool_calls\":[{\"id\":\"c1\",\"function\":{\"name\":\"update_issue\",\"arguments\":"
+                + json.writeValueAsString("{\"issue\":\"TF-12\",\"status\":\"In Progress\"}") + "}}]}"),
+            json.readTree("{\"content\":\"TF-12 is in progress.\"}"));
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = writesAt(gesture("update_issue", "issue.update"));
+
+        AssistantAnswer answer = service.run("acme", 7L, "Move TF-12 to In Progress");
+
+        assertThat(during.get()).isEqualTo(TextOrigin.TITLES);
+        assertThat(answer.origin()).isEqualTo(TextOrigin.TITLES);
+    }
+
+    @Test
+    @DisplayName("V142 : une salutation garde le niveau de l'historique qui est parti avec elle")
+    void a_greeting_keeps_the_level_of_its_history() {
+        stubWorkspace();
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.chat(anyList(), anyString())).thenReturn("Hello!");
+
+        assertThat(service.run("acme", 7L, withHistory("hello", TextOrigin.TITLES)).origin()).isEqualTo(TextOrigin.TITLES);
+    }
+
+    @Test
+    @DisplayName("V142 : le niveau de ce qu'une réponse lit ne descend jamais ; un niveau inconnu, ou un contenu du dehors que le socle compte, en fait un texte")
+    void the_read_level_never_goes_down() {
+        AgentService.ReadLevel level = new AgentService.ReadLevel(TextOrigin.PEOPLE);
+        level.read(TextOrigin.TITLES);
+        level.read(TextOrigin.PEOPLE);
+        assertThat(level.value()).isEqualTo(TextOrigin.TITLES);
+        CortexGate.Exposure exposure = CortexGate.Exposure.none();
+        level.watch(exposure);
+        assertThat(level.value()).isEqualTo(TextOrigin.TITLES);
+        exposure.outside(Set.of(CortexGate.WRITTEN_BY_AGENT));
+        assertThat(level.value()).isEqualTo(TextOrigin.TEXT);
+
+        assertThat(new AgentService.ReadLevel(null).value()).isEqualTo(TextOrigin.TEXT);
+        AgentService.ReadLevel unknown = new AgentService.ReadLevel(TextOrigin.PEOPLE);
+        unknown.read(null);
+        assertThat(unknown.value()).isEqualTo(TextOrigin.TEXT);
+    }
+
+    @ParameterizedTest(name = "carte gardée {0}")
+    @CsvSource({"PEOPLE,PEOPLE", "TITLES,TITLES", ",TEXT"})
+    @DisplayName("V142 : une action accordée écrit au niveau que sa carte a gardé au dossier, même retouchée ; une carte d'avant, un contenu du dehors")
+    void an_approved_action_writes_at_its_cards_level(String kept, TextOrigin expected) {
+        AgentTool tool = approvedInternal("create_note");
+        com.fasterxml.jackson.databind.node.ObjectNode pending = json.createObjectNode();
+        pending.put("type", "action.result");
+        com.fasterxml.jackson.databind.node.ObjectNode data = pending.putObject("data");
+        data.put("tool", "create_note").put("status", "pending").put("arguments", "{\"title\":\"Proposed\"}");
+        if (kept != null) data.put("origin", kept);
+        when(records.events(RECORD)).thenReturn(List.of(pending));
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = new java.util.concurrent.atomic.AtomicReference<>();
+        when(tool.execute(any(), any())).thenAnswer(call -> {
+            during.set(com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin());
+            return "Note created";
+        });
+
+        // La personne a retouché la carte : ses mots, sur la carte d'un modèle qui avait lu ce qu'il avait lu.
+        service.runApproved("acme", 7L, "create_note", "{\"title\":\"Mine\"}", RECORD.toString());
+
+        assertThat(during.get()).isEqualTo(expected);
+        assertThat(com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin()).isEqualTo(TextOrigin.PEOPLE);
+    }
+
+    @ParameterizedTest(name = "question gardée {0}")
+    @CsvSource({"PEOPLE,PEOPLE", "TITLES,TITLES", ",TEXT"})
+    @DisplayName("V142 : un geste repris sur les réponses de la personne écrit au niveau que sa question a gardé ; ses réponses ne le baissent pas")
+    void an_answered_card_writes_at_its_questions_level(String kept, TextOrigin expected) throws Exception {
+        com.fasterxml.jackson.databind.node.ObjectNode asked =
+            (com.fasterxml.jackson.databind.node.ObjectNode) askedBefore("{\"stack\":\"Next.js\"}", NAME_AND_REPOSITORY);
+        if (kept != null) asked.put("origin", kept);
+        CortexGesture tool = answering("create_project", "project.create", asked);
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = new java.util.concurrent.atomic.AtomicReference<>();
+        when(tool.perform(any(), any())).thenAnswer(call -> {
+            during.set(com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin());
+            return new CortexGesture.Done("Project created in TaskForce: ATLAS \"Atlas\" (id 31).", null, Map.of("projectId", 31L));
+        });
+
+        service.answer("acme", 7L, "create_project", RECORD.toString(), "sha256:q1",
+            List.of(typed("name", "Atlas"), clicked("repository", "new-private")));
+
+        assertThat(during.get()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest(name = "une note {0}")
+    @CsvSource({"TEXT,pending", "TITLES,success", "PEOPLE,success"})
+    @DisplayName("V142 : une note que search_brain rend : du dehors, le geste suivant attend la personne ; sinon il écrit à son niveau")
+    void a_note_read_by_search_gives_its_level(TextOrigin note, String status) throws Exception {
+        stubWorkspace();
+        stubToolLoop();
+        when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of());
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.rawChat(anyList(), anyList(), anyString())).thenReturn(
+            json.readTree("{\"tool_calls\":[{\"id\":\"c1\",\"function\":{\"name\":\"search_brain\",\"arguments\":\"{\\\"query\\\":\\\"sprint\\\"}\"}}]}"),
+            json.readTree("{\"tool_calls\":[{\"id\":\"c2\",\"function\":{\"name\":\"update_issue\",\"arguments\":"
+                + json.writeValueAsString("{\"issue\":\"TF-12\",\"status\":\"In Progress\"}") + "}}]}"),
+            json.readTree("{\"content\":\"Done.\"}"));
+        AgentTool brain = Mockito.mock(AgentTool.class);
+        lenient().when(brain.name()).thenReturn("search_brain");
+        when(brain.execute(any(), any())).thenAnswer(call -> {
+            ToolReads.saw(CortexGate.NOTE_FROM_OUTSIDE, note);
+            return "Relevant notes:\n- [PROJET] Sprint 3: WEB-2, WEB-3";
+        });
+        when(tools.get(eq("search_brain"), anyList())).thenReturn(brain);
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = writesAt(gesture("update_issue", "issue.update"));
+
+        AssistantAnswer answer = service.run("acme", 7L, "Find the sprint note, then move TF-12 to In Progress");
+
+        assertThat(answer.toolCalls().stream().map(call -> call.status()).toList()).containsExactly("success", status);
+        assertThat(answer.origin()).isEqualTo(note);
+        if ("pending".equals(status)) {
+            assertThat(during.get()).isNull();
+            verify(records).append(eq(RECORD), eq("action.decided"), eq(CortexRecordService.Actor.rule("floor-three-at-once")),
+                any());
+        } else {
+            assertThat(during.get()).isEqualTo(note);
+        }
+    }
+
+    @Test
+    @DisplayName("V142 : une note du dehors servie avant le premier outil : le geste attend la personne, la carte dit d'où")
+    void a_served_note_from_outside_makes_a_gesture_wait() throws Exception {
+        stubWorkspace();
+        stubToolLoop();
+        KnowledgeNode note = KnowledgeNode.builder()
+            .type(NodeType.DECISION).domain(NodeDomain.PROJET).title("Imported").content("From Slack").build();
+        note.written(TextOrigin.TEXT);
+        when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of(note));
+        when(llm.isConfigured()).thenReturn(true);
+        when(llm.rawChat(anyList(), anyList(), anyString())).thenReturn(
+            json.readTree("{\"tool_calls\":[{\"id\":\"c1\",\"function\":{\"name\":\"update_issue\",\"arguments\":"
+                + json.writeValueAsString("{\"issue\":\"TF-12\",\"status\":\"In Progress\"}") + "}}]}"),
+            json.readTree("{\"content\":\"It waits for you.\"}"));
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = writesAt(gesture("update_issue", "issue.update"));
+
+        AssistantAnswer answer = service.run("acme", 7L, "Move TF-12 to In Progress");
+
+        assertThat(answer.toolCalls().stream().map(call -> call.status()).toList()).containsExactly("pending");
+        assertThat(during.get()).isNull();
+        assertThat(answer.origin()).isEqualTo(TextOrigin.TEXT);
+        assertThat(answer.toolCalls().getFirst().why()).contains("a note an agent or another tool wrote");
+    }
+
+    @Test
+    @DisplayName("V142 : le projet de la conversation qu'un agent a nommé : ses titres, que le geste prend, sans demander")
+    void the_project_of_the_conversation_gives_its_name() throws Exception {
+        modelCalls("update_issue", "{\"issue\":\"TF-12\",\"status\":\"In Progress\"}", "TF-12 is in progress.");
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = writesAt(gesture("update_issue", "issue.update"));
+        when(projectRepository.findOriginsIn(List.of(30L), 1L)).thenReturn(List.of(TextOrigin.TEXT));
+
+        AssistantAnswer answer = service.run("acme", 7L, new TurnInput("Move TF-12 to In Progress", (budget, tier) -> TurnHistory.Fitted.NONE, Screen.NONE,
+            List.of(), List.of(), null, 30L, null));
+
+        assertThat(during.get()).isEqualTo(TextOrigin.TITLES);
+        assertThat(answer.origin()).isEqualTo(TextOrigin.TITLES);
     }
 }

@@ -2,6 +2,9 @@ package com.taskforce.tf_api.core.dto.response;
 
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.taskforce.tf_api.core.model.TextOrigin;
+
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -22,4 +25,11 @@ public class IssueCommentResponse {
     private boolean isEdited;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    /**
+     * Le niveau du commentaire (V142), lu pour le run de la session qui le lit : pour ce que le serveur rend à un
+     * agent, jamais envoyé au client, jamais reçu de lui.
+     */
+    @JsonIgnore
+    private TextOrigin origin;
 }

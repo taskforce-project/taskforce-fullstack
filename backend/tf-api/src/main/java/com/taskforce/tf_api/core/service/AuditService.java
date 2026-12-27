@@ -56,6 +56,14 @@ public class AuditService {
      * l'objectif retiré), jamais le texte du but ni des critères.
      */
     public static final String PROJECT_OBJECTIVE_CHANGED = "PROJECT_OBJECTIVE_CHANGED";
+    /**
+     * Un fichier de projet importé, et d'où il vient selon la personne qui l'importe ({@code from} : {@code mine},
+     * {@code someone-else}, ou {@code transfer} pour le transfert direct de l'app desktop) : le niveau des textes qu'il
+     * apporte en dépend (ADR-032). L'entrée s'écrit avec l'import ({@link #recordWithin}).
+     */
+    public static final String PROJECT_IMPORTED = "PROJECT_IMPORTED";
+    /** Un fichier d'espace importé, et d'où il vient selon la personne, comme {@link #PROJECT_IMPORTED}. */
+    public static final String WORKSPACE_IMPORTED = "WORKSPACE_IMPORTED";
 
     private final AuditLogRepository auditLogRepository;
     private final ObjectMapper objectMapper;
@@ -106,6 +114,24 @@ public class AuditService {
         } catch (Exception ex) {
             log.warn("Échec d'écriture du journal d'audit (action={}): {}", action, ex.getMessage());
         }
+    }
+
+    /**
+     * Enregistre une action dans la transaction qui la fait, sans rien avaler : l'entrée et le changement qu'elle décrit
+     * vont ensemble, et un journal qui ne s'écrit pas annule le changement. Pour ce que le serveur doit pouvoir montrer
+     * plus tard, comme la réponse d'une personne à l'import d'un fichier.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordWithin(Long workspaceId, Long actorUserId, String action,
+                             String entityType, String entityId, Map<String, Object> details) {
+        auditLogRepository.save(AuditLog.builder()
+            .workspaceId(workspaceId)
+            .actorUserId(actorUserId)
+            .action(action)
+            .entityType(entityType)
+            .entityId(entityId)
+            .details(details != null ? toJson(details) : null)
+            .build());
     }
 
     /** Raccourci sans entité ni détails. */

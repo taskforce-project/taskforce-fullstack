@@ -26,6 +26,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -131,6 +132,22 @@ public class Project {
      */
     @Column(name = "test_command", length = 500)
     private String testCommand;
+
+    /**
+     * D'où viennent le nom et la description du projet (V142) : un agent les a écrits par TaskForce, et une mission qui les
+     * lit lit un contenu du dehors (ADR-032). Le niveau ne descend jamais : une personne qui les change garde la marque.
+     * Seul le serveur le pose, par {@link #written}.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origin", nullable = false, length = 10)
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    private TextOrigin origin = TextOrigin.PEOPLE;
+
+    /** Son nom ou sa description vient d'être écrit, au niveau {@code level} : le pire des deux reste. */
+    public void written(TextOrigin level) {
+        origin = origin.worst(level);
+    }
 
     /** Utilisateur ayant créé le projet */
     @ManyToOne(fetch = FetchType.LAZY)

@@ -35,6 +35,7 @@ import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.DesktopSessionService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.WorkspaceService;
+import com.taskforce.tf_api.modules.transfer.service.BundleSource;
 import com.taskforce.tf_api.modules.transfer.service.ProjectBundleService;
 import com.taskforce.tf_api.modules.transfer.service.WorkspaceBundleService;
 import com.taskforce.tf_api.shared.security.SecurityConfig;
@@ -96,10 +97,10 @@ class DesktopTransferControllerWebMvcTest {
     }
 
     @Test
-    @DisplayName("import → le projet envoyé par l'app est créé dans l'espace choisi")
+    @DisplayName("import → le projet envoyé par l'app est créé dans l'espace choisi, ses niveaux gardés (transfert direct)")
     void imports_a_bundle() throws Exception {
         when(sessions.userOf(TOKEN)).thenReturn(Optional.of(7L));
-        when(bundleService.importBundle(eq("acme"), eq(7L), any())).thenReturn(42L);
+        when(bundleService.importBundle(eq("acme"), eq(7L), any(), eq(BundleSource.TRANSFER))).thenReturn(42L);
         when(projectService.getProject("acme", 42L, 7L))
             .thenReturn(ProjectResponse.builder().id(42L).name("Apollo").build());
 
@@ -128,10 +129,10 @@ class DesktopTransferControllerWebMvcTest {
     }
 
     @Test
-    @DisplayName("workspace-import → l'espace envoyé par l'app est créé, la personne en est propriétaire")
+    @DisplayName("workspace-import → l'espace de l'app est créé, la personne en est propriétaire, ses niveaux gardés")
     void imports_a_whole_workspace() throws Exception {
         when(sessions.userOf(TOKEN)).thenReturn(Optional.of(7L));
-        when(workspaceBundleService.importBundle(eq(7L), any()))
+        when(workspaceBundleService.importBundle(eq(7L), any(), eq(BundleSource.TRANSFER)))
             .thenReturn(com.taskforce.tf_api.core.model.Workspace.builder().id(9L).slug("acme-copy").build());
         when(workspaceService.getWorkspaceBySlug("acme-copy", 7L))
             .thenReturn(WorkspaceResponse.builder().id(9L).slug("acme-copy").name("Acme").build());
@@ -155,7 +156,7 @@ class DesktopTransferControllerWebMvcTest {
                 .header(DesktopTransferController.SESSION_HEADER, TOKEN).contentType("application/zip").content(ZIP))
             .andExpect(status().isUnauthorized());
 
-        verify(bundleService, never()).importBundle(any(), any(), any());
+        verify(bundleService, never()).importBundle(any(), any(), any(), any());
     }
 
     @Test

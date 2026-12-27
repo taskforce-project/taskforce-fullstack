@@ -118,6 +118,28 @@ class DeliveryRunRepositoryIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    @DisplayName("recordRead : une ligne par outil, qui compte ses appels et garde chaque texte du dehors une fois (V142)")
+    void a_missions_reads_are_kept_once_per_tool() {
+        DeliveryRun run = persistRun(webIssue, PROVIDER, DeliveryRunStatus.RUNNING, pierre, 1);
+        LocalDateTime at = LocalDateTime.now();
+        String imported = "[{\"key\":\"WEB-1\",\"from\":\"imported\",\"level\":\"text\"}]";
+
+        runRepository.recordRead(run.getId(), "get_issue", imported, at);
+        runRepository.recordRead(run.getId(), "get_issue", imported, at.plusSeconds(1));
+        runRepository.recordRead(run.getId(), "get_issue", "[]", at.plusSeconds(2));
+        runRepository.recordRead(run.getId(), "brain_search",
+            "[{\"key\":\"note-4\",\"from\":\"noteFromOutside\",\"level\":\"titles\"}]", at);
+        em.clear();
+
+        List<DeliveryRunRepository.RunRead> reads = runRepository.findReads(run.getId());
+        assertThat(reads).extracting(DeliveryRunRepository.RunRead::getTool).containsExactly("brain_search", "get_issue");
+        assertThat(reads).extracting(DeliveryRunRepository.RunRead::getCalls).containsExactly(1, 3);
+        assertThat(reads.get(1).getOrigins().split("WEB-1", -1)).hasSize(2);
+        assertThat(reads.get(0).getOrigins()).contains("note-4").contains("titles");
+        assertThat(runRepository.findReads(apiIssue.getId() + 1000)).isEmpty();
+    }
+
+    @Test
     @DisplayName("findByProjectIds : le plafond de page s'applique")
     void list_respects_page_cap() {
         persistRun(webIssue, PROVIDER, DeliveryRunStatus.DONE, pierre, 30);

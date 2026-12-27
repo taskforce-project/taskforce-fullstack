@@ -37,12 +37,12 @@ The server uses the Streamable HTTP transport without sessions: every message is
 | Tool | What it does |
 | --- | --- |
 | `list_projects` | Lists the workspace's projects. |
-| `list_issues` | Lists the issues of a project. |
+| `list_issues` | Lists the issues of a project, by their titles. |
 | `get_issue` | Reads one issue with its description, its checklist (each item with its id) and comments. |
 | `list_issue_statuses` | Lists a project's statuses, to change an issue's status. |
-| `list_my_issues` | Lists the issues assigned to you. |
+| `list_my_issues` | Lists the issues assigned to you, by their titles. |
 | `workspace_kpis` | Resolved issues, velocity, work in progress and issues at risk. |
-| `brain_search` | Searches the Brain OS notes. |
+| `brain_search` | Searches the Brain OS notes. A note an agent wrote, or that came from another tool, comes with its title only: `open` with its id reads it. |
 | `create_issue` | Creates an issue. |
 | `update_issue` | Changes an issue's status, assignee, priority, title, description or due date. |
 | `check_checklist_item` | Checks or unchecks one item of an issue's checklist, by its id. |
@@ -52,6 +52,24 @@ The server uses the Streamable HTTP transport without sessions: every message is
 
 The tools act with your rights: a project you cannot see stays invisible, and a change you are not allowed to make is
 refused.
+
+## What a reply returns from outside
+
+A text an agent wrote, or that came from another tool, can carry instructions meant for an AI. Each reply that returns
+one says so in an `outside` field, at the top level of its JSON text: the key of each such issue or note, where its text
+comes from (`from`), and whether it was returned whole (`text`) or by its title only (`titles`). A reply with nothing
+from outside has no `outside` field; when it has one and its result is not an object, the result is under `result`.
+
+```json
+{
+  "total": 2,
+  "hits": ["..."],
+  "outside": { "level": "titles", "reads": [{ "key": "note-42", "from": "noteFromOutside", "level": "titles" }] }
+}
+```
+
+In a session delegated to the [local runner](/guides/coding-agents), the spec of the delegated issue comes whole: it is
+the agent's subject.
 
 When you delegate an issue to Claude Code through the [local runner](/guides/coding-agents), the agent uses this same
 server, with a session limited to the run: it reads the workspace, creates issues in the delegated issue's project, and

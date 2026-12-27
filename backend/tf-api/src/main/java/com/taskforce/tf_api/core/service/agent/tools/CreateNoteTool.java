@@ -14,6 +14,7 @@ import com.taskforce.tf_api.core.enums.NodeType;
 import com.taskforce.tf_api.core.service.KnowledgeService;
 import com.taskforce.tf_api.core.service.agent.AgentContext;
 import com.taskforce.tf_api.core.service.agent.AgentTool;
+import com.taskforce.tf_api.core.service.agent.ToolUndo;
 
 import lombok.RequiredArgsConstructor;
 
@@ -64,6 +65,10 @@ public class CreateNoteTool implements AgentTool {
             req.setTags(tags);
         }
         KnowledgeNodeResponse node = knowledgeService.createNode(ctx.slug(), ctx.userId(), req);
+        // « Undo » retrouve la note par ce qui est gardé ici, jamais par la phrase : le titre et le domaine demandé, que
+        // le modèle écrit, y passent.
+        ToolUndo.keep("noteId", node.getId());
+        ToolUndo.keep("uuid", node.getUuid());
         return "Note created: \"" + node.getTitle() + "\" in " + node.getDomain() + " (id " + node.getId() + ")."
             + replaced("domain", args.get("domain"), domain) + replaced("type", args.get("type"), type);
     }

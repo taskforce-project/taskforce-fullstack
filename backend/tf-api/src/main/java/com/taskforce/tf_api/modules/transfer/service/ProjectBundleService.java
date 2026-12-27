@@ -49,6 +49,8 @@ import com.taskforce.tf_api.core.repository.ProjectRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
+import com.taskforce.tf_api.core.service.AuditService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
 import com.taskforce.tf_api.modules.ged.service.ObjectStorage;
@@ -67,7 +69,9 @@ import lombok.extern.slf4j.Slf4j;
  * : les dates d'origine sont gardées, et rien ne passe par les services métier, donc ni notification, ni webhook, ni
  * entrée d'historique en plus. Le fichier n'est jamais cru sur parole : chaque identifiant est renuméroté, chaque clé
  * étrangère passe par la table de correspondance (une clé inconnue est laissée de côté), seules les colonnes qui
- * existent dans cette base sont écrites, et la taille de l'archive est bornée entrée par entrée.</p>
+ * existent dans cette base sont écrites, et la taille de l'archive est bornée entrée par entrée. Ses textes non plus :
+ * sans la réponse de la personne qui l'importe ({@link BundleSource}), tout ce qu'il apporte compte comme un contenu
+ * du dehors pour les agents ({@link ImportedLevels}), et sa réponse se garde au journal avec l'import.</p>
  */
 @Slf4j
 @Service
@@ -106,6 +110,7 @@ public class ProjectBundleService {
     private final ObjectStorage objectStorage;
     private final ImportedPeople importedPeople;
     private final ApplicationEventPublisher events;
+    private final AuditService audit;
 
     /** Fichier prêt à écrire : nom proposé, JSON du projet, et pièces jointes à y joindre. */
     public record Export(String fileName, byte[] manifest, List<StoredFile> files) {
@@ -212,18 +217,22 @@ public class ProjectBundleService {
      * Crée dans l'espace, pour un de ses membres, le projet d'un fichier de projet, avec ses tickets, leur historique
      * et leurs pièces jointes. Tout ou rien : un échec n'en laisse aucune trace, pièces jointes comprises.
      *
+     * @param source d'où vient le fichier, selon la personne qui l'importe : le journal garde sa réponse avec l'import
      * @return l'identifiant du nouveau projet
      */
     @Transactional
-    public Long importBundle(String slug, Long userId, Path file) {
+    public Long importBundle(String slug, Long userId, Path file, BundleSource source) {
         Workspace workspace = workspaceRepository.findBySlug(slug)
             .orElseThrow(() -> new ResourceNotFoundException("Workspace not found"));
         if (!workspaceMemberRepository.existsByWorkspaceIdAndUserId(workspace.getId(), userId)) {
             throw new BusinessException("You're not a member of this workspace");
         }
+        answeredByAPerson(source);
         try (ZipFile zip = new ZipFile(file.toFile())) {
             checkEntryCount(zip);
-            Long projectId = importProject(workspace, userId, zip, "").projectId();
+            Long projectId = importProject(workspace, userId, zip, "", source).projectId();
+            audit.recordWithin(workspace.getId(), userId, AuditService.PROJECT_IMPORTED, "Project", String.valueOf(projectId),
+                Map.of("from", source.answer()));
             events.publishEvent(new ProjectCreatedEvent(slug, workspace.getId(), projectId, userId));
             log.info("Projet {} importé dans le workspace {} par l'utilisateur {}", projectId, workspace.getId(), userId);
             return projectId;
@@ -237,6 +246,16 @@ public class ProjectBundleService {
         }
     }
 
+    /**
+     * Seule une personne dit qu'un fichier vient de son propre TaskForce : un agent qui importe (serveur MCP, session
+     * déléguée d'une mission, agent à l'essai) n'a pas de réponse à donner.
+     */
+    static void answeredByAPerson(BundleSource source) {
+        if (source.keepsLevels() && (DelegatedAgent.agentWrites() || DelegatedAgent.current().isPresent())) {
+            throw new BusinessException(BundleSource.NO_PERSON);
+        }
+    }
+
     /** Projet importé : son identifiant, et la correspondance des identifiants du fichier avec ceux de cette base, par table. */
     public record Imported(Long projectId, Map<String, Map<Long, Long>> ids) {
     }
@@ -245,11 +264,15 @@ public class ProjectBundleService {
      * Recrée le projet rangé sous {@code prefix} dans l'archive (vide pour un fichier de projet), sans annoncer sa
      * création : un espace importé apporte lui-même la fiche de ses projets dans son Brain OS. À appeler dans une
      * transaction.
+     *
+     * @param source d'où vient le fichier, selon la personne qui l'importe : le niveau de ses textes en dépend
      */
-    public Imported importProject(Workspace workspace, Long userId, ZipFile zip, String prefix) throws IOException {
+    public Imported importProject(Workspace workspace, Long userId, ZipFile zip, String prefix, BundleSource source)
+        throws IOException {
         Map<Long, ZipEntry> attachments = fileEntries(zip, prefix);
         ObjectNode manifest = readManifest(zip, prefix);
-        Importer importer = new Importer(workspace, userId, manifest, zip, attachments);
+        Importer importer = new Importer(workspace, userId, manifest, zip, attachments,
+            new ImportedLevels(source, manifest.path("tables")));
         Long projectId = importer.run();
         return new Imported(projectId, importer.ids);
     }
@@ -399,6 +422,7 @@ public class ProjectBundleService {
         private final ObjectNode manifest;
         private final ZipFile zip;
         private final Map<Long, ZipEntry> files;
+        private final ImportedLevels levels;
         private final Map<Long, Long> people = new HashMap<>();
         private final Map<String, Map<Long, Long>> ids = new HashMap<>();
         /** Ticket parent de chaque ticket (identifiants du fichier), relié une fois tous les tickets créés. */
@@ -407,12 +431,14 @@ public class ProjectBundleService {
         private long unpacked;
         private Long projectId;
 
-        Importer(Workspace workspace, Long importerId, ObjectNode manifest, ZipFile zip, Map<Long, ZipEntry> files) {
+        Importer(Workspace workspace, Long importerId, ObjectNode manifest, ZipFile zip, Map<Long, ZipEntry> files,
+                 ImportedLevels levels) {
             this.workspace = workspace;
             this.importerId = importerId;
             this.manifest = manifest;
             this.zip = zip;
             this.files = files;
+            this.levels = levels;
         }
 
         Long run() throws IOException {
@@ -470,6 +496,7 @@ public class ProjectBundleService {
             }
             // Une clé étrangère que ce format ne connaît pas (version plus récente) prend sa valeur par défaut.
             columns.foreignKeys().stream().filter(column -> !table.refs().containsKey(column)).forEach(row::remove);
+            levels.apply(table.name(), row, oldId);
 
             if ("projects".equals(table.name())) {
                 row.put("workspace_id", workspace.getId());

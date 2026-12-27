@@ -16,10 +16,12 @@ import com.taskforce.tf_api.core.dto.response.ProjectLabelResponse;
 import com.taskforce.tf_api.core.dto.response.ProjectMemberResponse;
 import com.taskforce.tf_api.core.dto.response.ProjectResponse;
 import com.taskforce.tf_api.core.enums.CycleStatus;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.service.CycleService;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.agent.AgentContext;
+import com.taskforce.tf_api.core.service.agent.ToolReads;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
@@ -132,5 +134,18 @@ class ListProjectsToolTest {
     void execute_empty() {
         when(projectService.listProjects("acme", 7L)).thenReturn(List.of());
         assertThat(tool().execute(Map.of(), CTX)).contains("No project");
+    }
+
+    @Test
+    @DisplayName("V142 : chaque projet rendu dit le niveau de son nom et de son but à la réponse qui l'appelle")
+    void each_project_says_its_level() {
+        when(projectService.listProjects("acme", 7L)).thenReturn(List.of(
+            ProjectResponse.builder().id(3L).identifier("WEB").name("Web App").origin(TextOrigin.TITLES).build(),
+            ProjectResponse.builder().id(5L).identifier("API").name("API").origin(TextOrigin.PEOPLE).build()));
+        List<ToolReads.Seen> seen = new java.util.ArrayList<>();
+
+        ToolReads.during(() -> tool().execute(Map.of(), new AgentContext("acme", 1L, 7L)), seen::add);
+
+        assertThat(seen).containsExactly(new ToolReads.Seen(TextOrigin.TITLES, java.util.Set.of()));
     }
 }

@@ -7,6 +7,7 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Repository;
 import com.taskforce.tf_api.core.enums.IssuePriority;
 import com.taskforce.tf_api.core.enums.IssueStatusCategory;
 import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.model.TextOrigin;
 
 @Repository
 public interface IssueRepository extends JpaRepository<Issue, Long> {
@@ -31,20 +33,30 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     /** Si l'espace tient une issue importée d'un outil de l'entreprise (R158). */
     boolean existsByProjectWorkspaceIdAndImportedFromIsNotNull(Long workspaceId);
 
-    /** Si l'une de ces issues de l'espace a un texte qu'un agent a écrit par TaskForce (ADR-032). */
-    boolean existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(java.util.Collection<Long> ids, Long workspaceId);
+    /**
+     * Une issue dont un agent ou un modèle a marqué le texte ({@code Issue#writtenOrigin}) : les deux colonnes, toujours
+     * lues ensemble (V140, V142).
+     */
+    String WRITTEN = "(i.writtenByAgent = true OR i.textFromTitles = true)";
 
-    /** Si le projet tient une issue dont un agent a écrit le texte par TaskForce (ADR-032). */
-    boolean existsByProjectIdAndWrittenByAgentTrue(Long projectId);
+    /** Si l'une de ces issues de l'espace a un texte qu'un agent a écrit, ou qu'un modèle a rédigé depuis des titres marqués. */
+    @Query("SELECT COUNT(i) > 0 FROM Issue i WHERE i.id IN :ids AND i.project.workspace.id = :workspaceId AND " + WRITTEN)
+    boolean existsWrittenIn(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId);
 
-    /** Si l'espace tient une issue dont un agent a écrit le texte par TaskForce (ADR-032). */
-    boolean existsByProjectWorkspaceIdAndWrittenByAgentTrue(Long workspaceId);
+    /** Si le projet tient une issue dont un agent ou un modèle a marqué le texte (ADR-032, V142). */
+    @Query("SELECT COUNT(i) > 0 FROM Issue i WHERE i.project.id = :projectId AND " + WRITTEN)
+    boolean existsWrittenInProject(@Param("projectId") Long projectId);
+
+    /** Si l'espace tient une issue dont un agent ou un modèle a marqué le texte (ADR-032, V142). */
+    @Query("SELECT COUNT(i) > 0 FROM Issue i WHERE i.project.workspace.id = :workspaceId AND " + WRITTEN)
+    boolean existsWrittenInWorkspace(@Param("workspaceId") Long workspaceId);
 
     /**
-     * Les issues d'un projet dont le texte vient du dehors : importées d'un outil de l'entreprise, ou écrites par un agent
-     * par TaskForce (ADR-032). L'agent à l'essai n'en lit pas le titre parmi les autres issues du projet.
+     * Les issues d'un projet dont le texte vient du dehors : importées d'un outil de l'entreprise, écrites par un agent par
+     * TaskForce, ou rédigées par un modèle depuis des titres marqués (ADR-032, V142). L'agent à l'essai n'en lit pas le titre
+     * parmi les autres issues du projet.
      */
-    @Query("SELECT i.id FROM Issue i WHERE i.project.id = :projectId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true)")
+    @Query("SELECT i.id FROM Issue i WHERE i.project.id = :projectId AND (i.importedFrom IS NOT NULL OR " + WRITTEN + ")")
     java.util.Set<Long> findIdsFromOutside(@Param("projectId") Long projectId);
 
     /** Si l'une de ces issues de l'espace tient un commentaire qu'un agent a écrit par TaskForce (V140, ADR-032). */
@@ -53,6 +65,25 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         WHERE c.issue.id IN :ids AND c.issue.project.workspace.id = :workspaceId AND c.writtenByAgent = true
         """)
     boolean existsCommentByAgent(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId);
+
+    /** Si l'une de ces issues de l'espace tient une ligne de checklist de ce niveau (V142) : un agent l'a écrite. */
+    @Query("""
+        SELECT COUNT(c) > 0 FROM Issue i JOIN IssueChecklistItem c ON c.issueId = i.id
+        WHERE i.id IN :ids AND i.project.workspace.id = :workspaceId AND c.origin = :level
+        """)
+    boolean existsChecklistAt(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId,
+                              @Param("level") TextOrigin level);
+
+    /** Ces issues de l'espace qui tiennent une ligne de checklist de ce niveau, par leur clé (V142). */
+    @Query("""
+        SELECT DISTINCT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
+               i.writtenByAgent AS writtenByAgent, i.textFromTitles AS textFromTitles
+        FROM Issue i JOIN i.project p JOIN IssueChecklistItem c ON c.issueId = i.id
+        WHERE i.id IN :ids AND p.workspace.id = :workspaceId AND c.origin = :level
+        ORDER BY p.identifier, i.sequenceNumber
+        """)
+    List<FromOutside> findChecklistAt(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId,
+                                      @Param("level") TextOrigin level);
 
     /**
      * Une issue dont le texte vient du dehors, par la clé de son projet et son numéro, et d'où il vient : importée d'un outil
@@ -68,6 +99,8 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
 
         Boolean getWrittenByAgent();
 
+        Boolean getTextFromTitles();
+
         default String key() {
             return getProject() + "-" + getNumber();
         }
@@ -76,17 +109,24 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
             return getImportedFrom() != null;
         }
 
+        /** Comme {@code Issue#writtenOrigin} : les deux colonnes ensemble. */
+        default TextOrigin writtenOrigin() {
+            return Boolean.TRUE.equals(getWrittenByAgent()) ? TextOrigin.TEXT
+                : Boolean.TRUE.equals(getTextFromTitles()) ? TextOrigin.TITLES : TextOrigin.PEOPLE;
+        }
+
         default boolean written() {
-            return Boolean.TRUE.equals(getWrittenByAgent());
+            return writtenOrigin().marked();
         }
     }
 
     /** Celles de ces issues de l'espace dont le texte vient du dehors, dans l'ordre de leur clé. */
     @Query("""
         SELECT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
-               i.writtenByAgent AS writtenByAgent
+               i.writtenByAgent AS writtenByAgent, i.textFromTitles AS textFromTitles
         FROM Issue i JOIN i.project p
-        WHERE i.id IN :ids AND p.workspace.id = :workspaceId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true)
+        WHERE i.id IN :ids AND p.workspace.id = :workspaceId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true
+            OR i.textFromTitles = true)
         ORDER BY p.identifier, i.sequenceNumber
         """)
     List<FromOutside> findFromOutsideIn(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId);
@@ -94,9 +134,10 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     /** Les issues du projet dont le texte vient du dehors, dans l'ordre de leur clé. */
     @Query("""
         SELECT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
-               i.writtenByAgent AS writtenByAgent
+               i.writtenByAgent AS writtenByAgent, i.textFromTitles AS textFromTitles
         FROM Issue i JOIN i.project p
-        WHERE p.id = :projectId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true)
+        WHERE p.id = :projectId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true
+            OR i.textFromTitles = true)
         ORDER BY i.sequenceNumber
         """)
     List<FromOutside> findFromOutsideOfProject(@Param("projectId") Long projectId);
@@ -104,9 +145,10 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     /** Les issues de l'espace dont le texte vient du dehors, dans l'ordre de leur clé. */
     @Query("""
         SELECT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
-               i.writtenByAgent AS writtenByAgent
+               i.writtenByAgent AS writtenByAgent, i.textFromTitles AS textFromTitles
         FROM Issue i JOIN i.project p
-        WHERE p.workspace.id = :workspaceId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true)
+        WHERE p.workspace.id = :workspaceId AND (i.importedFrom IS NOT NULL OR i.writtenByAgent = true
+            OR i.textFromTitles = true)
         ORDER BY p.identifier, i.sequenceNumber
         """)
     List<FromOutside> findFromOutsideOfWorkspace(@Param("workspaceId") Long workspaceId);
@@ -114,7 +156,7 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     /** Celles de ces issues de l'espace qui tiennent un commentaire qu'un agent a écrit par TaskForce, dans l'ordre de leur clé. */
     @Query("""
         SELECT DISTINCT p.identifier AS project, i.sequenceNumber AS number, i.importedFrom AS importedFrom,
-               i.writtenByAgent AS writtenByAgent
+               i.writtenByAgent AS writtenByAgent, i.textFromTitles AS textFromTitles
         FROM IssueComment c JOIN c.issue i JOIN i.project p
         WHERE i.id IN :ids AND p.workspace.id = :workspaceId AND c.writtenByAgent = true
         ORDER BY p.identifier, i.sequenceNumber
@@ -371,4 +413,30 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
     List<Object[]> countOpenIssuesByAssigneeAndDueDate(@Param("projectIds") List<Long> projectIds,
                                                        @Param("from") java.time.LocalDate from,
                                                        @Param("to") java.time.LocalDate to);
+
+    /**
+     * Un brouillon de spec vient d'être rédigé pour l'issue, depuis des entrées de niveau {@code level} (V142) : le pire des
+     * brouillons rédigés depuis la dernière approbation reste. Une seule mise à jour, qui verrouille la ligne : deux brouillons
+     * en parallèle laissent le pire des deux.
+     */
+    @Modifying
+    @Query(value = """
+        UPDATE issues SET spec_draft_origin = :level
+        WHERE id = :id AND (spec_draft_origin IS NULL OR (:level = 'TEXT' AND spec_draft_origin <> 'TEXT')
+            OR (:level = 'TITLES' AND spec_draft_origin = 'PEOPLE'))
+        """, nativeQuery = true)
+    int recordSpecDraft(@Param("id") Long id, @Param("level") String level);
+
+    /**
+     * Le niveau des brouillons de spec de l'issue, la ligne verrouillée jusqu'à la fin de la transaction, ou null quand aucun
+     * brouillon n'est connu (V142). L'approbation le lit puis le remet à null ({@link #clearSpecDraft}) dans la même
+     * transaction : un brouillon rédigé entre-temps attend, et vaut pour l'approbation suivante.
+     */
+    @Query(value = "SELECT spec_draft_origin FROM issues WHERE id = :id FOR UPDATE", nativeQuery = true)
+    String lockSpecDraft(@Param("id") Long id);
+
+    /** Remet à null le niveau des brouillons de spec de l'issue, après son approbation (V142). */
+    @Modifying
+    @Query(value = "UPDATE issues SET spec_draft_origin = NULL WHERE id = :id", nativeQuery = true)
+    int clearSpecDraft(@Param("id") Long id);
 }

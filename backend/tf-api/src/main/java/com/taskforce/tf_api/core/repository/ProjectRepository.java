@@ -10,9 +10,14 @@ import org.springframework.stereotype.Repository;
 
 import com.taskforce.tf_api.core.enums.ProjectStatus;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 
 @Repository
 public interface ProjectRepository extends JpaRepository<Project, Long> {
+
+    /** Le niveau du nom et de la description de ces projets de l'espace (V142), un par projet trouvé. */
+    @Query("SELECT p.origin FROM Project p WHERE p.id IN :ids AND p.workspace.id = :workspaceId")
+    List<TextOrigin> findOriginsIn(@Param("ids") java.util.Collection<Long> ids, @Param("workspaceId") Long workspaceId);
 
     /** Tous les projets d'un workspace (tous statuts) */
     List<Project> findByWorkspaceIdOrderByCreatedAtDesc(Long workspaceId);

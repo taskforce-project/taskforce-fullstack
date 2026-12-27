@@ -27,6 +27,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -41,6 +43,8 @@ import com.taskforce.tf_api.core.model.WorkspaceMember;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
+import com.taskforce.tf_api.core.service.AuditService;
 import com.taskforce.tf_api.core.service.ProjectService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
 import com.taskforce.tf_api.modules.ged.service.ObjectStorage;
@@ -53,8 +57,16 @@ import com.taskforce.tf_api.util.AbstractIntegrationTest;
  * dans un autre espace, table par table, avec ses dates, ses liens et ses pièces jointes. Stockage en mémoire.
  */
 @DisplayName("ProjectBundleService (intégration Postgres)")
-@Import({ProjectBundleService.class, ServerImportedPeople.class, ProjectVisibilityGuard.class})
+@Import({ProjectBundleService.class, ServerImportedPeople.class, ProjectVisibilityGuard.class, AuditService.class,
+    ProjectBundleServiceIntegrationTest.Cfg.class})
 class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
+
+    @TestConfiguration
+    static class Cfg {
+        @Bean ObjectMapper objectMapper() {
+            return new ObjectMapper();
+        }
+    }
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final byte[] PDF = "%PDF-1.7 spec".getBytes(StandardCharsets.UTF_8);
@@ -256,7 +268,7 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
     void imports_the_project_in_another_workspace() throws IOException {
         Path file = exported();
 
-        long imported = service.importBundle("bundle-target", owner.getId(), file);
+        long imported = service.importBundle("bundle-target", owner.getId(), file, BundleSource.SOMEONE_ELSE);
 
         assertThat(imported).isNotEqualTo(projectId);
         Map<String, Object> project = jdbc.queryForMap("SELECT workspace_id, name, identifier, created_at::text AS created "
@@ -304,7 +316,7 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("import sur le serveur : une personne qui n'est pas membre de l'espace cède sa place à qui importe")
     void people_outside_the_workspace_become_the_importer() throws IOException {
-        long imported = service.importBundle("bundle-target", owner.getId(), exported());
+        long imported = service.importBundle("bundle-target", owner.getId(), exported(), BundleSource.SOMEONE_ELSE);
 
         assertThat(jdbc.queryForObject("SELECT author_id FROM issue_comments WHERE issue_id IN "
             + "(SELECT id FROM issues WHERE project_id = :p)", Map.of("p", imported), Long.class)).isEqualTo(owner.getId());
@@ -315,7 +327,7 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
     @Test
     @DisplayName("import sur le serveur : un membre de l'espace garde ses commentaires et entre dans le projet")
     void members_of_the_workspace_keep_their_work() throws IOException {
-        long imported = service.importBundle("bundle-source", owner.getId(), exported());
+        long imported = service.importBundle("bundle-source", owner.getId(), exported(), BundleSource.SOMEONE_ELSE);
 
         assertThat(jdbc.queryForObject("SELECT author_id FROM issue_comments WHERE issue_id IN "
             + "(SELECT id FROM issues WHERE project_id = :p)", Map.of("p", imported), Long.class)).isEqualTo(mate.getId());
@@ -333,7 +345,8 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
         page.put("id", 1);
         page.put("title\" text); DROP TABLE pages; --", "x");
 
-        long imported = service.importBundle("bundle-target", owner.getId(), zip(manifest.toString(), Map.of()));
+        long imported = service.importBundle("bundle-target", owner.getId(), zip(manifest.toString(), Map.of()),
+            BundleSource.SOMEONE_ELSE);
 
         assertThat(count("SELECT count(*) FROM issue_comments WHERE issue_id IN (SELECT id FROM issues WHERE project_id = :p)",
             imported)).isZero();
@@ -343,12 +356,143 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
             imported)).isZero();
     }
 
+    private String one(String sql, long project) {
+        return jdbc.queryForObject(sql, Map.of("p", project), String.class);
+    }
+
+    private List<String> importedFrom(long project) {
+        return jdbc.queryForList("SELECT imported_from FROM issues WHERE project_id = :p ORDER BY sequence_number",
+            Map.of("p", project), String.class);
+    }
+
+    private static final String CHECKLIST_ORIGIN = "SELECT origin FROM issue_checklist_items WHERE issue_id IN "
+        + "(SELECT id FROM issues WHERE project_id = :p)";
+
+    @Test
+    @DisplayName("import d'un fichier de quelqu'un d'autre, ou sans réponse : tout compte comme du dehors, même s'il dit PEOPLE")
+    void a_file_from_someone_else_is_outside_whatever_it_says() throws IOException {
+        jdbc.update("UPDATE issues SET imported_from = 'jira' WHERE id = :i", Map.of("i", childIssue));
+        Path file = exported();
+        JsonNode tables = JSON.readTree(entries(file).get("project.json")).path("tables");
+        assertThat(tables.path("projects").get(0).path("origin").asText()).isEqualTo("PEOPLE");
+        assertThat(tables.path("issue_checklist_items").get(0).path("origin").asText()).isEqualTo("PEOPLE");
+
+        long imported = service.importBundle("bundle-target", owner.getId(), file, BundleSource.SOMEONE_ELSE);
+
+        // Chaque issue porte la marque d'un import : celle du fichier quand il en a une.
+        assertThat(importedFrom(imported)).containsExactly(ImportedLevels.FROM_A_FILE, "jira", ImportedLevels.FROM_A_FILE);
+        assertThat(one("SELECT origin FROM projects WHERE id = :p", imported)).isEqualTo("TEXT");
+        assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TEXT");
+        // Rien ne dit à tort qu'un agent a écrit un texte.
+        assertThat(count("SELECT count(*) FROM issues WHERE project_id = :p AND written_by_agent", imported)).isZero();
+        assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_agent AND issue_id IN "
+            + "(SELECT id FROM issues WHERE project_id = :p)", imported)).isZero();
+    }
+
+    @Test
+    @DisplayName("import d'un fichier que la personne dit sien, ou du transfert direct de l'app : ses niveaux sont gardés")
+    void a_file_the_person_says_is_hers_keeps_its_levels() throws IOException {
+        jdbc.update("UPDATE issues SET written_by_agent = true WHERE id = :i", Map.of("i", childIssue));
+        jdbc.update("UPDATE issue_checklist_items SET origin = 'TITLES' WHERE issue_id = :i", Map.of("i", parentIssue));
+        Path file = exported();
+
+        for (Map.Entry<String, BundleSource> answer
+                : Map.of("bundle-target", BundleSource.MINE, "bundle-source", BundleSource.TRANSFER).entrySet()) {
+            long imported = service.importBundle(answer.getKey(), owner.getId(), file, answer.getValue());
+
+            assertThat(importedFrom(imported)).as(answer.getValue().name()).containsExactly(null, null, null);
+            assertThat(jdbc.queryForList("SELECT written_by_agent FROM issues WHERE project_id = :p ORDER BY sequence_number",
+                Map.of("p", imported), Boolean.class)).containsExactly(false, true, false);
+            assertThat(one("SELECT origin FROM projects WHERE id = :p", imported)).isEqualTo("PEOPLE");
+            assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TITLES");
+        }
+    }
+
+    @Test
+    @DisplayName("import d'un fichier que la personne dit sien : un niveau absent ou illisible compte comme du dehors")
+    void a_level_the_file_does_not_say_counts_as_outside() throws IOException {
+        ObjectNode manifest = (ObjectNode) JSON.readTree(entries(exported()).get("project.json"));
+        JsonNode tables = manifest.path("tables");
+        ((ObjectNode) tables.path("projects").get(0)).remove("origin");
+        ((ObjectNode) tables.path("issue_checklist_items").get(0)).put("origin", "SAFE");
+        for (JsonNode issue : tables.path("issues")) {
+            if (issue.path("id").asLong() == childIssue) {
+                ((ObjectNode) issue).remove("text_from_titles");
+            }
+        }
+        ((ObjectNode) tables.path("issue_comments").get(0)).remove("written_by_agent");
+
+        long imported = service.importBundle("bundle-target", owner.getId(), zip(manifest.toString(), Map.of()),
+            BundleSource.MINE);
+
+        assertThat(one("SELECT origin FROM projects WHERE id = :p", imported)).isEqualTo("TEXT");
+        assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TEXT");
+        // Le texte de l'issue enfant ne dit pas son niveau, ni le fil de l'issue parente : elles comptent comme importées.
+        assertThat(importedFrom(imported)).containsExactly(ImportedLevels.FROM_A_FILE, ImportedLevels.FROM_A_FILE, null);
+        assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_agent AND issue_id IN "
+            + "(SELECT id FROM issues WHERE project_id = :p)", imported)).isZero();
+    }
+
+    @Test
+    @DisplayName("import : l'id du run qui a écrit un texte ne voyage pas, la marque reste")
+    void run_ids_never_travel() throws IOException {
+        jdbc.update("UPDATE issues SET written_by_agent = true, text_written_by_run_id = 4242 WHERE id = :i",
+            Map.of("i", parentIssue));
+        jdbc.update("UPDATE issue_comments SET written_by_agent = true, written_by_run_id = 4242 WHERE issue_id = :i",
+            Map.of("i", parentIssue));
+        jdbc.update("UPDATE issue_checklist_items SET origin = 'TEXT', written_by_run_id = 4242 WHERE issue_id = :i",
+            Map.of("i", parentIssue));
+        Path file = exported();
+
+        for (Map.Entry<String, BundleSource> answer
+                : Map.of("bundle-target", BundleSource.MINE, "bundle-source", BundleSource.SOMEONE_ELSE).entrySet()) {
+            long imported = service.importBundle(answer.getKey(), owner.getId(), file, answer.getValue());
+
+            String scope = " AND issue_id IN (SELECT id FROM issues WHERE project_id = :p)";
+            assertThat(count("SELECT count(*) FROM issues WHERE project_id = :p AND text_written_by_run_id IS NOT NULL", imported))
+                .as(answer.getValue().name()).isZero();
+            assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_run_id IS NOT NULL" + scope, imported)).isZero();
+            assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE written_by_run_id IS NOT NULL" + scope, imported))
+                .isZero();
+            assertThat(count("SELECT count(*) FROM issues WHERE project_id = :p AND written_by_agent", imported)).isEqualTo(1);
+            assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_agent" + scope, imported)).isEqualTo(1);
+            assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TEXT");
+        }
+    }
+
+    @Test
+    @DisplayName("import : la réponse de la personne se garde avec l'import, qui, quand et laquelle")
+    void the_answer_is_kept_with_the_import() throws IOException {
+        Path file = exported();
+        long mine = service.importBundle("bundle-target", owner.getId(), file, BundleSource.MINE);
+        long other = service.importBundle("bundle-source", owner.getId(), file, BundleSource.SOMEONE_ELSE);
+
+        for (Map.Entry<Long, String> answer : Map.of(mine, "mine", other, "someone-else").entrySet()) {
+            Map<String, Object> entry = jdbc.queryForMap("SELECT actor_user_id, created_at, details FROM audit_logs "
+                + "WHERE action = 'PROJECT_IMPORTED' AND entity_id = :p", Map.of("p", String.valueOf(answer.getKey())));
+            assertThat(entry.get("actor_user_id")).isEqualTo(owner.getId());
+            assertThat(entry.get("created_at")).isNotNull();
+            assertThat(JSON.readTree((String) entry.get("details")).path("from").asText()).isEqualTo(answer.getValue());
+        }
+    }
+
+    @Test
+    @DisplayName("import par un agent (serveur MCP, mission) : il ne peut pas dire que le fichier vient de son TaskForce")
+    void an_agent_cannot_say_the_file_is_its_own() throws IOException {
+        Path file = exported();
+
+        assertThatThrownBy(() -> DelegatedAgent.throughMcp(
+                () -> service.importBundle("bundle-target", owner.getId(), file, BundleSource.MINE)))
+            .isInstanceOf(BusinessException.class).hasMessage(BundleSource.NO_PERSON);
+        assertThat(count("SELECT count(*) FROM projects WHERE workspace_id = :p", target.getId())).isZero();
+    }
+
     @Test
     @DisplayName("import : refusé à qui n'est pas membre de l'espace")
     void only_members_import() throws IOException {
         Path file = exported();
 
-        assertThatThrownBy(() -> service.importBundle("bundle-target", mate.getId(), file))
+        assertThatThrownBy(() -> service.importBundle("bundle-target", mate.getId(), file, BundleSource.SOMEONE_ELSE))
             .isInstanceOf(BusinessException.class);
     }
 
@@ -361,10 +505,10 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
         Path newer = zip("{\"format\":\"taskforce-project\",\"version\":99,\"tables\":{}}", Map.of());
 
         for (Path file : List.of(text, empty, other)) {
-            assertThatThrownBy(() -> service.importBundle("bundle-target", owner.getId(), file))
+            assertThatThrownBy(() -> service.importBundle("bundle-target", owner.getId(), file, BundleSource.SOMEONE_ELSE))
                 .isInstanceOf(BusinessException.class).hasMessage(ProjectBundleService.NOT_A_BUNDLE);
         }
-        assertThatThrownBy(() -> service.importBundle("bundle-target", owner.getId(), newer))
+        assertThatThrownBy(() -> service.importBundle("bundle-target", owner.getId(), newer, BundleSource.SOMEONE_ELSE))
             .isInstanceOf(BusinessException.class).hasMessage(ProjectBundleService.NEWER_VERSION);
     }
 

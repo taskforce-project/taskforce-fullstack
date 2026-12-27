@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,6 +26,7 @@ import com.taskforce.tf_api.core.dto.response.ChecklistItemResponse;
 import com.taskforce.tf_api.core.dto.response.IssueCommentResponse;
 import com.taskforce.tf_api.core.dto.response.IssueResponse;
 import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
+import com.taskforce.tf_api.core.enums.NodeRefType;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
@@ -34,6 +36,7 @@ import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
@@ -160,11 +163,38 @@ public class TrialAgentLoop {
      */
     record Mission(Long runId, Long issueId, Long projectId, Long workspaceId, String slug, Long userId, String person,
                    String email, String model, String issueKey, RulesBundle rules, String importedFrom,
-                   boolean writtenByAgent, boolean commentByAgent) {
+                   boolean writtenByAgent, boolean commentByAgent, boolean checklistByAgent, Set<String> notesFromOutside) {
 
-        /** La tâche tient un contenu du dehors dès le début de la mission. */
+        Mission(Long runId, Long issueId, Long projectId, Long workspaceId, String slug, Long userId, String person,
+                String email, String model, String issueKey, RulesBundle rules, String importedFrom,
+                boolean writtenByAgent, boolean commentByAgent) {
+            this(runId, issueId, projectId, workspaceId, slug, userId, person, email, model, issueKey, rules, importedFrom,
+                writtenByAgent, commentByAgent, false, Set.of());
+        }
+
+        /**
+         * La même mission, avec ce qu'elle lit encore de sa tâche (V142) : une ligne de checklist qu'un agent a écrite
+         * compte comme le texte de la tâche, et la spec de sa propre issue, entière, à son niveau. Les autres notes du dehors
+         * ne se montrent que par leur titre ({@link #shown}) : l'état léger, qui ne demande rien pour un commentaire.
+         */
+        Mission reading(List<ChecklistItemResponse> checklist, List<KnowledgeNode> notes) {
+            boolean lines = checklist.stream().anyMatch(item -> TextOrigin.whole(item.getOrigin()));
+            Set<String> outside = new LinkedHashSet<>();
+            notes.stream().filter(note -> shown(note, issueId) && TextOrigin.whole(note.getOrigin()))
+                .forEach(note -> outside.add("note-" + note.getId()));
+            return new Mission(runId, issueId, projectId, workspaceId, slug, userId, person, email, model, issueKey, rules,
+                importedFrom, writtenByAgent, commentByAgent, checklistByAgent || lines, Set.copyOf(outside));
+        }
+
+        /** Ce que la tâche tient du dehors, par son origine : une seule mesure, pour {@code untrusted} et pour la phrase. */
+        Map<String, Set<String>> outside() {
+            return DeliveryActivityService.outsideSinceStart(issueKey, importedFrom, writtenByAgent, commentByAgent,
+                checklistByAgent, notesFromOutside);
+        }
+
+        /** La tâche tient un contenu du dehors. */
         boolean untrusted() {
-            return importedFrom != null || writtenByAgent || commentByAgent;
+            return !outside().isEmpty();
         }
     }
 
@@ -200,7 +230,7 @@ public class TrialAgentLoop {
         Mission mission = new Mission(runId, issue.getId(), project.getId(), project.getWorkspace().getId(),
             project.getWorkspace().getSlug(), run.getStartedBy().getId(), person, run.getStartedBy().getEmail(),
             run.getModel(), project.getIdentifier() + "-" + issue.getSequenceNumber(), rules, issue.getImportedFrom(),
-            issue.isWrittenByAgent(), commentedByAnotherAgent(issue));
+            issue.writtenOrigin() == TextOrigin.TEXT, commentedByAnotherAgent(issue));
         runRepository.recordRules(runId, rules.version(), rules.digest());
         // Le dossier s'ouvre avec la demande telle qu'elle part et le paquet de règles de la mission (TF-J2-7).
         runRepository.findById(runId).ifPresent(fresh -> evidence.open(fresh, rules, null, Map.of()));
@@ -240,6 +270,9 @@ public class TrialAgentLoop {
         String query = issue.getTitle() + (issue.getDescription() == null ? "" : " " + issue.getDescription());
         List<KnowledgeNode> notes = notes(m, query);
 
+        // Ce que la mission lit du dehors compte pour son commentaire, comme le texte de la tâche (V142).
+        Mission seen = m.reading(checklist, notes);
+
         String system = systemPrompt(m.model(), m.person());
         String task = taskPrompt(issue, checklist, comments, others, leftOut, notes);
         List<Map<String, Object>> messages = List.of(
@@ -263,7 +296,7 @@ public class TrialAgentLoop {
 
         // La porte : la demande, puis la règle de l'espace sur un commentaire, comme pour un agent délégué.
         event(m, "tool", "add_comment", "Posts its answer as a comment on " + m.issueKey(), null, null);
-        Map<String, String> facts = facts(m);
+        Map<String, String> facts = facts(seen);
         RulesEngine.Decision decision = RulesEngine.decide(m.rules(), facts);
         String rule = decision.rule() == null ? null : decision.rule().id();
         // La décision garde ses faits : qui vérifie le dossier la rejuge, et voit que l'action portait le contenu du dehors.
@@ -280,8 +313,7 @@ public class TrialAgentLoop {
             return;
         }
         String outside = rule != null && RulesFloor.THREE_AT_ONCE.id().equals(rule)
-            ? CortexGate.fromWhere(DeliveryActivityService.outsideSinceStart(m.issueKey(), m.importedFrom(), m.writtenByAgent(),
-                m.commentByAgent())) : null;
+            ? CortexGate.fromWhere(seen.outside()) : null;
         if (outside != null) {
             // Le socle demande : rien ne part, et la mission dit pourquoi, avec les mots de la carte d'une demande (F1, et
             // R161 de #598, M1).
@@ -305,7 +337,7 @@ public class TrialAgentLoop {
         CreateIssueCommentRequest comment = new CreateIssueCommentRequest();
         comment.setContent(clip(answer, MAX_COMMENT));
         // Le commentaire d'un agent : qui lit ensuite le fil de l'issue le lit comme un contenu du dehors (ADR-032).
-        DelegatedAgent.actingAs(name, () -> DelegatedAgent.forTrialAgent(
+        DelegatedAgent.actingAs(name, () -> DelegatedAgent.forTrialAgent(m.runId(),
             () -> issueService.addComment(m.slug(), m.projectId(), m.issueId(), comment, m.userId())));
         int words = answer.split("\\s+").length;
         event(m, "text", null, "Answered in a comment on " + m.issueKey() + " (" + words + " words)", null, null);
@@ -387,6 +419,16 @@ public class TrialAgentLoop {
             + "- You only write this comment: do not say that you created, moved, assigned or changed anything.";
     }
 
+    /**
+     * Le texte d'une note se montre à la mission : celui d'une personne, d'une note qui ne cite que des titres, ou la spec
+     * de sa propre issue, son sujet. Une note qu'un agent a écrite, ou venue d'un autre outil, ne se montre que par son
+     * titre (V142), comme dans {@code brain_search}.
+     */
+    static boolean shown(KnowledgeNode note, Long issueId) {
+        return !TextOrigin.whole(note.getOrigin())
+            || (note.getRefType() == NodeRefType.ISSUE && issueId != null && issueId.equals(note.getRefId()));
+    }
+
     /** Le brief de la tâche ; {@code leftOut} : des issues du projet n'y sont pas, dont le texte vient du dehors. */
     static String taskPrompt(IssueResponse issue, List<ChecklistItemResponse> checklist,
                              List<IssueCommentResponse> comments, List<IssueResponse> others, boolean leftOut,
@@ -415,7 +457,9 @@ public class TrialAgentLoop {
                 .append(c.getCreatedAt() == null ? "" : ", " + c.getCreatedAt().format(DAY)).append(": ")
                 .append(clip(c.getContent().strip(), MAX_TEXT).replace("\n", "\n  ")).append('\n'));
         }
-        sb.append("\nProject: ").append(issue.getProjectName() == null ? "(unnamed)" : issue.getProjectName()).append('\n');
+        // Le nom du projet, coupé comme un titre quand il vient du dehors (V142).
+        sb.append("\nProject: ").append(issue.getProjectName() == null ? "(unnamed)"
+            : TextOrigin.titleShown(issue.getProjectOrigin(), issue.getProjectName())).append('\n');
         if (!others.isEmpty()) {
             sb.append("Other issues of the project:\n");
             others.forEach(other -> sb.append("- ").append(other.getIdentifier()).append(' ').append(other.getTitle())
@@ -428,7 +472,8 @@ public class TrialAgentLoop {
         if (!notes.isEmpty()) {
             sb.append("\nNotes of the workspace that may relate:\n");
             notes.forEach(note -> sb.append("- ").append(note.getTitle()).append(": ")
-                .append(clip(note.getContent() == null ? "" : note.getContent().strip(), MAX_NOTE).replace("\n", " "))
+                .append(!shown(note, issue.getId()) ? "(not shown: an agent wrote this note or it came from another tool)"
+                    : clip(note.getContent() == null ? "" : note.getContent().strip(), MAX_NOTE).replace("\n", " "))
                 .append('\n'));
         }
         sb.append("\nWrite the comment now.");

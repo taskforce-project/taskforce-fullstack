@@ -21,12 +21,14 @@ import com.taskforce.tf_api.core.model.CycleIssue;
 import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.CycleIssueRepository;
 import com.taskforce.tf_api.core.repository.CycleRepository;
 import com.taskforce.tf_api.core.repository.KnowledgeNodeRepository;
 import com.taskforce.tf_api.core.repository.ProjectRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AiMeter;
 import com.taskforce.tf_api.core.service.BrainTemplateService;
 import com.taskforce.tf_api.core.service.KnowledgeService;
@@ -109,7 +111,10 @@ public class BrainIngestionService {
     // 1. Les faits — collectés en base, jamais générés
     // =========================================================================
 
-    /** Photographie factuelle d'un cycle. Tout ici vient de la base. */
+    /**
+     * Photographie factuelle d'un cycle. Tout ici vient de la base. {@code origin} : le pire niveau de ce qu'elle tient
+     * (V142), des titres et des noms seuls : {@link TextOrigin#TITLES} dès que l'un d'eux est marqué.
+     */
     public record CycleFacts(
         Long cycleId,
         String cycleName,
@@ -123,8 +128,18 @@ public class BrainIngestionService {
         Map<String, Integer> byType,
         Map<String, Integer> byAssignee,
         int pointsPlanned,
-        int pointsDelivered
+        int pointsDelivered,
+        TextOrigin origin
     ) {
+        /** Une photographie sans titre marqué. */
+        public CycleFacts(Long cycleId, String cycleName, String projectName, String projectIdentifier, LocalDate startDate,
+                          LocalDate endDate, List<IssueFact> delivered, List<IssueFact> slipped, List<IssueFact> cancelled,
+                          Map<String, Integer> byType, Map<String, Integer> byAssignee, int pointsPlanned,
+                          int pointsDelivered) {
+            this(cycleId, cycleName, projectName, projectIdentifier, startDate, endDate, delivered, slipped, cancelled, byType,
+                byAssignee, pointsPlanned, pointsDelivered, TextOrigin.PEOPLE);
+        }
+
         public int total() {
             return delivered.size() + slipped.size() + cancelled.size();
         }
@@ -163,11 +178,14 @@ public class BrainIngestionService {
         Map<String, Integer> byAssignee = new LinkedHashMap<>();
         int pointsPlanned = 0;
         int pointsDelivered = 0;
+        // Le nom du projet et le titre de chaque issue : un titre marqué donne l'état léger (V142).
+        TextOrigin origin = cycle.getProject().getOrigin().titleOnly();
 
         String identifier = cycle.getProject().getIdentifier();
         for (CycleIssue link : cycleIssueRepository.findByCycleId(cycle.getId())) {
             Issue issue = link.getIssue();
             if (issue == null) continue;
+            origin = origin.worst(issue.textOrigin().titleOnly());
 
             String assignee = issue.getAssignee() != null ? issue.getAssignee().getDisplayName() : "Unassigned";
             Integer points  = issue.getStoryPoints();
@@ -200,7 +218,7 @@ public class BrainIngestionService {
             cycle.getStartDate(), cycle.getEndDate(),
             delivered, slipped, cancelled,
             byType, byAssignee,
-            pointsPlanned, pointsDelivered);
+            pointsPlanned, pointsDelivered, origin);
     }
 
     /**
@@ -298,19 +316,31 @@ public class BrainIngestionService {
     @Transactional
     public void writeCycleNode(String slug, Long workspaceId, Long userId,
                               Long cycleId, String synthesis, boolean closed) {
+        // Une synthèse dont on ne sait pas de quels faits elle vient compte comme un texte marqué (V142).
+        writeCycleNode(slug, workspaceId, userId, cycleId, synthesis, synthesis == null ? null : TextOrigin.TEXT, closed);
+    }
+
+    /**
+     * Comme {@link #writeCycleNode(String, Long, Long, Long, String, boolean)}, avec le niveau des faits d'où vient la
+     * synthèse ({@code synthesisFrom}, {@link CycleFacts#origin()} de la photographie que le modèle a lue). La note prend le
+     * pire de ce qu'elle tient : les titres de ses issues, ceux de leurs specs, la synthèse.
+     */
+    @Transactional
+    public void writeCycleNode(String slug, Long workspaceId, Long userId,
+                              Long cycleId, String synthesis, TextOrigin synthesisFrom, boolean closed) {
         Cycle cycle = cycleRepository.findByIdForUpdate(cycleId).orElse(null);
         if (cycle == null) {
             log.warn("Ingestion Brain OS : cycle {} introuvable à l'écriture", cycleId);
             return;
         }
         CycleFacts facts = factsOf(cycle);
-        String content = renderFacts(facts, workspaceId, closed);
+        String rendered = renderFacts(facts, workspaceId, closed);
         if (synthesis != null) {
-            content += "\n## AI summary\n\n"
+            rendered += "\n## AI summary\n\n"
                 + "> [!tip] Suggestions to review, written from the facts above, never applied automatically.\n\n"
                 + synthesis.trim() + "\n";
         }
-        content += footer(facts.projectName(), closed && synthesis == null);
+        String content = rendered + footer(facts.projectName(), closed && synthesis == null);
 
         String title = truncate((closed ? "Retro: " : "Cycle in progress: ")
             + facts.cycleName() + " (" + facts.projectIdentifier() + ")", 300);
@@ -328,25 +358,31 @@ public class BrainIngestionService {
         Optional<KnowledgeNode> existing = nodeRepository
             .findFirstByWorkspaceIdAndRefTypeAndRefId(workspaceId, NodeRefType.CYCLE, facts.cycleId());
 
-        if (existing.isPresent()) {
-            knowledgeService.updateNode(slug, existing.get().getId(), userId, UpdateKnowledgeNodeRequest.builder()
-                .title(title)
-                .content(content)
-                .metadata(metadata)
-                .tags(TAGS)
-                .build());
-        } else {
-            knowledgeService.createNode(slug, userId, CreateKnowledgeNodeRequest.builder()
-                .type("ACTION_OODA")
-                .domain("HISTORIQUE")
-                .title(title)
-                .content(content)
-                .refType("CYCLE")
-                .refId(facts.cycleId())
-                .tags(TAGS)
-                .metadata(metadata)
-                .build());
-        }
+        // Titre et contenu réécrits en entier : la note prend le niveau de ses nouvelles entrées (V142).
+        TextOrigin level = facts.origin().worst(specTitles(facts, workspaceId))
+            .worst(synthesis == null ? TextOrigin.PEOPLE : synthesisFrom == null ? TextOrigin.TEXT : synthesisFrom);
+        DelegatedAgent.rewrite(level, () -> {
+            if (existing.isPresent()) {
+                knowledgeService.updateNode(slug, existing.get().getId(), userId, UpdateKnowledgeNodeRequest.builder()
+                    .title(title)
+                    .content(content)
+                    .metadata(metadata)
+                    .tags(TAGS)
+                    .build());
+            } else {
+                knowledgeService.createNode(slug, userId, CreateKnowledgeNodeRequest.builder()
+                    .type("ACTION_OODA")
+                    .domain("HISTORIQUE")
+                    .title(title)
+                    .content(content)
+                    .refType("CYCLE")
+                    .refId(facts.cycleId())
+                    .tags(TAGS)
+                    .metadata(metadata)
+                    .build());
+            }
+            return null;
+        });
 
         if (closed) {
             log.info("Brain OS ← rétro du cycle « {} » : {}/{} livrées, synthèse IA {}",
@@ -389,28 +425,33 @@ public class BrainIngestionService {
         Optional<KnowledgeNode> existing = nodeRepository
             .findFirstByWorkspaceIdAndRefTypeAndRefId(workspaceId, NodeRefType.PROJECT, project.getId());
 
-        if (existing.isPresent()) {
-            knowledgeService.updateNode(slug, existing.get().getId(), userId, UpdateKnowledgeNodeRequest.builder()
-                .title(title)
-                .content(content)
-                .metadata(metadata)
-                .tags(PROJECT_TAGS)
-                .build());
-        } else {
-            KnowledgeNodeResponse created = knowledgeService.createNode(slug, userId, CreateKnowledgeNodeRequest.builder()
-                .type("README")
-                .domain("PROJET")
-                .title(title)
-                .content(content)
-                .refType("PROJECT")
-                .refId(project.getId())
-                .parentNodeId(wsFolderId) // niche le dossier projet sous le dossier d'espace
-                .tags(PROJECT_TAGS)
-                .metadata(metadata)
-                .build());
-            // Paquet de notes utiles du projet (niveau PROJET), niche sous le dossier projet.
-            seedProjectNotes(slug, userId, project, created.getId());
-        }
+        // Le nom et la description du projet, réécrits en entier : la fiche prend leur niveau (V142).
+        Long folderId = DelegatedAgent.rewrite(project.getOrigin(), () -> {
+            if (existing.isPresent()) {
+                knowledgeService.updateNode(slug, existing.get().getId(), userId, UpdateKnowledgeNodeRequest.builder()
+                    .title(title)
+                    .content(content)
+                    .metadata(metadata)
+                    .tags(PROJECT_TAGS)
+                    .build());
+            } else {
+                KnowledgeNodeResponse created = knowledgeService.createNode(slug, userId, CreateKnowledgeNodeRequest.builder()
+                    .type("README")
+                    .domain("PROJET")
+                    .title(title)
+                    .content(content)
+                    .refType("PROJECT")
+                    .refId(project.getId())
+                    .parentNodeId(wsFolderId) // niche le dossier projet sous le dossier d'espace
+                    .tags(PROJECT_TAGS)
+                    .metadata(metadata)
+                    .build());
+                return created.getId();
+            }
+            return null;
+        });
+        // Paquet de notes utiles du projet (niveau PROJET), niche sous le dossier projet, qui ne tiennent que son nom.
+        if (folderId != null) seedProjectNotes(slug, userId, project, folderId);
         log.info("Brain OS <- dossier projet « {} » ({})", project.getName(), project.getIdentifier());
     }
 
@@ -421,6 +462,8 @@ public class BrainIngestionService {
      */
     private void seedProjectNotes(String slug, Long userId, Project project, Long projectNodeId) {
         String name = project.getName();
+        // Le nom du projet seul, dans un texte fixe : un nom marqué donne l'état léger (V142).
+        TextOrigin level = project.getOrigin().titleOnly();
         record Note(String suffix, String domain, String type, String body) {}
         List<Note> notes = List.of(
             new Note(BrainTemplateService.PROJECT_NOTE_SUFFIXES.get(0), "ARCHITECTURE", "DOC", "Technical view of the project: components, dependencies, integration points."),
@@ -431,7 +474,7 @@ public class BrainIngestionService {
             new Note(BrainTemplateService.PROJECT_NOTE_SUFFIXES.get(5), "RUNBOOKS", "RUNBOOK", "How to run the project: build, deployment, incidents."));
         for (Note note : notes) {
             String title = truncate(name + " - " + note.suffix(), 300);
-            knowledgeService.createNode(slug, userId, CreateKnowledgeNodeRequest.builder()
+            DelegatedAgent.drafted(level, () -> knowledgeService.createNode(slug, userId, CreateKnowledgeNodeRequest.builder()
                 .type(note.type())
                 .domain(note.domain())
                 .title(title)
@@ -440,7 +483,7 @@ public class BrainIngestionService {
                 .parentNodeId(projectNodeId)
                 .tags(List.of("project", "ingestion-auto"))
                 .metadata(Map.of("generatedBy", "ingestion-auto"))
-                .build());
+                .build()));
         }
     }
 
@@ -476,26 +519,30 @@ public class BrainIngestionService {
         Optional<KnowledgeNode> existing = nodeRepository
             .findFirstByWorkspaceIdAndRefTypeAndRefId(workspaceId, NodeRefType.WORKSPACE, workspaceId);
 
-        if (existing.isPresent()) {
-            knowledgeService.updateNode(slug, existing.get().getId(), userId, UpdateKnowledgeNodeRequest.builder()
-                .title(title)
-                .content(content)
-                .metadata(metadata)
-                .tags(WORKSPACE_TAGS)
-                .build());
-        } else {
-            // Vieux brain a plat (sans dossier d'espace) : cree la fiche a la racine (non regressif).
-            knowledgeService.createNode(slug, userId, CreateKnowledgeNodeRequest.builder()
-                .type("README")
-                .domain("PROJET")
-                .title(title)
-                .content(content)
-                .refType("WORKSPACE")
-                .refId(workspaceId)
-                .tags(WORKSPACE_TAGS)
-                .metadata(metadata)
-                .build());
-        }
+        // Le nom et l'activité de l'espace, écrits par l'équipe, réécrits en entier (V142).
+        DelegatedAgent.rewrite(TextOrigin.PEOPLE, () -> {
+            if (existing.isPresent()) {
+                knowledgeService.updateNode(slug, existing.get().getId(), userId, UpdateKnowledgeNodeRequest.builder()
+                    .title(title)
+                    .content(content)
+                    .metadata(metadata)
+                    .tags(WORKSPACE_TAGS)
+                    .build());
+            } else {
+                // Vieux brain a plat (sans dossier d'espace) : cree la fiche a la racine (non regressif).
+                knowledgeService.createNode(slug, userId, CreateKnowledgeNodeRequest.builder()
+                    .type("README")
+                    .domain("PROJET")
+                    .title(title)
+                    .content(content)
+                    .refType("WORKSPACE")
+                    .refId(workspaceId)
+                    .tags(WORKSPACE_TAGS)
+                    .metadata(metadata)
+                    .build());
+            }
+            return null;
+        });
         log.info("Brain OS <- dossier d'espace « {} » enrichi du contexte", ws.getName());
     }
 
@@ -548,6 +595,19 @@ public class BrainIngestionService {
         appendCountTable(sb, "By assignee", "Assignee", f.byAssignee());
 
         return sb.toString();
+    }
+
+    /** Le pire niveau des titres de specs qu'une note de cycle cite pour ses issues ({@link #appendIssueSection}). */
+    private TextOrigin specTitles(CycleFacts f, Long workspaceId) {
+        TextOrigin origin = TextOrigin.PEOPLE;
+        for (List<IssueFact> section : List.of(f.delivered(), f.slipped(), f.cancelled())) {
+            for (IssueFact issue : section.subList(0, Math.min(section.size(), LIST_CAP))) {
+                origin = origin.worst(nodeRepository
+                    .findFirstByWorkspaceIdAndRefTypeAndRefId(workspaceId, NodeRefType.ISSUE, issue.issueId())
+                    .map(spec -> spec.getOrigin().titleOnly()).orElse(TextOrigin.PEOPLE));
+            }
+        }
+        return origin;
     }
 
     /**

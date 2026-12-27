@@ -24,6 +24,7 @@ import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.BrainWorkspaceRepository;
 import com.taskforce.tf_api.core.repository.KnowledgeEdgeRepository;
 import com.taskforce.tf_api.core.repository.KnowledgeNodeRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.brain.BrainAccessGuard;
 import com.taskforce.tf_api.core.service.brain.BrainEnums;
 import com.taskforce.tf_api.core.service.brain.BrainLinkService;
@@ -167,6 +168,9 @@ public class KnowledgeService {
             .parentNodeId(parentId)
             .metadata(copyOf(req.getMetadata()))
             .build();
+        // Écrite par un agent (Cortex par le serveur MCP, la session d'une mission), importée ou rédigée par un modèle : un
+        // contenu du dehors, au niveau que pose le serveur, jamais le client (V142).
+        node.written(DelegatedAgent.writingOrigin());
         // Attribution explicite (pas d'AuditorAware ; convention projet = id user en string).
         node.setCreatedBy(String.valueOf(userId));
         node.setUpdatedBy(String.valueOf(userId));
@@ -183,6 +187,15 @@ public class KnowledgeService {
         BrainViewer viewer = access.viewer(ws.getId(), userId);
         KnowledgeNode node = access.requireNode(nodeId, viewer);
 
+        // Le niveau de ce qui l'écrit (V142) : le pire reste quand une part de l'ancien texte demeure ; une réécriture du
+        // titre et du contenu tout entiers depuis des entrées connues (l'ingestion) prend le leur.
+        boolean titleChanged = req.getTitle() != null && !req.getTitle().equals(node.getTitle());
+        boolean contentChanged = req.getContent() != null && !req.getContent().equals(node.getContent());
+        if (DelegatedAgent.rewriting() && req.getTitle() != null && req.getContent() != null) {
+            node.rewritten(DelegatedAgent.writingOrigin());
+        } else if (titleChanged || contentChanged) {
+            node.written(DelegatedAgent.writingOrigin());
+        }
         if (req.getTitle() != null)        node.setTitle(req.getTitle());
         if (req.getContent() != null)      node.setContent(req.getContent());
         if (req.getType() != null)         node.setType(BrainEnums.type(req.getType()));

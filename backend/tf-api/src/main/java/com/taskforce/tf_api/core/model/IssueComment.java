@@ -15,6 +15,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -61,11 +62,39 @@ public class IssueComment {
     /**
      * Un agent l'a écrit par TaskForce : par le serveur MCP, ou par la session déléguée d'une mission (V140). Une mission lit
      * le fil de sa tâche avec elle, et Cortex celui d'une issue qu'il lit : comme le texte d'une tâche qu'un agent a écrit,
-     * c'est un contenu du dehors (ADR-032). La marque reste quand son auteur le change ensuite.
+     * c'est un contenu du dehors (ADR-032). La marque reste quand son auteur le change ensuite. Ne se lit que par
+     * {@link #origin()}.
      */
     @Column(name = "written_by_agent", nullable = false)
     @Builder.Default
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
     private boolean writtenByAgent = false;
+
+    /** La mission qui a seule écrit ce commentaire marqué, ou null (V142, comme pour le texte d'une issue). */
+    @Column(name = "written_by_run_id")
+    @Setter(AccessLevel.NONE)
+    private Long writtenByRunId;
+
+    /** D'où vient ce commentaire : {@link TextOrigin#TEXT} quand un agent l'a écrit, sinon des personnes. */
+    public TextOrigin origin() {
+        return writtenByAgent ? TextOrigin.TEXT : TextOrigin.PEOPLE;
+    }
+
+    /** D'où vient ce commentaire pour la mission {@code run} : le sien quand elle seule l'a écrit. */
+    public TextOrigin originFor(Long run) {
+        return run != null && run.equals(writtenByRunId) ? TextOrigin.PEOPLE : origin();
+    }
+
+    /**
+     * Son texte vient d'être écrit, au niveau {@code level}, par la mission {@code writer} (nulle pour une personne ou un
+     * agent hors d'une mission) : comme le texte d'une issue ({@link Issue#textWritten}). Un commentaire n'a pas d'état
+     * léger : un niveau marqué le marque en entier.
+     */
+    public void written(TextOrigin level, Long writer) {
+        writtenByRunId = TextOrigin.runAfter(origin(), writtenByRunId, level == TextOrigin.TEXT ? writer : null);
+        if (level.marked()) writtenByAgent = true;
+    }
 
     @Column(name = "is_edited", nullable = false)
     @Builder.Default

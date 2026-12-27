@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.taskforce.tf_api.core.model.TextOrigin;
 
 /**
  * Réponse structurée de l'assistant agentique. Pensée pour un rendu riche (kit chat) :
@@ -39,7 +40,8 @@ public record AssistantAnswer(
     String model,
     AssistantRead read,
     @JsonIgnore ChatTurnResponse.Escalation offer,
-    @JsonIgnore List<Subject> subjects
+    @JsonIgnore List<Subject> subjects,
+    @JsonIgnore TextOrigin origin
 ) {
     public static final String NOT_SENT = "not_sent";
 
@@ -63,6 +65,23 @@ public record AssistantAnswer(
         subjects = subjects == null ? List.of() : List.copyOf(subjects);
     }
 
+    /**
+     * Une réponse dont le niveau de ce qu'elle a lu n'est pas encore posé (V142) : Cortex le pose à la fin du tour, et la
+     * conversation le garde avec elle ; sans lui, elle compte comme un contenu du dehors.
+     */
+    public AssistantAnswer(String answer, String reasoning, String mode, List<AssistantSource> sources,
+                           List<AssistantStep> steps, List<AssistantToolCall> toolCalls, AssistantUsage usage,
+                           String record, String model, AssistantRead read, ChatTurnResponse.Escalation offer,
+                           List<Subject> subjects) {
+        this(answer, reasoning, mode, sources, steps, toolCalls, usage, record, model, read, offer, subjects, null);
+    }
+
+    /** La même réponse, avec le niveau de ce qu'elle a lu (V142), que le serveur seul pose. */
+    public AssistantAnswer withOrigin(TextOrigin level) {
+        return new AssistantAnswer(answer, reasoning, mode, sources, steps, toolCalls, usage, record, model, read, offer,
+            subjects, level);
+    }
+
     /** Une réponse avec sa proposition d'un autre modèle, sans issue jointe. */
     public AssistantAnswer(String answer, String reasoning, String mode, List<AssistantSource> sources,
                            List<AssistantStep> steps, List<AssistantToolCall> toolCalls, AssistantUsage usage,
@@ -72,7 +91,8 @@ public record AssistantAnswer(
 
     /** La même réponse, avec les issues dont parlait sa demande. */
     public AssistantAnswer withSubjects(List<Subject> issues) {
-        return new AssistantAnswer(answer, reasoning, mode, sources, steps, toolCalls, usage, record, model, read, offer, issues);
+        return new AssistantAnswer(answer, reasoning, mode, sources, steps, toolCalls, usage, record, model, read, offer, issues,
+            origin);
     }
 
     /** Une réponse sans proposition d'un autre modèle. */
@@ -105,7 +125,7 @@ public record AssistantAnswer(
     /** La même réponse, avec ce que TaskForce a donné à lire au modèle. */
     public AssistantAnswer withRead(AssistantRead read) {
         return new AssistantAnswer(answer, reasoning, mode, sources, steps, toolCalls, usage, record, model, read, offer,
-            subjects);
+            subjects, origin);
     }
 
     /**

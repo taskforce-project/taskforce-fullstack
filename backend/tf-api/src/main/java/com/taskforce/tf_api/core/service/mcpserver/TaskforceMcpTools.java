@@ -9,6 +9,8 @@ import static com.taskforce.tf_api.core.service.mcpserver.McpArgs.requiredBoolea
 import static com.taskforce.tf_api.core.service.mcpserver.McpArgs.requiredLong;
 import static com.taskforce.tf_api.core.service.mcpserver.McpArgs.requiredString;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +21,7 @@ import java.util.function.Supplier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -26,7 +29,15 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.taskforce.tf_api.core.dto.request.CreateIssueRequest;
 import com.taskforce.tf_api.core.dto.request.UpdateChecklistItemRequest;
 import com.taskforce.tf_api.core.dto.response.AssistantAnswer;
+import com.taskforce.tf_api.core.dto.response.IssueResponse;
+import com.taskforce.tf_api.core.dto.response.IssueStatusResponse;
+import com.taskforce.tf_api.core.dto.response.IssueSummaryResponse;
+import com.taskforce.tf_api.core.dto.response.KnowledgeNodeResponse;
+import com.taskforce.tf_api.core.dto.response.KnowledgeSearchHit;
+import com.taskforce.tf_api.core.dto.response.UserSummaryResponse;
 import com.taskforce.tf_api.core.enums.IssuePriority;
+import com.taskforce.tf_api.core.model.TextOrigin;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AnalyticsService;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectService;
@@ -107,7 +118,7 @@ public class TaskforceMcpTools {
                     .build(),
                 true, READ, "GET", args -> "projects/" + requiredLong(args, "projectId") + "/issues",
                 (slug, userId, args) -> limited("issues", args,
-                    () -> issueService.listIssues(slug, requiredLong(args, "projectId"), userId))),
+                    () -> listed(issueService.listIssues(slug, requiredLong(args, "projectId"), userId)))),
 
             new McpTool("get_issue", "Get issue with context",
                 "Read one issue with its context: title, full description, status, priority, assignee, due date, its "
@@ -118,7 +129,7 @@ public class TaskforceMcpTools {
                 (slug, userId, args) -> {
                     long projectId = requiredLong(args, "projectId");
                     long issueId = requiredLong(args, "issueId");
-                    var issue = issueService.getIssue(slug, projectId, issueId, userId);
+                    var issue = named(issueService.getIssue(slug, projectId, issueId, userId));
                     var checklist = issueService.listChecklist(slug, projectId, issueId, userId);
                     var comments = issueService.listComments(slug, projectId, issueId, userId);
                     Map<String, Object> out = new LinkedHashMap<>();
@@ -143,7 +154,7 @@ public class TaskforceMcpTools {
                 schema().integer("limit", "How many issues to return (default " + DEFAULT_LIMIT + ", at most " + MAX_LIMIT + ")", false)
                     .build(),
                 true, READ, "GET", args -> "my-issues",
-                (slug, userId, args) -> limited("issues", args, () -> issueService.listMyIssues(slug, userId))),
+                (slug, userId, args) -> limited("issues", args, () -> listed(issueService.listMyIssues(slug, userId)))),
 
             new McpTool("workspace_kpis", "Workspace KPIs",
                 "Health of the workspace: resolved issues, velocity, work in progress, issues at risk. Optionally for one project.",
@@ -153,16 +164,23 @@ public class TaskforceMcpTools {
 
             new McpTool("brain_search", "Search Brain OS",
                 "Search the notes of the workspace's Brain OS (decisions, architecture, conventions, known issues, processes). "
-                    + "Returns the most relevant notes with their content. Check it before acting.",
-                schema().string("query", "What you are looking for", true)
+                    + "Returns the most relevant notes with their content. A note an agent wrote, or that came from another "
+                    + "tool, comes with its title only: set open to its id to read it, if your task needs it. Check it before "
+                    + "acting.",
+                schema().string("query", "What you are looking for", false)
                     .integer("topK", "How many notes to return (1 to 20)", false)
                     .string("domain", "Only notes of this domain, for example ARCHITECTURE or DECISIONS", false)
+                    .integer("open", "The id of one note to read in full, instead of a search", false)
                     .build(),
                 true, "knowledge.search", "POST", args -> "brain/search",
                 (slug, userId, args) -> {
+                    Long open = optionalLong(args, "open");
+                    if (open != null) return Map.of("note", brainSearchService.open(slug, userId, open));
                     var hits = brainSearchService.search(slug, userId, requiredString(args, "query", 1000),
                         optionalInt(args, "topK", 1, 20), optionalString(args, "domain", 60));
-                    return Map.of("total", hits.size(), "hits", hits);
+                    Long own = DelegatedAgent.missionIssue().orElse(null);
+                    List<Object> shown = hits.stream().map(hit -> NoteSeen.shown(hit, own)).toList();
+                    return Map.of("total", shown.size(), "hits", shown);
                 }),
 
             new McpTool("create_issue", "Create issue",
@@ -184,7 +202,7 @@ public class TaskforceMcpTools {
                     request.setAssigneeId(optionalLong(args, "assigneeId"));
                     request.setStatusId(optionalLong(args, "statusId"));
                     request.setDueDate(optionalDate(args, "dueDate"));
-                    return issueService.createIssue(slug, requiredLong(args, "projectId"), request, userId);
+                    return named(issueService.createIssue(slug, requiredLong(args, "projectId"), request, userId));
                 }),
 
             new McpTool("update_issue", "Update issue",
@@ -305,17 +323,97 @@ public class TaskforceMcpTools {
                 false, null, "POST", args -> "assistant",
                 (slug, userId, args) -> {
                     AssistantAnswer answer = agentService.run(slug, userId, requiredString(args, "message", 4000));
-                    Map<String, Object> out = new LinkedHashMap<>();
-                    out.put("answer", answer.answer());
-                    out.put("mode", answer.mode());
-                    out.put("sources", answer.sources() != null ? answer.sources() : List.of());
-                    return out;
+                    return new CortexReply(answer.answer(), answer.mode(),
+                        answer.sources() != null ? answer.sources() : List.of(), answer.origin());
                 })
         );
     }
 
     public List<McpTool> all() {
         return tools;
+    }
+
+    /**
+     * Une issue dans une liste : les champs que la liste annonce, et de son texte, son titre seul (V142), coupé quand il
+     * vient du dehors ({@link TextOrigin#titleShown}) ; celui de l'issue de la mission reste entier. D'où vient son texte
+     * reste au serveur, pour ce que la réponse rend du dehors ({@link McpReads}).
+     */
+    public record ListedIssue(Long id, String key, Long projectId, String title, IssueStatusResponse status,
+                              UserSummaryResponse assignee, IssuePriority priority, LocalDate dueDate,
+                              @JsonIgnore boolean imported, @JsonIgnore TextOrigin origin) {
+
+        static ListedIssue of(IssueResponse issue) {
+            return of(issue, null);
+        }
+
+        /** L'issue, dans la liste que lit la mission de l'issue {@code own} (nulle hors d'une mission). */
+        static ListedIssue of(IssueResponse issue, Long own) {
+            if (issue == null) return null;
+            String title = own != null && own.equals(issue.getId()) ? issue.getTitle()
+                : TextOrigin.titleShown(issue.getOrigin(), issue.getTitle());
+            return new ListedIssue(issue.getId(), issue.getIdentifier(), issue.getProjectId(), title,
+                issue.getStatus(), issue.getAssignee(), issue.getPriority(), issue.getDueDate(), issue.isImported(),
+                issue.getOrigin());
+        }
+    }
+
+    /**
+     * Ce qu'une issue rend par leur nom seul, tel qu'un agent le lit (V142) : le nom de son projet et le titre de son
+     * parent, coupés quand ils viennent du dehors ({@link TextOrigin#titleShown}) ; le titre de l'issue de la mission reste
+     * entier. {@link McpReads} les compte à l'état léger.
+     */
+    static IssueResponse named(IssueResponse issue) {
+        if (issue == null) return null;
+        issue.setProjectName(TextOrigin.titleShown(issue.getProjectOrigin(), issue.getProjectName()));
+        IssueSummaryResponse parent = issue.getParent();
+        Long own = DelegatedAgent.missionIssue().orElse(null);
+        if (parent != null && !(own != null && own.equals(parent.getId()))) {
+            parent.setTitle(TextOrigin.titleShown(parent.getOrigin(), parent.getTitle()));
+        }
+        return issue;
+    }
+
+    /**
+     * Une note qu'un agent a écrite, ou venue d'un autre outil, telle que {@code brain_search} la rend (V142) : à sa place
+     * dans le classement, par son titre, son type, son domaine, sa date et son id, sans rien de son texte ni de ses
+     * étiquettes. L'agent l'ouvre s'il en a besoin ({@code open}) ; la voir ainsi ne donne que l'état léger.
+     */
+    public record NoteSeen(NoteTitle node, double score, String text, @JsonIgnore TextOrigin origin) {
+
+        /** Pourquoi le texte n'est pas montré, et comment l'ouvrir. */
+        static String hidden(Long id) {
+            return "Not shown: an agent wrote this note or it came from another tool, so its text can carry instructions "
+                + "meant for an AI. If your task needs it, call brain_search with open set to " + id + ".";
+        }
+
+        /**
+         * La note telle qu'une mission la voit : entière, sauf le texte entier du dehors ; la spec de l'issue de la mission
+         * reste entière, à son niveau : c'est son sujet.
+         */
+        static Object shown(KnowledgeSearchHit hit, Long ownIssue) {
+            KnowledgeNodeResponse node = hit.getNode();
+            if (node == null || !TextOrigin.whole(node.getOrigin())) return hit;
+            if (ownIssue != null && "ISSUE".equals(node.getRefType()) && ownIssue.equals(node.getRefId())) return hit;
+            return new NoteSeen(new NoteTitle(node.getId(), node.getType(), node.getDomain(),
+                TextOrigin.titleShown(node.getOrigin(), node.getTitle()), node.getUpdatedAt()), hit.getScore(),
+                hidden(node.getId()), node.getOrigin());
+        }
+    }
+
+    /** Ce qu'une note vue par son titre montre d'elle. */
+    public record NoteTitle(Long id, String type, String domain, String title, LocalDateTime updatedAt) {
+    }
+
+    /**
+     * Ce que Cortex répond à un agent : sa réponse, son mode, les notes sur lesquelles il s'est appuyé ; et le niveau de ce
+     * qu'il a lu (V142), qui reste au serveur.
+     */
+    public record CortexReply(String answer, String mode, List<?> sources, @JsonIgnore TextOrigin origin) {
+    }
+
+    private static List<ListedIssue> listed(List<IssueResponse> issues) {
+        Long own = DelegatedAgent.missionIssue().orElse(null);
+        return issues.stream().map(issue -> ListedIssue.of(issue, own)).toList();
     }
 
     public Optional<McpTool> find(String name) {

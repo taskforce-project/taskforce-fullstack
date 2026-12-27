@@ -66,7 +66,7 @@ public class TrialAgentProvider implements DeliveryAgentProvider {
      * Code. Un commentaire modifié ensuite garde son nom, mais plus son texte : il compte comme celui d'un autre agent.
      */
     public static boolean wrote(IssueComment comment) {
-        return comment.isWrittenByAgent() && !comment.isEdited() && comment.getVia() != null
+        return comment.origin().marked() && !comment.isEdited() && comment.getVia() != null
             && comment.getVia().startsWith(VIA_PREFIX);
     }
 

@@ -29,7 +29,8 @@ import lombok.RequiredArgsConstructor;
  * Défaire d'un geste ce que Cortex a créé (R77, séance n°13) : un projet resté vide, avec les pages que le Brain OS lui
  * a données, une issue que personne n'a commentée, ou une note sur laquelle rien ne s'appuie (ni page rangée dessous, ni
  * lien d'une autre note). Au-delà, la création ne se défait plus d'ici. La sortie de l'outil, gardée au dossier de la
- * réponse, dit ce qui a été créé.
+ * réponse, dit ce qui a été créé ; pour une note, ce que l'outil a gardé à côté ({@link ToolUndo}), jamais sa phrase, où
+ * passent le titre et le domaine que le modèle écrit.
  *
  * <p>Les gestes du MCP TaskForce aussi (ADR-024, TF-J1-5) : une issue changée revient à ses anciennes valeurs, un
  * commentaire part, tant que personne n'a rien changé depuis. Ce qui ne se défait pas d'ici (confier l'issue à un agent)
@@ -47,9 +48,8 @@ public class CortexUndo {
     /** La clé d'un projet peut porter des tirets (« HR-1372 ») : le numéro de l'issue suit le dernier. */
     private static final Pattern ISSUE = Pattern.compile("^Created ([A-Za-z0-9][A-Za-z0-9-]*)-(\\d+) \"(.*?)\" in the project ",
         Pattern.DOTALL);
-    /** La sortie de {@code create_note}, que suit parfois la valeur gardée à la place d'un domaine ou d'un type inconnu. */
-    private static final Pattern NOTE = Pattern.compile("^Note created: \"(.*)\" in [A-Z_]+ \\(id (\\d+)\\)\\.",
-        Pattern.DOTALL);
+    static final String NO_NOTE_KEPT = "This answer kept no note to undo: delete the note from the Brain OS if you want it gone.";
+    static final String NOT_THAT_NOTE = "This note is not the one this answer created, so Undo leaves it.";
 
     private final ProjectService projectService;
     private final ProjectRepository projects;
@@ -73,6 +73,8 @@ public class CortexUndo {
         return switch (tool) {
             case "update_issue" -> gestures.restore(ctx.slug(), ctx.userId(), result.get("undo"));
             case "add_comment" -> gestures.removeComment(ctx.slug(), ctx.userId(), result.get("undo"));
+            // Une note se retrouve par ce que l'outil a gardé, jamais par sa phrase ; un dossier d'avant n'en garde rien.
+            case "create_note" -> removeNote(result.path("undo"), ctx);
             // Le geste du MCP (R115) garde le projet créé ; un dossier d'avant ne garde que la phrase de l'outil.
             case "create_project" -> result.path("undo").hasNonNull("projectId")
                 ? removeProject(result.path("undo").path("projectId").asLong(),
@@ -88,7 +90,7 @@ public class CortexUndo {
         return switch (tool) {
             case "create_project" -> undoProject(text, ctx);
             case "create_issue" -> undoIssue(text, ctx);
-            case "create_note" -> undoNote(text, ctx);
+            case "create_note" -> throw new BusinessException(NO_NOTE_KEPT);
             default -> throw new BusinessException("This action can't be undone.");
         };
     }
@@ -143,12 +145,20 @@ public class CortexUndo {
         return "Removed " + key + " \"" + issue.getTitle() + "\".";
     }
 
-    private String undoNote(String output, AgentContext ctx) {
-        Matcher created = NOTE.matcher(output);
-        if (!created.find()) throw new BusinessException("This answer created no note to undo.");
-        Long noteId = Long.valueOf(created.group(2));
+    /**
+     * Retire la note que l'outil a créée, par l'identifiant et l'uuid qu'il a gardés : sans eux, ou pour une note qui
+     * n'a plus cet uuid, rien ne part.
+     */
+    private String removeNote(JsonNode kept, AgentContext ctx) {
+        if (!kept.path("noteId").canConvertToLong() || !kept.path("uuid").isTextual()) {
+            throw new BusinessException(NO_NOTE_KEPT);
+        }
+        Long noteId = kept.path("noteId").asLong();
         KnowledgeNode note = nodes.findByIdAndWorkspaceId(noteId, ctx.workspaceId())
             .orElseThrow(() -> new BusinessException("This note no longer exists."));
+        if (note.getUuid() == null || !kept.path("uuid").asText().equals(note.getUuid().toString())) {
+            throw new BusinessException(NOT_THAT_NOTE);
+        }
         String title = "\"" + note.getTitle() + "\"";
         if (!nodes.findByWorkspaceIdAndParentNodeId(ctx.workspaceId(), noteId).isEmpty()) {
             throw new BusinessException(title + " has pages under it now, so Undo would leave them behind.");

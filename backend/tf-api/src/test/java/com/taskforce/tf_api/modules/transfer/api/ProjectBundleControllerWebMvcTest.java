@@ -40,6 +40,7 @@ import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.ProjectService;
+import com.taskforce.tf_api.modules.transfer.service.BundleSource;
 import com.taskforce.tf_api.modules.transfer.service.ProjectBundleService;
 import com.taskforce.tf_api.shared.security.SecurityConfig;
 
@@ -85,11 +86,11 @@ class ProjectBundleControllerWebMvcTest {
     }
 
     @Test
-    @DisplayName("POST import → 201 : le corps reçu est le fichier lu, puis effacé")
+    @DisplayName("POST import → 201 : le fichier lu, puis effacé ; sans réponse, il vient de quelqu'un d'autre")
     void imports_a_zip() throws Exception {
         var a = auth();
         Path[] received = new Path[1];
-        when(bundleService.importBundle(eq("acme"), eq(7L), any())).thenAnswer(invocation -> {
+        when(bundleService.importBundle(eq("acme"), eq(7L), any(), eq(BundleSource.SOMEONE_ELSE))).thenAnswer(invocation -> {
             received[0] = invocation.getArgument(2);
             assertThat(Files.readAllBytes(received[0])).isEqualTo(ZIP);
             return 42L;
@@ -104,13 +105,37 @@ class ProjectBundleControllerWebMvcTest {
     }
 
     @Test
+    @DisplayName("POST import?from=mine → la personne dit que le fichier vient de son propre TaskForce")
+    void passes_the_answer_of_the_person() throws Exception {
+        var a = auth();
+        when(bundleService.importBundle(eq("acme"), eq(7L), any(), eq(BundleSource.MINE))).thenReturn(42L);
+
+        mockMvc.perform(post("/api/workspaces/acme/projects/import").param("from", "mine").with(a)
+                .contentType("application/zip").content(ZIP))
+            .andExpect(status().isCreated());
+
+        verify(bundleService).importBundle(eq("acme"), eq(7L), any(), eq(BundleSource.MINE));
+    }
+
+    @Test
+    @DisplayName("POST import avec une autre réponse → 400, rien n'est importé")
+    void refuses_another_answer() throws Exception {
+        mockMvc.perform(post("/api/workspaces/acme/projects/import").param("from", "yes").with(auth())
+                .contentType("application/zip").content(ZIP))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value(BundleSource.NOT_AN_ANSWER));
+
+        verify(bundleService, never()).importBundle(any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("POST import d'autre chose qu'un zip → 415")
     void refuses_other_content_types() throws Exception {
         mockMvc.perform(post("/api/workspaces/acme/projects/import").with(auth())
                 .contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isUnsupportedMediaType());
 
-        verify(bundleService, never()).importBundle(any(), any(), any());
+        verify(bundleService, never()).importBundle(any(), any(), any(), any());
     }
 
     @Test

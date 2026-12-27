@@ -494,7 +494,9 @@ class IssueGesturesTest {
 
     /** Une issue venue du dehors, telle que la base la rend. */
     private record FromOutside(String getProject, Integer getNumber, String getImportedFrom, Boolean getWrittenByAgent)
-        implements IssueRepository.FromOutside {}
+        implements IssueRepository.FromOutside {
+        @Override public Boolean getTextFromTitles() { return false; }
+    }
 
     @Test
     @DisplayName("sans tableau, les choix d'une colonne viennent de chaque projet : la question dit lesquels viennent du "

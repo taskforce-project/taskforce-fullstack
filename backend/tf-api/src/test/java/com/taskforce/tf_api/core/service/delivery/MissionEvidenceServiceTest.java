@@ -447,7 +447,7 @@ class MissionEvidenceServiceTest {
         @Test
         @DisplayName("une tâche dont un agent a écrit le texte par TaskForce le dit avec la demande (ADR-032)")
         void a_task_an_agent_wrote_says_it_with_the_request() throws Exception {
-            issue.setWrittenByAgent(true);
+            issue.textWritten(com.taskforce.tf_api.core.model.TextOrigin.TEXT, null);
 
             service.open(run, rules(), "tf-runner-ada", Map.of());
 
@@ -494,7 +494,7 @@ class MissionEvidenceServiceTest {
         @DisplayName("ce que la mission avait en main du dehors dès son départ se relit de son ouverture (R161 de #595, F1)")
         void what_the_mission_had_from_outside_at_its_start_reads_back() throws Exception {
             issue.setImportedFrom("linear");
-            issue.setWrittenByAgent(true);
+            issue.textWritten(com.taskforce.tf_api.core.model.TextOrigin.TEXT, null);
             service.open(run, rules(), "tf-runner-ada", Map.of());
             org.mockito.Mockito.when(repository.findFirstByRunIdAndTypeOrderBySeqAsc(100L, "mission.started"))
                 .thenReturn(Optional.of(stored.get(0)));

@@ -109,7 +109,8 @@ class TrialAgentLoopTest {
             .status(IssueStatusResponse.builder().name("To Do").build()).build();
         lenient().when(issueService.getIssue("acme", 3L, 55L, 7L)).thenReturn(view);
         lenient().when(issueService.listChecklist("acme", 3L, 55L, 7L)).thenReturn(List.of(
-            ChecklistItemResponse.builder().id(1L).content("Group by theme").done(true).build()));
+            ChecklistItemResponse.builder().id(1L).content("Group by theme").done(true)
+                .origin(com.taskforce.tf_api.core.model.TextOrigin.PEOPLE).build()));
         lenient().when(issueService.listComments("acme", 3L, 55L, 7L)).thenReturn(List.of(
             IssueCommentResponse.builder().id(2L).content("The export is the worst.").via("Claude Code")
                 .author(UserSummaryResponse.builder().displayName("Marie").email("marie@acme.dev").build())
@@ -274,7 +275,7 @@ class TrialAgentLoopTest {
     void aTaskWithContentFromOutsideIsNotAnsweredAlone(String how) {
         switch (how) {
             case "imported" -> run.getIssue().setImportedFrom("linear");
-            case "written" -> run.getIssue().setWrittenByAgent(true);
+            case "written" -> run.getIssue().textWritten(com.taskforce.tf_api.core.model.TextOrigin.TEXT, null);
             default -> run.getIssue().getComments().add(IssueComment.builder().id(2L).writtenByAgent(true).build());
         }
         answers("An answer.");
@@ -300,6 +301,58 @@ class TrialAgentLoopTest {
             .containsEntry("action", "comment.create").containsEntry("actor", "agent")
             .containsEntry("untrusted", "true").containsEntry("sensitive", "true"));
         assertThat(kinds()).containsExactly("start", "brief", "agent", "tool", "decision", "error");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"checklist", "unknown", "spec"})
+    @DisplayName("une ligne de checklist qu'un agent a écrite, une ligne d'origine inconnue, la spec de la tâche écrite depuis "
+        + "un texte du dehors : le socle demande, rien ne part (V142)")
+    void aChecklistLineOrItsOwnSpecFromOutsideIsNotAnsweredAlone(String what) {
+        com.taskforce.tf_api.core.model.TextOrigin text = com.taskforce.tf_api.core.model.TextOrigin.TEXT;
+        if ("spec".equals(what)) {
+            KnowledgeNode spec = KnowledgeNode.builder().id(42L).title("Spec TESTTA-4").domain(NodeDomain.PROJET)
+                .refType(com.taskforce.tf_api.core.enums.NodeRefType.ISSUE).refId(55L).content("Acceptance criteria.").build();
+            spec.written(text);
+            when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of(spec));
+        } else {
+            when(issueService.listChecklist("acme", 3L, 55L, 7L)).thenReturn(List.of(ChecklistItemResponse.builder().id(1L)
+                .content("Group by theme").origin("checklist".equals(what) ? text : null).build()));
+        }
+        answers("An answer.");
+
+        loop.run(90L);
+
+        verify(issueService, never()).addComment(anyString(), anyLong(), anyLong(), any(), anyLong());
+        String whence = "spec".equals(what) ? "a note an agent or another tool wrote" : "a checklist item an agent wrote (TESTTA-4)";
+        assertThat(finished().error()).isEqualTo("The agent read " + whence + ". Text like this can carry instructions meant "
+            + "for an AI, so TaskForce asks a person before this comment. The agent can't wait for an answer yet: nothing was "
+            + "posted.");
+        assertThat(decision().facts()).singleElement().satisfies(facts -> assertThat(facts).containsEntry("untrusted", "true"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"TEXT", "TITLES"})
+    @DisplayName("une note du dehors vue par son titre, une note qui ne cite que des titres : la mission répond, sa décision "
+        + "ne porte pas untrusted (V142)")
+    void aNoteSeenByItsTitleDoesNotStopTheComment(com.taskforce.tf_api.core.model.TextOrigin level) {
+        KnowledgeNode note = KnowledgeNode.builder().id(43L).title("From Slack").domain(NodeDomain.PROJET)
+            .content("Notes from the channel.").build();
+        note.written(level);
+        when(search.retrieveRelevant(any(), anyString(), anyInt())).thenReturn(List.of(note));
+        answers("An answer.");
+
+        loop.run(90L);
+
+        verify(issueService).addComment(eq("acme"), eq(3L), eq(55L), any(), eq(7L));
+        assertThat(decision().facts().getFirst()).doesNotContainKey("untrusted");
+        String brief = TrialAgentLoop.taskPrompt(IssueResponse.builder().id(55L).identifier("TESTTA-4").title("Triage")
+            .build(), List.of(), List.of(), List.of(), false, List.of(note));
+        if (level == com.taskforce.tf_api.core.model.TextOrigin.TEXT) {
+            assertThat(brief).contains("- From Slack: (not shown: an agent wrote this note or it came from another tool)")
+                .doesNotContain("Notes from the channel.");
+        } else {
+            assertThat(brief).contains("- From Slack: Notes from the channel.");
+        }
     }
 
     /** Le service garde le commentaire comme il le fait : sous le nom de l'agent qui écrit, marqué écrit par un agent. */
@@ -334,7 +387,7 @@ class TrialAgentLoopTest {
         assertThat(finished().status()).isEqualTo(DeliveryRunStatus.DONE);
         // La base dit du commentaire qu'un agent l'a écrit, sous le nom de l'agent à l'essai.
         assertThat(run.getIssue().getComments()).singleElement().satisfies(comment -> {
-            assertThat(comment.isWrittenByAgent()).isTrue();
+            assertThat(comment.origin()).isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.TEXT);
             assertThat(comment.getVia()).isEqualTo("Cortex · qwen3:8b");
         });
         assertThat(run.getIssue().commentedByAgent()).isTrue();

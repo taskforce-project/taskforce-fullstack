@@ -238,7 +238,9 @@ class BrainVisibilityIntegrationTest extends AbstractIntegrationTest {
             mock(com.taskforce.tf_api.core.service.mcpserver.ProjectGestures.class));
         mcp = new McpServerService(tools, mapper, userRepository, new JwtIdentityResolver(environment),
             new com.taskforce.tf_api.core.harness.rules.HarnessRulesService(ruleSetRepository, workspaceMemberRepository, com.taskforce.tf_api.core.service.TestPersonIds.inMemory()),
-            workspaceRepository, mock(com.taskforce.tf_api.core.service.AuditService.class));
+            workspaceRepository, mock(com.taskforce.tf_api.core.service.AuditService.class),
+            new com.taskforce.tf_api.core.service.mcpserver.McpReads(mock(com.taskforce.tf_api.core.repository.IssueRepository.class),
+                mock(com.taskforce.tf_api.core.repository.DeliveryRunRepository.class), mapper));
     }
 
     // ------------------------------------------------------------------ fixture

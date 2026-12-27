@@ -1,6 +1,7 @@
 package com.taskforce.tf_api.core.service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import com.taskforce.tf_api.core.dto.response.ConversationDtos;
 import com.taskforce.tf_api.core.model.AiConversation;
 import com.taskforce.tf_api.core.model.AiMessage;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.repository.AiConversationRepository;
 import com.taskforce.tf_api.core.repository.AiMessageRepository;
 import com.taskforce.tf_api.core.repository.ProjectRepository;
@@ -105,6 +107,90 @@ class AiConversationServiceTest {
         when(conversationRepository.findById(1L)).thenReturn(Optional.of(conv));
         when(messageRepository.findByConversationIdAndIdGreaterThanOrderByIdAsc(1L, 0L)).thenReturn(messages);
         return conv;
+    }
+
+    /** Une réponse qui garde le niveau de ce qu'elle avait lu (V142). */
+    private static AiMessage answered(long id, String level) {
+        AiMessage m = msg(id, "assistant", "Réponse " + id);
+        m.setReading(new HashMap<>(Map.of("origin", level)));
+        return m;
+    }
+
+    @Test
+    @DisplayName("V142 : ce qui part garde le pire niveau de ce que ses réponses avaient lu ; les demandes sont de la personne")
+    void fit_keeps_the_worst_level_of_what_goes() {
+        when(llm.isConfigured()).thenReturn(true);
+        holding(List.of(msg(1, "user", "Bonjour"), answered(2, "PEOPLE"), msg(3, "user", "Et WEB-2 ?"), answered(4, "TITLES")));
+
+        assertThat(service.fit(1L, budget(8_192), "fast").origin()).isEqualTo(TextOrigin.TITLES);
+    }
+
+    @Test
+    @DisplayName("V142 : une conversation de personnes seules reste aux personnes")
+    void fit_of_a_persons_words_alone() {
+        when(llm.isConfigured()).thenReturn(true);
+        holding(List.of(msg(1, "user", "Bonjour"), answered(2, "PEOPLE")));
+
+        assertThat(service.fit(1L, budget(8_192), "fast").origin()).isEqualTo(TextOrigin.PEOPLE);
+    }
+
+    @Test
+    @DisplayName("V142 : une réponse d'avant, qui ne garde pas son niveau, compte comme un contenu du dehors")
+    void fit_of_an_answer_from_before() {
+        when(llm.isConfigured()).thenReturn(true);
+        holding(List.of(msg(1, "user", "Bonjour"), msg(2, "assistant", "Réponse d'avant")));
+
+        assertThat(service.fit(1L, budget(8_192), "fast").origin()).isEqualTo(TextOrigin.TEXT);
+    }
+
+    @Test
+    @DisplayName("V142 : un résumé garde le pire niveau de ce qu'il condense, et le redonne tant qu'il part")
+    void a_summary_keeps_the_level_of_what_it_condenses() {
+        when(llm.isConfigured()).thenReturn(true);
+        List<AiMessage> messages = thread(6);
+        messages.stream().filter(m -> "assistant".equals(m.getRole()))
+            .forEach(m -> m.setReading(new HashMap<>(Map.of("origin", "PEOPLE"))));
+        messages.get(1).setReading(new HashMap<>(Map.of("origin", "TITLES"))); // la réponse 2, condensée
+        AiConversation conv = holding(messages);
+        when(llm.chatCompletion(anyString(), anyString(), anyBoolean(), anyString())).thenReturn("Le projet s'appelle Zephyr-7.");
+
+        TurnHistory.Fitted fitted = service.fit(1L, budget(8_192), "fast");
+
+        assertThat(conv.getSummaryUptoId()).isEqualTo(3L);
+        assertThat(conv.getSummaryOrigin()).isEqualTo(TextOrigin.TITLES);
+        assertThat(fitted.origin()).isEqualTo(TextOrigin.TITLES);
+    }
+
+    @Test
+    @DisplayName("V142 : un résumé d'avant, qui ne dit pas d'où vient ce qu'il condense, compte comme un contenu du dehors")
+    void a_summary_from_before_counts_as_text() {
+        when(llm.isConfigured()).thenReturn(true);
+        AiConversation conv = holding(List.of(msg(1, "user", "Bonjour")));
+        conv.setSummary("Le projet s'appelle Zephyr-7.");
+
+        assertThat(service.fit(1L, budget(8_192), "fast").origin()).isEqualTo(TextOrigin.TEXT);
+    }
+
+    @Test
+    @DisplayName("V142 : une réponse garde le niveau que le serveur lui pose, sa carte aussi, et la ligne grise ne le montre pas")
+    void an_answer_keeps_its_level() {
+        org.mockito.ArgumentCaptor<AiMessage> saved = org.mockito.ArgumentCaptor.forClass(AiMessage.class);
+        when(messageRepository.save(saved.capture())).thenAnswer(call -> call.getArgument(0));
+        AssistantRead read = new AssistantRead(List.of(), List.of(), List.of(), 2);
+
+        service.appendAnswer(5L, "Prête.", "deep", 30, "qwen3:8b", read, new LastCard("create_issue", "{}"), null,
+            TextOrigin.TITLES);
+
+        AiMessage kept = saved.getValue();
+        assertThat(kept.getReading()).containsEntry("origin", "TITLES");
+        kept.setId(2L);
+        when(messageRepository.findByConversationIdOrderByCreatedAtDesc(eq(5L), any())).thenReturn(List.of(kept));
+        assertThat(service.lastCard(5L)).contains(new LastCard("create_issue", "{}", TextOrigin.TITLES));
+        AiConversation conv = new AiConversation();
+        conv.setId(5L);
+        when(conversationRepository.findByIdAndUserId(5L, 7L)).thenReturn(Optional.of(conv));
+        when(messageRepository.findByConversationIdOrderByCreatedAtAsc(5L)).thenReturn(List.of(kept));
+        assertThat(service.detail(5L, 7L).messages().get(0).read()).isEqualTo(read);
     }
 
     @Test
@@ -603,7 +689,8 @@ class AiConversationServiceTest {
         kept.setId(2L);
         when(messageRepository.findByConversationIdOrderByCreatedAtDesc(eq(5L), any()))
             .thenReturn(List.of(msg(4L, "assistant", "Autre chose"), msg(3L, "user", "ok"), kept));
-        assertThat(service.lastCard(5L)).contains(card);
+        // Une réponse gardée sans son niveau (V142) : la carte qu'elle a préparée compte comme un contenu du dehors.
+        assertThat(service.lastCard(5L)).contains(new LastCard(card.tool(), card.input(), TextOrigin.TEXT));
 
         AiConversation conv = new AiConversation();
         conv.setId(5L);

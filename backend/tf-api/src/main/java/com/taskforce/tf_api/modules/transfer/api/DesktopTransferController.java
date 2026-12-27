@@ -32,6 +32,7 @@ import com.taskforce.tf_api.core.service.WorkspaceService;
 import com.taskforce.tf_api.modules.transfer.dto.DesktopTransferRequest;
 import com.taskforce.tf_api.modules.transfer.dto.DesktopWorkspaceRequest;
 import com.taskforce.tf_api.modules.transfer.dto.WebProjectsResponse;
+import com.taskforce.tf_api.modules.transfer.service.BundleSource;
 import com.taskforce.tf_api.modules.transfer.service.ProjectBundleService;
 import com.taskforce.tf_api.modules.transfer.service.WorkspaceBundleService;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
@@ -51,6 +52,9 @@ import lombok.RequiredArgsConstructor;
  * {@code /api/auth/desktop} : elle passe dans le corps des demandes, ou dans l'en-tête {@value #SESSION_HEADER} quand
  * le corps est le fichier. Les droits sont ceux de la personne : elle ne télécharge que ce qu'elle voit, et n'envoie
  * que dans un espace dont elle est membre.</p>
+ *
+ * <p>Ce transfert direct garde les niveaux des textes ({@link BundleSource#TRANSFER}) : la personne y tire ses propres
+ * données avec sa session, sans fichier entre ses mains.</p>
  */
 @RestController
 @Profile("!desktop")
@@ -108,7 +112,7 @@ public class DesktopTransferController {
             try (InputStream in = request.getInputStream(); OutputStream out = Files.newOutputStream(file)) {
                 ProjectBundleService.copyAtMost(in, out, ProjectBundleController.MAX_UPLOAD_BYTES);
             }
-            Long projectId = bundleService.importBundle(workspace, userId, file);
+            Long projectId = bundleService.importBundle(workspace, userId, file, BundleSource.TRANSFER);
             return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Project imported", projectService.getProject(workspace, projectId, userId)));
         } finally {
@@ -133,7 +137,8 @@ public class DesktopTransferController {
         HttpServletRequest request
     ) throws IOException {
         Long userId = userOf(token);
-        Workspace workspace = WorkspaceBundleController.receive(request, file -> workspaceBundleService.importBundle(userId, file));
+        Workspace workspace = WorkspaceBundleController.receive(request,
+            file -> workspaceBundleService.importBundle(userId, file, BundleSource.TRANSFER));
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.success("Workspace imported", workspaceService.getWorkspaceBySlug(workspace.getSlug(), userId)));
     }

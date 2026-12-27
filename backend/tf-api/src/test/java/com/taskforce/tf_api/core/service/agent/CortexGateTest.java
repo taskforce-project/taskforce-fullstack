@@ -300,11 +300,11 @@ class CortexGateTest {
     @Test
     @DisplayName("une issue qu'un agent a écrite, à l'écran ou sur un tableau joint : son origine est la sienne, pas imported")
     void an_issue_an_agent_wrote_is_named_by_its_origin() {
-        when(issues.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(350L), 1L)).thenReturn(true);
+        when(issues.existsWrittenIn(List.of(350L), 1L)).thenReturn(true);
         AgentContext onIssue = new AgentContext("acme", 1L, 7L, new Screen(30L, 350L));
         assertThat(gate.outsideInView(onIssue, List.of(), List.of())).containsExactly(CortexGate.WRITTEN_BY_AGENT);
 
-        when(issues.existsByProjectIdAndWrittenByAgentTrue(32L)).thenReturn(true);
+        when(issues.existsWrittenInProject(32L)).thenReturn(true);
         assertThat(gate.outsideInView(new AgentContext("acme", 1L, 7L), List.of(new Screen(32L, null)), null))
             .containsExactly(CortexGate.WRITTEN_BY_AGENT);
 
@@ -332,7 +332,7 @@ class CortexGateTest {
     @DisplayName("une issue ouverte sur un tableau : l'écran montre aussi les titres du tableau, qui comptent")
     void the_board_of_an_open_issue_is_in_view() {
         AgentContext onIssue = new AgentContext("acme", 1L, 7L, new Screen(30L, 350L));
-        when(issues.existsByProjectIdAndWrittenByAgentTrue(30L)).thenReturn(true);
+        when(issues.existsWrittenInProject(30L)).thenReturn(true);
         when(issues.existsByProjectIdAndImportedFromIsNotNull(30L)).thenReturn(true);
 
         // L'issue ouverte n'a rien du dehors ; une autre issue du tableau, si.
@@ -362,8 +362,8 @@ class CortexGateTest {
     void listing_issues_an_agent_wrote_is_outside_content() {
         AgentContext ctx = new AgentContext("acme", 1L, 7L);
         when(projects.findByWorkspaceIdAndIdentifier(1L, "WEB")).thenReturn(Optional.of(Project.builder().id(30L).build()));
-        when(issues.existsByProjectIdAndWrittenByAgentTrue(30L)).thenReturn(true);
-        when(issues.existsByProjectWorkspaceIdAndWrittenByAgentTrue(1L)).thenReturn(true);
+        when(issues.existsWrittenInProject(30L)).thenReturn(true);
+        when(issues.existsWrittenInWorkspace(1L)).thenReturn(true);
 
         assertThat(gate.readOutside(ctx, Map.of("tool", "list_issues"), "{\"project\":\"web\"}"))
             .containsExactly(CortexGate.WRITTEN_BY_AGENT);
@@ -433,6 +433,7 @@ class CortexGateTest {
             @Override public Integer getNumber() { return number; }
             @Override public String getImportedFrom() { return importedFrom; }
             @Override public Boolean getWrittenByAgent() { return written; }
+            @Override public Boolean getTextFromTitles() { return false; }
         };
     }
 
@@ -440,7 +441,7 @@ class CortexGateTest {
     @DisplayName("ce que Cortex a sous les yeux, lit dans une liste ou par un geste, garde les clés des issues qui le tiennent")
     void what_comes_from_outside_keeps_the_keys_of_its_issues() {
         AgentContext onIssue = new AgentContext("acme", 1L, 7L, new Screen(30L, 350L));
-        when(issues.existsByIdInAndProjectWorkspaceIdAndWrittenByAgentTrue(List.of(12L, 350L), 1L)).thenReturn(true);
+        when(issues.existsWrittenIn(List.of(12L, 350L), 1L)).thenReturn(true);
         when(issues.existsByProjectIdAndImportedFromIsNotNull(30L)).thenReturn(true);
         when(issues.existsCommentByAgent(List.of(12L), 1L)).thenReturn(true);
         when(issues.findFromOutsideIn(List.of(12L, 350L), 1L)).thenReturn(List.of(row("WEB", 2, null, true)));
@@ -706,5 +707,51 @@ class CortexGateTest {
         assertThat(CortexGate.stricter(byOwner, refused)).isSameAs(refused);
         assertThat(CortexGate.stricter(byOwner, byLeads).require())
             .isEqualTo(new RulesEngine.Obligations(List.of(List.of("role:owner"), List.of("project-lead")), 2, true));
+    }
+
+    @Test
+    @DisplayName("V142 : une issue lue dont un agent a écrit une ligne de checklist, un contenu du dehors sous son nom, avec sa clé")
+    void a_checklist_item_an_agent_wrote_is_outside_content() {
+        when(issues.existsChecklistAt(List.of(12L), 1L, com.taskforce.tf_api.core.model.TextOrigin.TEXT)).thenReturn(true);
+        when(issues.findChecklistAt(List.of(12L), 1L, com.taskforce.tf_api.core.model.TextOrigin.TEXT))
+            .thenReturn(List.of(row("OPS", 5, null, false)));
+
+        assertThat(gate.seenInView(new AgentContext("acme", 1L, 7L), List.of(), List.of(12L)))
+            .containsExactly(Map.entry(CortexGate.CHECKLIST_BY_AGENT, java.util.Set.of("OPS-5")));
+        // L'issue de l'écran seule : sa checklist n'est pas lue.
+        assertThat(gate.outsideInView(new AgentContext("acme", 1L, 7L, new Screen(30L, 12L)), List.of(), List.of())).isEmpty();
+
+        CortexGate.Exposure exposure = CortexGate.Exposure.of(Map.of("issue", "the issue", CortexGate.CHECKLIST_BY_AGENT, true));
+        assertThat(exposure.untrusted()).isTrue();
+        assertThat(gate.judge(defaults, internal("create_issue"), "{}", exposure).ruleId()).isEqualTo("floor-three-at-once");
+    }
+
+    @Test
+    @DisplayName("V142 : une note du dehors servie au modèle, un contenu du dehors ; la carte dit d'où il vient")
+    void a_note_from_outside_is_named() {
+        CortexGate.Exposure exposure = CortexGate.Exposure.of(Map.of("notes", List.of("Sprint 3"), CortexGate.NOTE_FROM_OUTSIDE, true));
+        assertThat(exposure.untrusted()).isTrue();
+        assertThat(exposure.whence()).containsExactly(CortexGate.NOTE_FROM_OUTSIDE);
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.NOTE_FROM_OUTSIDE, List.of())))
+            .isEqualTo("a note an agent or another tool wrote");
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.PROJECT_BY_AGENT, List.of())))
+            .isEqualTo("a project an agent described");
+        assertThat(CortexGate.fromWhere(Map.of(CortexGate.CHECKLIST_BY_AGENT, List.of("WEB-2", "WEB-3"))))
+            .isEqualTo("checklist items an agent wrote (WEB-2, WEB-3)");
+    }
+
+    @Test
+    @DisplayName("V142 : les noms de projet sous les yeux valent leurs titres : la conversation, l'écran, ce qui est joint")
+    void the_names_in_view_count_as_titles() {
+        com.taskforce.tf_api.core.model.TextOrigin text = com.taskforce.tf_api.core.model.TextOrigin.TEXT;
+        AgentContext inProject = new AgentContext("acme", 1L, 7L, new Screen(30L, null), null, 31L, null);
+        when(projects.findOriginsIn(List.of(31L, 30L, 32L), 1L)).thenReturn(List.of(text));
+        assertThat(gate.namesInView(inProject, List.of(new Screen(32L, 9L))))
+            .isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.TITLES);
+
+        when(projects.findOriginsIn(List.of(31L, 30L), 1L)).thenReturn(List.of(com.taskforce.tf_api.core.model.TextOrigin.PEOPLE));
+        assertThat(gate.namesInView(inProject, null)).isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.PEOPLE);
+        assertThat(gate.namesInView(new AgentContext("acme", 1L, 7L), List.of()))
+            .isEqualTo(com.taskforce.tf_api.core.model.TextOrigin.PEOPLE);
     }
 }

@@ -14,6 +14,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -46,6 +48,7 @@ import com.taskforce.tf_api.core.harness.rules.RulesEngine;
 import com.taskforce.tf_api.core.service.rules.RuleApprovers;
 import com.taskforce.tf_api.core.enums.NodeDomain;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AiConversationService;
@@ -184,6 +187,8 @@ public class AgentService {
         String status = "success";
         String output;
         CortexGesture.Done done = null;
+        // Ce qu'un outil qui crée a gardé pour se défaire (ToolUndo) ; un geste le rend dans done.
+        AtomicReference<Map<String, Object>> kept = new AtomicReference<>();
         try {
             if (verdict.denied()) {
                 status = "refused";
@@ -197,12 +202,16 @@ public class AgentService {
                     new TypeReference<Map<String, Object>>() {});
                 // Ce que Cortex écrit sur l'accord de la personne garde le modèle qui l'a proposé, celui du dossier (R123).
                 String model = records.model(record).orElse(null);
+                // Le niveau de ce que la réponse avait lu quand elle a proposé la carte (V142) : l'accord ne le baisse pas,
+                // même quand la personne a retouché la carte.
+                TextOrigin level = proposedOrigin(record, toolName);
                 AgentTool approved = tool;
                 if (tool instanceof CortexGesture gesture) {
-                    done = DelegatedAgent.withModel(model, () -> gesture.perform(args, ctx));
+                    done = cortexWrites(level, model, () -> gesture.perform(args, ctx));
                     output = done.text();
                 } else {
-                    output = DelegatedAgent.withModel(model, () -> approved.execute(args, ctx));
+                    output = ToolUndo.during(() -> cortexWrites(level, model, () -> approved.execute(args, ctx)),
+                        kept::set);
                 }
             }
         } catch (JsonProcessingException e) {
@@ -212,7 +221,7 @@ public class AgentService {
             traceAfter(record, toolName, "error", e.getMessage(), null);
             throw e;
         }
-        String ref = traceAfter(record, toolName, status, output, done == null ? null : done.undo());
+        String ref = traceAfter(record, toolName, status, output, done == null ? kept.get() : done.undo());
         return new AssistantActionResult(toolName, status, output, undoable(tool, status, done) ? ref : null,
             done == null ? null : done.target());
     }
@@ -285,7 +294,9 @@ public class AgentService {
         AgentContext ctx = new AgentContext(slug, ws.getId(), userId,
             new Screen(longOrNull(where.path("projectId")), longOrNull(where.path("issueId"))));
         String argsJson = args.toString();
-        Kernel kernel = new Kernel(ctx, record, ws.getName());
+        // Le niveau de ce que la réponse avait lu quand elle a posé la question (V142) ; les réponses de la personne sont les
+        // siennes, et ne le baissent pas.
+        Kernel kernel = new Kernel(ctx, record, ws.getName(), new ReadLevel(keptOrigin(asked)));
         ToolOutcome outcome = kernel.apply(tool, toolName, argsJson);
         // Le projet que la personne vient de choisir sur la carte devient celui de sa conversation (R135) : la rangée le
         // montre, et la question ne revient pas au geste suivant.
@@ -402,6 +413,21 @@ public class AgentService {
         return containing.size() == 1 ? containing.get(0).value() : said;
     }
 
+    /**
+     * Le seul passage d'une écriture de Cortex (V142) : ce qu'elle écrit dans TaskForce prend {@code level}, le niveau de ce
+     * que la réponse avait lu (celui que le dossier a gardé, pour une carte accordée ou une question répondue), et garde le
+     * modèle qui la faisait parler (R123). Un essai suit chaque appel d'outil jusqu'ici.
+     */
+    static <T> T cortexWrites(TextOrigin level, String model, Supplier<T> action) {
+        return DelegatedAgent.drafted(level, () -> DelegatedAgent.withModel(model, action));
+    }
+
+    /** Le niveau gardé au dossier avec une carte ou une question (V142) ; {@link TextOrigin#TEXT} sans lui. */
+    private static TextOrigin keptOrigin(JsonNode data) {
+        JsonNode kept = data == null ? null : data.path("origin");
+        return TextOrigin.kept(kept != null && kept.isTextual() ? kept.asText() : null);
+    }
+
     private static Long longOrNull(JsonNode node) {
         return node != null && node.canConvertToLong() && !node.isNull() ? node.asLong() : null;
     }
@@ -427,6 +453,15 @@ public class AgentService {
      */
     private String traceAfter(UUID record, String tool, String status, String output, Map<String, Object> undoData,
                               Set<String> outside) {
+        return traceAfter(record, tool, status, output, undoData, outside, null);
+    }
+
+    /**
+     * Le même résultat, avec le niveau de ce que la réponse avait lu (V142) : une carte le garde, et son accord le relit
+     * ({@link #proposedOrigin}).
+     */
+    private String traceAfter(UUID record, String tool, String status, String output, Map<String, Object> undoData,
+                              Set<String> outside, TextOrigin origin) {
         try {
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("tool", tool);
@@ -434,6 +469,7 @@ public class AgentService {
             data.put("output", CortexRecordService.shorten(output));
             if (undoData != null) data.put("undo", undoData);
             if (outside != null && !outside.isEmpty()) data.put("outside", List.copyOf(outside));
+            if (origin != null) data.put("origin", origin.name());
             return records.append(record, "action.result", CortexRecordService.Actor.SERVER, data).orElse(null);
         } catch (RuntimeException e) {
             log.warn("Cortex : résultat de {} non gardé au dossier : {}", LogSafe.of(tool), LogSafe.of(e.getMessage()));
@@ -482,6 +518,12 @@ public class AgentService {
      * ce qui a tourné est compté, et la réponse le dit.
      */
     public AssistantAnswer run(String slug, Long userId, TurnInput input) {
+        // Le niveau de ce que la réponse lit (V142) : ce que Cortex écrit le prend, et la conversation le garde avec elle.
+        ReadLevel level = new ReadLevel(TextOrigin.PEOPLE);
+        return turn(slug, userId, input, level).withOrigin(level.value());
+    }
+
+    private AssistantAnswer turn(String slug, Long userId, TurnInput input, ReadLevel level) {
         Workspace ws = access.resolveAndAuthorize(slug, userId);
         String message = input.message();
         TurnHistory memory = input.memory();
@@ -490,18 +532,19 @@ public class AgentService {
             input.conversation());
 
         // « Tu t'es trompé de projet », après une carte : le choix du projet, sans le modèle (R135).
-        AssistantAnswer corrected = input.lastCard() == null ? null : correctProject(ws, ctx, message, input.lastCard());
+        AssistantAnswer corrected = input.lastCard() == null ? null : correctProject(ws, ctx, message, input.lastCard(), level);
         if (corrected != null) return corrected;
 
         // Salutation ou remerciement : réponse directe, sans recherche (pas de sources hors sujet). Ce qui est joint se lit.
         if (isConversational(message) && attached.isEmpty() && input.files().isEmpty()) {
-            return runConversational(ws.getId(), message, memory);
+            return runConversational(ws.getId(), message, memory, level);
         }
 
         long startedAt = System.nanoTime();
         // ── Recherche (RAG), réelle avec ou sans IA, dans les notes que la personne lit ──
         TurnProgress.say(TurnProgress.NOTES);
         List<KnowledgeNode> hits = search.retrieveRelevant(access.viewer(ws.getId(), userId), searchQuery(message), 5);
+        level.read(TextOrigin.worst(hits.stream().map(KnowledgeNode::getOrigin).toList()));
         List<AssistantSource> sources = hits.stream()
             .map(n -> new AssistantSource(n.getTitle(), n.getDomain().name(), null))
             .toList();
@@ -533,7 +576,7 @@ public class AgentService {
             List<Gap> gaps = gaps(workspaceMcp.toolsFor(ctx), message,
                 targets.namedIn(message).isEmpty() ? Map.of() : connectionStates(ctx));
             String modelAnswer = cardAnswer(runToolLoop(message, hits, ctx, toolCalls, memory, attached, input.files(), reading,
-                ws.getName(), gaps), toolCalls);
+                ws.getName(), gaps, level), toolCalls);
             // R116 : une phrase qui annonce une action sans son résultat d'outil est remplacée par la vérité, signée par
             // TaskForce, et l'incident entre au dossier de la réponse (E17). R204 : une phrase qui nie une action faite
             // dans la conversation, ou dans ce tour, l'est aussi. La demande en cours dit de quoi parle une phrase sur ce
@@ -672,7 +715,7 @@ public class AgentService {
      * par le modèle. Quand la phrase nomme un autre projet, la carte y est refaite tout de suite. Null quand la phrase n'en
      * dit rien, ou qu'il n'y a qu'un projet à proposer : le tour continue comme d'habitude.
      */
-    private AssistantAnswer correctProject(Workspace ws, AgentContext ctx, String message, LastCard last) {
+    private AssistantAnswer correctProject(Workspace ws, AgentContext ctx, String message, LastCard last, ReadLevel level) {
         Long workspaceId = ws.getId();
         if (!ProjectCorrection.asks(message)) return null;
         AgentTool tool = tools.get(last.tool());
@@ -681,7 +724,9 @@ public class AgentService {
         String was = args.path(ProjectResolver.FIELD).asText("");
         args.remove(ProjectResolver.FIELD);
         args.remove(Question.ANSWERED);
-        Kernel kernel = new Kernel(ctx, message, origin(null, List.of()), ws.getName());
+        // La carte refaite garde le niveau de la réponse qui l'avait préparée (V142).
+        ReadLevel card = new ReadLevel(last.origin());
+        Kernel kernel = new Kernel(ctx, message, origin(null, List.of()), ws.getName(), card);
         ToolOutcome outcome;
         Optional<ProjectResponse> written = projects.writtenIn(ctx).filter(project -> !project.getIdentifier().equalsIgnoreCase(was));
         if (written.isPresent()) {
@@ -707,6 +752,7 @@ public class AgentService {
         } else {
             text = silentAnswer("", calls, llm.currentModel());
         }
+        level.read(card.value());
         return new AssistantAnswer(text, null, "deep", List.of(), List.of(), calls, AssistantUsage.NONE, kernel.recordRef());
     }
 
@@ -900,7 +946,7 @@ public class AgentService {
         return core.isEmpty() || SMALLTALK.contains(core);
     }
 
-    private AssistantAnswer runConversational(Long workspaceId, String message, TurnHistory memory) {
+    private AssistantAnswer runConversational(Long workspaceId, String message, TurnHistory memory, ReadLevel level) {
         List<AssistantStep> steps = new ArrayList<>();
         if (!llm.isConfigured()) {
             steps.add(new AssistantStep(STEP_ANSWER, "pending", "AI is not configured on this instance"));
@@ -919,6 +965,7 @@ public class AgentService {
             ContextBudget budget = budget("fast", CONVERSATIONAL_PROMPT, List.of(), "", message);
             TurnHistory.Fitted fitted = memory.fit(budget, "fast");
             reading.fitted(fitted);
+            level.read(fitted.origin());
             String answer = llm.chat(withHistory(CONVERSATIONAL_PROMPT, fitted.messages(), message), "fast");
             steps.set(steps.size() - 1, new AssistantStep(STEP_ANSWER, "done", "Answered directly"));
             LlmUsage usage = llm.currentUsage();
@@ -952,7 +999,7 @@ public class AgentService {
     private String runToolLoop(String message, List<KnowledgeNode> hits, AgentContext ctx,
                                List<AssistantToolCall> toolCalls, TurnHistory memory,
                                List<Screen> attached, List<AttachedFile> files, Reading reading, String workspace,
-                               List<Gap> gaps) {
+                               List<Gap> gaps, ReadLevel level) {
         // Outils externes (serveurs MCP connectés sur le workspace), découverts par requête et bornés par
         // pertinence avant l'envoi : un gros serveur MCP envoyé en entier sature un petit modèle.
         List<AgentTool> external = relevantExternal(workspaceMcp.toolsFor(ctx), message);
@@ -1037,6 +1084,8 @@ public class AgentService {
         if (!budget.fits()) throw new TooBig(budget, tier);
         TurnHistory.Fitted fitted = memory.fit(budget, tier);
         reading.fitted(fitted);
+        // Ce que l'historique qui part a lu (V142) : un résumé garde le niveau de ce qu'il condense.
+        level.read(fitted.origin());
         List<Map<String, Object>> messages = withHistory(system, fitted.messages(), asked);
         ToolLoopFit loopFit = new ToolLoopFit(objectMapper, budget, fitted.messages().size());
         reading.watch(loopFit);
@@ -1051,9 +1100,15 @@ public class AgentService {
         // Un contenu du dehors sous les yeux de la réponse : une issue importée d'un outil de l'entreprise (séance n°22,
         // R158), une issue dont un agent a écrit le texte par TaskForce (ADR-032). Le socle le compte avant une écriture ou
         // une sortie, et le dossier le garde sous le nom de son origine.
-        Map<String, Set<String>> inView = gate.seenInView(ctx, joined, read == null ? List.of() : read.ids());
+        Map<String, Set<String>> inView = new LinkedHashMap<>(gate.seenInView(ctx, joined, read == null ? List.of() : read.ids()));
+        // Une note servie qu'un agent ou un autre outil a écrite (V142) : un contenu du dehors aussi. Les noms de projet sous
+        // les yeux valent leurs titres.
+        if (hits.stream().anyMatch(hit -> hit.getOrigin() == TextOrigin.TEXT)) {
+            inView.putIfAbsent(CortexGate.NOTE_FROM_OUTSIDE, new LinkedHashSet<>());
+        }
+        level.read(gate.namesInView(ctx, joined));
         inView.keySet().forEach(key -> origin.put(key, true));
-        Kernel kernel = new Kernel(ctx, message, origin, workspace);
+        Kernel kernel = new Kernel(ctx, message, origin, workspace, level);
         // Les issues qui le tiennent, par leur clé : la raison d'une demande du socle les nomme (R161 de #598, M1).
         kernel.exposure.outside(inView);
         String answer = toolLoop(messages, toolDefs, external, toolCalls, (msgs, defs) -> llm.rawChat(msgs, defs, tier), kernel,
@@ -1300,6 +1355,35 @@ public class AgentService {
      * grise) : les tableaux (l'écran, ceux joints), les issues lues en entier, les outils qui lisent et ont abouti, les
      * notes servies. Rien n'est deviné après coup.
      */
+    /**
+     * Le niveau de ce qu'une réponse lit (V142) : l'historique qui part au modèle, les notes servies, la carte qu'elle
+     * reprend, et ce que ses outils lisent, que le socle compte ({@link CortexGate.Exposure}) : un contenu du dehors en fait
+     * un texte. Ce que Cortex écrit le prend, ses cartes le gardent, et la conversation le garde avec la réponse. Il ne
+     * descend jamais ; un niveau inconnu compte comme un contenu du dehors.
+     */
+    static final class ReadLevel {
+        private TextOrigin read;
+        private final List<CortexGate.Exposure> exposures = new ArrayList<>();
+
+        ReadLevel(TextOrigin start) {
+            read = start == null ? TextOrigin.TEXT : start;
+        }
+
+        /** Ce qui vient d'être lu, à ce niveau ; null, un niveau inconnu. */
+        void read(TextOrigin level) {
+            read = read.worst(level == null ? TextOrigin.TEXT : level);
+        }
+
+        /** Ce que le socle compte de ce que la réponse lit : un contenu du dehors y entre, le niveau devient un texte. */
+        void watch(CortexGate.Exposure exposure) {
+            exposures.add(exposure);
+        }
+
+        TextOrigin value() {
+            return exposures.stream().anyMatch(CortexGate.Exposure::untrusted) ? TextOrigin.TEXT : read;
+        }
+    }
+
     static final class Reading {
         private final List<AssistantRead.NoteRead> notes;
         private final List<AssistantRead.IssueRead> issues = new ArrayList<>();
@@ -1488,6 +1572,22 @@ public class AgentService {
     }
 
     /** Le projet dont les règles ont jugé la proposition de cet outil, tel que le dossier l'a gardé ; null s'il n'y en avait pas. */
+    /**
+     * Le niveau de ce que la réponse avait lu quand elle a proposé cet outil (V142), gardé au dossier avec sa carte : le pire
+     * de ses cartes pour cet outil, et {@link TextOrigin#TEXT} pour une carte qui ne le garde pas (d'avant V142).
+     */
+    private TextOrigin proposedOrigin(UUID record, String toolName) {
+        TextOrigin level = null;
+        for (ObjectNode event : records.events(record)) {
+            JsonNode data = event.path("data");
+            if ("action.result".equals(event.path("type").asText()) && toolName.equals(data.path("tool").asText())
+                    && "pending".equals(data.path("status").asText())) {
+                level = keptOrigin(data).worst(level);
+            }
+        }
+        return level == null ? TextOrigin.TEXT : level;
+    }
+
     private Long proposedProject(UUID record, String toolName) {
         Long project = null;
         for (ObjectNode event : records.events(record)) {
@@ -1645,6 +1745,8 @@ public class AgentService {
         private final Map<Long, RulesBundle> bundles = new HashMap<>();
         /** Ce que la réponse a déjà lu (R158) : le socle en tient compte avant toute écriture ou sortie. */
         private final CortexGate.Exposure exposure;
+        /** Le niveau de ce que la réponse a lu (V142), que ses écritures prennent et que ses cartes gardent. */
+        private final ReadLevel level;
         private Map<String, String> judgedFacts;
         /** La dernière décision des règles du travail, avec ce qu'un accord doit réunir dans chaque projet. */
         private CortexGate.Judged lastJudged;
@@ -1657,11 +1759,13 @@ public class AgentService {
          */
         private final TargetSystems.Said said;
 
-        Kernel(AgentContext ctx, String question, Map<String, Object> origin, String workspace) {
+        Kernel(AgentContext ctx, String question, Map<String, Object> origin, String workspace, ReadLevel level) {
             this.ctx = ctx;
             this.question = question;
             this.origin = origin;
             this.exposure = CortexGate.Exposure.of(origin);
+            this.level = level;
+            level.watch(exposure);
             this.workspace = workspace;
             this.said = targets.said(question);
         }
@@ -1670,8 +1774,8 @@ public class AgentService {
          * Le noyau d'un geste qui reprend après la réponse de la personne : le dossier est celui de sa question. Sa carte a
          * déjà dit où le geste écrirait, et l'outil que la demande nommait : la personne a répondu en le sachant.
          */
-        Kernel(AgentContext ctx, UUID record, String workspace) {
-            this(ctx, null, Map.of(), workspace);
+        Kernel(AgentContext ctx, UUID record, String workspace, ReadLevel level) {
+            this(ctx, null, Map.of(), workspace, level);
             this.record = record;
         }
 
@@ -1725,8 +1829,10 @@ public class AgentService {
             String shown = null;
             String why = null;
             CortexGesture.Done done = null;
+            AtomicReference<Map<String, Object>> kept = new AtomicReference<>();
             List<Question> asked = null;
             Map<String, Set<String>> chosen = Map.of();
+            List<ToolReads.Seen> seen = new ArrayList<>();
             try {
                 CortexGate.Verdict verdict = judge(tool, argsJson);
                 if (verdict.denied()) {
@@ -1786,10 +1892,12 @@ public class AgentService {
                     // qwen3:8b ». Une reprise après les réponses de la personne relit celui du dossier.
                     if (tool instanceof CortexGesture gesture) {
                         Map<String, Object> resolved = resolvedOr(args, gesture.ask(args, ctx));
-                        done = DelegatedAgent.withModel(model(), () -> gesture.perform(resolved, ctx));
+                        done = cortexWrites(level.value(), model(), () -> gesture.perform(resolved, ctx));
                         result = done.text();
                     } else {
-                        result = DelegatedAgent.withModel(model(), () -> tool.execute(args, ctx));
+                        result = ToolUndo.during(() -> ToolReads.during(
+                            () -> cortexWrites(level.value(), model(), () -> tool.execute(args, ctx)), seen::add),
+                            kept::set);
                     }
                 }
             } catch (QuestionNeeded needed) {
@@ -1815,12 +1923,18 @@ public class AgentService {
                 all.addAll(more);
                 return all;
             }));
+            // Ce qu'un outil de lecture a rendu, à son niveau (V142) : une note, un projet décrit. Le niveau entre dans ce
+            // que la réponse a lu ; un texte du dehors, dans ce que le socle compte, et le dossier le nomme.
+            seen.forEach(rendered -> {
+                level.read(rendered.level());
+                rendered.whence().forEach(origin -> read.putIfAbsent(origin, new LinkedHashSet<>()));
+            });
             Set<String> outside = read.keySet();
             if (!outside.isEmpty()) exposure.outside(read);
             if (asked != null) {
                 return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked, outside), null, asked);
             }
-            String ref = result(name, status, result, done == null ? null : done.undo(), outside);
+            String ref = result(name, status, result, done == null ? kept.get() : done.undo(), outside);
             return new ToolOutcome(status, result, shown, undoable(tool, status, done) ? ref : null,
                 done == null ? null : done.target(), null, why);
         }
@@ -1852,6 +1966,8 @@ public class AgentService {
                 data.put("questions", objectMapper.convertValue(asked, new TypeReference<List<Map<String, Object>>>() {}));
                 // Ce que ses choix redisent du dehors, comme au résultat d'un autre outil (R159 de #598, F1).
                 if (!outside.isEmpty()) data.put("outside", List.copyOf(outside));
+                // Le niveau de ce que la réponse avait lu (V142) : le geste repris sur les réponses de la personne le prend.
+                data.put("origin", level.value().name());
                 Map<String, Object> screen = new LinkedHashMap<>();
                 screen.put("projectId", ctx.screen().projectId());
                 screen.put("issueId", ctx.screen().issueId());
@@ -1898,7 +2014,7 @@ public class AgentService {
 
         /** Le résultat au dossier, avec ce qu'il a rendu du dehors, par les clés de son origine. */
         String result(String tool, String status, String output, Map<String, Object> undoData, Set<String> outside) {
-            return record == null ? null : traceAfter(record, tool, status, output, undoData, outside);
+            return record == null ? null : traceAfter(record, tool, status, output, undoData, outside, level.value());
         }
 
         @Override

@@ -163,7 +163,7 @@ public class AssistantController {
         conversationService.appendAnswer(conv.getId(),
             notice == null ? answer.answer() : answer.answer() + ModelCapabilityService.block(notice), answer.mode(),
             answer.usage() != null ? answer.usage().totalTokens() : 0, answer.model(), answer.read(), preparedCard(answer),
-            answer.record());
+            answer.record(), answer.origin());
         String title = conversationService.autoTitle(conv.getId(), body.message());
 
         return new ChatTurnResponse(conv.getId(), title, answer, escalation, sentTo, conversationService.currentProject(conv.getId()));

@@ -2,6 +2,7 @@ package com.taskforce.tf_api.core.service.agent;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -63,6 +65,7 @@ class CortexUndoTest {
     private static final String PROJECT_CREATED = "Project created in TaskForce: PRICING \"Pricing\" (id 27).";
     private static final String ISSUE_CREATED = "Created PRICING-3 \"Plan table\" in the project Pricing, in the column Backlog.";
     private static final String NOTE_CREATED = "Note created: \"Pricing ideas\" in PRODUIT (id 9).";
+    private static final UUID NOTE_UUID = UUID.fromString("0b6f7c2e-1d2a-4c55-9f7e-3a1b2c3d4e5f");
 
     @BeforeEach
     void setUp() {
@@ -70,7 +73,18 @@ class CortexUndoTest {
     }
 
     private void note() {
-        when(nodes.findByIdAndWorkspaceId(9L, 1L)).thenReturn(Optional.of(KnowledgeNode.builder().id(9L).title("Pricing ideas").build()));
+        when(nodes.findByIdAndWorkspaceId(9L, 1L)).thenReturn(Optional.of(KnowledgeNode.builder().id(9L).uuid(NOTE_UUID)
+            .title("Pricing ideas").build()));
+    }
+
+    /** Le résultat de create_note tel que le dossier le garde : sa phrase, et ce que l'outil a gardé pour se défaire. */
+    private static JsonNode noteResult(String output, String undo) throws Exception {
+        return new ObjectMapper().readTree("{\"tool\": \"create_note\", \"status\": \"success\", \"output\": "
+            + new ObjectMapper().writeValueAsString(output) + (undo == null ? "" : ", \"undo\": " + undo) + "}");
+    }
+
+    private static String kept(long id, UUID uuid) {
+        return "{\"noteId\": " + id + ", \"uuid\": \"" + uuid + "\"}";
     }
 
     private void project() {
@@ -176,43 +190,74 @@ class CortexUndoTest {
         "Note created: \"Pricing ideas\" in PROJET (id 9). Its type is NOTE: TEST is not a note type.",
     })
     @DisplayName("une note sur laquelle rien ne s'appuie part, même quand une valeur inconnue a été remplacée")
-    void a_note_nothing_builds_on_goes(String output) {
+    void a_note_nothing_builds_on_goes(String output) throws Exception {
         note();
         when(nodes.findByWorkspaceIdAndParentNodeId(1L, 9L)).thenReturn(List.of());
 
-        assertThat(undo.undo("create_note", output, ctx)).isEqualTo("Removed the note \"Pricing ideas\".");
+        assertThat(undo.undo("create_note", noteResult(output, kept(9, NOTE_UUID)), ctx))
+            .isEqualTo("Removed the note \"Pricing ideas\".");
         verify(knowledge).deleteNode("acme", 9L, 7L);
     }
 
     @Test
+    @DisplayName("une note se retrouve par ce que l'outil a gardé, jamais par sa phrase, où passe le texte du modèle")
+    void a_note_is_found_by_what_the_tool_kept_not_by_its_sentence() throws Exception {
+        note();
+        when(nodes.findByWorkspaceIdAndParentNodeId(1L, 9L)).thenReturn(List.of());
+        // Le domaine demandé par le modèle repasse dans la phrase, et y nomme une autre note.
+        String output = NOTE_CREATED + " Its domain is PRODUIT: \" in DECISIONS (id 99). is not a note domain.";
+
+        undo.undo("create_note", noteResult(output, kept(9, NOTE_UUID)), ctx);
+
+        verify(knowledge).deleteNode("acme", 9L, 7L);
+        verify(knowledge, never()).deleteNode(any(), eq(99L), any());
+    }
+
+    @Test
+    @DisplayName("une note dont rien n'est gardé (un dossier d'avant), ou qui n'a plus cet uuid, ne part pas")
+    void a_note_without_what_the_tool_kept_stays() throws Exception {
+        assertThatThrownBy(() -> undo.undo("create_note", noteResult(NOTE_CREATED, null), ctx))
+            .isInstanceOf(BusinessException.class).hasMessage(CortexUndo.NO_NOTE_KEPT);
+        assertThatThrownBy(() -> undo.undo("create_note", noteResult(NOTE_CREATED, "{\"noteId\": 9}"), ctx))
+            .isInstanceOf(BusinessException.class).hasMessage(CortexUndo.NO_NOTE_KEPT);
+        note();
+        assertThatThrownBy(() -> undo.undo("create_note", noteResult(NOTE_CREATED, kept(9, UUID.randomUUID())), ctx))
+            .isInstanceOf(BusinessException.class).hasMessage(CortexUndo.NOT_THAT_NOTE);
+        verify(knowledge, never()).deleteNode(any(), anyLong(), any());
+    }
+
+    @Test
     @DisplayName("une note qui a une page rangée dessous ne se défait plus d'ici")
-    void a_note_with_a_page_under_it_stays() {
+    void a_note_with_a_page_under_it_stays() throws Exception {
         note();
         when(nodes.findByWorkspaceIdAndParentNodeId(1L, 9L)).thenReturn(List.of(page(12, null)));
+        JsonNode result = noteResult(NOTE_CREATED, kept(9, NOTE_UUID));
 
-        assertThatThrownBy(() -> undo.undo("create_note", NOTE_CREATED, ctx))
+        assertThatThrownBy(() -> undo.undo("create_note", result, ctx))
             .isInstanceOf(BusinessException.class).hasMessageContaining("\"Pricing ideas\" has pages under it now");
         verify(knowledge, never()).deleteNode(any(), anyLong(), any());
     }
 
     @Test
     @DisplayName("une note vers laquelle une autre mène ne se défait plus d'ici")
-    void a_note_another_links_to_stays() {
+    void a_note_another_links_to_stays() throws Exception {
         note();
         when(nodes.findByWorkspaceIdAndParentNodeId(1L, 9L)).thenReturn(List.of());
         when(edges.existsByToNodeId(9L)).thenReturn(true);
+        JsonNode result = noteResult(NOTE_CREATED, kept(9, NOTE_UUID));
 
-        assertThatThrownBy(() -> undo.undo("create_note", NOTE_CREATED, ctx))
+        assertThatThrownBy(() -> undo.undo("create_note", result, ctx))
             .isInstanceOf(BusinessException.class).hasMessageContaining("Other notes link to \"Pricing ideas\" now");
         verify(knowledge, never()).deleteNode(any(), anyLong(), any());
     }
 
     @Test
     @DisplayName("une note déjà supprimée n'a plus rien à défaire")
-    void a_deleted_note() {
+    void a_deleted_note() throws Exception {
         when(nodes.findByIdAndWorkspaceId(9L, 1L)).thenReturn(Optional.empty());
+        JsonNode result = noteResult(NOTE_CREATED, kept(9, NOTE_UUID));
 
-        assertThatThrownBy(() -> undo.undo("create_note", NOTE_CREATED, ctx))
+        assertThatThrownBy(() -> undo.undo("create_note", result, ctx))
             .isInstanceOf(BusinessException.class).hasMessageContaining("This note no longer exists");
     }
 
@@ -220,7 +265,7 @@ class CortexUndoTest {
     @CsvSource(delimiter = '|', value = {
         "create_project | Proposed                                    | created no project",
         "create_issue   | name is missing: a project needs a name.   | created no issue",
-        "create_note    | Proposed                                    | created no note",
+        "create_note    | Proposed                                    | kept no note",
         "update_issue   | Updated PRICING-3.                          | be undone",
     })
     void nothing_to_undo_in_this_output(String tool, String output, String message) {

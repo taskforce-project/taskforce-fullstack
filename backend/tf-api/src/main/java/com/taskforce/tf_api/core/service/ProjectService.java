@@ -44,6 +44,7 @@ import com.taskforce.tf_api.core.repository.TeamRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceMemberRepository;
 import com.taskforce.tf_api.core.repository.WorkspaceRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.ResourceNotFoundException;
@@ -238,6 +239,8 @@ public class ProjectService {
             .color(request.getColor() != null ? request.getColor() : "bg-primary")
             .createdBy(creator)
             .build();
+        // Créé par un agent (le serveur MCP) : son nom et sa description sont un contenu du dehors (V142).
+        project.written(DelegatedAgent.writingOrigin());
 
         project = projectRepository.save(project);
         log.info("Projet '{}' ({}) créé dans le workspace '{}'",
@@ -318,12 +321,17 @@ public class ProjectService {
 
         assertCanManageProject(project, workspace, requestingUserId);
 
+        boolean textChanged = false;
         if (request.getName() != null && !request.getName().isBlank()) {
+            textChanged = !request.getName().equals(project.getName());
             project.setName(request.getName());
         }
         if (request.getDescription() != null) {
+            textChanged |= !request.getDescription().equals(project.getDescription());
             project.setDescription(request.getDescription());
         }
+        // Un agent qui change le nom ou la description les marque, pour de bon (V142).
+        if (textChanged) project.written(DelegatedAgent.writingOrigin());
         if (request.getStatus() != null) {
             project.setStatus(request.getStatus());
         }
@@ -741,6 +749,7 @@ public class ProjectService {
             .repoProvider(project.getRepoProvider())
             .repoFullName(project.getRepoFullName())
             .testCommand(project.getTestCommand())
+            .origin(project.getOrigin())
             .createdAt(project.getCreatedAt())
             .updatedAt(project.getUpdatedAt())
             .build();
