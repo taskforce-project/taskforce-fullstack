@@ -14,7 +14,7 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IMAGE="$(sed -n 's#^[[:space:]]*image:[[:space:]]*\(quay.io/keycloak/keycloak:[^[:space:]]*\).*#\1#p' "$ROOT/docker-compose.cloud.yml" | head -n 1)"
+IMAGE="$(grep -m 1 -o 'quay\.io/keycloak/keycloak:[^[:space:]]*' "$ROOT/docker-compose.cloud.yml" || true)"
 if [ -z "$IMAGE" ]; then
   echo "No Keycloak image in docker-compose.cloud.yml" >&2
   exit 1

@@ -58,13 +58,14 @@ steps(){ K get "authentication/flows/$(enc "$1")/executions" -r "$REALM" --field
 set_req(){ K update "authentication/flows/$(enc "$1")/executions" -r "$REALM" -b "{\"id\":\"$2\",\"requirement\":\"$3\"}" >/dev/null; }
 
 # set_step <flow> <provider|name> <valeur> <exigence> : l'étape de ce fournisseur, ou le sous-flow dont le nom finit
-# ainsi (dans une copie, Keycloak préfixe les sous-flows du nom de la copie).
+# ainsi (dans une copie, Keycloak préfixe les sous-flows du nom de la copie). awk lit tout, sans `exit` : un tube
+# fermé avant la fin ferait échouer le script (pipefail).
 set_step(){
   local flow="$1" by="$2" value="$3" want="$4" id
   if [ "$by" = provider ]; then
-    id="$(steps "$flow" | awk -F, -v v="$value" '$2==v{print $1; exit}')"
+    id="$(steps "$flow" | awk -F, -v v="$value" '$2==v && !f{print $1; f=1}')"
   else
-    id="$(steps "$flow" | awk -F, -v v="$value" '$2=="" && substr($3, length($3)-length(v)+1)==v{print $1; exit}')"
+    id="$(steps "$flow" | awk -F, -v v="$value" '$2=="" && substr($3, length($3)-length(v)+1)==v && !f{print $1; f=1}')"
   fi
   if [ -z "$id" ]; then echo "[kc-setup] étape '$value' introuvable dans '$flow'" >&2; exit 1; fi
   set_req "$flow" "$id" "$want"
