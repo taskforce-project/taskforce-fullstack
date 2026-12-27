@@ -245,7 +245,7 @@ class McpImportServiceTest {
         when(llm.isConfigured()).thenReturn(true);
         when(llm.chatCompletion(anyString(), anyString(), eq(true), any())).thenReturn("pas du json");
         when(projectService.createProject(eq("acme"), eq(7L), any()))
-            .thenReturn(ProjectResponse.builder().id(99L).identifier("X").name("X").build());
+            .thenReturn(ProjectResponse.builder().id(99L).identifier("XX").name("X").build());
 
         McpImportService.ImportResult r = service.importProject(ws, 7L, "linear", "X");
 

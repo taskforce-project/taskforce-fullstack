@@ -1,6 +1,9 @@
 package com.taskforce.tf_api.core.service.agent;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Un geste du MCP TaskForce que Cortex fait dans la conversation, au nom de la personne (ADR-024, TF-J1-5) : en plus du
@@ -40,6 +43,19 @@ public interface CortexGesture extends AgentTool {
      * @param target l'issue que touche le geste ({@code issueId}, {@code projectId}, {@code key}, {@code title}, et
      *               {@code runId} de sa mission), que la conversation montre ; null sinon
      * @param undo   de quoi le défaire, gardé au dossier de la réponse ; null quand rien n'est à défaire
+     * @param outside ce que le texte tient du dehors, par les clés de son origine ({@link CortexGate#IMPORTED},
+     *               {@link CortexGate#WRITTEN_BY_AGENT}, {@link CortexGate#MISSION_BY_AGENT}) : les gestes suivants de la
+     *               réponse le portent (ADR-032). Vide quand rien n'en vient
      */
-    record Done(String text, Map<String, Object> target, Map<String, Object> undo) {}
+    record Done(String text, Map<String, Object> target, Map<String, Object> undo, Set<String> outside) {
+
+        public Done {
+            outside = outside == null ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(outside));
+        }
+
+        /** Un geste dont le texte ne tient rien du dehors. */
+        public Done(String text, Map<String, Object> target, Map<String, Object> undo) {
+            this(text, target, undo, Set.of());
+        }
+    }
 }

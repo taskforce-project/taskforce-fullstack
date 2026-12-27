@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -193,7 +194,15 @@ public class Issue {
      * contenu du dehors qu'elle a en main dès son début.
      */
     public boolean commentedByAgent() {
-        return comments.stream().anyMatch(IssueComment::isWrittenByAgent);
+        return commentedByAgentBesides(comment -> false);
+    }
+
+    /**
+     * Comme {@link #commentedByAgent()}, sans les commentaires que {@code own} reconnaît : ceux que l'agent qui lit le fil
+     * a écrits lui-même (R159 de #598, M2).
+     */
+    public boolean commentedByAgentBesides(Predicate<IssueComment> own) {
+        return comments.stream().anyMatch(comment -> comment.isWrittenByAgent() && !own.test(comment));
     }
 
     @OneToMany(mappedBy = "issue", cascade = CascadeType.ALL, orphanRemoval = true)
