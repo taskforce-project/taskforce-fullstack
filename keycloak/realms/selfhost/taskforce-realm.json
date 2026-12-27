@@ -162,7 +162,7 @@
       "alias": "webauthn-register-passwordless",
       "name": "Webauthn Register Passwordless",
       "providerId": "webauthn-register-passwordless",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 90,
       "config": {}
@@ -189,7 +189,7 @@
       "alias": "idp_link",
       "name": "Linking Identity Provider",
       "providerId": "idp_link",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 120,
       "config": {}
@@ -198,7 +198,7 @@
       "alias": "CONFIGURE_RECOVERY_AUTHN_CODES",
       "name": "Recovery Authentication Codes",
       "providerId": "CONFIGURE_RECOVERY_AUTHN_CODES",
-      "enabled": true,
+      "enabled": false,
       "defaultAction": false,
       "priority": 130,
       "config": {}
@@ -259,14 +259,14 @@
         {
           "authenticator": "idp-email-verification",
           "authenticatorFlow": false,
-          "requirement": "ALTERNATIVE",
+          "requirement": "DISABLED",
           "priority": 10,
           "autheticatorFlow": false,
           "userSetupAllowed": false
         },
         {
           "authenticatorFlow": true,
-          "requirement": "ALTERNATIVE",
+          "requirement": "REQUIRED",
           "priority": 20,
           "autheticatorFlow": true,
           "flowAlias": "taskforce first broker login Verify Existing Account by Re-authentication",

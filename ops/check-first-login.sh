@@ -5,8 +5,9 @@
 # provider that vouches for its addresses as Google does, and a fake mail server. The rule it holds:
 # - a provider never creates an account: the realm file holds it alone, kc-setup.sh keeps it, a provider added later by
 #   hand follows it, and a realm installed before this flow is brought to it by kc-setup.sh;
-# - an identity from a provider never joins an existing account by itself: only the link of an email sent to the
-#   account's address joins them;
+# - an identity from a provider never joins an existing account by itself: only the account's password, typed in the
+#   browser that signs in, joins them, and no email does;
+# - kc-setup.sh brings back a step deleted by hand and turns off any step that creates or joins an account;
 # - someone already linked signs in as before, also after kc-setup.sh has run again without the providers' secrets.
 # The CI runs it (.github/workflows/keycloak-first-login.yml). By hand, from the root of the repository, with Docker and
 # Node.js 20 or later (it uses the ports 18650 to 18652 of this machine):
@@ -112,6 +113,27 @@ K create identity-provider/instances -r "$REALM" -s alias=later -s providerId=oi
   -s config.tokenUrl="http://$FAKE_HOST:$FAKE_PORT/trusted/token" \
   -s config.clientId=trusted-client -s config.clientSecret="$TRUSTED_SECRET" -s config.clientAuthMethod=client_secret_post \
   -s config.validateSignature=false -s 'config.defaultScope=openid email profile' > /dev/null 2>&1
+
+# The flow changed by hand: the password subflow deleted with its step, account creation and the email step turned back
+# on, and a second account creation step added as required. kc-setup.sh brings them back to the rule.
+FLOW_STEPS="authentication/flows/taskforce%20first%20broker%20login/executions"
+step_id() { K get "$FLOW_STEPS" -r "$REALM" --fields id,providerId --format csv --noquotes | tr -d '\r' | awk -F, -v p="$1" '$2==p{print $1}'; }
+REAUTH="$(K get "$FLOW_STEPS" -r "$REALM" --fields id,displayName --format csv --noquotes | tr -d '\r' \
+  | awk -F, '$2 ~ /Verify Existing Account by Re-authentication$/{print $1}')"
+K delete "authentication/executions/$REAUTH" -r "$REALM" > /dev/null
+for p in idp-create-user-if-unique idp-email-verification; do
+  K update "$FLOW_STEPS" -r "$REALM" -b "{\"id\":\"$(step_id $p)\",\"requirement\":\"ALTERNATIVE\"}" > /dev/null
+done
+SECOND="$(K create "authentication/flows/taskforce%20first%20broker%20login%20User%20creation%20or%20linking/executions/execution" \
+  -r "$REALM" -b '{"provider":"idp-create-user-if-unique"}' -i | tr -d '\r')"
+K update "$FLOW_STEPS" -r "$REALM" -b "{\"id\":\"$SECOND\",\"requirement\":\"REQUIRED\",\"priority\":15}" > /dev/null
+CHANGED="$(K get "$FLOW_STEPS" -r "$REALM" --fields providerId,requirement --format csv --noquotes | tr -d '\r' \
+  | awk -F, '($1=="idp-create-user-if-unique" || $1=="idp-email-verification") && $2!="DISABLED"' | wc -l | tr -d ' ')"
+if [ "$CHANGED" = 3 ] && [ -z "$(step_id idp-username-password-form)" ]; then
+  echo "ok    the flow changed by hand before kc-setup.sh runs again"
+else
+  echo "FAIL  the flow could not be changed by hand"; FAILED=1
+fi
 
 # Names an administrator chose: kc-setup.sh keeps them.
 K update "realms/$REALM" -s 'displayName=Acme sign-in' > /dev/null

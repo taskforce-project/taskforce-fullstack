@@ -125,8 +125,8 @@ $existant = ($LASTEXITCODE -eq 0) -and ($lecture -match '"alias"')
 # `trustEmail` : Google dit lui-même si son adresse est confirmée (`email_verified`), et Keycloak le lit ;
 # l'adresse que donne GitHub n'est pas tenue pour confirmée. Comme sur le service en ligne (ops/kc-setup.sh).
 # Le fournisseur suit le flux de premier passage du realm, `taskforce first broker login` dans le fichier du
-# realm : il ne crée aucun compte, et une identité ne rejoint un compte existant que par le lien d'un e-mail
-# envoyé à son adresse. Sur un Keycloak créé avant ce flux : KC_CONTAINER=... KC_REALM=... bash ops/kc-setup.sh.
+# realm : il ne crée aucun compte, et une identité ne rejoint un compte existant que par le mot de passe de ce
+# compte, tapé dans le navigateur qui veut le lien. Sur un Keycloak créé avant ce flux : KC_CONTAINER=... KC_REALM=... bash ops/kc-setup.sh.
 $defaultScopes = if ($Provider -eq 'google') { 'openid profile email' } else { 'user:email' }
 $trustEmail    = if ($Provider -eq 'google') { 'true' } else { 'false' }
 

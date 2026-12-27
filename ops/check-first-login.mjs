@@ -2,10 +2,12 @@
 // configures with ops/kc-setup.sh. The rule it holds:
 // - a provider never creates an account: without an account of the same address, Keycloak says so, leads back to
 //   the app's sign-in and creates nothing. The realm file holds it alone, and a provider added later follows it;
-// - an identity from a provider never joins an existing account by itself: Keycloak asks, sends an email to the
-//   account's address, and only the link in that email joins them. A provider that vouches for its addresses, as
-//   Google does, changes nothing to that;
-// - without that email, nothing is joined and no session opens;
+// - an identity from a provider never joins an existing account by itself: Keycloak asks, then asks for the
+//   account's password in the browser that signs in, and only that password joins them. No email is sent, so nothing
+//   opened elsewhere confirms the request; repeated wrong passwords lock the account for a while. A provider that
+//   vouches for its addresses, as Google does, changes nothing to that;
+// - "Forgot password?" of that page leads to TaskForce's, and the new password then joins them;
+// - an account whose address was never confirmed stays so, and joins nothing without its password;
 // - someone already linked signs in as before, without any page.
 // GitHub, a provider like Google, and the mail server are fakes served by this file. Node.js 20 or later, no package.
 //
@@ -45,6 +47,10 @@ const GITHUB = {
   gina: { id: 1004, login: 'gina-gh', name: 'Gina Nomail', email: `gina.refused@${DOMAIN}` },
   // An address that carries markup: the page shows it as text, and nothing of it becomes part of the page.
   oscar: { id: 1005, login: 'oscar-gh', name: 'Oscar Markup', email: `o"><svg onload=alert(1)><b>x</b>@${DOMAIN}` },
+  // Someone else's GitHub, which gives the address of kate's account.
+  other: { id: 1006, login: 'other-gh', name: 'Someone Else', email: `kate@${DOMAIN}` },
+  // The owner of an address whose old account was never confirmed, and whose password she does not know.
+  lena: { id: 1007, login: 'lena-gh', name: 'Lena Owner', email: `lena@${DOMAIN}` },
 };
 // The provider that vouches for its addresses (email_verified), as Google does.
 const TRUSTED = {
@@ -53,7 +59,9 @@ const TRUSTED = {
   ivan: { sub: 'trusted-ivan', name: 'Ivan Newcomer', email: `ivan@${DOMAIN}` },
 };
 // The accounts that exist before any provider, as the service creates them: address confirmed, with a password.
-const ACCOUNTS = ['carol', 'eve.refused', 'frank'].map((name) => `${name}@${DOMAIN}`);
+const ACCOUNTS = ['carol', 'eve.refused', 'frank', 'kate'].map((name) => `${name}@${DOMAIN}`);
+// Each account's password, as its owner knows it.
+const PASSWORDS = new Map();
 
 let failures = 0;
 // One line per check: what a page said stays on its line.
@@ -346,8 +354,22 @@ const FLOW = 'taskforce first broker login';
 const NO_ACCOUNT = (email) => `No TaskForce account uses ${email} yet. Create an account with this address, then sign in with GitHub or Google.`;
 const NO_ACCOUNT_FR = (email) => `Aucun compte TaskForce n'utilise encore ${email}. Créez un compte avec cette adresse, puis connectez-vous avec GitHub ou Google.`;
 const isConfirm = (page) => page.html && /value="linkAccount"/.test(page.html);
-const isLinkSent = (page) => page.text && /instructions to link/i.test(page.text);
-const isSendError = (page) => page.text && /failed to send email/i.test(page.text);
+// The page that asks for the account's password before joining it.
+const isPassword = (page) => Boolean(page.html && /name="password"/.test(page.html) && !page.code);
+// It names the provider by the name people know it by.
+const asksPassword = (page, provider) => isPassword(page)
+  && (page.text || '').includes(`Enter the password of your TaskForce account to link it with ${provider}.`);
+const forgotLink = (page) => {
+  const href = page.html && (page.html.match(/<a[^>]*id="tfForgotPassword"[^>]*href="([^"]+)"/) || [])[1];
+  return href ? decode(href) : null;
+};
+const mailsTo = (to) => mails.filter((m) => m.to === to).length;
+// Joins after the account's password, from the confirm page.
+async function joinWithPassword(browser, confirm, email, password) {
+  const ask = await browser.submit(confirm, { submitAction: 'linkAccount' });
+  if (!isPassword(ask)) return { ask, after: ask };
+  return { ask, after: await browser.submit(ask, { username: email, password }) };
+}
 const isRefused = (page, email, says = NO_ACCOUNT) => Boolean(page.text && page.text.includes(says(email)));
 const backLink = (page) => {
   const href = page.html && (page.html.match(/<a[^>]*id="backToApplication"[^>]*href="([^"]+)"/) || [])[1];
@@ -363,20 +385,28 @@ const markupFromAddress = (page) => Boolean(page.html && (/<svg[\s>]/i.test(page
 const seen = (page) => (page.code ? 'a session' : `the page "${(page.text || '').trim().slice(0, 140)}"`);
 
 // An account as the service creates it, once its address is proved by its code: confirmed, with a password.
-async function createAccount(email) {
+async function createAccount(email, confirmed = true) {
   if (await userOf(email)) return;
+  const password = randomBytes(18).toString('base64url');
+  PASSWORDS.set(email, password);
   await admin('/users', {
     method: 'POST',
     body: JSON.stringify({
       username: email,
       email,
-      emailVerified: true,
+      emailVerified: confirmed,
       enabled: true,
       firstName: 'Existing',
       lastName: 'Account',
-      credentials: [{ type: 'password', value: randomBytes(18).toString('base64url'), temporary: false }],
+      credentials: [{ type: 'password', value: password, temporary: false }],
     }),
   });
+}
+// A new password, as TaskForce's "Forgot password?" sets it.
+async function setPassword(email, password) {
+  const user = await userOf(email);
+  await admin(`/users/${user.id}/reset-password`, { method: 'PUT', body: JSON.stringify({ type: 'password', value: password, temporary: false }) });
+  PASSWORDS.set(email, password);
 }
 
 // ---------------------------------------------------------------- the rule in Keycloak's settings
@@ -396,24 +426,31 @@ async function realmRule(label, name = 'TaskForce') {
   const step = (match) => steps[at(match)] || {};
   const detect = at((s) => s.providerId === 'idp-detect-existing-broker-user');
   const handle = at((s) => / Handle Existing Account$/.test(s.displayName || ''));
-  check('no provider creates an account', step((s) => s.providerId === 'idp-create-user-if-unique').requirement === 'DISABLED');
+  check('no provider creates an account',
+    steps.filter((s) => s.providerId === 'idp-create-user-if-unique').every((s) => s.requirement === 'DISABLED'));
   check('it needs an account of the same address first',
     detect >= 0 && steps[detect].requirement === 'REQUIRED' && handle > detect && steps[handle].requirement === 'REQUIRED');
   check('it asks before joining that account', step((s) => s.providerId === 'idp-confirm-link').requirement === 'REQUIRED');
-  check('then needs the email or the account\'s own password',
+  check('then needs the account\'s own password, and no email joins them',
     step((s) => / Account verification options$/.test(s.displayName || '')).requirement === 'REQUIRED' &&
-      step((s) => s.providerId === 'idp-email-verification').requirement === 'ALTERNATIVE');
+      [undefined, 'DISABLED'].includes(step((s) => s.providerId === 'idp-email-verification').requirement) &&
+      step((s) => / Verify Existing Account by Re-authentication$/.test(s.displayName || '')).requirement === 'REQUIRED' &&
+      step((s) => s.providerId === 'idp-username-password-form').requirement === 'REQUIRED');
+  check('repeated wrong passwords lock the account for a while', realm.bruteForceProtected === true);
   check('and shows no profile page', step((s) => s.providerId === 'idp-review-profile').requirement === 'DISABLED');
   const flows = await admin('/authentication/flows');
   const joining = [];
   for (const top of flows) {
     for (const s of await admin(`/authentication/flows/${encodeURIComponent(top.alias)}/executions`)) {
-      if (s.providerId === 'idp-auto-link' && s.requirement !== 'DISABLED') joining.push(top.alias);
+      if (['idp-auto-link', 'idp-create-user-if-unique'].includes(s.providerId) && s.requirement !== 'DISABLED' && !top.builtIn) {
+        joining.push(`${top.alias} (${s.providerId})`);
+      }
     }
   }
-  check('no flow of the realm joins an account by itself', joining.length === 0, joining.join(', '));
+  check('no flow of the realm joins or creates an account by itself', joining.length === 0, joining.join(', '));
   const actions = await admin('/authentication/required-actions');
-  const on = actions.filter((a) => ['CONFIGURE_TOTP', 'webauthn-register', 'UPDATE_PASSWORD'].includes(a.alias) && a.enabled);
+  const on = actions.filter((a) => ['CONFIGURE_TOTP', 'webauthn-register', 'webauthn-register-passwordless',
+    'CONFIGURE_RECOVERY_AUTHN_CODES', 'UPDATE_PASSWORD', 'idp_link'].includes(a.alias) && a.enabled);
   check('Keycloak asks for no code, passkey or password of its own', on.length === 0, on.map((a) => a.alias).join(', '));
   check('it still confirms addresses', actions.some((a) => a.alias === 'VERIFY_EMAIL' && a.enabled));
   const [client] = await admin('/clients?clientId=taskforce-api');
@@ -461,12 +498,14 @@ async function accountFirstThenGitHub() {
   const first = await browser.signIn('github', 'dave');
   check('once the account is created, GitHub asks to join it', isConfirm(first) && !first.code, seen(first));
   if (!isConfirm(first)) return;
-  const sent = await browser.submit(first, { submitAction: 'linkAccount' });
-  check('  and sends an email to its address', isLinkSent(sent) && !sent.code, seen(sent));
-  const link = mailLink(GITHUB.dave.email);
-  if (!link) return wrong('  the email arrives');
-  const after = await browser.open(link);
-  check('  its link joins them and opens the session', Boolean(after.code), seen(after));
+  const ask = await browser.submit(first, { submitAction: 'linkAccount' });
+  check('  then asks for the account\'s password, in this browser', asksPassword(ask, 'GitHub'), seen(ask));
+  check('  and sends no email', mailsTo(GITHUB.dave.email) === 0);
+  if (!isPassword(ask)) return;
+  const bad = await browser.submit(ask, { username: GITHUB.dave.email, password: 'not-the-password' });
+  check('  a wrong password joins nothing', isPassword(bad) && !(await linksOf(GITHUB.dave.email)).includes('github'), seen(bad));
+  const after = await browser.submit(bad, { username: GITHUB.dave.email, password: PASSWORDS.get(GITHUB.dave.email) });
+  check('  the account\'s password joins them and opens the session', Boolean(after.code), seen(after));
   if (!after.code) return;
   const profile = await profileFor(after.code);
   const dave = await userOf(GITHUB.dave.email);
@@ -479,16 +518,13 @@ async function existingAccountThroughGitHub() {
   check('the address of an existing account, from GitHub: Keycloak asks first', isConfirm(first) && !first.code, seen(first));
   if (!isConfirm(first)) return;
   check('without offering another profile', !/value="updateProfile"/.test(first.html));
-  const sent = await browser.submit(first, { submitAction: 'linkAccount' });
-  check('then sends an email to the account\'s address', isLinkSent(sent) && !sent.code, seen(sent));
-  check('nothing is joined before that email', !(await linksOf(GITHUB.carol.email)).includes('github'));
+  const ask = await browser.submit(first, { submitAction: 'linkAccount' });
+  check('then asks for the account\'s password', asksPassword(ask, 'GitHub'), seen(ask));
+  check('nothing is joined before it', !(await linksOf(GITHUB.carol.email)).includes('github'));
   const again = await new Browser('someone else').signIn('github', 'carol');
   check('another try from scratch asks again, without a session', isConfirm(again) && !again.code, seen(again));
-  const link = mailLink(GITHUB.carol.email);
-  check('the email arrives, with its link', Boolean(link));
-  if (!link) return;
-  const after = await browser.open(link);
-  check('its link joins them and opens the session', Boolean(after.code), seen(after));
+  const after = await browser.submit(ask, { username: GITHUB.carol.email, password: PASSWORDS.get(GITHUB.carol.email) });
+  check('the password joins them and opens the session', Boolean(after.code), seen(after));
   if (!after.code) return;
   const profile = await profileFor(after.code);
   const carol = await userOf(GITHUB.carol.email);
@@ -500,21 +536,18 @@ async function existingAccountThroughTrustedProvider() {
   const first = await browser.signIn('google', 'frank');
   check('a provider that vouches for its addresses, as Google does: Keycloak asks too', isConfirm(first) && !first.code, seen(first));
   if (!isConfirm(first)) return;
-  const sent = await browser.submit(first, { submitAction: 'linkAccount' });
-  check('and sends the email', isLinkSent(sent) && !sent.code, seen(sent));
-  const link = mailLink(TRUSTED.frank.email);
-  if (!link) return wrong('the email arrives');
-  // The email opened in another browser, as from a phone.
-  const phone = new Browser('phone');
-  let elsewhere = await phone.open(link);
-  console.log(`      (elsewhere: ${seen(elsewhere)})`);
-  if (!elsewhere.code && elsewhere.html && /proceed/i.test(elsewhere.text)) {
-    elsewhere = await phone.follow(elsewhere, /proceed|here/i);
-    console.log(`      (then: ${seen(elsewhere)})`);
-  }
-  check('its link opened elsewhere opens no session there', !elsewhere.code, seen(elsewhere));
-  const done = await browser.follow(sent, /here/i);
-  check('the first browser then continues to the session', Boolean(done.code), seen(done));
+  const ask = await browser.submit(first, { submitAction: 'linkAccount' });
+  check('and asks for the account\'s password', asksPassword(ask, 'Google'), seen(ask));
+  // Forgotten: the page leads to TaskForce's "Forgot password?", which sets a new one. Back from it, the person signs
+  // in with Google again and joins with the new password.
+  check('  its "Forgot password?" leads to TaskForce\'s', forgotLink(ask) === `${APP_URL}/auth/forgot-password`, String(forgotLink(ask)));
+  await setPassword(TRUSTED.frank.email, randomBytes(18).toString('base64url'));
+  const back = new Browser('frank, back');
+  const confirm = await back.signIn('google', 'frank');
+  check('  back from it, Google asks again', isConfirm(confirm), seen(confirm));
+  if (!isConfirm(confirm)) return;
+  const { after: done } = await joinWithPassword(back, confirm, TRUSTED.frank.email, PASSWORDS.get(TRUSTED.frank.email));
+  check('  and the new password joins them and opens the session', Boolean(done.code), seen(done));
   if (done.code) {
     const profile = await profileFor(done.code);
     const frank = await userOf(TRUSTED.frank.email);
@@ -526,9 +559,56 @@ async function noEmail() {
   const eve = new Browser('eve');
   const first = await eve.signIn('github', 'eve');
   if (!isConfirm(first)) return wrong(`an existing account whose email cannot leave: ${seen(first)}`);
-  const sent = await eve.submit(first, { submitAction: 'linkAccount' });
-  check('an existing account whose email cannot leave: Keycloak says it failed', isSendError(sent) && !sent.code, seen(sent));
-  check('and joins nothing', !(await linksOf(GITHUB.eve.email)).includes('github'));
+  const { after } = await joinWithPassword(eve, first, GITHUB.eve.email, PASSWORDS.get(GITHUB.eve.email));
+  check('an existing account whose email cannot leave joins by its password all the same', Boolean(after.code), seen(after));
+}
+
+// Someone else's GitHub gives the address of kate's account. No email goes to kate, so nothing she opens elsewhere can
+// confirm that request; only her password joins, and repeated wrong ones lock the account for a while.
+async function anotherBrowsersRequest() {
+  const other = new Browser('someone else');
+  const first = await other.signIn('github', 'other');
+  if (!isConfirm(first)) return wrong(`someone else's GitHub with kate's address: ${seen(first)}`);
+  const ask = await other.submit(first, { submitAction: 'linkAccount' });
+  check('someone else\'s GitHub with the address of an account: asked for that account\'s password', asksPassword(ask, 'GitHub'), seen(ask));
+  check('  no email goes to the account\'s address, so nothing opened elsewhere confirms the request',
+    mailsTo(`kate@${DOMAIN}`) === 0 && !mailLink(`kate@${DOMAIN}`));
+  // Another account's own name and password, typed on this page, join nothing either.
+  const carol = await other.submit(ask, { username: GITHUB.carol.email, password: PASSWORDS.get(GITHUB.carol.email) });
+  check('  another account\'s name and password, typed there, open nothing', !carol.code, seen(carol));
+  // A new request, and five wrong passwords: the account is locked for a while, and even the right one opens nothing.
+  const again = new Browser('someone else, again');
+  const confirm = await again.signIn('github', 'other');
+  let page = isConfirm(confirm) ? await again.submit(confirm, { submitAction: 'linkAccount' }) : confirm;
+  check('  a new request asks for the password again', asksPassword(page, 'GitHub'), seen(page));
+  let wrongTries = 0;
+  for (; wrongTries < 5 && isPassword(page); wrongTries += 1) {
+    page = await again.submit(page, { username: `kate@${DOMAIN}`, password: `guess-${wrongTries}` });
+  }
+  const right = isPassword(page) ? await again.submit(page, { username: `kate@${DOMAIN}`, password: PASSWORDS.get(`kate@${DOMAIN}`) }) : page;
+  const locked = await admin(`/attack-detection/brute-force/users/${(await userOf(`kate@${DOMAIN}`)).id}`);
+  check('  after five wrong passwords, even the right one opens nothing for a while',
+    wrongTries === 5 && !right.code && locked.disabled === true,
+    `tries=${wrongTries}, ${seen(right)}, locked=${locked.disabled}, failures=${locked.numFailures}`);
+  const carolLinks = await admin(`/users/${(await userOf(GITHUB.carol.email)).id}/federated-identity`);
+  check('  and nothing is joined, to kate or to the other account', !(await linksOf(`kate@${DOMAIN}`)).includes('github')
+    && !carolLinks.some((link) => link.userName === GITHUB.other.login));
+}
+
+// An old account never confirmed, whose password someone else set. Its address's owner signs in with GitHub: she is
+// asked for that password, which she does not know, and nothing confirms the address or joins the account.
+async function oldUnconfirmedAccount() {
+  await createAccount(GITHUB.lena.email, false);
+  const lena = new Browser('lena');
+  const first = await lena.signIn('github', 'lena');
+  if (!isConfirm(first)) return wrong(`an old unconfirmed account: ${seen(first)}`);
+  const ask = await lena.submit(first, { submitAction: 'linkAccount' });
+  check('an old account never confirmed: GitHub of its address\'s owner is asked for its password', asksPassword(ask, 'GitHub'), seen(ask));
+  const link = mailLink(GITHUB.lena.email);
+  if (link) await lena.open(link);
+  const account = await userOf(GITHUB.lena.email);
+  check('  no email confirms the address', !link && account.emailVerified === false, `emailVerified=${account.emailVerified}`);
+  check('  and nothing is joined', !(await linksOf(GITHUB.lena.email)).includes('github'));
 }
 
 async function alreadyLinked() {
@@ -562,6 +642,8 @@ try {
     await existingAccountThroughGitHub();
     await existingAccountThroughTrustedProvider();
     await noEmail();
+    await anotherBrowsersRequest();
+    await oldUnconfirmedAccount();
   } else if (phase === 'again') {
     // Names an administrator chose stay.
     await realmRule('after kc-setup.sh again', 'Acme sign-in');
