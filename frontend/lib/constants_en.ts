@@ -299,6 +299,7 @@ export const CONSTANTS_EN = {
       // Sign-up verification (OTP)
       verifyTitle: "Verification code",
       verifySentTo: "Code sent to {email}",
+      verifyNotSentTitle: "No code was sent",
       verifyOtpHint: "Enter the 6-digit code sent by email.",
       verifyButton: "Verify",
       verifying: "Verifying…",

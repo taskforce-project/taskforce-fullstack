@@ -18,6 +18,7 @@ import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useState, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { getRegisterData, setRegisterData, clearRegisterData, type RegisterData } from "@/lib/auth/register-storage";
 import { validateOTP, globalRateLimiter } from "@/lib/utils/validation";
 import { authService } from "@/lib/api";
@@ -44,6 +45,8 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
   const [signUp, setSignUp] = useState<RegisterData | null>(null);
   const userEmail = signUp?.email ?? "";
   const [countdown, setCountdown] = useState(0);
+  // L'inscription a été refusée : aucun code n'est parti, la page le dit au lieu de demander un code.
+  const [notSent, setNotSent] = useState<string | null>(null);
   const hasSentRegistration = useRef(false);
 
   useEffect(() => {
@@ -70,6 +73,7 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
       hasSentRegistration.current = true;
       
       const sendRegistration = async () => {
+        const firstRegister = registerData.codeSentTo !== registerData.email;
         try {
           // Page rouverte : un code est déjà parti à cette adresse. En demander un autre suffit, et le contrôle humain
           // de l'étape 1 ne sert qu'une fois.
@@ -102,12 +106,14 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
             description: t.auth.ui.verifyCodeSentDesc,
           });
         } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          toast.error(t.common.error, {
-            description: errorMessage || t.auth.ui.verifyRegisterError,
-          });
-          // Ne pas revenir à l'étape 1 si l'utilisateur existe déjà (cas idempotent)
-          // L'utilisateur peut toujours entrer son code OTP
+          const errorMessage = (error instanceof Error ? error.message : String(error)) || t.auth.ui.verifyRegisterError;
+          if (firstRegister) {
+            // Rien n'est parti : la page dit pourquoi et mène à la connexion, au lieu d'attendre un code.
+            setNotSent(errorMessage);
+            return;
+          }
+          // Un code était déjà parti à cette adresse : il vaut encore, la personne peut le saisir.
+          toast.error(t.common.error, { description: errorMessage });
         }
       };
 
@@ -201,6 +207,21 @@ export function OTPForm({ className, ...props }: React.ComponentProps<"div">) {
     if (isResending) return t.auth.ui.sendingShort;
     return t.auth.ui.resendCode;
   };
+
+  if (notSent) {
+    return (
+      <div className={cn("w-full text-center", className)} {...props}>
+        <h1 className="auth-title">{t.auth.ui.verifyNotSentTitle}</h1>
+        <p className="auth-subtitle" role="alert">{notSent}</p>
+        <Button asChild className="auth-submit mt-6 w-full">
+          <Link href="/auth/login">{t.auth.ui.signIn}</Link>
+        </Button>
+        <p className="mt-4 text-xs">
+          <Link href="/auth/forgot-password" className="auth-link">{t.auth.ui.forgotPassword}</Link>
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className={cn("w-full", className)} {...props}>
