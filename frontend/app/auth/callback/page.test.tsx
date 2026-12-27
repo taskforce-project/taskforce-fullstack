@@ -16,7 +16,9 @@ const { mockOauthCallback, mockOauthTwoFactor, mockToastError } = vi.hoisted(() 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams("code=auth-code&state=signed-state"),
 }));
-vi.mock("@/lib/api/auth-service", () => ({
+// The real SignInRefused, as the module exports it.
+vi.mock("@/lib/api/auth-service", async (importOriginal) => ({
+  SignInRefused: (await importOriginal<typeof import("@/lib/api/auth-service")>()).SignInRefused,
   authService: { oauthCallback: mockOauthCallback, oauthTwoFactor: mockOauthTwoFactor },
 }));
 vi.mock("@/lib/api/invitation-service", () => ({ acceptInvitation: vi.fn() }));
