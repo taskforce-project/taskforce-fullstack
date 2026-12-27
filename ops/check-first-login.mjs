@@ -43,6 +43,8 @@ const GITHUB = {
   carol: { id: 1002, login: 'carol-gh', name: 'Carol Existing', email: `carol@${DOMAIN}` },
   eve: { id: 1003, login: 'eve-gh', name: 'Eve Nomail', email: `eve.refused@${DOMAIN}` },
   gina: { id: 1004, login: 'gina-gh', name: 'Gina Nomail', email: `gina.refused@${DOMAIN}` },
+  // An address that carries markup: the page shows it as text, and nothing of it becomes part of the page.
+  oscar: { id: 1005, login: 'oscar-gh', name: 'Oscar Markup', email: `o"><svg onload=alert(1)><b>x</b>@${DOMAIN}` },
 };
 // The provider that vouches for its addresses (email_verified), as Google does.
 const TRUSTED = {
@@ -208,8 +210,9 @@ const textOf = (html) => {
 };
 
 class Browser {
-  constructor(name) {
+  constructor(name, lang = 'en') {
     this.name = name;
+    this.lang = lang;
     this.cookies = new Map();
   }
 
@@ -237,7 +240,7 @@ class Browser {
       const res = await fetch(target, {
         ...options,
         redirect: 'manual',
-        headers: { ...(options.headers || {}), 'accept-language': 'en', cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ') },
+        headers: { ...(options.headers || {}), 'accept-language': this.lang, cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join('; ') },
       });
       this.keep(res);
       const location = res.headers.get('location');
@@ -340,15 +343,23 @@ function mailLink(to) {
 }
 
 const FLOW = 'taskforce first broker login';
-const NO_ACCOUNT = 'No TaskForce account uses this address yet. Create one with your email address, then sign in with GitHub or Google.';
+const NO_ACCOUNT = (email) => `No TaskForce account uses ${email} yet. Create an account with this address, then sign in with GitHub or Google.`;
+const NO_ACCOUNT_FR = (email) => `Aucun compte TaskForce n'utilise encore ${email}. Créez un compte avec cette adresse, puis connectez-vous avec GitHub ou Google.`;
 const isConfirm = (page) => page.html && /value="linkAccount"/.test(page.html);
 const isLinkSent = (page) => page.text && /instructions to link/i.test(page.text);
 const isSendError = (page) => page.text && /failed to send email/i.test(page.text);
-const isRefused = (page) => Boolean(page.text && page.text.includes(NO_ACCOUNT));
+const isRefused = (page, email, says = NO_ACCOUNT) => Boolean(page.text && page.text.includes(says(email)));
 const backLink = (page) => {
   const href = page.html && (page.html.match(/<a[^>]*id="backToApplication"[^>]*href="([^"]+)"/) || [])[1];
   return href ? decode(href) : null;
 };
+const backText = (page) => {
+  const inner = page.html && (page.html.match(/<a[^>]*id="backToApplication"[^>]*>([\s\S]*?)<\/a>/) || [])[1];
+  return inner ? decode(inner.replace(/<[^>]*>/g, '')).trim() : null;
+};
+// A tag or a handler written by the address itself, not by the page.
+const markupFromAddress = (page) => Boolean(page.html && (/<svg[\s>]/i.test(page.html) || /<[^>]*\bonload\s*=/i.test(page.html)
+  || /<b>x<\/b>/.test(page.html)));
 const seen = (page) => (page.code ? 'a session' : `the page "${(page.text || '').trim().slice(0, 140)}"`);
 
 // An account as the service creates it, once its address is proved by its code: confirmed, with a password.
@@ -422,9 +433,25 @@ async function providerRule(githubName = 'GitHub') {
 // Someone without an account: Keycloak says so, leads back to the app, and creates nothing.
 async function noAccount(idp, as, email, label) {
   const page = await new Browser(as).signIn(idp, as);
-  check(`${label}: Keycloak says no account uses the address`, isRefused(page) && !page.code, seen(page));
+  check(`${label}: Keycloak says no account uses this address, and names it`, isRefused(page, email) && !page.code, seen(page));
   check('  and leads back to the app\'s sign-in', backLink(page) === `${APP_URL}/auth/login`, String(backLink(page)));
+  check('  through "Back to TaskForce"', backText(page) === 'Back to TaskForce', String(backText(page)));
   check('  and creates no account', !(await userOf(email)));
+}
+
+// The same page for a browser set to French: one language, the address named.
+async function noAccountInFrench() {
+  const page = await new Browser('dave', 'fr').signIn('github', 'dave');
+  check('In French: the page says it in French', isRefused(page, GITHUB.dave.email, NO_ACCOUNT_FR), seen(page));
+  check('  through "Revenir à TaskForce"', backText(page) === 'Revenir à TaskForce', String(backText(page)));
+}
+
+// An address that carries markup: refused like any other, and none of its markup reaches the page.
+async function markupAddress() {
+  const page = await new Browser('oscar').signIn('github', 'oscar');
+  check('An address that carries markup: refused, the address shown as it is written', isRefused(page, GITHUB.oscar.email) && !page.code,
+    seen(page));
+  check('  and none of its markup becomes part of the page', !markupFromAddress(page), seen(page));
 }
 
 // The same person once the account exists: GitHub joins it through the email.
@@ -529,6 +556,8 @@ try {
     for (const email of ACCOUNTS) await createAccount(email);
     await noAccount('github', 'dave', GITHUB.dave.email, 'GitHub without an account');
     await noAccount('github', 'gina', GITHUB.gina.email, 'GitHub without an account, whose email cannot leave');
+    await noAccountInFrench();
+    await markupAddress();
     await accountFirstThenGitHub();
     await existingAccountThroughGitHub();
     await existingAccountThroughTrustedProvider();
