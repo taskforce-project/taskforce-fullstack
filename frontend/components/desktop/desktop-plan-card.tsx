@@ -51,6 +51,7 @@ export function DesktopPlanCard() {
   // La relecture demandée par « Check for changes » : en cours, puis ce qu'elle a donné.
   const [check, setCheck] = useState<"checking" | PlanCheck | null>(null)
   const signedIn = useDesktopAccountStore((s) => s.account?.signedIn === true)
+  const loadAccount = useDesktopAccountStore((s) => s.load)
   // La session fermée en ligne : la carte le dit, avec de quoi se reconnecter, comme le bloc du compte sans session.
   const signIn = useDesktopAccountStore((s) => s.signIn)
   const signingIn = useDesktopAccountStore((s) => s.signingIn)
@@ -99,6 +100,9 @@ export function DesktopPlanCard() {
     setCheck("checking")
     const shown = new Promise((resolve) => setTimeout(resolve, SHOW_READING_MS))
     const [found] = await Promise.all([checkPlan(), shown])
+    // La session a pris fin en ligne : la coque a détaché le compte. Relu, il ne se dit plus connecté au-dessus, et
+    // l'offre Équipe n'est plus proposée ; la ligne de la fin de session reste jusqu'à la reconnexion, qui relance l'app.
+    if (found === "ended") await loadAccount()
     setCheck(found)
   }
 
@@ -149,16 +153,18 @@ export function DesktopPlanCard() {
         ))}
         {ownerManages && <p className="text-sm text-muted-foreground">{ownerManages}</p>}
       </div>
-      {signedIn && (
+      {(signedIn || check === "ended") && (
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
-          <Button
-            variant="link"
-            className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
-            aria-disabled={check === "checking" || undefined}
-            onClick={() => void checkNow()}
-          >
-            {t.checkPlan}
-          </Button>
+          {signedIn && (
+            <Button
+              variant="link"
+              className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
+              aria-disabled={check === "checking" || undefined}
+              onClick={() => void checkNow()}
+            >
+              {t.checkPlan}
+            </Button>
+          )}
           <span role="status">
             {check === "checking" ? t.checking
               : check === "current" ? t.planCurrent

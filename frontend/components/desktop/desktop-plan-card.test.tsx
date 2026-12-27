@@ -154,18 +154,28 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
-  it("says when the session has ended online, and offers to sign in again", async () => {
+  it("says when the session has ended online, reads the account again, and offers to sign in again", async () => {
     const billing = installBridge()
     billing.refreshLicense.mockResolvedValue("ended")
     const signIn = vi.fn().mockResolvedValue({ ok: true })
-    ;(window as Window & { taskforceDesktop?: { signIn?: unknown } }).taskforceDesktop!.signIn = signIn
-    const { DesktopPlanCard } = await load({ ...PAID, role: "MEMBER" })
+    // La coque a détaché le compte : relu, il n'est plus connecté.
+    const account = vi.fn().mockResolvedValue({ signedIn: false, email: "" })
+    Object.assign((window as Window & { taskforceDesktop?: object }).taskforceDesktop!, { signIn, account })
+    const { DesktopPlanCard, getLicenseStatus } = await load(TRIAL)
+    const { useDesktopAccountStore } = await import("@/lib/store/desktop-account-store")
     const user = userEvent.setup()
     render(<DesktopPlanCard />)
 
-    await user.click(await screen.findByRole("button", { name: "Check for changes" }))
+    expect(await screen.findByRole("button", { name: "Upgrade to Team" })).toBeInTheDocument()
+    getLicenseStatus.mockResolvedValue(FREE)
+    await user.click(screen.getByRole("button", { name: "Check for changes" }))
     expect(await screen.findByText("Your session on this computer has ended.")).toBe(screen.getByRole("status"))
     expect(screen.queryByText("TaskForce couldn't reach the service. Try again in a moment.")).not.toBeInTheDocument()
+    // La carte du compte, au-dessus, ne dit plus la personne connectée ; rien à payer ni à relire sans compte.
+    expect(account).toHaveBeenCalled()
+    expect(useDesktopAccountStore.getState().account?.signedIn).toBe(false)
+    expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Check for changes" })).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Sign in again" }))
     expect(signIn).toHaveBeenCalledWith(false)
   })
