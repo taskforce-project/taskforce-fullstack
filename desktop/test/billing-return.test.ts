@@ -140,7 +140,7 @@ describe("the way back from a Stripe page", () => {
 
     assert.deepEqual(answers.map((answer) => answer.status), [404, 404, 404]);
     assert.match(answers[0]?.body ?? "", /This link no longer works/);
-    assert.match(answers[0]?.body ?? "", /Go back to TaskForce yourself, then choose Check for changes/);
+    assert.match(answers[0]?.body ?? "", /Go back to TaskForce, then choose “Check for changes” in Settings, Account to see your plan\./);
     assert.equal(new Set(answers.map((answer) => answer.body)).size, 1);
     assert.equal(returns, 0);
   });

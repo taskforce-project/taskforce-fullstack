@@ -43,7 +43,7 @@ p{color:#9a978f}}</style></head><body><main><h1>${title}</h1>
 const PAGE = page("You're back in TaskForce", "TaskForce is checking your plan. You can close this tab.");
 /** Un lien du retour qui ne sert plus : la personne revient à l'app d'elle-même, où « Check for changes » relit l'offre. */
 const EXPIRED = page("This link no longer works",
-  "Go back to TaskForce yourself, then choose Check for changes in Settings, Account: it reads your plan.");
+  "Go back to TaskForce, then choose “Check for changes” in Settings, Account to see your plan.");
 const PAGE_HEADERS = {
   "Content-Type": "text/html; charset=utf-8",
   "Cache-Control": "no-store",

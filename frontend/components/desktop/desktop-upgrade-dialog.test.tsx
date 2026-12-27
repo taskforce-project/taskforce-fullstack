@@ -301,6 +301,8 @@ describe("DesktopUpgradeDialog: paying for the team with Stripe, in the browser"
     useLicenseStore.setState({ payment: "late" })
     await user.click(screen.getByRole("button", { name: "Upgrade to Team" }))
     expect(screen.getByRole("heading", { name: "The payment hasn't arrived yet" })).toBeInTheDocument()
+    // Une page de paiement ne sert qu'une heure : l'onglet de Stripe laissé ouvert ne paie plus, « Start again » si.
+    expect(screen.getByText(/A payment page works for one hour: to pay now, choose “Start again”\./)).toBeInTheDocument()
     getLicenseStatus.mockResolvedValue(TRIAL)
     await user.click(screen.getByRole("button", { name: "Check again" }))
     expect(await screen.findByText("Still nothing. Try again in a minute.")).toBeInTheDocument()

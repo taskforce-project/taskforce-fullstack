@@ -425,7 +425,7 @@ export const CONSTANTS_EN = {
     retention: [
       { term: "Your account", text: "kept until you delete it. You can then restore it for 30 days before it is erased, or have it erased at once." },
       { term: "Connected computers", text: "kept until you sign them out, choose a new password, or leave the app unopened for 90 days. They are erased the following night." },
-      { term: "Your team", text: "kept until 90 days after its plan ends. When your account is erased, you leave your team: a team you own goes to its oldest member, an admin first, and a team with nobody else in it is erased with your account. If you own a team that pays or has paid through Stripe, its Stripe identifiers are erased with your account, and your customer record is deleted at Stripe: Stripe removes your card details and stops the subscription at once, and keeps a trace of the deleted record for its own history. The last payment page you opened is closed at Stripe too, so that it can no longer be paid, and if it was paid, the customer record it made is deleted. Until Stripe has done it, we keep only those identifiers, and try again every hour." },
+      { term: "Your team", text: "kept until 90 days after its plan ends. When your account is erased, you leave your team: a team you own goes to its oldest member, an admin first, and a team with nobody else in it is erased with your account. If you own a team that pays or has paid through Stripe, its Stripe identifiers are erased with your account, and your customer record is deleted at Stripe: Stripe removes your card details and stops the subscription at once, and keeps a trace of the deleted record for its own history. Whether or not you own a team, the last payment page you opened is closed at Stripe so that it can no longer be paid; if it was paid, the customer record it created is deleted too. Until Stripe has done all this, we keep only the Stripe identifiers it needs, and try again every hour." },
       { term: "Payment events", text: "the events Stripe sends us about a team's subscription are kept for 30 days: their identifier, their type and the date, not their content." },
       { term: "Codes sent by email", text: "a code works for 15 minutes. It is erased after 7 days, with the address it went to." },
       { term: "Sign-in log", text: "kept for 30 days, or until the night after your account is erased. A sign-in tried with an email address that has no account is erased the following night." },
@@ -583,7 +583,7 @@ export const CONSTANTS_EN = {
     received: "It works on this computer now.",
     receivedTeam: "The people already in your team get it the next time their TaskForce renews its plan online, once a day.",
     lateTitle: "The payment hasn't arrived yet",
-    late: "If you paid, your plan appears within a few minutes. If you closed the payment page, nothing was charged.",
+    late: "If you paid, your plan appears within a few minutes. If you closed the payment page, nothing was charged. A payment page works for one hour: to pay now, choose “Start again”.",
     checkAgain: "Check again",
     confirmingTitle: "Your payment went through",
     confirming: "Stripe hasn't confirmed it to TaskForce yet. Your team plan appears as soon as it does, usually within a few minutes. You don't need to pay again.",

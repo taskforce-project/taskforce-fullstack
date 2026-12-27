@@ -73,8 +73,10 @@ describe("AccountPrivacy", () => {
     expect(screen.getByText("Stripe").closest("dd, li, p, div")).toHaveTextContent(/the owner's email address.*the team's name and its number of seats/)
     expect(said()).toContain("its Stripe identifiers are erased with your account, and your customer record is deleted at Stripe")
     expect(said()).toContain("Stripe removes your card details and stops the subscription at once")
-    expect(said()).toContain("The last payment page you opened is closed at Stripe too, so that it can no longer be paid")
-    expect(said()).toContain("Until Stripe has done it, we keep only those identifiers, and try again every hour")
+    // La dernière page se ferme pour toute personne effacée, pas seulement pour la propriétaire d'une équipe qui paie.
+    expect(said()).toContain("Whether or not you own a team, the last payment page you opened is closed at Stripe so that it can no longer be paid")
+    expect(said()).toContain("if it was paid, the customer record it created is deleted too")
+    expect(said()).toContain("Until Stripe has done all this, we keep only the Stripe identifiers it needs, and try again every hour")
     expect(said()).toContain("kept for 30 days: their identifier, their type and the date, not their content")
   })
 
