@@ -18,6 +18,14 @@ function monotonicTime() {
   return time
 }
 
+/** Le temps monotone et les minuteurs avancent ensemble, seconde par seconde : chaque relecture lit l'heure où elle part. */
+async function pass(time: { now: number }, ms: number) {
+  for (let left = ms; left > 0; left -= 1_000) {
+    time.now += 1_000
+    await vi.advanceTimersByTimeAsync(1_000)
+  }
+}
+
 /** Le stockage du navigateur, en mémoire : ce qu'un lancement y écrit, le suivant le relit (vitest.setup.ts n'en garde rien). */
 const saved = new Map<string, string>()
 function keepStorage() {
@@ -636,6 +644,59 @@ describe("paying for the team from the desktop app", () => {
     expect(await store.getState().openPortal()).toBe(false)
     expect(store.getState().billingError).toBe("This team has no subscription to manage.")
     expect(store.getState().opening).toBe(false)
+  })
+
+  it("keeps one read every 30 seconds during the wait, however many times the window comes back", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    const billing = shellWithBilling()
+    const at: number[] = []
+    billing.refreshLicense.mockImplementation(async () => void at.push(time.now))
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_BACK_GAP_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    const stop = store.getState().watch()
+    store.getState().viewPayment(true)
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+
+    // Quatre allers et retours rapides avec le navigateur, chacun après l'écart de cinq secondes.
+    for (let back = 0; back < 4; back++) {
+      await pass(time, 2 * PAYMENT_BACK_GAP_MS)
+      window.dispatchEvent(new Event("focus"))
+    }
+    // La minute suivante : la relecture de suite du dernier retour, puis une toutes les 30 secondes, jamais deux à la fois.
+    const before = at.length
+    await pass(time, 60_000)
+    expect(at.length - before).toBe(2)
+    expect(new Set(at).size).toBe(at.length)
+    store.getState().viewPayment(false)
+    stop()
+  })
+
+  it("keeps one read every 30 seconds after the portal, however many times the window comes back", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    const billing = shellWithBilling()
+    const at: number[] = []
+    billing.refreshLicense.mockImplementation(async () => void at.push(time.now))
+    const { store, getLicenseStatus } = await loadStore()
+    const { PAYMENT_BACK_GAP_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(PAID)
+    const stop = store.getState().watch()
+    await store.getState().load()
+    store.getState().viewPlan(true)
+    await store.getState().openPortal()
+
+    for (let back = 0; back < 4; back++) {
+      await pass(time, 2 * PAYMENT_BACK_GAP_MS)
+      window.dispatchEvent(new Event("focus"))
+    }
+    const before = at.length
+    await pass(time, 60_000)
+    expect(at.length - before).toBe(2)
+    expect(new Set(at).size).toBe(at.length)
+    store.getState().viewPlan(false)
+    stop()
   })
 
   it("asks one page at a time, and keeps the wait when the dialog closes during it", async () => {

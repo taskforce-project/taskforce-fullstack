@@ -252,7 +252,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
    * (`back`) qui ne trouve rien est suivie d'une autre, {@link FOLLOW_UP_MS} après.
    */
   const poll = async (back = false) => {
-    paymentTimer = null
+    stopPaymentTimer()
     if (!rereads(get().payment)) return
     if (paymentOver()) {
       endWait()
@@ -278,7 +278,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
   }
   /** Une relecture après l'ouverture du portail ; celle d'un retour qui ne montre rien de nouveau en appelle une autre. */
   const planPoll = async (back = false) => {
-    planTimer = null
+    stopPlanTimer()
     const before = planKey(get().status)
     await get().checkPayment()
     schedulePlan(back && planKey(get().status) === before ? FOLLOW_UP_MS : PAYMENT_POLL_MS)
