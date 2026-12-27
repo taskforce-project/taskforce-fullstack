@@ -52,6 +52,8 @@ expect "$KEYCLOAK" "$AUTH/realms/taskforce-prod/protocol/openid-connect/auth?cli
 expect "$KEYCLOAK" "$AUTH/realms/taskforce-prod/broker/github/endpoint?code=c&state=s"
 expect "$KEYCLOAK" "$AUTH/realms/taskforce-prod/broker/google/endpoint?code=c&state=s"
 expect "$KEYCLOAK" "$AUTH/realms/taskforce-prod/login-actions/first-broker-login?client_id=taskforce-api&tab_id=t"
+# Le lien de l'e-mail qui confirme un premier passage, ou l'adresse d'un compte créé par GitHub.
+expect "$KEYCLOAK" "$AUTH/realms/taskforce-prod/login-actions/action-token?key=k&client_id=taskforce-api&tab_id=t"
 expect "$KEYCLOAK" "$AUTH/realms/taskforce-prod/.well-known/openid-configuration"
 expect "$KEYCLOAK" "$AUTH/realms/taskforce-prod/protocol/openid-connect/certs"
 expect "$KEYCLOAK" "$AUTH/resources/abc12/login/taskforce/css/login.css"

@@ -131,4 +131,31 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
     expect(atHome.querySelector("pre code")?.textContent).toBe(home)
     expect(screen.queryByText(/are marked with their code/)).toBeNull()
   })
+
+  it("une étiquette dont les écritures ne vont pas ensemble se marque lettre par lettre, comme dans la liste des sources ; un "
+    + "nom japonais, non (R159 de #602)", () => {
+    const mixed = "https://\u0440\u0430\u0443\u0440\u0430\u4e28.com/login"
+    const { container, unmount } = render(<ApprovalCommand tool="WebFetch" text={mixed} open whole />)
+    expect(container.querySelector("pre code")?.textContent).toBe("https://U+0440U+0430U+0443U+0440U+0430U+4E28.com/login")
+    expect(screen.getByText(/are marked with their code: U\+0440, U\+0430, U\+0443, U\+4E28\.$/)).toBeInTheDocument()
+    unmount()
+
+    const searched = render(<ApprovalCommand tool="WebSearch" text={"\u0440\u0430\u0443\u0440\u0430\u3163.com login"} open whole />)
+    expect(searched.container.querySelector("pre code")?.textContent).toBe("U+0440U+0430U+0443U+0440U+0430U+3163.com login")
+    searched.unmount()
+
+    const japanese = "https://\u6771\u4eac\u30bf\u30ef\u30fc.jp/"
+    const { container: real } = render(<ApprovalCommand tool="WebFetch" text={japanese} open whole />)
+    expect(real.querySelector("pre code")?.textContent).toBe(japanese)
+    expect(screen.queryByText(/are marked with their code/)).toBeNull()
+  })
+
+  it("un sosie entier suivi d'un signe se marque, le signe avec lui ; le signe numéral grec comme le prime qu'il est pour l'URL "
+    + "(R159 de #603)", () => {
+    const apple = render(<ApprovalCommand tool="WebFetch" text={"https://\u0430\u0440\u0440\u04cf\u0435\u02bc.com/"} open whole />)
+    expect(apple.container.querySelector("pre code")?.textContent).toBe("https://U+0430U+0440U+0440U+04CFU+0435U+02BC.com/")
+    apple.unmount()
+    const { container } = render(<ApprovalCommand tool="WebFetch" text={"https://\u03bf\u03c1\u03c1\u03bf\u0374.com/"} open whole />)
+    expect(container.querySelector("pre code")?.textContent).toBe("https://U+03BFU+03C1U+03C1U+03BFU+0374.com/")
+  })
 })

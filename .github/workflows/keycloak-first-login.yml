@@ -1,0 +1,43 @@
+name: Keycloak - First sign-in
+
+# The first sign-in through GitHub or Google, on a throwaway Keycloak at the service's version, configured by
+# ops/kc-setup.sh: an identity from a provider joins an existing account only from an email sent to its address, the
+# address GitHub gives is confirmed by email before it counts, and someone already linked signs in as before
+# (ops/check-first-login.sh, with a fake GitHub, a fake provider like Google and a fake mail server).
+
+on:
+  pull_request:
+    paths:
+      - 'ops/kc-setup.sh'
+      - 'ops/check-first-login.sh'
+      - 'ops/check-first-login.mjs'
+      - 'keycloak/realms/prod/**'
+      - 'keycloak/themes/**'
+      - 'docker-compose.cloud.yml'
+      - '.github/workflows/keycloak-first-login.yml'
+  push:
+    branches: [dev, main]
+    paths:
+      - 'ops/kc-setup.sh'
+      - 'ops/check-first-login.sh'
+      - 'ops/check-first-login.mjs'
+      - 'keycloak/realms/prod/**'
+      - 'keycloak/themes/**'
+      - 'docker-compose.cloud.yml'
+      - '.github/workflows/keycloak-first-login.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  first-login:
+    name: First sign-in through a provider
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Sign people in through the fakes
+        run: bash ops/check-first-login.sh

@@ -1,5 +1,5 @@
 name: Maven wrapper
-description: Gets the Maven that mvnw needs before the build, keeps it between runs, and tries again when a download fails.
+description: Gets the Maven that mvnw needs before the build, keeps it between runs as soon as it is there, and tries again when a download fails.
 
 inputs:
   working-directory:
@@ -9,8 +9,9 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Keep Maven between runs
-      uses: actions/cache@v4
+    - name: Maven kept by an earlier run
+      id: kept
+      uses: actions/cache/restore@v4
       with:
         path: ~/.m2/wrapper/dists
         key: maven-wrapper-${{ runner.os }}-${{ hashFiles('**/.mvn/wrapper/maven-wrapper.properties') }}
@@ -29,3 +30,11 @@ runs:
         done
         echo "::error::Maven could not be downloaded."
         exit 1
+
+    # Kept as soon as it is there, not at the end of the job: a job that fails later still keeps it for the next run.
+    - name: Keep Maven for the next runs
+      if: steps.kept.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ~/.m2/wrapper/dists
+        key: ${{ steps.kept.outputs.cache-primary-key }}

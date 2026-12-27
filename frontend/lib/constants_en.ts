@@ -544,7 +544,14 @@ export const CONSTANTS_EN = {
       + "Set it to the right time, or, if it is right, restart TaskForce while online.",
     dismiss: "Dismiss",
     // Paying for the team, with Stripe in the browser (desktop-upgrade-dialog.tsx). Only the owner pays.
-    ownerManages: "Your team's owner manages its plan and its payment.",
+    ownerManages: "Your team's owner manages its plan.",
+    // While Team is not on sale (lib/desktop-billing.ts, TEAM_ON_SALE): what it will bring, then where to say you're
+    // interested. {email} is the address, shown as it is and linked with the subject filled in.
+    teamComing: "Team will let several people work in the same projects, each with a role, and let another person approve a mission's work.",
+    teamContact: "Team isn't on sale yet. Interested? Write to {email}.",
+    copyAddress: "Copy address",
+    copied: "Copied",
+    copyFailed: "Couldn't copy it. The address is selected: copy it by hand.",
     upgrade: "Upgrade to Team",
     payForTeam: "Pay for Team",
     manage: "Manage subscription",

@@ -122,9 +122,12 @@ $existant = ($LASTEXITCODE -eq 0) -and ($lecture -match '"alias"')
 
 # `syncMode: IMPORT` — le profil est copié à la première connexion puis n'est plus écrasé : un
 # changement de nom côté GitHub n'écrase pas ce que la personne a réglé chez nous.
-# `trustEmail: true` — l'adresse est déjà vérifiée par le fournisseur ; redemander un OTP pour une
-# adresse dont GitHub garantit la possession n'ajoute rien et bloque le parcours.
+# `trustEmail` : Google dit lui-même si son adresse est confirmée (`email_verified`), et Keycloak le lit ;
+# l'adresse que donne GitHub n'est pas tenue pour confirmée, un compte créé par GitHub la confirme par e-mail.
+# Comme sur le service en ligne (ops/kc-setup.sh). Le flux de premier passage reste celui de Keycloak par
+# défaut : une identité ne rejoint un compte existant que par le lien d'un e-mail envoyé à son adresse.
 $defaultScopes = if ($Provider -eq 'google') { 'openid profile email' } else { 'user:email' }
+$trustEmail    = if ($Provider -eq 'google') { 'true' } else { 'false' }
 
 # Champs passés en arguments `-s`, et NON via un fichier JSON.
 #
@@ -136,9 +139,8 @@ $champs = @(
     '-s', "alias=$Provider",
     '-s', "providerId=$Provider",
     '-s', 'enabled=true',
-    # L'adresse est déjà vérifiée par le fournisseur : redemander un OTP pour une adresse dont GitHub
-    # garantit la possession n'ajoute rien et bloquerait le parcours.
-    '-s', 'trustEmail=true',
+    # Vraie pour Google seulement : voir `$trustEmail` plus haut.
+    '-s', "trustEmail=$trustEmail",
     '-s', 'storeToken=false',
     '-s', "config.clientId=$ClientId",
     '-s', "config.clientSecret=$ClientSecret",
@@ -163,10 +165,10 @@ if ($code -ne 0) {
     exit 1
 }
 
-# ── Connexion externe SILENCIEUSE : jamais d'ecran Keycloak ──────────────────
+# ── Premier passage sans page de profil ──────────────────────────────────────
 # En production, Keycloak n'est pas joignable par le navigateur (seul nginx expose des ports) : sa
 # page « Update Account Information » serait une redirection cassee. On garantit donc que la creation
-# de compte au premier passage se fait sans aucune interaction, par deux reglages GLOBAUX au realm
+# de compte au premier passage se fait sans page de profil, par deux reglages GLOBAUX au realm
 # (valables pour tout fournisseur, github comme google) :
 #   1. firstName/lastName rendus optionnels — GitHub ne fournit pas toujours le nom de famille ;
 #      notre propre inscription les exige deja cote application, donc aucune perte de controle ;
@@ -194,7 +196,7 @@ function Update-KcadmFromObject([string]$ResourcePath, $Object) {
     return $ok
 }
 
-Write-Host "==> Connexion externe silencieuse (pas d'ecran Keycloak au premier passage)" -ForegroundColor Cyan
+Write-Host "==> Premier passage sans page de profil" -ForegroundColor Cyan
 
 # 1) firstName/lastName optionnels
 try {

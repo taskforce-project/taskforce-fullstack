@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react"
 
-import { Loader2 } from "lucide-react"
+import { Check, Copy, Loader2 } from "lucide-react"
 
 import { DesktopUpgradeDialog } from "@/components/desktop/desktop-upgrade-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
-import { billingAction, ownerManagesLine } from "@/lib/desktop-billing"
+import { billingAction, ownerManagesLine, TEAM_CONTACT, teamContactHref } from "@/lib/desktop-billing"
 import { cardLines, planName } from "@/lib/desktop-license"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { useLicenseStore, type PlanCheck } from "@/lib/store/license-store"
@@ -36,7 +36,13 @@ export const SHOW_READING_MS = 600
  * `billingAction`). Un admin ou un membre lit que la propriétaire s'en occupe. Dans le quart d'heure qui suit l'ouverture
  * du portail, la carte à l'écran relit l'offre en ligne d'elle-même (cf. `viewPlan`). Avec un compte connecté, « Check for
  * changes » la relit tout de suite, et dit dans sa zone annoncée qu'elle cherche, puis que l'offre est à jour, que le
- * service n'a pas répondu, ou qu'il demande d'attendre une minute.
+ * service n'a pas répondu, ou qu'il demande d'attendre une minute. Si elle trouve la session finie, le lien disparaît
+ * avec le compte : « Sign in again » prend son focus.
+ *
+ * Tant que l'équipe n'est pas en vente (`TEAM_ON_SALE`), la carte ne propose aucun paiement : à qui pourrait la prendre,
+ * avec ou sans compte, elle dit ce que l'équipe apportera et l'adresse où dire son intérêt, lisible et sélectionnable,
+ * en lien vers un e-mail dont l'objet est rempli, avec un bouton qui la copie. À la propriétaire d'un essai qui court,
+ * qui a déjà ce que l'équipe apporte, seulement l'adresse.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -57,6 +63,10 @@ export function DesktopPlanCard() {
   const signingIn = useDesktopAccountStore((s) => s.signingIn)
   const signInError = useDesktopAccountStore((s) => s.error)
   const plan = useRef<HTMLDivElement>(null)
+  const checkButton = useRef<HTMLButtonElement>(null)
+  const signInAgainButton = useRef<HTMLButtonElement>(null)
+  // « Check for changes » avait le focus quand la session s'est révélée finie : « Sign in again », qui le remplace, le prend.
+  const focusSignIn = useRef(false)
   const manageHint = useId()
   // Le focus était sur « Try again » quand la ligne a disparu : l'offre qui la remplace le prend.
   const focusWasOnRetry = useRef(false)
@@ -78,6 +88,12 @@ export function DesktopPlanCard() {
     viewPlan(true)
     return () => viewPlan(false)
   }, [viewPlan])
+
+  useLayoutEffect(() => {
+    if (check !== "ended" || !focusSignIn.current) return
+    focusSignIn.current = false
+    signInAgainButton.current?.focus()
+  }, [check])
 
   useLayoutEffect(() => {
     if (!status || !focusWasOnRetry.current) return
@@ -102,7 +118,10 @@ export function DesktopPlanCard() {
     const [found] = await Promise.all([checkPlan(), shown])
     // La session a pris fin en ligne : la coque a détaché le compte. Relu, il ne se dit plus connecté au-dessus, et
     // l'offre Équipe n'est plus proposée ; la ligne de la fin de session reste jusqu'à la reconnexion, qui relance l'app.
-    if (found === "ended") await loadAccount()
+    if (found === "ended") {
+      focusSignIn.current = document.activeElement === checkButton.current
+      await loadAccount()
+    }
     setCheck(found)
   }
 
@@ -132,7 +151,9 @@ export function DesktopPlanCard() {
       </div>
     )
   }
-  const action = signedIn ? billingAction(status) : null
+  // Payer ou gérer demande un compte ; dire son intérêt, non.
+  const offer = billingAction(status)
+  const action = signedIn || offer === "contact" ? offer : null
   const ownerManages = ownerManagesLine(t, status)
   // Le paiement arrivé remplace le bouton du dialogue par « Manage subscription » : fermé, le dialogue rend le focus à
   // l'offre, qui dit la nouvelle.
@@ -157,6 +178,7 @@ export function DesktopPlanCard() {
         <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
           {signedIn && (
             <Button
+              ref={checkButton}
               variant="link"
               className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
               aria-disabled={check === "checking" || undefined}
@@ -175,6 +197,7 @@ export function DesktopPlanCard() {
           </span>
           {check === "ended" && (
             <Button
+              ref={signInAgainButton}
               variant="link"
               className="h-auto p-0 text-ink-blue underline aria-disabled:cursor-default aria-disabled:opacity-50"
               aria-disabled={signingIn || undefined}
@@ -188,6 +211,7 @@ export function DesktopPlanCard() {
           {check === "ended" && signInError && !signingIn && <span role="alert" className="text-destructive">{signInError}</span>}
         </p>
       )}
+      {action === "contact" && <TeamContact trialRunning={status.plan === "TRIAL" && runningStates.has(status.state)} />}
       {signedIn && <DesktopUpgradeDialog status={status} offered={action === "subscribe"} returnFocus={focusPlan} />}
       {action === "manage" && (
         <div className="flex flex-col gap-1.5">
@@ -208,6 +232,63 @@ export function DesktopPlanCard() {
           {billingError && <p role="alert" className="text-sm text-destructive">{billingError}</p>}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Les états d'une licence qui court encore. */
+const runningStates = new Set(["ACTIVE", "ENDING", "GRACE"])
+
+/** Le temps que « Copied » reste dit. */
+export const COPIED_MS = 2000
+
+/**
+ * Ce que l'équipe apportera, puis où écrire : l'adresse telle qu'elle est, en lien vers un e-mail à l'objet rempli, et
+ * un bouton qui la copie, pour qui écrit depuis un webmail. Sa zone annoncée, sur sa propre ligne, dit « Copied ». Si la
+ * copie n'a pas marché, la carte sélectionne elle-même l'adresse, et la zone dit de la copier à la main. Pendant un
+ * essai, seulement l'adresse.
+ */
+function TeamContact({ trialRunning }: Readonly<{ trialRunning: boolean }>) {
+  const t = usePreferencesStore((s) => s.t.desktopLicense)
+  const [before, after = ""] = t.teamContact.split("{email}")
+  const [copy, setCopy] = useState<"copied" | "failed" | null>(null)
+  const address = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    if (copy !== "copied") return
+    const timer = setTimeout(() => setCopy(null), COPIED_MS)
+    return () => clearTimeout(timer)
+  }, [copy])
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(TEAM_CONTACT)
+      setCopy("copied")
+    } catch {
+      // Un glisser sur le lien le déplace, un double clic n'en prend qu'un mot : l'adresse se sélectionne ici, entière.
+      if (address.current) window.getSelection()?.selectAllChildren(address.current)
+      setCopy("failed")
+    }
+  }
+  const copyNote = { copied: t.copied, failed: t.copyFailed }
+  return (
+    <div className="flex flex-col gap-1 text-sm text-muted-foreground">
+      {!trialRunning && <p>{t.teamComing}</p>}
+      <p>
+        {before}
+        <a ref={address} href={teamContactHref()} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+        {after}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="ml-1 size-6 align-middle"
+          title={t.copyAddress}
+          aria-label={t.copyAddress}
+          onClick={() => void copyAddress()}
+        >
+          {copy === "copied" ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+        </Button>
+        <span role="status" className="block text-xs">{copy && copyNote[copy]}</span>
+      </p>
     </div>
   )
 }
