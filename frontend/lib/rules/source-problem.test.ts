@@ -24,6 +24,14 @@ describe("sourceProblem", () => {
     expect(sourceProblem("https://b\u00fccher.de/", w)).toBeNull()
   })
 
+  it("cuts the name on the dots a browser reads as a dot, to name the label it refuses (R159 of #598, second round)", () => {
+    for (const dot of ["\u3002", "\uff0e", "\uff61"]) {
+      expect(sourceProblem(`https://xn--a${dot}com/`, w)).toContain("“xn--a”, which doesn't decode")
+      expect(sourceProblem(`https://docs${dot}xn--a.com/`, w)).toContain("“xn--a”, which doesn't decode")
+      expect(sourceProblem(`https://docs${dot}xn--bcher-kva.de/`, w)).toBeNull()
+    }
+  })
+
   it("names a character an address can't hold, after what, and what is written in its place, as the server does", () => {
     expect(sourceProblem("https://docs.example.com/release notes/", w)).toBe("This address has a space after "
       + "“https://docs.example.com/release”, which a web address can't hold as it is: write %20 in its place, or copy the "
