@@ -8,6 +8,8 @@ import com.taskforce.tf_api.shared.audit.AuditableEntity;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -78,6 +80,14 @@ public class DecisionBriefEntity extends AuditableEntity {
     @Column(nullable = false, length = 16)
     @Builder.Default
     private String mode = "generated";
+
+    /**
+     * Le pire niveau de ce que le modèle a lu pour ce brief (V142) : les notes servies et le projet. L'issue qu'une priorité
+     * acceptée crée le prend. Null pour un brief d'avant, qui compte comme un contenu du dehors.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "origin", length = 10)
+    private TextOrigin origin;
 
     @OneToMany(mappedBy = "brief", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("position ASC")

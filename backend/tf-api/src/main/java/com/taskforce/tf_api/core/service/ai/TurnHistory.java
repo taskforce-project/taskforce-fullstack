@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import com.taskforce.tf_api.core.model.TextOrigin;
+
 /**
  * L'historique d'un tour, choisi au dernier moment : seul le budget de la requête dit ce qui tient, et il dépend du modèle
  * qui répond, de ses outils et de ce que la personne a joint (TF-J1-13).
@@ -17,10 +19,16 @@ public interface TurnHistory {
      * @param messages   l'historique à envoyer, en ordre chronologique (le résumé glissant d'abord, s'il y en a un)
      * @param summarized les messages condensés pour ce tour
      * @param leftOut    les messages (ou le résumé) qui n'ont pas pu partir
+     * @param origin     le pire niveau de ce qui part (V142) : ce que Cortex écrit dans ce tour le prend
      */
-    record Fitted(List<Map<String, Object>> messages, int summarized, int leftOut) {
+    record Fitted(List<Map<String, Object>> messages, int summarized, int leftOut, TextOrigin origin) {
 
-        public static final Fitted NONE = new Fitted(List.of(), 0, 0);
+        public static final Fitted NONE = new Fitted(List.of(), 0, 0, TextOrigin.PEOPLE);
+
+        /** Un historique dont la provenance n'est pas gardée : un contenu du dehors dès qu'un message part. */
+        public Fitted(List<Map<String, Object>> messages, int summarized, int leftOut) {
+            this(messages, summarized, leftOut, messages == null || messages.isEmpty() ? TextOrigin.PEOPLE : TextOrigin.TEXT);
+        }
     }
 
     /**

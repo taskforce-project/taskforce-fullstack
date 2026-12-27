@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import com.taskforce.tf_api.core.dto.response.DecisionBrief.Snapshot;
 import com.taskforce.tf_api.core.enums.AnalysisDepth;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.service.AiMeter;
 import com.taskforce.tf_api.core.service.agent.AnalysisJobService.JobContext;
 import com.taskforce.tf_api.core.service.agent.DecisionService.Analysis;
@@ -65,8 +66,10 @@ public class AnalysisJobRunner {
                 return;  // reprise sur réponse humaine → run(jobId) rejoué
             }
 
-            // Persiste le brief : ses priorités deviennent actionnables.
-            jobService.complete(jobId, analysis.brief());
+            // Persiste le brief : ses priorités deviennent actionnables. Il garde le pire niveau de ce que le modèle a lu (V142) :
+            // les notes servies et le projet, que l'issue d'une priorité acceptée prendra.
+            TextOrigin read = ctx.project().getOrigin().worst(TextOrigin.worst(hits.stream().map(KnowledgeNode::getOrigin).toList()));
+            jobService.complete(jobId, analysis.brief(), read);
 
         } catch (Exception ex) {
             log.error("Workflow d'analyse {} en échec", jobId, ex);

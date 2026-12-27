@@ -2,6 +2,7 @@ package com.taskforce.tf_api.core.service.agent;
 
 import java.util.List;
 
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.service.ai.AttachedFile;
 import com.taskforce.tf_api.core.service.ai.TurnHistory;
 
@@ -26,6 +27,13 @@ public record TurnInput(String message, TurnHistory memory, Screen screen, List<
         files = files == null ? List.of() : files;
     }
 
-    /** Une carte préparée dans la conversation : son outil et les arguments qu'elle montrait. */
-    public record LastCard(String tool, String input) {}
+    /**
+     * Une carte préparée dans la conversation : son outil, les arguments qu'elle montrait, et le niveau de ce que la réponse
+     * qui l'a préparée avait lu (V142), null quand il n'est pas connu (un contenu du dehors).
+     */
+    public record LastCard(String tool, String input, TextOrigin origin) {
+        public LastCard(String tool, String input) {
+            this(tool, input, null);
+        }
+    }
 }

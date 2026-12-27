@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InjectMocks;
@@ -30,6 +31,7 @@ import com.taskforce.tf_api.core.model.DecisionBriefEntity;
 import com.taskforce.tf_api.core.model.DecisionPriority;
 import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.AnalysisJobRepository;
@@ -282,6 +284,45 @@ class AnalysisJobServiceTest {
         service.accept("acme", 3L, 9L);
 
         verify(issueService, never()).createIssue(any(), anyLong(), any(), anyLong());
+    }
+
+    @ParameterizedTest(name = "brief {0} : l''issue s''écrit au niveau {1}")
+    @CsvSource({"PEOPLE,PEOPLE", "TITLES,TITLES", "TEXT,TEXT", ",TEXT"})
+    @DisplayName("V142 : l'issue d'une priorité acceptée prend le niveau de ce que le modèle avait lu ; un brief d'avant, un contenu du dehors")
+    void accept_writes_at_the_briefs_level(TextOrigin brief, TextOrigin expected) {
+        DecisionPriority p = priority(DecisionPriorityStatus.NEW);
+        p.getBrief().setOrigin(brief);
+        when(priorityRepository.findByIdAndWorkspaceId(3L, 5L)).thenReturn(Optional.of(p));
+        IssueResponse issueResp = org.mockito.Mockito.mock(IssueResponse.class);
+        when(issueResp.getId()).thenReturn(100L);
+        java.util.concurrent.atomic.AtomicReference<TextOrigin> during = new java.util.concurrent.atomic.AtomicReference<>();
+        when(issueService.createIssue(eq("acme"), eq(1L), any(), eq(9L))).thenAnswer(call -> {
+            during.set(com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin());
+            return issueResp;
+        });
+        when(issueRepository.findById(100L)).thenReturn(Optional.of(Issue.builder().id(100L).project(project).build()));
+
+        service.accept("acme", 3L, 9L);
+
+        assertThat(during.get()).isEqualTo(expected);
+        assertThat(com.taskforce.tf_api.core.security.DelegatedAgent.writingOrigin()).isEqualTo(TextOrigin.PEOPLE);
+    }
+
+    @Test
+    @DisplayName("V142 : le brief garde le pire niveau de ce que le modèle a lu ; sans lui, un contenu du dehors")
+    void complete_keeps_the_level_of_what_was_read() {
+        AnalysisJob job = AnalysisJob.builder().id(4L).workspace(ws).project(project).user(user)
+            .depth(AnalysisDepth.QUICK).status(AnalysisJobStatus.RUNNING).build();
+        when(jobRepository.findById(4L)).thenReturn(Optional.of(job));
+        when(briefRepository.save(any(DecisionBriefEntity.class))).thenAnswer(call -> call.getArgument(0));
+        com.taskforce.tf_api.core.dto.response.DecisionBrief brief = new com.taskforce.tf_api.core.dto.response.DecisionBrief(
+            "Tout va bien.", java.util.List.of(), java.util.List.of(), new com.taskforce.tf_api.core.dto.response.DecisionBrief.Snapshot(0, 0, 0, 0, 0, 0),
+            "generated");
+
+        service.complete(4L, brief, TextOrigin.TITLES);
+        assertThat(job.getBrief().getOrigin()).isEqualTo(TextOrigin.TITLES);
+        service.complete(4L, brief);
+        assertThat(job.getBrief().getOrigin()).isEqualTo(TextOrigin.TEXT);
     }
 
     @Test

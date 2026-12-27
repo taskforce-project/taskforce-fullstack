@@ -26,6 +26,7 @@ import com.taskforce.tf_api.core.model.DecisionBriefEntity;
 import com.taskforce.tf_api.core.model.DecisionPriority;
 import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.Project;
+import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.model.Workspace;
 import com.taskforce.tf_api.core.repository.AnalysisJobRepository;
@@ -34,6 +35,7 @@ import com.taskforce.tf_api.core.repository.DecisionPriorityRepository;
 import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.repository.ProjectRepository;
 import com.taskforce.tf_api.core.repository.UserRepository;
+import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.IssueService;
 import com.taskforce.tf_api.core.service.ProjectVisibilityGuard;
 import com.taskforce.tf_api.core.service.brain.BrainAccessGuard;
@@ -171,8 +173,18 @@ public class AnalysisJobService {
     /** Persiste le brief produit et termine le workflow. */
     @Transactional
     public void complete(Long jobId, DecisionBrief brief) {
+        complete(jobId, brief, null);
+    }
+
+    /**
+     * Le même brief, avec le pire niveau de ce que le modèle a lu pour lui (V142) : l'issue d'une priorité acceptée le prend.
+     * Null : un niveau inconnu, un contenu du dehors.
+     */
+    @Transactional
+    public void complete(Long jobId, DecisionBrief brief, TextOrigin read) {
         AnalysisJob job = jobRepository.findById(jobId).orElseThrow();
         DecisionBriefEntity entity = persistBrief(job, brief);
+        entity.setOrigin(read == null ? TextOrigin.TEXT : read);
 
         job.setBrief(entity);
         job.setStatus(AnalysisJobStatus.DONE);
@@ -217,7 +229,10 @@ public class AnalysisJobService {
         request.setDescription(priority.getRationale());
         request.setPriority(issuePriority(priority.getLevel()));
 
-        IssueResponse issue = issueService.createIssue(slug, projectId, request, userId);
+        // L'issue prend le niveau du brief (V142), un contenu du dehors pour un brief d'avant : accepter ne le baisse pas,
+        // même quand la personne a retouché la priorité.
+        IssueResponse issue = DelegatedAgent.drafted(priority.getBrief().getOrigin(),
+            () -> issueService.createIssue(slug, projectId, request, userId));
         Issue created = issueRepository.findById(issue.getId())
             .orElseThrow(() -> new ResourceNotFoundException("Issue", "id", issue.getId()));
 

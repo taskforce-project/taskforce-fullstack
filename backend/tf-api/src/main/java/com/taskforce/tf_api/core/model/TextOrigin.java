@@ -25,6 +25,17 @@ public enum TextOrigin {
         return origins.stream().filter(Objects::nonNull).reduce(PEOPLE, TextOrigin::worst);
     }
 
+    /**
+     * Un niveau gardé en mots (au dossier d'une réponse, dans une conversation) : {@link #TEXT} quand il manque ou ne se
+     * lit pas, une provenance inconnue comptant comme marquée.
+     */
+    public static TextOrigin kept(String level) {
+        for (TextOrigin origin : values()) {
+            if (origin.name().equals(level)) return origin;
+        }
+        return TEXT;
+    }
+
     /** Un contenu du dehors, entier ou par ses titres. */
     public boolean marked() {
         return this != PEOPLE;

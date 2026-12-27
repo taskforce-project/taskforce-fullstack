@@ -35,6 +35,15 @@ ALTER TABLE projects ADD COLUMN origin VARCHAR(10) NOT NULL DEFAULT 'PEOPLE'
     CONSTRAINT ck_projects_origin CHECK (origin IN ('PEOPLE', 'TITLES', 'TEXT'));
 ALTER TABLE knowledge_nodes ADD COLUMN origin VARCHAR(10)
     CONSTRAINT ck_knowledge_nodes_origin CHECK (origin IN ('PEOPLE', 'TITLES', 'TEXT'));
+-- Ce que Cortex écrit prend le niveau de ce que sa réponse a lu, l'historique compris : le résumé d'une conversation
+-- garde le pire de ce qu'il condense, null pour un résumé d'avant (un contenu du dehors). Une réponse garde le sien dans
+-- ai_message.reading, une carte au dossier de la réponse.
+ALTER TABLE ai_conversation ADD COLUMN summary_origin VARCHAR(10)
+    CONSTRAINT ck_ai_conversation_summary_origin CHECK (summary_origin IN ('PEOPLE', 'TITLES', 'TEXT'));
+-- Le brief d'une analyse garde le pire niveau de ce que le modèle a lu, que l'issue d'une priorité acceptée prend ; null
+-- pour un brief d'avant (un contenu du dehors).
+ALTER TABLE decision_brief ADD COLUMN origin VARCHAR(10)
+    CONSTRAINT ck_decision_brief_origin CHECK (origin IN ('PEOPLE', 'TITLES', 'TEXT'));
 
 -- Les notes d'avant : un niveau selon ce qu'elles peuvent contenir, puisque leur provenance n'a pas été gardée.
 -- backfill:start
