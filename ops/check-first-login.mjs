@@ -377,7 +377,7 @@ const backLink = (page) => {
 };
 const backText = (page) => {
   const inner = page.html && (page.html.match(/<a[^>]*id="backToApplication"[^>]*>([\s\S]*?)<\/a>/) || [])[1];
-  return inner ? decode(inner.replace(/<[^>]*>/g, '')).trim() : null;
+  return inner ? textOf(inner).trim() : null;
 };
 // A tag or a handler written by the address itself, not by the page.
 const markupFromAddress = (page) => Boolean(page.html && (/<svg[\s>]/i.test(page.html) || /<[^>]*\bonload\s*=/i.test(page.html)
