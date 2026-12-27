@@ -326,6 +326,19 @@ describe("dans une recherche, un mot d'une seule lettre est un mot de la langue,
     expect(webCodes("\uff41 login")).toEqual(["U+FF41"])
   })
 
+  it("dans un nom de site cherché dont le domaine s'écrit en ASCII, un mot d'une seule lettre se juge aussi (N2 du même tour)", () => {
+    // « x.com » et « o.co » écrits avec un x et un o cyrilliques.
+    expect(webCodes("\u0445.com login")).toEqual(["U+0445"])
+    expect(webCodes("\u0445.com/login")).toEqual(["U+0445"])
+    expect(webCodes("\u043e.co login")).toEqual(["U+043E"])
+    expect(webCodes("x.com \u0445.com")).toEqual(["U+0445"])
+    // Une abréviation à points, dont le « domaine » est cyrillique, se lit telle quelle : « g.Moskva pogoda », « r.Volga ».
+    expect(webCodes("\u0433.\u041c\u043e\u0441\u043a\u0432\u0430 \u043f\u043e\u0433\u043e\u0434\u0430")).toEqual([])
+    expect(webCodes("\u0440.\u0412\u043e\u043b\u0433\u0430 \u043a\u0430\u0440\u0442\u0430")).toEqual([])
+    // site: puis une lettre, sans domaine, reste un mot de la langue.
+    expect(webCodes("site:\u0441 login")).toEqual([])
+  })
+
   it("dans un texte qui est tout entier une adresse ou un nom de site, un mot d'une seule lettre se juge comme les autres", () => {
     expect(webCodes("https://\u0441.com/")).toEqual(["U+0441"])
     expect(webCodes("https://example.com/\u0441")).toEqual(["U+0441"])

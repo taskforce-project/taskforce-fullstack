@@ -211,6 +211,11 @@ function atHome(word: readonly string[], tld: string | null): boolean {
   })
 }
 
+/** Un nom de site dont le domaine s'écrit en ASCII (`com`, `co`), une fois lu : `xn--p1ai`, qui se lit en cyrillique, n'en est pas. */
+function inLatinSite(judged: Scope): boolean {
+  return judged.site && judged.tld !== null && /^[\x00-\x7f]+$/.test(judged.tld)
+}
+
 /**
  * Les caractères à marquer, par leur rang : ceux qui ne se voient pas pour ce qu'ils sont, et, dans un mot qui a des
  * lettres latines, chaque lettre d'une autre écriture : « кubectl » mêle un к cyrillique à des lettres latines, et le
@@ -223,7 +228,9 @@ function atHome(word: readonly string[], tld: string | null): boolean {
  * tout entier dans la liste large se marque aussi, dans un nom de site, sauf sous un domaine où son écriture est chez elle
  * (`scope`, voir {@link WHOLE_SCRIPT} et {@link scopesOf}) ; un mot cherché ne prend que la liste stricte. Dans une
  * recherche, un mot d'une seule lettre ne se juge pas ainsi : c'est un mot de la langue (les prépositions russes et bulgares, la conjonction ukrainienne, l'article grec), pas un
- * sosie (R159 de #598, second tour, F1).
+ * sosie (R159 de #598, second tour, F1). Sauf dans un nom de site dont le domaine s'écrit en ASCII : `x.com` écrit avec un x
+ * cyrillique se lit comme le site latin ; une abréviation cyrillique à points (« t.e. ») garde l'exemption, son « domaine » est
+ * cyrillique (N2 du même tour).
  */
 function markedAt(chars: readonly string[], web = false, scope: (at: number) => Scope = () => SEARCHED): Set<number> {
   const marked = new Set<number>()
@@ -234,7 +241,7 @@ function markedAt(chars: readonly string[], web = false, scope: (at: number) => 
       word.forEach((i, k) => { if (LETTER.test(letters[k] ?? "") && !LATIN.test(letters[k] ?? "")) marked.add(i) })
     }
     const judged = word.length > 0 ? scope(word[0] ?? 0) : SEARCHED
-    if (web && !(judged.search && word.length === 1)) {
+    if (web && !(judged.search && word.length === 1 && !inLatinSite(judged))) {
       const strict = letters.every((char) => passesForLatin(char, false))
       const wide = !strict && judged.site && letters.every((char) => passesForLatin(char, true)) && !atHome(letters, judged.tld)
       if (strict || wide) word.forEach((i, k) => { if (wideTwin(letters[k] ?? "")) marked.add(i) })
