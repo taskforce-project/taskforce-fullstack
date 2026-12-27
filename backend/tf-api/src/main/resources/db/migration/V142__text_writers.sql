@@ -50,18 +50,21 @@ ALTER TABLE decision_brief ADD COLUMN origin VARCHAR(10)
 -- Une note importée (Slack, GitHub, Plane), ou rédigée par un modèle autrement que par l'ingestion (la spec d'une issue).
 UPDATE knowledge_nodes SET origin = 'TEXT'
 WHERE origin IS NULL AND (metadata ->> 'source' IS NOT NULL OR metadata ->> 'generatedBy' <> 'ingestion-auto');
--- Une note que Cortex a créée (create_note), que le dossier de ses réponses nomme par son id, à la fin de la sortie de
--- l'outil. Un dossier d'avant V107 n'en garde rien : sa note reste aux personnes.
+-- Une note que Cortex a créée (create_note), que la sortie de l'outil, au dossier de ses réponses, nomme par son id. La
+-- même phrase redit le titre et le domaine que le modèle a écrits, qui peuvent citer un autre id : chaque id qu'elle cite
+-- est marqué, parmi les notes de l'espace du dossier, puisque trop marquer est le sens sûr. Un dossier d'avant V107 n'en
+-- garde rien : sa note reste aux personnes.
 UPDATE knowledge_nodes SET origin = 'TEXT'
-WHERE origin IS NULL AND id IN (
-    SELECT CAST(created.id AS BIGINT)
-    FROM (
-        SELECT substring(CAST(e.data AS jsonb) ->> 'output' FROM '^Note created: ".*" in [A-Z_]+ \(id ([0-9]+)\)\.') AS id
-        FROM cortex_record_events e
-        WHERE e.type = 'action.result' AND CAST(e.data AS jsonb) ->> 'tool' = 'create_note'
-          AND CAST(e.data AS jsonb) ->> 'status' = 'success'
-    ) created
-    WHERE created.id IS NOT NULL AND length(created.id) <= 18);
+FROM (
+    SELECT DISTINCT r.workspace_id, CAST(cited.id[1] AS BIGINT) AS id
+    FROM cortex_record_events e
+    JOIN cortex_records r ON r.id = e.record_id
+    CROSS JOIN LATERAL regexp_matches(CAST(e.data AS jsonb) ->> 'output', '\(id ([0-9]{1,18})\)', 'g') AS cited(id)
+    WHERE e.type = 'action.result' AND CAST(e.data AS jsonb) ->> 'tool' = 'create_note'
+      AND CAST(e.data AS jsonb) ->> 'status' = 'success'
+) created
+WHERE knowledge_nodes.origin IS NULL AND knowledge_nodes.id = created.id
+  AND knowledge_nodes.workspace_id = created.workspace_id;
 -- La note d'un cycle tient les titres de ses issues et de leurs specs : l'état léger dès que l'un d'eux porte une marque.
 UPDATE knowledge_nodes SET origin = 'TITLES'
 WHERE origin IS NULL AND ref_type = 'CYCLE' AND metadata ->> 'generatedBy' = 'ingestion-auto' AND EXISTS (

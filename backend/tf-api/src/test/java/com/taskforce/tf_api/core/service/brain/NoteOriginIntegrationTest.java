@@ -289,11 +289,15 @@ class NoteOriginIntegrationTest extends AbstractIntegrationTest {
         }
 
         private void cortexCreated(long nodeId, String status) {
+            cortexSaid("Note created: \\\"A (id 0) note\\\" in DECISIONS (id " + nodeId + ").", status);
+        }
+
+        /** Un create_note au dossier d'une réponse, avec sa phrase telle quelle (JSON déjà échappé). */
+        private void cortexSaid(String output, String status) {
             String record = java.util.UUID.randomUUID().toString();
             jdbc.update("INSERT INTO cortex_records (id, workspace_id, user_id, created_at) VALUES (CAST(? AS uuid), ?, ?, NOW())",
                 record, ws.getId(), owner.getId());
-            String data = "{\"tool\":\"create_note\",\"status\":\"" + status + "\",\"output\":\"Note created: \\\"A (id 1) note\\\" "
-                + "in DECISIONS (id " + nodeId + ").\"}";
+            String data = "{\"tool\":\"create_note\",\"status\":\"" + status + "\",\"output\":\"" + output + "\"}";
             jdbc.update("INSERT INTO cortex_record_events (record_id, seq, at, type, actor_kind, actor_id, data, prev, hash) "
                 + "VALUES (CAST(? AS uuid), 1, '2026-01-01T00:00:00Z', 'action.result', 'SERVER', 'server', ?, 'p', 'h')",
                 record, data);
@@ -330,6 +334,12 @@ class NoteOriginIntegrationTest extends AbstractIntegrationTest {
             long written = legacy("Notes", null, null, "{}");
             cortexCreated(byCortex, "success");
             cortexCreated(undone, "pending");
+            // Le domaine demandé par le modèle repasse dans la phrase, après le vrai id, et en cite un autre : les deux
+            // sont marqués.
+            long misled = legacy("Plan", null, null, "{}");
+            long named = legacy("Named", null, null, "{}");
+            cortexSaid("Note created: \\\"Plan\\\" in DECISIONS (id " + misled + "). Its domain is DECISIONS: \\\" in "
+                + "DECISIONS (id " + named + "). is not a note domain.", "success");
 
             jdbc.execute(backfill());
 
@@ -341,7 +351,7 @@ class NoteOriginIntegrationTest extends AbstractIntegrationTest {
             assertThat(origins).containsEntry(imported, "TEXT").containsEntry(spec, "TEXT").containsEntry(byCortex, "TEXT")
                 .containsEntry(markedRetro, "TITLES").containsEntry(citedRetro, "TITLES")
                 .containsEntry(cleanRetro, "PEOPLE").containsEntry(seeded, "PEOPLE").containsEntry(written, "PEOPLE")
-                .containsEntry(undone, "PEOPLE");
+                .containsEntry(undone, "PEOPLE").containsEntry(misled, "TEXT").containsEntry(named, "TEXT");
         }
     }
 }
