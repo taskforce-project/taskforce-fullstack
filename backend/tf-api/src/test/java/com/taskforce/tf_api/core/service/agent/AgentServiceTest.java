@@ -690,6 +690,25 @@ class AgentServiceTest {
     }
 
     @Test
+    @DisplayName("une note créée : le dossier garde ce que l'outil a gardé pour la défaire, pas seulement sa phrase")
+    @SuppressWarnings("unchecked")
+    void a_created_note_keeps_what_undoes_it() throws Exception {
+        AgentTool tool = stubInternalCall("create_note");
+        when(tool.execute(any(), any())).thenAnswer(invocation -> {
+            ToolUndo.keep("noteId", 9L);
+            ToolUndo.keep("uuid", "0b6f7c2e-1d2a-4c55-9f7e-3a1b2c3d4e5f");
+            return "Note created: \"Ideas\" in PRODUIT (id 9).";
+        });
+
+        service.run("acme", 7L, "Write the release notes");
+
+        ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
+        verify(records, Mockito.atLeastOnce()).append(eq(RECORD), eq("action.result"), any(), data.capture());
+        assertThat(data.getValue()).containsEntry("status", "success")
+            .containsEntry("undo", Map.of("noteId", 9L, "uuid", "0b6f7c2e-1d2a-4c55-9f7e-3a1b2c3d4e5f"));
+    }
+
+    @Test
     @DisplayName("ce qui compte manque (une personne qui désigne plusieurs membres) : une question, pas de carte (R102)")
     void a_prepared_issue_that_lacks_what_matters_asks_first() throws Exception {
         AgentTool tool = stubInternalCall("create_issue");

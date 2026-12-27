@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -186,6 +187,8 @@ public class AgentService {
         String status = "success";
         String output;
         CortexGesture.Done done = null;
+        // Ce qu'un outil qui crée a gardé pour se défaire (ToolUndo) ; un geste le rend dans done.
+        AtomicReference<Map<String, Object>> kept = new AtomicReference<>();
         try {
             if (verdict.denied()) {
                 status = "refused";
@@ -207,7 +210,8 @@ public class AgentService {
                     done = cortexWrites(level, model, () -> gesture.perform(args, ctx));
                     output = done.text();
                 } else {
-                    output = cortexWrites(level, model, () -> approved.execute(args, ctx));
+                    output = ToolUndo.during(() -> cortexWrites(level, model, () -> approved.execute(args, ctx)),
+                        kept::set);
                 }
             }
         } catch (JsonProcessingException e) {
@@ -217,7 +221,7 @@ public class AgentService {
             traceAfter(record, toolName, "error", e.getMessage(), null);
             throw e;
         }
-        String ref = traceAfter(record, toolName, status, output, done == null ? null : done.undo());
+        String ref = traceAfter(record, toolName, status, output, done == null ? kept.get() : done.undo());
         return new AssistantActionResult(toolName, status, output, undoable(tool, status, done) ? ref : null,
             done == null ? null : done.target());
     }
@@ -1825,6 +1829,7 @@ public class AgentService {
             String shown = null;
             String why = null;
             CortexGesture.Done done = null;
+            AtomicReference<Map<String, Object>> kept = new AtomicReference<>();
             List<Question> asked = null;
             Map<String, Set<String>> chosen = Map.of();
             List<ToolReads.Seen> seen = new ArrayList<>();
@@ -1890,7 +1895,9 @@ public class AgentService {
                         done = cortexWrites(level.value(), model(), () -> gesture.perform(resolved, ctx));
                         result = done.text();
                     } else {
-                        result = ToolReads.during(() -> cortexWrites(level.value(), model(), () -> tool.execute(args, ctx)), seen::add);
+                        result = ToolUndo.during(() -> ToolReads.during(
+                            () -> cortexWrites(level.value(), model(), () -> tool.execute(args, ctx)), seen::add),
+                            kept::set);
                     }
                 }
             } catch (QuestionNeeded needed) {
@@ -1927,7 +1934,7 @@ public class AgentService {
             if (asked != null) {
                 return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked, outside), null, asked);
             }
-            String ref = result(name, status, result, done == null ? null : done.undo(), outside);
+            String ref = result(name, status, result, done == null ? kept.get() : done.undo(), outside);
             return new ToolOutcome(status, result, shown, undoable(tool, status, done) ? ref : null,
                 done == null ? null : done.target(), null, why);
         }
