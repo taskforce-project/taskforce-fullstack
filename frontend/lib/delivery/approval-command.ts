@@ -4,7 +4,7 @@
 // son code, pour que le texte lu soit celui qui part.
 // ---------------------------------------------------------------------------
 
-import { encodePunycode, hostWritten, unicodeHost } from "../utils/site-name"
+import { encodePunycode, hostWritten, LABEL_DOT, labelsOf, READ_AS_DOT, unicodeHost } from "../utils/site-name"
 
 /** Ce qui se lit avant « Show all » : quelques lignes, et au plus ce nombre de caractères. */
 export const FOLD_LINES = 4
@@ -109,11 +109,12 @@ function apart(char: string): boolean {
 
 /**
  * Un caractère que l'écran ne montre pas pour ce qu'il est : invisible, forme de compatibilité, lettre d'une écriture à
- * part ; et, sauf sur le web (voir {@link markedAt}), sosie d'une lettre latine.
+ * part ; sauf sur le web (voir {@link markedAt}), sosie d'une lettre latine ; et sur le web, un point que le navigateur lit
+ * comme un point ({@link READ_AS_DOT}), que personne ne distingue du point à la lecture.
  */
 function unseen(char: string, web: boolean): boolean {
   return char !== "\n" && char !== "\t" && char !== " "
-    && (UNSEEN.test(char) || compatible(char) || apart(char) || (!web && twin(char)))
+    && (UNSEEN.test(char) || compatible(char) || apart(char) || (web ? READ_AS_DOT.test(char) : twin(char)))
 }
 
 /**
@@ -124,14 +125,18 @@ function passesForLatin(char: string, wide: boolean): boolean {
   return !LETTER.test(char) || ASCII_LETTER.test(char) || (wide ? wideTwin(char) : twin(char)) || compatible(char) || apart(char)
 }
 
+/** Les points de la fin d'un nom (`exemple.com.`), quels qu'ils soient ({@link LABEL_DOT}). */
+const FINAL_DOTS = /[.\u3002\uFF0E\uFF61]+$/u
+
 /**
  * Le domaine de premier niveau d'une adresse, ou d'un nom de site écrit seul, lisible et en minuscules (`xn--p1ai`
- * décodé) ; null pour une recherche, qui n'en a pas.
+ * décodé) ; null pour une recherche, qui n'en a pas. Le nom se coupe sur les points d'un navigateur ({@link labelsOf}).
  */
 function tldOf(text: string): string | null {
   const trimmed = text.trim()
-  const host = hostWritten(trimmed) ?? (/^[^\s/?#@]+\.[^\s/?#@]+$/u.test(trimmed) ? trimmed.replace(/:[0-9]*$/, "") : null)
-  const label = host?.replace(/\.+$/, "").split(".").at(-1)
+  const bare = new RegExp(`^[^\\s/?#@]+${LABEL_DOT.source}[^\\s/?#@]+$`, "u")
+  const host = hostWritten(trimmed) ?? (bare.test(trimmed) ? trimmed.replace(/:[0-9]*$/, "") : null)
+  const label = host === null ? undefined : labelsOf(host.replace(FINAL_DOTS, "")).at(-1)
   return label ? unicodeHost(label).toLowerCase() : null
 }
 
@@ -171,8 +176,8 @@ function siteIn(token: string): Scope | null {
   const bare = token.replace(/^[("'\u00ab[{<]+|[)"'\u00bb\]}>.,;!?]+$/gu, "")
   const named = /^site:/i.test(bare)
   const rest = named ? bare.slice("site:".length) : bare
-  const host = (hostWritten(rest) ?? /^[^/?#@]*/u.exec(rest)?.[0] ?? "").replace(/:[0-9]*$/, "").replace(/\.+$/, "")
-  const labels = host.split(".")
+  const host = (hostWritten(rest) ?? /^[^/?#@]*/u.exec(rest)?.[0] ?? "").replace(/:[0-9]*$/, "").replace(FINAL_DOTS, "")
+  const labels = labelsOf(host)
   const last = labels.length > 1 ? labels.at(-1) : undefined
   const tld = last ? unicodeHost(last).toLowerCase() : null
   if (named) return { site: true, tld }

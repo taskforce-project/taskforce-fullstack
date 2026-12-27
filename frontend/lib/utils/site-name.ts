@@ -137,12 +137,27 @@ export function readsBack(label: string): boolean {
   }
 }
 
-/** Le nom d'un site en Unicode : chaque étiquette `xn--` que le web lit décodée, les autres telles quelles (R159 de #595). */
+/**
+ * Les points qui séparent les étiquettes d'un nom, ceux d'UTS #46 comme dans un navigateur : le point, et les trois qu'il lit
+ * comme lui (point idéographique, point pleine chasse, point idéographique demi-chasse). `READ_AS_DOT` : ces trois-là.
+ */
+export const LABEL_DOT = /[.\u3002\uFF0E\uFF61]/u
+export const READ_AS_DOT = /[\u3002\uFF0E\uFF61]/u
+
+/** Les étiquettes d'un nom, coupé sur chacun de ses points ({@link LABEL_DOT}). */
+export function labelsOf(host: string): string[] {
+  return host.split(LABEL_DOT)
+}
+
+/**
+ * Le nom d'un site en Unicode : chaque étiquette `xn--` que le web lit décodée, les autres telles quelles (R159 de #595). Les
+ * points restent ceux qui sont écrits.
+ */
 export function unicodeHost(host: string): string {
-  return host.split(".").map((label) => {
-    if (!/^xn--/i.test(label) || !readsBack(label)) return label
-    return decodePunycode(label.slice(4)) ?? label
-  }).join(".")
+  return host.split(/([.\u3002\uFF0E\uFF61])/u).map((part, at) => {
+    if (at % 2 === 1 || !/^xn--/i.test(part) || !readsBack(part)) return part
+    return decodePunycode(part.slice(4)) ?? part
+  }).join("")
 }
 
 /** Ce qui nomme le site dans une adresse : le nom, entre un `nom@` et un port. */
@@ -217,7 +232,7 @@ function scriptOf(char: string): string {
  * UTS #39 (`exаmple` avec un а cyrillique, pas `例え`). Jugé sur le nom lisible : `xn--exmple-4nf` le mêle aussi.
  */
 export function mixesAlphabets(host: string): boolean {
-  return unicodeHost(host).split(".").some((label) => {
+  return labelsOf(unicodeHost(host)).some((label) => {
     const scripts = new Set(Array.from(label).filter((char) => LETTER.test(char)).map(scriptOf))
     return scripts.size > 1 && !TOGETHER.some((allowed) => [...scripts].every((script) => allowed.includes(script)))
   })

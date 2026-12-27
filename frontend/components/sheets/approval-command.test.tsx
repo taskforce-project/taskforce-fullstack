@@ -119,6 +119,13 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
     expect(site.container.querySelector("pre code")?.textContent).toBe("U+043AU+0430U+0440U+0442U+0430.com moscow")
     site.unmount()
 
+    // Un point pleine chasse coupe le nom comme un point, et se marque aussi (R159 de #598, second tour, N1).
+    const dotted = "https://\u043a\u0430\u0440\u0442\u0430\uff0ecom/"
+    const wide = render(<ApprovalCommand tool="WebFetch" text={dotted} open whole />)
+    expect(wide.container.querySelector("pre code")?.textContent).toBe("https://U+043AU+0430U+0440U+0442U+0430U+FF0Ecom/")
+    expect(screen.getByText(/are marked with their code: U\+043A, U\+0430, U\+0440, U\+0442, U\+FF0E\.$/)).toBeInTheDocument()
+    wide.unmount()
+
     const home = "https://\u043a\u0430\u0440\u0442\u0430.ru/"
     const { container: atHome } = render(<ApprovalCommand tool="WebFetch" text={home} open whole />)
     expect(atHome.querySelector("pre code")?.textContent).toBe(home)

@@ -151,6 +151,15 @@ describe("la page exportée avec son dossier", () => {
       + '<span class="mark">U+0430</span>.com/</pre>')
   })
 
+  it("R159 de #598, second tour, N1 : un point que le navigateur lit comme un point coupe le nom dans l'export, et s'y marque", () => {
+    const address = "https://\u043e\u0440\u0435\u043f\u0430\u0456\u3002com/"
+    const sections: Section[] = [{ id: "read", title: "2. What the agent read", lines: [
+      { text: `Read ${address} (1 KB), at 2026-12-06 10:42 UTC.`, marked: address, body: address }] }]
+    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: [] }, sections, "{}")
+    expect(html).toContain('<pre>https://<span class="mark">U+043E</span><span class="mark">U+0440</span><span class="mark">U+0435</span>'
+      + '<span class="mark">U+043F</span><span class="mark">U+0430</span><span class="mark">U+0456</span><span class="mark">U+3002</span>com/</pre>')
+  })
+
   it("R161 de #595, second tour, M1 : un vrai nom russe se lit tel quel dans l'export, sans marque", () => {
     const address = "https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/"
     const sections: Section[] = [{ id: "read", title: "2. What the agent read", lines: [

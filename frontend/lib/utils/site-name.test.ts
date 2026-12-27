@@ -48,6 +48,11 @@ describe("unicodeHost", () => {
     expect(unicodeHost("xn--a.com")).toBe("xn--a.com")
     expect(unicodeHost("docs.xn--abc-.com")).toBe("docs.xn--abc-.com")
   })
+
+  it.each(["\u3002", "\uff0e", "\uff61"])("cuts a name on %s as browsers do (UTS #46), and keeps the dot as written (R159 of #598, second round, N1)", (dot) => {
+    expect(unicodeHost(`docs${dot}xn--exmple-4nf${dot}com`)).toBe(`docs${dot}ex${CYRILLIC_A}mple${dot}com`)
+    expect(unicodeHost(`xn--e1afmkfd${dot}xn--p1ai`)).toBe(`\u043f\u0440\u0438\u043c\u0435\u0440${dot}\u0440\u0444`)
+  })
 })
 
 describe("encodePunycode", () => {
@@ -202,6 +207,11 @@ describe("mixesAlphabets", () => {
 
   it("a letter of an alphabet it does not list still mixes with Latin", () => {
     expect(mixesAlphabets("ex\u{1E922}mple.com")).toBe(true)
+  })
+
+  it.each(["\u3002", "\uff0e", "\uff61"])("judges each label between the dots browsers read, %s included (R159 of #598, second round, N1)", (dot) => {
+    expect(mixesAlphabets(`docs${dot}ex${CYRILLIC_A}mple${dot}com`)).toBe(true)
+    expect(mixesAlphabets(`\u043f\u0440\u0438\u043c\u0435\u0440${dot}com`)).toBe(false)
   })
 })
 
