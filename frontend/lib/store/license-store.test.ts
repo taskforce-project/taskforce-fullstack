@@ -699,6 +699,39 @@ describe("paying for the team from the desktop app", () => {
     stop()
   })
 
+  it("lets a read already on its way answer a return to the window and a check on demand, instead of starting another", async () => {
+    vi.useFakeTimers()
+    const time = monotonicTime()
+    const billing = shellWithBilling()
+    let answer: () => void = () => {}
+    const { store, getLicenseStatus } = await loadStore()
+    const { FOLLOW_UP_MS, PAYMENT_BACK_GAP_MS, PAYMENT_POLL_MS } = await import("./license-store")
+    getLicenseStatus.mockResolvedValue(TRIAL)
+    const stop = store.getState().watch()
+    store.getState().viewPayment(true)
+    await store.getState().checkout({ interval: "MONTH", seats: 2 })
+
+    // La relecture des 30 secondes part, et le service tarde à répondre.
+    billing.refreshLicense.mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)))
+    await pass(time, PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+    // La personne revient, bien après l'écart de cinq secondes, puis demande « Check again » : rien ne part en plus.
+    await pass(time, 2 * PAYMENT_BACK_GAP_MS)
+    window.dispatchEvent(new Event("focus"))
+    const checked = store.getState().checkPayment()
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(1)
+
+    // La réponse vaut pour les trois ; le retour en demande une autre de suite, puis le rythme reprend, seul.
+    answer()
+    expect(await checked).toBe(false)
+    await pass(time, FOLLOW_UP_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(2)
+    await pass(time, PAYMENT_POLL_MS)
+    expect(billing.refreshLicense).toHaveBeenCalledTimes(3)
+    store.getState().viewPayment(false)
+    stop()
+  })
+
   it("asks one page at a time, and keeps the wait when the dialog closes during it", async () => {
     vi.useFakeTimers()
     const billing = shellWithBilling()

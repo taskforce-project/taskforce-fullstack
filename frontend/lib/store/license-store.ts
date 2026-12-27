@@ -172,6 +172,9 @@ function rereads(payment: LicenseStore["payment"]): boolean {
   return payment === "waiting" || payment === "confirming"
 }
 
+/** Ce qu'une relecture en ligne a trouvé : l'équipe payée, et ce que la coque a pu faire. */
+type Reread = { paid: boolean; refresh: DesktopLicenseRefresh }
+
 /** La prochaine relecture de l'attente, quand l'attente a commencé, et la dernière relecture (monotones). */
 let paymentTimer: ReturnType<typeof setTimeout> | null = null
 let paymentSince = 0
@@ -288,7 +291,7 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
    * La coque relit la licence en ligne, puis la page la relit d'elle : l'équipe payée est-elle là, et ce que la coque a
    * pu faire. Le backend local muet compte comme le service muet : l'offre n'a pas pu se lire.
    */
-  const reread = async (): Promise<{ paid: boolean; refresh: DesktopLicenseRefresh }> => {
+  const readOnline = async (): Promise<Reread> => {
     const billing = desktopBridge()?.billing
     if (!billing) return { paid: false, refresh: "offline" }
     paymentCheckedAt = performance.now()
@@ -304,6 +307,17 @@ export const useLicenseStore = create<LicenseStore>()(persist((set, get) => {
     set((s) => ({ checking: false, payment: paid && s.payment !== "idle" ? "received" : s.payment }))
     if (paid) stopPaymentTimer()
     return { paid, refresh: status === null ? "offline" : refresh }
+  }
+  /**
+   * Une relecture en ligne à la fois : demandée pendant qu'une autre attend le service (un retour sur la fenêtre, « Check
+   * again »), elle en prend la réponse au lieu d'en croiser une seconde.
+   */
+  let rereading: Promise<Reread> | null = null
+  const reread = (): Promise<Reread> => {
+    rereading ??= readOnline().finally(() => {
+      rereading = null
+    })
+    return rereading
   }
 
   return {
