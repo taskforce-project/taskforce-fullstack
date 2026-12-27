@@ -271,7 +271,7 @@ public class TaskforceMcpTools {
                 schema().string("name", "The project's name, as the person gave it; leave it out when they gave none", false)
                     .string("stack", "What it is built with, when the person says it: Next.js, Spring, a mobile app", false)
                     .string("description", "A short description, from the request", false)
-                    .string("identifier", "Issue prefix, 2 to 10 capitals or digits (default: from the name)", false)
+                    .string("identifier", "Issue prefix, 2 to 10 capital letters, digits or hyphens, starting with a letter or a digit (default: from the name)", false)
                     .string("repository", "Where its code lives: \"new\" for a new GitHub repository, \"none\", or an "
                         + "existing repository as owner/name", false)
                     .string("repositoryVisibility", "For a new repository: \"private\" or \"public\"", false)

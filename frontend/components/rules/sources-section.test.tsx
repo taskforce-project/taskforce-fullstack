@@ -13,6 +13,14 @@ const t = CONSTANTS_EN.rules
 const fetchSources = vi.fn()
 const addSource = vi.fn()
 const removeSource = vi.fn()
+/** De vrais noms de sites en russe, en bulgare et en grec : chacun a un sosie latin, et une lettre qui n'en a pas. */
+const REAL_NAMES = [
+  "\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444", "\u043c\u043e\u0441\u043a\u0432\u0430.\u0440\u0444",
+  "\u044f\u043d\u0434\u0435\u043a\u0441.\u0440\u0444", "\u0433\u043e\u0441\u0443\u0441\u043b\u0443\u0433\u0438.\u0440\u0444",
+  "\u0431\u044a\u043b\u0433\u0430\u0440\u0438\u044f.\u0431\u0433", "\u03b5\u03bb\u03bb\u03ac\u03b4\u03b1.gr",
+  "\u03c0\u03b1\u03c1\u03ac\u03b4\u03b5\u03b9\u03b3\u03bc\u03b1.\u03b4\u03bf\u03ba\u03b9\u03bc\u03ae",
+  "\u043f\u0440\u0438\u043c\u0435\u0440.\u0438\u0441\u043f\u044b\u0442\u0430\u043d\u0438\u0435",
+]
 const SOURCE = { id: 1, url: "https://docs.spring.io/spring-boot/", note: "The framework we use", addedBy: "Marie Martin",
   addedAt: "2026-12-06T09:00:00" }
 
@@ -67,6 +75,17 @@ describe("SourcesSection", () => {
     expect(screen.getByRole("button", { name: "Remove https://xn--bcher-kva.de/katalog/ from the sources" })).toBeInTheDocument()
   })
 
+  it("a real Russian name reads in the list as it is written, nothing marked (R161 of #595, second round, M1)", () => {
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://xn--e1afmkfd.xn--p1ai/", note: null }], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const item = screen.getByRole("listitem")
+    expect(item).toHaveTextContent(`https://${REAL_NAMES[0]}/`)
+    expect(item).toHaveTextContent("In ASCII: xn--e1afmkfd.xn--p1ai")
+    expect(item).not.toHaveTextContent("U+")
+    expect(item).not.toHaveTextContent("marked with their code")
+  })
+
   it("marks the letters that pass for Latin ones, as the card of a request does", () => {
     useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://docs.xn--exmple-4nf.com/", note: null }], canEdit: true, max: 100 } })
     render(<SourcesSection slug="acme" t={t} />)
@@ -110,14 +129,84 @@ describe("SourcesSection", () => {
     expect(toast.success).not.toHaveBeenCalled()
   })
 
-  it("a Latin name, or one whose letters don't pass for Latin ones, is not warned of", async () => {
+  it("a whole name in Cyrillic is marked in the list with the wide list of Chromium, not under its country's domain (R159 of #598, M1)", () => {
+    // xn--80aj0afd9k.com : « openai » tout en cyrillique, avec le n U+043F de la liste large ; xn--80aa2azak.ru : « karta » (carte,
+    // en russe) en cyrillique, sous .ru.
+    useSourcesStore.setState({ sources: { sources: [{ ...SOURCE, url: "https://xn--80aj0afd9k.com/", note: null },
+      { ...SOURCE, id: 2, url: "https://xn--80aa2azak.ru/", note: null }], canEdit: true, max: 100 } })
+    render(<SourcesSection slug="acme" t={t} />)
+
+    const [spoof, real] = screen.getAllByRole("listitem")
+    expect(spoof).toHaveTextContent("https://U+043EU+0440U+0435U+043FU+0430U+0456.com/")
+    expect(spoof).toHaveTextContent("marked with their code: U+043E, U+0440, U+0435, U+043F, U+0430, U+0456.")
+    expect(real).toHaveTextContent("https://\u043a\u0430\u0440\u0442\u0430.ru/")
+    expect(real).not.toHaveTextContent("U+")
+  })
+
+  it("a whole name in Cyrillic is warned of before it is added, with either list, but not under its country's domain (R159 of #598, M1)", async () => {
     render(<SourcesSection slug="acme" t={t} />)
     const address = screen.getByLabelText("Address")
 
-    for (const typed of ["https://b\u00fccher.de/", "https://\u10d1\u10d0\u10dc\u10d9\u10d8.ge/", "https://\u4f8b\u3048.jp/"]) {
+    // Le v U+0475 de la liste stricte, le n U+043F de la liste large, sous .com.
+    for (const typed of ["https://\u0475\u0456\u0455\u0430.com/", "https://\u043e\u0440\u0435\u043f\u0430\u0456.com/",
+      "https://\u043a\u0430\u0440\u0442\u0430.com/"]) {
+      await userEvent.clear(address)
+      await userEvent.type(address, typed)
+      expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
+    }
+    await userEvent.clear(address)
+    await userEvent.type(address, "https://\u043a\u0430\u0440\u0442\u0430.ru/")
+    expect(screen.queryByText(t.sources.lookalike)).not.toBeInTheDocument()
+  })
+
+  it("a name that mixes Cyrillic and Greek without a Latin letter is warned of for the mix alone (R159 of #598, M1)", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+
+    // « privet » avec un epsilon grec : U+0438, U+0432 et U+03B5 ne sont dans aucune liste, la liste ne marque rien ; seul le
+    // mélange avertit.
+    await userEvent.type(screen.getByLabelText("Address"), "https://\u043f\u0440\u0438\u0432\u03b5\u0442.com/")
+    expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
+  })
+
+  it("a whole name in Cyrillic whose every letter passes for a Latin one is warned of, typed as it reads", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+
+    await userEvent.type(screen.getByLabelText("Address"), "https://\u0441\u043e\u0441\u0430.com/")
+    expect(screen.getByText(t.sources.lookalike)).toBeInTheDocument()
+  })
+
+  it("a Latin name, or one whose letters don't pass for Latin ones, is not warned of: a real Russian, Bulgarian or Greek name neither (R161 of #595, second round, M1)", async () => {
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    for (const typed of ["https://b\u00fccher.de/", "https://\u10d1\u10d0\u10dc\u10d9\u10d8.ge/", "https://\u4f8b\u3048.jp/",
+      ...REAL_NAMES.map((name) => `https://${name}/`)]) {
       await userEvent.clear(address)
       await userEvent.type(address, typed)
       expect(screen.queryByText(t.sources.lookalike)).not.toBeInTheDocument()
+    }
+  })
+
+  it("xn--a gets one message, the refusal, even where the browser's URL reads it (R161 of #595, second round, F1)", async () => {
+    const Real = URL
+    // Chromium lit `https://xn--a/` sans erreur, là où Node le refuse.
+    vi.stubGlobal("URL", class extends Real {
+      constructor(url: string | URL, base?: string | URL) {
+        const lenient = /^https:\/\/xn--a\//i.test(String(url))
+        super(lenient ? "https://chromium.invalid/" : url, base)
+        if (lenient) Object.defineProperty(this, "hostname", { value: "xn--a" })
+      }
+    })
+    try {
+      render(<SourcesSection slug="acme" t={t} />)
+      await userEvent.type(screen.getByLabelText("Address"), "https://xn--a.example.com/")
+      await userEvent.click(screen.getByRole("button", { name: "Add the source" }))
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("xn--a")
+      expect(screen.queryByText(t.sources.lookalike)).not.toBeInTheDocument()
+      expect(addSource).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
     }
   })
 
@@ -237,6 +326,30 @@ describe("SourcesSection", () => {
     // Il reste jusqu'à ce qu'on écrive.
     await userEvent.type(address, "x")
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("the address as browsers read it is one button away, at the keyboard: it goes in the field, which keeps the focus (R161 of #595, second round, F2)", async () => {
+    const reason = "This site's name has \u201c\u00df\u201d: write its name in ASCII, as browsers read it (the form with xn--)."
+    addSource.mockImplementation(async () => {
+      useSourcesStore.setState({ error: reason, refusal: { reason, readOtherwise: true } })
+      return false
+    })
+    render(<SourcesSection slug="acme" t={t} />)
+    const address = screen.getByLabelText("Address")
+
+    await userEvent.type(address, "https://stra\u00dfe.de/guide/")
+    await userEvent.keyboard("{Enter}")
+    await screen.findByRole("alert")
+    await waitFor(() => expect(address).toHaveFocus())
+    await userEvent.tab()
+    const use = screen.getByRole("button", { name: "Use this address" })
+    expect(use).toHaveFocus()
+    await userEvent.keyboard("{Enter}")
+
+    expect(address).toHaveValue("https://xn--strae-oqa.de/guide/")
+    expect(address).toHaveFocus()
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+    expect(addSource).toHaveBeenCalledTimes(1)
   })
 
   it("a failure that isn't a refusal of the address is said in a toast, as before", async () => {

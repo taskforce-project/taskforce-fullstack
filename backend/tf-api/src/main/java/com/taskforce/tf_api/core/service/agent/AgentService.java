@@ -294,7 +294,7 @@ public class AgentService {
         }
         String shown = outcome.input() != null ? outcome.input() : argsJson;
         return new AssistantToolCall(toolName, outcome.status(), shown, outcome.result(), record.toString(), outcome.ref(),
-            outcome.target(), card(outcome.questions()), kernel.where(tool, toolName));
+            outcome.target(), card(outcome.questions()), kernel.where(tool, toolName), outcome.why());
     }
 
     private void adoptProject(JsonNode conversation, String project, Long workspaceId, AgentContext ctx) {
@@ -418,12 +418,22 @@ public class AgentService {
      * ne défait pas ce qui a été fait, ni ne le dit raté : elle se journalise, et le résultat n'a pas d'empreinte.
      */
     private String traceAfter(UUID record, String tool, String status, String output, Map<String, Object> undoData) {
+        return traceAfter(record, tool, status, output, undoData, Set.of());
+    }
+
+    /**
+     * Le résultat d'un outil au dossier ; {@code outside}, ce qu'il a rendu du dehors à la réponse, sous les clés de son
+     * origine (ADR-032). Un dossier d'avant n'en a pas : il se lit comme avant.
+     */
+    private String traceAfter(UUID record, String tool, String status, String output, Map<String, Object> undoData,
+                              Set<String> outside) {
         try {
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("tool", tool);
             data.put("status", status);
             data.put("output", CortexRecordService.shorten(output));
             if (undoData != null) data.put("undo", undoData);
+            if (outside != null && !outside.isEmpty()) data.put("outside", List.copyOf(outside));
             return records.append(record, "action.result", CortexRecordService.Actor.SERVER, data).orElse(null);
         } catch (RuntimeException e) {
             log.warn("Cortex : résultat de {} non gardé au dossier : {}", LogSafe.of(tool), LogSafe.of(e.getMessage()));
@@ -687,7 +697,8 @@ public class AgentService {
         }
         String shown = outcome.input() != null ? outcome.input() : args.toString();
         List<AssistantToolCall> calls = List.of(new AssistantToolCall(last.tool(), outcome.status(), shown, outcome.result(),
-            kernel.recordRef(), outcome.ref(), outcome.target(), card(outcome.questions()), kernel.where(tool, last.tool())));
+            kernel.recordRef(), outcome.ref(), outcome.target(), card(outcome.questions()), kernel.where(tool, last.tool()),
+            outcome.why()));
         String text;
         if (outcome.questions() != null) {
             text = askedAnswer(asking(outcome.questions()), calls);
@@ -1040,8 +1051,11 @@ public class AgentService {
         // Un contenu du dehors sous les yeux de la réponse : une issue importée d'un outil de l'entreprise (séance n°22,
         // R158), une issue dont un agent a écrit le texte par TaskForce (ADR-032). Le socle le compte avant une écriture ou
         // une sortie, et le dossier le garde sous le nom de son origine.
-        gate.outsideInView(ctx, joined, read == null ? List.of() : read.ids()).forEach(key -> origin.put(key, true));
+        Map<String, Set<String>> inView = gate.seenInView(ctx, joined, read == null ? List.of() : read.ids());
+        inView.keySet().forEach(key -> origin.put(key, true));
         Kernel kernel = new Kernel(ctx, message, origin, workspace);
+        // Les issues qui le tiennent, par leur clé : la raison d'une demande du socle les nomme (R161 de #598, M1).
+        kernel.exposure.outside(inView);
         String answer = toolLoop(messages, toolDefs, external, toolCalls, (msgs, defs) -> llm.rawChat(msgs, defs, tier), kernel,
             reading, loopFit);
         // Le geste du plan, quand Cortex ne l'a pas fait et que rien n'attend déjà la personne (une carte, une question).
@@ -1137,11 +1151,11 @@ public class AgentService {
             // Le geste a trouvé ce qu'il lui faut : sa carte attend la personne, la réponse dit où décider (cardAnswer).
             if (!"pending".equals(outcome.status()) || outcome.target() == null) return answer;
             toolCalls.add(new AssistantToolCall(name, outcome.status(), input, outcome.result(), kernel.recordRef(),
-                outcome.ref(), outcome.target(), null, kernel.where(gesture, name)));
+                outcome.ref(), outcome.target(), null, kernel.where(gesture, name), outcome.why()));
             return answer;
         }
         toolCalls.add(new AssistantToolCall(name, outcome.status(), input, outcome.result(), kernel.recordRef(), outcome.ref(),
-            outcome.target(), card(outcome.questions()), kernel.where(gesture, name)));
+            outcome.target(), card(outcome.questions()), kernel.where(gesture, name), outcome.why()));
         return asking(outcome.questions());
     }
 
@@ -1266,12 +1280,18 @@ public class AgentService {
      * {@code input} : les arguments que la carte montre, quand le serveur les a résolus ; null, ceux de Cortex.
      * {@code ref} : l'empreinte d'un résultat réussi au dossier, que « Undo » nomme, ou de la carte de questions posée,
      * que la réponse nomme. {@code target} : l'issue d'un geste. {@code questions} : ce que TaskForce demande d'abord,
-     * deux questions au plus dans la même carte (R115) ; null sans question.
+     * deux questions au plus dans la même carte (R115) ; null sans question. {@code why} : pourquoi une règle demande
+     * l'accord de la personne, que sa carte dit ({@link CortexGate#askedWhy}) ; null sans règle qui demande.
      */
     private record ToolOutcome(String status, String result, String input, String ref, Map<String, Object> target,
-                               List<Question> questions) {
+                               List<Question> questions, String why) {
         ToolOutcome(String status, String result) {
-            this(status, result, null, null, null, null);
+            this(status, result, null, null, null, null, null);
+        }
+
+        ToolOutcome(String status, String result, String input, String ref, Map<String, Object> target,
+                    List<Question> questions) {
+            this(status, result, input, ref, target, questions, null);
         }
     }
 
@@ -1360,6 +1380,16 @@ public class AgentService {
 
     private static final String PROPOSED = "Action proposed to the user, waiting for their approval in the conversation. "
         + "Do not call this tool again; just summarize the action you propose.";
+
+    /**
+     * Ce que le modèle lit d'une action qu'une règle demande : proposée, et pourquoi, pour qu'il puisse le redire à la
+     * personne, comme sa carte le dit (R161 de #595, second tour, M2). Sans raison, comme avant.
+     */
+    private static String proposed(String why) {
+        return why == null ? PROPOSED : "Action proposed to the user, waiting for their approval in the conversation. "
+            + "TaskForce asks first: " + why + " Do not call this tool again; summarize the action you propose, and say why "
+            + "it waits for the user.";
+    }
 
     /**
      * Les outils dont Cortex prépare l'action au lieu de la faire, même quand les règles l'autorisent : une issue se relit
@@ -1501,7 +1531,8 @@ public class AgentService {
                     : step.apply(tool, name, argsJson);
                 String shown = outcome.input() != null ? outcome.input() : argsJson;
                 toolCalls.add(new AssistantToolCall(name, outcome.status(), shown, outcome.result(), step.recordRef(),
-                    outcome.ref(), outcome.target(), card(outcome.questions()), tool == null ? null : step.where(tool, name)));
+                    outcome.ref(), outcome.target(), card(outcome.questions()), tool == null ? null : step.where(tool, name),
+                    outcome.why()));
                 if (reading != null && tool != null && "success".equals(outcome.status())
                         && CortexGate.READS.contains(CortexGate.facts(tool).get("action"))) {
                     reading.tool(name);
@@ -1682,7 +1713,8 @@ public class AgentService {
                 return new ToolOutcome("refused", refused, null, result(name, "refused", refused, null), null, null);
             }
             String said = QUESTION_ASKED + questions.stream().map(Question::asText).collect(Collectors.joining(" "));
-            return new ToolOutcome(QUESTION, said, null, asked(name, argsJson, said, questions), null, questions);
+            return new ToolOutcome(QUESTION, said, null, asked(name, argsJson, said, questions, Set.of()), null,
+                questions);
         }
 
         /** Tracer avant d'agir : la demande et la décision entrent au dossier avant tout effet. */
@@ -1691,8 +1723,10 @@ public class AgentService {
             String result;
             String status = "success";
             String shown = null;
+            String why = null;
             CortexGesture.Done done = null;
             List<Question> asked = null;
+            Map<String, Set<String>> chosen = Map.of();
             try {
                 CortexGate.Verdict verdict = judge(tool, argsJson);
                 if (verdict.denied()) {
@@ -1718,7 +1752,9 @@ public class AgentService {
                         // Ce qu'il manque au geste se demande avant elle (R115), et l'accord reprend l'issue de la carte.
                         String resolved = ask(tool, argsJson);
                         done = preview(tool, resolved);
-                        result = done == null ? PROPOSED : done.text() + " " + PROPOSED;
+                        // La carte dit pourquoi elle demande, et le modèle peut le redire (R161 de #595, second tour, M2).
+                        why = CortexGate.askedWhy(verdict, exposure);
+                        result = done == null ? proposed(why) : done.text() + " " + proposed(why);
                         status = "pending";
                         if (!resolved.equals(argsJson)) shown = resolved;
                     }
@@ -1760,6 +1796,8 @@ public class AgentService {
                 // R115 : le geste attend des réponses que seule la personne peut donner. Rien n'est écrit ; TaskForce
                 // pose ses questions, deux au plus dans la même carte, et le geste reprend sur son envoi.
                 asked = needed.questions();
+                // Ses choix peuvent redire le titre d'une issue venue du dehors : la réponse l'a lu (R159 de #598, F1).
+                chosen = needed.outside();
                 result = QUESTION_ASKED + needed.getMessage();
                 status = QUESTION;
                 done = null;
@@ -1768,15 +1806,23 @@ public class AgentService {
                 status = "error";
                 done = null;
             }
-            // Ce que l'outil a lu entre dans la réponse (R158) : les gestes suivants le portent dans leurs faits.
+            // Ce que l'outil a lu entre dans la réponse (R158) : les gestes suivants le portent dans leurs faits. Un contenu
+            // du dehors, la liste des issues ou la phrase d'un geste (ADR-032), et le dossier le nomme à son résultat.
             exposure.after(tool, judgedFacts, status);
-            if ("success".equals(status) && gate.readOutside(ctx, judgedFacts, argsJson)) exposure.outside();
+            Map<String, Set<String>> read = new LinkedHashMap<>(gate.fromOutside(ctx, judgedFacts, argsJson, status, done));
+            chosen.forEach((origin, keys) -> read.merge(origin, keys, (were, more) -> {
+                Set<String> all = new LinkedHashSet<>(were);
+                all.addAll(more);
+                return all;
+            }));
+            Set<String> outside = read.keySet();
+            if (!outside.isEmpty()) exposure.outside(read);
             if (asked != null) {
-                return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked), null, asked);
+                return new ToolOutcome(status, result, null, asked(name, argsJson, result, asked, outside), null, asked);
             }
-            String ref = result(name, status, result, done == null ? null : done.undo());
+            String ref = result(name, status, result, done == null ? null : done.undo(), outside);
             return new ToolOutcome(status, result, shown, undoable(tool, status, done) ? ref : null,
-                done == null ? null : done.target(), null);
+                done == null ? null : done.target(), null, why);
         }
 
         /**
@@ -1795,7 +1841,7 @@ public class AgentService {
          * (en entier, le geste en a besoin), et l'écran, dont viendront les choix d'une question suivante. Son empreinte
          * est ce que la réponse nomme ; sans dossier, la carte ne se répond pas.
          */
-        private String asked(String tool, String argsJson, String output, List<Question> asked) {
+        private String asked(String tool, String argsJson, String output, List<Question> asked, Set<String> outside) {
             if (record == null) return null;
             try {
                 Map<String, Object> data = new LinkedHashMap<>();
@@ -1804,6 +1850,8 @@ public class AgentService {
                 data.put("output", CortexRecordService.shorten(output));
                 data.put("arguments", argsJson == null || argsJson.isBlank() ? "{}" : argsJson);
                 data.put("questions", objectMapper.convertValue(asked, new TypeReference<List<Map<String, Object>>>() {}));
+                // Ce que ses choix redisent du dehors, comme au résultat d'un autre outil (R159 de #598, F1).
+                if (!outside.isEmpty()) data.put("outside", List.copyOf(outside));
                 Map<String, Object> screen = new LinkedHashMap<>();
                 screen.put("projectId", ctx.screen().projectId());
                 screen.put("issueId", ctx.screen().issueId());
@@ -1845,7 +1893,12 @@ public class AgentService {
 
         /** Le résultat au dossier, s'il s'est ouvert, et son empreinte. */
         String result(String tool, String status, String output, Map<String, Object> undoData) {
-            return record == null ? null : traceAfter(record, tool, status, output, undoData);
+            return result(tool, status, output, undoData, Set.of());
+        }
+
+        /** Le résultat au dossier, avec ce qu'il a rendu du dehors, par les clés de son origine. */
+        String result(String tool, String status, String output, Map<String, Object> undoData, Set<String> outside) {
+            return record == null ? null : traceAfter(record, tool, status, output, undoData, outside);
         }
 
         @Override

@@ -11,7 +11,7 @@ import type { MissionEvidence } from "@/lib/api/delivery-service"
 import { saveBlob } from "@/lib/api/project-service"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { appVersion } from "@/lib/app-version"
-import { commandParts, UNSEEN_CHIP } from "@/lib/delivery/approval-command"
+import { UNSEEN_CHIP, webParts } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { verificationPage, type DossierFile } from "@/lib/delivery/verification"
 import { checkRecord, type RecordCheck } from "@/lib/delivery/verification-check"
@@ -40,7 +40,7 @@ const TONE: Record<NonNullable<Line["tone"]>, string> = {
 
 /** Un texte lu, chaque caractère qui ne se voit pas, ou passe pour une lettre latine, par sa puce : celle de la carte et de la liste. */
 function MarkedText({ text }: Readonly<{ text: string }>) {
-  return <>{commandParts(text).map((part) => (part.kind === "text"
+  return <>{webParts(text).map((part) => (part.kind === "text"
     ? <span key={part.at}>{part.text}</span> : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>))}</>
 }
 

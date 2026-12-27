@@ -7,6 +7,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -478,6 +479,30 @@ class ProjectGesturesTest {
         assertThat(done.summary()).isEqualTo("Project created in TaskForce: ATLAS \"Atlas\" (id 31). No repository can be linked from here: "
             + "connect GitHub in Settings > Integrations, then link one from the project's page.");
         verify(repoService, never()).linkRepo(any(), any(), any(), any());
+    }
+
+    /**
+     * Une clé qu'un agent écrit a la forme de toutes les clés (R159 de #598) : refusée avant que rien ne se crée, avec la
+     * forme attendue, pour qu'il se corrige. La première a un E cyrillique (U+0415).
+     */
+    @ParameterizedTest(name = "« {0} » refusée")
+    @ValueSource(strings = {"W\u0415B", "WEB 2", "-WEB", "W", "WEB.2", "WEB\n2", "\u00c9QUIPE"})
+    void a_key_written_otherwise_is_refused_with_its_form(String key) {
+        String body = "{\"name\": \"Atlas\", \"identifier\": \"" + key.replace("\n", "\\n") + "\"}";
+
+        assertThatThrownBy(() -> gestures.create("acme", 7L, args(body)))
+            .isInstanceOf(McpArgs.InvalidArgumentException.class)
+            .hasMessage("A project key has 2 to 10 capital letters, digits or hyphens, and starts with a letter or a digit, "
+                + "like WEB or API-V2.");
+        verify(projectService, never()).createProject(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("une clé de la bonne forme passe en capitales, tiret compris")
+    void a_key_of_that_form_is_kept_in_capitals() throws Exception {
+        IssueGestures.Gesture done = gestures.create("acme", 7L, args("{\"name\": \"Atlas\", \"identifier\": \"api-v2\"}"));
+
+        assertThat(done.summary()).startsWith("Project created in TaskForce: API-V2 \"Atlas\"");
     }
 
     @ParameterizedTest(name = "« {0} » : dépôt {1}, clé {2}")

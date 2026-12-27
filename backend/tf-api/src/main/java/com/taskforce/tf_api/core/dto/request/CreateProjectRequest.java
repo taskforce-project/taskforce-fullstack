@@ -1,5 +1,7 @@
 package com.taskforce.tf_api.core.dto.request;
 
+import com.taskforce.tf_api.core.model.Project;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -17,11 +19,12 @@ public class CreateProjectRequest {
 
     /**
      * Identifiant court unique dans le workspace (ex: "WEB", "API-V2").
-     * Lettres majuscules, chiffres et tirets, 2–10 caractères.
+     * Lettres majuscules, chiffres et tirets, 2–10 caractères : la forme de {@link Project#KEY_PATTERN}, que le service
+     * contrôle aussi pour les autres chemins.
      */
     @NotBlank(message = "The identifier is required")
-    @Size(min = 2, max = 10, message = "The identifier must be 2 to 10 characters long")
-    @Pattern(regexp = "^[A-Z0-9][A-Z0-9-]*$", message = "The identifier can only contain uppercase letters, digits and hyphens")
+    @Size(min = Project.KEY_MIN, max = Project.KEY_MAX, message = "The identifier must be 2 to 10 characters long")
+    @Pattern(regexp = Project.KEY_PATTERN, message = "The identifier can only contain uppercase letters, digits and hyphens")
     private String identifier;
 
     @Size(max = 1000, message = "The description can't exceed 1000 characters")

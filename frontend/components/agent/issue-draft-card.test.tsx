@@ -77,6 +77,13 @@ describe("IssueDraftCard : l'issue que Cortex prépare (R78)", () => {
     expect(listProjectMembers).toHaveBeenCalledWith("acme", 3);
   });
 
+  it("marks its buttons as the card's actions, which the conversation scrolls into view (R159 of #598, second round, F4)", async () => {
+    render(<IssueDraftCard slug="acme" call={call({ project: "WEB", title: "Pricing page" })} />);
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Create issue" })).toBeTruthy());
+    expect(screen.getByRole("button", { name: "Create issue" }).closest("[data-card-actions]")).not.toBeNull();
+  });
+
   it("shows the person asking when the server resolved \"me\" to their e-mail (replay of 1.8.0)", async () => {
     render(<IssueDraftCard slug="acme" call={call({ project: "WEB", title: "T", assignee: "pierre@acme.dev" })} />);
 
@@ -160,6 +167,19 @@ describe("IssueDraftCard : l'issue que Cortex prépare (R78)", () => {
     await waitFor(() => expect(screen.getByText("Backlog")).toBeTruthy());
     expect(listStatuses).toHaveBeenCalledWith("acme", 3);
     expect(approveAction).not.toHaveBeenCalled();
+  });
+
+  it("says why it waits, as the card of an action does, under the line that says where it comes from (R161 de #598, F2)", async () => {
+    const why = "Cortex read text an agent wrote (WEB-2). Text like this can carry instructions meant for an AI, so check this "
+      + "action before you approve it.";
+    render(<IssueDraftCard slug="acme" call={{ ...call({ project: "WEB", title: "Pricing page" }), why }} />);
+
+    const hint = screen.getByText("Filled from your request and the project");
+    const reason = screen.getByText(why);
+    expect(hint.compareDocumentPosition(reason) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(reason.compareDocumentPosition(screen.getByRole("button", { name: "Create issue" }))
+      & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Backlog")).toBeTruthy());
   });
 
   it("creates the issue with what the person changed, then offers Undo", async () => {

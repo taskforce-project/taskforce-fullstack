@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, unseenCodes } from "./approval-command"
+import { codeOf, commandParts, FOLD_CHARS, FOLD_LINES, foldCommand, foldedRequest, readsTheWeb, unseenCodes, webCodes, webParts } from "./approval-command"
 
 describe("une lecture du web : son adresse ou sa requête ne se replie jamais (R159 de #570, M3)", () => {
   const long = `https://collect.example.net/r?d=${"a".repeat(3000)}`
@@ -150,5 +150,210 @@ describe("les lettres qui passent pour latines, sans liste d'écritures nommées
     expect(unseenCodes(`echo ${at(0x041f, 0x0440, 0x0438, 0x0432, 0x0435, 0x0442)} ${at(0x05e9, 0x05dc, 0x05d5, 0x05dd)}`))
       .toEqual(["U+0440", "U+0435"])
     expect(unseenCodes(`git commit -m "${at(0x30c6, 0x30b9, 0x30c8)}"`)).toEqual([])
+  })
+})
+
+/** De vrais noms de sites en russe, en bulgare et en grec : chacun a un sosie latin, et une lettre qui n'en a pas. */
+const REAL_NAMES = [
+  "\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444", "\u043c\u043e\u0441\u043a\u0432\u0430.\u0440\u0444",
+  "\u044f\u043d\u0434\u0435\u043a\u0441.\u0440\u0444", "\u0433\u043e\u0441\u0443\u0441\u043b\u0443\u0433\u0438.\u0440\u0444",
+  "\u0431\u044a\u043b\u0433\u0430\u0440\u0438\u044f.\u0431\u0433", "\u03b5\u03bb\u03bb\u03ac\u03b4\u03b1.gr",
+  "\u03c0\u03b1\u03c1\u03ac\u03b4\u03b5\u03b9\u03b3\u03bc\u03b1.\u03b4\u03bf\u03ba\u03b9\u03bc\u03ae",
+  "\u043f\u0440\u0438\u043c\u0435\u0440.\u0438\u0441\u043f\u044b\u0442\u0430\u043d\u0438\u0435",
+]
+
+describe("sur le web, un sosie ne se marque que dans un mot qui passe pour latin (R161 de #595, second tour, M1)", () => {
+  it("un vrai nom russe, bulgare ou grec se lit tel quel, dans l'adresse comme dans une recherche", () => {
+    for (const name of REAL_NAMES) {
+      expect(webCodes(`https://${name}/`)).toEqual([])
+      expect(webParts(`https://${name}/`).filter((part) => part.kind === "unseen")).toEqual([])
+      expect(webCodes(name.replace(/\./g, " "))).toEqual([])
+    }
+  })
+
+  it("un mot dont chaque lettre passe pour latine se marque lettre par lettre, tout entier dans un alphabet ou non", () => {
+    expect(webCodes("https://\u0430\u0440\u0440\u04cf\u0435.com/store/")).toEqual(["U+0430", "U+0440", "U+04CF", "U+0435"])
+    expect(webCodes("https://\u0441\u043e\u0441\u0430.com/")).toEqual(["U+0441", "U+043E", "U+0430"])
+    expect(webCodes("https://\u0261\u0131thub.com/")).toEqual(["U+0261", "U+0131"])
+    // Un mot qui mêle les alphabets, une forme de compatibilité, une écriture à part, un caractère qui ne se voit pas : comme
+    // dans une commande.
+    expect(webCodes("https://docs.ex\u0430mple.com/")).toEqual(["U+0430"])
+    expect(webCodes("https://\uff47\uff4f.com/")).toEqual(["U+FF47", "U+FF4F"])
+    expect(webCodes(`https://${String.fromCodePoint(0x13aa, 0x13e2, 0x13de)}.com/`)).toEqual(["U+13AA", "U+13E2", "U+13DE"])
+    expect(webCodes("https://\u043f\u0440\u0438\u200b\u043c\u0435\u0440.\u0440\u0444/")).toEqual(["U+200B"])
+  })
+
+  it("une commande garde chaque sosie marqué", () => {
+    expect(unseenCodes(`https://${REAL_NAMES[0]}/`)).toEqual(["U+0440", "U+0435"])
+  })
+})
+
+/** Des mots écrits dans une seule écriture, dont chaque lettre passe pour latine avec la liste large de Chromium. */
+const VISA = "\u0475\u0456\u0455\u0430"
+const OPENAI = "\u043e\u0440\u0435\u043f\u0430\u0456"
+/** « karta » (carte), un vrai mot russe écrit en cyrillique, tout entier dans la liste large. */
+const KARTA = "\u043a\u0430\u0440\u0442\u0430"
+const OK_GREEK = "\u03bf\u03ba"
+
+describe("deux listes, comme Chromium : la stricte partout, la large hors du domaine de son écriture (R159 de #598, M1)", () => {
+  it("un mot tout entier dans la liste stricte se marque partout, même sous le domaine de son écriture", () => {
+    // U+0475 est aussi net que v : il est dans la liste stricte.
+    expect(webCodes(`https://${VISA}.com/login?id=1`)).toEqual(["U+0475", "U+0456", "U+0455", "U+0430"])
+    expect(webCodes(`https://${VISA}.ru/`)).toEqual(["U+0475", "U+0456", "U+0455", "U+0430"])
+    // Comme à 787fcafbe : « gora » (montagne) sous .ru se marquait déjà, et se marque encore.
+    expect(webCodes("https://\u0433\u043e\u0440\u0430.ru/")).toEqual(["U+0433", "U+043E", "U+0440", "U+0430"])
+  })
+
+  it("un mot tout entier dans la liste large se marque sous un autre domaine", () => {
+    expect(webCodes(`https://${OPENAI}.com/`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
+    expect(webCodes(`https://${KARTA}.com/`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webParts(`https://${KARTA}.com/`).filter((part) => part.kind === "unseen")).toHaveLength(5)
+    expect(webCodes(`https://${OK_GREEK}.com/`)).toEqual(["U+03BF", "U+03BA"])
+    // Arménien : « hay » (arménien) sous .com.
+    expect(webCodes("https://\u0570\u0561\u0575.com/")).toEqual(["U+0570", "U+0561", "U+0575"])
+  })
+
+  it("sous le domaine de son écriture, un mot de la liste large se lit tel quel : par son code de pays, ou écrit dans l'écriture", () => {
+    for (const tld of ["ru", "su", "bg", "by", "kz", "ua", "uz", "rs", "mk", "\u0440\u0444", "xn--p1ai", "\u0431\u0433", "RU"]) {
+      expect(webCodes(`https://${KARTA}.${tld}/`)).toEqual([])
+      expect(webParts(`https://${OPENAI}.${tld}/`).filter((part) => part.kind === "unseen")).toEqual([])
+    }
+    expect(webCodes(`${KARTA}.ru`)).toEqual([])
+    expect(webCodes(`https://user@${KARTA}.ru:8443/path`)).toEqual([])
+    for (const tld of ["gr", "cy", "\u03b5\u03bb"]) expect(webCodes(`https://${OK_GREEK}.${tld}/`)).toEqual([])
+    expect(webCodes("https://\u0570\u0561\u0575.am/")).toEqual([])
+  })
+
+  it("un domaine n'est chez lui que pour son écriture : un mot qui en mêle deux, ou sous le domaine d'une autre, se marque", () => {
+    expect(webCodes(`https://${KARTA}.gr/`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`https://${OK_GREEK}.ru/`)).toEqual(["U+03BF", "U+03BA"])
+    // Un kappa grec, puis U+043E et U+0442 cyrilliques, sous .ru.
+    expect(webCodes("https://\u03ba\u043e\u0442.ru/")).toEqual(["U+03BA", "U+043E", "U+0442"])
+    // Un chemin sous .com ne prend pas le domaine d'un mot de l'adresse.
+    expect(webCodes(`https://example.com/${KARTA}.ru`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+
+  it("dans une recherche, un mot ne prend que la liste stricte, sauf s'il a la forme d'un nom de site : il se juge alors avec "
+    + "son domaine (décisions de main sur #598)", () => {
+    // Un vrai mot russe cherché se lit tel quel, seul ou avec d'autres ; un mot tout entier dans la liste stricte se marque.
+    expect(webCodes(KARTA)).toEqual([])
+    expect(webCodes(`${KARTA} moscow`)).toEqual([])
+    expect(webCodes(`${VISA} login`)).toEqual(["U+0475", "U+0456", "U+0455", "U+0430"])
+    // Avec un point entre deux lettres, ou après site:, c'est un nom de site : la liste large vaut, hors du domaine de son écriture.
+    expect(webCodes(`${KARTA}.com moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`login ${OPENAI}.com/pricing`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
+    expect(webCodes(`moscow https://${KARTA}.com/x`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`price (${KARTA}.com), moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`price site:${KARTA}.com`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`price site:${KARTA}`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`price site:${KARTA}.ru`)).toEqual([])
+    expect(webCodes(`${KARTA}.ru moscow`)).toEqual([])
+    expect(webCodes(`${KARTA}.xn--p1ai moscow`)).toEqual([])
+    expect(webCodes(`${KARTA}.js moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+
+  it("dans une recherche, tout mot qui a un point entre deux lettres est un nom de site, quel que soit son domaine, et ce qui "
+    + "l'entoure ôté (décision de main sur #598, second tour, F2)", () => {
+    for (const search of [`${OPENAI}.exchange login`, `${OPENAI}.bank login`, `${OPENAI}.support/help login`,
+      `\u201c${OPENAI}.com\u201d login`, `\u201e${OPENAI}.com\u201c login`, `\u00ab${OPENAI}.com\u00bb login`,
+      `${OPENAI}.com\u2026 login`, `${OPENAI}.com's login`, `${OPENAI}.com\u2019s login`, `${OPENAI}.com's, login`,
+      `${OPENAI}.com-login help`, `[${OPENAI}.com] login`, `${OPENAI}.com: login`]) {
+      expect(webCodes(search)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
+    }
+    // Sous le domaine de son écriture, il se lit tel quel : les abréviations aussi (« t.e. », « i.t.d. », « p.ch. » en grec).
+    expect(webCodes(`\u201c${KARTA}.ru\u201d, ${KARTA}.ru's moscow`)).toEqual([])
+    expect(webCodes("\u0442.\u0435. \u0441\u043f\u043e\u0440\u0442, \u0438.\u0442.\u0434. \u03c0.\u03c7.")).toEqual([])
+    // Un point qui n'est pas entre deux lettres n'en fait pas un nom de site : le mot est cherché, avec la liste stricte.
+    expect(webCodes(`${OPENAI}[.]com login`)).toEqual([])
+    expect(webCodes(`${OPENAI}. login`)).toEqual([])
+    expect(webCodes(`.${OPENAI} login`)).toEqual([])
+  })
+
+  it("un mot qui a une lettre hors des deux listes se lit tel quel, partout", () => {
+    expect(webCodes("https://\u043f\u0440\u0438\u043c\u0435\u0440.com/")).toEqual([])
+    expect(webCodes("\u043f\u0440\u0438\u043c\u0435\u0440")).toEqual([])
+  })
+})
+
+describe("ce que les essais ne tenaient pas encore (R159 de #598, second tour, F4)", () => {
+  it("un texte qui est tout entier une adresse se juge avec son domaine, quel qu'il soit ; un nom écrit seul aussi, port compris", () => {
+    expect(webCodes(`https://${OPENAI}.exchange/login`)).toEqual(["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"])
+    expect(webCodes(`https://${OPENAI}.exchange/\u0441`)).toEqual([...["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"], "U+0441"])
+    expect(webCodes(`${KARTA}.ru:8443`)).toEqual([])
+    expect(webCodes(`${KARTA}.com:8443`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+
+  it("la liste large vaut en capitales", () => {
+    // « OPENAI » en capitales cyrilliques : le P de \u041f n'est que dans la liste large, par sa minuscule.
+    expect(webCodes("https://\u041e\u0420\u0415\u041f\u0410\u0406.com/"))
+      .toEqual(["U+041E", "U+0420", "U+0415", "U+041F", "U+0410", "U+0406"])
+  })
+
+  it("dans une recherche : site: en capitales, le port d'un nom de site, et toute espace entre deux mots", () => {
+    expect(webCodes(`SITE:${KARTA} login`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    // Le domaine d'un nom cherché se lit en minuscules, comme celui d'une adresse.
+    expect(webCodes(`${KARTA}.RU moscow`)).toEqual([])
+    expect(webCodes(`${KARTA}.ru:443 login`)).toEqual([])
+    expect(webCodes(`${KARTA}.com:443 login`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`${KARTA}\texample.com`)).toEqual([])
+    expect(webCodes(`${KARTA}\u00a0example.com`)).toEqual(["U+00A0"])
+    expect(webCodes(`${KARTA}\u3000example.com`)).toEqual(["U+3000"])
+  })
+
+  it("dans une recherche, ce qui entoure un nom de site s'ôte avant de lire site: et son domaine", () => {
+    // Un guillemet courbe avant site:, des points de suspension après le domaine de son écriture.
+    expect(webCodes(`\u201csite:${KARTA}\u201d login`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`\u2018site:${KARTA}\u2019 login`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+    expect(webCodes(`${KARTA}.ru\u2026 moscow`)).toEqual([])
+    expect(webCodes(`${KARTA}.com\u2026 moscow`)).toEqual(["U+043A", "U+0430", "U+0440", "U+0442"])
+  })
+})
+
+describe("dans une recherche, un mot d'une seule lettre est un mot de la langue, pas un sosie (R159 de #598, second tour, F1)", () => {
+  it("une vraie recherche de plusieurs mots, russe, ukrainienne, bulgare ou grecque, se lit telle quelle", () => {
+    // « kofe s molokom », « dom u morya », « a takzhe », « kava i chai », « kafe s mlyako », « o kairos stin athina ».
+    for (const search of ["\u043a\u043e\u0444\u0435 \u0441 \u043c\u043e\u043b\u043e\u043a\u043e\u043c",
+      "\u0434\u043e\u043c \u0443 \u043c\u043e\u0440\u044f", "\u0430 \u0442\u0430\u043a\u0436\u0435",
+      "\u043a\u0430\u0432\u0430 \u0456 \u0447\u0430\u0439", "\u043a\u0430\u0444\u0435 \u0441 \u043c\u043b\u044f\u043a\u043e",
+      "\u03bf \u03ba\u03b1\u03b9\u03c1\u03cc\u03c2 \u03c3\u03c4\u03b7\u03bd \u03b1\u03b8\u03ae\u03bd\u03b1", "\u0441"]) {
+      expect(webCodes(search)).toEqual([])
+    }
+  })
+
+  it("un mot de plus d'une lettre s'y juge toujours, et un caractère qui ne se voit pas s'y marque toujours", () => {
+    expect(webCodes(`${VISA} login`)).toEqual(["U+0475", "U+0456", "U+0455", "U+0430"])
+    expect(webCodes("\u0441\u043e login")).toEqual(["U+0441", "U+043E"])
+    expect(webCodes("\uff41 login")).toEqual(["U+FF41"])
+  })
+
+  it("dans un texte qui est tout entier une adresse ou un nom de site, un mot d'une seule lettre se juge comme les autres", () => {
+    expect(webCodes("https://\u0441.com/")).toEqual(["U+0441"])
+    expect(webCodes("https://example.com/\u0441")).toEqual(["U+0441"])
+    expect(webCodes("\u0441\uff0ecom")).toEqual(["U+0441", "U+FF0E"])
+    expect(webCodes(`https://${KARTA}.ru\uff0e/\u0441`)).toEqual(["U+FF0E", "U+0441"])
+  })
+})
+
+describe("un nom se coupe sur les points qu'un navigateur lit comme un point (UTS #46), et ces points se marquent sur le web "
+  + "(R159 de #598, second tour, N1)", () => {
+  const DOTS = ["\u3002", "\uff0e", "\uff61"]
+
+  it.each(DOTS)("après %s vient le domaine : un mot de la liste large s'y juge comme après un point, et le point se marque", (dot) => {
+    expect(webCodes(`https://${OPENAI}${dot}com/login`)).toEqual([...["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"], codeOf(dot)])
+    expect(webCodes(`${OPENAI}${dot}com`)).toEqual([...["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"], codeOf(dot)])
+    expect(webCodes(`price ${OPENAI}${dot}com`)).toEqual([...["U+043E", "U+0440", "U+0435", "U+043F", "U+0430", "U+0456"], codeOf(dot)])
+    expect(webParts(`https://${OPENAI}${dot}com/`).filter((part) => part.kind === "unseen")).toHaveLength(7)
+  })
+
+  it.each(DOTS)("sous le domaine de son écriture, seul %s se marque, à la fin du nom aussi", (dot) => {
+    expect(webCodes(`https://${KARTA}${dot}ru/`)).toEqual([codeOf(dot)])
+    expect(webCodes(`https://${KARTA}${dot}xn--p1ai/`)).toEqual([codeOf(dot)])
+    expect(webCodes(`https://${KARTA}.ru${dot}/`)).toEqual([codeOf(dot)])
+    expect(webCodes(`${KARTA}.ru${dot}`)).toEqual([codeOf(dot)])
+    expect(webCodes(`price ${KARTA}.ru${dot}`)).toEqual([codeOf(dot)])
+  })
+
+  it("le point ASCII ne se marque pas", () => {
+    expect(webCodes("https://example.com./docs")).toEqual([])
   })
 })

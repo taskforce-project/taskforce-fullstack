@@ -1,6 +1,11 @@
 package com.taskforce.tf_api.core.service.agent;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.taskforce.tf_api.shared.exception.BusinessException;
@@ -18,15 +23,40 @@ public class QuestionNeeded extends BusinessException {
     public static final int MAX_QUESTIONS = 2;
 
     private final transient List<Question> questions;
+    private final transient Map<String, Set<String>> outside;
 
     public QuestionNeeded(Question question) {
         this(List.of(question));
     }
 
     public QuestionNeeded(List<Question> questions) {
+        this(questions, Map.of());
+    }
+
+    /**
+     * Une question dont les choix redisent un texte venu du dehors, le titre d'une issue importée par exemple : {@code
+     * outside} le dit par l'origine de ce texte et les clés des issues qui le tiennent (ADR-032). Cortex le compte comme
+     * ce qu'un geste lui rend (R159 de #598, F1).
+     */
+    public QuestionNeeded(Question question, Map<String, Set<String>> outside) {
+        this(List.of(question), outside);
+    }
+
+    private QuestionNeeded(List<Question> questions, Map<String, Set<String>> outside) {
         super("QUESTION_NEEDED", asText(questions));
         if (questions.isEmpty()) throw new IllegalArgumentException("A card asks at least one question");
         this.questions = questions.stream().limit(MAX_QUESTIONS).toList();
+        Map<String, Set<String>> copy = new LinkedHashMap<>();
+        if (outside != null) {
+            outside.forEach((origin, keys) -> copy.put(origin,
+                Collections.unmodifiableSet(new LinkedHashSet<>(keys == null ? Set.of() : keys))));
+        }
+        this.outside = Collections.unmodifiableMap(copy);
+    }
+
+    /** Ce que les choix de la carte redisent du dehors, par origine, avec les clés des issues ; vide le plus souvent. */
+    public Map<String, Set<String>> outside() {
+        return outside;
     }
 
     /** Les questions de la carte, dans l'ordre où la personne les lit : une ou deux. */

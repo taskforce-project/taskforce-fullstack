@@ -4,9 +4,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -26,11 +28,14 @@ import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.HarnessRulesService;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
+import com.taskforce.tf_api.core.harness.rules.RulesFloor;
 import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.Issue;
+import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.core.model.KnowledgeNode;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
+import com.taskforce.tf_api.core.repository.IssueRepository;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.AiMeter;
 import com.taskforce.tf_api.core.service.IssueService;
@@ -77,6 +82,7 @@ public class TrialAgentLoop {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM", Locale.ENGLISH);
 
     private final DeliveryRunRepository runRepository;
+    private final IssueRepository issueRepository;
     private final IssueService issueService;
     private final BrainSearchService search;
     private final BrainAccessGuard access;
@@ -90,11 +96,12 @@ public class TrialAgentLoop {
     private final ExecutorService worker;
     private final Map<String, Instant> known = new ConcurrentHashMap<>();
 
-    public TrialAgentLoop(DeliveryRunRepository runRepository, IssueService issueService, BrainSearchService search,
-                          BrainAccessGuard access, HarnessRulesService rulesService, LlmClient llm, AiMeter meter,
-                          DeliveryActivityService activity, MissionEvidenceService evidence,
+    public TrialAgentLoop(DeliveryRunRepository runRepository, IssueRepository issueRepository, IssueService issueService,
+                          BrainSearchService search, BrainAccessGuard access, HarnessRulesService rulesService, LlmClient llm,
+                          AiMeter meter, DeliveryActivityService activity, MissionEvidenceService evidence,
                           ObjectProvider<DeliveryRunner> runner, TransactionTemplate tx) {
         this.runRepository = runRepository;
+        this.issueRepository = issueRepository;
         this.issueService = issueService;
         this.search = search;
         this.access = access;
@@ -146,9 +153,19 @@ public class TrialAgentLoop {
     // La mission
     // -------------------------------------------------------------------------
 
-    /** Ce qui ne change pas pendant la mission, lu dans une transaction courte. */
+    /**
+     * Ce qui ne change pas pendant la mission, lu dans une transaction courte. Avec ce que la tâche tient du dehors à son
+     * début, comme le dossier l'écrit (ADR-032) : l'outil d'où elle a été importée, son texte ou l'un de ses commentaires
+     * écrits par un agent.
+     */
     record Mission(Long runId, Long issueId, Long projectId, Long workspaceId, String slug, Long userId, String person,
-                   String email, String model, String issueKey, RulesBundle rules) {
+                   String email, String model, String issueKey, RulesBundle rules, String importedFrom,
+                   boolean writtenByAgent, boolean commentByAgent) {
+
+        /** La tâche tient un contenu du dehors dès le début de la mission. */
+        boolean untrusted() {
+            return importedFrom != null || writtenByAgent || commentByAgent;
+        }
     }
 
     void run(Long runId) {
@@ -182,11 +199,21 @@ public class TrialAgentLoop {
             new HarnessRulesService.Work(project.getId(), null, run.getStartedBy().getId()));
         Mission mission = new Mission(runId, issue.getId(), project.getId(), project.getWorkspace().getId(),
             project.getWorkspace().getSlug(), run.getStartedBy().getId(), person, run.getStartedBy().getEmail(),
-            run.getModel(), project.getIdentifier() + "-" + issue.getSequenceNumber(), rules);
+            run.getModel(), project.getIdentifier() + "-" + issue.getSequenceNumber(), rules, issue.getImportedFrom(),
+            issue.isWrittenByAgent(), commentedByAnotherAgent(issue));
         runRepository.recordRules(runId, rules.version(), rules.digest());
         // Le dossier s'ouvre avec la demande telle qu'elle part et le paquet de règles de la mission (TF-J2-7).
         runRepository.findById(runId).ifPresent(fresh -> evidence.open(fresh, rules, null, Map.of()));
         return mission;
+    }
+
+    /**
+     * Un agent autre que lui a écrit l'un des commentaires de la tâche. Les siens ne comptent pas : chacun n'a pu partir que
+     * d'un run sans contenu du dehors, sinon le socle l'arrêtait, et compter le sien arrêtait chaque run suivant sur la même
+     * tâche (R159 de #598, M2). Ceux des autres agents comptent toujours.
+     */
+    static boolean commentedByAnotherAgent(Issue issue) {
+        return issue.commentedByAgentBesides(TrialAgentProvider::wrote);
     }
 
     private void work(Mission m) throws Exception {
@@ -197,15 +224,24 @@ public class TrialAgentLoop {
         IssueResponse issue = issueService.getIssue(m.slug(), m.projectId(), m.issueId(), m.userId());
         List<ChecklistItemResponse> checklist = issueService.listChecklist(m.slug(), m.projectId(), m.issueId(), m.userId());
         List<IssueCommentResponse> comments = issueService.listComments(m.slug(), m.projectId(), m.issueId(), m.userId());
-        List<IssueResponse> others = issueService.listIssues(m.slug(), m.projectId(), m.userId()).stream()
+        // Pas le titre d'une autre issue venue du dehors, importée ou écrite par un agent (ADR-032) : le commentaire n'en a
+        // pas besoin, et le compter comme du dehors empêcherait l'agent de répondre dans tout le projet. Les issues
+        // ordinaires prennent sa place ; le brief dit seulement que la liste n'est pas complète.
+        Set<Long> found = tx.execute(status -> issueRepository.findIdsFromOutside(m.projectId()));
+        Set<Long> fromOutside = found == null ? Set.of() : found;
+        List<IssueResponse> listed = issueService.listIssues(m.slug(), m.projectId(), m.userId()).stream()
             .filter(other -> !other.getId().equals(m.issueId()) && !other.isArchived())
+            .toList();
+        List<IssueResponse> others = listed.stream()
+            .filter(other -> !fromOutside.contains(other.getId()))
             .limit(MAX_OTHER_ISSUES)
             .toList();
+        boolean leftOut = listed.stream().anyMatch(other -> fromOutside.contains(other.getId()));
         String query = issue.getTitle() + (issue.getDescription() == null ? "" : " " + issue.getDescription());
         List<KnowledgeNode> notes = notes(m, query);
 
         String system = systemPrompt(m.model(), m.person());
-        String task = taskPrompt(issue, checklist, comments, others, notes);
+        String task = taskPrompt(issue, checklist, comments, others, leftOut, notes);
         List<Map<String, Object>> messages = List.of(
             Map.of("role", "system", "content", system),
             Map.of("role", "user", "content", task));
@@ -227,9 +263,12 @@ public class TrialAgentLoop {
 
         // La porte : la demande, puis la règle de l'espace sur un commentaire, comme pour un agent délégué.
         event(m, "tool", "add_comment", "Posts its answer as a comment on " + m.issueKey(), null, null);
-        RulesEngine.Decision decision = RulesEngine.decide(m.rules(), Map.of("action", "comment.create", "tool", "add_comment"));
+        Map<String, String> facts = facts(m);
+        RulesEngine.Decision decision = RulesEngine.decide(m.rules(), facts);
         String rule = decision.rule() == null ? null : decision.rule().id();
-        event(m, "decision", "add_comment", "comment.create", decision.effect(), rule);
+        // La décision garde ses faits : qui vérifie le dossier la rejuge, et voit que l'action portait le contenu du dehors.
+        record(m, new RunnerEventsRequest.Event("decision", "add_comment", "comment.create", decision.effect(), rule, null,
+            List.of(facts), null, null, null, null, null));
         if (RulesEngine.DENY.equals(decision.effect())) {
             String reason = decision.rule() == null ? "" : " " + decision.rule().reason();
             event(m, "denied", "add_comment", "The rules of this workspace refuse a comment." + reason, null, null);
@@ -240,9 +279,21 @@ public class TrialAgentLoop {
             finish(m.runId(), failed("The rules of this workspace refuse a comment, so nothing was posted." + reason));
             return;
         }
+        String outside = rule != null && RulesFloor.THREE_AT_ONCE.id().equals(rule)
+            ? CortexGate.fromWhere(DeliveryActivityService.outsideSinceStart(m.issueKey(), m.importedFrom(), m.writtenByAgent(),
+                m.commentByAgent())) : null;
+        if (outside != null) {
+            // Le socle demande : rien ne part, et la mission dit pourquoi, avec les mots de la carte d'une demande (F1, et
+            // R161 de #598, M1).
+            event(m, "error", "add_comment", "TaskForce asks a person before this comment: the agent read " + outside + ".",
+                null, null);
+            finish(m.runId(), failed("The agent read " + outside + ". " + CortexGate.CARRIES + ", so TaskForce asks a person "
+                + "before this comment. The agent can't wait for an answer yet: nothing was posted."));
+            return;
+        }
         if (!RulesEngine.ALLOW.equals(decision.effect())) {
             event(m, "error", "add_comment", "The rules ask before a comment", null, null);
-            finish(m.runId(), failed("The rules of this workspace ask before a comment, and Cortex can't wait "
+            finish(m.runId(), failed("The rules of this workspace ask before a comment, and the agent can't wait "
                 + "for an answer yet: nothing was posted."));
             return;
         }
@@ -260,6 +311,21 @@ public class TrialAgentLoop {
         event(m, "text", null, "Answered in a comment on " + m.issueKey() + " (" + words + " words)", null, null);
         finish(m.runId(), new DeliveryPoll(DeliveryRunStatus.DONE, name + " answered in a comment on "
             + m.issueKey() + ".", null, null));
+    }
+
+    /**
+     * Ce que la règle juge du commentaire, comme pour un agent délégué : l'action, l'outil, l'acteur, et ce que l'agent a
+     * en main. Il lit toujours des données de l'entreprise (l'issue, les autres issues, les notes) ; une tâche importée,
+     * ou qu'un agent a écrite ou commentée par TaskForce, est en plus un contenu du dehors (ADR-032).
+     */
+    static Map<String, String> facts(Mission m) {
+        Map<String, String> facts = new LinkedHashMap<>();
+        facts.put("action", "comment.create");
+        facts.put("tool", "add_comment");
+        facts.put("actor", "agent");
+        if (m.untrusted()) facts.put("untrusted", "true");
+        facts.put("sensitive", "true");
+        return facts;
     }
 
     private boolean stillRunning(Long runId) {
@@ -321,8 +387,10 @@ public class TrialAgentLoop {
             + "- You only write this comment: do not say that you created, moved, assigned or changed anything.";
     }
 
+    /** Le brief de la tâche ; {@code leftOut} : des issues du projet n'y sont pas, dont le texte vient du dehors. */
     static String taskPrompt(IssueResponse issue, List<ChecklistItemResponse> checklist,
-                             List<IssueCommentResponse> comments, List<IssueResponse> others, List<KnowledgeNode> notes) {
+                             List<IssueCommentResponse> comments, List<IssueResponse> others, boolean leftOut,
+                             List<KnowledgeNode> notes) {
         StringBuilder sb = new StringBuilder();
         sb.append("The issue ").append(issue.getIdentifier()).append(": ").append(issue.getTitle()).append('\n');
         List<String> facts = new ArrayList<>();
@@ -352,6 +420,10 @@ public class TrialAgentLoop {
             sb.append("Other issues of the project:\n");
             others.forEach(other -> sb.append("- ").append(other.getIdentifier()).append(' ').append(other.getTitle())
                 .append(other.getStatus() == null ? "" : " (" + other.getStatus().getName() + ")").append('\n'));
+        }
+        if (leftOut) {
+            sb.append(others.isEmpty() ? "The other issues of the project are not listed here"
+                : "This list leaves out some issues of the project").append(": do not say that no other issue exists.\n");
         }
         if (!notes.isEmpty()) {
             sb.append("\nNotes of the workspace that may relate:\n");

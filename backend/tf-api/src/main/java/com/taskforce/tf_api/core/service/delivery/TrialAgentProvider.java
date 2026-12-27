@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 
 import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
+import com.taskforce.tf_api.core.model.IssueComment;
 import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.service.AiStatusService;
 import com.taskforce.tf_api.core.service.ai.AiProvider;
@@ -28,6 +29,8 @@ public class TrialAgentProvider implements DeliveryAgentProvider {
 
     public static final String KEY = "taskforce-agent";
     static final String NAME = "Cortex";
+    /** Le début du nom sous lequel il écrit : Cortex, puis le modèle (« Cortex · qwen3:8b »). */
+    static final String VIA_PREFIX = NAME + " · ";
     /** La taille de {@code issue_activity.via} et de {@code issue_comments.via}. */
     static final int MAX_NAME = 60;
 
@@ -51,8 +54,20 @@ public class TrialAgentProvider implements DeliveryAgentProvider {
 
     /** Le nom à l'écran d'une mission sur ce modèle : Cortex, puis le modèle. */
     static String named(String model) {
-        String name = NAME + " · " + model;
+        String name = VIA_PREFIX + model;
         return name.length() <= MAX_NAME ? name : name.substring(0, MAX_NAME);
+    }
+
+    /**
+     * Un commentaire que l'agent à l'essai a écrit lui-même, tel que la base le dit de son auteur, jamais d'après son texte
+     * (R159 de #598, M2) : écrit par un agent, sous son nom à lui, que le serveur pose ({@link #named}), et jamais modifié
+     * depuis. Aucun autre auteur n'écrit sous ce nom : le serveur MCP n'en pose aucun, Cortex dans la conversation écrit
+     * « Cortex », la session d'une mission prend le nom de son agent, et un runner ne réclame que les missions de Claude
+     * Code. Un commentaire modifié ensuite garde son nom, mais plus son texte : il compte comme celui d'un autre agent.
+     */
+    public static boolean wrote(IssueComment comment) {
+        return comment.isWrittenByAgent() && !comment.isEdited() && comment.getVia() != null
+            && comment.getVia().startsWith(VIA_PREFIX);
     }
 
     @Override

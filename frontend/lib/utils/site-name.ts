@@ -71,13 +71,65 @@ export function decodePunycode(input: string): string | null {
   return String.fromCodePoint(...output)
 }
 
+/** Un chiffre de Punycode : 0 à 25 en `a` à `z`, 26 à 35 en `0` à `9`. */
+function digitChar(d: number): string {
+  return String.fromCharCode(d < 26 ? 0x61 + d : d + 22)
+}
+
+/** Un nom en Punycode (RFC 3492), sans son `xn--` : ce que le serveur réencode pour s'assurer qu'une étiquette se relit. */
+export function encodePunycode(input: string): string {
+  const points = Array.from(input, (char) => char.codePointAt(0) ?? 0)
+  let output = points.filter((p) => p < 0x80).map((p) => String.fromCharCode(p)).join("")
+  const basic = output.length
+  let handled = basic
+  if (basic > 0) output += "-"
+  let n = INITIAL_N
+  let delta = 0
+  let bias = INITIAL_BIAS
+  while (handled < points.length) {
+    const m = Math.min(...points.filter((p) => p >= n))
+    delta += (m - n) * (handled + 1)
+    n = m
+    for (const p of points) {
+      if (p < n) delta++
+      if (p !== n) continue
+      let q = delta
+      for (let k = BASE; ; k += BASE) {
+        const t = k <= bias ? T_MIN : k >= bias + T_MAX ? T_MAX : k - bias
+        if (q < t) break
+        output += digitChar(t + ((q - t) % (BASE - t)))
+        q = Math.floor((q - t) / (BASE - t))
+      }
+      output += digitChar(q)
+      bias = adapt(delta, handled + 1, handled === basic)
+      delta = 0
+      handled++
+    }
+    delta++
+    n++
+  }
+  return output
+}
+
+const FORMAT = /\p{Cf}/u
+const UNFIT = /[\p{Cc}\p{Co}\p{Cs}\p{Zs}\p{Zl}\p{Zp}\p{Noncharacter_Code_Point}]/u
+
+/** Un caractère qu'aucun nom de site ne tient, comme le serveur en juge : de contrôle, de format hors les deux liants, privé, d'espace, un non-caractère. */
+function unfit(char: string): boolean {
+  return UNFIT.test(char) || (FORMAT.test(char) && char !== "\u200c" && char !== "\u200d")
+}
+
 /**
- * Une étiquette `xn--` que le web lit : elle se décode en un nom hors ASCII, et l'URL standard la relit à l'identique.
- * `xn--a` se décode en un caractère de contrôle, que le navigateur et le runner refusent (R159 de #595).
+ * Une étiquette `xn--` que le web lit, jugée comme le serveur la juge (R159 de #595) : elle se décode en un nom hors ASCII,
+ * qui se réencode à l'identique, en NFC, sans caractère qu'aucun nom ne tient ; et l'URL standard la relit à l'identique.
+ * `xn--a` se décode en un caractère de contrôle : refusée ici même là où l'URL du navigateur l'accepte, comme celle du
+ * Chromium de l'app, qui la lit sans erreur là où Node la refuse (R161 de #595, second tour, F1).
  */
 export function readsBack(label: string): boolean {
-  const decoded = decodePunycode(label.slice(4))
-  if (decoded === null || !/[^\x00-\x7f]/.test(decoded)) return false
+  const encoded = label.slice(4).toLowerCase()
+  const decoded = decodePunycode(encoded)
+  if (decoded === null || !/[^\x00-\x7f]/.test(decoded) || encodePunycode(decoded) !== encoded
+    || decoded.normalize("NFC") !== decoded || Array.from(decoded).some(unfit)) return false
   try {
     return new URL(`https://${label}/`).hostname === label.toLowerCase()
   } catch {
@@ -85,12 +137,27 @@ export function readsBack(label: string): boolean {
   }
 }
 
-/** Le nom d'un site en Unicode : chaque étiquette `xn--` que le web lit décodée, les autres telles quelles (R159 de #595). */
+/**
+ * Les points qui séparent les étiquettes d'un nom, ceux d'UTS #46 comme dans un navigateur : le point, et les trois qu'il lit
+ * comme lui (point idéographique, point pleine chasse, point idéographique demi-chasse). `READ_AS_DOT` : ces trois-là.
+ */
+export const LABEL_DOT = /[.\u3002\uFF0E\uFF61]/u
+export const READ_AS_DOT = /[\u3002\uFF0E\uFF61]/u
+
+/** Les étiquettes d'un nom, coupé sur chacun de ses points ({@link LABEL_DOT}). */
+export function labelsOf(host: string): string[] {
+  return host.split(LABEL_DOT)
+}
+
+/**
+ * Le nom d'un site en Unicode : chaque étiquette `xn--` que le web lit décodée, les autres telles quelles (R159 de #595). Les
+ * points restent ceux qui sont écrits.
+ */
 export function unicodeHost(host: string): string {
-  return host.split(".").map((label) => {
-    if (!/^xn--/i.test(label) || !readsBack(label)) return label
-    return decodePunycode(label.slice(4)) ?? label
-  }).join(".")
+  return host.split(/([.\u3002\uFF0E\uFF61])/u).map((part, at) => {
+    if (at % 2 === 1 || !/^xn--/i.test(part) || !readsBack(part)) return part
+    return decodePunycode(part.slice(4)) ?? part
+  }).join("")
 }
 
 /** Ce qui nomme le site dans une adresse : le nom, entre un `nom@` et un port. */
@@ -165,7 +232,7 @@ function scriptOf(char: string): string {
  * UTS #39 (`exаmple` avec un а cyrillique, pas `例え`). Jugé sur le nom lisible : `xn--exmple-4nf` le mêle aussi.
  */
 export function mixesAlphabets(host: string): boolean {
-  return unicodeHost(host).split(".").some((label) => {
+  return labelsOf(unicodeHost(host)).some((label) => {
     const scripts = new Set(Array.from(label).filter((char) => LETTER.test(char)).map(scriptOf))
     return scripts.size > 1 && !TOGETHER.some((allowed) => [...scripts].every((script) => allowed.includes(script)))
   })
