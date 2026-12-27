@@ -47,9 +47,11 @@ const TRUSTED = { frank: { sub: 'trusted-frank', name: 'Frank Existing', email: 
 const ACCOUNTS = ['carol', 'eve.refused', 'frank'].map((name) => `${name}@${DOMAIN}`);
 
 let failures = 0;
-const ok = (what) => console.log(`ok    ${what}`);
+// One line per check: what a page said stays on its line.
+const line = (what) => String(what).replace(/[\r\n]+/g, ' ');
+const ok = (what) => console.log(`ok    ${line(what)}`);
 const wrong = (what) => {
-  console.log(`FAIL  ${what}`);
+  console.log(`FAIL  ${line(what)}`);
   failures += 1;
 };
 const check = (what, condition, detail = '') => (condition ? ok(what) : wrong(detail ? `${what}: ${detail}` : what));
@@ -172,7 +174,31 @@ const decode = (text) =>
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&amp;/g, '&');
-const textOf = (html) => decode(html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ');
+// The words of a page, to compare with what Keycloak should say: tags become spaces, and scripts and styles are left out.
+// It reads the page once, tag by tag, and never builds HTML.
+const textOf = (html) => {
+  const lower = html.toLowerCase();
+  const words = [];
+  let at = 0;
+  while (at < html.length) {
+    const open = html.indexOf('<', at);
+    if (open < 0) {
+      words.push(html.slice(at));
+      break;
+    }
+    words.push(html.slice(at, open), ' ');
+    const close = html.indexOf('>', open);
+    if (close < 0) break;
+    const name = /^<([a-z]+)/.exec(lower.slice(open, open + 10))?.[1];
+    at = close + 1;
+    if (name === 'script' || name === 'style') {
+      const end = lower.indexOf(`</${name}`, at);
+      const after = end < 0 ? -1 : html.indexOf('>', end);
+      at = after < 0 ? html.length : after + 1;
+    }
+  }
+  return decode(words.join('')).replace(/\s+/g, ' ');
+};
 
 class Browser {
   constructor(name) {
