@@ -329,7 +329,7 @@ describe('LoginForm Component', () => {
       });
     });
 
-    it('offers the password reset when the account has one more step', async () => {
+    it('keeps the password reset on the page when the account has one more step', async () => {
       const { toast } = await import('sonner');
       const { SignInRefused } = await import('@/lib/api/auth-service');
       mockLogin.mockRejectedValue(new SignInRefused('Your account needs one more step.', 'reset'));
@@ -340,12 +340,14 @@ describe('LoginForm Component', () => {
       await user.type(screen.getByLabelText(/^password$/i), 'Password123!');
       await user.click(screen.getByRole('button', { name: /^sign in$/i }));
 
-      await waitFor(() => expect(toast.error).toHaveBeenCalled());
-      const options = vi.mocked(toast.error).mock.calls.at(-1)?.[1] as { description: string; action: { label: string; onClick: () => void } };
-      expect(options.description).toBe('Your account needs one more step.');
-      expect(options.action.label).toBe('Reset password');
-      options.action.onClick();
-      expect(mockPush).toHaveBeenCalledWith('/auth/forgot-password');
+      const refusal = await screen.findByRole('alert');
+      expect(refusal).toHaveTextContent('Your account needs one more step.');
+      expect(screen.getByRole('link', { name: 'Reset password' })).toHaveAttribute('href', '/auth/forgot-password');
+      expect(toast.error).not.toHaveBeenCalled();
+
+      // Another address: the sentence was about the first one, and goes.
+      await user.type(screen.getByLabelText(/email/i), 'x');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
     it('should show fallback error message when error has no message', async () => {
