@@ -1,13 +1,15 @@
 import type { NextConfig } from "next";
 import { readFileSync } from "node:fs";
 
-// Version PRODUIT UNIQUE affichée au footer (ex. « v0.18.0 »), à la place du SHA de commit opaque.
-// UN seul numéro pour tout TaskForce, identique au footer de la landing. Source de vérité :
-// `frontend/product-version.json` (`version`), bumpée au release via `scripts/bump-product-version.mjs`
-// (qui écrit AUSSI `landing-page/src/product-version.ts` pour garder les deux footers en sync - les
-// deux contextes de build Docker étant isolés). La CI crée le tag `taskforce-v<version>`. Repli sur le
-// tag frontend (package.json) si le fichier manque. Injectée via `env` ci-dessous → inlinée
-// client+serveur. Distincte de NEXT_PUBLIC_APP_VERSION (SHA posé par l'auto-deploy VM), gardé au survol.
+// Version affichée de l'app (ex. « v0.18.0 »), à la place du SHA de commit opaque. Injectée via `env`
+// ci-dessous → inlinée client+serveur. Distincte de NEXT_PUBLIC_APP_VERSION (SHA posé par l'auto-deploy VM),
+// gardé au survol.
+// - Sur le web : la version PRODUIT unique, `frontend/product-version.json` (`version`), bumpée au release via
+//   `scripts/bump-product-version.mjs` ; la CI crée le tag `taskforce-v<version>`. Repli sur le tag frontend
+//   (package.json) si le fichier manque.
+// - Dans l'app desktop (`NEXT_PUBLIC_DESKTOP=true`) : la version de l'app installée, celle que montrent son
+//   installeur, ses mises à jour et le site (`desktop/package.json`, construit avec elle par desktop-release.yml).
+//   Repli sur la version produit si le fichier manque.
 function readProductVersion(): string {
   try {
     return (JSON.parse(readFileSync("./product-version.json", "utf8")) as { version: string }).version;
@@ -15,7 +17,14 @@ function readProductVersion(): string {
     return (JSON.parse(readFileSync("./package.json", "utf8")) as { version: string }).version;
   }
 }
-const APP_SEMVER = readProductVersion();
+function readDesktopVersion(): string | null {
+  try {
+    return (JSON.parse(readFileSync("../desktop/package.json", "utf8")) as { version: string }).version;
+  } catch {
+    return null;
+  }
+}
+const APP_SEMVER = (process.env.NEXT_PUBLIC_DESKTOP === "true" && readDesktopVersion()) || readProductVersion();
 
 // CSP adaptée App Router Next.js :
 // - unsafe-inline requis pour Tailwind (styles inline) et Next.js hydration

@@ -1,7 +1,8 @@
 /**
- * La version affichée de l'app : la version PRODUIT unique (« v1.7.0 », le même numéro que le site ; source
- * `frontend/product-version.json`, injectée par next.config) plutôt que le SHA opaque, qui reste lisible au survol.
- * Montrée au pied des pages de connexion et dans le menu du compte.
+ * La version affichée de l'app plutôt que le SHA opaque, qui reste lisible au survol : sur le web, la version PRODUIT
+ * unique (« v1.7.0 », `frontend/product-version.json`) ; dans l'app desktop, celle de l'app installée
+ * (`desktop/package.json`). next.config choisit au build. Montrée au pied des pages de connexion et dans le menu du
+ * compte.
  */
 export interface AppVersion {
   label: string;
