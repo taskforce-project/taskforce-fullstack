@@ -25,7 +25,8 @@ import com.taskforce.tf_api.core.harness.rules.RulesEngine.Decision;
  * l'exception à R1 pour la lecture du web (ADR-032) : une recherche ou une page lue est une lecture quand le socle voit ce
  * qui part (la requête, l'adresse et son hôte) et que l'hôte est sur l'internet public. Elle reste sous les deux autres
  * gardes : un secret ne part pas ; après un contenu de dehors, sur des données de l'entreprise, une page qu'aucune personne
- * n'a fournie est demandée. Au socle 1, et pour une lecture dont il ne voit pas ce qui part, une lecture du web reste une
+ * n'a fournie est demandée. Des titres ou des noms seuls du dehors (l'état léger) suffisent pour elle : l'agent en compose
+ * l'adresse, et elle part vers l'hôte qu'elle nomme. Au socle 1, et pour une lecture dont il ne voit pas ce qui part, une lecture du web reste une
  * sortie à sens unique.</p>
  *
  * <p>Au socle 2 encore, cocher une ligne de la checklist de l'issue de la mission est une écriture dans la copie : un bit
@@ -33,7 +34,8 @@ import com.taskforce.tf_api.core.harness.rules.RulesEngine.Decision;
  * Décocher, ou cocher la ligne d'une autre issue, reste une sortie réversible.</p>
  *
  * <p>Les faits qu'il lit : {@code actor} ({@code agent} ou {@code person} ; absent, c'est un agent), {@code secret},
- * {@code untrusted} et {@code sensitive} ({@code "true"} quand ils tiennent), et pour une lecture du web {@code query},
+ * {@code untrusted}, {@code titles} (seuls des titres ou des noms du dehors) et {@code sensitive} ({@code "true"} quand ils
+ * tiennent), et pour une lecture du web {@code query},
  * {@code url}, {@code host} et {@code source} ({@code provided} pour une adresse fournie par une personne), et pour une
  * ligne de checklist {@code change} ({@code checklist.done}), {@code done} et {@code issue} ({@code mission} pour l'issue
  * de la mission). Ceux qui jugent
@@ -175,8 +177,12 @@ public final class RulesFloor {
         if (IRREVERSIBLE.equals(actionClass) || (rule != null && !reversible(rule))) {
             return new Decision(RulesEngine.ASK, IRREVERSIBLE_NEEDS_PERSON);
         }
-        if (isTrue(facts.get("untrusted")) && isTrue(facts.get("sensitive"))
-                && (goesOut(actionClass, rule) || carriesOut(facts, floor))) {
+        boolean sensitive = isTrue(facts.get("sensitive"));
+        if (sensitive && isTrue(facts.get("untrusted")) && (goesOut(actionClass, rule) || carriesOut(facts, floor))) {
+            return new Decision(RulesEngine.ASK, THREE_AT_ONCE);
+        }
+        // L'état léger : après des titres ou des noms seuls du dehors, seule la page qu'aucune personne n'a fournie se demande.
+        if (sensitive && isTrue(facts.get("titles")) && carriesOut(facts, floor)) {
             return new Decision(RulesEngine.ASK, THREE_AT_ONCE);
         }
         return decision;

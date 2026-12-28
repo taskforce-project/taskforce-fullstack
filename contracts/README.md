@@ -62,7 +62,8 @@ compiles the module again from the Java sources and refuses a difference with th
    reading the web is a `read` when the floor sees what leaves (a search with its `query`, a page with its `url` and a
    `host` on the public internet), and irreversible otherwise: a local or private host is not the web. After content
    from outside (`untrusted`), with company data at hand (`sensitive`), a page whose `source` is not `provided` is an
-   exit, and the floor asks a person (`floor-three-at-once`); a search never is. A page whose `url` carries a tab, a line
+   exit, and the floor asks a person (`floor-three-at-once`); a search never is. Titles or names alone from outside
+   (`titles`, the light state) are enough for that page, and for nothing else: the agent composes its address. A page whose `url` carries a tab, a line
    feed or a carriage return is refused as if it carried a secret (`floor-no-secret`): the URL standard removes them
    before sending, so what leaves is not what was judged. The runner also reads an address as it leaves (its `href`):
    when that carries a secret, the call is marked `secret` and the address withheld. Checking an item of the mission's
