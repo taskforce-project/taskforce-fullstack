@@ -436,8 +436,8 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
             Map.of("i", parentIssue));
         jdbc.update("UPDATE issue_comments SET written_by_agent = true, written_by_run_id = 4242 WHERE issue_id = :i",
             Map.of("i", parentIssue));
-        jdbc.update("UPDATE issue_checklist_items SET origin = 'TEXT', written_by_run_id = 4242 WHERE issue_id = :i",
-            Map.of("i", parentIssue));
+        jdbc.update("UPDATE issue_checklist_items SET origin = 'TEXT', written_by_run_id = 4242, is_done = true, "
+            + "checked_by_run_id = 4242 WHERE issue_id = :i", Map.of("i", parentIssue));
         Path file = exported();
 
         for (Map.Entry<String, BundleSource> answer
@@ -450,6 +450,10 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
             assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_run_id IS NOT NULL" + scope, imported)).isZero();
             assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE written_by_run_id IS NOT NULL" + scope, imported))
                 .isZero();
+            // La mission qui a coché une ligne non plus (V143) : la coche reste, celle d'une personne.
+            assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE checked_by_run_id IS NOT NULL" + scope, imported))
+                .isZero();
+            assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE is_done" + scope, imported)).isPositive();
             assertThat(count("SELECT count(*) FROM issues WHERE project_id = :p AND written_by_agent", imported)).isEqualTo(1);
             assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_agent" + scope, imported)).isEqualTo(1);
             assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TEXT");

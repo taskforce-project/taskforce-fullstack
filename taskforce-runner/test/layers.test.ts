@@ -301,3 +301,35 @@ describe("la porte du poste devant les règles de l'entreprise", () => {
     }
   });
 });
+
+// B2a : cocher une ligne de la checklist de sa propre issue n'envoie rien hors de TaskForce. Une mission stricte ne le demande
+// plus ; décocher, ou cocher la ligne d'une autre issue, se demande toujours.
+describe("une ligne cochée de sa propre issue", () => {
+  const strict = Exposure.forMission("acme/app", "private", "jira");
+  const judged = (input: Record<string, unknown>): Decision =>
+    decideAll(defaults, strict.with(toolFacts("mcp__taskforce__check_checklist_item", input, WORK, WORK, undefined, 55)));
+
+  it("dit ce qu'elle devient, et si c'est l'issue de la mission", () => {
+    assert.deepEqual(toolFacts("mcp__taskforce__check_checklist_item", { projectId: 12, issueId: 55, itemId: 31, done: true }, WORK,
+      WORK, undefined, 55), [{ action: "issue.update", tool: "mcp__taskforce__check_checklist_item", change: "checklist.done",
+      done: "true", issue: "mission" }]);
+    // Sans l'issue de la mission, ou un done qui n'est pas un booléen : rien ne le dit.
+    assert.deepEqual(toolFacts("mcp__taskforce__check_checklist_item", { issueId: 55, done: "true" }, WORK),
+      [{ action: "issue.update", tool: "mcp__taskforce__check_checklist_item", change: "checklist.done" }]);
+  });
+
+  it("cochée sur l'issue de la mission, une mission stricte ne demande pas", () => {
+    const d = judged({ projectId: 12, issueId: 55, itemId: 31, done: true });
+    assert.equal(d.effect, "allow");
+    assert.equal(d.rule?.id, "update-issue");
+  });
+
+  it("décochée, ou sur une autre issue, elle demande", () => {
+    for (const input of [{ projectId: 12, issueId: 55, itemId: 31, done: false }, { projectId: 12, issueId: 56, itemId: 31, done: true },
+      { projectId: 12, issueId: "55", itemId: 31, done: true }, { projectId: 12, issueId: 55, itemId: 31, done: "true" }]) {
+      const d = judged(input);
+      assert.equal(d.effect, "ask", JSON.stringify(input));
+      assert.equal(d.rule?.id, "floor-three-at-once", JSON.stringify(input));
+    }
+  });
+});

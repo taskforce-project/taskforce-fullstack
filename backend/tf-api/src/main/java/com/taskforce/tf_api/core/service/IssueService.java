@@ -723,9 +723,14 @@ public class IssueService {
         return ChecklistItemResponse.from(checklistRepository.save(item));
     }
 
+    /** Ce que la session d'une mission lit quand elle recoche une ligne qu'une personne a décochée (V143). */
+    public static final String UNCHECKED_BY_A_PERSON = "A person unchecked this item, so only a person can check it again. "
+        + "Say in your summary that you think it is done.";
+
     /**
      * Met à jour une ligne de la checklist. La cocher ou la décocher entre à l'activité de l'issue, avec son texte : par
-     * la personne, ou par l'agent d'une mission qui coche ce qu'il a fait, en son nom.
+     * la personne, ou par l'agent d'une mission qui coche ce qu'il a fait, en son nom. Qui l'a cochée, et ce qu'une
+     * personne a décoché, restent sur la ligne (V143).
      */
     @Transactional
     public ChecklistItemResponse updateChecklistItem(String slug, Long projectId, Long issueId, Long itemId,
@@ -740,8 +745,13 @@ public class IssueService {
             item.setContent(request.getContent().trim());
         }
         boolean toggled = request.getDone() != null && request.getDone() != item.isDone();
+        Long mission = DelegatedAgent.missionRun().orElse(null);
+        // Ce qu'une personne a décoché, seule une personne le recoche : la session d'une mission ne le fait pas (V143).
+        if (toggled && request.getDone() && item.isUncheckedByPerson() && mission != null) {
+            throw new BusinessException(UNCHECKED_BY_A_PERSON);
+        }
         if (toggled) {
-            item.setDone(request.getDone());
+            item.toggled(request.getDone(), !DelegatedAgent.agentWrites(), mission);
             logActivity(issue, resolveUser(userId),
                 request.getDone() ? IssueActivityType.CHECKLIST_CHECKED : IssueActivityType.CHECKLIST_UNCHECKED,
                 null, item.getContent());

@@ -28,9 +28,15 @@ import com.taskforce.tf_api.core.harness.rules.RulesEngine.Decision;
  * n'a fournie est demandée. Au socle 1, et pour une lecture dont il ne voit pas ce qui part, une lecture du web reste une
  * sortie à sens unique.</p>
  *
+ * <p>Au socle 2 encore, cocher une ligne de la checklist de l'issue de la mission est une écriture dans la copie : un bit
+ * sur sa propre issue, que le serveur garde comme une déclaration de l'agent, et qui n'envoie rien hors de TaskForce.
+ * Décocher, ou cocher la ligne d'une autre issue, reste une sortie réversible.</p>
+ *
  * <p>Les faits qu'il lit : {@code actor} ({@code agent} ou {@code person} ; absent, c'est un agent), {@code secret},
  * {@code untrusted} et {@code sensitive} ({@code "true"} quand ils tiennent), et pour une lecture du web {@code query},
- * {@code url}, {@code host} et {@code source} ({@code provided} pour une adresse fournie par une personne). Ceux qui jugent
+ * {@code url}, {@code host} et {@code source} ({@code provided} pour une adresse fournie par une personne), et pour une
+ * ligne de checklist {@code change} ({@code checklist.done}), {@code done} et {@code issue} ({@code mission} pour l'issue
+ * de la mission). Ceux qui jugent
  * une action les produisent : le runner pour Claude Code, le serveur pour Cortex et pour les gestes d'une personne.</p>
  */
 public final class RulesFloor {
@@ -41,6 +47,8 @@ public final class RulesFloor {
     /**
      * Le socle de ce moteur : 2 depuis l'exception à R1 pour la lecture du web (ADR-032). Un paquet émis pour un socle plus
      * récent ne se juge pas ici : le moteur le refuse plutôt que de le juger avec des gardes qui ne sont plus les siennes.
+     * Le socle 2 est figé à partir de la sortie qui le publie : un assouplissement après elle prend un nouveau numéro, car un
+     * vérificateur d'avant rejugerait l'action permise comme demandée, et lirait une preuve saine comme retouchée.
      */
     public static final int VERSION = 2;
 
@@ -66,6 +74,8 @@ public final class RulesFloor {
     private static final Set<String> REVERSIBLE = Set.of("issue.create", "issue.update", "comment.create",
         "project.create", "knowledge.create");
     private static final Set<String> ONE_WAY = Set.of("mcp.write", "issue.delete", "harness.change");
+    /** Ce que change un {@code issue.update} qui coche ou décoche une ligne de la checklist. */
+    public static final String CHECKLIST_DONE = "checklist.done";
     /** Lire le web : une recherche, une page. Au socle 1, des sorties à sens unique ; au socle 2, des lectures (ADR-032). */
     private static final Set<String> WEB_READS = Set.of("web.search", "web.fetch");
 
@@ -91,7 +101,7 @@ public final class RulesFloor {
         if (READS.contains(action)) {
             return READ;
         }
-        if (SANDBOX.contains(action)) {
+        if (SANDBOX.contains(action) || checksOwnItem(facts, floor)) {
             return SANDBOX_WRITE;
         }
         if (REVERSIBLE.contains(action)) {
@@ -112,6 +122,16 @@ public final class RulesFloor {
             return isPrivate ? REVERSIBLE_EXIT : IRREVERSIBLE;
         }
         return null;
+    }
+
+    /**
+     * L'agent coche une ligne de la checklist de l'issue de sa mission, au socle 2 : {@code done} à {@code true}, rien
+     * d'autre. Sans l'un de ces faits, la règle ne joue pas : décocher efface ce qu'une personne a pu cocher, et une autre
+     * issue n'est pas la sienne.
+     */
+    static boolean checksOwnItem(Map<String, String> facts, int floor) {
+        return floor >= 2 && "issue.update".equals(facts.get("action")) && CHECKLIST_DONE.equals(facts.get("change"))
+            && isTrue(facts.get("done")) && "mission".equals(facts.get("issue"));
     }
 
     /**

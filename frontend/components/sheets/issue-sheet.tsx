@@ -792,6 +792,7 @@ export function SubtasksTab({
 function ChecklistTab({
   issueId, projectId, workspaceSlug,
 }: Readonly<{ issueId: number; projectId: number; workspaceSlug: string }>) {
+  const text = usePreferencesStore((s) => s.t.issueActivity)
   const [items, setItems] = useState<ChecklistItem[]>([])
   const [loading, setLoading] = useState(false)
   const [content, setContent] = useState("")
@@ -826,9 +827,12 @@ function ChecklistTab({
   }
 
   async function toggle(item: ChecklistItem) {
-    setItems((prev) => prev.map((i) => (i.id === item.id ? { ...i, done: !i.done } : i)))
+    // A person checks or unchecks: the agent who had checked it is no longer the one who says so (V143).
+    setItems((prev) => prev.map((i) => (i.id === item.id
+      ? { ...i, done: !i.done, checkedByRunId: null, uncheckedByPerson: i.done } : i)))
     try {
-      await updateChecklistItem(workspaceSlug, projectId, issueId, item.id, { done: !item.done })
+      const saved = await updateChecklistItem(workspaceSlug, projectId, issueId, item.id, { done: !item.done })
+      setItems((prev) => prev.map((i) => (i.id === saved.id ? saved : i)))
     } catch (e) {
       // Rollback optimiste + on explique pourquoi la coche ne tient pas.
       refresh()
@@ -874,6 +878,11 @@ function ChecklistTab({
             {item.done && <CheckIcon className="size-3" />}
           </button>
           <span className={cn("flex-1 text-xs", item.done && "text-muted-foreground line-through")}>{item.content}</span>
+          {item.done && item.checkedByRunId !== null && (
+            <span title={text.checkedByAgentHint} className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              {text.checkedByAgent}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => remove(item)}

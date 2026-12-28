@@ -65,6 +65,9 @@ final class ImportedLevels {
             }
             case "issue_checklist_items" -> {
                 row.putNull("written_by_run_id");
+                // La mission qui a coché la ligne non plus (V143) ; ce qu'une personne a décoché reste, s'il se lit.
+                row.putNull("checked_by_run_id");
+                if (!row.path("unchecked_by_person").isBoolean()) row.remove("unchecked_by_person");
                 level(row, "origin");
             }
             default -> {
