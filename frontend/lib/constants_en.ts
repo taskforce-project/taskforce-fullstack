@@ -3514,7 +3514,7 @@ export const CONSTANTS_EN = {
   issueActivity: {
     system: "System",
     // A checklist item an agent checked: what it says it did, not checked by a person (V143).
-    checkedByAgent: "checked by an agent",
+    checkedByAgent: "checked by the agent, not verified by a person yet",
     checkedByAgentHint: "The agent of a mission checked this item: it says the work is done. Nobody has verified it yet.",
     created: "created",
     createdVia: "created, prepared by {via}",

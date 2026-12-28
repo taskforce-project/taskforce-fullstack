@@ -789,7 +789,7 @@ export function SubtasksTab({
 }
 
 // ─── Checklist (PROD-2.3) ───────────────────────────────────────────────────────
-function ChecklistTab({
+export function ChecklistTab({
   issueId, projectId, workspaceSlug,
 }: Readonly<{ issueId: number; projectId: number; workspaceSlug: string }>) {
   const text = usePreferencesStore((s) => s.t.issueActivity)
@@ -872,17 +872,21 @@ function ChecklistTab({
             aria-label={item.done ? "Uncheck" : "Check"}
             className={cn(
               "flex size-4 shrink-0 items-center justify-center rounded border transition-colors",
-              item.done ? "border-primary bg-primary text-primary-foreground" : "border-border hover:border-foreground/40"
+              // Une case que l'agent a cochée ne se confond pas avec une case faite par une personne (m7 de #609).
+              item.done ? (item.checkedByRunId !== null ? "border-primary text-primary" : "border-primary bg-primary text-primary-foreground") : "border-border hover:border-foreground/40"
             )}
           >
             {item.done && <CheckIcon className="size-3" />}
           </button>
-          <span className={cn("flex-1 text-xs", item.done && "text-muted-foreground line-through")}>{item.content}</span>
-          {item.done && item.checkedByRunId !== null && (
-            <span title={text.checkedByAgentHint} className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-              {text.checkedByAgent}
-            </span>
-          )}
+          {/* L'étiquette de l'agent suit le texte, et se lit sans survol (m7 de #609). */}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className={cn("text-xs", item.done && "text-muted-foreground line-through")}>{item.content}</span>
+            {item.done && item.checkedByRunId !== null && (
+              <span title={text.checkedByAgentHint} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                {text.checkedByAgent}
+              </span>
+            )}
+          </span>
           <button
             type="button"
             onClick={() => remove(item)}
