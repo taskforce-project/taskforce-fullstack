@@ -1,7 +1,9 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { webCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
-import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
+import {
+  MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt, type OutsideText,
+} from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 import { asciiHostOf } from "@/lib/utils/site-name"
 
@@ -458,6 +460,24 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     lines.push({ text: web.untrusted.length === 1 ? fillText(v.webUntrustedOne, { first: web.firstRead ?? "?", seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrusted, { first: web.firstRead ?? "?", count: web.untrusted.length, seqs: web.untrusted.join(", ") }), tone: "warn", alert: true })
   }
+  // Partie dans l'état léger, chaque action de l'agent porte `titles` : sans, le socle n'aurait rien demandé avant une page que
+  // personne n'a donnée (V142). Le vérificateur échoue, la page le met dans l'alerte.
+  const origin = d.origin
+  if (origin.titles.length > 0) {
+    const why = origin.light.includes("textFromTitles") ? v.lightDrafted : v.lightProject
+    lines.push({ text: origin.titles.length === 1 ? fillText(v.lightOne, { why, seq: origin.titles[0] ?? "?" })
+      : fillText(v.light, { why, count: origin.titles.length, seqs: origin.titles.join(", ") }), tone: "warn", alert: true })
+  }
+  // Une pull request ouverte sous l'accord de sa poussée, rejugée sur ce que la personne a accordé, à la visibilité qu'elle a
+  // vue (B2) : ce qui ne tient pas va dans l'alerte, comme le vérificateur échoue.
+  const coverWhy = v.coverWhy as Record<string, string>
+  const visibilities = v.visibility as Record<string, string>
+  for (const cover of d.covers) {
+    lines.push(cover.why === null
+      ? { text: fillText(v.covered, { seq: cover.seq, decision: cover.decision ?? "?",
+        visibility: cover.visibility !== null && Object.hasOwn(visibilities, cover.visibility) ? visibilities[cover.visibility] : "?" }) }
+      : { text: fillText(v.coverFails, { seq: cover.seq, why: coverWhy[cover.why] ?? cover.why }), tone: "warn", alert: true })
+  }
   if (web.unjudged.length > 0) {
     lines.push({ text: web.unjudged.length === 1 ? fillText(v.webUnjudgedOne, { seq: web.unjudged[0] ?? "?" })
       : fillText(v.webUnjudged, { count: web.unjudged.length, seqs: web.unjudged.join(", ") }), tone: "muted" })
@@ -777,7 +797,46 @@ function readLines(r: PageRead, t: Texts): Line[] {
 }
 
 /** 2. Ce que l'agent a lu sur le web (ADR-032) : combien, d'où, puis chaque lecture ; jamais un lien. */
+/** Au-delà, les textes du dehors d'un outil se comptent. */
+const OUTSIDE_SHOWN = 10
+
+/** Des textes du dehors, par leur clé et leur origine ; une origine qu'un serveur plus récent nomme se dit telle quelle. */
+function outsideList(texts: readonly OutsideText[], more: number, t: Texts): string {
+  const w = t.read
+  const from = w.from as Record<string, string>
+  const named = texts.slice(0, OUTSIDE_SHOWN).map((text) => {
+    const where = Object.hasOwn(from, text.from) ? from[text.from] : text.from
+    return text.key === null ? where : fillText(w.outsideText, { key: text.key, from: where })
+  }).join(", ")
+  const rest = texts.length - Math.min(texts.length, OUTSIDE_SHOWN) + more
+  return rest > 0 ? fillText(w.outsideMore, { texts: named, count: rest }) : named
+}
+
+/**
+ * Ce que la mission a eu du dehors par le serveur MCP de TaskForce, d'après la note du serveur à la fin (V142) : chaque
+ * texte lu en entier, ou vu par son titre seul. Un serveur qui ne disait pas d'où viennent ses textes le dit d'une ligne.
+ */
+function throughTaskForce(page: VerificationPage, t: Texts): Line[] {
+  const w = t.read
+  const r = page.reading
+  const lines: Line[] = []
+  for (const read of r.taskforce ?? []) {
+    const whole = read.outside.filter((text) => text.level === "text")
+    const titles = read.outside.filter((text) => text.level === "titles")
+    // Ce qu'aucune note ne nomme se compte avec le dernier niveau qu'elle montre.
+    if (whole.length > 0) lines.push({ text: fillText(w.taskforceRead, { tool: read.tool, texts: outsideList(whole, titles.length === 0 ? read.more : 0, t) }) })
+    if (titles.length > 0) lines.push({ text: fillText(w.taskforceTitles, { tool: read.tool, texts: outsideList(titles, read.more, t) }) })
+  }
+  if (r.taskforce !== null && lines.length === 0) lines.push({ text: w.taskforceNone, tone: "muted" })
+  if (r.unsaid) lines.push({ text: w.unsaid, tone: "muted" })
+  return lines
+}
+
 function reading(page: VerificationPage, t: Texts): Line[] {
+  return [...webReading(page, t), ...throughTaskForce(page, t)]
+}
+
+function webReading(page: VerificationPage, t: Texts): Line[] {
   const w = t.read
   const r = page.reading
   const agents = t.agents as Record<string, string>

@@ -504,3 +504,89 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(alertLines(verdict)).toEqual([])
   })
 })
+
+describe("what the mission had through TaskForce, and where it came from (V142)", () => {
+  const started = (request: Record<string, unknown>) => ({ type: "mission.started",
+    data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, importedFrom: null, ...request } } })
+  const reads = (actor: { kind: string; id: string } = { kind: "server", id: "taskforce" }): Ev => ({ type: "note", actor, data: { kind: "reads", reads: [
+    { tool: "get_issue", calls: 2, outside: [{ key: "WEB-41", from: "imported", level: "text" }] },
+    { tool: "list_issues", calls: 1, outside: [
+      ...Array.from({ length: 11 }, (_, n) => ({ key: `WEB-${n + 1}`, from: "writtenByAgent", level: "titles" })),
+      { key: "WEB-99", from: "somethingNew", level: "titles" }], more: 3 },
+    { tool: "brain_search", calls: 1, outside: [{ key: null, from: "noteFromOutside", level: "people" }] },
+    { tool: "whoami", calls: 1, outside: [] },
+  ] } })
+  const decision = (titles: boolean) => rule("write-sandbox-files", "allow", 1,
+    { action: "file.write", tool: "Write", path: "a.ts", actor: "agent", ...(titles ? { titles: "true" } : {}) })
+
+  it("each text from outside, read whole or seen by its title only, by its key and where it came from", () => {
+    const file = chained([started({ projectNameMarked: false }), reads()], { format: "taskforce-evidence/2" })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+
+    expect(texts).toContain("Read through TaskForce (get_issue): WEB-41 (imported).")
+    const shown = Array.from({ length: 10 }, (_, n) => `WEB-${n + 1} (written by an agent)`).join(", ")
+    expect(texts).toContain(`Seen by its title or name only, through TaskForce (list_issues): ${shown} and 5 more.`)
+    // A level this page does not know counts as a text read whole; a text with no key says where it came from.
+    expect(texts).toContain("Read through TaskForce (brain_search): a note from outside.")
+    expect(texts.join(" ")).not.toMatch(/whoami|did not say/)
+  })
+
+  it("a note a runner wrote says nothing; a note of only texts people wrote says so", () => {
+    const byARunner = chained([started({ projectNameMarked: false }), reads({ kind: "runner", id: "r" })], { format: "taskforce-evidence/2" })
+    expect(sectionLines(byARunner, "read").map((l) => l.text).join(" ")).not.toMatch(/through TaskForce/i)
+
+    const people = chained([started({ projectNameMarked: false }),
+      { type: "note", data: { kind: "reads", reads: [{ tool: "get_issue", calls: 1, outside: [] }] } }], { format: "taskforce-evidence/2" })
+    expect(sectionLines(people, "read")).toContainEqual({ text: "Nothing it had through TaskForce came from outside.", tone: "muted" })
+  })
+
+  it("a server that did not say where the texts came from says so, in one line", () => {
+    const file = chained([started({})], { format: "taskforce-evidence/2" })
+    expect(sectionLines(file, "read")).toContainEqual({ text: "This server did not say where the texts came from.", tone: "muted" })
+  })
+
+  it("started in the light state, an action that does not carry titles: an alert", async () => {
+    const light = chained([started({ projectNameMarked: true }), decision(false)], { format: "taskforce-evidence/2" })
+    const drafted = chained([started({ projectNameMarked: false, textFromTitles: true }), decision(false), decision(false)],
+      { format: "taskforce-evidence/2" })
+    const carried = chained([started({ projectNameMarked: true }), decision(true)], { format: "taskforce-evidence/2" })
+
+    expect(alertLines(verdictLines(verificationPage(light, await checkRecord(light, null)), t)).map((l) => l.text)).toContain(
+      "The name of its project comes from outside, and an action does not carry it (event 2): the floor could not have asked before a page no person gave, so the record does not hold.")
+    expect(alertLines(verdictLines(verificationPage(drafted, await checkRecord(drafted, null)), t)).map((l) => l.text)).toContain(
+      "The task's text was drafted from titles from outside, and 2 actions do not carry it (events 2, 3): the floor could not have asked before a page no person gave, so the record does not hold.")
+    expect(alertLines(verdictLines(verificationPage(carried, await checkRecord(carried, null)), t)).map((l) => l.text).join(" "))
+      .not.toMatch(/does not carry it|do not carry it/)
+  })
+})
+
+describe("a pull request opened under the approval of its push (B2)", () => {
+  const push = { action: "git.push", branch: "tf/web-48", repoVisibility: "private", actor: "agent", sensitive: "true" }
+  const delivery = { title: { sha256: `sha256:${"4".repeat(64)}`, chars: 18 }, body: { sha256: `sha256:${"5".repeat(64)}`, chars: 240 },
+    head: "a".repeat(40), base: "main", repo: "acme/website", visibility: "private" }
+  const mission = (opened: Record<string, unknown> = {}, choice = "PUSH_AND_OPEN"): MissionEvidence => chained([
+    { type: "mission.started", data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, projectNameMarked: false } } },
+    { type: "action.decided", data: { approval: 7, tool: "git push", action: "git.push", covers: ["pr.open"], delivery, askedBy: "runner",
+      effect: "ask", asked: ADA, facts: [push] } },
+    { type: "human.decision", actor: { kind: "person", id: ADA }, data: { approval: 7, decision: "ALLOWED", scope: "ONCE", choice } },
+    { type: "action.decided", data: { approval: 8, tool: "open pull request", action: "pr.open", askedBy: "runner", effect: "allow", coveredBy: 7,
+      delivery, facts: [{ ...push, action: "pr.open" }], ...opened } },
+  ], { format: "taskforce-evidence/2" })
+
+  it("holds: the person approved \"Push and open\", the pull request they read, at the visibility they saw", async () => {
+    const file = mission()
+    const verdict = verdictLines(verificationPage(file, await checkRecord(file, null)), t)
+    expect(verdict.map((l) => l.text)).toContain(
+      "The pull request opened without a card under the approval of its push (event 3): it is the one the person read, at the visibility they saw (private).")
+    expect(alertLines(verdict).map((l) => l.text).join(" ")).not.toMatch(/pull request/)
+  })
+
+  it("a repository made public since, a push approved alone: an alert", async () => {
+    const pub = mission({ delivery: { ...delivery, visibility: "public" }, facts: [{ ...push, action: "pr.open", repoVisibility: "public" }] })
+    expect(alertLines(verdictLines(verificationPage(pub, await checkRecord(pub, null)), t)).map((l) => l.text)).toContain(
+      "The pull request opened without a card (event 4), and the visibility of the repository is not the one the person saw: the record does not hold.")
+    const alone = mission({}, "PUSH_ONLY")
+    expect(alertLines(verdictLines(verificationPage(alone, await checkRecord(alone, null)), t)).map((l) => l.text)).toContain(
+      "The pull request opened without a card (event 4), and no person approved that push with \"Push and open the pull request\" before it opened: the record does not hold.")
+  })
+})
