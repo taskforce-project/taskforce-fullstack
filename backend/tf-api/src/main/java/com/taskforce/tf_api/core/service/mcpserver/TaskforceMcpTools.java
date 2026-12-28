@@ -342,7 +342,8 @@ public class TaskforceMcpTools {
      */
     public record ListedIssue(Long id, String key, Long projectId, String title, IssueStatusResponse status,
                               UserSummaryResponse assignee, IssuePriority priority, LocalDate dueDate,
-                              @JsonIgnore boolean imported, @JsonIgnore TextOrigin origin) {
+                              @JsonIgnore boolean imported, @JsonIgnore TextOrigin origin,
+                              @JsonIgnore TextOrigin projectOrigin) {
 
         static ListedIssue of(IssueResponse issue) {
             return of(issue, null);
@@ -355,7 +356,7 @@ public class TaskforceMcpTools {
                 : TextOrigin.titleShown(issue.getOrigin(), issue.getTitle());
             return new ListedIssue(issue.getId(), issue.getIdentifier(), issue.getProjectId(), title,
                 issue.getStatus(), issue.getAssignee(), issue.getPriority(), issue.getDueDate(), issue.isImported(),
-                issue.getOrigin());
+                issue.getOrigin(), issue.getProjectOrigin());
         }
     }
 

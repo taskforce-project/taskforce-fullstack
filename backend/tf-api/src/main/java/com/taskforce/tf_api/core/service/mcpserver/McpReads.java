@@ -27,6 +27,7 @@ import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
 import com.taskforce.tf_api.core.repository.IssueRepository;
+import com.taskforce.tf_api.core.repository.ProjectRepository;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.service.agent.CortexGate;
 import com.taskforce.tf_api.shared.util.LogSafe;
@@ -61,17 +62,18 @@ public class McpReads {
 
     /** Les outils dont la réponse ne rend rien du dehors, et pourquoi. */
     static final Map<String, String> NOTHING = Map.of(
-        "list_issue_statuses", "les colonnes d'un projet, que ses membres nomment",
         "workspace_kpis", "des nombres seulement",
         "create_project", "le projet que l'appel vient de créer, de ce que l'appel lui a donné");
 
     /** Les outils dont la réponse est lue ici, chacun par ce qu'il rend. */
-    static final Set<String> READ = Set.of("list_projects", "list_issues", "list_my_issues", "get_issue", "brain_search",
+    static final Set<String> READ = Set.of("list_projects", "list_issues", "list_my_issues", "list_issue_statuses",
+        "get_issue", "brain_search",
         "create_issue", "update_issue", "check_checklist_item", "add_comment", "delegate_issue", "delete_issue",
         "get_mission", "smart_assign", "ask_cortex");
 
     private final IssueRepository issues;
     private final DeliveryRunRepository runs;
+    private final ProjectRepository projects;
     private final ObjectMapper mapper;
 
     /** Un texte du dehors qu'une réponse rend : la clé de son issue ou de sa note (nulle quand il n'en a pas), son origine. */
@@ -120,9 +122,14 @@ public class McpReads {
         switch (tool) {
             case "list_projects" -> items(out, value, "projects", ProjectResponse.class)
                 .forEach(project -> out.add(project.getIdentifier(), CortexGate.PROJECT_BY_AGENT, project.getOrigin()));
-            // Une liste ne rend que des titres (TaskforceMcpTools.ListedIssue).
+            // Une liste ne rend que des titres (TaskforceMcpTools.ListedIssue), et les noms du projet de chaque issue : celui de
+            // son statut, que le projet nomme.
             case "list_issues", "list_my_issues" -> items(out, value, "issues", TaskforceMcpTools.ListedIssue.class)
-                .forEach(issue -> out.issue(issue.key(), issue.imported(), titles(issue.origin())));
+                .forEach(issue -> {
+                    out.issue(issue.key(), issue.imported(), titles(issue.origin()));
+                    out.add(projectKey(issue.key()), CortexGate.PROJECT_BY_AGENT, titles(issue.projectOrigin()));
+                });
+            case "list_issue_statuses" -> statuses(out, args, value);
             case "get_issue" -> read(out, value);
             case "brain_search" -> notes(out, value);
             case "create_issue" -> {
@@ -211,6 +218,20 @@ public class McpReads {
         }
     }
 
+    /**
+     * Les colonnes d'un projet : des noms que le projet donne, au niveau du projet, à l'état léger (un projet d'un fichier
+     * de quelqu'un d'autre les apporte avec lui).
+     */
+    private void statuses(Outside out, JsonNode args, Object value) {
+        items(out, value, "statuses", Object.class);
+        var project = args.path("projectId").canConvertToLong() ? projects.findById(args.path("projectId").asLong()) : null;
+        if (project == null || project.isEmpty()) {
+            out.add(null, UNKNOWN, TextOrigin.TEXT);
+            return;
+        }
+        out.add(project.get().getIdentifier(), CortexGate.PROJECT_BY_AGENT, titles(project.get().getOrigin()));
+    }
+
     /** L'issue lue, sa checklist et son fil : chacun en entier ; le nom de son projet et le titre de son parent. */
     private void read(Outside out, Object value) {
         if (!(value instanceof Map<?, ?> map) || !(map.get("issue") instanceof IssueResponse issue)) {
@@ -227,8 +248,9 @@ public class McpReads {
     }
 
     /**
-     * Ce qu'une issue rend encore par leur nom seul : le nom de son projet et le titre de son parent, chacun à l'état léger
-     * quand il vient du dehors ({@link TaskforceMcpTools#named}).
+     * Ce qu'une issue rend encore par leur nom seul : le nom de son projet, ceux que le projet donne (son statut, ses
+     * étiquettes), et le titre de son parent, chacun à l'état léger quand il vient du dehors
+     * ({@link TaskforceMcpTools#named}).
      */
     private static void names(Outside out, IssueResponse issue) {
         out.add(projectKey(issue.getIdentifier()), CortexGate.PROJECT_BY_AGENT, titles(issue.getProjectOrigin()));
