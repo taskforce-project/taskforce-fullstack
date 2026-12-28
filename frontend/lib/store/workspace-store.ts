@@ -7,6 +7,7 @@ import type {
   InviteMemberPayload,
   UpdateMemberRolePayload,
 } from "../api/workspace-service";
+import type { BundleFrom } from "../api/project-service";
 import {
   listWorkspaces,
   createWorkspace as createWorkspaceApi,
@@ -47,7 +48,7 @@ interface WorkspaceState {
    * Crée un nouvel espace depuis un fichier d'espace TaskForce et l'ajoute à la liste. `null` si l'import échoue : le
    * message du serveur est dans `importError`.
    */
-  importWorkspace: (file: Blob, onProgress?: (pct: number) => void) => Promise<Workspace | null>;
+  importWorkspace: (file: Blob, from: BundleFrom, onProgress?: (pct: number) => void) => Promise<Workspace | null>;
   importError: string | null;
 
   /** Met à jour les infos du workspace actif */
@@ -129,10 +130,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   importError: null,
 
-  importWorkspace: async (file, onProgress) => {
+  importWorkspace: async (file, from, onProgress) => {
     set({ importError: null });
     try {
-      const workspace = await importWorkspaceBundle(file, onProgress);
+      const workspace = await importWorkspaceBundle(file, from, onProgress);
       set((state) => ({ workspaces: [...state.workspaces, workspace] }));
       return workspace;
     } catch (err) {

@@ -20,6 +20,8 @@ import { DesktopGitHubConnect } from "@/components/desktop/desktop-github-connec
 import { ProjectIconPicker } from "@/components/ui/project-icon-picker"
 import { ColorPalettePicker, PROJECT_COLORS } from "@/components/ui/color-palette-picker"
 import { ProjectVisibilityPicker } from "@/components/ui/project-visibility-picker"
+import { BundleOrigin } from "@/components/transfer/bundle-origin"
+import type { BundleFrom } from "@/lib/api/project-service"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useCreateProjectStore } from "@/lib/store/create-project-store"
@@ -132,6 +134,8 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
   // -- Mode « fichier » : un projet entier, exporté de la webapp ou de l'app desktop --
   const [projectFile, setProjectFile] = useState<File | null>(null)
   const [fileProgress, setFileProgress] = useState<number | null>(null)
+  // D'où vient le fichier : rien n'est choisi d'avance, l'import attend la réponse (V142).
+  const [fileFrom, setFileFrom] = useState<BundleFrom | null>(null)
   const importProjectFile = useProjectStore((s) => s.importProject)
 
   // Charge les outils MCP-ready de gestion de projet (logos + état connecté) quand on passe en import.
@@ -237,6 +241,8 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
     setImportSource("")
     setImportName("")
     setConnectingKey(null)
+    setProjectFile(null)
+    setFileFrom(null)
   }
 
   /** Point de passage unique : prévient l'appelant (store) et réinitialise le formulaire à la fermeture. */
@@ -337,10 +343,10 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
   }
 
   async function handleFileImport() {
-    if (!projectFile || !slug) return
+    if (!projectFile || !fileFrom || !slug) return
     setImporting(true)
     setFileProgress(0)
-    const project = await importProjectFile(slug, projectFile, setFileProgress)
+    const project = await importProjectFile(slug, projectFile, fileFrom, setFileProgress)
     setImporting(false)
     setFileProgress(null)
     if (!project) {
@@ -564,6 +570,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
               className="sr-only"
               onChange={(e) => setProjectFile(e.target.files?.[0] ?? null)}
             />
+            <BundleOrigin value={fileFrom} onChange={setFileFrom} disabled={importing} />
             {fileProgress !== null && (
               <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
                 <div className="h-full bg-primary transition-[width]" style={{ width: `${fileProgress}%` }} />
@@ -658,7 +665,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
               Create project
             </Button>
           ) : mode === "file" ? (
-            <Button size="sm" onClick={handleFileImport} disabled={!projectFile || busy} className="gap-2">
+            <Button size="sm" onClick={handleFileImport} disabled={!projectFile || !fileFrom || busy} className="gap-2">
               {importing ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />}
               Import project
             </Button>

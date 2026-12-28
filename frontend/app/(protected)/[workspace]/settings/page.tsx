@@ -71,6 +71,8 @@ import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { useSettingsFocus } from "@/lib/hooks/use-settings-focus"
 import { parseServerDate } from "@/lib/utils/server-date"
+import { BundleOrigin } from "@/components/transfer/bundle-origin"
+import type { BundleFrom } from "@/lib/api/project-service"
 
 export type SettingsSection =
   | "profile"
@@ -1183,6 +1185,8 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
   const router = useRouter()
   const importWorkspace = useWorkspaceStore((s) => s.importWorkspace)
   const [importing, setImporting] = useState(false)
+  // D'où vient le fichier : rien n'est choisi d'avance, le fichier ne se choisit qu'après la réponse (V142).
+  const [from, setFrom] = useState<BundleFrom | null>(null)
 
   async function handleDownload() {
     const progress = notifyProgress("Exporting the workspace", { description: "Packing its notes and projects…" })
@@ -1195,9 +1199,9 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
   }
 
   async function handleImport(file: File | undefined) {
-    if (!file) return
+    if (!file || !from) return
     setImporting(true)
-    const workspace = await importWorkspace(file)
+    const workspace = await importWorkspace(file, from)
     setImporting(false)
     if (!workspace) {
       toast.error(useWorkspaceStore.getState().importError ?? "Import failed. Please try again.")
@@ -1229,17 +1233,19 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
             <p className="text-sm font-medium text-foreground">Import a workspace file</p>
             <p className="mt-0.5 text-xs text-muted-foreground">Creates a new workspace from a TaskForce workspace file.</p>
           </div>
-          <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 shrink-0 cursor-pointer text-xs")}>
+          <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 shrink-0 text-xs", from ? "cursor-pointer" : "pointer-events-none opacity-50")}
+            aria-disabled={!from || importing}>
             {importing ? "Importing…" : "Choose a file"}
             <input
               type="file"
               accept=".zip,application/zip"
               className="sr-only"
-              disabled={importing}
+              disabled={importing || !from}
               onChange={(e) => void handleImport(e.target.files?.[0])}
             />
           </label>
         </div>
+        <BundleOrigin value={from} onChange={setFrom} disabled={importing} />
       </div>
     </SectionCard>
   )

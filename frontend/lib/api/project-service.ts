@@ -76,13 +76,21 @@ export async function downloadProjectBundle(
   saveBlob(res.data as Blob, name);
 }
 
-/** Crée dans l'espace le projet d'un fichier de projet TaskForce, et le rend. */
+/**
+ * D'où vient un fichier de projet ou d'espace, dans les mots de la personne (V142, ADR-032) : `mine`, de son propre
+ * TaskForce, et ses niveaux sont gardés ; `someone-else`, ses textes comptent comme venus du dehors pour les agents.
+ */
+export type BundleFrom = "mine" | "someone-else";
+
+/** Crée dans l'espace le projet d'un fichier de projet TaskForce, et le rend ; `from` : d'où la personne dit qu'il vient. */
 export async function importProjectBundle(
   slug: string,
   file: Blob,
+  from: BundleFrom,
   onProgress?: (pct: number) => void,
 ): Promise<Project> {
   const response = await apiClient.post<{ data: Project }>(PROJECT_ROUTES.IMPORT(slug), file, {
+    params: { from },
     headers: { "Content-Type": "application/zip" },
     timeout: NO_TIMEOUT,
     onUploadProgress: onProgress

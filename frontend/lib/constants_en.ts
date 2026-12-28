@@ -3517,6 +3517,15 @@ export const CONSTANTS_EN = {
     },
   },
 
+  // Where a project or workspace file comes from, asked before it is imported (V142, ADR-032): nothing chosen in advance.
+  bundleOrigin: {
+    question: "Where does this file come from?",
+    mine: "From my own TaskForce",
+    someoneElse: "From someone else",
+    hint: "From someone else, its texts count as written outside: agents that read them ask you more often.",
+    answerFirst: "Say where the file comes from to import it.",
+  },
+
   // An issue's activity: who did what, and through which agent.
   issueActivity: {
     system: "System",

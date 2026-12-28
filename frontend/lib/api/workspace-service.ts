@@ -3,7 +3,7 @@
  */
 
 import { apiClient } from "./client";
-import { fileNameFromDisposition, saveBlob } from "./project-service";
+import { fileNameFromDisposition, saveBlob, type BundleFrom } from "./project-service";
 import { WORKSPACE_ROUTES } from "../config/api-routes";
 
 // ---------------------------------------------------------------------------
@@ -163,9 +163,13 @@ export async function downloadWorkspaceBundle(slug: string, onProgress?: (pct: n
   saveBlob(res.data as Blob, fileNameFromDisposition(res.headers?.["content-disposition"]) ?? `${slug}.taskforce-workspace.zip`);
 }
 
-/** Crée un nouvel espace, dont la personne est propriétaire, à partir d'un fichier d'espace TaskForce. */
-export async function importWorkspaceBundle(file: Blob, onProgress?: (pct: number) => void): Promise<Workspace> {
+/**
+ * Crée un nouvel espace, dont la personne est propriétaire, à partir d'un fichier d'espace TaskForce ; `from` : d'où la
+ * personne dit qu'il vient.
+ */
+export async function importWorkspaceBundle(file: Blob, from: BundleFrom, onProgress?: (pct: number) => void): Promise<Workspace> {
   const response = await apiClient.post<{ data: Workspace }>(WORKSPACE_ROUTES.IMPORT, file, {
+    params: { from },
     headers: { "Content-Type": "application/zip" },
     timeout: 0,
     onUploadProgress: progress(onProgress),
