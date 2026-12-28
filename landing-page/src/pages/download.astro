@@ -163,7 +163,7 @@ const AI_TIERS = [
   <section id="requirements" class="section scroll-mt-16">
     <div class="container-site">
       <SectionHead label="What you need">
-        <Fragment slot="title">A computer, <span class="t-word">and that's it.</span></Fragment>
+        <Fragment slot="title">A computer, <span class="t-word">and an agent if you delegate.</span></Fragment>
       </SectionHead>
       <RuleColumns items={NEEDS} cols={4} class="mt-14 sm:mt-16" />
     </div>
@@ -235,7 +235,7 @@ const AI_TIERS = [
           <p class="t-small mt-5 font-medium text-foreground">Or with the installer from this page</p>
           <ol class="install-steps t-small mt-2">
             <li>
-              Open <code>{fileName("windows", "TaskForce-Setup.exe")}</code>. It installs for your account, without
+              Open <code>{fileName("windows", "TaskForce-Setup.exe")}</code>. It installs for your Windows user, without
               administrator rights, then opens TaskForce.
             </li>
             {!SIGNED_BUILDS.windows && (
