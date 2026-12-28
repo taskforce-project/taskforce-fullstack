@@ -194,12 +194,14 @@ export function mcpConfig(config: RunnerConfig, claim: Claim, sessionToken: stri
 
 /** Délai d'un hook `ConfigChange`, en secondes : le serveur local répond tout de suite. */
 const CONFIG_CHANGE_TIMEOUT_S = 30;
+/** Délai d'un hook qui lit la réponse d'un outil, en secondes : le serveur local répond tout de suite. */
+const READ_TIMEOUT_S = 30;
 
 /**
- * Réglages imposés à la session : pas d'attribution (sauf choix contraire), trois hooks vers le serveur local du runner
+ * Réglages imposés à la session : pas d'attribution (sauf choix contraire), des hooks vers le serveur local du runner
  * (les règles avant chaque action, avec la décision humaine pour ce qu'elles demandent ; en secours, ce que Claude Code
- * demande encore ; les réglages de la personne qui changent en cours de route), et ce qui pourrait faire taire ces
- * hooks, figé. Le délai des deux premiers dépasse l'attente du serveur : c'est le serveur qui répond « refusé ».
+ * demande encore ; les réglages de la personne qui changent en cours de route ; la réponse de chaque outil du serveur MCP
+ * de TaskForce, qui dit ce qu'elle rend du dehors), et ce qui pourrait faire taire ces hooks, figé. Le délai des deux premiers dépasse l'attente du serveur : c'est le serveur qui répond « refusé ».
  *
  * Ce fichier passe au-dessus des réglages de la personne et ne change plus une fois la session partie (vérifié sur la
  * CLI 2.1.312) : une clé posée ici tient toute la mission. Les listes, elles, s'ajoutent à celles des autres fichiers.
@@ -215,6 +217,7 @@ export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseU
     onFailure: "block",
   });
   const wait = config.agent.approvalTimeoutMinutes * 60 + 60;
+  const readUrl = new URL("/post-tool-use", preToolUseUrl).href;
   return {
     // Les deux clés, l'ancienne et la nouvelle, pour couvrir les versions de Claude Code.
     ...(config.agent.attribution ? {} : { includeCoAuthoredBy: false, attribution: { commit: "", pr: "" } }),
@@ -234,6 +237,10 @@ export function agentSettings(config: RunnerConfig, hookUrl: string, preToolUseU
       PermissionRequest: [{ matcher: ".*", hooks: [gate(hookUrl, wait)] }],
       // La mission garde les réglages de la personne avec lesquels elle est partie (guard.ts).
       ConfigChange: [{ matcher: "user_settings", hooks: [gate(configChangeUrl, CONFIG_CHANGE_TIMEOUT_S)] }],
+      // Ce que rend un outil du serveur MCP de TaskForce, lu avant la suite : ce qu'il dit avoir rendu du dehors (V142).
+      // Sans réponse, l'appel compte comme un texte du dehors.
+      PostToolUse: [{ matcher: `mcp__${MCP_SERVER}__.*`, hooks: [gate(readUrl, READ_TIMEOUT_S)] }],
+      PostToolUseFailure: [{ matcher: `mcp__${MCP_SERVER}__.*`, hooks: [gate(readUrl, READ_TIMEOUT_S)] }],
     },
   };
 }

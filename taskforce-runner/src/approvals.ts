@@ -381,6 +381,8 @@ const MAX_BODY = 1_000_000;
 
 /** Le nom d'un outil que l'appel ne dit pas, ou que le runner n'a pas pu lire. */
 const UNKNOWN_TOOL = "unknown tool";
+/** Les outils du serveur MCP de TaskForce, tels que Claude Code les nomme. */
+const TASKFORCE_TOOL = "mcp__taskforce__";
 
 export class ApprovalServer {
   private server: Server | null = null;
@@ -451,7 +453,8 @@ export class ApprovalServer {
 
   /** Répond à un hook ; `call` garde l'outil dès qu'il est lu, pour la trace d'une erreur. */
   private async handle(req: IncomingMessage, res: ServerResponse, call: { tool: string }): Promise<void> {
-    const route = req.url === "/permission" || req.url === "/pre-tool-use" || req.url === "/config-change" ? req.url : null;
+    const route = req.url === "/permission" || req.url === "/pre-tool-use" || req.url === "/config-change"
+      || req.url === "/post-tool-use" ? req.url : null;
     if (req.method !== "POST" || !route) {
       this.reply(res, 404, { error: "not found" });
       return;
@@ -473,6 +476,16 @@ export class ApprovalServer {
     }
     const tool = typeof input.tool_name === "string" ? input.tool_name : UNKNOWN_TOOL;
     call.tool = tool;
+    if (route === "/post-tool-use") {
+      // La réponse d'un outil du serveur MCP de TaskForce, avant que l'agent la lise : ce qu'elle dit avoir rendu du dehors.
+      if (tool.startsWith(TASKFORCE_TOOL)) {
+        const id = typeof input.tool_use_id === "string" ? input.tool_use_id : null;
+        const level = this.options.exposure?.answered(id, input.tool_response, input.hook_event_name === "PostToolUseFailure");
+        if (level) log.info(`${tool} returned ${level === "text" ? "text" : "only titles or names"} from outside`);
+      }
+      this.reply(res, 200, {});
+      return;
+    }
     const cwd = this.folderOf(input);
     // La mission s'arrête : plus rien ne passe, le temps que Claude Code s'arrête (c-c).
     if (this.options.stopped?.aborted) {
@@ -487,19 +500,19 @@ export class ApprovalServer {
       if (typeof input.tool_use_id === "string") this.gated.add(input.tool_use_id);
       const decision = this.judge(input);
       if (decision.effect !== "ask") {
-        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd);
+        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd, input.tool_use_id);
         this.reply(res, 200, preToolUseDecision({ effect: decision.effect, rule: decision.rule }));
       } else if (this.inAdvance(tool)
         && !bindingCall(this.options.rules, this.factsOf(tool, input.tool_input, cwd), decision)) {
         // Autorisé d'avance sur le poste, et aucun morceau de l'appel ne relève d'une décision qui lie.
         this.passed(decision);
-        this.took(tool, input.tool_input, cwd);
+        this.took(tool, input.tool_input, cwd, input.tool_use_id);
         this.reply(res, 200, {}); // aux permissions de Claude Code : autorisé d'avance, ou le hook PermissionRequest
       } else {
         const answer = await this.askPerson(tool, input.tool_input, cwd, decision);
         if (answer === "allowed") {
           this.passed(decision);
-          this.took(tool, input.tool_input, cwd);
+          this.took(tool, input.tool_input, cwd, input.tool_use_id);
         }
         this.reply(res, 200, answer === "too-long" ? tooLongAnswer() : preToolUseAnswer(answer === "allowed"));
       }
@@ -516,9 +529,13 @@ export class ApprovalServer {
     return typeof input.cwd === "string" && isAbsolute(input.cwd) ? input.cwd : this.workDir;
   }
 
-  /** Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). */
-  private took(tool: string, toolInput: unknown, cwd: string): void {
+  /**
+   * Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). Un appel au serveur MCP
+   * de TaskForce compte comme un texte du dehors jusqu'à ce que sa réponse soit lue (`/post-tool-use`).
+   */
+  private took(tool: string, toolInput: unknown, cwd: string, id?: unknown): void {
     this.options.exposure?.took(toolFacts(tool, toolInput, this.workDir, cwd));
+    if (typeof id === "string" && tool.startsWith(TASKFORCE_TOOL)) this.options.exposure?.asked(id);
   }
 
   /**

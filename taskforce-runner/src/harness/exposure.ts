@@ -11,31 +11,58 @@ import type { Facts } from "./engine/rules-engine.js";
  *   rapporte part ; ou dès le début, pour une issue importée d'un outil de l'entreprise, écrite par n'importe qui dans cet
  *   outil (R158 ; R159 de #570, B2), pour une tâche dont un agent a écrit le texte ou un commentaire par TaskForce
  *   (ADR-032), et pour une reprise qui continue la conversation de la mission d'avant, ou dont la chaîne a lu le web (B3) ;
- *   ensuite, ça ne s'efface pas.
+ *   aussi quand une réponse du serveur MCP de TaskForce dit avoir rendu un texte entier du dehors, et tant qu'une réponse
+ *   de ce serveur n'est pas lue. Ensuite, ça ne s'efface pas ;
+ * - `titles` : l'état léger, des titres ou des noms seuls du dehors (ADR-032) : le nom du projet, le texte d'une tâche
+ *   rédigé depuis des titres, ou une réponse du serveur MCP qui n'en rend pas plus. Le socle n'y demande que la page
+ *   qu'aucune personne n'a fournie.
  *
  * Chaque action est celle d'un agent (`actor`) : Claude Code, ou TaskForce pour lui (pousser, ouvrir la pull request).
  */
 export class Exposure {
   private outside: boolean;
+  private titles: boolean;
+  /** Les appels au serveur MCP de TaskForce partis, dont la réponse n'est pas encore lue, par leur `tool_use_id`. */
+  private readonly pending = new Set<string>();
 
-  constructor(readonly sensitive: boolean, outside = false) {
+  constructor(readonly sensitive: boolean, outside = false, titles = false) {
     this.outside = outside;
+    this.titles = titles;
   }
 
   /**
    * Une mission sur ce dépôt : sensible sauf sur un dépôt public ; une tâche sans dépôt lit les données de l'espace. Une
    * issue importée (`importedFrom`), ou qui tient un texte qu'un agent a écrit par TaskForce, le sien ou un commentaire
    * (`byAgent`, ADR-032), part avec son contenu du dehors en main, comme une reprise qui en continue un
-   * ({@link continuesOutside}).
+   * ({@link continuesOutside}). `titles` : la mission part avec l'état léger.
    */
   static forMission(repoFullName: string | null | undefined, visibility: "public" | "private" | null,
-    importedFrom?: string | null, followUp?: Pick<FollowUp, "sessionId" | "outside"> | null, byAgent?: boolean): Exposure {
+    importedFrom?: string | null, followUp?: Pick<FollowUp, "sessionId" | "outside"> | null, byAgent?: boolean, titles?: boolean): Exposure {
     const imported = typeof importedFrom === "string" && importedFrom.length > 0;
-    return new Exposure(!repoFullName || visibility !== "public", imported || byAgent === true || continuesOutside(followUp));
+    return new Exposure(!repoFullName || visibility !== "public", imported || byAgent === true || continuesOutside(followUp),
+      titles === true);
   }
 
   get untrusted(): boolean {
-    return this.outside;
+    return this.outside || this.pending.size > 0;
+  }
+
+  /** Un appel au serveur MCP de TaskForce part : jusqu'à ce que sa réponse soit lue, elle compte comme un texte du dehors. */
+  asked(id: string): void {
+    this.pending.add(id);
+  }
+
+  /**
+   * La réponse d'un appel au serveur MCP de TaskForce, telle que Claude Code la rend après l'outil : ce qu'elle dit avoir
+   * rendu du dehors entre dans ce que la mission a en main ({@link outsideOf}). `failed` : l'appel a échoué, sans réponse.
+   */
+  answered(id: string | null, response: unknown, failed = false): OutsideLevel | null {
+    if (id !== null) this.pending.delete(id);
+    if (failed) return null;
+    const level = outsideOf(response);
+    if (level === "text") this.outside = true;
+    else if (level === "titles") this.titles = true;
+    return level;
   }
 
   /** Une action vient de partir : si elle rapporte un contenu de dehors (le web), la mission l'a désormais en main. */
@@ -48,7 +75,8 @@ export class Exposure {
     return {
       actor: "agent",
       ...(this.sensitive ? { sensitive: "true" } : {}),
-      ...(this.outside ? { untrusted: "true" } : {}),
+      ...(this.untrusted ? { untrusted: "true" } : {}),
+      ...(this.titles ? { titles: "true" } : {}),
     };
   }
 
@@ -57,6 +85,41 @@ export class Exposure {
     const session = this.facts();
     return facts.map((f) => ({ ...f, ...session }));
   }
+}
+
+/** Ce qu'une réponse du serveur MCP de TaskForce rend du dehors : un texte entier, ou des titres et des noms seuls. */
+export type OutsideLevel = "text" | "titles";
+
+/**
+ * Ce qu'une réponse du serveur MCP de TaskForce dit avoir rendu du dehors (V142) : le serveur le porte au premier niveau
+ * de son JSON (`outside.level`), et rien quand elle n'en rend pas. Dans le doute, un texte entier : une réponse qui n'est
+ * pas du JSON (coupée, rangée dans un fichier par Claude Code), ou un `outside` qui ne se lit pas.
+ */
+export function outsideOf(response: unknown): OutsideLevel | null {
+  const text = textOf(response);
+  if (text === null) return "text";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return "text";
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed) || !("outside" in parsed)) return null;
+  const level: unknown = (parsed as { outside: unknown }).outside;
+  const said = level !== null && typeof level === "object" ? (level as { level?: unknown }).level : undefined;
+  return said === "titles" ? "titles" : "text";
+}
+
+/** Le texte d'une réponse d'outil : une chaîne, ou les blocs de texte de son contenu ; null quand il n'y en a pas. */
+function textOf(response: unknown): string | null {
+  if (typeof response === "string") return response;
+  const blocks = Array.isArray(response) ? response
+    : response !== null && typeof response === "object" && Array.isArray((response as { content?: unknown }).content)
+      ? (response as { content: unknown[] }).content : null;
+  if (!blocks || blocks.length === 0) return null;
+  const texts = blocks.map((block) => block !== null && typeof block === "object" && (block as { type?: unknown }).type === "text"
+    && typeof (block as { text?: unknown }).text === "string" ? (block as { text: string }).text : null);
+  return texts.every((part): part is string => part !== null) ? texts.join("") : null;
 }
 
 /**

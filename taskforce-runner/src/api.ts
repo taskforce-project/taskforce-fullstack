@@ -60,6 +60,16 @@ export interface Claim {
    * le dit pas.
    */
   commentByAgent?: boolean;
+  /**
+   * Un modèle a rédigé le texte de la tâche depuis des titres seuls dont l'un venait du dehors, et une personne l'a
+   * approuvé (ADR-032) : la mission part avec l'état léger. Un serveur plus ancien ne le dit pas.
+   */
+  textFromTitles?: boolean;
+  /**
+   * Le nom du projet vient du dehors : un agent l'a écrit, ou un import l'a apporté (ADR-032). Le brief le cite, et la
+   * mission part avec l'état léger. Un serveur plus ancien ne le dit pas, ni rien de l'origine des textes qu'il rend.
+   */
+  projectNameMarked?: boolean;
 }
 
 /**

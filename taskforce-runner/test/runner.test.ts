@@ -318,6 +318,15 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
     });
   });
 
+  it("réglages de session : la réponse de chaque outil du serveur MCP de TaskForce passe par le serveur local", () => {
+    for (const event of ["PostToolUse", "PostToolUseFailure"]) {
+      const entry = settingsOf().hooks[event]?.[0];
+      assert.equal(entry?.matcher, "mcp__taskforce__.*");
+      assert.equal(entry?.hooks[0]?.url, "http://127.0.0.1:5000/post-tool-use");
+      assert.equal(entry?.hooks[0]?.onFailure, "block");
+    }
+  });
+
   it("réglages de session : un changement des réglages de la personne passe par le serveur local, garde fermée", () => {
     const entry = settingsOf().hooks.ConfigChange?.[0];
     const hook = entry?.hooks[0];
