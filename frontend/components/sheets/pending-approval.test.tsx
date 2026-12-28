@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 import { PendingApproval } from "./pending-approval";
 import { useDeliveryStore } from "@/lib/store/delivery-store";
@@ -317,6 +317,25 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     expect(screen.getByRole("button", { name: "Don't push" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
     expect(screen.getByText(/opens exactly this text, once/)).toBeInTheDocument();
+    // L'aide redit les noms des boutons : elle se lit hors de la rangée qui reste en vue ; le sous-titre dit les deux gestes.
+    expect(row).not.toHaveTextContent("opens exactly this text");
+    expect(screen.getByText("Push the branch and open a pull request")).toBeInTheDocument();
+  });
+
+  it("une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée", () => {
+    const unsure = "Send the branch to the repository on GitHub. TaskForce could not tell whether this repository is public.";
+    show(push({ coversPullRequest: false, delivery: { ...delivery, visibility: null } }));
+    expect(screen.getByText(unsure)).toBeInTheDocument();
+    expect(screen.queryByText(/the people who see the repository/)).toBeNull();
+    cleanup();
+
+    // Sans pull request montrée, la visibilité se lit sur la demande telle que le runner l'écrit.
+    show(push({ coversPullRequest: false, delivery: null, summary: "Push the branch tf/WEB-12 to acme/web (visibility unknown)" }));
+    expect(screen.getByText(unsure)).toBeInTheDocument();
+    cleanup();
+
+    show(push({ coversPullRequest: false, delivery: null, summary: "Push the branch tf/WEB-12 to acme/web (private)" }));
+    expect(screen.getByText("Send the branch to the repository on GitHub, where the people who see the repository can read it.")).toBeInTheDocument();
   });
 
   it.each([
@@ -357,7 +376,7 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     const row = screen.getByRole("button", { name: "Push only" }).closest(".sticky");
     expect(row).toHaveTextContent("Public: everyone can read it.");
     expect(row).toHaveTextContent("Everyone can read the code, the agent's summary and the test output.");
-    expect(row).toHaveTextContent("They can show a path on this computer or data from your workspace.");
+    expect(row).toHaveTextContent("These can contain a path on this computer or data from your workspace.");
     expect(row).toHaveTextContent("Opening it starts the repository's workflows and bots.");
   });
 

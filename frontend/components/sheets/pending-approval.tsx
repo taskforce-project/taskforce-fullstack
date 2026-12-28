@@ -9,7 +9,7 @@ import { DeliveryPreview } from "@/components/sheets/delivery-preview"
 import { Button } from "@/components/ui/button"
 import type { DeliveryChoice, DeliveryRunApproval } from "@/lib/api/delivery-service"
 import { foldedRequest, readsTheWeb } from "@/lib/delivery/approval-command"
-import { approvalWords, deadlineText } from "@/lib/delivery/approval-words"
+import { approvalWords, visibilityUnknown, deadlineText } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
 import { obligationWords } from "@/lib/rules/rule-words"
 import { requestWant, requestWords, type SequencedRun } from "@/lib/delivery/mission-sequence"
@@ -81,9 +81,11 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const dt = t.delivery
   const asked = approvalWords(approval, t, requestWant(approval, run, sequence))
   // La poussée qui couvre sa pull request le dit dès le titre, avec le verbe de ses boutons (B2, m6 de #609).
+  // Une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée (a256b2e sur #609).
+  const unsure = visibilityUnknown(approval)
   const words = covers && delivery
     ? { ...asked, title: `${t.taskforce} ${t.wantsTo} ${dt.want}`, will: fillText(dt.will, { repo: delivery.repo }), ifRefused: dt.ifRefused }
-    : asked
+    : unsure ? { ...asked, will: dt.willUnsure } : asked
   // Une décision qui lie (une règle de l'entreprise, des obligations, le socle) ne s'accorde qu'une fois.
   const forMission = approval.askedBy !== "runner" && !approval.binding
   // Le socle de TaskForce demande, pas une règle de l'espace : la carte le dit (R161 de #570, F5).
@@ -199,8 +201,9 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
             <div className="sticky bottom-0 -mx-2.5 flex flex-col gap-1 border-t border-shape-yellow/40 bg-background px-2.5 py-1.5">
               {reach}
               {buttons}
-              {covers && <span className="text-[11px] text-muted-foreground">{dt.hint}</span>}
             </div>
+            {/* L'aide redit les noms des boutons : elle se lit une fois, hors de la rangée qui reste en vue (a256b2e sur #609). */}
+            {covers && <span className="text-[11px] text-muted-foreground">{dt.hint}</span>}
             {obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
             <span className="text-[11px] text-muted-foreground">{deadline}</span>
             {forMission && <span className="text-[11px] text-muted-foreground">{t.forMissionHint}</span>}

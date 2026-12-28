@@ -2459,6 +2459,8 @@ export const CONSTANTS_EN = {
     failedHere: "It stopped here",
     starting: "Getting started",
     wants: "Wants to {want}",
+    // A push that covers its pull request, in the words of its card (missions.delivery.want).
+    pushAndOpen: "push the branch and open a pull request",
     and: " and ",
     tests: {
       passed: "Tests passed",
@@ -3337,8 +3339,10 @@ export const CONSTANTS_EN = {
       hint: "Push and open the pull request opens exactly this text, once. Push only pushes the branch and opens nothing.",
       // Who can read the pull request, beside the buttons: on a public repository, more than the code leaves.
       public: "Public: everyone can read it.",
-      publicCarries: "Everyone can read the code, the agent's summary and the test output. They can show a path on this computer or data from your workspace.",
+      publicCarries: "Everyone can read the code, the agent's summary and the test output. These can contain a path on this computer or data from your workspace.",
       private: "Private: the people who see the repository can read it.",
+      // A push whose repository's visibility TaskForce could not read never says who can read it.
+      willUnsure: "Send the branch to the repository on GitHub. TaskForce could not tell whether this repository is public.",
       starts: "Opening it starts the repository's workflows and bots.",
       allowedBoth: "Allowed: TaskForce pushes the branch and opens the pull request.",
       allowedPush: "Allowed: TaskForce pushes the branch, and opens no pull request.",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CONSTANTS_EN } from "@/lib/constants_en";
-import { approvalOutcome, approvalWords, deadlineText, decidersOf, isOrdinary, namesText } from "./approval-words";
+import { approvalOutcome, approvalWords, deadlineText, decidersOf, isOrdinary, namesText, visibilityUnknown } from "./approval-words";
 
 const t = CONSTANTS_EN.missions;
 
@@ -79,6 +79,20 @@ describe("approvalWords", () => {
 
   it("says that no rule covers an action without one", () => {
     expect(approvalWords({ tool: "Bash", askedBy: "agent", action: "shell", reason: "  " }, t).why).toBe(t.noRule);
+  });
+});
+
+describe("visibilityUnknown", () => {
+  const delivery = { title: "X", body: "", head: "a".repeat(40), base: "main", repo: "acme/web" };
+  it("se lit sur la pull request montrée, sinon sur la demande du runner, et seulement pour une poussée (a256b2e sur #609)", () => {
+    const push = { action: "git.push", askedBy: "runner" as const, summary: "Push the branch tf/X to acme/web (visibility unknown)" };
+    expect(visibilityUnknown({ ...push, delivery: null })).toBe(true);
+    expect(visibilityUnknown({ ...push, summary: "Push the branch tf/X to acme/web (private)", delivery: null })).toBe(false);
+    expect(visibilityUnknown({ ...push, delivery: { ...delivery, visibility: null } })).toBe(true);
+    expect(visibilityUnknown({ ...push, delivery: { ...delivery, visibility: "public" } })).toBe(false);
+    // Ce que l'agent écrit ne compte pas : seule la demande du runner dit la visibilité.
+    expect(visibilityUnknown({ ...push, askedBy: "agent", delivery: null })).toBe(false);
+    expect(visibilityUnknown({ ...push, action: "pr.open", delivery: { ...delivery, visibility: null } })).toBe(false);
   });
 });
 
