@@ -1,10 +1,9 @@
 ---
 /**
- * Confidentialité : le site (aucun cookie, aucune mesure d'audience, journaux de l'hébergeur, téléchargements comptés
- * par GitHub), le compte TaskForce (obligatoire pour l'app desktop : nom, e-mail, mot de passe haché ; connexion,
- * rapatriement des projets web, e-mails sur le service), l'app desktop (données locales, aucune télémétrie, connexions
- * choisies), les droits RGPD. Le serveur de comptes tourne en France, sur des machines prêtées par Metz Numeric School,
- * jusqu'au serveur d'OVH.
+ * Confidentialité : le site (aucun cookie, visites comptées sans cookie par Umami Cloud quand PUBLIC_UMAMI_* est posé,
+ * journaux de l'hébergeur, téléchargements comptés par GitHub), l'app desktop (sans compte, données locales, aucune
+ * télémétrie, connexions choisies), les comptes de l'ancienne web app, les droits RGPD. Aucun service de comptes n'est
+ * en ligne.
  */
 import LegalDoc from "@/layouts/LegalDoc.astro";
 import { LINKS } from "@/lib/site";
@@ -12,15 +11,18 @@ import { LINKS } from "@/lib/site";
 
 <LegalDoc
   title="Privacy policy"
-  description="The TaskForce website uses no cookies and no analytics. The desktop app keeps your projects on your computer: your free TaskForce account is the only thing we hold."
+  description="The TaskForce website sets no cookies. The desktop app keeps your projects on your computer and needs no account."
   updated="9 November 2026"
 >
   <h2>In short</h2>
   <ul>
-    <li>This website sets <strong>no cookies</strong> and runs <strong>no analytics</strong> or advertising trackers.</li>
     <li>
-      The desktop app needs a <strong>free TaskForce account</strong>. We keep your account; your projects stay on your
-      computer, and the app sends us no usage data.
+      This website sets <strong>no cookies</strong> and runs no advertising trackers. It counts visits without cookies
+      and without keeping your IP address (see below).
+    </li>
+    <li>
+      The desktop app needs <strong>no account</strong>. Your projects stay on your computer, and the app sends us no
+      usage data.
     </li>
     <li>The services you connect to the app receive data directly from your computer, under their own terms.</li>
   </ul>
@@ -39,8 +41,14 @@ import { LINKS } from "@/lib/site";
       details to serve the pages and protect the site from abuse.
     </li>
     <li>
-      <strong>Fonts and images</strong> are served by this site itself: no request goes to a third party while you
-      read.
+      <strong>Fonts and images</strong> are served by this site itself.
+    </li>
+    <li>
+      <strong>Visit counts.</strong> To know which pages are read, the site uses Umami Cloud, hosted in the European
+      Union, without cookies. It records the page, the site you came from, and your browser, system, type of device and
+      country. Your IP address is not kept: Umami uses it with your browser's details to tell visits apart, through a
+      code that changes every month. We only see totals, kept for six months. Our legal basis is our legitimate interest
+      in knowing which pages are useful.
     </li>
     <li>
       <strong>Downloads</strong> are served by GitHub from the project's releases, under GitHub's privacy statement.
@@ -52,42 +60,13 @@ import { LINKS } from "@/lib/site";
     </li>
   </ul>
 
-  <h2>Your TaskForce account</h2>
-  <ul>
-    <li>
-      <strong>What we keep.</strong> Your email address, your name, and your password, which our sign-in service only
-      stores as a secure hash. The account you used on the web app is the same account.
-    </li>
-    <li>
-      <strong>Why.</strong> To sign you in to the app; to copy your work between the web app and your computer, when
-      you ask; and to email you about TaskForce itself, such as updates or changes to these terms. We send no advertising.
-    </li>
-    <li>
-      <strong>Where.</strong> On our account server, in France: for now on machines lent by Metz Numeric School, in
-      Metz, until it moves to OVH.
-    </li>
-    <li>
-      <strong>Legal basis.</strong> Providing the account you asked for, and our legitimate interest in telling you
-      about changes to the service.
-    </li>
-    <li><strong>Emails</strong> are sent through Brevo, our email provider.</li>
-    <li>
-      <strong>How long.</strong> As long as your account exists. Ask us to delete it at any time, and we delete it with
-      everything attached to it.
-    </li>
-  </ul>
-
   <h2>The desktop app</h2>
   <ul>
     <li>
       <strong>Your data stays on your computer.</strong> Projects, notes, attachments and settings are kept
-      in the app's data folder. We have no access to them, unless you copy a workspace or a project to the web app.
+      in the app's data folder. We have no access to them.
     </li>
-    <li>
-      <strong>Signing in.</strong> The app talks to our account server to sign you in and, when you ask, to copy your
-      work between the web app and your computer. It sends nothing else, and after the first sign-in it also works
-      offline.
-    </li>
+    <li><strong>No account.</strong> The app opens with your name and works offline.</li>
     <li><strong>No telemetry.</strong> The app sends no usage data, to us or to anyone else.</li>
     <li>
       <strong>Connections you choose.</strong> When you add an AI provider's API key, start Claude Code, or connect
@@ -104,18 +83,19 @@ import { LINKS } from "@/lib/site";
 
   <h2>The web app</h2>
   <p>
-    The hosted web app at app.taskforce-project.fr is covered by its own privacy policy, shown in the app. Your account
-    is the same in both. To take your projects to your computer, see{" "}
-    <a href="/migrate">moving from the web app</a>.
+    The hosted web app at app.taskforce-project.fr is no longer online. See <a href="/migrate">the web app</a>.
   </p>
+  {/* À COMPLÉTER avant la sortie, par Pierre : ce qu'il reste des comptes de la web app (adresse, nom, mot de passe
+      haché, e-mails par Brevo), où, combien de temps, et comment le faire effacer. Rien n'est affirmé d'ici là. */}
+  <p>[To complete before release: what remains of the web app's accounts, where, for how long, and how to have it deleted.]</p>
 
   <h2>Your rights</h2>
   <p>
-    Under the GDPR you can access, correct, delete or export the personal data we hold about you, including your
-    account, and object to or restrict its processing. Write to <a href={`mailto:${LINKS.email}`}>{LINKS.email}</a>.
+    Under the GDPR you can access, correct, delete or export the personal data we hold about you, and object to or
+    restrict its processing. Write to <a href={`mailto:${LINKS.email}`}>{LINKS.email}</a>.
     You can also lodge a complaint with your data protection authority: in France, the CNIL (cnil.fr).
   </p>
 
   <h2>Changes</h2>
-  <p>If this policy changes, we update it on this page, change the date above, and tell account holders by email.</p>
+  <p>If this policy changes, we update it on this page and change the date above.</p>
 </LegalDoc>
