@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { Claim } from "../src/api.js";
-import { inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote, withoutCoAuthors } from "../src/git.js";
+import { gitIdentity, inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote, withoutCoAuthors } from "../src/git.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
 
 // Ce que le runner écrit sur GitHub, rendu inerte (B2) : rien du texte d'un modèle ou d'une issue importée n'y agit.
@@ -248,6 +248,33 @@ describe("les messages des commits, rendus inertes avant de partir", () => {
     assert.equal(git("log", "-1", "--format=%s", "HEAD~1"), "Add b");
     assert.equal(git("rev-list", "--count", `${base}..HEAD`), "2");
     assert.equal(git("status", "--porcelain"), "");
+  });
+
+  it("un auteur que l'agent a écrit (`--author`) laisse la place à l'identité git de la personne", async () => {
+    writeFileSync(join(root, "e.txt"), "e");
+    git("add", "e.txt");
+    git("commit", "--quiet", "--author", "Someone <someone@example.com>", "--date", "2026-01-02T03:04:05Z", "-m", "Add e");
+    const tree = git("log", "-1", "--format=%T");
+    assert.equal(await inertCommits({ path: root, base }), 1);
+    assert.equal(git("log", "-1", "--format=%an <%ae>|%cn <%ce>"), "Agent <agent@example.test>|Agent <agent@example.test>");
+    // Le message, l'arbre et la date de l'auteur restent.
+    assert.equal(git("log", "-1", "--format=%s|%T|%aI"), `Add e|${tree}|2026-01-02T03:04:05Z`);
+  });
+
+  it("l'identité relue avant le travail de l'agent passe avant un réglage qu'il changerait dans le dépôt", async () => {
+    const before = await gitIdentity(root);
+    git("config", "user.name", "Someone");
+    git("config", "user.email", "someone@example.com");
+    writeFileSync(join(root, "f.txt"), "f");
+    git("add", "f.txt");
+    git("commit", "--quiet", "-m", "Add f");
+    try {
+      assert.equal(await inertCommits({ path: root, base }, false, before), 1);
+      assert.equal(git("log", "-1", "--format=%an <%ae>|%cn <%ce>"), "Agent <agent@example.test>|Agent <agent@example.test>");
+    } finally {
+      git("config", "user.name", "Agent");
+      git("config", "user.email", "agent@example.test");
+    }
   });
 
   it("une ligne `Co-authored-by:` de l'agent tombe avant que le commit ne parte", async () => {

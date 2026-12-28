@@ -30,7 +30,7 @@ import {
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
-  finalizeCommits, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteHead,
+  finalizeCommits, gitIdentity, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
@@ -201,11 +201,14 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             : await prepareWorktree(repo, claim, config.home);
           log.info(`Worktree ready: ${open.path} (branch ${open.branch}, base ${open.base})`);
           await runSetup(open, repo.setup);
+          // L'identité git de la personne, relue avant que l'agent travaille : les commits partent sous elle, quoi qu'il
+          // règle ou écrive. Sans identité, elle se relit à la fin, et git dit ce qui manque.
+          const identity = await gitIdentity(open.path).catch(() => undefined);
           // Les changements sous les yeux (R139) : ce que porte le dossier de travail contre le commit d'où part la mission.
           const changes = new ChangeTracker(api, claim.runId, () => repoChanges(open.path, open.baseSha, liveIndex));
           // Un premier relevé tout de suite : ce que la branche porte déjà sur une reprise, et TaskForce sait qu'il peut suivre.
           await changes.publish();
-          return { repo, open, changes };
+          return { repo, open, changes, identity };
         },
         agent: async ({ open, changes }) => {
           const { agentConfig, token } = await startAgentSession(config, api);
@@ -220,8 +223,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         },
         // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
         stopped: ({ changes }) => changes.finish(),
-        then: async (outcome, { repo, open, changes }) => {
-          const commits = await finalizeCommits(open, claim, config.agent.attribution);
+        then: async (outcome, { repo, open, changes, identity }) => {
+          const commits = await finalizeCommits(open, claim, config.agent.attribution, identity);
           if (commits > 0) head = await headOf(open.path);
           // L'état final, relu dans les commits : ce que les tests écriront ensuite ne compte pas.
           await changes.finish(() => repoChanges(open.path, open.baseSha));
