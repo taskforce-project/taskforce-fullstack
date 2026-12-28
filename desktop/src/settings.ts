@@ -179,16 +179,21 @@ export const settings = {
 
   /**
    * Comptes en ligne éteints (online-accounts.ts) : ouvre au prochain lancement un autre profil du poste, relié à un
-   * compte ou non, sans connexion. La personne l'a confirmé dans l'interface, qui nomme le compte. Rien ne s'efface :
-   * le profil ouvert garde son lien au compte, et celui qu'on quitte sa session et sa licence, pour le retour des
-   * comptes. Seul le compte connecté du poste se détache : il appartient au profil quitté.
+   * compte ou non, sans connexion. La personne l'a confirmé dans l'interface, qui nomme le compte. Le travail ne
+   * s'efface pas, ni les liens : le profil ouvert garde son lien au compte, celui qu'on quitte le sien. Le compte
+   * connecté du poste se détache, et la session du profil quitté s'oublie, comme à une déconnexion : comptes éteints,
+   * elle ne sert à rien et n'a pas à rester sur le disque ; comptes rallumés, la personne se reconnecte.
    */
   switchProfile(profileId: string): Profile | undefined {
     const current = read();
-    const profile = current.profiles?.[profileId];
-    if (!profile || profileId === current.current) return undefined;
-    write({ ...current, current: profileId, account: undefined });
-    return profile;
+    const profiles = current.profiles ?? {};
+    if (!Object.hasOwn(profiles, profileId) || profileId === current.current) return undefined;
+    const secrets = { ...(current.secrets ?? {}) };
+    const left = current.current;
+    const entry = left && Object.hasOwn(secrets, left) ? secrets[left] : undefined;
+    if (left && entry) secrets[left] = { ...entry, sessionToken: undefined, refreshToken: undefined };
+    write({ ...current, current: profileId, account: undefined, secrets });
+    return profiles[profileId];
   },
 
   /**

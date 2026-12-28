@@ -788,7 +788,8 @@ function registerIpc(): void {
   // connectant à ce compte, jamais sous son identité sans elle ; un travail sans compte s'ouvre sous son identité locale.
   // Le compte connecté se détache d'abord (il appartient au profil ouvert), puis l'app se relance sur l'autre profil.
   // Comptes éteints, personne ne doit perdre son travail faute de service : un travail relié à un compte s'ouvre après
-  // la confirmation de l'interface, qui nomme le compte, sans connexion ; rien ne s'efface (settings.ts, `switchProfile`).
+  // la confirmation de l'interface, qui nomme le compte, sans connexion ; le travail et les liens restent, la session du
+  // profil quitté s'oublie (settings.ts, `switchProfile`).
   ipcMain.handle("desktop:open-profile", async (_event, profileId: unknown) => {
     const currentId = stack?.profile.id ?? settings.profile()?.id;
     const target = settings.profiles().find((profile) => profile.id === profileId);

@@ -28,7 +28,7 @@ function twoSignedOutWorks(): void {
 describe("settings: opening another work of this computer, accounts off", () => {
   beforeEach(() => rmSync(USER_DATA, { recursive: true, force: true }));
 
-  it("opens work linked to an account without signing in, and erases nothing of the work it leaves", () => {
+  it("opens work linked to an account without signing in, and keeps the link of the work it leaves", () => {
     settings.signedIn(ADA, "tok-ada");
     settings.unlinkAccount();
     settings.signedIn(CAROL, "tok-carol", "separate");
@@ -39,10 +39,10 @@ describe("settings: opening another work of this computer, accounts off", () => 
     assert.equal(settings.profile()?.id, "kc-ada");
     // The work keeps its link: its identity stays the account's.
     assert.equal(settings.profile()?.account?.email, "ada@example.com");
-    // Carol's work keeps its link and its session, for when accounts come back.
+    // Carol's work keeps its link; its session is forgotten, as at a sign-out: it serves nothing while accounts are off.
     const carol = settings.profiles().find((profile) => profile.id === "kc-carol");
     assert.equal(carol?.account?.email, "carol@example.com");
-    assert.equal(settings.secret("kc-carol", "sessionToken"), "tok-carol");
+    assert.equal(settings.secret("kc-carol", "sessionToken"), undefined);
     // Only the account connected to this computer goes: it was Carol's.
     assert.equal(settings.account(), undefined);
   });
@@ -51,6 +51,9 @@ describe("settings: opening another work of this computer, accounts off", () => 
     const local = settings.startWithoutAccount("Bea");
     settings.signedIn(CAROL, "tok-carol", "separate");
     assert.equal(settings.switchProfile("nobody"), undefined);
+    // Only a profile of this computer, not a name every object answers to.
+    assert.equal(settings.switchProfile("constructor"), undefined);
+    assert.equal(settings.switchProfile("__proto__"), undefined);
     assert.equal(settings.switchProfile("kc-carol"), undefined);
     assert.equal(settings.profile()?.id, "kc-carol");
     assert.equal(settings.switchProfile(local.id)?.name, "Bea");
