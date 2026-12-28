@@ -21,7 +21,7 @@ const SHOWS = [
 
 const DOES_NOT_SHOW = [
   "That the work is right or safe. The tests and your review of the pull request say that.",
-  "That nobody rewrote the whole file. Someone who changes an event and computes every hash again gets a record that holds. Only the seal, checked against the key the operator publishes, tells the original apart. This example is sealed by a key it carries itself, which anyone can make: the check says so.",
+  "That nobody rewrote the whole file. Someone who changes an event and computes every hash again gets a record that holds. Only the seal, checked against a key shown outside the file (the one the operator publishes, or the one in TaskForce's comment on the pull request), tells the original apart. This example is sealed by a key it carries itself, which anyone can make: the check says so.",
   "What happened outside the runner's view. Facts that come from the computer where the agent works are worth what that computer is worth.",
 ];
 ---
@@ -29,6 +29,7 @@ const DOES_NOT_SHOW = [
 <BaseLayout
   title="Change a mission record and watch the check catch it | TaskForce"
   description="An example of the record TaskForce keeps of an agent's mission. Change a file, an approval or a date, and check it again in your browser, with the same verifier as the app. Nothing is sent."
+  composer={false}
 >
   <PageHero
     bg="security"

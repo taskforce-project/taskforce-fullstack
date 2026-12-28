@@ -59,6 +59,9 @@ const SAYS: Record<Change, string> = {
 };
 const ORIGINAL_SAYS =
   "This is the record as the service wrote it, and every hash holds. The warnings are part of the result: they say what this record cannot prove.";
+/** Quand le dossier tient, le vérificateur parle de --key : ce que cela veut dire pour cet exemple, avant ses mots. */
+const KEY_SAYS =
+  "For this example, the --key check the verifier asks for cannot be made: it needs the key shown in TaskForce's comment on the pull request, and that pull request is made up, so here the seal proves nothing about who wrote the file.";
 
 const MARKS: Record<Line["level"], { icon: typeof Check; className: string; label: string }> = {
   ok: { icon: Check, className: "text-ink-green", label: "Holds" },
@@ -138,12 +141,12 @@ export default function EvidenceDemo() {
         <p className="t-label text-muted-foreground">The record</p>
         <ul className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
           {rows.map((row) => (
-            <li key={row.by} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <li key={row.by} className="flex flex-col items-start gap-3 p-5">
               <div>
                 <p className="t-small text-muted-foreground">{row.what}</p>
                 <p className="t-body mt-1 font-medium">{row.value}</p>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm shrink-0" disabled={busy} onClick={() => apply(row.by)}>
+              <button type="button" className="btn btn-secondary btn-sm max-w-full" disabled={busy} onClick={() => apply(row.by)}>
                 {row.action}
               </button>
             </li>
@@ -191,9 +194,19 @@ export default function EvidenceDemo() {
               {verdict.ok ? <Check className="size-5" aria-hidden="true" /> : <CircleAlert className="size-5" aria-hidden="true" />}
               {verdict.ok ? "The record holds" : "The check fails"}
             </p>
-            <p className="t-body mt-3">{result?.change ? SAYS[result.change] : ORIGINAL_SAYS}</p>
-            <p className="t-small mt-4 text-muted-foreground">What the verifier says:</p>
-            <p className="t-small mt-1 font-medium [overflow-wrap:anywhere]">{head}</p>
+            {verdict.ok ? (
+              <>
+                <p className="t-body mt-3">{result?.change ? SAYS[result.change] : ORIGINAL_SAYS}</p>
+                <p className="t-body mt-3">{KEY_SAYS}</p>
+                <p className="t-small mt-4 text-muted-foreground">What the verifier says:</p>
+                <p className="t-small mt-1 font-medium [overflow-wrap:anywhere]">{head}</p>
+              </>
+            ) : (
+              <>
+                <p className="t-body mt-3 font-medium [overflow-wrap:anywhere]">{head}</p>
+                <p className="t-body mt-3">{result?.change ? SAYS[result.change] : ORIGINAL_SAYS}</p>
+              </>
+            )}
             {verdict.lines.length > 0 && (
               <ul className="mt-3 space-y-2">
                 {verdict.lines.map((line, index) => {

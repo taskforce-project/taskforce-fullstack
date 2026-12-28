@@ -25,10 +25,20 @@ interface Props {
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   /** Pages sans intérêt pour un moteur (404). */
   noindex?: boolean;
+  /** La bulle de tâche en bas de page (Composer) ; une page qui a son propre résultat en bas la retire. */
+  composer?: boolean;
 }
 
-const { title, description, image = "/og-image.jpg", software = false, softwareVersion, jsonLd, noindex = false } =
-  Astro.props;
+const {
+  title,
+  description,
+  image = "/og-image.jpg",
+  software = false,
+  softwareVersion,
+  jsonLd,
+  noindex = false,
+  composer = true,
+} = Astro.props;
 
 // Sans barre finale, comme les liens internes et le sitemap (le build produit /features/ pour /features).
 const pathname = Astro.url.pathname.replace(/\/+$/, "") || "/";
@@ -144,6 +154,6 @@ const umami = import.meta.env.PUBLIC_UMAMI_SRC && import.meta.env.PUBLIC_UMAMI_W
     </script>
     <Footer />
     <DownloadNotice />
-    {!noindex && <Composer />}
+    {!noindex && composer && <Composer />}
   </body>
 </html>
