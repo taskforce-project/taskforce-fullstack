@@ -72,7 +72,7 @@ public class HumanChallengeService {
      * rendrait la suite lente et instable.
      */
     HumanChallengeService(String secret, Clock clock) {
-        this.signer = new HmacSigner(secret, clock);
+        this.signer = new HmacSigner(secret, "human-challenge", clock);
     }
 
     /**

@@ -167,11 +167,10 @@ export function SignupForm({
     <div className={cn("auth-panel auth-panel-wide", className)} {...props}>
       <AuthStepper current={1} />
 
-      {/* Pas de sous-titre ici, contrairement aux autres écrans : le fil d'étapes annonce déjà
-          « Étape 1 sur 3 · Votre compte » juste au-dessus, et le titre dit le reste. Une ligne de
-          plus ne dirait rien de neuf et coûterait la marge qui permet à l'écran de ne pas défiler
-          sur un portable court. */}
+      {/* Le fil d'étapes annonce déjà « Étape 1 sur 3 · Votre compte » et le titre dit le reste : la seule ligne de
+          plus dit ce que rien d'autre ne dit, l'adresse à prendre pour GitHub ou Google, qui ne créent pas de compte. */}
       <h1 className="auth-title">{t.auth.ui.registerTitle}</h1>
+      <p className="auth-subtitle">{t.auth.ui.registerSameAddress}</p>
 
       <form onSubmit={handleSubmit} className="mt-3 space-y-2.5">
         <div className="grid grid-cols-2 gap-3">

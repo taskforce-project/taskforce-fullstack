@@ -3,6 +3,7 @@ package com.taskforce.tf_api.core.repository;
 import com.taskforce.tf_api.core.model.User;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -34,6 +35,11 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** Personne d'une passkey, par son identifiant WebAuthn (V101). */
     Optional<User> findByPasskeyHandle(String passkeyHandle);
+
+    /** Retire toutes les passkeys d'une personne, par son identifiant WebAuthn (V101) : elles n'ouvrent plus le compte. */
+    @Modifying
+    @Query(value = "DELETE FROM user_credentials WHERE user_entity_user_id = :handle", nativeQuery = true)
+    int deletePasskeys(@Param("handle") String handle);
 
     /**
      * Vérifie si un email existe déjà

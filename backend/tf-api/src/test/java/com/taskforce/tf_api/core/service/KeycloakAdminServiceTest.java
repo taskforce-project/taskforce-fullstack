@@ -10,7 +10,9 @@ import org.keycloak.admin.client.resource.RealmResource;
 import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
 import org.keycloak.representations.idm.CredentialRepresentation;
+import org.keycloak.representations.idm.FederatedIdentityRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.representations.idm.UserSessionRepresentation;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -303,16 +305,57 @@ class KeycloakAdminServiceTest {
     }
 
     @Test
-    @DisplayName("retire le mot de passe, et laisse les autres moyens d'entrer")
-    void removePassword_shouldLeaveTheOtherCredentials() {
+    @DisplayName("retire les identifiants autres que le mot de passe, qui reste")
+    void removeOtherCredentials_keepsThePassword() {
         when(realmResource.users()).thenReturn(usersResource);
         when(usersResource.get("user-123")).thenReturn(userResource);
-        when(userResource.credentials()).thenReturn(List.of(credential("c1", "password"), credential("c2", "otp")));
+        when(userResource.credentials()).thenReturn(
+            List.of(credential("c1", "password"), credential("c2", "otp"), credential("c3", "webauthn")));
 
-        keycloakService.removePassword("user-123");
+        keycloakService.removeOtherCredentials("user-123");
 
-        verify(userResource).removeCredential("c1");
-        verify(userResource, never()).removeCredential("c2");
+        verify(userResource).removeCredential("c2");
+        verify(userResource).removeCredential("c3");
+        verify(userResource, never()).removeCredential("c1");
+    }
+
+    @Test
+    @DisplayName("retire chaque lien vers un fournisseur externe")
+    void removeIdentityLinks_removesEachLink() {
+        when(realmResource.users()).thenReturn(usersResource);
+        when(usersResource.get("user-123")).thenReturn(userResource);
+        when(userResource.getFederatedIdentity()).thenReturn(List.of(link("github"), link("google")));
+
+        keycloakService.removeIdentityLinks("user-123");
+
+        verify(userResource).removeFederatedIdentity("github");
+        verify(userResource).removeFederatedIdentity("google");
+    }
+
+    @Test
+    @DisplayName("ferme les autres sessions du compte, et garde celle-ci")
+    void closeOtherSessions_keepsTheNamedOne() {
+        when(realmResource.users()).thenReturn(usersResource);
+        when(usersResource.get("user-123")).thenReturn(userResource);
+        when(userResource.getUserSessions()).thenReturn(List.of(session("s1"), session("s2"), session("s3")));
+
+        keycloakService.closeOtherSessions("user-123", "s1");
+
+        verify(realmResource).deleteSession("s2", false);
+        verify(realmResource).deleteSession("s3", false);
+        verify(realmResource, never()).deleteSession(eq("s1"), anyBoolean());
+    }
+
+    private static FederatedIdentityRepresentation link(String provider) {
+        FederatedIdentityRepresentation link = new FederatedIdentityRepresentation();
+        link.setIdentityProvider(provider);
+        return link;
+    }
+
+    private static UserSessionRepresentation session(String id) {
+        UserSessionRepresentation session = new UserSessionRepresentation();
+        session.setId(id);
+        return session;
     }
 
     private static CredentialRepresentation credential(String id, String type) {

@@ -329,6 +329,27 @@ describe('LoginForm Component', () => {
       });
     });
 
+    it('keeps the password reset on the page when the account has one more step', async () => {
+      const { toast } = await import('sonner');
+      const { SignInRefused } = await import('@/lib/api/auth-service');
+      mockLogin.mockRejectedValue(new SignInRefused('Your account needs one more step.', 'reset'));
+      const user = userEvent.setup();
+      render(<LoginForm />);
+
+      await user.type(screen.getByLabelText(/email/i), 'test@example.com');
+      await user.type(screen.getByLabelText(/^password$/i), 'Password123!');
+      await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+
+      const refusal = await screen.findByRole('alert');
+      expect(refusal).toHaveTextContent('Your account needs one more step.');
+      expect(screen.getByRole('link', { name: 'Reset password' })).toHaveAttribute('href', '/auth/forgot-password');
+      expect(toast.error).not.toHaveBeenCalled();
+
+      // Another address: the sentence was about the first one, and goes.
+      await user.type(screen.getByLabelText(/email/i), 'x');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('should show fallback error message when error has no message', async () => {
       const { toast } = await import('sonner');
       mockLogin.mockRejectedValue(new Error('')); // Erreur sans message

@@ -34,8 +34,11 @@ public interface KeycloakService {
     /** Remplace le mot de passe du compte. */
     void updatePassword(String keycloakId, String newPassword);
 
-    /** Retire le mot de passe du compte, s'il en a un. */
-    void removePassword(String keycloakId);
+    /** Retire les identifiants du compte autres que son mot de passe : codes à usage unique, passkeys de Keycloak. */
+    void removeOtherCredentials(String keycloakId);
+
+    /** Retire tous les liens du compte vers un fournisseur externe (GitHub, Google) : ils ne l'ouvrent plus. */
+    void removeIdentityLinks(String keycloakId);
 
     /** Active ou désactive le compte. */
     void setUserEnabled(String keycloakId, boolean enabled);
@@ -48,4 +51,7 @@ public interface KeycloakService {
 
     /** Ferme toutes les sessions du compte. */
     void logoutUser(String keycloakId);
+
+    /** Ferme les sessions du compte, sauf celle-ci (identifiant de session de Keycloak, {@code sid}). */
+    void closeOtherSessions(String keycloakId, String keptSessionId);
 }

@@ -198,7 +198,7 @@ export const CONSTANTS_EN = {
       panelSubtitle: "Plan the work, delegate to the right person or agent, and watch it move, all in one workspace.",
       // Login
       loginTitle: "Sign in",
-      loginSubtitle: "Use your TaskForce account.",
+      loginSubtitle: "Use your TaskForce account. GitHub and Google work once you have one.",
       // A verification link (from a pull request) led here: the sign-in opens that page.
       returnToVerification: "Sign in to open the verification page you followed.",
       forgotPassword: "Forgot password?",
@@ -235,6 +235,7 @@ export const CONSTANTS_EN = {
       desktopError: "Couldn't sign in to the app. Start again from the app.",
       // Register (step 1)
       registerTitle: "Create your account",
+      registerSameAddress: "To sign in with GitHub or Google later, use the same email address.",
       firstName: "First name",
       lastName: "Last name",
       confirm: "Confirm",
@@ -298,6 +299,7 @@ export const CONSTANTS_EN = {
       // Sign-up verification (OTP)
       verifyTitle: "Verification code",
       verifySentTo: "Code sent to {email}",
+      verifyNotSentTitle: "No code was sent",
       verifyOtpHint: "Enter the 6-digit code sent by email.",
       verifyButton: "Verify",
       verifying: "Verifying…",

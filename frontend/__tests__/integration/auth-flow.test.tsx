@@ -31,7 +31,9 @@ vi.mock('sonner', () => ({
 }));
 
 // Mock auth service for integration tests
-vi.mock('@/lib/api/auth-service', () => ({
+// The real SignInRefused: the sign-in form recognises it with instanceof.
+vi.mock('@/lib/api/auth-service', async (importOriginal) => ({
+  SignInRefused: (await importOriginal<typeof import('@/lib/api/auth-service')>()).SignInRefused,
   authService: {
     login: vi.fn(),
     register: vi.fn(),

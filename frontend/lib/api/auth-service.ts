@@ -31,6 +31,23 @@ export interface AuthChallenge {
 /**
  * Réponse d'authentification (login/register)
  */
+/** Après un refus de connexion externe, ce qui aide ensuite : créer un compte, ou choisir un mot de passe. */
+export type SignInNext = "register" | "reset";
+
+/** Connexion refusée, avec ce qui aide ensuite ({@link SignInNext}). */
+export class SignInRefused extends Error {
+  constructor(message: string, readonly next: SignInNext) {
+    super(message);
+    this.name = "SignInRefused";
+  }
+}
+
+/** La suite qu'un refus de l'API propose (`data.next` de l'enveloppe), si elle en propose une connue. */
+function refusalNext(error: unknown): SignInNext | null {
+  const next = (error as { response?: { data?: { data?: { next?: unknown } | null } } } | null)?.response?.data?.data?.next;
+  return next === "register" || next === "reset" ? next : null;
+}
+
 export interface AuthResponse {
   user: AuthUser;
   accessToken: string;
@@ -114,7 +131,9 @@ export const authService = {
       keepSession(authData);
       return authData;
     } catch (error) {
-      throw new Error(getErrorMessage(error));
+      // Un compte à finir : le refus dit aussi ce qui aide ensuite.
+      const next = refusalNext(error);
+      throw next ? new SignInRefused(getErrorMessage(error), next) : new Error(getErrorMessage(error));
     }
   },
 
@@ -186,7 +205,8 @@ export const authService = {
       keepSession(authData);
       return authData;
     } catch (error) {
-      throw new Error(getErrorMessage(error));
+      const next = refusalNext(error);
+      throw next ? new SignInRefused(getErrorMessage(error), next) : new Error(getErrorMessage(error));
     }
   },
 

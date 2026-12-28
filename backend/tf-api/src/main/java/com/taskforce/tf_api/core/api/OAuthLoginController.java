@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,8 +19,10 @@ import org.springframework.web.bind.annotation.RestController;
 import com.taskforce.tf_api.core.dto.response.AuthResponse;
 import com.taskforce.tf_api.core.service.AuthService;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
+import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.PublicMessage;
 import com.taskforce.tf_api.shared.security.OAuthLoginService;
+import com.taskforce.tf_api.shared.security.OAuthStateCookie;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 
 import lombok.RequiredArgsConstructor;
@@ -64,8 +67,9 @@ public class OAuthLoginController {
     private final OAuthLoginService oauthLoginService;
     private final AuthService authService;
     private final RefreshTokenCookie refreshCookie;
+    private final OAuthStateCookie stateCookie;
 
-    /** URL de démarrage de la connexion externe. */
+    /** URL de démarrage de la connexion externe ; le cookie lie son état à ce navigateur. */
     @GetMapping("/{provider}/authorize")
     public ResponseEntity<ApiResponse<Map<String, String>>> authorize(
         @PathVariable String provider,
@@ -77,42 +81,56 @@ public class OAuthLoginController {
                 .body(ApiResponse.error("Unsupported provider: " + provider));
         }
 
-        String authUrl = oauthLoginService.buildAuthorizationUrl(p, redirectUri);
-        return ResponseEntity.ok(ApiResponse.success("Authorization URL generated",
-            Map.of("authUrl", authUrl)));
+        String browser = oauthLoginService.newBrowserBinding();
+        String authUrl = oauthLoginService.buildAuthorizationUrl(p, redirectUri, browser);
+        return ResponseEntity.ok()
+            .header(HttpHeaders.SET_COOKIE, stateCookie.set(browser).toString())
+            .body(ApiResponse.success("Authorization URL generated", Map.of("authUrl", authUrl)));
     }
 
-    /** Échange du code d'autorisation contre une session TaskForce. */
+    /**
+     * Échange du code d'autorisation contre une session TaskForce. Le cookie de l'état part quand la connexion réussit, et
+     * seulement alors : un refus le laisse, et la connexion commencée dans un autre onglet du navigateur peut encore finir.
+     */
     @PostMapping("/callback")
-    public ResponseEntity<ApiResponse<AuthResponse>> callback(@RequestBody CallbackRequest request) {
-        if (!oauthLoginService.isStateValid(request.state())) {
+    public ResponseEntity<ApiResponse<AuthResponse>> callback(
+        @RequestBody CallbackRequest request,
+        @CookieValue(name = OAuthStateCookie.NAME, required = false) String browser
+    ) {
+        if (!oauthLoginService.isStateValid(request.state(), browser)) {
             // Message volontairement identique quelle que soit la cause (état absent, falsifié,
-            // expiré) : détailler renseignerait un attaquant sur l'état de sa tentative.
+            // expiré, venu d'un autre navigateur) : détailler renseignerait un attaquant sur sa tentative.
             log.warn("Rappel de connexion externe refusé : état anti-CSRF invalide.");
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error("The sign-in expired or is invalid. Please start again."));
+            return refused("The sign-in expired or is invalid. Please start again.");
         }
 
         Map<String, Object> jetons = oauthLoginService.exchangeCode(request.code(), request.redirectUri());
         if (jetons == null || jetons.get("access_token") == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error("External sign-in failed. Please start again."));
+            return refused("External sign-in failed. Please start again.");
         }
 
         Map<String, Object> profil = oauthLoginService.fetchUserInfo(String.valueOf(jetons.get("access_token")));
         if (profil == null) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error("The identity provider returned an unreadable profile."));
+            return refused("The identity provider returned an unreadable profile.");
         }
 
         try {
             // 2FA actif : la réponse ne porte qu'un défi scellé, aucun jeton (cf. completeOAuthTwoFactor).
-            return withSession(authService.completeOAuthLogin(profil, jetons));
+            return withSession(authService.completeOAuthLogin(profil, jetons), stateCookie.clear().toString());
+        } catch (BusinessException refusal) {
+            // Le message peut nommer l'adresse : le journal n'en garde que la suite. La page de rappel propose ce qui aide.
+            log.info("Connexion externe refusée : {}", refusal.getErrorCode());
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error(refusal.getMessage(), AuthService.nextStepOf(refusal)));
         } catch (Exception e) {
             log.error("Finalisation de la connexion externe impossible : {}", e.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ApiResponse.error(PublicMessage.of(e)));
+            return refused(PublicMessage.of(e));
         }
+    }
+
+    private static ResponseEntity<ApiResponse<AuthResponse>> refused(String message) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+            .body(ApiResponse.error(message));
     }
 
     /** Second facteur d'une connexion externe : défi scellé + code TOTP contre une session TaskForce. */
@@ -128,14 +146,17 @@ public class OAuthLoginController {
     }
 
     /** Le refresh token part en cookie HttpOnly (jamais dans le corps), comme le login classique. */
-    private ResponseEntity<ApiResponse<AuthResponse>> withSession(AuthResponse reponse) {
+    private ResponseEntity<ApiResponse<AuthResponse>> withSession(AuthResponse reponse, String... cookies) {
         String refresh = reponse.getRefreshToken();
+        ResponseEntity.BodyBuilder ok = ResponseEntity.ok();
+        for (String cookie : cookies) {
+            ok.header(HttpHeaders.SET_COOKIE, cookie);
+        }
         if (refresh == null || refresh.isBlank()) {
-            return ResponseEntity.ok(ApiResponse.success("Signed in", reponse));
+            return ok.body(ApiResponse.success("Signed in", reponse));
         }
         reponse.setRefreshToken(null);
-        return ResponseEntity.ok()
-            .header(HttpHeaders.SET_COOKIE, refreshCookie.set(refresh).toString())
+        return ok.header(HttpHeaders.SET_COOKIE, refreshCookie.set(refresh).toString())
             .body(ApiResponse.success("Signed in", reponse));
     }
 

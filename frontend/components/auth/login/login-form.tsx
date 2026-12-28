@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useAuth } from "@/lib/contexts/auth-context"
-import type { AuthResponse } from "@/lib/api/auth-service"
+import { SignInRefused, type AuthResponse } from "@/lib/api/auth-service"
 import { afterSignInPath } from "@/lib/auth/desktop-handoff"
 import { passkeyAutofillAvailable, passkeysSupported } from "@/lib/auth/passkeys"
 import { getRegisterData } from "@/lib/auth/register-storage"
@@ -57,6 +57,8 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
   // la personne ne sait ni ce qu'elle ouvre ni qu'elle y reviendra (R161 N12 de #552). Lu après l'hydratation, lui aussi.
   const returning = useSyncExternalStore(noSubscription, () => returnPath() !== null, () => false)
   const [passkeyBusy, setPasskeyBusy] = useState(false)
+  // Un compte à finir : la phrase du refus reste sur la page, avec « Reset password », jusqu'à une autre adresse.
+  const [toFinish, setToFinish] = useState<string | null>(null)
   const autofill = useRef<AbortController | null>(null)
 
   // Un lien d'invitation mène ici avec `?invitation=<token>` : on le met de côté pour l'appliquer
@@ -184,6 +186,12 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
         return
       }
       const errorMessage = error instanceof Error ? error.message : String(error)
+      // Un compte à finir : « Forgot password? » prouve l'adresse et le finit. Le refus le dit sur la page, pas dans une
+      // notification qui s'efface.
+      if (error instanceof SignInRefused && error.next === "reset") {
+        setToFinish(errorMessage || t.auth.errors.loginFailed)
+        return
+      }
       toast.error(t.common.error, { description: errorMessage || t.auth.errors.loginFailed })
     } finally {
       setIsLoading(false)
@@ -244,7 +252,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
                 placeholder={t.auth.ui.emailPlaceholder}
                 required
                 value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                onChange={(e) => { setFormData({ ...formData, email: e.target.value }); setToFinish(null) }}
                 disabled={isLoading}
                 className="auth-input"
               />
@@ -270,6 +278,16 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
                 className="auth-input"
               />
             </div>
+
+            {toFinish && (
+              <div role="alert" className="rounded-md border px-3 py-3 text-sm"
+                style={{ color: "var(--label-primary)", borderColor: "var(--separator)" }}>
+                <p>{toFinish}</p>
+                <Button asChild variant="outline" className="mt-3 w-full">
+                  <Link href="/auth/forgot-password">{t.auth.ui.resetPassword}</Link>
+                </Button>
+              </div>
+            )}
 
             <Button type="submit" disabled={isLoading || passkeyBusy} className="auth-submit">
               {isLoading ? (<><Loader2 className="size-4 animate-spin" />{t.auth.ui.signingIn}</>) : t.auth.ui.signIn}
