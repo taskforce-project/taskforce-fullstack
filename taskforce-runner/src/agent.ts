@@ -497,6 +497,8 @@ export async function runAgent(
     exposure: opts.exposure,
     // Les sources fournies de la mission : une page lue dit si une personne l'a donnée (ADR-032).
     ...(claim.sources ? { sources: claim.sources } : {}),
+    // Sa propre issue : la coche d'une ligne de sa checklist n'envoie rien hors de TaskForce (B2a).
+    missionIssue: claim.issueId,
     allowedInAdvance: config.agent.extraAllowedTools,
     // Au-delà de ce nombre de changements dans TaskForce sur la mission, chacun se demande (R110).
     maxTaskForceChanges: config.agent.maxTaskForceChanges,

@@ -97,8 +97,8 @@ class CloudRoutesMappingTest {
     void reads_every_controller() {
         Set<String> keys = mappings.stream().map(Mapping::key).collect(Collectors.toSet());
         assertThat(mappings).hasSizeGreaterThan(CloudRoutes.OPEN.size() * 5);
-        // Une route de chaque famille : le compte, la copie fermée, les jetons, un runner, le travail.
-        assertThat(keys).contains("POST /api/auth/login", "POST /api/auth/desktop/transfer/workspace-import",
+        // Une route de chaque famille : le compte, la session de l'app, les jetons, un runner, le travail.
+        assertThat(keys).contains("POST /api/auth/login", "POST /api/auth/desktop/session",
             "GET /api/users/me/tokens", "POST /api/auth/runner/token", "POST /api/users/me/avatar");
         assertThat(keys).anyMatch(key -> key.startsWith("GET /api/workspaces/"));
         // Des contrôleurs qu'un profil ou une propriété coupe : fermés en ligne, l'essai les voit quand même.

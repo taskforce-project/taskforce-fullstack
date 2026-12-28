@@ -15,15 +15,22 @@ public record ApprovalDecisionRequest(
     @Pattern(regexp = "ONCE|MISSION", message = "scope must be ONCE or MISSION")
     String scope,
     @Size(max = 500, message = "The reason is 500 characters at most")
-    String reason
+    String reason,
+    /** Pour une poussée qui couvre la pull request (B2) : la poussée et la pull request, ou la poussée seule. */
+    @Pattern(regexp = "PUSH_AND_OPEN|PUSH_ONLY", message = "choice must be PUSH_AND_OPEN or PUSH_ONLY")
+    String choice
 ) {
 
     public ApprovalDecisionRequest(String decision) {
-        this(decision, null, null);
+        this(decision, null, null, null);
     }
 
     public ApprovalDecisionRequest(String decision, String scope) {
-        this(decision, scope, null);
+        this(decision, scope, null, null);
+    }
+
+    public ApprovalDecisionRequest(String decision, String scope, String reason) {
+        this(decision, scope, reason, null);
     }
 
     /** Un accord pour le reste de la mission ; un refus vaut toujours une fois. */

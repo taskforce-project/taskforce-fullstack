@@ -353,7 +353,7 @@ describe('delivery-store', () => {
     let ok = false;
     await act(async () => { ok = await useDeliveryStore.getState().decideApproval('acme', 100, 9, true); });
     expect(ok).toBe(true);
-    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, true, false, null);
+    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, true, false, null, null);
     expect(useDeliveryStore.getState().activity[100]?.approvals[0]?.status).toBe('ALLOWED');
   });
 
@@ -362,7 +362,15 @@ describe('delivery-store', () => {
     vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
     vi.mocked(svc.getRunActivity).mockResolvedValue({ events: [], approvals: [] });
     await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, false, false, 'Not on Friday'); });
-    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, false, false, 'Not on Friday');
+    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, false, false, 'Not on Friday', null);
+  });
+
+  // B2 : ce que la personne accorde d'une livraison part avec la décision.
+  it('decideApproval sends the choice of a delivery', async () => {
+    vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
+    vi.mocked(svc.getRunActivity).mockResolvedValue({ events: [], approvals: [] });
+    await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, true, false, null, 'PUSH_ONLY'); });
+    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, true, false, null, 'PUSH_ONLY');
   });
 
   it.each([[true, undefined], [false, new Error('404')]] as const)('downloadEvidence -> %s', async (expected, failure) => {
@@ -458,6 +466,19 @@ describe('delivery-store', () => {
     let ok = true;
     await act(async () => { ok = await useDeliveryStore.getState().decideApproval('acme', 100, 9, false); });
     expect(ok).toBe(false);
+    // Sans réponse du serveur (le réseau), aucune phrase : l'écran dit la sienne.
+    expect(useDeliveryStore.getState().decisionError).toBe('');
+  });
+
+  it('decideApproval keeps the sentence of a refusal, and forgets it once a decision is recorded (m4 of #609)', async () => {
+    const said = 'This request has expired: the agent already went on without it.';
+    vi.mocked(svc.decideApproval).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { message: said } } });
+    await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, true); });
+    expect(useDeliveryStore.getState().decisionError).toBe(said);
+
+    vi.mocked(svc.decideApproval).mockResolvedValueOnce(undefined);
+    await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, true); });
+    expect(useDeliveryStore.getState().decisionError).toBeNull();
   });
 
   // ---- agents par projet (lot 5) ----

@@ -74,6 +74,7 @@ class McpServerServiceTest {
     @Mock private com.taskforce.tf_api.core.service.AuditService audit;
     @Mock private com.taskforce.tf_api.core.repository.IssueRepository issueRepository;
     @Mock private com.taskforce.tf_api.core.repository.DeliveryRunRepository runRepository;
+    @Mock private com.taskforce.tf_api.core.repository.ProjectRepository projectRepository;
 
     private McpServerService service;
 
@@ -83,7 +84,7 @@ class McpServerServiceTest {
             brainSearchService, analyticsService, agentService, gestures, projectGestures);
         service = new McpServerService(tools, mapper, userRepository, identityResolver,
             new com.taskforce.tf_api.core.harness.rules.HarnessRulesService(ruleSets, members, com.taskforce.tf_api.core.service.TestPersonIds.inMemory()), workspaces, audit,
-            new McpReads(issueRepository, runRepository, mapper));
+            new McpReads(issueRepository, runRepository, projectRepository, mapper));
         lenient().when(workspaces.findBySlug("acme")).thenReturn(Optional.of(com.taskforce.tf_api.core.model.Workspace.builder()
             .id(3L).slug("acme").owner(User.builder().id(1L).email("owner@taskforce.dev").build()).build()));
         // Sans clé d'issue, les arguments passent tels quels ; les gestes répondent par leur phrase.

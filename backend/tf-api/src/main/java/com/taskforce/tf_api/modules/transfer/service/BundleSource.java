@@ -13,13 +13,7 @@ public enum BundleSource {
     SOMEONE_ELSE("someone-else"),
 
     /** De son propre TaskForce, selon la personne qui l'importe : les niveaux du fichier sont gardés. */
-    MINE("mine"),
-
-    /**
-     * Le transfert direct entre la webapp et l'app desktop, par la session de l'app : la personne y tire ses propres
-     * données, et rien ne passe par un fichier entre ses mains. Les niveaux sont gardés.
-     */
-    TRANSFER("transfer");
+    MINE("mine");
 
     public static final String NOT_AN_ANSWER = "Say where the file comes from: mine, or someone-else.";
     public static final String NO_PERSON = "Only a person can say that a file comes from their own TaskForce.";
@@ -51,6 +45,6 @@ public enum BundleSource {
 
     /** Les niveaux du fichier sont gardés : la personne dit qu'il vient de son propre TaskForce. */
     boolean keepsLevels() {
-        return this != SOMEONE_ELSE;
+        return this == MINE;
     }
 }

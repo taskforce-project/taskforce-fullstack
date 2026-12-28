@@ -390,22 +390,18 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
-    @DisplayName("import d'un fichier que la personne dit sien, ou du transfert direct de l'app : ses niveaux sont gardés")
+    @DisplayName("import d'un fichier que la personne dit sien : ses niveaux sont gardés")
     void a_file_the_person_says_is_hers_keeps_its_levels() throws IOException {
         jdbc.update("UPDATE issues SET written_by_agent = true WHERE id = :i", Map.of("i", childIssue));
         jdbc.update("UPDATE issue_checklist_items SET origin = 'TITLES' WHERE issue_id = :i", Map.of("i", parentIssue));
-        Path file = exported();
 
-        for (Map.Entry<String, BundleSource> answer
-                : Map.of("bundle-target", BundleSource.MINE, "bundle-source", BundleSource.TRANSFER).entrySet()) {
-            long imported = service.importBundle(answer.getKey(), owner.getId(), file, answer.getValue());
+        long imported = service.importBundle("bundle-target", owner.getId(), exported(), BundleSource.MINE);
 
-            assertThat(importedFrom(imported)).as(answer.getValue().name()).containsExactly(null, null, null);
-            assertThat(jdbc.queryForList("SELECT written_by_agent FROM issues WHERE project_id = :p ORDER BY sequence_number",
-                Map.of("p", imported), Boolean.class)).containsExactly(false, true, false);
-            assertThat(one("SELECT origin FROM projects WHERE id = :p", imported)).isEqualTo("PEOPLE");
-            assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TITLES");
-        }
+        assertThat(importedFrom(imported)).containsExactly(null, null, null);
+        assertThat(jdbc.queryForList("SELECT written_by_agent FROM issues WHERE project_id = :p ORDER BY sequence_number",
+            Map.of("p", imported), Boolean.class)).containsExactly(false, true, false);
+        assertThat(one("SELECT origin FROM projects WHERE id = :p", imported)).isEqualTo("PEOPLE");
+        assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TITLES");
     }
 
     @Test
@@ -440,8 +436,8 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
             Map.of("i", parentIssue));
         jdbc.update("UPDATE issue_comments SET written_by_agent = true, written_by_run_id = 4242 WHERE issue_id = :i",
             Map.of("i", parentIssue));
-        jdbc.update("UPDATE issue_checklist_items SET origin = 'TEXT', written_by_run_id = 4242 WHERE issue_id = :i",
-            Map.of("i", parentIssue));
+        jdbc.update("UPDATE issue_checklist_items SET origin = 'TEXT', written_by_run_id = 4242, is_done = true, "
+            + "checked_by_run_id = 4242 WHERE issue_id = :i", Map.of("i", parentIssue));
         Path file = exported();
 
         for (Map.Entry<String, BundleSource> answer
@@ -454,6 +450,10 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
             assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_run_id IS NOT NULL" + scope, imported)).isZero();
             assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE written_by_run_id IS NOT NULL" + scope, imported))
                 .isZero();
+            // La mission qui a coché une ligne non plus (V143) : la coche reste, celle d'une personne.
+            assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE checked_by_run_id IS NOT NULL" + scope, imported))
+                .isZero();
+            assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE is_done" + scope, imported)).isPositive();
             assertThat(count("SELECT count(*) FROM issues WHERE project_id = :p AND written_by_agent", imported)).isEqualTo(1);
             assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_agent" + scope, imported)).isEqualTo(1);
             assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TEXT");

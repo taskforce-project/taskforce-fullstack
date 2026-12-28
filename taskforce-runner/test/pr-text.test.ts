@@ -1,0 +1,260 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, describe, it } from "node:test";
+
+import type { Claim } from "../src/api.js";
+import { inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote, withoutCoAuthors } from "../src/git.js";
+import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
+
+// Ce que le runner écrit sur GitHub, rendu inerte (B2) : rien du texte d'un modèle ou d'une issue importée n'y agit.
+
+describe("le texte sans ce qui ne se voit pas", () => {
+  it("garde les lignes, les tabulations et les espaces ; retire les contrôles, les formats et le bidi", () => {
+    assert.equal(visibleText("a\r\nb\rc\td e"), "a\nb\nc\td e");
+    assert.equal(visibleText("ab\u200Bc\u202Ed\u2066e\u2069f\u0007g\uFEFFh\u00ADi"), "abcdefghi");
+  });
+
+  it("un autre espace devient l'espace ordinaire ; une moitié de paire seule, U+FFFD", () => {
+    assert.equal(visibleText("a\u00A0b\u2003c"), "a b c");
+    assert.equal(visibleText("x\uD800y"), "x\uFFFDy");
+    assert.equal(visibleText("\u{1F600}"), "\u{1F600}");
+  });
+
+  it("retire les remplisseurs et les sélecteurs de variante", () => {
+    assert.equal(visibleText("a\u3164b\u2800c\u{E0101}d\u034Fe"), "abcde");
+  });
+});
+
+describe("un résumé Markdown rendu inerte", () => {
+  const cases: Array<[string, string, string]> = [
+    ["une balise HTML s'écrit en entités", "<img src=x onerror=alert(1)> & co", "&lt;img src=x onerror=alert(1)&gt; &amp; co"],
+    ["une image devient un lien écrit", "![badge](https://example.test/p.png)", "badge (https://example.test/p.png)"],
+    ["un lien montre sa cible", "[the docs](https://example.test/a?b=c \"Title\")", "the docs (https://example.test/a?b=c)"],
+    ["un lien sans cible garde son libellé", "[only]()", "only"],
+    ["une mention se met entre accents graves", "Thanks @octocat and @acme/core.", "Thanks `@octocat` and `@acme/core`."],
+    ["une adresse électronique reste", "write to a@b.test", "write to a@b.test"],
+    ["une référence se met entre accents graves", "Fixes #12, acme/web#3 and GH-5", "Fixes `#12`, `acme/web#3` and `GH-5`"],
+    ["une référence échappée aussi", "\\@octocat \\#4", "`@octocat` `#4`"],
+    ["une adresse d'issue aussi, sans le point qui finit la phrase", "See https://github.com/acme/web/issues/4.",
+      "See `https://github.com/acme/web/issues/4`."],
+    ["un mot collé n'est pas une référence", "item#12 and x@y", "item#12 and x@y"],
+    ["un code en ligne se lit avec ses accents", "run `npm test` now", "run \\`npm test\\` now"],
+    ["les crochets s'échappent", "[x] done", "\\[x\\] done"],
+    ["une barre oblique inverse devant une ponctuation reste", "a \\* b \\\\ c", "a \\* b \\\\ c"],
+    ["une barre oblique inverse seule s'échappe", "C:\\dir", "C:\\\\dir"],
+  ];
+  for (const [label, input, expected] of cases) {
+    it(label, () => assert.equal(inertMarkdown(input), expected));
+  }
+
+  it("un bloc de code ouvert en première colonne reste tel quel", () => {
+    const text = "Before @x\n```ts\nconst a = \"<b>\" // @y #1\n```\nAfter #2";
+    assert.equal(inertMarkdown(text), "Before `@x`\n```ts\nconst a = \"<b>\" // @y #1\n```\nAfter `#2`");
+  });
+
+  it("un bloc de code de tildes, fermé par une clôture au moins aussi longue", () => {
+    assert.equal(inertMarkdown("~~~~\n~~~\n@a\n~~~~\n@b"), "~~~~\n~~~\n@a\n~~~~\n`@b`");
+  });
+
+  it("un bloc de code ouvert et jamais fermé se ferme à la fin du résumé", () => {
+    assert.equal(inertMarkdown("````\n<script>"), "````\n<script>\n````");
+  });
+
+  it("trois accents graves suivis d'un accent grave ne sont pas une clôture", () => {
+    assert.equal(inertMarkdown("``` a`b"), "\\`\\`\\` a\\`b");
+  });
+
+  it("les caractères qui ne se voient pas tombent avant tout", () => {
+    assert.equal(inertMarkdown("@\u200Boctocat"), "`@octocat`");
+  });
+});
+
+describe("un texte de TaskForce sur une ligne, et la sortie des tests", () => {
+  it("une ligne inerte, sans retour à la ligne", () => {
+    assert.equal(inertInline("  WEB-12:\nFix <b>@x</b>  "), "WEB-12: Fix &lt;b&gt;`@x`&lt;/b&gt;");
+  });
+
+  it("la clôture est plus longue que toute suite d'accents graves de la sortie", () => {
+    assert.equal(codeBlock("ok\n"), "```\nok\n```");
+    assert.equal(codeBlock("a ```` b\n``\n\n"), "`````\na ```` b\n``\n`````");
+  });
+});
+
+describe("un texte brut que GitHub lit pour ses références (titre, commit)", () => {
+  it("une référence se casse d'un espace : rien ne se ferme à la fusion", () => {
+    assert.equal(inertPlain("Fixes #12, closes acme/web#3, GH-5, gh-6"), "Fixes # 12, closes acme/web# 3, GH 5, GH 6");
+    assert.equal(inertPlain("Closes https://github.com/acme/web/issues/7 and https://github.com/acme/web/pull/8"),
+      "Closes https://github.com/acme/web/issues/ 7 and https://github.com/acme/web/pull/ 8");
+  });
+
+  it("le titre de la pull request tient sur une ligne", () => {
+    assert.equal(pullRequestTitle("WEB-12", "Fix\n#3 \u202Eevil"), "WEB-12: Fix # 3 evil");
+  });
+
+  it("un titre trop long se coupe à 200 unités, sans couper une paire de substitution", () => {
+    const long = pullRequestTitle("K-1", "a".repeat(300));
+    assert.equal(long.length, 200);
+    const pair = pullRequestTitle("K-1", `${"a".repeat(194)}\u{1F600}tail`);
+    assert.equal(pair.length, 199);
+    assert.ok(!/[\uD800-\uDBFF]$/.test(pair));
+  });
+});
+
+describe("le corps de la pull request", () => {
+  const claim: Claim = {
+    runId: 42, issueId: 5, issueKey: "WEB-12", title: "Fix <i>it</i> #3", description: null, projectId: 1,
+    projectName: "Web @team", workspaceSlug: "acme", repoFullName: "acme/web", model: null, sessionExpiresAt: "",
+  };
+
+  it("le titre de l'issue, le nom du projet et le résumé sont inertes ; le run s'écrit sans « # »", () => {
+    const body = pullRequestBody(claim, { facts: ["Pushed."], summary: "Done for @boss, fixes #9.", testOutput: "```\nok" });
+    assert.match(body, /^## WEB-12: Fix &lt;i&gt;it&lt;\/i&gt; `#3`$/m);
+    assert.match(body, /Done for `@boss`, fixes `#9`\./);
+    assert.match(body, /\(Web `@team`, run 42\)/);
+    assert.match(body, /^````\n```\nok\n````$/m);
+    assert.doesNotMatch(body, /#42/);
+  });
+
+  it("tient en MAX_PR_BODY caractères, quelle que soit la longueur du résumé et des tests", () => {
+    const body = pullRequestBody(claim, { facts: [], summary: "&".repeat(80_000), testOutput: "x".repeat(50_000) });
+    assert.ok(body.length <= MAX_PR_BODY, `${body.length}`);
+    assert.match(body, /TaskForce cut this text here/);
+    assert.match(body, /TaskForce cut the start of this text/);
+  });
+
+  it("le titre et le corps ensemble, tels que la carte les montre et que GitHub les reçoit", () => {
+    const text = pullRequestText(claim, { facts: [], summary: "ok" });
+    assert.equal(text.title, "WEB-12: Fix <i>it</i> # 3");
+    assert.equal(text.body, pullRequestBody(claim, { facts: [], summary: "ok" }));
+  });
+});
+
+// Collée à un souligné ou à une lettre accentuée, une mention ou une référence agit encore sur GitHub (af13, #609) : seule
+// une lettre ou un chiffre ASCII juste avant la laisse en paix, dans le corps, le titre et les commits.
+describe("une mention ou une référence collée à un souligné ou à une lettre accentuée", () => {
+  const forms = ["_@nom_", "__GH-1__", "_#12_", "\u00e9@nom"];
+  const plain = ["_@ nom_", "__GH 1__", "_# 12_", "\u00e9@ nom"];
+  const claim: Claim = {
+    runId: 42, issueId: 5, issueKey: "WEB-1", title: "Fix", description: null, projectId: 1, projectName: "Web",
+    workspaceSlug: "acme", repoFullName: "acme/web", model: null, sessionExpiresAt: "",
+  };
+
+  it("dans le corps, chacune entre accents graves", () => {
+    assert.deepEqual(forms.map(inertMarkdown), ["_`@nom`_", "__`GH-1`__", "_`#12`_", "\u00e9`@nom`"]);
+    const body = pullRequestBody(claim, { facts: [], summary: forms.join(" ") });
+    assert.match(body, /_`@nom`_ __`GH-1`__ _`#12`_ \u00e9`@nom`/);
+    // Une adresse reste une adresse : la lettre ASCII avant l'arobase.
+    assert.equal(inertMarkdown("person@example.com"), "person@example.com");
+  });
+
+  it("dans le titre, chacune cassée d'un espace", () => {
+    for (const [i, form] of forms.entries()) assert.equal(pullRequestTitle("WEB-1", form), `WEB-1: ${plain[i]}`);
+    assert.equal(inertPlain("person@example.com, a#1, xGH-2"), "person@example.com, a# 1, xGH-2");
+  });
+
+  it("dans les commits, chacune cassée d'un espace", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tf-joined-"));
+    try {
+      const run = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+      run("init", "--quiet");
+      run("config", "user.name", "Ada");
+      run("config", "user.email", "ada@example.com");
+      run("config", "commit.gpgsign", "false");
+      writeFileSync(join(dir, "a.txt"), "a");
+      run("add", "a.txt");
+      run("commit", "--quiet", "-m", "base");
+      const base = run("rev-parse", "HEAD");
+      writeFileSync(join(dir, "b.txt"), "b");
+      run("add", "b.txt");
+      run("commit", "--quiet", "-m", forms.join(" "));
+      assert.equal(await inertCommits({ path: dir, base }), 1);
+      assert.equal(run("log", "-1", "--format=%B"), plain.join(" "));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// Une ligne `Co-authored-by:` que l'agent écrit attribuerait le commit, sur GitHub, à quelqu'un qui n'y est pour rien.
+describe("les lignes qui attribuent un commit", () => {
+  const message = "Fix the footer\n\nCo-authored-by: Someone <someone@example.com>\nco-authored-by: Claude <noreply@anthropic.com>\n";
+
+  it("tombent toutes, sans le réglage de la personne", () => {
+    assert.equal(withoutCoAuthors(message, false), "Fix the footer\n");
+  });
+
+  it("avec le réglage (`agent.attribution`), seule reste celle de Claude Code", () => {
+    assert.equal(withoutCoAuthors(message, true), "Fix the footer\n\nco-authored-by: Claude <noreply@anthropic.com>\n");
+  });
+
+  it("une ligne qui nomme une autre adresse avant celle de Claude Code tombe aussi", () => {
+    const both = "Fix\n\nCo-authored-by: Someone <person@example.com> <noreply@anthropic.com>\n";
+    assert.equal(withoutCoAuthors(both, true), "Fix\n");
+  });
+
+  it("un message sans elles reste tel quel", () => {
+    assert.equal(withoutCoAuthors("Fix\n\n", false), "Fix\n\n");
+  });
+});
+
+describe("le dépôt d'un remote", () => {
+  const cases: Array<[string, string | null]> = [
+    ["https://github.com/acme/web.git", "acme/web"],
+    ["https://x-access-token@github.com/acme/web", "acme/web"],
+    ["git@github.com:acme/web.git", "acme/web"],
+    ["ssh://git@github.com/acme/web.js/", "acme/web.js"],
+    ["https://gitlab.com/acme/web.git", null],
+    ["https://github.com/acme", null],
+    ["", null],
+  ];
+  for (const [url, repo] of cases) {
+    it(`${url || "(vide)"} -> ${repo ?? "aucun"}`, () => assert.equal(repoOfRemote(url), repo));
+  }
+});
+
+describe("les messages des commits, rendus inertes avant de partir", () => {
+  const root = mkdtempSync(join(tmpdir(), "tf-inert-"));
+  after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args: string[]): string => execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
+  execFileSync("git", ["init", "--quiet", "-b", "main", root]);
+  for (const [key, value] of [["user.email", "agent@example.test"], ["user.name", "Agent"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) {
+    git("config", key, value);
+  }
+  writeFileSync(join(root, "a.txt"), "a");
+  git("add", "a.txt");
+  git("commit", "--quiet", "-m", "base");
+  const base = git("rev-parse", "HEAD");
+
+  it("rien à changer : la branche reste où elle est", async () => {
+    writeFileSync(join(root, "b.txt"), "b");
+    git("add", "b.txt");
+    git("commit", "--quiet", "-m", "Add b");
+    const head = git("rev-parse", "HEAD");
+    assert.equal(await inertCommits({ path: root, base }), 0);
+    assert.equal(git("rev-parse", "HEAD"), head);
+  });
+
+  it("chaque message est réécrit, l'arbre, l'auteur et la date restent", async () => {
+    writeFileSync(join(root, "c.txt"), "c");
+    git("add", "c.txt");
+    git("commit", "--quiet", "--date", "2026-01-02T03:04:05Z", "-m", "Fixes #12\n\nSee https://github.com/acme/web/issues/3");
+    const before = git("log", "-1", "--format=%T %an %ae %aI");
+    assert.equal(await inertCommits({ path: root, base }), 1);
+    assert.equal(git("log", "-1", "--format=%B"), "Fixes # 12\n\nSee https://github.com/acme/web/issues/ 3");
+    assert.equal(git("log", "-1", "--format=%T %an %ae %aI"), before);
+    assert.equal(git("log", "-1", "--format=%s", "HEAD~1"), "Add b");
+    assert.equal(git("rev-list", "--count", `${base}..HEAD`), "2");
+    assert.equal(git("status", "--porcelain"), "");
+  });
+
+  it("une ligne `Co-authored-by:` de l'agent tombe avant que le commit ne parte", async () => {
+    writeFileSync(join(root, "d.txt"), "d");
+    git("add", "d.txt");
+    git("commit", "--quiet", "-m", "Add d\n\nCo-authored-by: Someone <someone@example.com>");
+    assert.equal(await inertCommits({ path: root, base }), 1);
+    assert.equal(git("log", "-1", "--format=%B"), "Add d");
+  });
+});

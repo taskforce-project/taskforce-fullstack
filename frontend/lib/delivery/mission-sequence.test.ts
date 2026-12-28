@@ -543,6 +543,10 @@ describe("Waiting for you", () => {
     ["the start of the mission", { tool: "Start the mission", summary: "Start SOLO-151" }, "understand", "Wants to start the mission"],
     ["the project's tests", { tool: "Run the project's tests", summary: "`npm test` in acme/x" }, "check", "Wants to run the project's tests"],
     ["a push", { tool: "git push", summary: "Push the branch x" }, "handover", "Wants to send the branch to the repository"],
+    ["a push that covers its pull request", {
+      tool: "git push", summary: "Push the branch x and open a pull request", coversPullRequest: true,
+      delivery: { title: "X", body: "", head: "a".repeat(40), base: "main", repo: "acme/web", visibility: "private" },
+    }, "handover", "Wants to push the branch and open a pull request"],
     ["a pull request", { tool: "gh pr create", summary: "Open a pull request" }, "handover", "Wants to open a pull request"],
     ["a page", { tool: "WebFetch", summary: "https://nodejs.org" }, "understand", "Wants to open nodejs.org"],
   ])("%s waits in the right step", (_label, asked, key, sentence) => {

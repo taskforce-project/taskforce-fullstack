@@ -5,6 +5,8 @@ import type { Claim } from "./api.js";
 import { withoutTaskforce } from "./child-env.js";
 import type { RepoConfig } from "./config.js";
 import { run, runOrThrow } from "./proc.js";
+import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle } from "./pr-text.js";
+import { cut, cutEnd } from "./text.js";
 
 /** `WEB-12` + « Fix the footer links! » + run 42 -> `tf/web-12-fix-the-footer-links-r42`. */
 export function branchName(issueKey: string, title: string, runId: number): string {
@@ -129,7 +131,7 @@ function withoutLfsDownload(): NodeJS.ProcessEnv {
  * Les fichiers LFS de la branche, envoyés avant elle : les hooks sont coupés, celui de Git LFS aussi. Sans Git LFS, rien de
  * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé.
  */
-async function pushLfsFiles(worktree: Worktree, repo: RepoConfig): Promise<void> {
+async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string): Promise<void> {
   // Le fichier `.git` d'un worktree nomme `<.git du clone>/worktrees/<nom>` ; Git LFS range ses fichiers dans `<.git du clone>/lfs`,
   // ou dans le dossier que `lfs.storage` nomme.
   const gitDir = readFileSync(join(worktree.path, ".git"), "utf8").replace(/^gitdir:/, "").trim();
@@ -137,7 +139,7 @@ async function pushLfsFiles(worktree: Worktree, repo: RepoConfig): Promise<void>
     && (await run("git", ["-C", worktree.path, "config", "--get", "lfs.storage"])).code !== 0) return;
   if ((await run("git", ["lfs", "version"])).code !== 0) return;
   if (await lfsConfigChanged(worktree.path, worktree.baseSha)) throw new LfsConfigChangedError(worktree);
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", worktree.branch], {
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", head ?? worktree.branch], {
     timeoutMs: 5 * 60_000,
   });
 }
@@ -273,22 +275,125 @@ export async function runSetup(worktree: Worktree, commands: string[][]): Promis
  * Valide ce que l'agent aurait laissé non commité, puis compte les commits de la branche. Un agent qui
  * oublie de commiter ne doit pas faire perdre son travail, ni produire une PR vide.
  */
-export async function finalizeCommits(worktree: Worktree, claim: Claim): Promise<number> {
+export async function finalizeCommits(worktree: Worktree, claim: Claim, attribution = false): Promise<number> {
   const status = await runOrThrow("git", ["-C", worktree.path, "status", "--porcelain"]);
   if (status) {
     await runOrThrow("git", ["-C", worktree.path, "add", "-A"]);
-    await runOrThrow("git", ["-C", worktree.path, "commit", "-m", `${claim.issueKey}: ${claim.title}`.slice(0, 200)]);
+    await runOrThrow("git", ["-C", worktree.path, "commit", "-m", pullRequestTitle(claim.issueKey, claim.title)]);
   }
+  await inertCommits(worktree, attribution);
   const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", `${worktree.base}..HEAD`]);
   return Number.parseInt(count, 10) || 0;
 }
 
-/** Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le faire. */
-export async function pushBranch(worktree: Worktree, repo: RepoConfig): Promise<void> {
-  await pushLfsFiles(worktree, repo);
+/**
+ * Les messages des commits de la mission, que l'agent écrit, rendus inertes avant de quitter le poste (pr-text.ts,
+ * {@link inertPlain}) : à la fusion, aucun ne ferme une issue, et aucun ne cite une issue d'un commit qu'une personne n'a
+ * pas écrit. Une ligne `Co-authored-by:` que l'agent écrit tombe : elle attribuerait le commit à quelqu'un qui n'y est
+ * pour rien ; seule reste celle de Claude Code quand la personne l'a réglé (`agent.attribution`). Rien n'est réécrit quand
+ * aucun message ne change ; sinon chaque commit est refait sur le même arbre, avec son auteur, son committeur et leurs
+ * dates, et la branche avance sur le dernier. Rend le nombre de messages changés.
+ */
+export async function inertCommits(worktree: Pick<Worktree, "path" | "base">, attribution = false): Promise<number> {
+  const dir = worktree.path;
+  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", `${worktree.base}..HEAD`]);
+  const commits = listed.split(/\r?\n/).filter(Boolean).map((line) => line.trim().split(/\s+/));
+  const messages = new Map<string, string>();
+  let changed = 0;
+  for (const [sha] of commits) {
+    if (!sha) continue;
+    const message = await runOrThrow("git", ["-C", dir, "log", "-1", "--format=%B", sha], { raw: true });
+    const inert = inertPlain(withoutCoAuthors(message, attribution));
+    if (inert !== message) changed++;
+    messages.set(sha, inert);
+  }
+  if (changed === 0) return 0;
+  const head = await runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]);
+  const remade = new Map<string, string>();
+  for (const [sha, ...parents] of commits) {
+    if (!sha) continue;
+    const who = (await runOrThrow("git", ["-C", dir, "log", "-1", "--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%T", sha]))
+      .split("\0");
+    const [an, ae, ad, cn, ce, cd, tree] = who;
+    const env = {
+      ...withoutTaskforce(process.env),
+      GIT_AUTHOR_NAME: an ?? "", GIT_AUTHOR_EMAIL: ae ?? "", GIT_AUTHOR_DATE: ad ?? "",
+      GIT_COMMITTER_NAME: cn ?? "", GIT_COMMITTER_EMAIL: ce ?? "", GIT_COMMITTER_DATE: cd ?? "",
+    };
+    const parentArgs = parents.flatMap((p) => ["-p", remade.get(p) ?? p]);
+    // Le message passe sur stdin, jamais sur la ligne de commande : il y tient entier, quelle que soit sa longueur.
+    const made = await runOrThrow("git", ["-C", dir, "commit-tree", tree ?? "", ...parentArgs, "-F", "-"], { env, input: messages.get(sha) ?? "" });
+    remade.set(sha, made);
+  }
+  const last = commits.at(-1)?.[0];
+  const newHead = last ? remade.get(last) : undefined;
+  if (!newHead) return 0;
+  await runOrThrow("git", ["-C", dir, "update-ref", "-m", "TaskForce: inert commit messages", "HEAD", newHead, head]);
+  return changed;
+}
+
+/** Une ligne qui attribue le commit sur GitHub, quelle que soit sa casse. */
+const CO_AUTHOR = /^\s*co-authored-by\s*:/i;
+/**
+ * Celle que Claude Code écrit quand la personne le règle (`agent.attribution`) : une seule adresse sur la ligne, la sienne.
+ * Une ligne qui en nomme une autre avant elle tombe comme les autres.
+ */
+const OWN_ATTRIBUTION = /^\s*co-authored-by\s*:[^<>]*<noreply@anthropic\.com>\s*$/i;
+
+/** Le message sans les lignes `Co-authored-by:`, sauf celle que le réglage de la personne demande ; tel quel sans elles. */
+export function withoutCoAuthors(message: string, attribution: boolean): string {
+  const lines = message.split("\n");
+  const kept = lines.filter((line) => !CO_AUTHOR.test(line) || (attribution && OWN_ATTRIBUTION.test(line)));
+  return kept.length === lines.length ? message : `${kept.join("\n").replace(/\s+$/, "")}\n`;
+}
+
+/** Le commit où est la branche de la mission. */
+export async function headSha(dir: string): Promise<string> {
+  return runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]);
+}
+
+/** `owner/name` d'une adresse de dépôt GitHub (https, ssh ou `git@`), sinon null. */
+export function repoOfRemote(url: string): string | null {
+  const found = /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i
+    .exec(url.trim());
+  return found?.[1] ?? null;
+}
+
+/**
+ * Le dépôt où `origin` pousse vraiment, tel que git le lit (`pushurl`, `insteadOf` compris) : la pull request s'ouvre
+ * sur le dépôt de la tâche, la branche doit y aller. Null quand il ne se lit pas comme un dépôt GitHub.
+ */
+export async function originRepo(dir: string): Promise<string | null> {
+  const url = await runOrThrow("git", ["-C", dir, "remote", "get-url", "--push", "origin"]).catch(() => "");
+  return repoOfRemote(url);
+}
+
+/** Le commit de la branche sur le dépôt, relu après la poussée ; null quand le dépôt ne l'a pas. */
+export async function remoteHead(worktree: Pick<Worktree, "path" | "branch">, repo: RepoConfig): Promise<string | null> {
+  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "ls-remote", "origin", `refs/heads/${worktree.branch}`],
+    { timeoutMs: 2 * 60_000 }).catch(() => "");
+  const sha = out.split(/\s+/)[0] ?? "";
+  return isCommitSha(sha) ? sha : null;
+}
+
+/** La tête d'une pull request, relue sur GitHub après son ouverture ; null quand elle ne se lit pas. */
+export async function pullRequestHead(url: string): Promise<string | null> {
+  const out = await runOrThrow("gh", ["pr", "view", url, "--json", "headRefOid", "--jq", ".headRefOid"], { timeoutMs: 60_000 })
+    .catch(() => "");
+  return isCommitSha(out.trim()) ? out.trim() : null;
+}
+
+/**
+ * Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le
+ * faire. Avec `head`, c'est ce commit qui part (`<head>:refs/heads/<branche>`), celui que la carte a montré, et non la
+ * branche telle qu'elle est au moment de pousser.
+ */
+export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string): Promise<void> {
+  await pushLfsFiles(worktree, repo, head);
+  const what = head ? `${head}:refs/heads/${worktree.branch}` : worktree.branch;
   // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter. Elle seule part : pas celle d'un
   // dépôt imbriqué, même si la personne a réglé `push.recurseSubmodules` ou `submodule.recurse`.
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", "origin", worktree.branch], {
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", "origin", what], {
     timeoutMs: 5 * 60_000,
   });
 }
@@ -323,20 +428,31 @@ export interface PullRequestReport {
   testOutput?: string;
 }
 
-/** Ouvre la pull request avec `gh` et rend son URL. Aucune fusion : la revue reste humaine. */
+/** Le titre et le corps d'une pull request, composés avant de demander : la personne accorde ce texte-là (B2). */
+export interface PullRequestText {
+  title: string;
+  body: string;
+}
+
+/** Le titre et le corps de la pull request d'une mission, inertes (pr-text.ts). */
+export function pullRequestText(claim: Claim, report: PullRequestReport): PullRequestText {
+  return { title: pullRequestTitle(claim.issueKey, claim.title), body: pullRequestBody(claim, report) };
+}
+
+/** Ouvre la pull request avec `gh`, avec ce titre et ce corps tels quels, et rend son URL. Aucune fusion : la revue reste humaine. */
 export async function openPullRequest(
-  worktree: Worktree, repo: RepoConfig, claim: Claim, report: PullRequestReport, home: string,
+  worktree: Worktree, repo: RepoConfig, claim: Claim, text: PullRequestText, home: string,
 ): Promise<string> {
   const bodyFile = join(home, "tmp", `run-${claim.runId}-pr.md`);
   mkdirSync(join(home, "tmp"), { recursive: true });
-  writeFileSync(bodyFile, pullRequestBody(claim, report), "utf8");
+  writeFileSync(bodyFile, text.body, "utf8");
   try {
     const out = await runOrThrow("gh", [
       "pr", "create",
       "--repo", claim.repoFullName ?? "",
       "--base", repo.baseBranch,
       "--head", worktree.branch,
-      "--title", `${claim.issueKey}: ${claim.title}`.slice(0, 200),
+      "--title", text.title,
       "--body-file", bodyFile,
     ], { cwd: worktree.path, timeoutMs: 2 * 60_000 });
     const url = out.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^https?:\/\//.test(l)).pop();
@@ -347,24 +463,43 @@ export async function openPullRequest(
   }
 }
 
+/**
+ * Le corps de la pull request. Les faits sont de TaskForce ; le titre de l'issue, le nom du projet, le résumé de l'agent
+ * et la sortie des tests sont rendus inertes (pr-text.ts) : aucune balise, image, mention ni référence n'agit sur GitHub.
+ * Le numéro du run s'écrit sans `#`, qui citerait l'issue de même numéro du dépôt. Le corps tient en
+ * {@link MAX_PR_BODY} caractères : la personne le lit en entier avant d'accorder, et TaskForce le garde tel quel.
+ */
 export function pullRequestBody(claim: Claim, report: PullRequestReport): string {
+  const tests = report.testOutput ? cutEnd(report.testOutput, MAX_TEST_OUTPUT) : undefined;
+  for (let budget = MAX_SUMMARY; ; budget = Math.floor(budget / 2)) {
+    const body = composedBody(claim, report.facts, cut(report.summary.trim(), budget), tests);
+    if (body.length <= MAX_PR_BODY || budget < 500) return body;
+  }
+}
+
+/** Le plus long corps de pull request que TaskForce compose : le serveur en refuse un plus long, GitHub s'arrête à 65 536. */
+export const MAX_PR_BODY = 60_000;
+const MAX_SUMMARY = 30_000;
+const MAX_TEST_OUTPUT = 10_000;
+
+function composedBody(claim: Claim, facts: string[], summary: string, testOutput: string | undefined): string {
   const lines = [
-    `## ${claim.issueKey}: ${claim.title}`,
+    `## ${inertInline(`${claim.issueKey}: ${claim.title}`)}`,
     "",
     "### What TaskForce did",
-    ...report.facts.map((fact) => `- ${fact}`),
+    ...facts.map((fact) => `- ${fact}`),
     "",
     "### The agent's summary",
     "",
-    report.summary.trim(),
+    inertMarkdown(summary),
   ];
-  if (report.testOutput) {
-    lines.push("", "<details><summary>Test output</summary>", "", "```", report.testOutput, "```", "</details>");
+  if (testOutput) {
+    lines.push("", "<details><summary>Test output</summary>", "", codeBlock(testOutput), "", "</details>");
   }
   lines.push(
     "",
     "---",
-    `Delegated from TaskForce (${claim.projectName}, run #${claim.runId}) and produced by a coding agent.`,
+    `Delegated from TaskForce (${inertInline(claim.projectName)}, run ${claim.runId}) and produced by a coding agent.`,
     "Review before merging: nothing is merged automatically.",
     "",
   );

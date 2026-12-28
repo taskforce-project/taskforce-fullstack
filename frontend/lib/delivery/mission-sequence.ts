@@ -436,9 +436,21 @@ function wantOf(g: Gesture, t: SequenceTexts): string {
 const capitalized = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 const lowered = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 
+/** Une demande, avec ce qui dit si elle couvre sa pull request. */
+type Requested = Pick<DeliveryRunApproval, "tool" | "summary"> & Partial<Pick<DeliveryRunApproval, "coversPullRequest" | "delivery">>
+
+/**
+ * Ce que la demande veut faire, sur la carte et dans l'étape où elle attend : la poussée qui couvre sa pull request le dit
+ * avec elle, dans les mots de sa carte (a256b2e sur #609). Le panneau du workflow, qui n'y accorde que la poussée, garde
+ * {@link requestWant}.
+ */
+function askedWant(approval: Requested, run: SequencedRun, t: SequenceTexts): string {
+  return approval.coversPullRequest === true && approval.delivery ? t.pushAndOpen : wantOf(wordsGesture(approval, run), t)
+}
+
 /** Une action demandée, en mots : « Run a script ». La demande en attente la montre à la place de la commande. */
-export function requestWords(approval: Pick<DeliveryRunApproval, "tool" | "summary">, run: SequencedRun, t: SequenceTexts): string {
-  return capitalized(wantOf(wordsGesture(approval, run), t))
+export function requestWords(approval: Requested, run: SequencedRun, t: SequenceTexts): string {
+  return capitalized(askedWant(approval, run, t))
 }
 
 /** La même, à la suite d'une phrase : « Claude Code wants to run a script ». */
@@ -685,7 +697,7 @@ function sentenceOf(facts: StepFacts, run: SequencedRun, t: SequenceTexts): stri
       if (key === "check" && run.tests?.ran === false) return t.tests.notRun
       return reached || key === "handover" ? t.skipped[key] : t.notReached
     case "waiting":
-      return request ? fillText(t.wants, { want: wantOf(wordsGesture(request, run), t) }) : outcomeWords(run, t, facts.you)
+      return request ? fillText(t.wants, { want: askedWant(request, run, t) }) : outcomeWords(run, t, facts.you)
     case "failed":
       return key === "check" && testsFailed(run) ? (testsWords(run, t) as string) : t.failedHere
     case "stopped":

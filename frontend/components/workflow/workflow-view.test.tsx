@@ -356,7 +356,7 @@ describe("le workflow d'un projet", () => {
     fireEvent.change(within(decision).getByLabelText("Why? (optional)"), { target: { value: "Checked the diff" } })
     fireEvent.click(within(decision).getByRole("button", { name: "Approve" }))
 
-    await waitFor(() => expect(decideApproval).toHaveBeenCalledWith("acme", 1, 9, true, false, "Checked the diff"))
+    await waitFor(() => expect(decideApproval).toHaveBeenCalledWith("acme", 1, 9, true, false, "Checked the diff", null))
     await waitFor(() => expect(getProjectRun).toHaveBeenCalledWith("acme", 3, 1))
     await waitFor(() => expect(card("Release")).toHaveAccessibleName("Release, Working"))
   })
