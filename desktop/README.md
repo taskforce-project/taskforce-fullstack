@@ -9,8 +9,13 @@ data on the disk. It needs no account: the person types a name and starts, and n
   shows accounts only with both; what the shell asks the service follows the shell's switch alone, so the release
   keeps the two equal, and a test compares the shell's with the release workflow's. With accounts off, a profile already linked to an account opens as it does offline,
   with no question; from Settings > Account, other work linked to an account opens after a confirmation that names the
-  account, without signing in. The link is kept and nothing is deleted. The rest of this page describes the app with
-  accounts on.
+  account, without signing in. The link is kept and nothing is deleted. Work that an earlier version left in a folder
+  under an account, with nobody signed in, opens the same way (`src/earlier-work.ts`): the shell reads the account in
+  the folder's own database (`postgres --single`, read-only, no port), only where the computer keeps that database's
+  password under an identifier that gives the folder's name, and only when the database names that one account. The
+  welcome offers it above the name, and Settings > Account lists it with the other work; it becomes a profile linked to
+  that account, with no session. A folder that can't be read doesn't open, and the app says where to write. The rest
+  of this page describes the app with accounts on.
 
 This folder holds the Electron shell. The app itself is the rest of the repository, packed as resources:
 
