@@ -10,6 +10,7 @@
   --tf-muted: #6b6862;
   --tf-line: #e6e6e9;
   --tf-field: #ffffff;
+  --tf-field-readonly: #f2f2f4;
   --tf-accent: #2f6bf6;
   --tf-accent-hover: #2457d0;
   --tf-accent-ink: #ffffff;
@@ -31,6 +32,7 @@
     --tf-muted: #9a978f;
     --tf-line: #262b33;
     --tf-field: #0e1116;
+    --tf-field-readonly: #1c222b;
     --tf-accent-hover: #4b80f7;
     --tf-link: #6b9bff;
     --tf-link-hover: #93b4ff;
@@ -160,6 +162,11 @@ input[type="password"] {
   box-shadow: none !important;
   font-family: var(--tf-font);
   font-size: 14px;
+}
+
+/* L'adresse d'une liaison, qui ne se change pas, se distingue d'un champ à remplir. */
+input[readonly] {
+  background: var(--tf-field-readonly) !important;
 }
 
 .pf-c-form-control:focus,

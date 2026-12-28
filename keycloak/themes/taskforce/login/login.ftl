@@ -2,7 +2,8 @@
   La page de connexion du thème de base de Keycloak. Keycloak ne la montre que pour relier GitHub ou Google à un compte
   (IdpUsernamePasswordForm, qui ferme l'inscription) : elle demande alors le mot de passe de ce compte, et parle de
   relier.
-  - Un titre à elle, et une ligne fixe, hors des messages de Keycloak : elle reste après une erreur.
+  - Un titre à elle, et une ligne fixe, hors des messages de Keycloak : elle reste après une erreur. L'encadré
+    d'information de Keycloak, qui dirait la même chose, n'est pas montré ; une erreur le serait.
   - L'adresse du compte se lit sans se changer, et le curseur va au mot de passe.
   - Un mauvais mot de passe se dit sous le mot de passe, avec la phrase de TaskForce.
   - Ni GitHub, ni Google, ni « Remember me » : la seule suite est le mot de passe, ou « Forgot password? ».
@@ -14,6 +15,7 @@
 <#assign tfApp = client?? && client.baseUrl?has_content && client.baseUrl?ends_with("/auth/login")>
 <#assign tfLink = tfApp && registrationDisabled?? && !usernameHidden??>
 <#assign fieldError = messagesPerField.existsError('username','password')>
+<#assign tfQuiet = tfLink && message?? && message.type == "info">
 <#-- L'erreur du nom ou du mot de passe ; pendant une liaison, « Invalid username or password. » dit lequel. -->
 <#macro fieldErrorText>
     <span id="input-error" class="${properties.kcInputErrorMessageClass!}" aria-live="polite">
@@ -21,7 +23,7 @@
         <#if tfLink && error == msg("invalidUserMessage")>${msg("tfLinkWrongPassword")}<#else>${kcSanitize(error)?no_esc}</#if>
     </span>
 </#macro>
-<@layout.registrationLayout displayMessage=!fieldError displayInfo=realm.password && realm.registrationAllowed && !registrationDisabled??; section>
+<@layout.registrationLayout displayMessage=!fieldError && !tfQuiet displayInfo=realm.password && realm.registrationAllowed && !registrationDisabled??; section>
     <#if section = "header">
         <#if tfLink>${msg("tfLinkTitle")}<#else>${msg("loginAccountTitle")}</#if>
     <#elseif section = "form">
