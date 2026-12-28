@@ -25,9 +25,9 @@ import com.taskforce.tf_api.core.harness.rules.RulesEngine.Decision;
  * l'exception à R1 pour la lecture du web (ADR-032) : une recherche ou une page lue est une lecture quand le socle voit ce
  * qui part (la requête, l'adresse et son hôte) et que l'hôte est sur l'internet public. Elle reste sous les deux autres
  * gardes : un secret ne part pas ; après un contenu de dehors, sur des données de l'entreprise, une page qu'aucune personne
- * n'a fournie est demandée. Des titres ou des noms seuls du dehors (l'état léger) suffisent pour elle : l'agent en compose
- * l'adresse, et elle part vers l'hôte qu'elle nomme. Au socle 1, et pour une lecture dont il ne voit pas ce qui part, une lecture du web reste une
- * sortie à sens unique.</p>
+ * n'a fournie est demandée. Des titres ou des noms seuls du dehors (l'état léger) suffisent pour elle, et pour une commande
+ * que sa règle laisse sortir : l'agent en compose l'adresse, et elle part là où elle la nomme. Au socle 1, et pour une
+ * lecture dont il ne voit pas ce qui part, une lecture du web reste une sortie à sens unique.</p>
  *
  * <p>Au socle 2 encore, cocher une ligne de la checklist de l'issue de la mission est une écriture dans la copie : un bit
  * sur sa propre issue, que le serveur garde comme une déclaration de l'agent, et qui n'envoie rien hors de TaskForce.
@@ -181,8 +181,10 @@ public final class RulesFloor {
         if (sensitive && isTrue(facts.get("untrusted")) && (goesOut(actionClass, rule) || carriesOut(facts, floor))) {
             return new Decision(RulesEngine.ASK, THREE_AT_ONCE);
         }
-        // L'état léger : après des titres ou des noms seuls du dehors, seule la page qu'aucune personne n'a fournie se demande.
-        if (sensitive && isTrue(facts.get("titles")) && carriesOut(facts, floor)) {
+        // L'état léger : après des titres ou des noms seuls du dehors, ce qui part vers une adresse que l'agent compose se
+        // demande, une page qu'aucune personne n'a fournie ou une commande que sa règle laisse sortir ; le reste passe.
+        if (sensitive && isTrue(facts.get("titles"))
+                && (carriesOut(facts, floor) || (actionClass == null && goesOut(null, rule)))) {
             return new Decision(RulesEngine.ASK, THREE_AT_ONCE);
         }
         return decision;
