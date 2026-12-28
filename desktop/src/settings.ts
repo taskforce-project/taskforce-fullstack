@@ -178,6 +178,20 @@ export const settings = {
   },
 
   /**
+   * Comptes en ligne éteints (online-accounts.ts) : ouvre au prochain lancement un autre profil du poste, relié à un
+   * compte ou non, sans connexion. La personne l'a confirmé dans l'interface, qui nomme le compte. Rien ne s'efface :
+   * le profil ouvert garde son lien au compte, et celui qu'on quitte sa session et sa licence, pour le retour des
+   * comptes. Seul le compte connecté du poste se détache : il appartient au profil quitté.
+   */
+  switchProfile(profileId: string): Profile | undefined {
+    const current = read();
+    const profile = current.profiles?.[profileId];
+    if (!profile || profileId === current.current) return undefined;
+    write({ ...current, current: profileId, account: undefined });
+    return profile;
+  },
+
+  /**
    * Ouvre au prochain lancement le travail d'un compte, avec ce compte qui vient de se connecter : il s'y relie et sa
    * session est gardée avec les secrets de ce profil. Un autre compte (profiles.ts, `opensWith`) est refusé, sans rien
    * changer : `undefined`.
