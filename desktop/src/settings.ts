@@ -15,6 +15,7 @@ import {
   signInProfile,
   touched,
   withoutAccount,
+  type LinkedAccount,
   type Profile,
   type ProfileSettings,
   type SignInAnswer,
@@ -194,6 +195,28 @@ export const settings = {
     if (left && entry) secrets[left] = { ...entry, sessionToken: undefined, refreshToken: undefined };
     write({ ...current, current: profileId, account: undefined, secrets });
     return profiles[profileId];
+  },
+
+  /**
+   * Comptes éteints : le travail d'une version d'avant, que la personne a confirmé, devient un profil du poste, sous
+   * l'identifiant du compte lu dans sa base (earlier-work.ts) : son dossier, ses réglages et ses secrets y sont déjà. Le
+   * compte n'est qu'un lien : ni compte connecté, ni session. `undefined` si un profil porte déjà cet identifiant.
+   */
+  addEarlierWork(account: LinkedAccount): Profile | undefined {
+    const current = read();
+    const profiles = current.profiles ?? {};
+    if (Object.hasOwn(profiles, account.subject)) return undefined;
+    const profile: Profile = { id: account.subject, account };
+    const secrets = { ...(current.secrets ?? {}) };
+    const entry = Object.hasOwn(secrets, account.subject) ? secrets[account.subject] : undefined;
+    if (entry) secrets[account.subject] = { ...entry, sessionToken: undefined, refreshToken: undefined };
+    write({ ...current, profiles: { ...profiles, [profile.id]: profile }, secrets });
+    return profile;
+  },
+
+  /** Les identifiants dont le poste garde, lisible, le mot de passe d'une base (cf. `addEarlierWork`). */
+  withDatabasePassword(): string[] {
+    return Object.keys(read().secrets ?? {}).filter((id) => this.secret(id, "databasePassword") !== undefined);
   },
 
   /**

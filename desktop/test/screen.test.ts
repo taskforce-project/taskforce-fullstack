@@ -37,23 +37,46 @@ describe("one shell for every screen outside the main window", () => {
 });
 
 describe("the welcome", () => {
-  it("invites a computer with work from an earlier version to sign in to find it (R159, M2)", () => {
+  it("invites a computer with work from an earlier version to sign in to find it, while online accounts are on", () => {
     const welcome = page("signin.html");
     assert.match(welcome, /<p class="note" id="earlier" hidden>Already used TaskForce with an account\? Sign in to find your work\.<\/p>/);
     assert.match(welcome, /getElementById\("earlier"\)\.hidden = !earlier \|\| !accounts;/);
   });
 
-  it("offers only to start with a name while online accounts are off, and says where to write for earlier work", () => {
+  it("offers no sign-in while online accounts are off", () => {
     const welcome = page("signin.html");
     // What touches accounts starts hidden, and shows only when the shell says accounts are on.
-    for (const part of [/<p class="or"[^>]*>/, /<div class="actions" data-accounts hidden>\s*<button id="signin"/, /<p class="note" data-accounts hidden>An account/]) {
+    for (const part of [/<p class="or" aria-hidden="true" data-accounts[^>]*>/, /<div class="actions" data-accounts hidden>\s*<button id="signin"/, /<p class="note" data-accounts hidden>An account/]) {
       assert.match(welcome, part);
       assert.match(welcome.match(part)?.[0] ?? "", /data-accounts hidden/);
     }
     assert.match(welcome, /const accounts = params\.get\("accounts"\) === "1";/);
     assert.match(welcome, /querySelectorAll\("\[data-accounts\]"\)\.forEach\(\(element\) => \(element\.hidden = !accounts\)\)/);
-    assert.match(welcome, /<p class="note" id="earlier-off" hidden>Work from an earlier version is on this computer, under an account, and this version can't open it by itself\. Write to us at contact@taskforce-project\.fr and we'll help you open it\. Nothing has been deleted\.<\/p>/);
-    assert.match(welcome, /getElementById\("earlier-off"\)\.hidden = !earlier \|\| accounts;/);
+  });
+
+  it("puts the work of an earlier version before the name while accounts are off, and opens it once confirmed", () => {
+    const welcome = page("signin.html");
+    // The shell says what it read; the page asks only while accounts are off.
+    assert.match(welcome, /if \(!accounts\) void showEarlier\(\);/);
+    const offer = welcome.indexOf('id="earlier-work"');
+    const fallback = welcome.indexOf('id="earlier-off"');
+    const form = welcome.indexOf('<form class="start"');
+    assert.ok(offer > 0 && fallback > offer && form > fallback, "the offer and the fallback come before the name");
+    assert.match(welcome, /button\.textContent = `Open the work linked to \$\{offer\.email\}`;/);
+    // The confirmation names the account, says what happens, and gives the focus back to its button when it closes.
+    assert.match(welcome, /textContent = `Open the work linked to \$\{offer\.email\}\?`;/);
+    assert.match(welcome, /<p id="confirm-text">It opens without signing in, since this version doesn't connect to accounts\. The work stays on this computer, keeps its link to the account, and nothing is deleted\.<\/p>/);
+    assert.match(welcome, /<button id="confirm-cancel" type="button" autofocus>Cancel<\/button>\s*<button class="primary" id="confirm-open" type="button">Open it<\/button>/);
+    assert.match(welcome, /confirm\.addEventListener\("close", \(\) => \{\s*if \(chosen && !chosen\.button\.disabled\) chosen\.button\.focus\(\);/);
+    assert.match(welcome, /window\.taskforceSignIn\.openEarlier\(offer\.folder\)/);
+  });
+
+  it("says where to write when the work of an earlier version can't be read, with an address that can be copied", () => {
+    const welcome = page("signin.html");
+    assert.match(welcome, /<p class="note" id="earlier-off" hidden>Work from an earlier version is on this computer, under an account, and this version can't open it by itself\. Write to us at <span class="selectable">contact@taskforce-project\.fr<\/span> and we'll help you open it\. Nothing has been deleted\.<\/p>/);
+    assert.match(welcome, /getElementById\("earlier-off"\)\.hidden = !found\.unreadable;/);
+    assert.match(welcome, /<link rel="stylesheet" href="welcome\.css">/);
+    assert.match(page("welcome.css"), /\.selectable \{ user-select: text; -webkit-app-region: no-drag;/);
   });
 });
 

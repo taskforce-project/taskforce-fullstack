@@ -1,7 +1,8 @@
 import { app } from "electron";
-import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+
+import { folderName } from "./earlier-work";
 
 /**
  * Dossier des ressources embarquées : Java (`jre`), base (`postgres`), backend (`backend/tf-api.jar`) et interface
@@ -42,15 +43,18 @@ export const fromStore = (): boolean => process.windowsStore === true;
  * profil d'avant le compte facultatif porte l'identifiant de son compte : son dossier reste le même.
  */
 export function profileDataDir(profileId: string): string {
-  const id = createHash("sha256").update(profileId).digest("hex").slice(0, 24);
-  return join(app.getPath("userData"), "accounts", id);
+  return join(accountsDir(), folderName(profileId));
 }
+
+/** Le dossier des dossiers de données des profils. */
+export const accountsDir = (): string => join(app.getPath("userData"), "accounts");
 
 /**
  * Des dossiers de données sont déjà sur le poste alors que l'accueil s'ouvre, sans profil : l'app y a servi avec un
- * compte, avant le compte facultatif. L'accueil invite à se connecter pour retrouver ce travail (R159, M2 de la PR 1).
+ * compte, avant le compte facultatif. Comptes allumés, l'accueil invite à se connecter pour retrouver ce travail ;
+ * éteints, l'app le lit (earlier-work.ts).
  */
-export function earlierAccountWork(root: string = join(app.getPath("userData"), "accounts")): boolean {
+export function earlierAccountWork(root: string = accountsDir()): boolean {
   try {
     return readdirSync(root, { withFileTypes: true }).some((entry) => entry.isDirectory());
   } catch {

@@ -41,7 +41,9 @@ import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoF
 import { licenseFile, licenseKeys, refreshWithLicense, removeLicense, renewLicense, type LicenseOutcome } from "./license";
 import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
-import { appLogDir, earlierAccountWork, fromStore, profileDataDir, storeDataDir } from "./paths";
+import { earlierFolders, findEarlierWork, USERS_QUERY, type EarlierWork } from "./earlier-work";
+import { accountsDir, appLogDir, earlierAccountWork, fromStore, profileDataDir, storeDataDir } from "./paths";
+import { EmbeddedPostgres } from "./postgres";
 import { applyPermissions } from "./permissions";
 import {
   linkedAccount,
@@ -372,6 +374,46 @@ function sessionEnded(): void {
 }
 
 /**
+ * Comptes éteints : le travail des versions d'avant, sans profil (earlier-work.ts), lu une fois par lancement, et relu
+ * quand l'un d'eux est devenu un profil. Comptes allumés, une connexion le retrouve : rien à lire.
+ */
+let earlier: Promise<EarlierWork[]> | null = null;
+
+function earlierWork(): Promise<EarlierWork[]> {
+  if (ACCOUNTS) return Promise.resolve([]);
+  earlier ??= findEarlierWork(earlierFolders(accountsDir(), settings.profiles().map((profile) => profile.id)), {
+    withPassword: settings.withDatabasePassword(),
+    query: (folder, subject) =>
+      new EmbeddedPostgres(join(accountsDir(), folder), settings.secret(subject, "databasePassword") ?? "")
+        .readOnce(USERS_QUERY)
+        .catch((error: Error) => {
+          log.warn(`Work from an earlier version could not be read: ${error.message}`);
+          throw error;
+        }),
+    issuer: ACCOUNT_SERVER,
+  }).then((found) => {
+    const readable = found.filter((work) => work.account !== undefined).length;
+    if (found.length > 0) log.info(`Work from an earlier version on this computer: ${readable} of ${found.length} can open`);
+    return found;
+  });
+  return earlier;
+}
+
+/**
+ * Le travail d'avant que la personne a confirmé devient un profil du poste, ouvert au prochain lancement : relié au
+ * compte lu, sans compte connecté, sans session ni licence (settings.ts, `addEarlierWork`). `undefined` s'il n'est
+ * plus là, ou si sa lecture n'a pas trouvé de compte sûr.
+ */
+async function openEarlierWork(chosen: (work: EarlierWork) => boolean): Promise<Profile | undefined> {
+  const work = (await earlierWork()).find((candidate) => candidate.account !== undefined && chosen(candidate));
+  if (!work?.account || !settings.addEarlierWork(work.account)) return undefined;
+  earlier = null;
+  forgetLicense(work.account.subject);
+  log.info("Work from an earlier version is now a profile of this computer, linked to its account");
+  return settings.switchProfile(work.account.subject);
+}
+
+/**
  * L'accueil, au premier lancement sur un poste : commencer sans compte, un nom suffit (le CEO, 06/12/2026 : compte
  * facultatif), ou se connecter. Se résout une fois le profil ouvert, la fenêtre encore ouverte (cf. `openApp`).
  */
@@ -379,12 +421,30 @@ function welcomeWindow(place: Point | null): Promise<{ profile: Profile; account
   return new Promise((resolve) => {
     // Comme la page de connexion de la webapp : la peinture et l'app à gauche, l'accueil à droite.
     const window = shellWindow({ place, title: "Welcome to TaskForce", preload: "signin-preload.js", controls: true });
-    // Un dossier d'avant le compte facultatif, sans profil : la personne l'avait avec un compte (R159, M2 de la PR 1).
-    // Comptes éteints, l'accueil ne propose que de commencer avec un nom.
+    // Un dossier d'avant le compte facultatif, sans profil : la personne l'avait avec un compte. Comptes allumés, une
+    // connexion le retrouve. Éteints, l'accueil propose, au-dessus du nom, d'ouvrir celui dont la base nomme le compte,
+    // ou dit où écrire (`signin:earlier`).
     const query: Record<string, string> = {};
-    if (earlierAccountWork()) query.earlier = "1";
+    if (ACCOUNTS && earlierAccountWork()) query.earlier = "1";
     if (ACCOUNTS) query.accounts = "1";
+    void earlierWork();
     void window.loadFile(staticPage("signin.html"), { query });
+
+    ipcMain.removeHandler("signin:earlier");
+    ipcMain.handle("signin:earlier", async () => {
+      const found = await earlierWork();
+      return {
+        offers: found.flatMap((work) => (work.account ? [{ folder: work.folder, email: work.account.email }] : [])),
+        unreadable: found.some((work) => work.account === undefined),
+      };
+    });
+    ipcMain.removeHandler("signin:open-earlier");
+    ipcMain.handle("signin:open-earlier", async (_event, folder: unknown) => {
+      const profile = typeof folder === "string" ? await openEarlierWork((work) => work.folder === folder) : undefined;
+      if (!profile) return { ok: false, error: "This work is no longer on this computer." };
+      resolve({ profile, account: undefined, window });
+      return { ok: true };
+    });
 
     ipcMain.removeHandler("signin:local");
     ipcMain.handle("signin:local", (_event, input: unknown) => {
@@ -774,14 +834,20 @@ function registerIpc(): void {
     return { ok: true };
   });
   // Les profils du poste : le travail ouvert, et celui des autres personnes ou comptes, à rouvrir depuis les réglages.
-  ipcMain.handle("desktop:profiles", () => {
+  // Comptes éteints, le travail d'une version d'avant s'y ajoute quand sa base nomme son compte : il s'ouvre comme les
+  // autres, après la confirmation qui nomme le compte. Celui qui ne se lit pas est signalé, pour dire où écrire.
+  ipcMain.handle("desktop:profiles", async () => {
     const currentId = stack?.profile.id ?? settings.profile()?.id;
     const all = settings.profiles();
     const current = all.find((profile) => profile.id === currentId);
+    const found = await earlierWork();
+    const earlierOthers = found.flatMap((work) =>
+      (work.account ? [profileSummary({ id: work.account.subject, account: work.account })] : []));
     return {
       current: current ? profileSummary(current) : null,
-      others: all.filter((profile) => profile.id !== currentId).map(profileSummary)
+      others: [...all.filter((profile) => profile.id !== currentId).map(profileSummary), ...earlierOthers]
         .sort((a, b) => b.lastOpened.localeCompare(a.lastOpened)),
+      earlierUnreadable: found.some((work) => work.account === undefined),
     };
   });
   // Rouvrir le travail d'un autre profil du poste (R159, second tour) : un travail relié à un compte ne s'ouvre qu'en se
@@ -793,6 +859,14 @@ function registerIpc(): void {
   ipcMain.handle("desktop:open-profile", async (_event, profileId: unknown) => {
     const currentId = stack?.profile.id ?? settings.profile()?.id;
     const target = settings.profiles().find((profile) => profile.id === profileId);
+    if (!ACCOUNTS && !target) {
+      if (!(await openEarlierWork((work) => work.account?.subject === profileId))) {
+        return { ok: false, error: "This work is no longer on this computer." };
+      }
+      log.info("Opening the work of an earlier version, accounts off");
+      setImmediate(() => void restartApp(switching));
+      return { ok: true };
+    }
     if (!target || target.id === currentId) return { ok: false, error: "This work is no longer on this computer." };
     if (!ACCOUNTS) {
       if (!settings.switchProfile(target.id)) return { ok: false, error: "This work is no longer on this computer." };
