@@ -12,7 +12,8 @@ TaskForce
 TaskForce brings your projects, your tasks and your notes together in one app, on your own computer.
 
 Plan: projects, tasks and a roadmap on one board.
-Hand over: give a task to Claude Code, which works on your computer while you keep the control.
+Hand over: give a task to Claude Code, which works on your computer while you keep the control. When its work is
+ready, one approval can deliver it: the push and the pull request, shown in full as it will be opened.
 Remember: the Brain OS links your notes to each other and to your projects.
 
 Your data stays with you. Your projects live on your computer, the app sends no usage data, and it works offline. No
@@ -23,17 +24,20 @@ LM Studio or any OpenAI-compatible service. Everything except the AI features wo
 
 Take your work along. A workspace, with its projects and notes, fits in one file that opens on another computer.
 
-Free and open source, under the GNU AGPL-3.0 license: https://github.com/taskforce-project/taskforce-fullstack
+Free and open source, under the GNU AGPL-3.0 license.
 
 Good to know
-- No account is needed. A free TaskForce account is optional: sign in from Settings, in your browser.
+- There is no TaskForce account: nothing to create, nothing to sign in to.
 - Handing tasks to Claude Code needs Claude Code installed and signed in with your own account.
 - The app keeps its data in its own folder on this computer: uninstalling the app deletes it.
 - 8 GB of memory is enough for TaskForce itself; a local AI model needs more.
 
 ## What's new in this version
 
-TaskForce opens again: version 1.2.2 stopped at its first start with "TaskForce could not start". Sign in, and your workspace is ready.
+No more online account: TaskForce opens with your name and never calls an account service. Work that an earlier version linked to an account still opens on this computer.
+When Claude Code's work is ready, one approval can push it and open its pull request: the card shows the pull request in full, as it will be opened, and you choose Push and open, Push only or Don't push.
+Claude Code checks the items of its own task's checklist without asking.
+The spellchecker no longer downloads dictionaries: Windows' own spellchecker does the work.
 
 ## Product features
 

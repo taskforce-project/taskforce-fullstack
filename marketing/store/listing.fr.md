@@ -12,7 +12,9 @@ TaskForce
 TaskForce réunit vos projets, vos tâches et vos notes dans une seule app, sur votre ordinateur.
 
 Planifier : projets, tâches et feuille de route, sur un même tableau.
-Déléguer : confiez une tâche à Claude Code, il s'en charge sur votre ordinateur, et vous gardez la main.
+Déléguer : confiez une tâche à Claude Code, il s'en charge sur votre ordinateur, et vous gardez la main. Quand son
+travail est prêt, une validation peut le livrer : la poussée et la pull request, montrée en entier telle qu'elle sera
+ouverte.
 Retenir : vos notes se relient entre elles et à vos projets, dans le Brain OS.
 
 Tout reste chez vous. Vos projets sont sur votre ordinateur, l'app ne collecte rien sur votre utilisation et marche
@@ -24,19 +26,21 @@ de tout service compatible OpenAI. Sans modèle, tout marche sauf les fonctions 
 Votre travail vous suit : un espace de travail, avec ses projets et ses notes, tient dans un fichier qui s'ouvre sur un
 autre ordinateur.
 
-Gratuit et open source, sous licence GNU AGPL-3.0 : https://github.com/taskforce-project/taskforce-fullstack
+Gratuit et open source, sous licence GNU AGPL-3.0.
 
 Bon à savoir
 - L'app est en anglais.
-- Aucun compte n'est nécessaire. Un compte TaskForce gratuit reste possible : connectez-vous depuis les réglages, dans
-  votre navigateur.
+- Il n'y a pas de compte TaskForce : rien à créer, rien à connecter.
 - Pour confier des tâches à Claude Code, il doit être installé et connecté à votre compte Claude.
 - L'app garde ses données dans son dossier sur cet ordinateur : la désinstaller les efface.
 - 8 Go de mémoire suffisent pour TaskForce ; un modèle d'IA en local en demande plus.
 
 ## What's new in this version
 
-TaskForce s'ouvre à nouveau : la version 1.2.2 s'arrêtait dès son premier lancement (« TaskForce could not start »). Connectez-vous, votre espace est prêt.
+Plus de compte en ligne : TaskForce s'ouvre avec votre nom et n'appelle jamais de service de comptes. Le travail qu'une version précédente avait lié à un compte s'ouvre toujours sur cet ordinateur.
+Quand le travail de Claude Code est prêt, une validation peut le pousser et ouvrir sa pull request : la carte montre la pull request en entier, telle qu'elle sera ouverte, et vous choisissez Push and open, Push only ou Don't push.
+Claude Code coche lui-même les éléments de la checklist de sa tâche, sans demander.
+Le correcteur d'orthographe ne télécharge plus de dictionnaire : celui de Windows fait le travail.
 
 ## Product features
 
