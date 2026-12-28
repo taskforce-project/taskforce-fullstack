@@ -68,6 +68,7 @@ import { notifyProgress } from "@/lib/notify"
 import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
 import { ACCOUNT_ONLY } from "@/lib/account-only"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
+import { desktopAccountsOn } from "@/lib/desktop-accounts"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { useSettingsFocus } from "@/lib/hooks/use-settings-focus"
 import { parseServerDate } from "@/lib/utils/server-date"
@@ -412,6 +413,9 @@ function ProfilePanel() {
  * relie un compte au travail de cet ordinateur ; avec lui, le compte vit en ligne (adresse, mot de passe, double
  * authentification, suppression) et l'app ne garde que la session de cet ordinateur. Le travail ouvert porte un nom, et
  * celui des autres personnes du poste se rouvre d'ici (R159, B1 de la PR 1).
+ *
+ * Comptes en ligne éteints (lib/desktop-accounts.ts) : ni connexion, ni compte en ligne, ni déconnexion. Le panneau dit
+ * que les comptes viendront avec l'équipe ; un travail relié à un compte montre son adresse, et que rien ne part en ligne.
  */
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
@@ -425,6 +429,9 @@ function DesktopAccountPanel() {
   const planTitle = useRef<HTMLHeadingElement>(null)
   // Le compte et les profils lus : les cartes au-dessus de l'offre ont leur taille, l'offre ne bouge plus.
   const [settled, setSettled] = useState(false)
+  const online = desktopAccountsOn()
+  // Le compte auquel le travail ouvert est relié, connecté ou non : comptes éteints, il se montre sans session.
+  const linkedEmail = profiles?.current?.email || (account?.signedIn ? account.email : "")
 
   useEffect(() => {
     let current = true
@@ -446,7 +453,20 @@ function DesktopAccountPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      {account?.signedIn === false && (
+      {!online && account !== null && (
+        <SectionCard title={t.title} description={linkedEmail ? t.linkedOffline : t.withoutAccount}>
+          <div className="flex flex-col gap-5">
+            {linkedEmail && (
+              <FormField label={t.email} hint={t.linkedOfflineHint}>
+                <StyledInput type="email" aria-label={t.email} value={linkedEmail} readOnly />
+              </FormField>
+            )}
+            {workName}
+            <p className="text-sm text-muted-foreground">{t.accountsLater}</p>
+          </div>
+        </SectionCard>
+      )}
+      {online && account?.signedIn === false && (
         <SectionCard title={t.title} description={t.withoutAccount}>
           <div className="flex flex-col gap-5">
             {workName}
@@ -454,7 +474,7 @@ function DesktopAccountPanel() {
           </div>
         </SectionCard>
       )}
-      {account?.signedIn === true && (
+      {online && account?.signedIn === true && (
         <SectionCard title={t.infoTitle} description={t.infoDescription}>
           <div className="flex flex-col gap-5">
             <FormField label={t.email} hint={t.emailHint}>
@@ -473,7 +493,7 @@ function DesktopAccountPanel() {
         </SectionCard>
       )}
       {profiles && profiles.others.length > 0 && (
-        <SectionCard title={t.otherWorkTitle} description={t.otherWorkDescription}>
+        <SectionCard title={t.otherWorkTitle} description={online ? t.otherWorkDescription : t.otherWorkDescriptionOff}>
           <DesktopOtherWork others={profiles.others} />
         </SectionCard>
       )}

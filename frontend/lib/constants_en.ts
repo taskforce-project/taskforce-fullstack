@@ -493,6 +493,15 @@ export const CONSTANTS_EN = {
     emailHint: "Your password and two-step verification are in your online account.",
     manageOnline: "Manage account online",
     signOut: "Sign out of this computer",
+    // While online accounts are off (lib/desktop-accounts.ts): no sign-in, and work linked to an account still opens.
+    accountsLater: "Accounts will come with Team. Until then, everything you do works on this computer without one.",
+    linkedOffline: "This work is linked to a TaskForce account. It stays on this computer.",
+    linkedOfflineHint: "This version doesn't connect to accounts: the work keeps its link, and nothing is sent online.",
+    otherWorkDescriptionOff: "Each person, or each account, keeps their own work here. Opening another work restarts TaskForce on it.",
+    openAsLabel: "Open as {name} ({email})",
+    openLinkedTitle: "Open the work linked to {email}?",
+    openLinked: "It opens without signing in, since this version doesn't connect to accounts. The work stays on this computer, keeps its link to the account, and nothing is deleted.",
+    openIt: "Open it",
   },
 
   // The license of a team on this computer (the CEO, 06/12/2026: TaskForce is free for one person, a team pays). The

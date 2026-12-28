@@ -238,6 +238,11 @@ export interface DesktopBridge {
   readonly onboardedOnline?: boolean;
   /** Qui installe les mises à jour : l'app elle-même, ou le Microsoft Store pour sa version Store. Absent : l'app. */
   readonly updates?: "app" | "store";
+  /**
+   * Les comptes en ligne de la coque (desktop/src/online-accounts.ts) ; absents d'une coque plus ancienne. L'interface ne
+   * les montre que si sa construction les allume aussi (lib/desktop-accounts.ts).
+   */
+  readonly accounts?: boolean;
   /** Déconnecte le compte de cet ordinateur : la coque oublie la session, l'app se relance sur le même travail. */
   signOut(): Promise<void>;
   /**
