@@ -147,12 +147,12 @@ describe("une mention ou une référence collée à un souligné ou à une lettr
     const body = pullRequestBody(claim, { facts: [], summary: forms.join(" ") });
     assert.match(body, /_`@nom`_ __`GH-1`__ _`#12`_ \u00e9`@nom`/);
     // Une adresse reste une adresse : la lettre ASCII avant l'arobase.
-    assert.equal(inertMarkdown("pierre@acme.dev"), "pierre@acme.dev");
+    assert.equal(inertMarkdown("person@example.com"), "person@example.com");
   });
 
   it("dans le titre, chacune cassée d'un espace", () => {
     for (const [i, form] of forms.entries()) assert.equal(pullRequestTitle("WEB-1", form), `WEB-1: ${plain[i]}`);
-    assert.equal(inertPlain("pierre@acme.dev, a#1, xGH-2"), "pierre@acme.dev, a# 1, xGH-2");
+    assert.equal(inertPlain("person@example.com, a#1, xGH-2"), "person@example.com, a# 1, xGH-2");
   });
 
   it("dans les commits, chacune cassée d'un espace", async () => {
