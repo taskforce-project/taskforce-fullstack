@@ -325,10 +325,18 @@ a:focus-visible {
   box-shadow: none;
 }
 
+/* Le rouge est pour les erreurs : un message d'information, comme celui de la liaison, garde l'encre de la page. */
 .alert-error,
 .pf-c-alert.pf-m-danger,
-.kc-feedback-text {
+.alert-error .kc-feedback-text,
+.pf-c-alert.pf-m-danger .kc-feedback-text {
   color: var(--tf-error);
+}
+
+.alert-info .kc-feedback-text,
+.alert-warning .kc-feedback-text,
+.alert-success .kc-feedback-text {
+  color: inherit;
 }
 
 .alert-error,
@@ -345,10 +353,21 @@ a:focus-visible {
 }
 
 span.pf-c-form__helper-text.pf-m-error,
-#input-error,
-.kc-feedback-text {
+#input-error {
   color: var(--tf-error);
   font-size: 13px;
+}
+
+.kc-feedback-text {
+  font-size: 13px;
+}
+
+/* La ligne de la liaison, sous le titre : quel mot de passe taper. */
+.tf-link-hint {
+  margin: 0 0 16px;
+  color: var(--tf-ink);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 /* Double authentification : QR code et étapes */
