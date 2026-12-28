@@ -27,7 +27,10 @@ import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./conf
 import { EventRelay } from "./events.js";
 import { exitFacts, judgeExit, type ExitVerdict } from "./exits.js";
 import { failureMessage } from "./failure.js";
-import { finalizeCommits, openPullRequest, prepareWorktree, pushBranch, removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree } from "./git.js";
+import {
+  finalizeCommits, openPullRequest, prepareWorktree, pullRequestText, pushBranch, removeWorktree, reopenWorktree, repoVisibility, resolveRepo,
+  runSetup, type Worktree,
+} from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
@@ -308,7 +311,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             await traceExit(relay, "gh pr create", pr);
             if (pr.go) {
               const facts = [pushed, `Opened this pull request: ${pr.why}.`, testsFact];
-              url = await openPullRequest(worktree, repo, claim, { facts, summary: outcome.text, testOutput }, config.home);
+              url = await openPullRequest(worktree, repo, claim, pullRequestText(claim, { facts, summary: outcome.text, testOutput }), config.home);
             }
             else note = `\n\nBranch ${worktree.branch} pushed, no pull request: ${pr.why}.`;
           }

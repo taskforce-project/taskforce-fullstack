@@ -188,7 +188,7 @@ async function missionLife({ root, repo, ran }: Hooked): Promise<{ steps: Record
   await step("a file put back", () => revertFile(open.path, open.baseSha, "a.txt"));
   await step("a new file put back", () => revertFile(open.path, open.baseSha, "new.txt"));
   await step("push", () => pushBranch(open, repo));
-  assert.match(await step("pull request", () => openPullRequest(open, repo, claim, { facts: [], summary: "Done." }, home)), /\/pull\/1$/);
+  assert.match(await step("pull request", () => openPullRequest(open, repo, claim, { title: "WEB-12: Fix", body: "Done." }, home)), /\/pull\/1$/);
   await step("folder removed", () => removeWorktree(repo, open));
   const again = await step("reopen", () => reopenWorktree(repo, claim.runId, open.branch, open.baseSha, home));
   assert.equal(await step("read back", () => commitsSince(again.path, open.baseSha)), 3);
