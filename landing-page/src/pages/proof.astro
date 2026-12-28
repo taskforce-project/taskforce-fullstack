@@ -1,0 +1,86 @@
+---
+/**
+ * Proof : un dossier de mission qu'on change dans son navigateur, et le vérificateur du runner qui le relit. Le dossier est
+ * l'exemple du contrat, écrit par le service (contracts/evidence/example-mission-2.json), pas une vraie mission : la page
+ * le dit. Ce que le dossier montre et ce qu'il ne montre pas, d'après le vérificateur lui-même ; jamais « conforme » ni
+ * « infalsifiable ». En bas : télécharger l'app, et nous écrire.
+ */
+import BaseLayout from "@/layouts/BaseLayout.astro";
+import PageHero from "@/components/site/PageHero.astro";
+import SectionHead from "@/components/site/SectionHead.astro";
+import CtaBand from "@/components/site/CtaBand.astro";
+import EvidenceDemo from "@/components/proof/EvidenceDemo";
+import ContactAddress from "@/components/site/ContactAddress";
+import { LINKS } from "@/lib/site";
+
+const SHOWS = [
+  "The events are the ones the service wrote, in their order. Changing, adding or removing one breaks the chain at that point.",
+  "Each decision of the rules is judged again here, from the rules the record carries, and must come out the same.",
+  "Who answered the agent, what they answered and when, as the service recorded it.",
+];
+
+const DOES_NOT_SHOW = [
+  "That the work is right or safe. The tests and your review of the pull request say that.",
+  "That nobody rewrote the whole file. Someone who changes an event and computes every hash again gets a record that holds. Only the seal, checked against the key the operator publishes, tells the original apart. This example is sealed by a key it carries itself, which anyone can make: the check says so.",
+  "What happened outside the runner's view. Facts that come from the computer where the agent works are worth what that computer is worth.",
+];
+---
+
+<BaseLayout
+  title="Change a mission record and watch the check catch it | TaskForce"
+  description="An example of the record TaskForce keeps of an agent's mission. Change a file, an approval or a date, and check it again in your browser, with the same verifier as the app. Nothing is sent."
+>
+  <PageHero
+    bg="security"
+    label="Proof"
+    lead="When an agent works on a task, TaskForce keeps a record of what it did: each action, each answer you gave it, each result, chained by hashes. Below is an example written by the service. Change something in it and check it again, here in your browser."
+  >
+    <Fragment slot="title">Change the record. <span class="t-word">Watch the check catch it.</span></Fragment>
+  </PageHero>
+
+  <section class="section">
+    <div class="container-site">
+      <EvidenceDemo client:visible />
+      <p class="t-small mt-6 max-w-3xl text-muted-foreground">
+        An example written by the service, not a real mission: the workspace, the people and the repository are made up.
+        The check runs the same code as the app and as <code>npm run verify</code> in the runner, and nothing leaves this
+        page. <a class="link-inline" href={`${LINKS.github}/tree/main/taskforce-runner/src/harness/verifier`}>Read the verifier</a>.
+      </p>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="container-site grid gap-12 lg:grid-cols-2">
+      <div>
+        <SectionHead label="What it shows">
+          <Fragment slot="title">What a record <span class="t-word">shows.</span></Fragment>
+        </SectionHead>
+        <ul class="mt-8 space-y-4">
+          {SHOWS.map((text) => <li class="t-body border-l-2 border-ink-green pl-4">{text}</li>)}
+        </ul>
+      </div>
+      <div>
+        <SectionHead label="What it does not show">
+          <Fragment slot="title">What it <span class="t-word">does not.</span></Fragment>
+        </SectionHead>
+        <ul class="mt-8 space-y-4">
+          {DOES_NOT_SHOW.map((text) => <li class="t-body border-l-2 border-ink-yellow pl-4">{text}</li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="pb-16">
+    <div class="container-site">
+      <div class="wash wash-sky flex flex-col gap-4 p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
+        <div>
+          <p class="t-h3">A question, or a record you want us to look at?</p>
+          <p class="t-body mt-2 max-w-xl">Write to us at this address.</p>
+        </div>
+        <ContactAddress client:load />
+      </div>
+    </div>
+  </section>
+
+  <CtaBand title="Records like this one, for your own missions." text="Install TaskForce, type your name, and hand your first task to an agent." />
+</BaseLayout>
