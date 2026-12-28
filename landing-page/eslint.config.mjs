@@ -44,6 +44,8 @@ export default [
       'dist/',
       'node_modules/',
       '.astro/',
+      // La copie du vérificateur et de l'exemple, faite par `npm run share:app` du runner : relue là-bas.
+      'src/lib/evidence/',
       '**/*.config.{js,mjs,cjs}',
     ],
   },
