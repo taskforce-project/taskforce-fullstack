@@ -334,8 +334,11 @@ export async function inertCommits(worktree: Pick<Worktree, "path" | "base">, at
 
 /** Une ligne qui attribue le commit sur GitHub, quelle que soit sa casse. */
 const CO_AUTHOR = /^\s*co-authored-by\s*:/i;
-/** Celle que Claude Code écrit quand la personne le règle (`agent.attribution`). */
-const OWN_ATTRIBUTION = /<noreply@anthropic\.com>\s*$/i;
+/**
+ * Celle que Claude Code écrit quand la personne le règle (`agent.attribution`) : une seule adresse sur la ligne, la sienne.
+ * Une ligne qui en nomme une autre avant elle tombe comme les autres.
+ */
+const OWN_ATTRIBUTION = /^\s*co-authored-by\s*:[^<>]*<noreply@anthropic\.com>\s*$/i;
 
 /** Le message sans les lignes `Co-authored-by:`, sauf celle que le réglage de la personne demande ; tel quel sans elles. */
 export function withoutCoAuthors(message: string, attribution: boolean): string {

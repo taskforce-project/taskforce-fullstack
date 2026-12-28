@@ -190,6 +190,11 @@ describe("les lignes qui attribuent un commit", () => {
     assert.equal(withoutCoAuthors(message, true), "Fix the footer\n\nco-authored-by: Claude <noreply@anthropic.com>\n");
   });
 
+  it("une ligne qui nomme une autre adresse avant celle de Claude Code tombe aussi", () => {
+    const both = "Fix\n\nCo-authored-by: Someone <person@example.com> <noreply@anthropic.com>\n";
+    assert.equal(withoutCoAuthors(both, true), "Fix\n");
+  });
+
   it("un message sans elles reste tel quel", () => {
     assert.equal(withoutCoAuthors("Fix\n\n", false), "Fix\n\n");
   });
