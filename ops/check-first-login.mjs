@@ -242,8 +242,12 @@ class Browser {
     for (let hop = 0; hop < 20; hop += 1) {
       if (url.startsWith(APP_URL)) return { code: new URL(url).searchParams.get('code'), url };
       const target = new URL(url);
-      // The browser reaches the fakes on this machine, Keycloak through the name it has for them.
+      // The browser reaches the fakes on this machine, Keycloak through the name it has for them. It goes nowhere else:
+      // a provider that points to the real GitHub or Google stops the bench before any request leaves.
       if (target.hostname === FAKE_HOST) target.hostname = '127.0.0.1';
+      if (!['127.0.0.1', 'localhost'].includes(target.hostname)) {
+        throw new Error(`${this.name}: the bench reaches only this machine, not ${target.hostname}`);
+      }
       if (as && /\/(login\/oauth|trusted)\/authorize$/.test(target.pathname)) target.searchParams.set('as', as);
       const res = await fetch(target, {
         ...options,
@@ -299,14 +303,18 @@ class Browser {
 }
 
 // ---------------------------------------------------------------- Keycloak, as the service sees it
+// Keycloak's admin token lasts a minute: a new one when it is about to end.
 let adminToken = null;
+let adminTokenEnds = 0;
 async function admin(path, init = {}) {
-  if (!adminToken) {
+  if (!adminToken || Date.now() > adminTokenEnds) {
     const res = await fetch(`${KC}/realms/master/protocol/openid-connect/token`, {
       method: 'POST',
       body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli', username: ADMIN_USER, password: ADMIN_PASSWORD }),
     });
-    adminToken = (await res.json()).access_token;
+    const token = await res.json();
+    adminToken = token.access_token;
+    adminTokenEnds = Date.now() + Math.max(5, (token.expires_in || 60) - 15) * 1000;
   }
   const res = await fetch(`${KC}/admin/realms/${REALM}${path}`, {
     ...init,
@@ -314,6 +322,24 @@ async function admin(path, init = {}) {
   });
   if (!res.ok) throw new Error(`${init.method || 'GET'} ${path}: ${res.status} ${await res.text()}`);
   return res.status === 204 || res.status === 201 ? null : res.json();
+}
+// Every provider of the realm points to the fakes on this machine. GitHub without its own addresses goes to
+// github.com, and Keycloak's Google type to Google: either stops the bench before anyone signs in.
+async function fakeProvidersOnly() {
+  const fake = `http://${FAKE_HOST}:${FAKE_PORT}`;
+  const outside = [];
+  for (const p of await admin('/identity-provider/instances')) {
+    const urls = p.providerId === 'github'
+      ? [p.config.baseUrl, p.config.apiUrl]
+      : p.providerId === 'oidc' ? [p.config.authorizationUrl, p.config.tokenUrl] : [undefined];
+    const more = ['userInfoUrl', 'jwksUrl', 'logoutUrl'].map((key) => p.config[key]).filter(Boolean);
+    if (![...urls, ...more].every((url) => typeof url === 'string' && url.startsWith(`${fake}/`) || url === fake)) outside.push(p.alias);
+  }
+  if (outside.length > 0) {
+    wrong(`providers that point outside the fakes, so nobody signs in: ${outside.join(', ')}`);
+    process.exit(1);
+  }
+  ok('every provider of the realm points to the fakes on this machine');
 }
 const userOf = async (email) => (await admin(`/users?email=${encodeURIComponent(email)}&exact=true`))[0] || null;
 const linksOf = async (email) => {
@@ -364,6 +390,40 @@ const forgotLink = (page) => {
   return href ? decode(href) : null;
 };
 const mailsTo = (to) => mails.filter((m) => m.to === to).length;
+// The words of the linking page, in English and in French.
+const LINK_WORDS = {
+  en: { title: 'Confirm your TaskForce account', hint: 'Enter your TaskForce password, not your GitHub or Google one.',
+    button: 'Link account', wrong: 'That isn\'t the password of this TaskForce account.' },
+  fr: { title: 'Confirmez votre compte TaskForce', hint: 'Saisissez votre mot de passe TaskForce, pas celui de GitHub ou de Google.',
+    button: 'Relier le compte', wrong: 'Ce n\'est pas le mot de passe de ce compte TaskForce.' },
+};
+const tagOf = (html, id) => (html.match(new RegExp(`<input[^>]*id="${id}"[^>]*>`)) || [''])[0];
+// The linking page: its own title, the line that says which password, the address as it is, the cursor in the
+// password, and nothing else to click but the button and "Forgot password?".
+function linkPageRule(page, label, words) {
+  const html = page.html || '';
+  const title = textOf((html.match(/<h1 id="kc-page-title">([\s\S]*?)<\/h1>/) || ['', ''])[1]).trim();
+  check(`${label}: titled "${words.title}"`, title === words.title, title);
+  check(`${label}: says which password to type`, (page.text || '').includes(words.hint), seen(page));
+  const username = tagOf(html, 'username');
+  check(`${label}: shows the address without letting it change, and puts the cursor in the password`,
+    /\sreadonly[\s>/]/.test(username) && !/\sautofocus[\s>/]/.test(username) && /\sautofocus[\s>/]/.test(tagOf(html, 'password')),
+    username);
+  check(`${label}: sends the address with the password: read only, not disabled`, !/\sdisabled[\s>/=]/.test(username), username);
+  check(`${label}: offers neither GitHub, nor Google, nor "Remember me"`, !/id="social-/.test(html) && !/name="rememberMe"/.test(html));
+  const button = (tagOf(html, 'kc-login').match(/value="([^"]*)"/) || ['', ''])[1];
+  check(`${label}: its button says "${words.button}"`, decode(button) === words.button, button);
+  const form = (html.split('id="kc-form"')[1] || '').split('</form>')[0];
+  check(`${label}: its form keeps the order of the page, with no positive tabindex`, form.length > 0 && !/tabindex="[1-9]/.test(form));
+}
+// After a wrong password: the same line, and the error under the password, not under the address.
+function wrongPasswordRule(page, label, words) {
+  const html = page.html || '';
+  check(`${label}: says "${words.wrong}"`, (page.text || '').includes(words.wrong), seen(page));
+  check(`${label}: under the password, and still says which password to type`,
+    html.indexOf('id="input-error"') > html.indexOf('id="password"') && html.indexOf('id="password"') > 0
+      && (page.text || '').includes(words.hint));
+}
 // Joins after the account's password, from the confirm page.
 async function joinWithPassword(browser, confirm, email, password) {
   const ask = await browser.submit(confirm, { submitAction: 'linkAccount' });
@@ -494,6 +554,11 @@ async function markupAddress() {
 // The same person once the account exists: GitHub joins it through the email.
 async function accountFirstThenGitHub() {
   await createAccount(GITHUB.dave.email);
+  // In French first: the same page, in French. It goes no further than the password page.
+  const inFrench = new Browser('dave', 'fr');
+  const confirmFr = await inFrench.signIn('github', 'dave');
+  if (isConfirm(confirmFr)) linkPageRule(await inFrench.submit(confirmFr, { submitAction: 'linkAccount' }), 'In French, the password page', LINK_WORDS.fr);
+  else check('In French, GitHub asks to join the account', false, seen(confirmFr));
   const browser = new Browser('dave');
   const first = await browser.signIn('github', 'dave');
   check('once the account is created, GitHub asks to join it', isConfirm(first) && !first.code, seen(first));
@@ -502,8 +567,10 @@ async function accountFirstThenGitHub() {
   check('  then asks for the account\'s password, in this browser', asksPassword(ask, 'GitHub'), seen(ask));
   check('  and sends no email', mailsTo(GITHUB.dave.email) === 0);
   if (!isPassword(ask)) return;
+  linkPageRule(ask, '  the password page', LINK_WORDS.en);
   const bad = await browser.submit(ask, { username: GITHUB.dave.email, password: 'not-the-password' });
   check('  a wrong password joins nothing', isPassword(bad) && !(await linksOf(GITHUB.dave.email)).includes('github'), seen(bad));
+  wrongPasswordRule(bad, '  the wrong password', LINK_WORDS.en);
   const after = await browser.submit(bad, { username: GITHUB.dave.email, password: PASSWORDS.get(GITHUB.dave.email) });
   check('  the account\'s password joins them and opens the session', Boolean(after.code), seen(after));
   if (!after.code) return;
@@ -573,9 +640,13 @@ async function anotherBrowsersRequest() {
   check('someone else\'s GitHub with the address of an account: asked for that account\'s password', asksPassword(ask, 'GitHub'), seen(ask));
   check('  no email goes to the account\'s address, so nothing opened elsewhere confirms the request',
     mailsTo(`kate@${DOMAIN}`) === 0 && !mailLink(`kate@${DOMAIN}`));
-  // Another account's own name and password, typed on this page, join nothing either.
-  const carol = await other.submit(ask, { username: GITHUB.carol.email, password: PASSWORDS.get(GITHUB.carol.email) });
-  check('  another account\'s name and password, typed there, open nothing', !carol.code, seen(carol));
+  // A request made by hand, with the address of another account, one without GitHub, and a password that is not its
+  // own: nothing opens.
+  const nora = `nora@${DOMAIN}`;
+  await createAccount(nora);
+  const byHand = await other.submit(ask, { username: nora, password: 'not-the-password' });
+  check('  a request that carries another account\'s address opens nothing without that account\'s password',
+    !byHand.code && !(await linksOf(nora)).includes('github'), seen(byHand));
   // A new request, and five wrong passwords: the account is locked for a while, and even the right one opens nothing.
   const again = new Browser('someone else, again');
   const confirm = await again.signIn('github', 'other');
@@ -590,9 +661,18 @@ async function anotherBrowsersRequest() {
   check('  after five wrong passwords, even the right one opens nothing for a while',
     wrongTries === 5 && !right.code && locked.disabled === true,
     `tries=${wrongTries}, ${seen(right)}, locked=${locked.disabled}, failures=${locked.numFailures}`);
-  const carolLinks = await admin(`/users/${(await userOf(GITHUB.carol.email)).id}/federated-identity`);
   check('  and nothing is joined, to kate or to the other account', !(await linksOf(`kate@${DOMAIN}`)).includes('github')
-    && !carolLinks.some((link) => link.userName === GITHUB.other.login));
+    && !(await linksOf(nora)).includes('github'));
+  // The same request with that account's own password: only that account opens, the one whose password was typed,
+  // never the one the provider named.
+  const third = new Browser('someone else, a third time');
+  const once = await third.signIn('github', 'other');
+  const asked = isConfirm(once) ? await third.submit(once, { submitAction: 'linkAccount' }) : once;
+  const typed = isPassword(asked) ? await third.submit(asked, { username: nora, password: PASSWORDS.get(nora) }) : asked;
+  const opened = typed.code ? (await profileFor(typed.code)).sub : null;
+  check('  with that account\'s own password, only that account opens, never the one the provider named',
+    opened === (await userOf(nora)).id && !(await linksOf(`kate@${DOMAIN}`)).includes('github'),
+    `${seen(typed)}, opened=${opened === null ? 'nothing' : opened === (await userOf(nora)).id ? 'nora' : opened}`);
 }
 
 // An old account never confirmed, whose password someone else set. Its address's owner signs in with GitHub: she is
@@ -628,9 +708,11 @@ await new Promise((resolve) => fake.listen(FAKE_PORT, FAKE_BIND, resolve));
 await new Promise((resolve) => smtp.listen(SMTP_PORT, FAKE_BIND, resolve));
 try {
   if (phase === 'imported') {
+    await fakeProvidersOnly();
     await realmRule('the realm file alone');
     await noAccount('google', 'henry', TRUSTED.henry.email, 'Google without an account');
   } else if (phase === 'first') {
+    await fakeProvidersOnly();
     await realmRule('after kc-setup.sh');
     await providerRule();
     for (const email of ACCOUNTS) await createAccount(email);
@@ -645,6 +727,7 @@ try {
     await anotherBrowsersRequest();
     await oldUnconfirmedAccount();
   } else if (phase === 'again') {
+    await fakeProvidersOnly();
     // Names an administrator chose stay.
     await realmRule('after kc-setup.sh again', 'Acme sign-in');
     await providerRule('GitHub Enterprise');
