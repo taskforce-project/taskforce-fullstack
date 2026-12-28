@@ -225,6 +225,21 @@ class DeliveryAgreementTest {
     }
 
     @Test
+    @DisplayName("un accord sans choix, donné là où la pull request ne se lit pas en entier, vaut la poussée seule")
+    void an_allow_without_a_choice_pushes_only() {
+        DeliveryRunApproval agreement = agreed(null);
+
+        assertThat(agreement.getChoice()).isEqualTo("PUSH_ONLY");
+        assertThat(evidence("human.decision").getLast()).containsEntry("choice", "PUSH_ONLY");
+        when(approvalRepository.findByIdAndRunId(agreement.getId(), 100L)).thenReturn(Optional.of(agreement));
+        assertThat(service.approvalStatus(run, agreement.getId()).choice()).isEqualTo("PUSH_ONLY");
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "private"), "Done.")).status()).isEqualTo("PENDING");
+        assertThat(evidence("action.decided").getLast().get("notCovered").toString())
+            .contains("the person did not approve the pull request with the push");
+    }
+
+    @Test
     @DisplayName("la pull request que l'accord couvre passe sans carte, au nom de la personne, et l'accord ne sert qu'une fois")
     void the_covered_pull_request_needs_no_card() {
         DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN);

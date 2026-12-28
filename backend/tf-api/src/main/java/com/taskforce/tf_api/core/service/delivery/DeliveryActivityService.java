@@ -551,8 +551,9 @@ public class DeliveryActivityService {
 
     /**
      * Comme la décision ci-dessus ; {@code choice} : pour une poussée qui couvre la pull request (B2), ce que la personne
-     * accorde, la poussée et la pull request ({@code PUSH_AND_OPEN}) ou la poussée seule ({@code PUSH_ONLY}). Sans choix,
-     * l'accord ne vaut que pour la poussée, et la pull request se demande à part, comme avant. Ignoré pour une autre demande.
+     * accorde, la poussée et la pull request ({@code PUSH_AND_OPEN}) ou la poussée seule ({@code PUSH_ONLY}). Un accord sans
+     * choix vaut la poussée seule : la pull request ne s'accorde que là où son texte se lit en entier, sur la carte qui
+     * offre le choix. Ignoré pour une autre demande.
      */
     @Transactional
     public String decide(String slug, Long runId, Long approvalId, boolean allow, boolean forMission, String reason,
@@ -611,7 +612,8 @@ public class DeliveryActivityService {
         approval.setStatus(allow ? DeliveryApprovalStatus.ALLOWED : DeliveryApprovalStatus.DENIED);
         // L'accord d'une livraison vaut pour elle seule, jamais pour le reste de la mission.
         approval.setScope(allow && forMission && !approval.isBinding() && !approval.coversPullRequest() ? SCOPE_MISSION : SCOPE_ONCE);
-        if (allow && approval.coversPullRequest() && choice != null) approval.setChoice(choice);
+        // Sans choix, la poussée seule : seule la carte qui montre la pull request entière offre « Push and open ».
+        if (allow && approval.coversPullRequest()) approval.setChoice(choice == null ? DeliveryRunApproval.PUSH_ONLY : choice);
         approval.setDecidedAt(now);
         approval.setDecidedBy(person);
         approvalRepository.save(approval);
