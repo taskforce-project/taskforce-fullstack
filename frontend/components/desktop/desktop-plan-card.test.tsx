@@ -173,6 +173,17 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     expect(billing.refreshLicense).not.toHaveBeenCalled()
   })
 
+  it("announces no team plan while online accounts are off", async () => {
+    installBridge(false)
+    const { DesktopPlanCard } = await load(FREE, false, false, false)
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Free")).toBeInTheDocument()
+    expect(screen.queryByText(/Team/)).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "contact@taskforce-project.fr" })).not.toBeInTheDocument()
+  })
+
   it("lets the owner of a paid team open the customer portal, says the renewal, and says why the portal did not open", async () => {
     const billing = installBridge()
     const { DesktopPlanCard } = await load(PAID)

@@ -494,7 +494,8 @@ export const CONSTANTS_EN = {
     manageOnline: "Manage account online",
     signOut: "Sign out of this computer",
     // While online accounts are off (lib/desktop-accounts.ts): no sign-in, and work linked to an account still opens.
-    accountsLater: "Accounts will come with Team. Until then, everything you do works on this computer without one.",
+    // {email} is the address, shown as it is and linked.
+    accountsOff: "TaskForce works on this computer without an account. Using it with a team, or have a question? Write to us at {email}.",
     linkedOffline: "This work is linked to a TaskForce account. It stays on this computer.",
     linkedOfflineHint: "This version doesn't connect to accounts: the work keeps its link, and nothing is sent online.",
     otherWorkDescriptionOff: "Each person, or each account, keeps their own work here. Opening another work restarts TaskForce on it.",

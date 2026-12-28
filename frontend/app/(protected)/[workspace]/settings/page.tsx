@@ -69,6 +69,7 @@ import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
 import { ACCOUNT_ONLY } from "@/lib/account-only"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
 import { desktopAccountsOn } from "@/lib/desktop-accounts"
+import { TEAM_CONTACT } from "@/lib/desktop-billing"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { useSettingsFocus } from "@/lib/hooks/use-settings-focus"
 import { parseServerDate } from "@/lib/utils/server-date"
@@ -415,7 +416,8 @@ function ProfilePanel() {
  * celui des autres personnes du poste se rouvre d'ici (R159, B1 de la PR 1).
  *
  * Comptes en ligne éteints (lib/desktop-accounts.ts) : ni connexion, ni compte en ligne, ni déconnexion. Le panneau dit
- * que les comptes viendront avec l'équipe ; un travail relié à un compte montre son adresse, et que rien ne part en ligne.
+ * que l'app marche sans compte et où nous écrire, sans annoncer d'offre ; un travail relié à un compte montre son adresse,
+ * et que rien ne part en ligne.
  */
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
@@ -432,6 +434,7 @@ function DesktopAccountPanel() {
   const online = desktopAccountsOn()
   // Le compte auquel le travail ouvert est relié, connecté ou non : comptes éteints, il se montre sans session.
   const linkedEmail = profiles?.current?.email || (account?.signedIn ? account.email : "")
+  const [contactBefore, contactAfter = ""] = t.accountsOff.split("{email}")
 
   useEffect(() => {
     let current = true
@@ -454,7 +457,7 @@ function DesktopAccountPanel() {
   return (
     <div className="flex flex-col gap-4">
       {!online && account !== null && (
-        <SectionCard title={t.title} description={linkedEmail ? t.linkedOffline : t.withoutAccount}>
+        <SectionCard title={t.title} description={linkedEmail ? t.linkedOffline : undefined}>
           <div className="flex flex-col gap-5">
             {linkedEmail && (
               <FormField label={t.email} hint={t.linkedOfflineHint}>
@@ -462,7 +465,11 @@ function DesktopAccountPanel() {
               </FormField>
             )}
             {workName}
-            <p className="text-sm text-muted-foreground">{t.accountsLater}</p>
+            <p className="text-sm text-muted-foreground">
+              {contactBefore}
+              <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+              {contactAfter}
+            </p>
           </div>
         </SectionCard>
       )}

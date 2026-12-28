@@ -46,7 +46,8 @@ export const SHOW_READING_MS = 600
  * qui a déjà ce que l'équipe apporte, seulement l'adresse.
  *
  * Comptes en ligne éteints (lib/desktop-accounts.ts), la carte fait comme sans compte connecté : ni relecture en ligne,
- * ni paiement, ni portail ; l'offre gardée sur l'ordinateur se lit, et l'adresse pour l'équipe reste.
+ * ni paiement, ni portail ; l'offre gardée sur l'ordinateur se lit. Elle n'annonce pas d'offre d'équipe : le panneau du
+ * compte, au-dessus, dit où nous écrire.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -61,7 +62,8 @@ export function DesktopPlanCard() {
   // La relecture demandée par « Check for changes » : en cours, puis ce qu'elle a donné.
   const [check, setCheck] = useState<"checking" | PlanCheck | null>(null)
   const connected = useDesktopAccountStore((s) => s.account?.signedIn === true)
-  const signedIn = connected && desktopAccountsOn()
+  const online = desktopAccountsOn()
+  const signedIn = connected && online
   const loadAccount = useDesktopAccountStore((s) => s.load)
   // La session fermée en ligne : la carte le dit, avec de quoi se reconnecter, comme le bloc du compte sans session.
   const signIn = useDesktopAccountStore((s) => s.signIn)
@@ -158,7 +160,7 @@ export function DesktopPlanCard() {
   }
   // Payer ou gérer demande un compte ; dire son intérêt, non.
   const offer = billingAction(status)
-  const action = signedIn || offer === "contact" ? offer : null
+  const action = signedIn || (online && offer === "contact") ? offer : null
   const ownerManages = ownerManagesLine(t, status)
   // Le paiement arrivé remplace le bouton du dialogue par « Manage subscription » : fermé, le dialogue rend le focus à
   // l'offre, qui dit la nouvelle.
