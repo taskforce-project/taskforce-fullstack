@@ -35,10 +35,11 @@ const REFERENCE = /(?:[\w.-]+\/[\w.-]+)?#\d+|GH-\d+/iy;
 /** `@name`, `@org/team`. */
 const MENTION = /@[A-Za-z0-9][A-Za-z0-9-]*(?:\/[A-Za-z0-9][\w-]*)?/y;
 /**
- * Une lettre, un chiffre ou un souligné juste avant : GitHub n'y lit ni mention ni référence (`a@b.c` est une adresse).
- * Tout autre caractère avant, une barre oblique, une esperluette ou un accent grave échappé, laisse la référence agir.
+ * Une lettre ou un chiffre ASCII juste avant : GitHub n'y lit ni mention ni référence (`a@b.c` est une adresse). Tout autre
+ * caractère avant la laisse agir, et elle se neutralise : un souligné (`_@nom_`, `__GH-1__`, `_#12_`), une lettre
+ * accentuée (`\u00e9@nom`), une barre oblique, une esperluette ou un accent grave échappé.
  */
-const JOINED = /[\p{L}\p{N}_]/u;
+const JOINED = /[A-Za-z0-9]/;
 /** Un caractère de ponctuation ASCII : la barre oblique inverse devant lui l'échappe en Markdown. */
 const ASCII_PUNCT = /[!-/:-@[-`{-~]/;
 
@@ -142,14 +143,16 @@ export function codeBlock(text: string): string {
 
 /**
  * Un texte brut que GitHub lit pour ses références : un message de commit, le titre d'une pull request. Un accent grave
- * n'y protège rien. Une référence s'y casse d'un espace (`# 12`, `GH 12`), et une adresse d'issue aussi (`issues/ 12`) :
- * à la fusion, aucune issue ne se ferme, et aucune ne se voit citée par un commit qu'une personne n'a pas écrit.
+ * n'y protège rien. Une référence s'y casse d'un espace (`# 12`, `GH 12`), une adresse d'issue aussi (`issues/ 12`), et
+ * une mention (`@ nom`), sauf collée à une lettre ou un chiffre ASCII, comme dans le corps : à la fusion, aucune issue ne
+ * se ferme, et aucune ne se voit citée par un commit qu'une personne n'a pas écrit.
  */
 export function inertPlain(text: string): string {
   return visibleText(text)
     .replace(/(https?:\/\/(?:www\.)?github\.com\/[\w.-]+\/[\w.-]+\/(?:issues|pull|discussions)\/)(\d)/gi, "$1 $2")
-    .replace(/\bGH-(\d)/gi, "GH $1")
-    .replace(/#(\d)/g, "# $1");
+    .replace(/(?<![A-Za-z0-9])GH-(\d)/gi, "GH $1")
+    .replace(/#(\d)/g, "# $1")
+    .replace(/(?<![A-Za-z0-9])@([A-Za-z0-9])/g, "@ $1");
 }
 
 /** Le titre d'une pull request : sur une ligne, inerte, coupé à 200 unités sans couper une paire de substitution. */

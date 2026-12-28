@@ -132,6 +132,52 @@ describe("le corps de la pull request", () => {
   });
 });
 
+// Collée à un souligné ou à une lettre accentuée, une mention ou une référence agit encore sur GitHub (af13, #609) : seule
+// une lettre ou un chiffre ASCII juste avant la laisse en paix, dans le corps, le titre et les commits.
+describe("une mention ou une référence collée à un souligné ou à une lettre accentuée", () => {
+  const forms = ["_@nom_", "__GH-1__", "_#12_", "\u00e9@nom"];
+  const plain = ["_@ nom_", "__GH 1__", "_# 12_", "\u00e9@ nom"];
+  const claim: Claim = {
+    runId: 42, issueId: 5, issueKey: "WEB-1", title: "Fix", description: null, projectId: 1, projectName: "Web",
+    workspaceSlug: "acme", repoFullName: "acme/web", model: null, sessionExpiresAt: "",
+  };
+
+  it("dans le corps, chacune entre accents graves", () => {
+    assert.deepEqual(forms.map(inertMarkdown), ["_`@nom`_", "__`GH-1`__", "_`#12`_", "\u00e9`@nom`"]);
+    const body = pullRequestBody(claim, { facts: [], summary: forms.join(" ") });
+    assert.match(body, /_`@nom`_ __`GH-1`__ _`#12`_ \u00e9`@nom`/);
+    // Une adresse reste une adresse : la lettre ASCII avant l'arobase.
+    assert.equal(inertMarkdown("pierre@acme.dev"), "pierre@acme.dev");
+  });
+
+  it("dans le titre, chacune cassée d'un espace", () => {
+    for (const [i, form] of forms.entries()) assert.equal(pullRequestTitle("WEB-1", form), `WEB-1: ${plain[i]}`);
+    assert.equal(inertPlain("pierre@acme.dev, a#1, xGH-2"), "pierre@acme.dev, a# 1, xGH-2");
+  });
+
+  it("dans les commits, chacune cassée d'un espace", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tf-joined-"));
+    try {
+      const run = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+      run("init", "--quiet");
+      run("config", "user.name", "Ada");
+      run("config", "user.email", "ada@example.com");
+      run("config", "commit.gpgsign", "false");
+      writeFileSync(join(dir, "a.txt"), "a");
+      run("add", "a.txt");
+      run("commit", "--quiet", "-m", "base");
+      const base = run("rev-parse", "HEAD");
+      writeFileSync(join(dir, "b.txt"), "b");
+      run("add", "b.txt");
+      run("commit", "--quiet", "-m", forms.join(" "));
+      assert.equal(await inertCommits({ path: dir, base }), 1);
+      assert.equal(run("log", "-1", "--format=%B"), plain.join(" "));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("le dépôt d'un remote", () => {
   const cases: Array<[string, string | null]> = [
     ["https://github.com/acme/web.git", "acme/web"],
