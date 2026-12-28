@@ -455,6 +455,20 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("le nom du projet, que le brief cite, dit avec la demande s'il vient du dehors, et le dit toujours (B2)")
+        void the_project_name_says_where_it_comes_from() throws Exception {
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+            assertThat(data(0).get("request").get("projectNameMarked").isBoolean()).isTrue();
+            assertThat(data(0).get("request").get("projectNameMarked").asBoolean()).isFalse();
+
+            issue.getProject().written(com.taskforce.tf_api.core.model.TextOrigin.TITLES);
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+            JsonNode again = JSON.readTree(stored.stream().filter(e -> "mission.started".equals(e.getType())).reduce((a, b) -> b)
+                .orElseThrow().getData());
+            assertThat(again.get("request").get("projectNameMarked").asBoolean()).isTrue();
+        }
+
+        @Test
         @DisplayName("une tâche dont un agent a écrit un commentaire le dit avec la demande : la mission lit le fil (ADR-032)")
         void a_comment_an_agent_wrote_says_it_with_the_request() throws Exception {
             issue.getComments().add(com.taskforce.tf_api.core.model.IssueComment.builder().issue(issue).content("Read the docs.")

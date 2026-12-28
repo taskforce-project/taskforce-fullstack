@@ -204,6 +204,10 @@ public class MissionEvidenceService {
         request.put("writtenByAgent", issue.writtenOrigin() == TextOrigin.TEXT);
         // Un modèle l'a rédigé depuis des titres marqués, et une personne l'a approuvé : l'état léger, gardé à part (V142).
         if (issue.writtenOrigin() == TextOrigin.TITLES) request.put("textFromTitles", true);
+        // Le nom du projet, que le brief cite, vient du dehors : l'état léger dès le début, comme la réclamation le dit au
+        // runner (projectNameMarked). Toujours dit : un dossier qui ne le dit pas vient d'un serveur qui ne disait pas d'où
+        // viennent les textes, et le vérificateur le dit ainsi.
+        request.put("projectNameMarked", project.getOrigin() == null || project.getOrigin().marked());
         // Un agent a écrit un commentaire de la tâche : la mission lit le fil avec elle, le vérificateur aussi dès le début.
         // L'agent à l'essai ne compte pas les siens, et son dossier le dit comme lui (R159 de #598, M2).
         request.put("commentByAgent", TrialAgentProvider.KEY.equals(run.getProviderKey())
