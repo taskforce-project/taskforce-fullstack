@@ -34,7 +34,6 @@ export type MenuArt =
   | "pr"
   | "download"
   | "releases"
-  | "migrate"
   | "source";
 
 export type MenuItem = NavLink & { desc: string; art: MenuArt; tone: Tone; external?: boolean };
