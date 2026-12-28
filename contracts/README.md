@@ -235,7 +235,17 @@ of its comments through TaskForce (`mission.started.request.writtenByAgent`, `co
 comments with the task), or when a follow-up starts with
 content from outside in hand (`mission.started.outside`: `session`, the conversation of the earlier mission that it
 resumes; `web`, a reading of the web by a mission of its chain). A reading with no decision that judged it is said, a
-gap being able to explain it. A value withheld for a secret is compared to nothing. Faced with a newer format, it says one
+gap being able to explain it. A value withheld for a secret is compared to nothing. When the task's text was
+drafted from titles from outside (`mission.started.request.textFromTitles`) or the name of its project comes from
+outside (`projectNameMarked`), every action of the agent carries `titles`, or `untrusted`, from the start; a request
+of the second format without `projectNameMarked` comes from a server that did not say where the texts came from, and the verifier says so in
+one line. It lists what the server's `reads` note says the mission had through TaskForce's MCP server, each text read
+whole or seen by its title only, and only a note the server wrote. A pull request opened under the approval of its push
+(`coveredBy`) holds when that push request covered `pr.open`, a person approved it with `PUSH_AND_OPEN` before the
+opening, the approval covered no other pull request, the repository has the visibility the person saw, private or
+public, the pull request is the one they read (title, body, head, base, repository), its facts are those of the push,
+and the rules, when their digest holds, neither refuse it nor ask it of more than the person who delegated. Faced with a
+newer format, it says one
 line, `This record is in a newer format (taskforce-evidence/3): use a newer verifier.`, and nothing else. A verifier
 that reads only the first format answers `Not a TaskForce evidence file (taskforce-evidence/1) with events.`: it never
 judges a record of floor 2 with floor 1, so it never passes one wrongly. A record made with a version of TaskForce is

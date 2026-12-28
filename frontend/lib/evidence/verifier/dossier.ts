@@ -775,6 +775,74 @@ export interface DossierCheck {
   readonly required: readonly RequiredGap[];
   /** La lecture du web (ADR-032). */
   readonly web: WebCheck;
+  /** Les textes que la mission a eus de TaskForce, et d'où ils viennent (ADR-032, V142). */
+  readonly origin: OriginCheck;
+  /** Chaque pull request ouverte sous l'accord de sa poussée (B2), rejugée sur ce que la personne a accordé. */
+  readonly covers: readonly CoverCheck[];
+}
+
+/** Un texte du dehors qu'un outil du serveur MCP de TaskForce a rendu : lu en entier, ou vu par son titre, son nom seul. */
+export interface OutsideText {
+  readonly key: string | null;
+  readonly from: string;
+  readonly level: "text" | "titles";
+}
+
+/** Ce qu'un outil du serveur MCP de TaskForce a rendu à la mission, d'après la note que le serveur écrit à la fin. */
+export interface OutsideRead {
+  readonly tool: string;
+  readonly calls: number | null;
+  readonly outside: readonly OutsideText[];
+  /** Les textes au-delà de ceux que la note garde. */
+  readonly more: number;
+}
+
+/** Ce que le dossier dit des textes que la mission a eus de TaskForce (ADR-032, V142). */
+export interface OriginCheck {
+  /**
+   * Un début du second format qui ne dit pas si le nom du projet vient du dehors (`mission.started.request.projectNameMarked`) :
+   * le serveur qui l'a écrit ne disait pas d'où viennent les textes qu'il donne. Un dossier du premier format le précède.
+   */
+  readonly unsaid: boolean;
+  /**
+   * Pourquoi la mission part dans l'état léger, dans un dossier du second format : le texte de la tâche rédigé depuis des
+   * titres du dehors (`textFromTitles`), le nom de son projet venu du dehors (`projectName`). Vide sinon.
+   */
+  readonly light: ReadonlyArray<"textFromTitles" | "projectName">;
+  /** Les décisions de l'agent, dès ce début, qui ne portent ni `titles` ni `untrusted` : le socle n'aurait rien demandé. */
+  readonly titles: readonly number[];
+  /** Ce que la mission a lu par le serveur MCP de TaskForce, d'après la note du serveur à la fin ; null sans elle. */
+  readonly reads: { readonly seq: number; readonly tools: readonly OutsideRead[] } | null;
+}
+
+/** Ce qui ne tient pas dans une pull request ouverte sous l'accord de sa poussée. */
+export type CoverFault =
+  /** Aucune demande de poussée de ce dossier ne la couvrait : la pull request montrée, et la poussée qui la porte. */
+  | "noAgreement"
+  /** Aucune personne n'a accordé cette poussée avec « Push and open the pull request » avant l'ouverture. */
+  | "notChosen"
+  /** L'accord avait déjà couvert une pull request. */
+  | "twice"
+  /** La visibilité du dépôt n'est pas celle que la personne a vue, ou n'est pas connue. */
+  | "visibility"
+  /** Le titre, le corps, la tête, la base ou le dépôt ne sont pas ceux que la personne a lus. */
+  | "otherPullRequest"
+  /** La pull request n'est pas jugée sur les faits de la poussée. */
+  | "otherFacts"
+  /** Les règles du dossier la refusent, ou la demandent à plus que la personne qui a délégué. */
+  | "rules";
+
+/** Une pull request ouverte sous l'accord de sa poussée (B2). */
+export interface CoverCheck {
+  /** L'événement qui l'ouvre sans carte. */
+  readonly seq: number;
+  /** La demande de la poussée qui la couvrait, et la décision de la personne ; null quand le dossier n'en a pas. */
+  readonly agreement: number | null;
+  readonly decision: number | null;
+  /** La visibilité que la personne a vue à l'accord. */
+  readonly visibility: string | null;
+  /** Null quand tout ce que la personne a accordé tient. */
+  readonly why: CoverFault | null;
 }
 
 /**
@@ -1085,7 +1153,119 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     startMissing: startMissing(kept, file.seal !== undefined),
     required: requiredGaps(kept, file.seal !== undefined),
     web: webCheck(String(file.format), kept, rules),
+    origin: originCheck(String(file.format), kept),
+    covers: coverChecks(kept, digestHolds ? rules : null),
   };
+}
+
+/**
+ * Ce que le dossier dit des textes que la mission a eus de TaskForce (ADR-032, V142). Un début qui ne dit pas d'où vient
+ * le nom du projet vient d'un serveur qui ne le disait pas. Une mission partie dans l'état léger porte `titles` dans
+ * chaque action de l'agent, ou `untrusted`, plus fort. Ce qu'elle a lu par le serveur MCP, seule la note du serveur le dit.
+ * Les événements du moteur comme ceux de l'app : la page de vérification en dit les mêmes mots.
+ */
+export function originCheck(format: string, kept: readonly (EventLike & { readonly actor?: { readonly kind: string } })[]): OriginCheck {
+  const dataOf = (event: EventLike): Obj | null => (isObj(event.data) ? (event.data as Obj) : null);
+  const started = kept.find((e) => e.type === "mission.started");
+  const request = started ? dataOf(started)?.request : undefined;
+  const unsaid = format === FORMAT_2 && isObj(request) && typeof request.projectNameMarked !== "boolean";
+  const light: Array<"textFromTitles" | "projectName"> = [];
+  if (format === FORMAT_2 && isObj(request) && request.textFromTitles === true) light.push("textFromTitles");
+  if (format === FORMAT_2 && isObj(request) && request.projectNameMarked === true) light.push("projectName");
+  const titles = started === undefined || light.length === 0 ? [] : kept.filter((e) => {
+    const data = dataOf(e);
+    return e.seq > started.seq && e.type === "action.decided" && data?.kind === "decision" && Array.isArray(data.facts)
+      && data.facts.some((part) => isObj(part) && part.actor === "agent" && part.titles !== "true" && part.untrusted !== "true");
+  }).map((e) => e.seq);
+  // La note du serveur seule : un runner ou un agent qui en écrirait une sous ce nom ne dit rien de ce que TaskForce a rendu.
+  const note = kept.find((e) => e.type === "note" && e.actor?.kind === "server" && dataOf(e)?.kind === "reads");
+  const listed = note ? dataOf(note)?.reads : undefined;
+  const reads = note && Array.isArray(listed) ? {
+    seq: note.seq,
+    tools: listed.filter(isObj).map((entry): OutsideRead => ({
+      tool: typeof entry.tool === "string" ? entry.tool : "?",
+      calls: typeof entry.calls === "number" ? entry.calls : null,
+      outside: (Array.isArray(entry.outside) ? entry.outside : []).filter(isObj).map((text) => ({
+        key: typeof text.key === "string" ? text.key : null,
+        from: typeof text.from === "string" ? text.from : "unknown",
+        // Un niveau que ce vérificateur ne connaît pas compte comme un texte lu en entier.
+        level: text.level === "titles" ? "titles" as const : "text" as const,
+      })),
+      more: typeof entry.more === "number" ? entry.more : 0,
+    })),
+  } : null;
+  return { unsaid, light, titles, reads };
+}
+
+/** Les obligations n'ajoutent rien à l'accord ordinaire : la personne qui a délégué décide seule (`RuleApprovers.ordinary`). */
+function ordinary(require: { approvers: unknown[]; signatures: number; separate: boolean } | null | undefined): boolean {
+  return !require || (require.approvers.length === 0 && require.signatures <= 1 && !require.separate);
+}
+
+/**
+ * Chaque pull request ouverte sous l'accord de sa poussée (B2), rejugée comme le serveur l'a jugée
+ * (`DeliveryAgreements.refused`) : une demande de poussée qui couvre la pull request, qu'une personne a accordée avec
+ * « Push and open the pull request » avant l'ouverture ; un accord qui n'a couvert qu'elle ; la visibilité, privée ou
+ * publique, que la personne a vue ; la pull request qu'elle a lue (le titre et le corps par leur empreinte, la tête, la
+ * base, le dépôt) ; les faits de la poussée ; et, avec un paquet dont l'empreinte tient, des règles qui ne la refusent
+ * pas et ne la demandent qu'à la personne qui a délégué.
+ */
+function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): CoverCheck[] {
+  const dataOf = (event: ChainedEvent): Obj | null => (isObj(event.data) ? (event.data as Obj) : null);
+  const asks = new Map<number, ChainedEvent>();
+  const decisions = new Map<number, ChainedEvent>();
+  for (const event of kept) {
+    const data = dataOf(event);
+    if (!data || typeof data.approval !== "number") continue;
+    if (event.type === "action.decided" && event.actor?.kind === "server" && data.effect === "ask" && !asks.has(data.approval)) {
+      asks.set(data.approval, event);
+    }
+    if (event.type === "human.decision" && event.actor?.kind === "person" && !decisions.has(data.approval)) {
+      decisions.set(data.approval, event);
+    }
+  }
+  const fingerprint = (delivery: unknown): string => {
+    const d = isObj(delivery) ? delivery : {};
+    const sha = (ref: unknown): Json => (isObj(ref) && typeof ref.sha256 === "string" ? ref.sha256 : null);
+    return canonicalJson({ title: sha(d.title), body: sha(d.body), head: (d.head ?? null) as Json, base: (d.base ?? null) as Json,
+      repo: (d.repo ?? null) as Json });
+  };
+  const used = new Set<number>();
+  const checks: CoverCheck[] = [];
+  for (const event of kept) {
+    const data = dataOf(event);
+    if (event.type !== "action.decided" || typeof data?.coveredBy !== "number") continue;
+    const by = data.coveredBy;
+    const ask = asks.get(by);
+    const asked = ask ? dataOf(ask) : null;
+    const decided = decisions.get(by);
+    const decision = decided ? dataOf(decided) : null;
+    const shown = asked && isObj(asked.delivery) ? asked.delivery.visibility : undefined;
+    const facts = Array.isArray(data.facts) ? data.facts : [];
+    const pushed = asked && Array.isArray(asked.facts) && asked.facts.length === 1 && isObj(asked.facts[0]) ? asked.facts[0] : null;
+    const why = ((): CoverFault | null => {
+      if (event.actor?.kind !== "server" || data.effect !== "allow" || !ask || !asked || asked.action !== "git.push"
+        || !Array.isArray(asked.covers) || !asked.covers.includes("pr.open") || !isObj(asked.delivery) || ask.seq > event.seq) return "noAgreement";
+      if (!decided || !decision || decision.decision !== "ALLOWED" || decision.choice !== "PUSH_AND_OPEN" || decided.seq > event.seq) {
+        return "notChosen";
+      }
+      if (used.has(by)) return "twice";
+      used.add(by);
+      const now = isObj(data.delivery) ? data.delivery.visibility : undefined;
+      if ((shown !== "private" && shown !== "public") || now !== shown || facts.length !== 1 || !isObj(facts[0])
+        || facts[0].repoVisibility !== shown) return "visibility";
+      if (fingerprint(asked.delivery) !== fingerprint(data.delivery)) return "otherPullRequest";
+      if (!pushed || canonicalJson({ ...pushed, action: "pr.open" } as Json) !== canonicalJson(facts[0] as Json)) return "otherFacts";
+      if (rules && textFacts(facts)) {
+        const judged = decideAll(rules, facts as Facts[]);
+        if (judged.effect === "deny" || (judged.effect === "ask" && !ordinary(judged.require))) return "rules";
+      }
+      return null;
+    })();
+    checks.push({ seq: event.seq, agreement: ask?.seq ?? null, decision: decided?.seq ?? null,
+      visibility: typeof shown === "string" ? shown : null, why });
+  }
+  return checks;
 }
 
 /** Le sceau du fichier, ouvert et comparé à sa chaîne, à son en-tête et aux clés que l'on croit. */
@@ -1208,6 +1388,8 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
 
   // La lecture du web (ADR-032).
   lines.push(...webLines(check.web));
+  lines.push(...originLines(check.origin));
+  lines.push(...coverLines(check.covers));
 
   // Les trous, et ce que le runner rapporte.
   for (const gap of check.gaps) lines.push({ level: "warn", text: `Event ${gap.seq}: ${gap.text}` });
@@ -1453,6 +1635,71 @@ function outsideWords(outside: readonly string[]): string {
 }
 
 /** Ce que la vérification dit de la lecture du web (ADR-032) : rien quand le dossier n'en dit rien. */
+/** D'où vient un texte du dehors, tel que le serveur MCP de TaskForce le nomme ; une origine inconnue se dit telle quelle. */
+export const FROM_WORDS: Readonly<Record<string, string>> = {
+  imported: "imported",
+  writtenByAgent: "written by an agent",
+  commentByAgent: "commented by an agent",
+  checklistByAgent: "a checklist line by an agent",
+  noteFromOutside: "a note from outside",
+  projectByAgent: "a project written by an agent",
+  missionByAgent: "what a mission's agent wrote",
+  cortexAnswer: "an answer of Cortex",
+  unknown: "of an unknown origin",
+};
+
+/** Au-delà, les textes d'un niveau se comptent. */
+const TEXTS_SHOWN = 10;
+
+/** Des textes du dehors, par leur clé et leur origine, les premiers seulement. */
+export function outsideTexts(texts: readonly OutsideText[], more: number): string {
+  const named = texts.slice(0, TEXTS_SHOWN).map((t) => {
+    const from = Object.hasOwn(FROM_WORDS, t.from) ? FROM_WORDS[t.from] : t.from;
+    return t.key === null ? from : `${t.key} (${from})`;
+  });
+  const rest = texts.length - named.length + more;
+  return rest > 0 ? `${named.join(", ")} and ${rest} more` : named.join(", ");
+}
+
+/** Le serveur qui a écrit ce début ne disait pas d'où viennent les textes qu'il donne. */
+export const ORIGIN_UNSAID = "This server did not say where the texts came from.";
+
+function originLines(origin: OriginCheck): Line[] {
+  const lines: Line[] = [];
+  if (origin.unsaid) lines.push({ level: "info", text: ORIGIN_UNSAID });
+  if (origin.titles.length > 0) {
+    const one = origin.titles.length === 1;
+    const why = origin.light.includes("textFromTitles") ? "the task's text was drafted from titles from outside" : "the name of its project comes from outside";
+    lines.push({ level: "fail", text: `${one ? "Event" : "Events"} ${seqs(origin.titles)}: ${why}, and ${one ? "this action does" : "these actions do"} not carry it, so the floor could not ask before a page no person gave.` });
+  }
+  for (const read of origin.reads?.tools ?? []) {
+    const whole = read.outside.filter((t) => t.level === "text");
+    const titles = read.outside.filter((t) => t.level === "titles");
+    if (whole.length === 0 && titles.length === 0) continue;
+    const said = [whole.length > 0 ? `read whole: ${outsideTexts(whole, titles.length === 0 ? read.more : 0)}` : null,
+      titles.length > 0 ? `seen by its title or name only: ${outsideTexts(titles, read.more)}` : null].filter(Boolean).join("; ");
+    lines.push({ level: "info", text: `Through TaskForce (${read.tool}), the mission had texts from outside, ${said}.` });
+  }
+  return lines;
+}
+
+/** Ce qui ne tient pas dans une pull request ouverte sous l'accord de sa poussée, en mots. */
+const COVER_WORDS: Readonly<Record<CoverFault, string>> = {
+  noAgreement: "no push request of this record covered it",
+  notChosen: "no person approved that push with \"Push and open the pull request\" before it opened",
+  twice: "that approval had already covered a pull request",
+  visibility: "the visibility of the repository is not the one the person saw",
+  otherPullRequest: "it is not the pull request the person read",
+  otherFacts: "it is not judged on the facts of the push",
+  rules: "the rules of this record refuse it, or ask more than the person who delegated",
+};
+
+function coverLines(covers: readonly CoverCheck[]): Line[] {
+  return covers.map((cover) => cover.why === null
+    ? { level: "ok" as const, text: `Event ${cover.seq}: the pull request opened under the approval of its push (event ${cover.decision ?? -1}), as the person read it, at the visibility they saw (${cover.visibility ?? "unknown"}).` }
+    : { level: "fail" as const, text: `Event ${cover.seq}: the pull request opened without a card, and ${COVER_WORDS[cover.why]}.` });
+}
+
 function webLines(web: WebCheck): Line[] {
   const lines: Line[] = [];
   if (web.formatMismatch) {
