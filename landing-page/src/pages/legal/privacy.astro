@@ -2,8 +2,9 @@
 /**
  * Confidentialité : le site (aucun cookie, visites comptées sans cookie par Umami Cloud quand PUBLIC_UMAMI_* est posé,
  * journaux de l'hébergeur, téléchargements comptés par GitHub), l'app desktop (sans compte, données locales, aucune
- * télémétrie, connexions choisies), les comptes de l'ancienne web app, les droits RGPD. Aucun service de comptes n'est
- * en ligne.
+ * télémétrie, connexions choisies), l'ancienne web app (hors ligne depuis le 17 novembre 2026 : ses comptes et ses
+ * projets ne se restaurent pas, et rien ne dit qu'ils sont effacés), Brevo, les droits RGPD. Aucun service de comptes
+ * n'est en ligne.
  */
 import LegalDoc from "@/layouts/LegalDoc.astro";
 import { LINKS } from "@/lib/site";
@@ -58,6 +59,10 @@ import { LINKS } from "@/lib/site";
       <strong>Email.</strong> If you write to us, we use your address and your message only to answer you, and we
       delete them once they are no longer needed.
     </li>
+    <li>
+      <strong>Emails from us.</strong> The emails we sent to the web app's users went through Brevo, our email
+      provider (see below).
+    </li>
   </ul>
 
   <h2>The desktop app</h2>
@@ -84,11 +89,11 @@ import { LINKS } from "@/lib/site";
 
   <h2>The web app</h2>
   <p>
-    The hosted web app at app.taskforce-project.fr is no longer online. See <a href="/migrate">the web app</a>.
+    The hosted web app at app.taskforce-project.fr went offline on 17 November 2026. Its accounts and projects were on
+    servers we can no longer reach, and we have no copy of them, so we can't restore them. Our email provider, Brevo,
+    may still hold the address of people we wrote to. To have yours deleted,{" "}
+    <a href={`mailto:${LINKS.email}`}>write to us</a>.
   </p>
-  {/* À COMPLÉTER avant la sortie, par Pierre : ce qu'il reste des comptes de la web app (adresse, nom, mot de passe
-      haché, e-mails par Brevo), où, combien de temps, et comment le faire effacer. Rien n'est affirmé d'ici là. */}
-  <p>[To complete before release: what remains of the web app's accounts, where, for how long, and how to have it deleted.]</p>
 
   <h2>Your rights</h2>
   <p>
