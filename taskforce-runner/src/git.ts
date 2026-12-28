@@ -330,6 +330,42 @@ export async function inertCommits(worktree: Pick<Worktree, "path" | "base">): P
   return changed;
 }
 
+/** Le commit où est la branche de la mission. */
+export async function headSha(dir: string): Promise<string> {
+  return runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]);
+}
+
+/** `owner/name` d'une adresse de dépôt GitHub (https, ssh ou `git@`), sinon null. */
+export function repoOfRemote(url: string): string | null {
+  const found = /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)([A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_.-]+?)(?:\.git)?\/?$/i
+    .exec(url.trim());
+  return found?.[1] ?? null;
+}
+
+/**
+ * Le dépôt où `origin` pousse vraiment, tel que git le lit (`pushurl`, `insteadOf` compris) : la pull request s'ouvre
+ * sur le dépôt de la tâche, la branche doit y aller. Null quand il ne se lit pas comme un dépôt GitHub.
+ */
+export async function originRepo(dir: string): Promise<string | null> {
+  const url = await runOrThrow("git", ["-C", dir, "remote", "get-url", "--push", "origin"]).catch(() => "");
+  return repoOfRemote(url);
+}
+
+/** Le commit de la branche sur le dépôt, relu après la poussée ; null quand le dépôt ne l'a pas. */
+export async function remoteHead(worktree: Pick<Worktree, "path" | "branch">, repo: RepoConfig): Promise<string | null> {
+  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "ls-remote", "origin", `refs/heads/${worktree.branch}`],
+    { timeoutMs: 2 * 60_000 }).catch(() => "");
+  const sha = out.split(/\s+/)[0] ?? "";
+  return isCommitSha(sha) ? sha : null;
+}
+
+/** La tête d'une pull request, relue sur GitHub après son ouverture ; null quand elle ne se lit pas. */
+export async function pullRequestHead(url: string): Promise<string | null> {
+  const out = await runOrThrow("gh", ["pr", "view", url, "--json", "headRefOid", "--jq", ".headRefOid"], { timeoutMs: 60_000 })
+    .catch(() => "");
+  return isCommitSha(out.trim()) ? out.trim() : null;
+}
+
 /** Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le faire. */
 export async function pushBranch(worktree: Worktree, repo: RepoConfig): Promise<void> {
   await pushLfsFiles(worktree, repo);

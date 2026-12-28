@@ -1,4 +1,4 @@
-import type { Ruling } from "./api.js";
+import type { Approval, Delivery, Ruling } from "./api.js";
 import { decide, type Facts, type RulesBundle } from "./harness/engine/rules-engine.js";
 
 /**
@@ -40,6 +40,63 @@ export async function judgeExit(rules: RulesBundle, facts: Facts, tool: string, 
   const asked = d.rule ? `the rule ${d.rule.id} asks` : "no rule covers it";
   return { go: allowed, why: allowed ? `allowed in TaskForce (${asked})` : `not allowed in TaskForce (${asked})`, ...rule };
 }
+
+/** Pose la demande dans TaskForce et la rend telle qu'elle a fini ; nulle quand TaskForce ne l'a pas ouverte. */
+export type AskApproval = (tool: string, summary: string, ruling: Ruling) => Promise<Approval | null>;
+
+/** Une poussée jugée ; `agreement` : la personne a accordé la poussée et la pull request ensemble (B2). */
+export interface PushVerdict extends ExitVerdict {
+  /** L'accord qui couvre aussi la pull request : la demande de la pull request le cite (`coveredBy`). */
+  agreement?: number;
+  /** La personne a choisi « Push only » : aucune pull request ne s'ouvre, et rien ne se demande pour elle. */
+  pushOnly?: boolean;
+}
+
+/**
+ * La poussée, quand une pull request la suivra (B2) : si les règles la demandent, la personne accorde en une fois la
+ * poussée et la pull request telle qu'elle partira (`delivery`), ou la poussée seule, ou rien. Un serveur d'avant ne
+ * dit pas ce qu'elle a choisi : l'accord ne vaut que pour la poussée, et la pull request se demande à part, comme avant.
+ */
+export async function judgePush(
+  rules: RulesBundle, facts: Facts, tool: string, summary: string, ask: AskApproval, delivery?: Delivery,
+): Promise<PushVerdict> {
+  const d = decide(rules, facts);
+  const rule = d.rule ? { rule: d.rule.id } : {};
+  if (d.effect === "allow") return { go: true, why: `allowed by the rule ${d.rule?.id ?? "?"}`, ...rule };
+  if (d.effect === "deny") {
+    const reason = (d.rule?.text ?? d.rule?.reason ?? "").replace(/\.\s*$/, "");
+    return { go: false, why: `refused by the rule ${d.rule?.id ?? "?"}: ${reason}`, reason, ...rule };
+  }
+  const approval = await ask(tool, summary, {
+    ...(facts.action ? { action: facts.action } : {}),
+    ...(d.rule ? { rule: d.rule.id, reason: d.rule.text ?? d.rule.reason } : {}),
+    facts: [facts],
+    ...(delivery ? { covers: ["pr.open"], delivery } : {}),
+  });
+  const allowed = approval?.status === "ALLOWED";
+  return {
+    go: allowed, why: allowed ? allowedWhy(rules, facts) : `not allowed in TaskForce (${askedBy(d.rule?.id)})`, ...rule,
+    ...(allowed && delivery && approval?.choice === "PUSH_AND_OPEN" ? { agreement: approval.approvalId } : {}),
+    ...(allowed && delivery && approval?.choice === "PUSH_ONLY" ? { pushOnly: true } : {}),
+  };
+}
+
+function askedBy(rule: string | undefined): string {
+  return rule ? `the rule ${rule} asks` : "no rule covers it";
+}
+
+/** Pourquoi une sortie que les règles demandent est partie : la phrase d'un accord dans TaskForce, connue avant lui. */
+export function allowedWhy(rules: RulesBundle, facts: Facts): string {
+  return `allowed in TaskForce (${askedBy(decide(rules, facts).rule?.id)})`;
+}
+
+/** Ce que la poussée dit d'elle dans le corps de la pull request, la même phrase avant la demande et après. */
+export function pushedLine(branch: string, commits: number, why: string): string {
+  return `Pushed the branch \`${branch}\` (${commits} commit${commits > 1 ? "s" : ""}): ${why}.`;
+}
+
+/** Ce que la pull request dit d'elle quand la personne l'a accordée avec la poussée. */
+export const OPENED_WITH_THE_PUSH = "Opened this pull request: allowed in TaskForce with the push.";
 
 /** Les faits d'une sortie vers le dépôt : la visibilité seulement quand on la connaît (sinon aucune règle qui la demande ne s'applique). */
 export function exitFacts(action: "git.push" | "pr.open", branch: string, visibility: "public" | "private" | null): Facts {

@@ -18,19 +18,20 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import { runAgent, type AgentOutcome } from "./agent.js";
-import { ApiError, TaskforceApi, type Claim, type RunResult } from "./api.js";
-import { askInTaskForce } from "./approvals.js";
+import { ApiError, TaskforceApi, type Claim, type Delivery, type Ruling, type RunResult } from "./api.js";
+import { askInTaskForce, requestDecision } from "./approvals.js";
 import { ChangeTracker, changedPaths, liveIndexPath, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
 import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
 import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
-import { exitFacts, judgeExit, type ExitVerdict } from "./exits.js";
+import { allowedWhy, exitFacts, judgeExit, judgePush, OPENED_WITH_THE_PUSH, pushedLine, type ExitVerdict } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
-  finalizeCommits, openPullRequest, prepareWorktree, pullRequestText, pushBranch, removeWorktree, reopenWorktree, repoVisibility, resolveRepo,
-  runSetup, type Worktree,
+  finalizeCommits, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteHead,
+  removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
+import { decide } from "./harness/engine/rules-engine.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
@@ -165,8 +166,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
     // l'ordinateur, la même pour chaque runner du compte.
     const guard = await ConfigGuard.begin();
     const gate = MissionGate.forRunner(config, guard, relay, claim.runId, claim.issueKey);
-    const ask = (tool: string, summary: string): Promise<boolean> =>
-      askInTaskForce(api, claim.runId, tool, summary, config.agent.approvalTimeoutMinutes * 60_000, undefined, "runner");
+    // Ce que TaskForce demande lui-même porte ce que les règles ont jugé : le serveur le rejuge, et sait qui peut l'accorder.
+    const waitMs = config.agent.approvalTimeoutMinutes * 60_000;
+    const ask = (tool: string, summary: string, ruling?: Ruling): Promise<boolean> =>
+      askInTaskForce(api, claim.runId, tool, summary, waitMs, undefined, "runner", ruling);
+    const askApproval = (tool: string, summary: string, ruling: Ruling) =>
+      requestDecision(api, claim.runId, tool, summary, waitMs, undefined, "runner", ruling);
     const visibility = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
     // Ce que la mission a en main pour le socle (R158) : les données de l'entreprise, le contenu d'une issue importée, le
     // contenu du dehors de ce qu'une reprise continue (B3), puis ce qu'elle prend du web.
@@ -289,34 +294,79 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
       } else {
         // Les sorties suivent les règles de la mission (§8.4) : ce qui est demandé attend la personne qui a délégué.
         const where = `${claim.repoFullName} (${visibility ?? "visibility unknown"})`;
-        const push = await judgeExit(rules, { ...exitFacts("git.push", worktree.branch, visibility), ...exposure.facts() }, "git push",
-          `Push the branch ${worktree.branch} to ${where}`, ask);
+        const branch = worktree.branch;
+        // Une reprise pousse sur la branche de la pull request déjà ouverte : elle se met à jour, il n'y en a pas d'autre.
+        let url: string | undefined = followUp?.pullRequestUrl ?? undefined;
+        const opens = config.openPullRequest && !url;
+        const pushFacts = { ...exitFacts("git.push", branch, visibility), ...exposure.facts() };
+        const head = await headSha(worktree.path);
+        // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2).
+        const origin = await originRepo(worktree.path);
+        const elsewhere = origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
+        // Quand la poussée se demande et qu'une pull request la suivra, la personne accorde les deux en une fois, la pull
+        // request telle qu'elle partira : son titre et son corps sont composés avant de demander (B2).
+        const delivery: Delivery | undefined = opens && !elsewhere && decide(rules, pushFacts).effect === "ask" && claim.repoFullName
+          ? {
+            ...pullRequestText(claim, {
+              facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_WITH_THE_PUSH, testsFact],
+              summary: outcome.text, testOutput,
+            }),
+            head, base: repo.baseBranch, repo: claim.repoFullName,
+          }
+          : undefined;
+        const push = elsewhere
+          ? { go: false, why: `the worktree pushes to ${origin ?? "a repository that is not on GitHub"}, not to ${claim.repoFullName}` }
+          : await judgePush(rules, pushFacts, "git push", delivery
+            ? `Push the branch ${branch} to ${where} and open a pull request`
+            : `Push the branch ${branch} to ${where}`, askApproval, delivery);
         log.info(`Push: ${push.why}`);
         await traceExit(relay, "git push", push);
         if (!push.go) {
           result = {
             status: "DONE",
-            summary: cut(`${report}\n\n${commits} commit(s) on local branch ${worktree.branch}, not pushed: ${push.why}.`, 7900),
+            summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${push.why}.`, 7900),
           };
         } else {
           await pushBranch(worktree, repo);
-          const pushed = `Pushed the branch \`${worktree.branch}\` (${commits} commit${commits > 1 ? "s" : ""}): ${push.why}.`;
-          // Une reprise pousse sur la branche de la pull request déjà ouverte : elle se met à jour, il n'y en a pas d'autre.
-          let url: string | undefined = followUp?.pullRequestUrl ?? undefined;
+          const pushed = pushedLine(branch, commits, push.why);
           let note = "";
-          if (config.openPullRequest && !url) {
-            const pr = await judgeExit(rules, { ...exitFacts("pr.open", worktree.branch, visibility), ...exposure.facts() }, "gh pr create",
-              `Open a pull request from ${worktree.branch} on ${where}`, ask);
-            log.info(`Pull request: ${pr.why}`);
-            await traceExit(relay, "gh pr create", pr);
-            if (pr.go) {
-              const facts = [pushed, `Opened this pull request: ${pr.why}.`, testsFact];
-              url = await openPullRequest(worktree, repo, claim, pullRequestText(claim, { facts, summary: outcome.text, testOutput }), config.home);
+          if (opens && !("pushOnly" in push && push.pushOnly)) {
+            const agreement = "agreement" in push ? push.agreement : undefined;
+            // Relus après la poussée : la visibilité du dépôt, et le commit que le dépôt a pour la branche (B2).
+            const now = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
+            const landed = await remoteHead(worktree, repo);
+            if (landed !== head) {
+              const why = `the repository has ${landed ?? "no commit"} for ${branch}, not the pushed commit ${head}`;
+              await traceExit(relay, "gh pr create", { go: false, why });
+              note = `\n\nBranch ${branch} pushed, no pull request: ${why}.`;
+            } else {
+              const covered = agreement !== undefined && delivery !== undefined;
+              const pr = await judgeExit(rules, { ...exitFacts("pr.open", branch, now), ...exposure.facts() }, "gh pr create",
+                `Open a pull request from ${branch} on ${claim.repoFullName} (${now ?? "visibility unknown"})`,
+                covered ? (tool, summary, ruling) => ask(tool, summary, { ...ruling, coveredBy: agreement, delivery }) : ask);
+              log.info(`Pull request: ${pr.why}`);
+              await traceExit(relay, "gh pr create", pr);
+              if (pr.go) {
+                const text = covered ? delivery : pullRequestText(claim, {
+                  facts: [pushed, `Opened this pull request: ${pr.why}.`, testsFact], summary: outcome.text, testOutput,
+                });
+                url = await openPullRequest(worktree, repo, claim, text, config.home);
+                // La tête de la pull request, relue : jamais fermée, mais dite tout de suite si ce n'est pas le commit poussé.
+                const prHead = await pullRequestHead(url);
+                if (prHead !== head) {
+                  const why = `the pull request ${url} has the head ${prHead ?? "that GitHub did not give"}, not the pushed commit ${head}: `
+                    + "check it before you merge";
+                  log.warn(`Pull request: ${why}`);
+                  relay.push([{ kind: "exit", tool: "gh pr view", text: `Not the approved commit: ${why}.` }]);
+                  await relay.flush();
+                  note = `\n\nNot the approved commit: ${why}.`;
+                }
+              }
+              else note = `\n\nBranch ${branch} pushed, no pull request: ${pr.why}.`;
             }
-            else note = `\n\nBranch ${worktree.branch} pushed, no pull request: ${pr.why}.`;
           }
           result = { status: "DONE", summary: cut(`${report}${note}`, 7900), resultUrl: url };
-          log.info(url ? `Pull request opened: ${url}` : `Branch pushed: ${worktree.branch}`);
+          log.info(url ? `Pull request opened: ${url}` : `Branch pushed: ${branch}`);
         }
       }
       // La carte de résultat (R78) lit les faits, pas le résumé : la branche, les commits, les tests du runner.

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { Claim } from "../src/api.js";
-import { inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText } from "../src/git.js";
+import { inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote } from "../src/git.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
 
 // Ce que le runner écrit sur GitHub, rendu inerte (B2) : rien du texte d'un modèle ou d'une issue importée n'y agit.
@@ -130,6 +130,21 @@ describe("le corps de la pull request", () => {
     assert.equal(text.title, "WEB-12: Fix <i>it</i> # 3");
     assert.equal(text.body, pullRequestBody(claim, { facts: [], summary: "ok" }));
   });
+});
+
+describe("le dépôt d'un remote", () => {
+  const cases: Array<[string, string | null]> = [
+    ["https://github.com/acme/web.git", "acme/web"],
+    ["https://x-access-token@github.com/acme/web", "acme/web"],
+    ["git@github.com:acme/web.git", "acme/web"],
+    ["ssh://git@github.com/acme/web.js/", "acme/web.js"],
+    ["https://gitlab.com/acme/web.git", null],
+    ["https://github.com/acme", null],
+    ["", null],
+  ];
+  for (const [url, repo] of cases) {
+    it(`${url || "(vide)"} -> ${repo ?? "aucun"}`, () => assert.equal(repoOfRemote(url), repo));
+  }
 });
 
 describe("les messages des commits, rendus inertes avant de partir", () => {
