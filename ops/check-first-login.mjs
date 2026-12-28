@@ -8,7 +8,9 @@
 //   vouches for its addresses, as Google does, changes nothing to that;
 // - "Forgot password?" of that page leads to TaskForce's, and the new password then joins them;
 // - an account whose address was never confirmed stays so, and joins nothing without its password;
-// - someone already linked signs in as before, without any page.
+// - someone already linked signs in as before, without any page;
+// - no page shows Keycloak, by its words or its logo, in English or in French, and the French texts have every key of
+//   the English ones.
 // GitHub, a provider like Google, and the mail server are fakes served by this file. Node.js 20 or later, no package.
 //
 //   node ops/check-first-login.mjs imported   the realm as its file makes it, before kc-setup.sh
@@ -18,6 +20,7 @@
 import http from 'node:http';
 import net from 'node:net';
 import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const env = (name) => {
   const value = process.env[name];
@@ -72,6 +75,8 @@ const wrong = (what) => {
   failures += 1;
 };
 const check = (what, condition, detail = '') => (condition ? ok(what) : wrong(detail ? `${what}: ${detail}` : what));
+// Each page of Keycloak the bench has seen, by the language of its browser: none may show Keycloak (cf. `brandRule`).
+const pages = [];
 
 // ---------------------------------------------------------------- the fakes
 const codes = new Map();
@@ -262,6 +267,9 @@ class Browser {
         continue;
       }
       const html = await res.text();
+      if (target.origin === new URL(KC).origin) {
+        pages.push({ lang: this.lang, url: target.pathname, keycloak: /keycloak/i.test(textOf(html)) || /kc-logo-text/.test(html) });
+      }
       // The text of the page's content, after the realm's header and language menu.
       const content = html.split('id="kc-content"')[1] ?? html;
       return { status: res.status, html, text: textOf(`<div${content}`), url: target.toString() };
@@ -382,9 +390,9 @@ const NO_ACCOUNT_FR = (email) => `Aucun compte TaskForce n'utilise encore ${emai
 const isConfirm = (page) => page.html && /value="linkAccount"/.test(page.html);
 // The page that asks for the account's password before joining it.
 const isPassword = (page) => Boolean(page.html && /name="password"/.test(page.html) && !page.code);
-// It names the provider by the name people know it by.
-const asksPassword = (page, provider) => isPassword(page)
-  && (page.text || '').includes(`Enter the password of your TaskForce account to link it with ${provider}.`);
+// The linking page of the theme, in the browser's language: it says which password to type.
+const asksPassword = (page) => isPassword(page)
+  && Object.values(LINK_WORDS).some((words) => (page.text || '').includes(words.hint));
 const forgotLink = (page) => {
   const href = page.html && (page.html.match(/<a[^>]*id="tfForgotPassword"[^>]*href="([^"]+)"/) || [])[1];
   return href ? decode(href) : null;
@@ -411,6 +419,7 @@ function linkPageRule(page, label, words) {
     username);
   check(`${label}: sends the address with the password: read only, not disabled`, !/\sdisabled[\s>/=]/.test(username), username);
   check(`${label}: offers neither GitHub, nor Google, nor "Remember me"`, !/id="social-/.test(html) && !/name="rememberMe"/.test(html));
+  check(`${label}: shows no information box above it, the line is enough`, !/class="alert-info/.test(html), seen(page));
   const button = (tagOf(html, 'kc-login').match(/value="([^"]*)"/) || ['', ''])[1];
   check(`${label}: its button says "${words.button}"`, decode(button) === words.button, button);
   const form = (html.split('id="kc-form"')[1] || '').split('</form>')[0];
@@ -564,7 +573,7 @@ async function accountFirstThenGitHub() {
   check('once the account is created, GitHub asks to join it', isConfirm(first) && !first.code, seen(first));
   if (!isConfirm(first)) return;
   const ask = await browser.submit(first, { submitAction: 'linkAccount' });
-  check('  then asks for the account\'s password, in this browser', asksPassword(ask, 'GitHub'), seen(ask));
+  check('  then asks for the account\'s password, in this browser', asksPassword(ask), seen(ask));
   check('  and sends no email', mailsTo(GITHUB.dave.email) === 0);
   if (!isPassword(ask)) return;
   linkPageRule(ask, '  the password page', LINK_WORDS.en);
@@ -586,7 +595,7 @@ async function existingAccountThroughGitHub() {
   if (!isConfirm(first)) return;
   check('without offering another profile', !/value="updateProfile"/.test(first.html));
   const ask = await browser.submit(first, { submitAction: 'linkAccount' });
-  check('then asks for the account\'s password', asksPassword(ask, 'GitHub'), seen(ask));
+  check('then asks for the account\'s password', asksPassword(ask), seen(ask));
   check('nothing is joined before it', !(await linksOf(GITHUB.carol.email)).includes('github'));
   const again = await new Browser('someone else').signIn('github', 'carol');
   check('another try from scratch asks again, without a session', isConfirm(again) && !again.code, seen(again));
@@ -604,7 +613,7 @@ async function existingAccountThroughTrustedProvider() {
   check('a provider that vouches for its addresses, as Google does: Keycloak asks too', isConfirm(first) && !first.code, seen(first));
   if (!isConfirm(first)) return;
   const ask = await browser.submit(first, { submitAction: 'linkAccount' });
-  check('and asks for the account\'s password', asksPassword(ask, 'Google'), seen(ask));
+  check('and asks for the account\'s password', asksPassword(ask), seen(ask));
   // Forgotten: the page leads to TaskForce's "Forgot password?", which sets a new one. Back from it, the person signs
   // in with Google again and joins with the new password.
   check('  its "Forgot password?" leads to TaskForce\'s', forgotLink(ask) === `${APP_URL}/auth/forgot-password`, String(forgotLink(ask)));
@@ -637,7 +646,7 @@ async function anotherBrowsersRequest() {
   const first = await other.signIn('github', 'other');
   if (!isConfirm(first)) return wrong(`someone else's GitHub with kate's address: ${seen(first)}`);
   const ask = await other.submit(first, { submitAction: 'linkAccount' });
-  check('someone else\'s GitHub with the address of an account: asked for that account\'s password', asksPassword(ask, 'GitHub'), seen(ask));
+  check('someone else\'s GitHub with the address of an account: asked for that account\'s password', asksPassword(ask), seen(ask));
   check('  no email goes to the account\'s address, so nothing opened elsewhere confirms the request',
     mailsTo(`kate@${DOMAIN}`) === 0 && !mailLink(`kate@${DOMAIN}`));
   // A request made by hand, with the address of another account, one without GitHub, and a password that is not its
@@ -651,7 +660,7 @@ async function anotherBrowsersRequest() {
   const again = new Browser('someone else, again');
   const confirm = await again.signIn('github', 'other');
   let page = isConfirm(confirm) ? await again.submit(confirm, { submitAction: 'linkAccount' }) : confirm;
-  check('  a new request asks for the password again', asksPassword(page, 'GitHub'), seen(page));
+  check('  a new request asks for the password again', asksPassword(page), seen(page));
   let wrongTries = 0;
   for (; wrongTries < 5 && isPassword(page); wrongTries += 1) {
     page = await again.submit(page, { username: `kate@${DOMAIN}`, password: `guess-${wrongTries}` });
@@ -683,7 +692,7 @@ async function oldUnconfirmedAccount() {
   const first = await lena.signIn('github', 'lena');
   if (!isConfirm(first)) return wrong(`an old unconfirmed account: ${seen(first)}`);
   const ask = await lena.submit(first, { submitAction: 'linkAccount' });
-  check('an old account never confirmed: GitHub of its address\'s owner is asked for its password', asksPassword(ask, 'GitHub'), seen(ask));
+  check('an old account never confirmed: GitHub of its address\'s owner is asked for its password', asksPassword(ask), seen(ask));
   const link = mailLink(GITHUB.lena.email);
   if (link) await lena.open(link);
   const account = await userOf(GITHUB.lena.email);
@@ -702,6 +711,26 @@ async function alreadyLinked() {
   }
 }
 
+// No page of Keycloak shows its name or its logo, in each language the bench used; at least one page in each of `langs`.
+function brandRule(label, langs = []) {
+  for (const lang of new Set([...langs, ...pages.map((page) => page.lang)])) {
+    const seenIn = pages.filter((page) => page.lang === lang);
+    const shown = seenIn.filter((page) => page.keycloak).map((page) => page.url);
+    check(`${label}: no page in ${lang} shows Keycloak, by its words or its logo (${seenIn.length} pages)`,
+      seenIn.length > 0 && shown.length === 0, shown.join(', ') || 'no page seen');
+  }
+  pages.length = 0;
+}
+// The French texts have every key of the English ones: a key missing in French falls back to Keycloak's own text.
+function messagesRule() {
+  const keys = (lang) => new Set(readFileSync(new URL(`../keycloak/themes/taskforce/login/messages/messages_${lang}.properties`, import.meta.url), 'utf8')
+    .split(/\r?\n/).map((text) => text.trim()).filter((text) => text && !/^[#!]/.test(text) && text.includes('='))
+    .map((text) => text.slice(0, text.indexOf('=')).trim()));
+  const fr = keys('fr');
+  const missing = [...keys('en')].filter((key) => !fr.has(key));
+  check('the French texts of the theme have every key of the English ones', missing.length === 0, missing.join(', '));
+}
+
 // ---------------------------------------------------------------- run
 const phase = process.argv[2];
 await new Promise((resolve) => fake.listen(FAKE_PORT, FAKE_BIND, resolve));
@@ -711,7 +740,9 @@ try {
     await fakeProvidersOnly();
     await realmRule('the realm file alone');
     await noAccount('google', 'henry', TRUSTED.henry.email, 'Google without an account');
+    brandRule('the realm file alone', ['en']);
   } else if (phase === 'first') {
+    messagesRule();
     await fakeProvidersOnly();
     await realmRule('after kc-setup.sh');
     await providerRule();
@@ -726,6 +757,7 @@ try {
     await noEmail();
     await anotherBrowsersRequest();
     await oldUnconfirmedAccount();
+    brandRule('the first sign-ins', ['en', 'fr']);
   } else if (phase === 'again') {
     await fakeProvidersOnly();
     // Names an administrator chose stay.
@@ -733,6 +765,7 @@ try {
     await providerRule('GitHub Enterprise');
     await alreadyLinked();
     await noAccount('later', 'ivan', TRUSTED.ivan.email, 'a provider added by hand on Keycloak\'s own flow, without an account');
+    brandRule('after kc-setup.sh again', ['en']);
   } else if (phase === 'settings') {
     await realmRule(`the realm ${REALM}`);
   } else {
