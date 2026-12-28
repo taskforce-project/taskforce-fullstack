@@ -64,6 +64,19 @@ describe("NodeInChat", () => {
     expect(nav.push).toHaveBeenCalledWith("/acme/projects/3/workflow?c=9&node=issue-1", { scroll: false })
   })
 
+  it("a push that covers the pull request is decided in the workflow, never from the chat: « Decide » opens the node (B2)", () => {
+    const decideApproval = vi.fn()
+    const delivery = { title: "WEB-1: Release", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/app", visibility: "private" }
+    const push = approval(9, { tool: "git push", summary: "Push the branch and open a pull request", coversPullRequest: true, delivery })
+    useDeliveryStore.setState({ decideApproval, projectRuns: { 3: { rows: [projectRun(deliveryRun(4, 1), [push])], page: 0, last: true, total: 1 } } })
+    render(<NodeInChat slug="acme" target={TARGET} />)
+
+    expect(screen.queryByRole("button", { name: "Push and open the pull request" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Decide" }))
+    expect(nav.push).toHaveBeenCalledWith("/acme/projects/3/workflow?c=9&node=issue-1", { scroll: false })
+    expect(decideApproval).not.toHaveBeenCalled()
+  })
+
   it("otherwise reads the mission and its timeline, as the mission's card does, and changes with them", () => {
     useDeliveryStore.setState({
       runs: { 1: deliveryRun(4, 1) },

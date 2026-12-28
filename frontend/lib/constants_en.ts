@@ -905,6 +905,9 @@ export const CONSTANTS_EN = {
       notYours: "Waiting for {who}. You can't decide this one.",
       delegator: "the person who delegated it",
       approve: "Approve",
+      // A push that a pull request follows (B2): here the pull request doesn't show whole, so approving pushes the branch only.
+      pushOnly: "Push only",
+      pushOnlyHere: "Here you can push the branch only. To open the pull request with it, decide from the task's card, where its text shows whole.",
       refuse: "Refuse",
       approved: "Approved",
       signed: "Signed: the request waits for the other people",

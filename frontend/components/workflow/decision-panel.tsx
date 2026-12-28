@@ -28,7 +28,8 @@ export const REASON_MAX = 500
  * derrière un clic (R133), une raison facultative, puis
  * « Refuse » et « Approve » en bas à droite ; « This can't be undone. » quand l'accord engage. Jamais un « Approve » nu. La
  * décision passe par la route qui existe, déjà jugée par les règles et entrée au dossier ; la raison y entre avec elle. Un
- * accord donné ici vaut une fois. Pour qui ne peut pas décider : qui l'on attend (les personnes ou les rôles que la règle
+ * accord donné ici vaut une fois. Une poussée qui couvre la pull request ne s'accorde ici que seule (B2) : la pull request ne
+ * s'y lit pas en entier, et « Push and open » ne s'offre que sur la carte de la mission, qui la montre. Pour qui ne peut pas décider : qui l'on attend (les personnes ou les rôles que la règle
  * nomme, en mots), puis les autres obligations chacune sur sa ligne, sans bouton. Une demande échue ne se
  * décide plus : elle le dit, sans bouton, en attendant que la mission relue la montre close.
  */
@@ -64,6 +65,8 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
   const expired = approval.expiresAt !== null && parseServerDate(approval.expiresAt).getTime() <= now.getTime()
   // L'adresse ou la requête d'une lecture du web se montre toujours, entière (R159 de #570, M3).
   const unread = foldedRequest(approval) && unfoldedId !== approval.id
+  // La pull request qui suivrait la poussée ne se lit pas ici : l'accord vaut la poussée seule, et le panneau le dit (B2).
+  const pushOnly = approval.coversPullRequest === true && Boolean(approval.delivery)
 
   if (expired && approval.expiresAt) {
     return <p className="text-sm text-muted-foreground">{fillText(t.expired, { time: momentWords(approval.expiresAt, now) })}</p>
@@ -84,7 +87,7 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
 
   async function onDecide(allow: boolean) {
     setBusy(allow ? "allow" : "deny")
-    const ok = await decide(slug, run.id, approval.id, allow, false, why)
+    const ok = await decide(slug, run.id, approval.id, allow, false, why, allow && pushOnly ? "PUSH_ONLY" : null)
     setBusy(null)
     if (ok) {
       const multi = allow && (approval.signatures ?? 1) > 1
@@ -114,6 +117,7 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
         <Label htmlFor={fieldId} className="text-xs">{t.why}</Label>
         <Input id={fieldId} value={why} maxLength={REASON_MAX} onChange={(event) => setWhy(event.target.value)} className="h-8 text-sm" />
       </div>
+      {pushOnly && <p className="text-xs text-muted-foreground">{t.pushOnlyHere}</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {approval.binding && <p className="mr-auto text-xs text-muted-foreground">{t.final}</p>}
         <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void onDecide(false)}>
@@ -121,7 +125,7 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
         </Button>
         <Button size="sm" disabled={busy !== null || unread} onClick={() => void onDecide(true)}
           aria-describedby={unread ? `${fieldId}-unread` : undefined}>
-          {busy === "allow" ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : t.approve}
+          {busy === "allow" ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : pushOnly ? t.pushOnly : t.approve}
         </Button>
       </div>
       {unread && <p id={`${fieldId}-unread`} className="text-right text-xs text-muted-foreground">{missions.commandShowAllFirst}</p>}
