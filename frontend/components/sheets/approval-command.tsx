@@ -14,21 +14,24 @@ const count = (n: number): string => n.toLocaleString("en-US")
  * Une ligne de la commande, sous son numéro : trop longue pour l'écran, elle continue en retrait, sans numéro, et ne
  * passe pas pour une commande de plus. Lue de gauche à droite comme elle s'écrit : des lettres de droite à gauche ne
  * déplacent pas les caractères qui les entourent (R159 de #567, L4 et L5). Le numéro n'est pas du texte, la copie ne le
- * prend pas.
+ * prend pas, et un lecteur d'écran ne le lit pas (son texte de remplacement est vide, m1 de #609).
  */
 const LINE = "relative block pl-7 [unicode-bidi:bidi-override] before:absolute before:left-0 before:w-5 before:text-right "
-  + "before:text-muted-foreground before:content-[attr(data-line)]"
+  + "before:text-muted-foreground before:content-[attr(data-line)_/_'']"
+
+/** Une ligne sans numéro : le titre d'une pull request, qui n'en a qu'une. */
+const PLAIN = "block [unicode-bidi:bidi-override]"
 
 /**
  * Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. `web` :
  * l'adresse ou la requête d'une lecture du web, marquée comme sur la page de vérification et dans la liste des sources.
  */
-export function CommandText({ text, web = false }: Readonly<{ text: string; web?: boolean }>) {
+export function CommandText({ text, web = false, numbered = true }: Readonly<{ text: string; web?: boolean; numbered?: boolean }>) {
   const lines = text.split("\n")
   return (
     <>
       {lines.map((line, n) => (
-        <span key={n} data-line={n + 1} className={LINE}>
+        <span key={n} data-line={numbered ? n + 1 : undefined} className={numbered ? LINE : PLAIN}>
           {(web ? webParts(line) : commandParts(line)).map((part) => part.kind === "text"
             ? <span key={part.at}>{part.text}</span>
             : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}

@@ -296,11 +296,23 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     expect(screen.getByLabelText("Description, as GitHub receives it")).toHaveTextContent("Done for `@boss`.");
     // Le caractère qui ne se voit pas est marqué par son code.
     expect(screen.getByText("U+200B")).toBeInTheDocument();
-    expect(screen.getByText("What the runner says")).toBeInTheDocument();
+    expect(screen.getByText("Where it goes")).toBeInTheDocument();
     expect(screen.getByText("a".repeat(40))).toBeInTheDocument();
     expect(screen.getByText("acme/web")).toBeInTheDocument();
     expect(screen.getByText("private")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Push and open the pull request" })).toBeEnabled();
+    // La carte dit les deux gestes, avec le verbe de ses boutons (B2 de #609).
+    expect(screen.getByRole("group", { name: "TaskForce wants to push the branch and open a pull request" })).toBeInTheDocument();
+    expect(screen.getByText("Push the branch to acme/web and open the pull request below. Nothing is merged.")).toBeInTheDocument();
+    expect(screen.getByText("Nothing leaves this computer.")).toBeInTheDocument();
+    // Qui pourra la lire, et ce qu'elle déclenche, dans la rangée des boutons, qui reste en vue (B2, B3).
+    const row = screen.getByRole("button", { name: "Push only" }).closest(".sticky");
+    expect(row).toHaveTextContent("Private: the people who see the repository can read it.");
+    expect(row).toHaveTextContent("Opening it starts the repository's workflows and bots.");
+    expect(row).not.toHaveTextContent("Public");
+    // Sur la carte entière, la description ne prend pas la molette : pas de boîte qui défile.
+    expect(screen.getByLabelText("Description, as GitHub receives it")).not.toHaveClass("overflow-auto");
+    expect(screen.getByText("Description, as GitHub receives it, 3 lines")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Push only" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Don't push" })).toBeEnabled();
     expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
@@ -308,8 +320,8 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
   });
 
   it.each([
-    ["Push and open the pull request", true, "PUSH_AND_OPEN", "Allowed: the branch is pushed and the pull request opened"],
-    ["Push only", true, "PUSH_ONLY", "Allowed: the branch is pushed, no pull request"],
+    ["Push and open the pull request", true, "PUSH_AND_OPEN", "Allowed: TaskForce pushes the branch and opens the pull request."],
+    ["Push only", true, "PUSH_ONLY", "Allowed: TaskForce pushes the branch, and opens no pull request."],
     ["Don't push", false, null, "Not pushed: the branch stays on the computer"],
   ] as const)("« %s » part avec son choix", async (button, allow, choice, said) => {
     show(push());
@@ -325,7 +337,7 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
 
     const open = screen.getByRole("button", { name: "Push and open the pull request" });
     expect(open).toBeDisabled();
-    expect(screen.getByText("Read the pull request to open it.")).toBeInTheDocument();
+    expect(screen.getByText("Show the pull request first.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Push only" })).toBeEnabled();
     const details = screen.getByText("Show the pull request").closest("details");
     expect(details).not.toHaveAttribute("open");
@@ -333,7 +345,39 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     fireEvent(details!, new Event("toggle"));
 
     expect(open).toBeEnabled();
-    expect(screen.queryByText("Read the pull request to open it.")).toBeNull();
+    expect(screen.queryByText("Show the pull request first.")).toBeNull();
+    // Une boîte basse sur la carte compacte, et les boutons restent en vue sous elle (B3 de #609).
+    expect(screen.getByLabelText("Description, as GitHub receives it")).toHaveClass("max-h-48", "overflow-auto");
+    expect(open.closest(".sticky")).not.toBeNull();
+  });
+
+  it("sur un dépôt public, la carte dit à côté des boutons que tout le monde lira la pull request, et ce qu'elle porte", () => {
+    show(push({ delivery: { ...delivery, visibility: "public" } }));
+
+    const row = screen.getByRole("button", { name: "Push only" }).closest(".sticky");
+    expect(row).toHaveTextContent("Public: everyone can read it.");
+    expect(row).toHaveTextContent("Everyone can read the code, the agent's summary and the test output.");
+    expect(row).toHaveTextContent("They can show a path on this computer or data from your workspace.");
+    expect(row).toHaveTextContent("Opening it starts the repository's workflows and bots.");
+  });
+
+  it("le titre de la pull request se lit sans numéro de ligne", () => {
+    show(push());
+
+    const title = screen.getByLabelText("Title");
+    expect(title.querySelector("[data-line]")).toBeNull();
+    expect(screen.getByLabelText("Description, as GitHub receives it").querySelectorAll("[data-line]")).toHaveLength(3);
+  });
+
+  it("pendant la réponse, le bouton garde son libellé, et « Don't push » se tient à l'écart, discret (m6, m9 de #609)", async () => {
+    let answer: () => void = () => {};
+    vi.mocked(svc.decideApproval).mockReturnValue(new Promise<undefined>((resolve) => { answer = () => resolve(undefined); }));
+    show(push());
+    expect(screen.getByRole("button", { name: "Don't push" })).toHaveClass("mr-3");
+    fireEvent.click(screen.getByRole("button", { name: "Push only" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Push only" })).toBeDisabled());
+    answer();
   });
 
   it("une pull request demandée à part montre aussi ce qui partira, et s'accorde comme une autre demande", async () => {

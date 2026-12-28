@@ -37,15 +37,22 @@ function RunnerSays({ delivery }: Readonly<{ delivery: PullRequestDelivery }>) {
   )
 }
 
-/** Un texte de la pull request, en entier, chaque caractère qui ne se voit pas marqué par son code ; rendu par React. */
-function Source({ label, text }: Readonly<{ label: string; text: string }>) {
+/**
+ * Un texte de la pull request, en entier, chaque caractère qui ne se voit pas marqué par son code ; rendu par React. Sur la
+ * carte entière, il ne prend pas la molette : la page défile, et les boutons restent en vue (B3 de #609). Sur la carte
+ * compacte, une boîte basse (`boxed`), son nombre de lignes à côté de l'intitulé. Un titre, d'une ligne, sans numéro (m1).
+ */
+function Source({ label, text, boxed = false, numbered = true }: Readonly<{ label: string; text: string; boxed?: boolean; numbered?: boolean }>) {
   const t = usePreferencesStore((s) => s.t.missions)
   const codes = unseenCodes(text)
+  const lines = text.split("\n").length
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <span className="font-medium text-muted-foreground">{label}</span>
-      <pre className={`${SOURCE} max-h-96 overflow-auto ${FOCUS}`} tabIndex={0} aria-label={label}>
-        <code dir="ltr">{text === "" ? <span className="text-muted-foreground">{t.delivery.empty}</span> : <CommandText text={text} />}</code>
+      <span className="font-medium text-muted-foreground">
+        {label}{numbered && lines > 1 && `, ${fillText(t.delivery.lines, { lines: lines.toLocaleString("en-US") })}`}
+      </span>
+      <pre className={`${SOURCE} ${boxed ? "max-h-48 overflow-auto" : ""} ${FOCUS}`} tabIndex={boxed ? 0 : undefined} aria-label={label}>
+        <code dir="ltr">{text === "" ? <span className="text-muted-foreground">{t.delivery.empty}</span> : <CommandText text={text} numbered={numbered} />}</code>
       </pre>
       {codes.length > 0 && <p className="text-ink-yellow">{fillText(t.commandUnseen, { codes: codes.join(", ") })}</p>}
     </div>
@@ -65,8 +72,8 @@ export function DeliveryPreview({ delivery, folded = false, onShow }: Readonly<{
   const t = usePreferencesStore((s) => s.t.missions.delivery)
   const content = (
     <div className="flex min-w-0 flex-col gap-1.5 text-[11px]">
-      <Source label={t.title} text={delivery.title} />
-      <Source label={t.body} text={delivery.body} />
+      <Source label={t.title} text={delivery.title} numbered={false} />
+      <Source label={t.body} text={delivery.body} boxed={folded} />
       <RunnerSays delivery={delivery} />
     </div>
   )
