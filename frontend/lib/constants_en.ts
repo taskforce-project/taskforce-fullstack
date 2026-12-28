@@ -497,7 +497,7 @@ export const CONSTANTS_EN = {
     // {email} is the address, shown as it is and linked.
     accountsOff: "TaskForce works on this computer without an account. Using it with a team, or have a question? Write to us at {email}.",
     linkedOffline: "This work is linked to a TaskForce account. It stays on this computer.",
-    linkedOfflineHint: "This version doesn't connect to accounts: the work keeps its link, and nothing is sent online.",
+    linkedOfflineHint: "This version doesn't connect to accounts: the work keeps its link, and nothing goes to TaskForce's servers.",
     otherWorkDescriptionOff: "Each person, or each account, keeps their own work here. Opening another work restarts TaskForce on it.",
     openAsLabel: "Open as {name} ({email})",
     openLinkedTitle: "Open the work linked to {email}?",
