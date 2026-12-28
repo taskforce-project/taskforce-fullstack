@@ -1,10 +1,10 @@
 name: 🔢 Sync Product Version
 
-# Calcule AUTOMATIQUEMENT la version produit unique (footer app + landing) a chaque release.
+# Calcule AUTOMATIQUEMENT la version produit unique (celle de l'app) a chaque release.
 # Regle : le produit monte du **plus fort bump parmi les services touches** (major > minor > patch),
-# lu depuis les labels de la PR vers main. La cible est ecrite dans les DEUX fichiers source du footer
-# (frontend/product-version.json + landing-page/src/product-version.ts) sur la branche de la PR, donc
-# portee sur main par le squash-merge. Jamais de regression (on ne bumpe que si la cible est plus haute).
+# lu depuis les labels de la PR vers main. La cible est ecrite dans frontend/product-version.json sur
+# la branche de la PR, donc portee sur main par le squash-merge. Le site ne la montre plus. Jamais de
+# regression (on ne bumpe que si la cible est plus haute).
 # Pas de push sur main protegee (on ecrit sur la branche de la PR) ; le footer, construit depuis ce
 # fichier, reflete donc la nouvelle version des la release. release.yml tague ensuite taskforce-v<version>.
 #
@@ -87,6 +87,6 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add frontend/product-version.json landing-page/src/product-version.ts
+          git add frontend/product-version.json
           git commit -m "chore(version): produit -> v${TARGET} (auto, max bump des services)"
           git push origin "HEAD:${HEAD_REF}"

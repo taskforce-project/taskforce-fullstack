@@ -2,13 +2,18 @@
 /**
  * Pied de page : logo et promesse, liens par groupe, ligne de bas de page, puis le grand mot « TaskForce » rempli
  * d'une peinture du site (décoratif). Fond papier, coins du haut arrondis.
+ *
+ * La version du bas de page est celle de l'app qu'on télécharge, la même que le bandeau de téléchargement : la release
+ * desktop lue au build (lib/release.ts), absente tant qu'aucune n'est publiée. Le numéro produit
+ * (frontend/product-version.json) n'est celui d'aucun fichier que le site propose : le site ne le lit plus.
  */
 import { ArrowUpRight } from "lucide-react";
 import Logo from "./Logo.astro";
 import { FOOTER_GROUPS, LINKS } from "@/lib/site";
-import { PRODUCT_VERSION } from "@/product-version";
+import { getDesktopRelease } from "@/lib/release";
 
 const year = new Date().getFullYear();
+const release = await getDesktopRelease();
 ---
 
 <footer class="bg-card">
@@ -47,7 +52,7 @@ const year = new Date().getFullYear();
 
   <div class="container-wide">
     <div class="flex flex-col gap-3 border-t border-black/[0.07] py-6 text-[13.5px] text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-      <p>© {year} TaskForce · v{PRODUCT_VERSION} · Windows, Linux · macOS soon</p>
+      <p>© {year} TaskForce{release ? ` · Version ${release.version}` : ""} · Windows, Linux · macOS soon</p>
       <p class="flex flex-wrap gap-x-4 gap-y-1">
         <a href={LINKS.license} target="_blank" rel="noopener" class="hover:text-foreground">Open source, AGPL-3.0</a>
         <a href={`mailto:${LINKS.email}`} class="hover:text-foreground">{LINKS.email}</a>

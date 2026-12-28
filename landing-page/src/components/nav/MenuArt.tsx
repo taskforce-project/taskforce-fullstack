@@ -1,5 +1,5 @@
 import { motion, type Transition } from "motion/react";
-import { Check, FileJson, FileText, GitBranch, GitPullRequest, Lock, Search, Sparkles } from "lucide-react";
+import { Check, FileText, GitBranch, GitPullRequest, Lock, Search, Sparkles } from "lucide-react";
 
 import type { MenuArt as ArtKey } from "@/lib/site";
 import { cn } from "@/lib/utils";
@@ -398,33 +398,6 @@ function ReleasesArt() {
   );
 }
 
-function MigrateArt() {
-  return (
-    <>
-      <Sheet className="top-[64px] left-[150px] h-[92px] w-[110px] p-2">
-        <p className="text-[7.5px] text-subtle font-medium">TaskForce</p>
-        <Line w={70} className="mt-2" />
-        <Line w={52} className="mt-1.5" />
-        <Line w={62} className="mt-1.5" />
-        <motion.p
-          className="mt-2 flex items-center gap-1 text-[9px] text-ink-green"
-          animate={{ opacity: [0, 0, 1, 1, 0] }}
-          transition={loop(4.6, [0, 0.55, 0.62, 0.9, 1])}
-        >
-          <Check className="size-3" strokeWidth={3} /> Imported
-        </motion.p>
-      </Sheet>
-      <motion.span
-        className="absolute top-[86px] left-[20px] flex items-center gap-1 bg-white px-2 py-1.5 font-mono text-[9px] shadow-float rounded-md"
-        animate={{ x: [0, 0, 112, 112, 0], opacity: [1, 1, 1, 0, 0], scale: [1, 1, 0.85, 0.85, 1] }}
-        transition={loop(4.6, [0, 0.15, 0.5, 0.56, 1])}
-      >
-        <FileJson className="size-3 text-primary" /> WEB-export.json
-      </motion.span>
-    </>
-  );
-}
-
 function SourceArt() {
   return (
     <Sheet className="top-[30px] left-[26px] w-[228px] p-2.5">
@@ -461,7 +434,6 @@ const ARTS: Record<ArtKey, () => React.ReactElement> = {
   pr: PrArt,
   download: DownloadArt,
   releases: ReleasesArt,
-  migrate: MigrateArt,
   source: SourceArt,
 };
 

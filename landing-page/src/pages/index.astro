@@ -50,11 +50,11 @@ const PROMISES: RuleItem[] = [
 const FAQ: FaqItem[] = [
   {
     q: "Is TaskForce free?",
-    a: "Yes. TaskForce is open source under the AGPL-3.0 license and your account is free: no subscription and no usage limit set by us. If you use a hosted AI model or GitHub Copilot, those providers bill you directly.",
+    a: "Yes. TaskForce is open source under the AGPL-3.0 license and free: no subscription and no usage limit set by us. If you use a hosted AI model or GitHub Copilot, those providers bill you directly.",
   },
   {
     q: "Do I need an account?",
-    a: "Yes, a free TaskForce account. You create it the first time you open the app, or sign in with the one you already use on the web app. It is how we keep your web app projects within reach and tell you about updates. Your projects themselves stay on your computer, and after the first sign-in the app also works offline.",
+    a: "No. The first time you open the app, you type your name and start. Your projects stay on your computer, and the app works offline.",
   },
   {
     q: "Which AI does it use?",
@@ -71,12 +71,12 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Where is my data stored?",
-    a: "Your projects, notes and files stay in the app's data folder on your computer: they never go to our servers. We only keep your account, with your name and email address.",
+    a: "Your projects, notes and files stay in the app's data folder on your computer: they never go to our servers.",
   },
   {
-    q: "I used the TaskForce web app. What happens to my projects?",
-    a: "Sign in to the desktop app with the same account. TaskForce sees that you already have projects on the web app and offers to bring them to your computer.",
-    link: { label: "Moving from the web app", href: "/migrate" },
+    q: "Can I see what an agent did?",
+    a: "Yes. Each mission Claude Code runs on your computer leaves a record of every action, every answer you gave and every result, chained by hashes, and anyone can check it without TaskForce. Try it on an example: change something in it, and watch the check catch it.",
+    link: { label: "Check a mission's record", href: "/proof" },
   },
 ];
 ---
@@ -212,6 +212,11 @@ const FAQ: FaqItem[] = [
           tone="green"
           delay={180}
         />
+      </div>
+      <div class="mt-12 flex justify-center" data-reveal>
+        <a href="/proof" class="link-arrow text-[15px]">
+          See the record a mission leaves, and try to change it <ArrowRight className="size-4" aria-hidden="true" />
+        </a>
       </div>
     </div>
   </section>

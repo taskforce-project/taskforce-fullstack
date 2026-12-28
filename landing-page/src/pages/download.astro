@@ -5,7 +5,7 @@
  * Sous Windows, le Microsoft Store passe en premier : sa version est signée par Microsoft, l'installeur ne l'est pas.
  */
 import { createMarkdownProcessor } from "@astrojs/markdown-remark";
-import { ArrowRight, ArrowUpRight, Bell, Bot, Cpu, Download, MemoryStick, UserRound } from "lucide-react";
+import { ArrowUpRight, Bell, Bot, Cpu, Download, MemoryStick, UserRound } from "lucide-react";
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import PageHero from "@/components/site/PageHero.astro";
 import HeroDownload from "@/components/site/HeroDownload.astro";
@@ -30,7 +30,7 @@ const FAMILIES: { os: OsFamily; brand: "macos" | "windows" | "linux"; name: stri
 const NEEDS: RuleItem[] = [
   { icon: Cpu, tint: "bg-tint-blue text-ink-blue", title: "A 64-bit computer", text: "Windows 10 or 11, or Linux. macOS is coming soon." },
   { icon: MemoryStick, tint: "bg-tint-green text-ink-green", title: "8 GB of memory", text: "Enough for TaskForce itself. A local AI model needs more, see below." },
-  { icon: UserRound, tint: "bg-tint-yellow text-ink-yellow", title: "A free TaskForce account", text: "Created when you first open the app, or the one you already use on the web app." },
+  { icon: UserRound, tint: "bg-tint-yellow text-ink-yellow", title: "No account", text: "The first time you open the app, type your name and start." },
   { icon: Bot, tint: "bg-tint-pink text-ink-pink", title: "An agent, if you delegate", text: "Claude Code installed and signed in with your own account, or GitHub Copilot's coding agent." },
 ];
 
@@ -51,7 +51,7 @@ const AI_TIERS = [
   <PageHero
     bg="download"
     label="Download"
-    lead="Free and open source, for Windows (on the Microsoft Store) and Linux, with macOS coming soon. Install it, sign in or create your free account, and start with your first project."
+    lead="Free and open source, for Windows (on the Microsoft Store) and Linux, with macOS coming soon. Install it, type your name, and start with your first project."
   >
     <Fragment slot="title">Download <span class="t-word">TaskForce.</span></Fragment>
     {
@@ -138,7 +138,7 @@ const AI_TIERS = [
                               <Download aria-hidden="true" />
                             </a>
                           ) : (
-                            <span class="btn btn-secondary btn-sm" aria-disabled="true" aria-label={`${f.os === "mac" ? "Coming soon" : "Not published yet"} for ${f.name}, ${p.detail}`}>
+                            <span class="btn btn-secondary btn-sm" role="img" aria-disabled="true" aria-label={`${f.os === "mac" ? "Coming soon" : "Not published yet"} for ${f.name}, ${p.detail}`}>
                               <Download aria-hidden="true" />
                             </span>
                           )}
@@ -163,7 +163,7 @@ const AI_TIERS = [
   <section id="requirements" class="section scroll-mt-16">
     <div class="container-site">
       <SectionHead label="What you need">
-        <Fragment slot="title">A computer, a free account, <span class="t-word">and that's it.</span></Fragment>
+        <Fragment slot="title">A computer, <span class="t-word">and an agent if you delegate.</span></Fragment>
       </SectionHead>
       <RuleColumns items={NEEDS} cols={4} class="mt-14 sm:mt-16" />
     </div>
@@ -179,7 +179,7 @@ const AI_TIERS = [
       >
         <Fragment slot="title">Pick the AI that fits <span class="t-word">your machine.</span></Fragment>
       </SectionHead>
-      <div class="card-white mt-14 overflow-x-auto sm:mt-16" data-reveal>
+      <div class="card-white mt-14 overflow-x-auto sm:mt-16" tabindex="0" data-reveal>
         <table class="w-full min-w-[640px] border-collapse text-left text-[15px]">
           <caption class="sr-only">Suggested local models by computer</caption>
           <thead>
@@ -235,7 +235,7 @@ const AI_TIERS = [
           <p class="t-small mt-5 font-medium text-foreground">Or with the installer from this page</p>
           <ol class="install-steps t-small mt-2">
             <li>
-              Open <code>{fileName("windows", "TaskForce-Setup.exe")}</code>. It installs for your account, without
+              Open <code>{fileName("windows", "TaskForce-Setup.exe")}</code>. It installs for your Windows user, without
               administrator rights, then opens TaskForce.
             </li>
             {!SIGNED_BUILDS.windows && (
@@ -266,7 +266,7 @@ const AI_TIERS = [
           <ol class="install-steps t-small mt-2">
             <li>
               In a terminal, in the folder of the file:
-              <code class="install-cmd">sudo apt install ./{fileName("linux-deb", "TaskForce-amd64.deb")}</code>
+              <code class="install-cmd" tabindex="0">sudo apt install ./{fileName("linux-deb", "TaskForce-amd64.deb")}</code>
               apt installs what TaskForce needs with it.
             </li>
             <li>Open TaskForce from your applications.</li>
@@ -275,12 +275,12 @@ const AI_TIERS = [
           <ol class="install-steps t-small mt-2">
             <li>
               Make it executable:
-              <code class="install-cmd">chmod +x {fileName("linux-appimage", "TaskForce-x86_64.AppImage")}</code>
+              <code class="install-cmd" tabindex="0">chmod +x {fileName("linux-appimage", "TaskForce-x86_64.AppImage")}</code>
               then open it from your file manager, or with <code>./{fileName("linux-appimage", "TaskForce-x86_64.AppImage")}</code>.
             </li>
             <li>
               On Ubuntu 22.04 and later, AppImages need libfuse2 first:
-              <code class="install-cmd">sudo apt install libfuse2</code>
+              <code class="install-cmd" tabindex="0">sudo apt install libfuse2</code>
               (the package is libfuse2t64 on Ubuntu 24.04).
             </li>
           </ol>
@@ -326,20 +326,6 @@ const AI_TIERS = [
     </div>
   </section>
 
-  {/* ───────── Depuis la webapp ───────── */}
-  <section class="pb-24 sm:pb-28">
-    <div class="container-site">
-      <div class="wash wash-yellow flex flex-col gap-6 p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10" data-reveal>
-        <div>
-          <p class="t-h3">Coming from the TaskForce web app?</p>
-          <p class="t-body mt-2 max-w-xl">Copy all your work from the web app to your computer in one click: workspaces, projects and their notes.</p>
-        </div>
-        <a href="/migrate" class="btn btn-secondary shrink-0">
-          Moving from the web app <ArrowRight aria-hidden="true" />
-        </a>
-      </div>
-    </div>
-  </section>
 </BaseLayout>
 
 <style>
