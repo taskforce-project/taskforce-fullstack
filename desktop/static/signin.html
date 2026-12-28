@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; style-src 'self' file:; script-src 'self' file: 'unsafe-inline'">
   <title>Welcome to TaskForce</title>
-  <!-- L'écran de la coque (shell.css, panel.js) : à droite, l'accueil. Sans compte, un nom suffit (profiles.ts). -->
+  <!-- L'écran de la coque (shell.css, panel.js) : à droite, l'accueil. Sans compte, un nom suffit (profiles.ts). Ce qui
+       touche aux comptes (data-accounts) ne se montre que si les comptes en ligne sont allumés (main.ts, `?accounts=1`,
+       cf. online-accounts.ts). -->
   <link rel="stylesheet" href="shell.css">
 </head>
 <body>
@@ -21,15 +23,17 @@
         <button class="primary" type="submit">Get started</button>
       </div>
     </form>
-    <p class="or" aria-hidden="true">or</p>
-    <!-- Des dossiers d'une version d'avant, sans profil (main.ts, `?earlier=1`) : le travail se retrouve en se connectant. -->
+    <p class="or" aria-hidden="true" data-accounts hidden>or</p>
+    <!-- Des dossiers d'une version d'avant, sans profil (main.ts, `?earlier=1`) : le travail se retrouve en se connectant.
+         Comptes éteints, la page le dit et dit où écrire. -->
     <p class="note" id="earlier" hidden>Already used TaskForce with an account? Sign in to find your work.</p>
-    <div class="actions">
+    <p class="note" id="earlier-off" hidden>Work from an earlier version is on this computer, under an account, and this version can't open it by itself. Write to us at contact@taskforce-project.fr and we'll help you open it. Nothing has been deleted.</p>
+    <div class="actions" data-accounts hidden>
       <button id="signin" type="button">Sign in</button>
       <button id="signup" type="button">Create an account</button>
     </div>
     <p class="status" id="status" role="status" aria-live="polite"></p>
-    <p class="note">An account lets you work with a team. You can also sign in later, from Settings.</p>
+    <p class="note" data-accounts hidden>An account lets you work with a team. You can also sign in later, from Settings.</p>
   </main>
   <script>
     const status = document.getElementById("status");
@@ -72,7 +76,12 @@
         say("Signed in. Opening TaskForce.", false);
       }
     }
-    document.getElementById("earlier").hidden = new URLSearchParams(location.search).get("earlier") !== "1";
+    const params = new URLSearchParams(location.search);
+    const accounts = params.get("accounts") === "1";
+    const earlier = params.get("earlier") === "1";
+    document.querySelectorAll("[data-accounts]").forEach((element) => (element.hidden = !accounts));
+    document.getElementById("earlier").hidden = !earlier || !accounts;
+    document.getElementById("earlier-off").hidden = !earlier || accounts;
     document.getElementById("signin").addEventListener("click", () => start(false));
     document.getElementById("signup").addEventListener("click", () => start(true));
     name.focus();

@@ -40,7 +40,20 @@ describe("the welcome", () => {
   it("invites a computer with work from an earlier version to sign in to find it (R159, M2)", () => {
     const welcome = page("signin.html");
     assert.match(welcome, /<p class="note" id="earlier" hidden>Already used TaskForce with an account\? Sign in to find your work\.<\/p>/);
-    assert.match(welcome, /getElementById\("earlier"\)\.hidden = new URLSearchParams\(location\.search\)\.get\("earlier"\) !== "1"/);
+    assert.match(welcome, /getElementById\("earlier"\)\.hidden = !earlier \|\| !accounts;/);
+  });
+
+  it("offers only to start with a name while online accounts are off, and says where to write for earlier work", () => {
+    const welcome = page("signin.html");
+    // What touches accounts starts hidden, and shows only when the shell says accounts are on.
+    for (const part of [/<p class="or"[^>]*>/, /<div class="actions" data-accounts hidden>\s*<button id="signin"/, /<p class="note" data-accounts hidden>An account/]) {
+      assert.match(welcome, part);
+      assert.match(welcome.match(part)?.[0] ?? "", /data-accounts hidden/);
+    }
+    assert.match(welcome, /const accounts = params\.get\("accounts"\) === "1";/);
+    assert.match(welcome, /querySelectorAll\("\[data-accounts\]"\)\.forEach\(\(element\) => \(element\.hidden = !accounts\)\)/);
+    assert.match(welcome, /<p class="note" id="earlier-off" hidden>Work from an earlier version is on this computer, under an account, and this version can't open it by itself\. Write to us at contact@taskforce-project\.fr and we'll help you open it\. Nothing has been deleted\.<\/p>/);
+    assert.match(welcome, /getElementById\("earlier-off"\)\.hidden = !earlier \|\| accounts;/);
   });
 });
 
