@@ -49,7 +49,10 @@ export interface DesktopProfileSummary {
 /** Les profils du poste : celui qui est ouvert, et les autres. */
 export interface DesktopProfiles {
   current: DesktopProfileSummary | null;
+  /** Comptes éteints, le travail d'une version d'avant que la coque a lu y est aussi, relié à son compte. */
   others: DesktopProfileSummary[];
+  /** Comptes éteints : du travail d'une version d'avant est sur le poste, et la coque n'a pas pu le lire. */
+  earlierUnreadable?: boolean;
 }
 
 /**

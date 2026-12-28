@@ -182,6 +182,9 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
     expect(await screen.findByText("Free")).toBeInTheDocument()
     expect(screen.queryByText(/Team/)).not.toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "contact@taskforce-project.fr" })).not.toBeInTheDocument()
+    // Free, with no other offer to compare it with.
+    expect(screen.getByText("TaskForce is free.")).toBeInTheDocument()
+    expect(screen.queryByText(/on your own/)).not.toBeInTheDocument()
   })
 
   it("lets the owner of a paid team open the customer portal, says the renewal, and says why the portal did not open", async () => {

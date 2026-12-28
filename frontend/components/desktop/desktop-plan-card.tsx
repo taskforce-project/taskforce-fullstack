@@ -176,7 +176,7 @@ export function DesktopPlanCard() {
         className="flex scroll-m-1 flex-col gap-1 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <p className="text-sm text-foreground">{planName(t, status)}</p>
-        {cardLines(t, status).map((line) => (
+        {cardLines(t, status).map((line) => (!online && line === t.freeHint ? t.freeHintOff : line)).map((line) => (
           <p key={line} className="text-sm text-muted-foreground">{line}</p>
         ))}
         {ownerManages && <p className="text-sm text-muted-foreground">{ownerManages}</p>}

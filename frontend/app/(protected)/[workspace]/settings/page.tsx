@@ -435,6 +435,7 @@ function DesktopAccountPanel() {
   // Le compte auquel le travail ouvert est relié, connecté ou non : comptes éteints, il se montre sans session.
   const linkedEmail = profiles?.current?.email || (account?.signedIn ? account.email : "")
   const [contactBefore, contactAfter = ""] = t.accountsOff.split("{email}")
+  const [earlierBefore, earlierAfter = ""] = t.earlierOff.split("{email}")
 
   useEffect(() => {
     let current = true
@@ -457,14 +458,22 @@ function DesktopAccountPanel() {
   return (
     <div className="flex flex-col gap-4">
       {!online && account !== null && (
-        <SectionCard title={t.title} description={linkedEmail ? t.linkedOffline : undefined}>
+        <SectionCard title={linkedEmail ? t.title : t.thisComputer} description={linkedEmail ? t.linkedOffline : undefined}>
           <div className="flex flex-col gap-5">
             {linkedEmail && (
               <FormField label={t.email} hint={t.linkedOfflineHint}>
-                <StyledInput type="email" aria-label={t.email} value={linkedEmail} readOnly />
+                {/* Lue, pas à remplir : l'adresse est du texte, qui se sélectionne. */}
+                <p className="select-text break-all text-sm text-foreground sm:pt-2">{linkedEmail}</p>
               </FormField>
             )}
             {workName}
+            {profiles?.earlierUnreadable === true && (
+              <p className="text-sm text-muted-foreground">
+                {earlierBefore}
+                <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+                {earlierAfter}
+              </p>
+            )}
             <p className="text-sm text-muted-foreground">
               {contactBefore}
               <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
@@ -505,7 +514,7 @@ function DesktopAccountPanel() {
         </SectionCard>
       )}
       {/* L'offre du poste : gratuite pour une personne seule, l'équipe sinon (le CEO, 06/12/2026). */}
-      <SectionCard title={plan.title} description={plan.description} target={{ section: planCard, heading: planTitle }}>
+      <SectionCard title={plan.title} description={online ? plan.description : plan.descriptionOff} target={{ section: planCard, heading: planTitle }}>
         <DesktopPlanCard />
       </SectionCard>
       <DesktopAppSection />

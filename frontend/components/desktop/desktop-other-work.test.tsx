@@ -129,16 +129,26 @@ describe("the other work kept on this computer, while online accounts are off", 
     expect(await screen.findByRole("status")).toHaveTextContent("Opening that work")
   })
 
-  it("opens nothing when the person cancels", async () => {
+  it("opens nothing when the person cancels, and gives the focus back to the button", async () => {
     const bridge = installBridge(false)
     const { DesktopOtherWork } = await load(false)
     const user = userEvent.setup()
 
     render(<DesktopOtherWork others={OTHERS} />)
-    await user.click(screen.getByRole("button", { name: "Open as Unnamed work (ada@example.com)" }))
+    const button = screen.getByRole("button", { name: "Open as Unnamed work (ada@example.com)" })
+    await user.click(button)
     await user.click(await screen.findByRole("button", { name: "Cancel" }))
 
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(bridge.openProfile).not.toHaveBeenCalled()
+    expect(button).toHaveFocus()
+
+    // Escape closes it the same way.
+    await user.click(button)
+    await screen.findByRole("alertdialog")
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
     expect(bridge.openProfile).not.toHaveBeenCalled()
   })
 

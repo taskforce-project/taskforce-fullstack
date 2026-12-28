@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 
 import { dayOf } from "@/components/desktop/desktop-sign-in-question"
 import {
@@ -21,7 +21,9 @@ import { usePreferencesStore } from "@/lib/store/preferences-store"
  *
  * Comptes en ligne éteints (lib/desktop-accounts.ts), personne ne perd son travail faute de service : un travail relié à
  * un compte s'ouvre sans connexion, après une confirmation qui nomme le compte et dit que le travail reste sur cet
- * ordinateur, son lien gardé. Rien ne s'efface (desktop/src/settings.ts, `switchProfile`).
+ * ordinateur, son lien gardé. Rien ne s'efface (desktop/src/settings.ts, `switchProfile`). Le travail d'une version
+ * d'avant que la coque a lu s'y trouve aussi, et s'ouvre de même. La confirmation fermée, le focus revient au bouton qui
+ * l'a ouverte.
  */
 export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSummary[] }>) {
   const t = usePreferencesStore((s) => s.t.desktopAccount)
@@ -31,6 +33,7 @@ export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSu
   const [chosen, setChosen] = useState<DesktopProfileSummary | null>(null)
   // Comptes éteints : le travail relié à un compte qui attend la confirmation de la personne.
   const [confirming, setConfirming] = useState<DesktopProfileSummary | null>(null)
+  const askedFrom = useRef<HTMLButtonElement | null>(null)
   const online = desktopAccountsOn()
 
   function open(profile: DesktopProfileSummary) {
@@ -38,9 +41,11 @@ export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSu
     void openProfile(profile.id)
   }
 
-  function ask(profile: DesktopProfileSummary) {
-    if (!online && profile.email) setConfirming(profile)
-    else open(profile)
+  function ask(profile: DesktopProfileSummary, button: HTMLButtonElement) {
+    if (!online && profile.email) {
+      askedFrom.current = button
+      setConfirming(profile)
+    } else open(profile)
   }
 
   return (
@@ -68,7 +73,7 @@ export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSu
                 className="shrink-0"
                 disabled={opening}
                 aria-label={accessible}
-                onClick={() => ask(profile)}
+                onClick={(event) => ask(profile, event.currentTarget)}
               >
                 {signIn ? t.signInToOpen : label}
               </Button>
@@ -87,7 +92,12 @@ export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSu
         </p>
       )}
       <AlertDialog open={confirming !== null} onOpenChange={(open) => !open && setConfirming(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            askedFrom.current?.focus()
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>{t.openLinkedTitle.replace("{email}", confirming?.email ?? "")}</AlertDialogTitle>
             <AlertDialogDescription>{t.openLinked}</AlertDialogDescription>
