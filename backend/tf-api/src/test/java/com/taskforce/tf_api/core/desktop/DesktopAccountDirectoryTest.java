@@ -64,7 +64,8 @@ class DesktopAccountDirectoryTest {
             Arguments.of("mot de passe", (Executable) () -> DIRECTORY.updatePassword("kc-sub-1", "pw")),
             Arguments.of("activation", (Executable) () -> DIRECTORY.setUserEnabled("kc-sub-1", false)),
             Arguments.of("nom", (Executable) () -> DIRECTORY.updateUserNames("kc-sub-1", "A", "B")),
-            Arguments.of("mot de passe retiré", (Executable) () -> DIRECTORY.removePassword("kc-sub-1")),
+            Arguments.of("autres identifiants retirés", (Executable) () -> DIRECTORY.removeOtherCredentials("kc-sub-1")),
+            Arguments.of("liens retirés", (Executable) () -> DIRECTORY.removeIdentityLinks("kc-sub-1")),
             Arguments.of("suppression", (Executable) () -> DIRECTORY.deleteUser("kc-sub-1")));
     }
 
@@ -81,5 +82,6 @@ class DesktopAccountDirectoryTest {
     @DisplayName("la déconnexion des sessions n'a rien à fermer")
     void logout_is_a_no_op() {
         assertThatCode(() -> DIRECTORY.logoutUser("kc-sub-1")).doesNotThrowAnyException();
+        assertThatCode(() -> DIRECTORY.closeOtherSessions("kc-sub-1", "s1")).doesNotThrowAnyException();
     }
 }

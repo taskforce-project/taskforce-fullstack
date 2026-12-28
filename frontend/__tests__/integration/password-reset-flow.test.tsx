@@ -4,7 +4,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const mockForgotPassword = vi.fn();
 const mockResetPassword = vi.fn();
 
-vi.mock('@/lib/api/auth-service', () => ({
+// The real SignInRefused: the sign-in form recognises it with instanceof.
+vi.mock('@/lib/api/auth-service', async (importOriginal) => ({
+  SignInRefused: (await importOriginal<typeof import('@/lib/api/auth-service')>()).SignInRefused,
   authService: {
     forgotPassword: mockForgotPassword,
     resetPassword: mockResetPassword,

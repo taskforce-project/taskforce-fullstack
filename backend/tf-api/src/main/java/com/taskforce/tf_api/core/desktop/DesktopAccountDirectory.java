@@ -61,7 +61,12 @@ public class DesktopAccountDirectory implements KeycloakService {
     }
 
     @Override
-    public void removePassword(String keycloakId) {
+    public void removeOtherCredentials(String keycloakId) {
+        throw new BusinessException(MANAGED_ON_ACCOUNT);
+    }
+
+    @Override
+    public void removeIdentityLinks(String keycloakId) {
         throw new BusinessException(MANAGED_ON_ACCOUNT);
     }
 
@@ -83,6 +88,12 @@ public class DesktopAccountDirectory implements KeycloakService {
     /** Rien à fermer : les sessions du compte vivent du côté hébergé, la coque oublie les siennes. */
     @Override
     public void logoutUser(String keycloakId) {
+        // no-op
+    }
+
+    /** Rien à fermer non plus. */
+    @Override
+    public void closeOtherSessions(String keycloakId, String keptSessionId) {
         // no-op
     }
 

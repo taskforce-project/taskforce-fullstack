@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.mockito.ArgumentCaptor;
@@ -33,6 +34,9 @@ import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Map;
+import java.util.HashMap;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.PlainJWT;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -163,7 +167,7 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("sans vérification d'e-mail : un compte Keycloak resté non vérifié prend le mot de passe saisi")
+        @DisplayName("sans vérification d'e-mail : un compte Keycloak resté non vérifié prend le mot de passe saisi, sans ses liens")
         void register_withoutEmailVerification_takesOverAnUnverifiedAccount() {
             org.springframework.test.util.ReflectionTestUtils.setField(authService, "signupEmailVerification", false);
             keycloakHas(TEST_EMAIL, false);
@@ -172,6 +176,7 @@ class AuthServiceTest {
             RegisterResponse response = authService.register(registerRequest);
 
             assertThat(response.isOtpSent()).isFalse();
+            verify(keycloakService).removeIdentityLinks(TEST_KEYCLOAK_ID);
             verify(keycloakService).updatePassword(TEST_KEYCLOAK_ID, registerRequest.getPassword());
             verify(keycloakService).updateUserNames(TEST_KEYCLOAK_ID, registerRequest.getFirstName(), registerRequest.getLastName());
             verify(keycloakService).verifyEmail(TEST_KEYCLOAK_ID);
@@ -236,13 +241,14 @@ class AuthServiceTest {
         }
 
         @Test
-        @DisplayName("devrait lancer exception si email déjà vérifié dans Keycloak")
+        @DisplayName("devrait lancer exception si email déjà vérifié dans Keycloak, et dire comment entrer sans mot de passe")
         void register_shouldThrowException_whenEmailAlreadyVerified() {
             keycloakHas(TEST_EMAIL, true);
 
             assertThatThrownBy(() -> authService.register(registerRequest))
                 .isInstanceOf(RuntimeException.class)
-                .hasMessageContaining("already verified");
+                .hasMessageContaining("already verified")
+                .hasMessageContaining("Forgot password?");
 
             verifyNoCodeSent();
         }
@@ -384,7 +390,7 @@ class AuthServiceTest {
             keycloakHas(TEST_EMAIL, true);
 
             assertThatThrownBy(() -> authService.verifyOtpAndCompleteRegistration(verifyRequest))
-                .hasMessageContaining("Please sign in");
+                .hasMessageContaining("Sign in, or use Forgot password?");
 
             verify(keycloakService, never()).deleteUser(anyString());
             verify(keycloakService, never()).createUser(anyString(), anyString(), anyString(), anyString());
@@ -612,6 +618,79 @@ class AuthServiceTest {
             assertThat(createdUser.getEmail()).isEqualTo(TEST_EMAIL);
             assertThat(createdUser.getIsActive()).isTrue();
             verify(workspaceService).ensureWorkspace(createdUser, "Test");
+            // Le compte s'ouvre par son mot de passe, qui reste ; ses liens vers GitHub ou Google partent. Ce jeton ne
+            // nomme pas sa session : toutes se ferment.
+            verify(keycloakService).removeIdentityLinks(TEST_KEYCLOAK_ID);
+            verify(keycloakService).logoutUser(TEST_KEYCLOAK_ID);
+            verify(keycloakService, never()).closeOtherSessions(anyString(), anyString());
+            verify(keycloakService, never()).updatePassword(anyString(), anyString());
+            verify(keycloakService, never()).removeOtherCredentials(anyString());
+        }
+
+        @Test
+        @DisplayName("avec un serveur de courrier, un compte de Keycloak inconnu de TaskForce ne s'ouvre pas par son mot de passe")
+        void login_ofAnAccountUnknownToTaskForce_isFinishedByReset_whenMailCanLeave() {
+            // Un mot de passe posé par quelqu'un d'autre avant que l'adresse ne soit confirmée : il n'ouvre rien.
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenReturn(keycloakToken);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.empty());
+            when(emailService.isEnabled()).thenReturn(true);
+
+            assertThatThrownBy(() -> authService.login(loginRequest))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Your account needs one more step. Reset your password to finish setting it up.")
+                .extracting("errorCode").isEqualTo(AuthService.NEXT_RESET);
+
+            verify(userRepository, never()).save(any(User.class));
+            verify(keycloakService, never()).removeIdentityLinks(anyString());
+            verify(keycloakService, never()).logoutUser(anyString());
+            verify(keycloakService, never()).closeOtherSessions(anyString(), anyString());
+            verifyNoInteractions(workspaceService);
+        }
+
+        @Test
+        @DisplayName("un compte de Keycloak inconnu de TaskForce ne garde que la session de cette connexion")
+        void login_ofAnAccountUnknownToTaskForce_keepsOnlyThisSession() {
+            String token = new PlainJWT(new JWTClaimsSet.Builder().claim("sid", "session-1").build()).serialize();
+            keycloakToken.setAccessToken(token);
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenReturn(keycloakToken);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.empty());
+            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+            assertThat(authService.login(loginRequest).getAccessToken()).isEqualTo(token);
+
+            verify(keycloakService).removeIdentityLinks(TEST_KEYCLOAK_ID);
+            verify(keycloakService).closeOtherSessions(TEST_KEYCLOAK_ID, "session-1");
+            verify(keycloakService, never()).logoutUser(anyString());
+        }
+
+        @Test
+        @DisplayName("sans réponse de Keycloak pour les liens, la connexion ne s'ouvre pas")
+        void login_ofAnAccountUnknownToTaskForce_waitsForKeycloak() {
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenReturn(keycloakToken);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.empty());
+            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+            doThrow(new RuntimeException("Keycloak is down")).when(keycloakService).removeIdentityLinks(TEST_KEYCLOAK_ID);
+
+            assertThatThrownBy(() -> authService.login(loginRequest)).hasMessage("Keycloak is down");
+
+            verifyNoInteractions(workspaceService);
+        }
+
+        @Test
+        @DisplayName("un compte déjà connu de TaskForce garde ses liens et ses sessions")
+        void login_keepsTheLinksOfAKnownAccount() {
+            when(keycloakAuthService.authenticate(TEST_EMAIL, "Password123!")).thenReturn(keycloakToken);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.of(user));
+
+            authService.login(loginRequest);
+
+            verify(keycloakService, never()).removeIdentityLinks(anyString());
+            verify(keycloakService, never()).closeOtherSessions(anyString(), anyString());
+            verify(keycloakService, never()).logoutUser(anyString());
         }
 
         @Test
@@ -873,6 +952,67 @@ class AuthServiceTest {
             verify(otpService).invalidateAllPendingOtps(TEST_EMAIL);
             // Le compte a ses deux noms : rien à compléter.
             verify(keycloakService, never()).updateUserNames(anyString(), any(), any());
+            // Une adresse déjà confirmée : les liens, les passkeys et les autres identifiants restent.
+            verify(keycloakService, never()).removeIdentityLinks(anyString());
+            verify(keycloakService, never()).removeOtherCredentials(anyString());
+            verify(userRepository, never()).deletePasskeys(anyString());
+        }
+
+        @Test
+        @DisplayName("une adresse qui n'était pas confirmée : le code la confirme, et le compte ne garde que le nouveau mot de passe")
+        void resetPassword_ofAnUnconfirmedAccount_keepsOnlyTheNewPassword() {
+            keycloakUser.setEmailVerified(false);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            User user = TestDataBuilder.buildUser(TEST_EMAIL);
+            user.setPasskeyHandle("handle-1");
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.of(user));
+
+            authService.resetPassword(TEST_EMAIL, TEST_OTP_CODE, "NewPassword123!");
+
+            var order = inOrder(keycloakService);
+            order.verify(keycloakService).updatePassword(TEST_KEYCLOAK_ID, "NewPassword123!");
+            order.verify(keycloakService).removeIdentityLinks(TEST_KEYCLOAK_ID);
+            order.verify(keycloakService).removeOtherCredentials(TEST_KEYCLOAK_ID);
+            order.verify(keycloakService).verifyEmail(TEST_KEYCLOAK_ID);
+            order.verify(keycloakService).logoutUser(TEST_KEYCLOAK_ID);
+            verify(userRepository).deletePasskeys("handle-1");
+            verify(desktopSessionService).revokeAll(user.getId());
+        }
+
+        @Test
+        @DisplayName("une adresse qui n'était pas confirmée, sans passkey ni compte TaskForce : nettoyée, puis reprise dans TaskForce")
+        void resetPassword_ofAnUnconfirmedAccountWithoutPasskey() {
+            keycloakUser.setEmailVerified(null);
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.empty());
+
+            authService.resetPassword(TEST_EMAIL, TEST_OTP_CODE, "NewPassword123!");
+
+            verify(keycloakService).removeIdentityLinks(TEST_KEYCLOAK_ID);
+            verify(keycloakService).removeOtherCredentials(TEST_KEYCLOAK_ID);
+            verify(keycloakService).logoutUser(TEST_KEYCLOAK_ID);
+            verify(userRepository, never()).deletePasskeys(anyString());
+            verify(userRepository).save(userCaptor.capture());
+            assertThat(userCaptor.getValue().getKeycloakId()).isEqualTo(TEST_KEYCLOAK_ID);
+            verifyNoInteractions(desktopSessionService);
+        }
+
+        @Test
+        @DisplayName("une adresse confirmée que TaskForce ne connaît pas : le code la prouve, et le compte, fini, ne garde que le nouveau mot de passe")
+        void resetPassword_ofAConfirmedAccountUnknownToTaskForce_finishesIt() {
+            when(keycloakService.getUserByEmail(TEST_EMAIL)).thenReturn(keycloakUser);
+            when(userRepository.findByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(Optional.empty());
+
+            authService.resetPassword(TEST_EMAIL, TEST_OTP_CODE, "NewPassword123!");
+
+            var order = inOrder(keycloakService, userRepository);
+            order.verify(keycloakService).updatePassword(TEST_KEYCLOAK_ID, "NewPassword123!");
+            order.verify(keycloakService).removeIdentityLinks(TEST_KEYCLOAK_ID);
+            order.verify(keycloakService).removeOtherCredentials(TEST_KEYCLOAK_ID);
+            order.verify(keycloakService).logoutUser(TEST_KEYCLOAK_ID);
+            order.verify(userRepository).save(userCaptor.capture());
+            assertThat(userCaptor.getValue().getEmail()).isEqualTo(TEST_EMAIL);
+            assertThat(userCaptor.getValue().getIsActive()).isTrue();
         }
 
         @ParameterizedTest(name = "« {0} » « {1} », {2} : « {3} » « {4} »")
@@ -974,30 +1114,57 @@ class AuthServiceTest {
             verify(userRepository, never()).save(any(User.class));
         }
 
-        @Test
-        @DisplayName("première entrée : le compte est créé sans mot de passe, et la session s'ouvre avec un espace de travail")
-        void completeOAuthLogin_firstEntry_createsTheAccount() {
-            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
+        @ParameterizedTest(name = "email_verified = {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("une identité que TaskForce ne connaît pas est refusée : ni compte créé, ni session")
+        void completeOAuthLogin_unknownAccount_isRefused(boolean verified) {
+            Map<String, Object> unknown = new HashMap<>(profil);
+            unknown.put("email_verified", verified);
 
-            AuthResponse response = authService.completeOAuthLogin(profil, jetons);
+            assertThatThrownBy(() -> authService.completeOAuthLogin(unknown, jetons))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("No TaskForce account uses " + TEST_EMAIL + " yet. "
+                    + "Create an account with this address, then sign in with GitHub or Google.")
+                .extracting("errorCode").isEqualTo(AuthService.NEXT_REGISTER);
 
-            assertThat(response.getAccessToken()).isEqualTo("kc-access");
-            verify(userRepository).save(userCaptor.capture());
-            assertThat(userCaptor.getValue().getKeycloakId()).isEqualTo(TEST_KEYCLOAK_ID);
-            assertThat(userCaptor.getValue().getDisplayName()).isEqualTo("Ada Lovelace");
-            verify(workspaceService).ensureWorkspace(userCaptor.getValue(), "Ada");
-            verify(keycloakService).removePassword(TEST_KEYCLOAK_ID);
+            verify(userRepository, never()).save(any(User.class));
+            verifyNoInteractions(keycloakService, auditService, workspaceService, twoFactorService);
+        }
+
+        @ParameterizedTest(name = "email_verified = {0}")
+        @NullSource
+        @ValueSource(strings = {"false", "FALSE", "", "yes"})
+        @DisplayName("un compte connu dont Keycloak ne dit pas l'adresse confirmée ne s'ouvre pas")
+        void completeOAuthLogin_knownAccountWithoutAConfirmedAddress_isRefused(String claim) {
+            when(userRepository.findByEmail(TEST_EMAIL)).thenReturn(Optional.of(TestDataBuilder.buildUser(TEST_EMAIL)));
+            Map<String, Object> unconfirmed = new HashMap<>(profil);
+            unconfirmed.remove("email_verified");
+            if (claim != null) {
+                unconfirmed.put("email_verified", claim);
+            }
+            UserRepresentation account = TestDataBuilder.buildKeycloakUser(TEST_EMAIL, "Ada", "Lovelace", false);
+            account.setId(TEST_KEYCLOAK_ID);
+            account.setEnabled(true);
+            when(keycloakService.getUserById(TEST_KEYCLOAK_ID)).thenReturn(account);
+            when(userRepository.existsByKeycloakId(TEST_KEYCLOAK_ID)).thenReturn(true);
+            when(emailService.isEnabled()).thenReturn(true);
+
+            assertThatThrownBy(() -> authService.completeOAuthLogin(unconfirmed, jetons))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("Your account needs one more step. Reset your password to finish setting it up.")
+                .extracting("errorCode").isEqualTo(AuthService.NEXT_RESET);
+
+            verifyNoInteractions(auditService, workspaceService);
         }
 
         @Test
-        @DisplayName("première entrée : sans réponse de Keycloak, la session ne s'ouvre pas, et la personne recommence")
-        void completeOAuthLogin_firstEntry_waitsForKeycloak() {
-            when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
-            doThrow(new RuntimeException("Keycloak is down")).when(keycloakService).removePassword(TEST_KEYCLOAK_ID);
+        @DisplayName("une adresse confirmée écrite en texte passe")
+        void completeOAuthLogin_acceptsTheClaimAsText() {
+            Map<String, Object> confirmed = new HashMap<>(profil);
+            confirmed.put("email_verified", "true");
+            existingUser(false);
 
-            assertThatThrownBy(() -> authService.completeOAuthLogin(profil, jetons)).hasMessage("Keycloak is down");
-
-            verifyNoInteractions(auditService, workspaceService);
+            assertThat(authService.completeOAuthLogin(confirmed, jetons).getAccessToken()).isEqualTo("kc-access");
         }
 
         @Test

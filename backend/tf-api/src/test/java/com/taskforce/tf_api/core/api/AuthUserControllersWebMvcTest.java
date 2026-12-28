@@ -25,8 +25,11 @@ import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.service.AuthService;
 import com.taskforce.tf_api.core.service.TwoFactorService;
 import com.taskforce.tf_api.core.service.UserService;
+import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.security.JwtIdentityResolver;
 import com.taskforce.tf_api.shared.security.OAuthLoginService;
+import com.taskforce.tf_api.core.dto.response.AuthResponse;
+import com.taskforce.tf_api.shared.security.OAuthStateCookie;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 import com.taskforce.tf_api.shared.security.SecurityConfig;
 
@@ -42,6 +45,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -52,7 +56,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * /users/** reste authentifié.
  */
 @WebMvcTest({OAuthLoginController.class, UserController.class})
-@Import({SecurityConfig.class, RefreshTokenCookie.class})
+@Import({SecurityConfig.class, RefreshTokenCookie.class, OAuthStateCookie.class})
 @ActiveProfiles("test")
 @DisplayName("Controllers publics + utilisateur (@WebMvcTest)")
 class AuthUserControllersWebMvcTest {
@@ -82,27 +86,50 @@ class AuthUserControllersWebMvcTest {
     }
 
     @Test
-    @DisplayName("GET oauth authorize — github → 200 + authUrl")
+    @DisplayName("GET oauth authorize : github → 200 + authUrl, et l'état lié à ce navigateur par un cookie HttpOnly")
     void oauth_github_authorize_200() throws Exception {
-        when(oauthLoginService.buildAuthorizationUrl(eq("github"), anyString())).thenReturn("http://kc/auth?x=1");
+        when(oauthLoginService.newBrowserBinding()).thenReturn("browser-1");
+        when(oauthLoginService.buildAuthorizationUrl(eq("github"), anyString(), eq("browser-1"))).thenReturn("http://kc/auth?x=1");
         mockMvc.perform(get("/api/auth/oauth/github/authorize").param("redirectUri", "http://localhost:3000/cb"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.data.authUrl").value("http://kc/auth?x=1"));
+            .andExpect(jsonPath("$.data.authUrl").value("http://kc/auth?x=1"))
+            .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.allOf(
+                org.hamcrest.Matchers.startsWith(OAuthStateCookie.NAME + "=browser-1"),
+                org.hamcrest.Matchers.containsString("HttpOnly"),
+                org.hamcrest.Matchers.containsString("Path=/api/auth/oauth"))));
     }
 
     @Test
     @DisplayName("POST oauth callback — état anti-CSRF invalide → 400")
     void oauth_callback_invalid_state_400() throws Exception {
-        when(oauthLoginService.isStateValid(any())).thenReturn(false);
+        when(oauthLoginService.isStateValid(any(), any())).thenReturn(false);
         mockMvc.perform(post("/api/auth/oauth/callback")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"code\":\"c\",\"state\":\"bad\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
-            .andExpect(status().isBadRequest());
+            .andExpect(status().isBadRequest())
+            // Le cookie reste : la connexion commencée dans un autre onglet peut encore finir.
+            .andExpect(header().doesNotExist("Set-Cookie"));
+        verify(oauthLoginService, never()).exchangeCode(any(), any());
+    }
+
+    @Test
+    @DisplayName("POST oauth callback : l'état est vérifié avec le cookie de ce navigateur, qui part ensuite")
+    void oauth_callback_checksTheStateWithThisBrowsersCookie() throws Exception {
+        providerAnswers();
+        when(authService.completeOAuthLogin(any(), any())).thenReturn(AuthResponse.builder().accessToken("at").build());
+
+        mockMvc.perform(post("/api/auth/oauth/callback")
+                .cookie(new jakarta.servlet.http.Cookie(OAuthStateCookie.NAME, "browser-1"))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"c\",\"state\":\"s\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Set-Cookie", org.hamcrest.Matchers.startsWith(OAuthStateCookie.NAME + "=;")));
+        verify(oauthLoginService).isStateValid("s", "browser-1");
     }
 
     /** Une connexion externe qui arrive jusqu'au compte TaskForce : l'état, le code et le profil sont bons. */
     private void providerAnswers() {
-        when(oauthLoginService.isStateValid(any())).thenReturn(true);
+        when(oauthLoginService.isStateValid(any(), any())).thenReturn(true);
         when(oauthLoginService.exchangeCode(any(), any())).thenReturn(Map.of("access_token", "at"));
         when(oauthLoginService.fetchUserInfo(any())).thenReturn(Map.of("email", EMAIL));
     }
@@ -132,6 +159,36 @@ class AuthUserControllersWebMvcTest {
                 .content("{\"code\":\"c\",\"state\":\"s\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.message").value(said));
+    }
+
+    @ParameterizedTest(name = "{0} : {1}")
+    @CsvSource({"SIGN_IN_NEXT_REGISTER, register", "SIGN_IN_NEXT_RESET, reset"})
+    @DisplayName("POST oauth callback : un refus dit ce qui aide ensuite, sans jeton")
+    void oauth_callback_refusal_saysWhatHelpsNext(String code, String next) throws Exception {
+        providerAnswers();
+        when(authService.completeOAuthLogin(any(), any())).thenThrow(new BusinessException(code, "Refused."));
+
+        mockMvc.perform(post("/api/auth/oauth/callback")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"c\",\"state\":\"s\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("Refused."))
+            .andExpect(jsonPath("$.data.next").value(next))
+            .andExpect(jsonPath("$.data.accessToken").doesNotExist())
+            .andExpect(header().doesNotExist("Set-Cookie"));
+    }
+
+    @Test
+    @DisplayName("POST oauth callback : un refus sans suite connue ne porte aucune donnée")
+    void oauth_callback_otherRefusal_carriesNoData() throws Exception {
+        providerAnswers();
+        when(authService.completeOAuthLogin(any(), any())).thenThrow(new BusinessException("Refused."));
+
+        mockMvc.perform(post("/api/auth/oauth/callback")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"c\",\"state\":\"s\",\"redirectUri\":\"http://localhost:3000/cb\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     @ParameterizedTest(name = "{0}")

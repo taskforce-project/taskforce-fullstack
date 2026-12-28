@@ -17,7 +17,9 @@ vi.mock('sonner', () => ({
   },
 }));
 
-vi.mock('@/lib/api/auth-service', () => ({
+// The real SignInRefused: the sign-in form recognises it with instanceof.
+vi.mock('@/lib/api/auth-service', async (importOriginal) => ({
+  SignInRefused: (await importOriginal<typeof import('@/lib/api/auth-service')>()).SignInRefused,
   authService: {
     forgotPassword: vi.fn(),
     resetPassword: vi.fn(),

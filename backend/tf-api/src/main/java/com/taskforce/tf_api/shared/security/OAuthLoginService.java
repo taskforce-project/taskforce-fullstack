@@ -35,7 +35,9 @@ import lombok.extern.slf4j.Slf4j;
  * jetons Keycloak, donc tout l'aval du système est inchangé.
  *
  * <h2>État anti-CSRF</h2>
- * Le paramètre {@code state} est un jeton signé ({@link HmacSigner}), vérifié au retour. Sans lui, un
+ * Le paramètre {@code state} est un jeton signé ({@link HmacSigner}), vérifié au retour, et lié au navigateur qui a
+ * commencé la connexion : sa signature couvre une valeur au hasard que ce navigateur garde dans un cookie HttpOnly
+ * ({@code OAuthStateCookie}), et que le jeton ne porte pas. Un état venu d'ailleurs ne vaut rien sans ce cookie. Sans lui, un
  * tiers pourrait faire aboutir chez nous un code d'autorisation qu'il a obtenu ailleurs. Il est
  * délibérément <b>sans stockage</b> : la table {@code oauth_states} existante impose un
  * {@code workspace_id} non nul, ce qui n'a aucun sens ici — à cet instant la personne n'a ni
@@ -50,7 +52,7 @@ import lombok.extern.slf4j.Slf4j;
 public class OAuthLoginService {
 
     /** Fenêtre volontairement courte : le temps d'un aller-retour chez le fournisseur, pas davantage. */
-    private static final Duration STATE_MAX_AGE = Duration.ofMinutes(15);
+    static final Duration STATE_MAX_AGE = Duration.ofMinutes(15);
 
     private final RestTemplate restTemplate;
     private final HmacSigner stateSigner;
@@ -82,9 +84,9 @@ public class OAuthLoginService {
         @Value("${keycloak.realm}") String realm,
         @Value("${keycloak.client-id}") String clientId,
         @Value("${keycloak.client-secret}") String clientSecret,
-        // L'état réutilise le secret du défi anti-robot : même nature (jeton court signé), même
-        // exigence de confidentialité, et un secret de plus à gérer en production sans bénéfice
-        // n'aurait fait qu'augmenter le risque d'en oublier un.
+        // L'état réutilise le secret du défi anti-robot, sous une clé à lui (HmacSigner dérive une clé par
+        // usage) : même nature (jeton court signé), même exigence de confidentialité, et un secret de plus à
+        // gérer en production n'aurait fait qu'augmenter le risque d'en oublier un.
         @Value("${security.human-challenge-secret:}") String stateSecret
     ) {
         this.restTemplate = restTemplate;
@@ -92,7 +94,7 @@ public class OAuthLoginService {
         this.publicRealmUri = publicUrl + "/realms/" + realm;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
-        this.stateSigner = new HmacSigner(stateSecret, Clock.systemUTC());
+        this.stateSigner = new HmacSigner(stateSecret, "oauth-state", Clock.systemUTC());
     }
 
     /**
@@ -102,8 +104,8 @@ public class OAuthLoginService {
      * partir directement chez le fournisseur : la personne a cliqué « GitHub », lui présenter un
      * second écran de sélection serait une étape de trop.</p>
      */
-    public String buildAuthorizationUrl(String provider, String redirectUri) {
-        String state = stateSigner.issue();
+    public String buildAuthorizationUrl(String provider, String redirectUri, String browser) {
+        String state = stateSigner.issueBoundTo(browser);
         return publicRealmUri + "/protocol/openid-connect/auth"
             + "?client_id=" + enc(clientId)
             + "&response_type=code"
@@ -113,8 +115,13 @@ public class OAuthLoginService {
             + "&state=" + enc(state);
     }
 
-    /** Vrai si l'état revient bien de nous et n'a pas dépassé sa fenêtre. */
-    public boolean isStateValid(String state) {
+    /** La valeur que le navigateur garde pour cette connexion (cookie), à laquelle l'état est lié. */
+    public String newBrowserBinding() {
+        return HmacSigner.newBinding();
+    }
+
+    /** Vrai si l'état revient bien de nous, du navigateur qui garde {@code browser}, et n'a pas dépassé sa fenêtre. */
+    public boolean isStateValid(String state, String browser) {
         if (!stateSigner.isEnabled()) {
             // Sans secret configuré, l'état ne peut pas être vérifié. On refuse plutôt que de laisser
             // passer : contrairement au défi anti-robot, où le repli permissif est un choix assumé,
@@ -123,7 +130,7 @@ public class OAuthLoginService {
                 + "(« security.human-challenge-secret » est vide).");
             return false;
         }
-        Duration age = stateSigner.ageOf(state);
+        Duration age = stateSigner.ageOf(state, browser);
         return age != null && !age.isNegative() && age.compareTo(STATE_MAX_AGE) <= 0;
     }
 

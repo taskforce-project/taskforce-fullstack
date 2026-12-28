@@ -35,4 +35,9 @@ public class AuthResponse {
      * ({@code POST /api/auth/oauth/2fa}). Opaque pour le navigateur, il ne contient aucun jeton lisible.
      */
     private String twoFactorChallenge;
+    /**
+     * Connexion externe refusée : ce qui aide ensuite, {@code register} (aucun compte à cette adresse, ou une adresse
+     * jamais confirmée) ou {@code reset} (choisir un mot de passe finit le compte). Absent sinon.
+     */
+    private String next;
 }

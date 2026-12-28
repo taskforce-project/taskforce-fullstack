@@ -32,6 +32,7 @@ import com.taskforce.tf_api.shared.security.HumanChallengeService;
 import com.taskforce.tf_api.shared.security.RefreshTokenCookie;
 import com.taskforce.tf_api.shared.security.TurnstileService;
 import com.taskforce.tf_api.shared.dto.ApiResponse;
+import com.taskforce.tf_api.shared.exception.BusinessException;
 import com.taskforce.tf_api.shared.exception.PublicMessage;
 import com.taskforce.tf_api.shared.util.LogSafe;
 
@@ -183,6 +184,10 @@ public class AuthController {
             AuthResponse response = authService.login(request);
             return withRefreshCookie(response, "Signed in");
 
+        } catch (BusinessException refusal) {
+            // Un compte à finir : la réponse dit aussi ce qui aide ensuite (data.next).
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(ApiResponse.error(PublicMessage.of(refusal), AuthService.nextStepOf(refusal)));
         } catch (Exception e) {
             log.error("Erreur lors de la connexion : {}", e.getMessage());
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)

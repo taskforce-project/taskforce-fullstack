@@ -18,6 +18,13 @@ import javax.crypto.spec.SecretKeySpec;
  * l'horodatage : on peut donc vérifier qu'un jeton vient bien de ce serveur et connaître son âge,
  * sans rien conserver côté serveur.</p>
  *
+ * <p><b>Une clé par usage.</b> La clé de signature dérive du secret et de l'usage nommé à la construction
+ * (HMAC-SHA256 du nom de l'usage, sous le secret) : un jeton signé pour un usage ne vaut rien pour un autre, même
+ * quand les usages partagent un secret.</p>
+ *
+ * <p><b>Un jeton lié.</b> {@link #issueBoundTo} signe aussi une valeur que le jeton ne porte pas, gardée ailleurs par
+ * l'appelant (un cookie du navigateur) : seul celui qui présente les deux le fait valoir ({@link #ageOf(String, String)}).</p>
+ *
  * <p><b>Pourquoi cette classe existe.</b> Deux besoins du projet réclamaient exactement ce mécanisme :
  * le défi anti-robot de l'inscription ({@link HumanChallengeService}) et l'état anti-CSRF de la
  * connexion via un fournisseur externe ({@code OAuthLoginService}). L'écrire deux fois aurait signifié
@@ -43,11 +50,18 @@ public final class HmacSigner {
     private final byte[] key;
     private final Clock clock;
 
-    /** Clé vide ou nulle → {@link #isEnabled()} renvoie faux et rien n'est signé. */
-    public HmacSigner(String secret, Clock clock) {
+    /**
+     * Un signataire pour cet usage. Secret vide ou nul → {@link #isEnabled()} renvoie faux et rien n'est signé.
+     *
+     * @param purpose le nom de l'usage, d'où dérive la clé ; jamais vide
+     */
+    public HmacSigner(String secret, String purpose, Clock clock) {
+        if (purpose == null || purpose.isBlank()) {
+            throw new IllegalArgumentException("A signer needs a purpose");
+        }
         this.key = (secret == null || secret.isBlank())
             ? new byte[0]
-            : secret.getBytes(StandardCharsets.UTF_8);
+            : mac(secret.getBytes(StandardCharsets.UTF_8), "taskforce/" + purpose);
         this.clock = clock;
     }
 
@@ -57,13 +71,35 @@ public final class HmacSigner {
 
     /** Émet un jeton signé horodaté à l'instant courant. Chaîne vide si aucune clé n'est configurée. */
     public String issue() {
+        return issueWith(null);
+    }
+
+    /**
+     * Émet un jeton signé horodaté, lié à cette valeur : la signature la couvre, le jeton ne la porte pas. Chaîne vide
+     * si aucune clé n'est configurée.
+     */
+    public String issueBoundTo(String binding) {
+        if (binding == null || binding.isBlank()) {
+            throw new IllegalArgumentException("A bound token needs a value to bind to");
+        }
+        return issueWith(binding);
+    }
+
+    /** Une valeur au hasard, pour {@link #issueBoundTo} : 18 octets en base64url. */
+    public static String newBinding() {
+        byte[] value = new byte[18];
+        RANDOM.nextBytes(value);
+        return ENCODER.encodeToString(value);
+    }
+
+    private String issueWith(String binding) {
         if (!isEnabled()) {
             return "";
         }
         byte[] nonce = new byte[12];
         RANDOM.nextBytes(nonce);
         String payload = ENCODER.encodeToString(nonce) + "." + clock.instant().toEpochMilli();
-        return payload + "." + ENCODER.encodeToString(sign(payload));
+        return payload + "." + ENCODER.encodeToString(sign(payload, binding));
     }
 
     /**
@@ -75,6 +111,21 @@ public final class HmacSigner {
      * politique non.</p>
      */
     public Duration ageOf(String token) {
+        return ageWith(token, null);
+    }
+
+    /**
+     * Comme {@link #ageOf(String)}, pour un jeton émis par {@link #issueBoundTo} : {@code null} aussi quand la valeur
+     * présentée n'est pas celle du jeton, ou manque.
+     */
+    public Duration ageOf(String token, String binding) {
+        if (binding == null || binding.isBlank()) {
+            return null;
+        }
+        return ageWith(token, binding);
+    }
+
+    private Duration ageWith(String token, String binding) {
         if (!isEnabled() || token == null || token.isBlank()) {
             return null;
         }
@@ -93,7 +144,7 @@ public final class HmacSigner {
 
         // Comparaison à temps constant : une comparaison naïve laisserait fuiter la signature
         // attendue, octet par octet, à qui mesure le temps de réponse.
-        if (!MessageDigest.isEqual(sign(payload), recu)) {
+        if (!MessageDigest.isEqual(sign(payload, binding), recu)) {
             return null;
         }
 
@@ -104,11 +155,16 @@ public final class HmacSigner {
         }
     }
 
-    private byte[] sign(String payload) {
+    /** La signature du jeton ; liée, elle couvre aussi la valeur, après un saut de ligne que le jeton ne contient pas. */
+    private byte[] sign(String payload, String binding) {
+        return mac(key, binding == null ? payload : payload + "\n" + binding);
+    }
+
+    private static byte[] mac(byte[] key, String data) {
         try {
             Mac mac = Mac.getInstance(ALGO);
             mac.init(new SecretKeySpec(key, ALGO));
-            return mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            return mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             throw new IllegalStateException("Signing failed", e);
         }

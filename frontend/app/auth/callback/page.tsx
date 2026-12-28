@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { AlertCircle, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { authService, type AuthResponse } from "@/lib/api/auth-service";
+import { authService, type AuthResponse, type SignInNext } from "@/lib/api/auth-service";
 import { acceptInvitation } from "@/lib/api/invitation-service";
 import { takeInvitationToken } from "@/lib/utils/pending-invitation";
 import { globalRateLimiter } from "@/lib/utils/validation";
@@ -68,10 +68,19 @@ async function enterApp(auth: AuthResponse, startedAt: number) {
   window.setTimeout(() => window.location.replace(target), reste);
 }
 
+/** Ce qu'un refus propose ensuite ({@link SignInNext}), lu sur l'erreur que rend `authService.oauthCallback`. */
+function nextStep(error: unknown): SignInNext | null {
+  if (!(error instanceof Error) || !("next" in error)) return null;
+  return error.next === "register" || error.next === "reset" ? error.next : null;
+}
+
+const NEXT_PAGE: Record<SignInNext, string> = { register: "/auth/register", reset: "/auth/forgot-password" };
+
 function OAuthCallbackInner() {
   const params = useSearchParams();
   const { t } = usePreferencesStore();
   const [echecReseau, setEchecReseau] = useState<string | null>(null);
+  const [suite, setSuite] = useState<SignInNext | null>(null);
   const [challenge, setChallenge] = useState<string | null>(null);
   const [totp, setTotp] = useState("");
   const [verifying, setVerifying] = useState(false);
@@ -107,6 +116,7 @@ function OAuthCallbackInner() {
         return enterApp(auth, debut.current);
       })
       .catch((e: unknown) => {
+        setSuite(nextStep(e));
         setEchecReseau(e instanceof Error ? e.message : t.auth.ui.callbackConnectFailed);
       });
   }, [code, state, refusFournisseur, t]);
@@ -143,6 +153,13 @@ function OAuthCallbackInner() {
         <AlertCircle className="mx-auto h-8 w-8" style={{ color: "var(--accent-red)" }} />
         <h1 className="auth-title mt-3">{t.auth.ui.callbackFailedTitle}</h1>
         <p className="auth-subtitle">{erreur}</p>
+        {/* Le bouton suit le refus : sans compte, on s'inscrit par son adresse (GitHub et Google n'en créent pas) ;
+            un compte à finir choisit son mot de passe. Les autres refus ramènent seulement à la connexion. */}
+        {suite && (
+          <Button asChild className="auth-submit mt-6">
+            <Link href={NEXT_PAGE[suite]}>{suite === "register" ? t.auth.ui.createAccount : t.auth.ui.resetPassword}</Link>
+          </Button>
+        )}
         <p className="mt-5 text-xs">
           <Link href="/auth/login" className="auth-link">
             {t.auth.ui.callbackBackToLogin}
