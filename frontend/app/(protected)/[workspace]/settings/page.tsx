@@ -1781,16 +1781,30 @@ function IntegrationsPanel() {
 // Privacy & Data Panel (RGPD)
 // ---------------------------------------------------------------------------
 
+/**
+ * Dans l'app desktop, rien ne se garde dans le navigateur : la fenêtre reçoit à chaque lancement la clé qui ouvre le
+ * travail (lib/session-token.ts), et la session d'un compte connecté reste chiffrée par le système. Comptes en ligne
+ * éteints, il n'y a pas de compte à supprimer : les comptes en ligne des versions d'avant sont fermés, sans copie, et le
+ * panneau dit où écrire.
+ */
 function PrivacyPanel() {
   const setSection = useSettingsStore((s) => s.setSection)
+  const online = !IS_DESKTOP || desktopAccountsOn()
 
   return (
     <div className="flex flex-col gap-4">
       <SectionCard title="Your data" description="Understand what personal data TaskForce stores about you.">
         <ul className="text-sm text-muted-foreground space-y-1.5">
-          <li>• <strong className="text-foreground">Account</strong>: name, email, profile picture</li>
+          <li>• <strong className="text-foreground">{online ? "Account" : "Profile"}</strong>: name, email, profile picture</li>
           <li>• <strong className="text-foreground">Workspace activity</strong>: issues, projects, comments</li>
-          <li>• <strong className="text-foreground">Authentication tokens</strong>: stored in your browser&apos;s local storage (never shared)</li>
+          {IS_DESKTOP ? (
+            <li>
+              • <strong className="text-foreground">Access</strong>: a key made on this computer each time TaskForce
+              starts{online ? ", and the session of your account, encrypted by the system" : ""} (never shared)
+            </li>
+          ) : (
+            <li>• <strong className="text-foreground">Authentication tokens</strong>: stored in your browser&apos;s local storage (never shared)</li>
+          )}
         </ul>
         <p className="text-xs text-muted-foreground mt-3">
           Read our full{" "}
@@ -1827,19 +1841,29 @@ function PrivacyPanel() {
         </SectionCard>
       )}
 
-      <SectionCard title="Delete your data" description="Erasing your personal data is done by deleting your account.">
-        <p className="text-xs text-muted-foreground">
-          Your personal data is erased when you delete your account (GDPR Art. 17 - right to erasure). Manage this from{" "}
-          <button
-            type="button"
-            onClick={() => setSection("account")}
-            className="underline underline-offset-2 transition-colors hover:text-foreground"
-          >
-            Account
-          </button>
-          .
-        </p>
-      </SectionCard>
+      {online ? (
+        <SectionCard title="Delete your data" description="Erasing your personal data is done by deleting your account.">
+          <p className="text-xs text-muted-foreground">
+            Your personal data is erased when you delete your account (GDPR Art. 17 - right to erasure). Manage this from{" "}
+            <button
+              type="button"
+              onClick={() => setSection("account")}
+              className="underline underline-offset-2 transition-colors hover:text-foreground"
+            >
+              Account
+            </button>
+            .
+          </p>
+        </SectionCard>
+      ) : (
+        <SectionCard title="Accounts">
+          <p className="text-sm text-muted-foreground">
+            TaskForce needs no account. The online accounts of earlier versions are closed, and we have no copy of them.
+            A question about your data? Write to us at{" "}
+            <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>.
+          </p>
+        </SectionCard>
+      )}
     </div>
   )
 }
