@@ -3,8 +3,12 @@
  * par `npm run share:app`), trois changements qu'on y fait d'un clic ou le fichier entier à éditer, et le vérificateur du
  * runner, copié de même, qui le relit dans le navigateur. Rien ne part : ni le dossier, ni ce qu'on y change. Le
  * vérificateur et son moteur (420 Ko) ne se chargent qu'au premier contrôle.
+ *
+ * Le verdict d'abord : son titre et une phrase de la page, dans la région annoncée, et le focus sur le titre après chaque
+ * contrôle, qui le fait venir à l'écran sur toutes les tailles (R161, B1). Les mots du vérificateur, intacts, restent à un
+ * clic, hors de la région annoncée (B2).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, Info, RotateCcw, TriangleAlert, X } from "lucide-react";
 import exampleText from "@/lib/evidence/example-mission-2.json?raw";
 import type { Line } from "@/lib/evidence/verifier/dossier";
@@ -22,6 +26,7 @@ const ANSWER_EVENT = 17;
 const OTHER_FILE = "src/auth/session.ts";
 
 type Change = "file" | "answer" | "date" | "hand";
+type Preset = Exclude<Change, "hand">;
 
 const eventOf = (record: Dossier, seq: number): Event => {
   const found = record.events.find((event) => event.seq === seq);
@@ -36,7 +41,7 @@ const dateOf = (record: Dossier) => eventOf(record, ANSWER_EVENT).at;
 /** Une date du dossier, lisible et sans fuseau caché : il est en UTC. */
 const readable = (at: string) => `${at.slice(0, 10)} at ${at.slice(11, 16)} UTC`;
 
-function changed(change: Exclude<Change, "hand">): Dossier {
+function changed(change: Preset): Dossier {
   const record: Dossier = structuredClone(ORIGINAL);
   if (change === "file") {
     (eventOf(record, FILE_EVENT).data.facts as { path: string }[])[0].path = OTHER_FILE;
@@ -49,19 +54,39 @@ function changed(change: Exclude<Change, "hand">): Dossier {
   return record;
 }
 
-/** La phrase au-dessus des lignes du vérificateur : ce qui a été changé, et pourquoi cela se voit. */
-const WHY = "Each event carries a hash, computed from its content and from the hash of the event before it. The check computes every hash again from what the file says now";
-const SAYS: Record<Change, string> = {
-  file: `You changed which file the agent edited, in event ${FILE_EVENT}. ${WHY}: event ${FILE_EVENT} no longer gives its own, so the chain breaks there.`,
-  answer: `You turned the person's answer into a refusal, in event ${ANSWER_EVENT}. ${WHY}: event ${ANSWER_EVENT} no longer gives its own, so the chain breaks there.`,
-  date: `You moved the date of event ${ANSWER_EVENT} back one day. The date is part of what its hash covers. ${WHY}: event ${ANSWER_EVENT} no longer gives its own, so the chain breaks there.`,
-  hand: "You edited the file yourself. Here is what the check says about it.",
+/** Ce que la page dit d'un des trois changements : ce qui a changé, et pourquoi la chaîne casse là. */
+const BROKEN: Record<Preset, string> = {
+  file: `You changed which file the agent edited, in event ${FILE_EVENT}: that event no longer matches the hash it carries, so the chain breaks there.`,
+  answer: `You turned the person's answer into a refusal, in event ${ANSWER_EVENT}: that event no longer matches the hash it carries, so the chain breaks there.`,
+  date: `You moved event ${ANSWER_EVENT} back one day: its hash covers the date, so the event no longer matches the hash it carries, and the chain breaks there.`,
 };
-const ORIGINAL_SAYS =
-  "This is the record as the service wrote it, and every hash holds. The warnings are part of the result: they say what this record cannot prove.";
-/** Quand le dossier tient, le vérificateur parle de --key : ce que cela veut dire pour cet exemple, avant ses mots. */
-const KEY_SAYS =
-  "For this example, the --key check the verifier asks for cannot be made: it needs the key shown in TaskForce's comment on the pull request, and that pull request is made up, so here the seal proves nothing about who wrote the file.";
+
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * La phrase de la page sous le titre du verdict : jamais les mots du vérificateur, qui sont à un clic. Elle ne promet rien
+ * que « What it does not show » contredit : un dossier qui tient n'est pas prouvé l'original.
+ */
+function sentence(verdict: Verdict, change: Change | null, text: string): string {
+  if (verdict.ok) {
+    const holds = change === "hand" ? "Every hash still holds after your edit" : "Every hash holds";
+    return verdict.seal === "self"
+      ? `${holds}, but this example's seal is one anyone can make: for a real mission, you check it against the key in TaskForce's comment on the pull request.`
+      : `${holds}. What the verifier says, below, tells what its seal is worth.`;
+  }
+  if (change !== null && change !== "hand") return BROKEN[change];
+  if (!isJson(text)) return "What you wrote is not a JSON file, so there is nothing to check.";
+  const fails = verdict.lines.filter((line) => line.level === "fail").length;
+  if (fails === 0) return "The check cannot follow the chain of hashes to its end: what the verifier says, below, tells where it stops.";
+  return `Every hash holds, but ${fails === 1 ? "one other check fails" : `${fails} other checks fail`}: what the verifier says, below, tells which.`;
+}
 
 const MARKS: Record<Line["level"], { icon: typeof Check; className: string; label: string }> = {
   ok: { icon: Check, className: "text-ink-green", label: "Holds" },
@@ -70,13 +95,33 @@ const MARKS: Record<Line["level"], { icon: typeof Check; className: string; labe
   fail: { icon: X, className: "text-ink-red", label: "Fails" },
 };
 
-type Result = { change: Change | null; verdict: Verdict } | null;
+/**
+ * Le dernier contrôle : ce qui l'a précédé, son verdict, le texte qu'il a lu (pour savoir s'il vaut encore) et son
+ * numéro, qui ramène le focus sur le titre à chaque contrôle, même quand le verdict ne change pas.
+ */
+type Result = { change: Change | null; verdict: Verdict; text: string; at: number } | null;
+
+/** La hauteur de l'en-tête fixe du site (`scroll-padding-top`, global.css) : au-dessus, le titre serait caché. */
+const HEADER = 96;
 
 export default function EvidenceDemo() {
   const [text, setText] = useState(() => pretty(ORIGINAL));
   const [change, setChange] = useState<Change | null>(null);
   const [result, setResult] = useState<Result>(null);
   const [busy, setBusy] = useState(false);
+  const title = useRef<HTMLParagraphElement>(null);
+  const checks = useRef(0);
+  const checked = result?.at;
+
+  // Après chaque contrôle, le titre du verdict prend le focus, et vient à l'écran s'il n'y est pas : le bouton qui a
+  // lancé le contrôle, désactivé pendant le calcul, l'avait perdu.
+  useEffect(() => {
+    const element = title.current;
+    if (checked === undefined || !element) return;
+    element.focus({ preventScroll: true });
+    const box = element.getBoundingClientRect();
+    if (box.top < HEADER || box.bottom > window.innerHeight) element.scrollIntoView({ block: "center" });
+  }, [checked]);
 
   let record: Dossier | null = null;
   try {
@@ -91,13 +136,13 @@ export default function EvidenceDemo() {
     setBusy(true);
     try {
       const { verifyEvidence } = await import("@/lib/evidence/verifier/verify");
-      setResult({ change: by, verdict: await verifyEvidence(next) });
+      setResult({ change: by, verdict: await verifyEvidence(next), text: next, at: ++checks.current });
     } finally {
       setBusy(false);
     }
   };
 
-  const apply = (by: Exclude<Change, "hand">) => {
+  const apply = (by: Preset) => {
     const next = pretty(changed(by));
     setText(next);
     setChange(by);
@@ -111,29 +156,33 @@ export default function EvidenceDemo() {
     void check(next, null);
   };
 
+  // Le fichier changé à la main : un des trois changements écraserait ce qui a été tapé, sans le dire.
+  const byHand = change === "hand";
+  const unreadable = "Can't be read in the file as it is";
   const rows = [
     {
       what: "The agent edited",
-      value: record ? <code>{fileOf(record)}</code> : "?",
+      value: record ? <code>{fileOf(record)}</code> : unreadable,
       action: `Say it edited ${OTHER_FILE}`,
       by: "file" as const,
     },
     {
       what: "A person answered the agent's request to read a web page",
-      value: record ? (answerOf(record) === "ALLOWED" ? "Allowed, once" : answerOf(record) === "DENIED" ? "Refused" : answerOf(record)) : "?",
+      value: record ? (answerOf(record) === "ALLOWED" ? "Allowed, once" : answerOf(record) === "DENIED" ? "Refused" : answerOf(record)) : unreadable,
       action: "Say the person refused",
       by: "answer" as const,
     },
     {
       what: "That answer was given on",
-      value: record ? readable(dateOf(record)) : "?",
+      value: record ? readable(dateOf(record)) : unreadable,
       action: "Move it back one day",
       by: "date" as const,
     },
   ];
 
   const verdict = result?.verdict;
-  const head = verdict?.message.split("\n")[0];
+  // Le texte a changé depuis le contrôle : son verdict ne dit plus rien de ce qui est écrit.
+  const stale = result !== null && !busy && result.text !== text;
 
   return (
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
@@ -146,12 +195,17 @@ export default function EvidenceDemo() {
                 <p className="t-small text-muted-foreground">{row.what}</p>
                 <p className="t-body mt-1 font-medium">{row.value}</p>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm max-w-full" disabled={busy} onClick={() => apply(row.by)}>
+              <button type="button" className="btn btn-secondary btn-sm max-w-full" disabled={busy || byHand} onClick={() => apply(row.by)}>
                 {row.action}
               </button>
             </li>
           ))}
         </ul>
+        {byHand && (
+          <p className="t-small mt-3 text-muted-foreground">
+            You are editing the file yourself, so these three changes are off: put the original back to use them.
+          </p>
+        )}
 
         <details className="mt-6">
           <summary className="t-small cursor-pointer text-muted-foreground">Edit the whole file yourself</summary>
@@ -181,32 +235,33 @@ export default function EvidenceDemo() {
         </div>
       </div>
 
-      <div aria-live="polite" className="rounded-xl border border-border bg-card p-6">
+      <div className="rounded-xl border border-border bg-card p-6">
         <p className="t-label text-muted-foreground">The check, in your browser</p>
-        {!verdict ? (
-          <p className="t-body mt-4 text-muted-foreground">
-            Nothing checked yet. Check the record as it is, or change something first. Nothing is sent: the file and the
-            check stay on this page.
-          </p>
-        ) : (
-          <>
-            <p className={`t-h4 mt-4 flex items-center gap-2 ${verdict.ok ? "text-ink-green" : "text-ink-red"}`}>
-              {verdict.ok ? <Check className="size-5" aria-hidden="true" /> : <CircleAlert className="size-5" aria-hidden="true" />}
-              {verdict.ok ? "The record holds" : "The check fails"}
+        <div aria-live="polite">
+          {!verdict || !result ? (
+            <p className="t-body mt-4 text-muted-foreground">
+              Nothing checked yet. Check the record as it is, or change something first. Nothing is sent: the file and the
+              check stay on this page.
             </p>
-            {verdict.ok ? (
-              <>
-                <p className="t-body mt-3">{result?.change ? SAYS[result.change] : ORIGINAL_SAYS}</p>
-                <p className="t-body mt-3">{KEY_SAYS}</p>
-                <p className="t-small mt-4 text-muted-foreground">What the verifier says:</p>
-                <p className="t-small mt-1 font-medium [overflow-wrap:anywhere]">{head}</p>
-              </>
-            ) : (
-              <>
-                <p className="t-body mt-3 font-medium [overflow-wrap:anywhere]">{head}</p>
-                <p className="t-body mt-3">{result?.change ? SAYS[result.change] : ORIGINAL_SAYS}</p>
-              </>
-            )}
+          ) : (
+            <div className={stale ? "opacity-50" : undefined}>
+              <p
+                ref={title}
+                tabIndex={-1}
+                className={`t-h4 mt-4 flex items-center gap-2 ${verdict.ok ? "text-ink-green" : "text-ink-red"}`}
+              >
+                {verdict.ok ? <Check className="size-5" aria-hidden="true" /> : <CircleAlert className="size-5" aria-hidden="true" />}
+                {verdict.ok ? "The record holds" : "The check fails"}
+              </p>
+              <p className="t-body mt-3">{sentence(verdict, result.change, result.text)}</p>
+            </div>
+          )}
+          {stale && <p className="t-small mt-3 font-medium">The file has changed since this check: check it again to see what it says now.</p>}
+        </div>
+        {verdict && (
+          <details className={`mt-5 ${stale ? "opacity-50" : ""}`}>
+            <summary className="t-small cursor-pointer text-muted-foreground">What the verifier says</summary>
+            <p className="t-small mt-3 font-medium [overflow-wrap:anywhere]">{verdict.message.split("\n")[0]}</p>
             {verdict.lines.length > 0 && (
               <ul className="mt-3 space-y-2">
                 {verdict.lines.map((line, index) => {
@@ -221,7 +276,7 @@ export default function EvidenceDemo() {
                 })}
               </ul>
             )}
-          </>
+          </details>
         )}
       </div>
     </div>
