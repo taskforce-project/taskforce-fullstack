@@ -2,6 +2,7 @@ package com.taskforce.tf_api.core.model;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -116,6 +117,46 @@ public class DeliveryRunApproval extends AuditableEntity {
     @Column(nullable = false)
     @Builder.Default
     private boolean binding = false;
+
+    /** Ce que la poussée couvre aussi quand la personne le choisit : {@code pr.open} (V143, B2) ; nul pour une autre demande. */
+    @Column(length = 32)
+    private String covers;
+
+    /** Ce que la personne a choisi pour une demande qui couvre : {@link #PUSH_AND_OPEN} ou {@link #PUSH_ONLY} (V143). */
+    @Column(length = 16)
+    private String choice;
+
+    /** La pull request que la demande montre, en entier, telle que le runner la déclare, et son empreinte (V143). */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private Delivery delivery;
+
+    /** L'accord de la poussée qui a couvert cette demande de pull request : elle est passée sans carte (V143). */
+    @Column(name = "covered_by")
+    private Long coveredBy;
+
+    /** L'accord a couvert sa pull request : il ne sert qu'une fois (V143). */
+    @Column(name = "used_at")
+    private LocalDateTime usedAt;
+
+    public static final String PR_OPEN = "pr.open";
+    public static final String PUSH_AND_OPEN = "PUSH_AND_OPEN";
+    public static final String PUSH_ONLY = "PUSH_ONLY";
+
+    /**
+     * Une pull request telle qu'elle partira : son titre et son corps, que le runner a rendus inertes et que la personne lit
+     * en entier, puis ce que le runner déclare (le commit, la base, le dépôt et sa visibilité) ; {@code facts} : les faits
+     * de la poussée qui la couvre, que la demande de la pull request doit reprendre ; {@code digest} : l'empreinte que le
+     * serveur calcule sur ce qu'il garde ({@code DeliveryAgreements.digest}).
+     */
+    public record Delivery(String title, String body, String head, String base, String repo, String visibility,
+                           Map<String, String> facts, String digest) {
+    }
+
+    /** Une poussée qui couvre la pull request, quand la personne choisit « Push and open the pull request ». */
+    public boolean coversPullRequest() {
+        return PR_OPEN.equals(covers);
+    }
 
     /** Les obligations de l'accord, telles que le moteur les a rendues ; nulles pour un accord ordinaire. */
     public RulesEngine.Obligations obligations() {

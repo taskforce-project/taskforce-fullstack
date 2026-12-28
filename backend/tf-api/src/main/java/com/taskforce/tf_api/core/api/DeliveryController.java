@@ -239,7 +239,7 @@ public class DeliveryController {
     ) {
         boolean allow = "ALLOW".equals(request.decision());
         String scope = activityService.decide(slug, runId, approvalId, allow, request.forMission(), request.reason(),
-            resolveUserId(jwt));
+            request.choice(), resolveUserId(jwt));
         return ResponseEntity.ok(ApiResponse.success(decisionMessage(allow, scope), null));
     }
 
