@@ -1,11 +1,7 @@
 #!/usr/bin/env node
-// Bump la version PRODUIT unique de TaskForce, affichée dans les DEUX footers (app + landing).
-//
-// La valeur est dupliquee dans deux contextes de build isoles (l'image Docker frontend n'a que
-// frontend/, la landing que landing-page/) : on garde donc en sync
-//   - frontend/product-version.json      (lu par next.config -> footer app)
-//   - landing-page/src/product-version.ts (lu par le footer landing)
-// Source de verite = frontend/product-version.json.
+// Bump la version PRODUIT unique de TaskForce, dans frontend/product-version.json (lu par next.config,
+// puis par l'app, et par release.yml pour le tag taskforce-v<version>). Le site ne la montre plus : son
+// pied de page dit la version de l'app desktop qu'on telecharge (landing-page/src/lib/release.ts).
 //
 // Usage :
 //   node scripts/bump-product-version.mjs <major|minor|patch>   (bump relatif depuis la valeur courante)
@@ -22,7 +18,6 @@ import { dirname, join } from "node:path";
 const arg = (process.argv[2] || "").toLowerCase();
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const FRONT_JSON = join(root, "frontend", "product-version.json");
-const LANDING_TS = join(root, "landing-page", "src", "product-version.ts");
 
 const json = JSON.parse(readFileSync(FRONT_JSON, "utf8"));
 const m = String(json.version).match(/^(\d+)\.(\d+)\.(\d+)$/);
@@ -50,7 +45,5 @@ if (arg === "set") {
 }
 
 writeFileSync(FRONT_JSON, JSON.stringify({ version: next }, null, 2) + "\n");
-const ts = readFileSync(LANDING_TS, "utf8");
-writeFileSync(LANDING_TS, ts.replace(/(PRODUCT_VERSION\s*=\s*)"\d+\.\d+\.\d+"/, `$1"${next}"`));
 
-console.log(`Version produit : ${json.version} -> ${next} (${arg}) [frontend + landing sync]`);
+console.log(`Version produit : ${json.version} -> ${next} (${arg})`);
