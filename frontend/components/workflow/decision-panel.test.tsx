@@ -111,7 +111,10 @@ describe("DecisionPanel", () => {
     render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)} now={now}
       approval={approval(9, { tool: "git push", summary: "Push the branch and open a pull request", coversPullRequest: true, delivery })} />)
 
-    expect(screen.getByText(/^Here you can push the branch only\./)).toBeInTheDocument()
+    expect(screen.getByText(/^Here you can push the branch only\./)).toHaveTextContent(
+      "Here you can push the branch only. To open the pull request with it, decide from the task's card, where you can read its full text.")
+    // La carte de la tâche s'ouvre d'un clic, par-dessus le tableau du projet.
+    expect(screen.getByRole("link", { name: "the task's card" })).toHaveAttribute("href", expect.stringMatching(/\?issue=\d+$/))
     expect(screen.queryByRole("button", { name: "Push and open the pull request" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Push only" }))

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -17,6 +18,7 @@ import { useDeliveryStore } from "@/lib/store/delivery-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useUserStore } from "@/lib/store/user-store"
 import { parseServerDate } from "@/lib/utils/server-date"
+import { issuePath } from "@/lib/window/pane"
 import { momentWords } from "@/lib/workflow/sentence"
 
 /** La raison d'une décision, au plus, comme le serveur la borne. */
@@ -67,6 +69,8 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
   const unread = foldedRequest(approval) && unfoldedId !== approval.id
   // La pull request qui suivrait la poussée ne se lit pas ici : l'accord vaut la poussée seule, et le panneau le dit (B2).
   const pushOnly = approval.coversPullRequest === true && Boolean(approval.delivery)
+  // La carte de la tâche, où la pull request se lit en entier : un lien, dans la phrase même (a256b2e sur #609).
+  const [beforeCard, afterCard] = t.pushOnlyHere.split("{card}")
 
   if (expired && approval.expiresAt) {
     return <p className="text-sm text-muted-foreground">{fillText(t.expired, { time: momentWords(approval.expiresAt, now) })}</p>
@@ -118,7 +122,13 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
         <Label htmlFor={fieldId} className="text-xs">{t.why}</Label>
         <Input id={fieldId} value={why} maxLength={REASON_MAX} onChange={(event) => setWhy(event.target.value)} className="h-8 text-sm" />
       </div>
-      {pushOnly && <p className="text-xs text-muted-foreground">{t.pushOnlyHere}</p>}
+      {pushOnly && (
+        <p className="text-xs text-muted-foreground">
+          {beforeCard}
+          <Link href={issuePath(slug, projectId, run.issueId)} className="underline underline-offset-2 hover:text-foreground">{t.taskCard}</Link>
+          {afterCard}
+        </p>
+      )}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {approval.binding && <p className="mr-auto text-xs text-muted-foreground">{t.final}</p>}
         <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void onDecide(false)}>
