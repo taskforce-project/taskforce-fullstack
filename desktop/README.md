@@ -5,8 +5,9 @@ data on the disk. It needs no account: the person types a name and starts, and n
 
 - **Online accounts, off for now.** Until our account service is online, the app never calls it: no sign-in, no
   license renewal, no account photo, no payment (`src/online-accounts.ts`). Two switches go together: `PRODUCTION_ACCOUNTS` in the shell, or `TF_DESKTOP_ACCOUNTS=1` in a development build only,
-  and `NEXT_PUBLIC_ACCOUNTS=true` when the interface is built (`frontend/lib/desktop-accounts.ts`). If either is
-  missing, everything stays off. With accounts off, a profile already linked to an account opens as it does offline,
+  and `NEXT_PUBLIC_ACCOUNTS=true` when the interface is built (`frontend/lib/desktop-accounts.ts`). The interface
+  shows accounts only with both; what the shell asks the service follows the shell's switch alone, so the release
+  keeps the two equal, and a test compares the shell's with the release workflow's. With accounts off, a profile already linked to an account opens as it does offline,
   with no question; from Settings > Account, other work linked to an account opens after a confirmation that names the
   account, without signing in. The link is kept and nothing is deleted. The rest of this page describes the app with
   accounts on.
