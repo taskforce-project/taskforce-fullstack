@@ -84,7 +84,7 @@ describe("approvalWords", () => {
 
 describe("visibilityUnknown", () => {
   const delivery = { title: "X", body: "", head: "a".repeat(40), base: "main", repo: "acme/web" };
-  it("se lit sur la pull request montrée, sinon sur la demande du runner, et seulement pour une poussée (a256b2e sur #609)", () => {
+  it("se lit sur la pull request montrée, sinon sur la demande du runner, et seulement pour une poussée", () => {
     const push = { action: "git.push", askedBy: "runner" as const, summary: "Push the branch tf/X to acme/web (visibility unknown)" };
     expect(visibilityUnknown({ ...push, delivery: null })).toBe(true);
     expect(visibilityUnknown({ ...push, summary: "Push the branch tf/X to acme/web (private)", delivery: null })).toBe(false);

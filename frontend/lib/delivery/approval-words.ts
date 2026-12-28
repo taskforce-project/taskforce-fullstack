@@ -45,7 +45,7 @@ export function approvalWords(approval: Asked, t: MissionTexts, want?: string): 
 }
 
 /**
- * Une poussée dont TaskForce n'a pas pu lire la visibilité du dépôt : sa carte ne la dit pas privée (a256b2e sur #609).
+ * Une poussée dont TaskForce n'a pas pu lire la visibilité du dépôt : sa carte ne la dit pas privée.
  * Lue sur la pull request montrée, sinon sur la demande telle que le runner l'écrit, la visibilité entre parenthèses à la
  * fin (`Push the branch … to … (visibility unknown)`).
  */

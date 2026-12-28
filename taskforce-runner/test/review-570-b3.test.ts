@@ -75,7 +75,7 @@ describe("B3 : une reprise part avec le contenu du dehors de ce qu'elle continue
     assert.match(both.message, /\[KO\] Events 7, 9, 12: the mission continues mission 60 with the conversation it resumes and what its chain read on the web in hand from its start/);
   });
 
-  it("une raison que ce runner ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object (survivant d'af13)", async () => {
+  it("une raison que ce runner ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object", async () => {
     // Un serveur plus récent peut donner une autre raison : la reprise part avec untrusted quand même.
     assert.equal(continuesOutside({ sessionId: null, outside: ["mail"] }), true);
     assert.equal(continuesOutside({ sessionId: null, outside: ["constructor"] }), true);

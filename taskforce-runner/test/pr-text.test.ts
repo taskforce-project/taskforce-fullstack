@@ -132,7 +132,7 @@ describe("le corps de la pull request", () => {
   });
 });
 
-// Collée à un souligné ou à une lettre accentuée, une mention ou une référence agit encore sur GitHub (af13, #609) : seule
+// Collée à un souligné ou à une lettre accentuée, une mention ou une référence agit encore sur GitHub : seule
 // une lettre ou un chiffre ASCII juste avant la laisse en paix, dans le corps, le titre et les commits.
 describe("une mention ou une référence collée à un souligné ou à une lettre accentuée", () => {
   const forms = ["_@nom_", "__GH-1__", "_#12_", "\u00e9@nom"];

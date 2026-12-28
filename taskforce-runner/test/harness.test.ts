@@ -515,7 +515,7 @@ describe("la poussée et la pull request, en un accord", () => {
     const allows: RulesBundle = { ...asks, rules: [{ ...asks.rules[0]!, id: "push-ok", effect: "allow", class: "reversible" }] };
     assert.equal(canCover(allows, facts), false);
     // Une pull request, ou une poussée, que les règles demandent à d'autres personnes ou à plus d'une signature : la
-    // pull request reste à part, sans quoi la carte offrirait « Push and open » puis une seconde demande (af13, #609).
+    // pull request reste à part, sans quoi la carte offrirait « Push and open » puis une seconde demande.
     const signed = { ...asks.rules[0]!, id: "pr-signed", when: { action: "pr.open" }, require: { signatures: 2 } };
     assert.equal(canCover({ ...asks, rules: [...asks.rules, signed] }, facts), false);
     const named = { ...asks.rules[0]!, id: "pr-admin", when: { action: "pr.open" }, require: { approvers: ["role:admin"] } };

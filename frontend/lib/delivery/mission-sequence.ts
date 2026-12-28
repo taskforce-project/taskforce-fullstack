@@ -441,7 +441,7 @@ type Requested = Pick<DeliveryRunApproval, "tool" | "summary"> & Partial<Pick<De
 
 /**
  * Ce que la demande veut faire, sur la carte et dans l'étape où elle attend : la poussée qui couvre sa pull request le dit
- * avec elle, dans les mots de sa carte (a256b2e sur #609). Le panneau du workflow, qui n'y accorde que la poussée, garde
+ * avec elle, dans les mots de sa carte. Le panneau du workflow, qui n'y accorde que la poussée, garde
  * {@link requestWant}.
  */
 function askedWant(approval: Requested, run: SequencedRun, t: SequenceTexts): string {

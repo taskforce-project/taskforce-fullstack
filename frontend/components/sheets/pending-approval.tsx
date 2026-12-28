@@ -81,7 +81,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const dt = t.delivery
   const asked = approvalWords(approval, t, requestWant(approval, run, sequence))
   // La poussée qui couvre sa pull request le dit dès le titre, avec le verbe de ses boutons (B2, m6 de #609).
-  // Une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée (a256b2e sur #609).
+  // Une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée.
   const unsure = visibilityUnknown(approval)
   const words = covers && delivery
     ? { ...asked, title: `${t.taskforce} ${t.wantsTo} ${dt.want}`, will: fillText(dt.will, { repo: delivery.repo }), ifRefused: dt.ifRefused }
@@ -147,8 +147,8 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
     </div>
   )
 
-  // Qui pourra lire la pull request, et ce qu'elle déclenche, à côté des boutons : sur un dépôt public, plus que le code part
-  // (af13 sur #609). Une visibilité inconnue ne s'accorde pas avec la poussée : le serveur ne propose pas les trois choix.
+  // Qui pourra lire la pull request, et ce qu'elle déclenche, à côté des boutons : sur un dépôt public, plus que le code part.
+  // Une visibilité inconnue ne s'accorde pas avec la poussée : le serveur ne propose pas les trois choix.
   const reach = delivery && approval.canDecide ? (
     <div className="flex flex-col gap-0.5 text-[11px]">
       {delivery.visibility === "public"
@@ -202,7 +202,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
               {reach}
               {buttons}
             </div>
-            {/* L'aide redit les noms des boutons : elle se lit une fois, hors de la rangée qui reste en vue (a256b2e sur #609). */}
+            {/* L'aide redit les noms des boutons : elle se lit une fois, hors de la rangée qui reste en vue. */}
             {covers && <span className="text-[11px] text-muted-foreground">{dt.hint}</span>}
             {obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
             <span className="text-[11px] text-muted-foreground">{deadline}</span>
