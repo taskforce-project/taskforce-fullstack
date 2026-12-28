@@ -2,13 +2,13 @@
 /**
  * Migrate : d'anciens liens mènent ici. La webapp hébergée n'est plus en ligne ; la page le dit, montre comment passer
  * d'un ordinateur à l'autre avec le fichier d'espace (Settings > General > Workspace file, puis Import a workspace file,
- * les libellés de l'app), et invite à nous écrire si des projets y sont restés, sans promettre qu'on les retrouve.
+ * les libellés de l'app), et dit que les projets restés sur la web app ne se retrouvent pas : ses serveurs nous sont
+ * perdus, sans copie. Un fichier d'espace exporté de la web app s'importe toujours (format taskforce-workspace 1).
  */
 import BaseLayout from "@/layouts/BaseLayout.astro";
 import PageHero from "@/components/site/PageHero.astro";
 import SectionHead from "@/components/site/SectionHead.astro";
 import CtaBand from "@/components/site/CtaBand.astro";
-import ContactAddress from "@/components/site/ContactAddress";
 
 const WEB_APP_HOST = "app.taskforce-project.fr";
 
@@ -50,14 +50,12 @@ const STEPS = [
 
   <section class="pb-16">
     <div class="container-site">
-      <div class="wash wash-yellow flex flex-col gap-4 p-8 sm:flex-row sm:items-center sm:justify-between sm:p-10">
-        <div>
-          <p class="t-h3">Projects left on the web app?</p>
-          <p class="t-body mt-2 max-w-xl">
-            Write to us with the email address of your account and what it held. We can't promise they can be recovered.
-          </p>
-        </div>
-        <ContactAddress client:load />
+      <div class="wash wash-yellow p-8 sm:p-10">
+        <p class="t-h3">Projects left on the web app?</p>
+        <p class="t-body mt-2 max-w-xl">
+          We can't recover them: the web app's servers are gone for us, and we have no copy. If you exported a workspace
+          file before, you can still import it in the app.
+        </p>
       </div>
     </div>
   </section>
