@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 async function contentSecurityPolicy(): Promise<string> {
@@ -40,5 +42,28 @@ describe("the pages of the online service only", () => {
 
     vi.stubEnv("NEXT_PUBLIC_DESKTOP", "false")
     expect(await redirected()).not.toContain("/billing/:path*")
+  })
+})
+
+/** Le numéro que l'app montre : celui du produit sur le web, celui de l'app installée dans l'app desktop. */
+describe("the version the app shows", () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  const versionOf = (file: string): string => (JSON.parse(readFileSync(file, "utf8")) as { version: string }).version
+
+  async function shown(): Promise<string | undefined> {
+    vi.resetModules()
+    const { default: config } = await import("./next.config")
+    return config.env?.NEXT_PUBLIC_APP_SEMVER
+  }
+
+  it("is the product's on the web", async () => {
+    vi.stubEnv("NEXT_PUBLIC_DESKTOP", "false")
+    expect(await shown()).toBe(versionOf("./product-version.json"))
+  })
+
+  it("is the installed app's in the desktop app, as its installer and its updates say", async () => {
+    vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
+    expect(await shown()).toBe(versionOf("../desktop/package.json"))
   })
 })
