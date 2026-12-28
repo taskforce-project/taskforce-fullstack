@@ -138,7 +138,7 @@ const AI_TIERS = [
                               <Download aria-hidden="true" />
                             </a>
                           ) : (
-                            <span class="btn btn-secondary btn-sm" aria-disabled="true" aria-label={`${f.os === "mac" ? "Coming soon" : "Not published yet"} for ${f.name}, ${p.detail}`}>
+                            <span class="btn btn-secondary btn-sm" role="img" aria-disabled="true" aria-label={`${f.os === "mac" ? "Coming soon" : "Not published yet"} for ${f.name}, ${p.detail}`}>
                               <Download aria-hidden="true" />
                             </span>
                           )}
@@ -179,7 +179,7 @@ const AI_TIERS = [
       >
         <Fragment slot="title">Pick the AI that fits <span class="t-word">your machine.</span></Fragment>
       </SectionHead>
-      <div class="card-white mt-14 overflow-x-auto sm:mt-16" data-reveal>
+      <div class="card-white mt-14 overflow-x-auto sm:mt-16" tabindex="0" data-reveal>
         <table class="w-full min-w-[640px] border-collapse text-left text-[15px]">
           <caption class="sr-only">Suggested local models by computer</caption>
           <thead>
@@ -266,7 +266,7 @@ const AI_TIERS = [
           <ol class="install-steps t-small mt-2">
             <li>
               In a terminal, in the folder of the file:
-              <code class="install-cmd">sudo apt install ./{fileName("linux-deb", "TaskForce-amd64.deb")}</code>
+              <code class="install-cmd" tabindex="0">sudo apt install ./{fileName("linux-deb", "TaskForce-amd64.deb")}</code>
               apt installs what TaskForce needs with it.
             </li>
             <li>Open TaskForce from your applications.</li>
@@ -275,12 +275,12 @@ const AI_TIERS = [
           <ol class="install-steps t-small mt-2">
             <li>
               Make it executable:
-              <code class="install-cmd">chmod +x {fileName("linux-appimage", "TaskForce-x86_64.AppImage")}</code>
+              <code class="install-cmd" tabindex="0">chmod +x {fileName("linux-appimage", "TaskForce-x86_64.AppImage")}</code>
               then open it from your file manager, or with <code>./{fileName("linux-appimage", "TaskForce-x86_64.AppImage")}</code>.
             </li>
             <li>
               On Ubuntu 22.04 and later, AppImages need libfuse2 first:
-              <code class="install-cmd">sudo apt install libfuse2</code>
+              <code class="install-cmd" tabindex="0">sudo apt install libfuse2</code>
               (the package is libfuse2t64 on Ubuntu 24.04).
             </li>
           </ol>
