@@ -293,13 +293,15 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           summary: cut(`${report}\n\n${commits} commit(s) on local branch ${worktree.branch} (push disabled on this runner).`, 7900),
         };
       } else {
-        // Les sorties suivent les règles de la mission (§8.4) : ce qui est demandé attend la personne qui a délégué.
-        const where = `${claim.repoFullName} (${visibility ?? "visibility unknown"})`;
+        // Les sorties suivent les règles de la mission (§8.4) : ce qui est demandé attend la personne qui a délégué. La
+        // visibilité se relit ici, juste avant la carte : un dépôt devenu public pendant la mission ne s'y dit pas privé.
+        const shown = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
+        const where = `${claim.repoFullName} (${shown ?? "visibility unknown"})`;
         const branch = worktree.branch;
         // Une reprise pousse sur la branche de la pull request déjà ouverte : elle se met à jour, il n'y en a pas d'autre.
         let url: string | undefined = followUp?.pullRequestUrl ?? undefined;
         const opens = config.openPullRequest && !url;
-        const pushFacts = { ...exitFacts("git.push", branch, visibility), ...exposure.facts() };
+        const pushFacts = { ...exitFacts("git.push", branch, shown), ...exposure.facts() };
         const head = await headSha(worktree.path);
         // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2).
         const origin = await originRepo(worktree.path);
@@ -343,10 +345,10 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
               await traceExit(relay, "gh pr create", { go: false, why });
               note = `\n\nBranch ${branch} pushed, no pull request: ${why}.`;
             } else {
-              const covered = delivery !== undefined && stillCovered(push, visibility, now);
+              const covered = delivery !== undefined && stillCovered(push, shown, now);
               // La visibilité a changé depuis l'accord : la pull request se redemande, et la carte dit pourquoi.
               const changed = agreement !== undefined && !covered
-                ? `: the repository was ${visibility ?? "of unknown visibility"} when you approved, it is ${now ?? "of unknown visibility"} now`
+                ? `: the repository was ${shown ?? "of unknown visibility"} when you approved, it is ${now ?? "of unknown visibility"} now`
                 : "";
               if (changed) log.warn(`Pull request asked again${changed}.`);
               const pr = await judgeExit(rules, { ...exitFacts("pr.open", branch, now), ...exposure.facts() }, "gh pr create",
