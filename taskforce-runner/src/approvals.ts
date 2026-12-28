@@ -481,19 +481,23 @@ export class ApprovalServer {
   /**
    * Avant de juger un appel pendant qu'un appel à TaskForce n'est pas lu : la sortie de Claude Code, écrite dans l'ordre,
    * montre cet appel après chaque résultat que l'agent a reçu avant de l'écrire. L'attendre, c'est savoir si l'un d'eux
-   * a échappé au hook. Borné : une sortie qui ne le montre pas ne retient pas la mission.
+   * a échappé au hook. Borné : passé ce délai, un appel à TaskForce encore non lu compte comme un texte du dehors entier.
    */
   private async caughtUp(id: unknown): Promise<void> {
     if (this.shown === null || typeof id !== "string" || this.shown.has(id) || !this.options.exposure?.waiting) return;
-    await new Promise<void>((resolve) => {
-      const done = (): void => {
+    const shown = await new Promise<boolean>((resolve) => {
+      const done = (seen: boolean): void => {
         clearTimeout(timer);
         this.behind.delete(id);
-        resolve();
+        resolve(seen);
       };
-      const timer = setTimeout(done, this.options.streamWaitMs ?? STREAM_WAIT_MS);
-      this.behind.set(id, done);
+      const timer = setTimeout(() => done(false), this.options.streamWaitMs ?? STREAM_WAIT_MS);
+      this.behind.set(id, () => done(true));
     });
+    if (!shown && this.options.exposure.waiting) {
+      this.options.exposure.unseen();
+      log.warn("Claude Code's output did not catch up while a TaskForce answer was unread. It counts as text from outside.");
+    }
   }
 
   /** Vrai si l'appel d'outil `id` est passé par `PreToolUse` (le fil de détente de la porte, stream.ts). */

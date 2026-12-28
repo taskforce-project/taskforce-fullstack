@@ -83,6 +83,14 @@ export class Exposure {
     return true;
   }
 
+  /**
+   * Un appel au serveur MCP de TaskForce n'est pas lu, et la sortie de Claude Code ne montre pas à temps ce que l'agent a
+   * reçu : dans le doute, la mission a un texte du dehors entier en main.
+   */
+  unseen(): void {
+    if (this.open.size > 0) this.outside = true;
+  }
+
   /** Une action vient de partir : si elle rapporte un contenu de dehors (le web), la mission l'a désormais en main. */
   took(facts: Facts[]): void {
     if (facts.some((f) => f.action === "web.fetch" || f.action === "web.search")) this.outside = true;

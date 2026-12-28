@@ -70,6 +70,14 @@ describe("Exposure : l'état léger, et une réponse que le runner n'a pas lue",
     assert.equal(exposure.waiting, false);
   });
 
+  it("rien d'ouvert : une sortie en retard ne marque rien", () => {
+    const exposure = Exposure.forMission("acme/app", "private");
+    exposure.asked("t1");
+    exposure.answered("t1", reply({ issues: [] }));
+    exposure.unseen();
+    assert.equal(exposure.untrusted, false);
+  });
+
   it("un résultat d'un appel que la porte n'a pas laissé partir ne compte pas", () => {
     const exposure = Exposure.forMission("acme/app", "private");
     assert.equal(exposure.rendered("never-asked"), false);
@@ -189,15 +197,17 @@ describe("le serveur local lit la réponse de chaque outil du serveur MCP de Tas
     }
   });
 
-  it("une sortie qui ne montre pas l'appel ne retient la décision que le temps borné", async () => {
-    const { server } = await started();
+  it("une sortie qui ne rattrape pas la décision à temps, une réponse de TaskForce non lue : la mission a un texte du dehors", async () => {
+    const { server, exposure } = await started();
     try {
       const read = { tool_name: "mcp__taskforce__get_issue", tool_input: { issueId: 3 }, tool_use_id: "toolu_1", cwd: WORK };
       await post(server, "/pre-tool-use", { hook_event_name: "PreToolUse", ...read });
       const before = Date.now();
-      assert.equal(await decision(await post(server, "/pre-tool-use", { hook_event_name: "PreToolUse", ...page, tool_use_id: "toolu_2" })), "allow");
+      await post(server, "/pre-tool-use", { hook_event_name: "PreToolUse", ...page, tool_use_id: "toolu_2" });
       const waited = Date.now() - before;
       assert.ok(waited >= 400 && waited < 2_000, `waited ${waited} ms`);
+      assert.equal(exposure.untrusted, true);
+      assert.deepEqual(asked, ["WebFetch"]);
     } finally {
       await server.stop();
     }
