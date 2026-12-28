@@ -275,13 +275,13 @@ export async function runSetup(worktree: Worktree, commands: string[][]): Promis
  * Valide ce que l'agent aurait laissé non commité, puis compte les commits de la branche. Un agent qui
  * oublie de commiter ne doit pas faire perdre son travail, ni produire une PR vide.
  */
-export async function finalizeCommits(worktree: Worktree, claim: Claim): Promise<number> {
+export async function finalizeCommits(worktree: Worktree, claim: Claim, attribution = false): Promise<number> {
   const status = await runOrThrow("git", ["-C", worktree.path, "status", "--porcelain"]);
   if (status) {
     await runOrThrow("git", ["-C", worktree.path, "add", "-A"]);
     await runOrThrow("git", ["-C", worktree.path, "commit", "-m", pullRequestTitle(claim.issueKey, claim.title)]);
   }
-  await inertCommits(worktree);
+  await inertCommits(worktree, attribution);
   const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", `${worktree.base}..HEAD`]);
   return Number.parseInt(count, 10) || 0;
 }
@@ -289,10 +289,12 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim): Promise
 /**
  * Les messages des commits de la mission, que l'agent écrit, rendus inertes avant de quitter le poste (pr-text.ts,
  * {@link inertPlain}) : à la fusion, aucun ne ferme une issue, et aucun ne cite une issue d'un commit qu'une personne n'a
- * pas écrit. Rien n'est réécrit quand aucun message ne change ; sinon chaque commit est refait sur le même arbre, avec son
- * auteur, son committeur et leurs dates, et la branche avance sur le dernier. Rend le nombre de messages changés.
+ * pas écrit. Une ligne `Co-authored-by:` que l'agent écrit tombe : elle attribuerait le commit à quelqu'un qui n'y est
+ * pour rien ; seule reste celle de Claude Code quand la personne l'a réglé (`agent.attribution`). Rien n'est réécrit quand
+ * aucun message ne change ; sinon chaque commit est refait sur le même arbre, avec son auteur, son committeur et leurs
+ * dates, et la branche avance sur le dernier. Rend le nombre de messages changés.
  */
-export async function inertCommits(worktree: Pick<Worktree, "path" | "base">): Promise<number> {
+export async function inertCommits(worktree: Pick<Worktree, "path" | "base">, attribution = false): Promise<number> {
   const dir = worktree.path;
   const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", `${worktree.base}..HEAD`]);
   const commits = listed.split(/\r?\n/).filter(Boolean).map((line) => line.trim().split(/\s+/));
@@ -301,7 +303,7 @@ export async function inertCommits(worktree: Pick<Worktree, "path" | "base">): P
   for (const [sha] of commits) {
     if (!sha) continue;
     const message = await runOrThrow("git", ["-C", dir, "log", "-1", "--format=%B", sha], { raw: true });
-    const inert = inertPlain(message);
+    const inert = inertPlain(withoutCoAuthors(message, attribution));
     if (inert !== message) changed++;
     messages.set(sha, inert);
   }
@@ -328,6 +330,18 @@ export async function inertCommits(worktree: Pick<Worktree, "path" | "base">): P
   if (!newHead) return 0;
   await runOrThrow("git", ["-C", dir, "update-ref", "-m", "TaskForce: inert commit messages", "HEAD", newHead, head]);
   return changed;
+}
+
+/** Une ligne qui attribue le commit sur GitHub, quelle que soit sa casse. */
+const CO_AUTHOR = /^\s*co-authored-by\s*:/i;
+/** Celle que Claude Code écrit quand la personne le règle (`agent.attribution`). */
+const OWN_ATTRIBUTION = /<noreply@anthropic\.com>\s*$/i;
+
+/** Le message sans les lignes `Co-authored-by:`, sauf celle que le réglage de la personne demande ; tel quel sans elles. */
+export function withoutCoAuthors(message: string, attribution: boolean): string {
+  const lines = message.split("\n");
+  const kept = lines.filter((line) => !CO_AUTHOR.test(line) || (attribution && OWN_ATTRIBUTION.test(line)));
+  return kept.length === lines.length ? message : `${kept.join("\n").replace(/\s+$/, "")}\n`;
 }
 
 /** Le commit où est la branche de la mission. */

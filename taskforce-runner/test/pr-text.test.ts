@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { Claim } from "../src/api.js";
-import { inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote } from "../src/git.js";
+import { inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote, withoutCoAuthors } from "../src/git.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
 
 // Ce que le runner écrit sur GitHub, rendu inerte (B2) : rien du texte d'un modèle ou d'une issue importée n'y agit.
@@ -178,6 +178,23 @@ describe("une mention ou une référence collée à un souligné ou à une lettr
   });
 });
 
+// Une ligne `Co-authored-by:` que l'agent écrit attribuerait le commit, sur GitHub, à quelqu'un qui n'y est pour rien.
+describe("les lignes qui attribuent un commit", () => {
+  const message = "Fix the footer\n\nCo-authored-by: Someone <someone@example.com>\nco-authored-by: Claude <noreply@anthropic.com>\n";
+
+  it("tombent toutes, sans le réglage de la personne", () => {
+    assert.equal(withoutCoAuthors(message, false), "Fix the footer\n");
+  });
+
+  it("avec le réglage (`agent.attribution`), seule reste celle de Claude Code", () => {
+    assert.equal(withoutCoAuthors(message, true), "Fix the footer\n\nco-authored-by: Claude <noreply@anthropic.com>\n");
+  });
+
+  it("un message sans elles reste tel quel", () => {
+    assert.equal(withoutCoAuthors("Fix\n\n", false), "Fix\n\n");
+  });
+});
+
 describe("le dépôt d'un remote", () => {
   const cases: Array<[string, string | null]> = [
     ["https://github.com/acme/web.git", "acme/web"],
@@ -226,5 +243,13 @@ describe("les messages des commits, rendus inertes avant de partir", () => {
     assert.equal(git("log", "-1", "--format=%s", "HEAD~1"), "Add b");
     assert.equal(git("rev-list", "--count", `${base}..HEAD`), "2");
     assert.equal(git("status", "--porcelain"), "");
+  });
+
+  it("une ligne `Co-authored-by:` de l'agent tombe avant que le commit ne parte", async () => {
+    writeFileSync(join(root, "d.txt"), "d");
+    git("add", "d.txt");
+    git("commit", "--quiet", "-m", "Add d\n\nCo-authored-by: Someone <someone@example.com>");
+    assert.equal(await inertCommits({ path: root, base }), 1);
+    assert.equal(git("log", "-1", "--format=%B"), "Add d");
   });
 });

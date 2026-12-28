@@ -221,7 +221,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
         stopped: ({ changes }) => changes.finish(),
         then: async (outcome, { repo, open, changes }) => {
-          const commits = await finalizeCommits(open, claim);
+          const commits = await finalizeCommits(open, claim, config.agent.attribution);
           if (commits > 0) head = await headOf(open.path);
           // L'état final, relu dans les commits : ce que les tests écriront ensuite ne compte pas.
           await changes.finish(() => repoChanges(open.path, open.baseSha));
