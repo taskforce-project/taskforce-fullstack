@@ -10,8 +10,10 @@ import org.keycloak.admin.client.resource.UserResource;
 import org.keycloak.admin.client.resource.UsersResource;
 import org.jboss.resteasy.client.exception.WebApplicationExceptionWrapper;
 import org.keycloak.representations.idm.CredentialRepresentation;
+import org.keycloak.representations.idm.FederatedIdentityRepresentation;
 import org.keycloak.representations.idm.OAuth2ErrorRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
+import org.keycloak.representations.idm.UserSessionRepresentation;
 import org.keycloak.util.JsonSerialization;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Profile;
@@ -202,14 +204,24 @@ public class KeycloakAdminService implements KeycloakService {
             : "This password doesn't meet the password rules: " + rule + ". Choose another one.";
     }
 
-    /** Retire le mot de passe d'un utilisateur ; ses autres moyens d'entrer restent. */
     @Override
-    public void removePassword(String keycloakId) {
+    public void removeOtherCredentials(String keycloakId) {
         UserResource userResource = realmResource.users().get(keycloakId);
         userResource.credentials().stream()
-            .filter(credential -> CredentialRepresentation.PASSWORD.equals(credential.getType()))
-            .forEach(credential -> userResource.removeCredential(credential.getId()));
-        log.info("Mot de passe retiré pour l'utilisateur : {}", keycloakId);
+            .filter(credential -> !CredentialRepresentation.PASSWORD.equals(credential.getType()))
+            .forEach(credential -> {
+                userResource.removeCredential(credential.getId());
+                log.info("Identifiant {} retiré pour l'utilisateur : {}", credential.getType(), keycloakId);
+            });
+    }
+
+    @Override
+    public void removeIdentityLinks(String keycloakId) {
+        UserResource userResource = realmResource.users().get(keycloakId);
+        for (FederatedIdentityRepresentation link : userResource.getFederatedIdentity()) {
+            userResource.removeFederatedIdentity(link.getIdentityProvider());
+            log.info("Lien vers {} retiré pour l'utilisateur : {}", link.getIdentityProvider(), keycloakId);
+        }
     }
 
     /**
@@ -264,5 +276,15 @@ public class KeycloakAdminService implements KeycloakService {
         log.info("Déconnexion de toutes les sessions Keycloak pour : {}", keycloakId);
         realmResource.users().get(keycloakId).logout();
         log.info("Sessions Keycloak invalidées pour : {}", keycloakId);
+    }
+
+    @Override
+    public void closeOtherSessions(String keycloakId, String keptSessionId) {
+        for (UserSessionRepresentation session : realmResource.users().get(keycloakId).getUserSessions()) {
+            if (!session.getId().equals(keptSessionId)) {
+                realmResource.deleteSession(session.getId(), false);
+                log.info("Une autre session fermée pour l'utilisateur : {}", keycloakId);
+            }
+        }
     }
 }

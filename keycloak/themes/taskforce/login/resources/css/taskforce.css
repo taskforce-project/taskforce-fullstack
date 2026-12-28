@@ -10,9 +10,13 @@
   --tf-muted: #6b6862;
   --tf-line: #e6e6e9;
   --tf-field: #ffffff;
+  --tf-field-readonly: #f2f2f4;
   --tf-accent: #2f6bf6;
   --tf-accent-hover: #2457d0;
   --tf-accent-ink: #ffffff;
+  /* Les liens ont leur couleur : celle des boutons ne se lit pas assez sur le fond sombre (4,5:1 au moins). */
+  --tf-link: #2f6bf6;
+  --tf-link-hover: #2457d0;
   --tf-error: #b42318;
   --tf-error-bg: #fef3f2;
   --tf-ok: #067647;
@@ -28,7 +32,10 @@
     --tf-muted: #9a978f;
     --tf-line: #262b33;
     --tf-field: #0e1116;
+    --tf-field-readonly: #1c222b;
     --tf-accent-hover: #4b80f7;
+    --tf-link: #6b9bff;
+    --tf-link-hover: #93b4ff;
     --tf-error: #f97066;
     --tf-error-bg: #2a1614;
     --tf-ok: #47cd89;
@@ -157,6 +164,11 @@ input[type="password"] {
   font-size: 14px;
 }
 
+/* L'adresse d'une liaison, qui ne se change pas, se distingue d'un champ à remplir. */
+input[readonly] {
+  background: var(--tf-field-readonly) !important;
+}
+
 .pf-c-form-control:focus,
 .form-control:focus,
 input:focus {
@@ -241,16 +253,18 @@ a:focus-visible {
 .login-pf-page a,
 #kc-registration a,
 #kc-form-options a {
-  color: var(--tf-accent);
+  color: var(--tf-link);
   font-weight: 500;
 }
 
 .login-pf-page a:hover {
-  color: var(--tf-accent-hover);
+  color: var(--tf-link-hover);
 }
 
+/* Le texte des cartes : la règle de PatternFly sur « .card-pf p » l'emporterait sur « .instruction » seule. */
 #kc-form-options .checkbox label,
 .login-pf-page .help-block,
+.login-pf-page .card-pf p,
 .login-pf-page .instruction {
   color: var(--tf-muted);
   font-weight: 400;
@@ -318,10 +332,18 @@ a:focus-visible {
   box-shadow: none;
 }
 
+/* Le rouge est pour les erreurs : un message d'information, comme celui de la liaison, garde l'encre de la page. */
 .alert-error,
 .pf-c-alert.pf-m-danger,
-.kc-feedback-text {
+.alert-error .kc-feedback-text,
+.pf-c-alert.pf-m-danger .kc-feedback-text {
   color: var(--tf-error);
+}
+
+.alert-info .kc-feedback-text,
+.alert-warning .kc-feedback-text,
+.alert-success .kc-feedback-text {
+  color: inherit;
 }
 
 .alert-error,
@@ -338,10 +360,21 @@ a:focus-visible {
 }
 
 span.pf-c-form__helper-text.pf-m-error,
-#input-error,
-.kc-feedback-text {
+#input-error {
   color: var(--tf-error);
   font-size: 13px;
+}
+
+.kc-feedback-text {
+  font-size: 13px;
+}
+
+/* La ligne de la liaison, sous le titre : quel mot de passe taper. */
+.tf-link-hint {
+  margin: 0 0 16px;
+  color: var(--tf-ink);
+  font-size: 14px;
+  line-height: 1.5;
 }
 
 /* Double authentification : QR code et étapes */

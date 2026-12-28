@@ -283,10 +283,12 @@ Keycloak imports the `taskforce-prod` realm at its first start. Sign-in with a p
 
 Sign-in with GitHub or Google needs one more step too: `bash ops/kc-setup.sh`, which says how to give it the
 applications' secrets without typing them in the shell's history. It is safe to run again, and without the secrets it
-keeps the ones Keycloak has. It sets the rule of a first sign-in: an identity from GitHub or Google joins an existing
-account of the same address only from an email that Keycloak sends to that address, and a new account made through
-GitHub confirms its address by email. Someone already linked signs in as before. `ops/check-first-login.sh` tries the
-rule on a throwaway Keycloak (CI: Keycloak - First sign-in).
+keeps the ones Keycloak has. It sets the rule of a first sign-in, for the realm and every provider: a provider never
+creates an account, and an identity from GitHub or Google joins an account of the same address only once the person
+types that account's password, in the browser that signs in. Someone without an account is told to create one with
+their email address. Someone
+already linked signs in as before. `ops/check-first-login.sh` tries the rule on a throwaway Keycloak (CI: Keycloak -
+First sign-in).
 
 ### Keycloak's administration
 
