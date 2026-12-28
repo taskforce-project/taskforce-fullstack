@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { Approval, Delivery, Ruling } from "../src/api.js";
-import { allowedWhy, exitFacts, judgeExit, judgePush, OPENED_WITH_THE_PUSH, pushedLine } from "../src/exits.js";
+import { allowedWhy, canCover, exitFacts, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered } from "../src/exits.js";
 import { visibilityOf } from "../src/git.js";
 import { readCommand } from "../src/harness/command-line.js";
 import {
@@ -501,6 +501,28 @@ describe("la poussée et la pull request, en un accord", () => {
     assert.deepEqual(await judgePush(allows, facts, "git push", "s", never, delivery), { go: true, why: "allowed by the rule push-ok", rule: "push-ok" });
     const refused = await judgePush(denies, facts, "git push", "s", never, delivery);
     assert.deepEqual([refused.go, refused.rule, refused.reason], [false, "no-push", "Pushing asks"]);
-    assert.equal(OPENED_WITH_THE_PUSH, "Opened this pull request: allowed in TaskForce with the push.");
+    // Vrai avec la poussée comme sur une seconde carte : la personne a accordé une demande qui montrait ce texte.
+    assert.equal(OPENED_AS_SHOWN, "Opened this pull request: allowed in TaskForce, with this title and this text.");
+  });
+
+  it("« Push and open » ne se propose que là où l'accord couvrira : visibilité connue, pull request que les règles ne refusent pas", () => {
+    assert.equal(canCover(asks, facts), true);
+    assert.equal(canCover(asks, exitFacts("git.push", branch, "public")), true);
+    assert.equal(canCover(asks, exitFacts("git.push", branch, null)), false);
+    assert.equal(canCover(asks, { ...facts, repoVisibility: "internal" }), false);
+    const noPullRequest: RulesBundle = { ...asks, rules: [...asks.rules, { ...asks.rules[0]!, id: "no-pr", when: { action: "pr.open" }, effect: "deny" }] };
+    assert.equal(canCover(noPullRequest, facts), false);
+    const allows: RulesBundle = { ...asks, rules: [{ ...asks.rules[0]!, id: "push-ok", effect: "allow", class: "reversible" }] };
+    assert.equal(canCover(allows, facts), false);
+  });
+
+  it("la visibilité relue avant d'ouvrir doit être celle que la carte a montrée", () => {
+    const agreed = { go: true, why: "w", agreement: 30 };
+    assert.equal(stillCovered(agreed, "public", "public"), true);
+    assert.equal(stillCovered(agreed, "private", "private"), true);
+    assert.equal(stillCovered(agreed, "private", "public"), false);
+    assert.equal(stillCovered(agreed, "public", "private"), false);
+    assert.equal(stillCovered(agreed, "private", null), false);
+    assert.equal(stillCovered({ go: true, why: "w" }, "private", "private"), false);
   });
 });

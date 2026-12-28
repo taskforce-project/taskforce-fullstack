@@ -95,8 +95,30 @@ export function pushedLine(branch: string, commits: number, why: string): string
   return `Pushed the branch \`${branch}\` (${commits} commit${commits > 1 ? "s" : ""}): ${why}.`;
 }
 
-/** Ce que la pull request dit d'elle quand la personne l'a accordée avec la poussée. */
-export const OPENED_WITH_THE_PUSH = "Opened this pull request: allowed in TaskForce with the push.";
+/**
+ * Ce que la pull request dit d'elle quand la personne a accordé une demande qui la montrait : avec la poussée, ou sur une
+ * seconde carte quand l'accord ne la couvrait plus. Vrai dans les deux cas.
+ */
+export const OPENED_AS_SHOWN = "Opened this pull request: allowed in TaskForce, with this title and this text.";
+
+/**
+ * La poussée peut porter aussi sa pull request (B2), le même calcul que le serveur (`DeliveryAgreements.canCover`) : une
+ * visibilité connue, privée ou publique, une poussée que les règles demandent, et une pull request qu'elles ne refusent
+ * pas sur les faits de la poussée. Sinon la carte ne propose pas « Push and open », et la pull request se demande à part.
+ */
+export function canCover(rules: RulesBundle, pushFacts: Facts): boolean {
+  const visibility = pushFacts.repoVisibility;
+  if (visibility !== "public" && visibility !== "private") return false;
+  return decide(rules, pushFacts).effect === "ask" && decide(rules, { ...pushFacts, action: "pr.open" }).effect !== "deny";
+}
+
+/**
+ * L'accord couvre encore la pull request : la personne l'a accordée avec la poussée, et la visibilité relue juste avant
+ * l'ouverture est celle que la carte a montrée. Privé devenu public, ou l'inverse : une nouvelle demande.
+ */
+export function stillCovered(push: PushVerdict, shown: string | null, now: string | null): boolean {
+  return push.agreement !== undefined && (now === "public" || now === "private") && now === shown;
+}
 
 /** Les faits d'une sortie vers le dépôt : la visibilité seulement quand on la connaît (sinon aucune règle qui la demande ne s'applique). */
 export function exitFacts(action: "git.push" | "pr.open", branch: string, visibility: "public" | "private" | null): Facts {

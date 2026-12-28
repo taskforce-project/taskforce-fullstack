@@ -25,13 +25,14 @@ import { LiveMissions, pollCommands } from "./commands.js";
 import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
 import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
-import { allowedWhy, exitFacts, judgeExit, judgePush, OPENED_WITH_THE_PUSH, pushedLine, type ExitVerdict } from "./exits.js";
+import {
+  allowedWhy, canCover, exitFacts, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered, type ExitVerdict,
+} from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
   finalizeCommits, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
-import { decide } from "./harness/engine/rules-engine.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
@@ -304,11 +305,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         const origin = await originRepo(worktree.path);
         const elsewhere = origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
         // Quand la poussée se demande et qu'une pull request la suivra, la personne accorde les deux en une fois, la pull
-        // request telle qu'elle partira : son titre et son corps sont composés avant de demander (B2).
-        const delivery: Delivery | undefined = opens && !elsewhere && decide(rules, pushFacts).effect === "ask" && claim.repoFullName
+        // request telle qu'elle partira : son titre et son corps sont composés avant de demander (B2). Seulement là où
+        // l'accord la couvrira, le calcul du serveur : une visibilité connue, une pull request que les règles ne refusent pas.
+        const delivery: Delivery | undefined = opens && !elsewhere && canCover(rules, pushFacts) && claim.repoFullName
           ? {
             ...pullRequestText(claim, {
-              facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_WITH_THE_PUSH, testsFact],
+              facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_AS_SHOWN, testsFact],
               summary: outcome.text, testOutput,
             }),
             head, base: repo.baseBranch, repo: claim.repoFullName,
@@ -340,9 +342,14 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
               await traceExit(relay, "gh pr create", { go: false, why });
               note = `\n\nBranch ${branch} pushed, no pull request: ${why}.`;
             } else {
-              const covered = agreement !== undefined && delivery !== undefined;
+              const covered = delivery !== undefined && stillCovered(push, visibility, now);
+              // La visibilité a changé depuis l'accord : la pull request se redemande, et la carte dit pourquoi.
+              const changed = agreement !== undefined && !covered
+                ? `: the repository was ${visibility ?? "of unknown visibility"} when you approved, it is ${now ?? "of unknown visibility"} now`
+                : "";
+              if (changed) log.warn(`Pull request asked again${changed}.`);
               const pr = await judgeExit(rules, { ...exitFacts("pr.open", branch, now), ...exposure.facts() }, "gh pr create",
-                `Open a pull request from ${branch} on ${claim.repoFullName} (${now ?? "visibility unknown"})`,
+                `Open a pull request from ${branch} on ${claim.repoFullName} (${now ?? "visibility unknown"})${changed}`,
                 covered ? (tool, summary, ruling) => ask(tool, summary, { ...ruling, coveredBy: agreement, delivery }) : ask);
               log.info(`Pull request: ${pr.why}`);
               await traceExit(relay, "gh pr create", pr);
