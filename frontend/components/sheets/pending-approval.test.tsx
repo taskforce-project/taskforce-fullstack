@@ -161,7 +161,7 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
 
     fireEvent.click(screen.getByRole("button", { name: "Allow for this mission" }));
 
-    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, true, null));
+    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, true, null, null));
     const { toast } = await import("sonner");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Allowed for this mission"));
   });
@@ -172,7 +172,7 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
 
     fireEvent.click(screen.getByRole("button", { name: "Refuse" }));
 
-    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, false, false, null));
+    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, false, false, null, null));
     const { toast } = await import("sonner");
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Refused: the agent goes on without it"));
   });
@@ -185,7 +185,7 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     expect(screen.queryByRole("button", { name: "Allow for this mission" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
-    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, false, null));
+    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, false, null, null));
   });
 
   it("une décision qui lie (une règle de l'entreprise, des obligations, le socle) ne s'accorde qu'une fois", async () => {
@@ -196,7 +196,7 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     expect(screen.getByText("Your workspace's rules ask each time: this approval counts for this request only.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Allow" }));
 
-    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, false, null));
+    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, false, null, null));
   });
 
   it("une page trouvée, demandée par le socle : la carte dit que TaskForce le demande toujours, pas les règles de l'espace (R161 de #570, F5)", () => {
@@ -242,7 +242,7 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
       expect(screen.getByText(/means no/)).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Allow for this mission" }));
-      await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, true, null));
+      await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, true, null, null));
     });
 
     it("un coéquipier y voit seulement qu'elle attend", () => {
@@ -265,5 +265,90 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     expect(screen.getByText(/2 different people approve: 1 so far\./)).toBeInTheDocument();
     expect(screen.getByText(/The person who delegated this task can't approve it\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Allow/ })).toBeInTheDocument();
+  });
+});
+
+// B2 : une livraison, un accord. La poussée qu'une pull request suivra montre la pull request telle qu'elle partira, et
+// offre trois choix.
+describe("PendingApproval : la poussée et la pull request, en un accord (B2)", () => {
+  const delivery = {
+    title: "WEB-12: Fix the footer", body: "## WEB-12: Fix\n\nDone for `@boss`.\u200B", head: "a".repeat(40), base: "main",
+    repo: "acme/web", visibility: "private",
+  };
+  const push = (overrides: Partial<DeliveryRunApproval> = {}) => approval({
+    tool: "git push", summary: "Push the branch tf/web-12 to acme/web (private) and open a pull request", askedBy: "runner",
+    action: "git.push", coversPullRequest: true, delivery, ...overrides,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useDeliveryStore.setState({ activity: {} });
+    vi.mocked(svc.getRunActivity).mockResolvedValue(NO_ACTIVITY);
+    vi.mocked(svc.listOpenApprovals).mockResolvedValue([]);
+    vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
+  });
+
+  it("la carte montre la pull request entière, ce que le runner déclare, et trois choix", () => {
+    show(push());
+
+    expect(screen.getByRole("region", { name: "The pull request, as it will be opened" })).toBeInTheDocument();
+    expect(screen.getByText("WEB-12: Fix the footer")).toBeInTheDocument();
+    expect(screen.getByLabelText("Description, as GitHub receives it")).toHaveTextContent("Done for `@boss`.");
+    // Le caractère qui ne se voit pas est marqué par son code.
+    expect(screen.getByText("U+200B")).toBeInTheDocument();
+    expect(screen.getByText("What the runner says")).toBeInTheDocument();
+    expect(screen.getByText("a".repeat(40))).toBeInTheDocument();
+    expect(screen.getByText("acme/web")).toBeInTheDocument();
+    expect(screen.getByText("private")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Push and open the pull request" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Push only" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Don't push" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Allow" })).toBeNull();
+    expect(screen.getByText(/opens exactly this text, once/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["Push and open the pull request", true, "PUSH_AND_OPEN", "Allowed: the branch is pushed and the pull request opened"],
+    ["Push only", true, "PUSH_ONLY", "Allowed: the branch is pushed, no pull request"],
+    ["Don't push", false, null, "Not pushed: the branch stays on the computer"],
+  ] as const)("« %s » part avec son choix", async (button, allow, choice, said) => {
+    show(push());
+    fireEvent.click(screen.getByRole("button", { name: button }));
+
+    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, allow, false, null, choice));
+    const { toast } = await import("sonner");
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(said));
+  });
+
+  it("sur la carte compacte, la pull request s'ouvre d'un clic, et ne s'accorde qu'une fois lue", () => {
+    show(push(), { compact: true });
+
+    const open = screen.getByRole("button", { name: "Push and open the pull request" });
+    expect(open).toBeDisabled();
+    expect(screen.getByText("Read the pull request to open it.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Push only" })).toBeEnabled();
+    const details = screen.getByText("Show the pull request").closest("details");
+    expect(details).not.toHaveAttribute("open");
+    details!.open = true;
+    fireEvent(details!, new Event("toggle"));
+
+    expect(open).toBeEnabled();
+    expect(screen.queryByText("Read the pull request to open it.")).toBeNull();
+  });
+
+  it("une pull request demandée à part montre aussi ce qui partira, et s'accorde comme une autre demande", async () => {
+    show(approval({ tool: "gh pr create", summary: "Open a pull request", askedBy: "runner", action: "pr.open", delivery: { ...delivery, body: "", visibility: null } }));
+
+    expect(screen.getByText("(empty)")).toBeInTheDocument();
+    expect(screen.getByText("unknown")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, false, null, null));
+  });
+
+  it("une autre personne voit la pull request, sans les choix", () => {
+    show(push({ canDecide: false }));
+
+    expect(screen.getByText("WEB-12: Fix the footer")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Push only" })).toBeNull();
   });
 });

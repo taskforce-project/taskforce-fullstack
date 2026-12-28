@@ -26,6 +26,7 @@ import {
   listProjectRuns,
   getProjectRun,
   type ChangeComment,
+  type DeliveryChoice,
   type DeliveryProvider,
   type DeliveryRun,
   type DeliveryRunActivity,
@@ -145,7 +146,10 @@ interface DeliveryState {
    * Autorise une fois, ou pour le reste de la mission (`forMission`, R46), ou refuse ; `true` si la décision est enregistrée.
    * `reason` (le workflow) entre au dossier avec elle.
    */
-  decideApproval: (slug: string, runId: number, approvalId: number, allow: boolean, forMission?: boolean, reason?: string | null) => Promise<boolean>;
+  decideApproval: (
+    slug: string, runId: number, approvalId: number, allow: boolean, forMission?: boolean, reason?: string | null,
+    choice?: DeliveryChoice | null,
+  ) => Promise<boolean>;
   /** Télécharge le dossier de preuve d'un run ; `false` si le run n'en a pas (run de la v1) ou en cas d'erreur. */
   downloadEvidence: (slug: string, runId: number, format: "json" | "md") => Promise<boolean>;
   /**
@@ -581,9 +585,9 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     }
   },
 
-  decideApproval: async (slug, runId, approvalId, allow, forMission = false, reason = null) => {
+  decideApproval: async (slug, runId, approvalId, allow, forMission = false, reason = null, choice = null) => {
     try {
-      await decideApprovalApi(slug, runId, approvalId, allow, forMission, reason);
+      await decideApprovalApi(slug, runId, approvalId, allow, forMission, reason, choice);
       // Répondre fait baisser le nombre aussitôt (R128) ; la relecture qui suit dit la vérité du serveur.
       set((state) => ({ openApprovals: answered(state.openApprovals, runId) }));
       await Promise.all([get().fetchActivity(slug, runId), get().fetchOpenApprovals(slug)]);

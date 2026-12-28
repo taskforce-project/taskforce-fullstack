@@ -353,7 +353,7 @@ describe('delivery-store', () => {
     let ok = false;
     await act(async () => { ok = await useDeliveryStore.getState().decideApproval('acme', 100, 9, true); });
     expect(ok).toBe(true);
-    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, true, false, null);
+    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, true, false, null, null);
     expect(useDeliveryStore.getState().activity[100]?.approvals[0]?.status).toBe('ALLOWED');
   });
 
@@ -362,7 +362,15 @@ describe('delivery-store', () => {
     vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
     vi.mocked(svc.getRunActivity).mockResolvedValue({ events: [], approvals: [] });
     await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, false, false, 'Not on Friday'); });
-    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, false, false, 'Not on Friday');
+    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, false, false, 'Not on Friday', null);
+  });
+
+  // B2 : ce que la personne accorde d'une livraison part avec la décision.
+  it('decideApproval sends the choice of a delivery', async () => {
+    vi.mocked(svc.decideApproval).mockResolvedValue(undefined);
+    vi.mocked(svc.getRunActivity).mockResolvedValue({ events: [], approvals: [] });
+    await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, true, false, null, 'PUSH_ONLY'); });
+    expect(svc.decideApproval).toHaveBeenCalledWith('acme', 100, 9, true, false, null, 'PUSH_ONLY');
   });
 
   it.each([[true, undefined], [false, new Error('404')]] as const)('downloadEvidence -> %s', async (expected, failure) => {

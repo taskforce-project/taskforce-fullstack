@@ -23,7 +23,7 @@ const LINE = "relative block pl-7 [unicode-bidi:bidi-override] before:absolute b
  * Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. `web` :
  * l'adresse ou la requête d'une lecture du web, marquée comme sur la page de vérification et dans la liste des sources.
  */
-function CommandText({ text, web }: Readonly<{ text: string; web: boolean }>) {
+export function CommandText({ text, web = false }: Readonly<{ text: string; web?: boolean }>) {
   const lines = text.split("\n")
   return (
     <>

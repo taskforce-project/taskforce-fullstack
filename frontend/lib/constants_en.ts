@@ -3307,6 +3307,28 @@ export const CONSTANTS_EN = {
     commandShowLess: "Show less",
     // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
     commandShowAllFirst: "Show all of the command to allow it.",
+    // A push that a pull request follows (B2): one approval for the push and the pull request as it will be opened.
+    delivery: {
+      pushAndOpen: "Push and open the pull request",
+      pushOnly: "Push only",
+      dontPush: "Don't push",
+      heading: "The pull request, as it will be opened",
+      show: "Show the pull request",
+      showFirst: "Read the pull request to open it.",
+      title: "Title",
+      body: "Description, as GitHub receives it",
+      empty: "(empty)",
+      runnerSays: "What the runner says",
+      head: "Commit",
+      base: "Into",
+      repo: "Repository",
+      visibility: "Visibility",
+      visibilityUnknown: "unknown",
+      hint: "Push and open the pull request opens exactly this text, once. Push only pushes the branch and opens nothing.",
+      allowedBoth: "Allowed: the branch is pushed and the pull request opened",
+      allowedPush: "Allowed: the branch is pushed, no pull request",
+      refused: "Not pushed: the branch stays on the computer",
+    },
     // The runner stopped or refused a mission because Claude Code's settings changed on this computer (N1, review of #571).
     settingsAlert: {
       label: "Claude Code's settings",

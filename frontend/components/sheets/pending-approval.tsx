@@ -5,8 +5,9 @@ import { Loader2, ShieldQuestion } from "lucide-react"
 import { toast } from "sonner"
 
 import { ApprovalCommand } from "@/components/sheets/approval-command"
+import { DeliveryPreview } from "@/components/sheets/delivery-preview"
 import { Button } from "@/components/ui/button"
-import type { DeliveryRunApproval } from "@/lib/api/delivery-service"
+import type { DeliveryChoice, DeliveryRunApproval } from "@/lib/api/delivery-service"
 import { foldedRequest, readsTheWeb } from "@/lib/delivery/approval-command"
 import { approvalWords, deadlineText } from "@/lib/delivery/approval-words"
 import { obligationWords } from "@/lib/rules/rule-words"
@@ -38,7 +39,9 @@ function Said({ label, children }: Readonly<{ label: string; children: React.Rea
  * réponse, c'est non, et le déroulé le dit ensuite. `compact` : dans la conversation et sur l'issue, une ligne, la commande
  * repliée et les deux boutons (ce qui attend se montre là où l'on regarde) ; le pourquoi se lit dans la vue du travail.
  * Une lecture du web montre son adresse ou sa requête entière, dépliée, sur l'une et l'autre carte : c'est tout ce que la
- * personne a à juger (R159 de #570, M3).
+ * personne a à juger (R159 de #570, M3). Une poussée qu'une pull request suivra (B2) montre la pull request telle qu'elle
+ * partira, en entier, et offre trois choix : la poussée et la pull request, la poussée seule, ou rien ; sur la carte
+ * compacte, la pull request ne s'accorde qu'une fois montrée.
  */
 export function PendingApproval({ slug, runId, approval, goal, run, compact = false, showCommand = false }: Readonly<{
   slug: string
@@ -54,13 +57,21 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const sequence = usePreferencesStore((s) => s.t.missionSequence)
   const rulesText = usePreferencesStore((s) => s.t.rules)
   const decide = useDeliveryStore((s) => s.decideApproval)
-  const [busy, setBusy] = useState<"allow" | "deny" | null>(null)
+  const [busy, setBusy] = useState<"allow" | "deny" | "push" | null>(null)
   // Une commande repliée ne s'accorde qu'une fois montrée entière : sa fin ne se cache pas sous les boutons (R159 de #567, M1).
   // L'adresse ou la requête d'une lecture du web se montre toujours, entière (R159 de #570, M3).
   const [unfolded, setUnfolded] = useState(false)
   const web = readsTheWeb(approval)
   const unread = foldedRequest(approval) && !unfolded
+  const delivery = approval.delivery ?? null
+  const covers = approval.coversPullRequest === true && delivery !== null
+  // La pull request qui partira se lit avant de s'accorder : montrée d'emblée sur la carte entière, derrière un clic sur la
+  // carte compacte (B2).
+  const [prShown, setPrShown] = useState(!compact)
+  const prUnread = delivery !== null && !prShown
   const hintId = useId()
+  const prHintId = useId()
+  const dt = t.delivery
   const words = approvalWords(approval, t, requestWant(approval, run, sequence))
   // Une décision qui lie (une règle de l'entreprise, des obligations, le socle) ne s'accorde qu'une fois.
   const forMission = approval.askedBy !== "runner" && !approval.binding
@@ -78,16 +89,43 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
     if (ok) toast.success(allow ? (forMission ? t.allowedForMission : t.allowed) : t.refused)
   }
 
-  const buttons = (
+  async function onDeliver(choice: DeliveryChoice | null) {
+    setBusy(choice === "PUSH_AND_OPEN" ? "allow" : choice === "PUSH_ONLY" ? "push" : "deny")
+    const ok = await decide(slug, runId, approval.id, choice !== null, false, null, choice)
+    setBusy(null)
+    if (ok) toast.success(choice === "PUSH_AND_OPEN" ? dt.allowedBoth : choice === "PUSH_ONLY" ? dt.allowedPush : dt.refused)
+  }
+
+  const spin = <Loader2 className="size-3 animate-spin" />
+  const deliveryButtons = (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null} onClick={() => onDeliver(null)}>
+        {busy === "deny" ? spin : dt.dontPush}
+      </Button>
+      <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null || unread}
+        onClick={() => onDeliver("PUSH_ONLY")} aria-describedby={unread ? hintId : undefined}>
+        {busy === "push" ? spin : dt.pushOnly}
+      </Button>
+      <Button size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null || unread || prUnread}
+        onClick={() => onDeliver("PUSH_AND_OPEN")} aria-describedby={prUnread ? prHintId : unread ? hintId : undefined}>
+        {busy === "allow" ? spin : dt.pushAndOpen}
+      </Button>
+      {unread && <span id={hintId} className="text-[11px] text-muted-foreground">{t.commandShowAllFirst}</span>}
+      {prUnread && <span id={prHintId} className="text-[11px] text-muted-foreground">{dt.showFirst}</span>}
+    </div>
+  )
+
+  const buttons = covers ? deliveryButtons : (
     <div className="flex flex-wrap items-center gap-2">
       <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null} onClick={() => onDecide(false)}>
         {busy === "deny" ? <Loader2 className="size-3 animate-spin" /> : t.refuse}
       </Button>
-      <Button size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null || unread} onClick={() => onDecide(true)}
-        aria-describedby={unread ? hintId : undefined}>
+      <Button size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null || unread || prUnread} onClick={() => onDecide(true)}
+        aria-describedby={prUnread ? prHintId : unread ? hintId : undefined}>
         {busy === "allow" ? <Loader2 className="size-3 animate-spin" /> : forMission ? t.allowForMission : t.allowOnce}
       </Button>
       {unread && <span id={hintId} className="text-[11px] text-muted-foreground">{t.commandShowAllFirst}</span>}
+      {prUnread && <span id={prHintId} className="text-[11px] text-muted-foreground">{dt.showFirst}</span>}
     </div>
   )
 
@@ -99,6 +137,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           <span className="min-w-0 break-words">{words.title}</span>
         </span>
         {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} whole={web} onUnfold={() => setUnfolded(true)} />}
+        {approval.canDecide && delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
         {approval.canDecide ? buttons : <span className="text-[11px] text-muted-foreground">{waiting}</span>}
         {approval.canDecide && obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
         <span className="text-[11px] text-muted-foreground">{deadline}</span>
@@ -122,10 +161,12 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         <Said label={t.ifRefused}>{words.ifRefused}</Said>
       </dl>
       <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
+        {delivery && <DeliveryPreview delivery={delivery} />}
         <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} whole={web} onUnfold={() => setUnfolded(true)} />
         {approval.canDecide ? (
           <>
             {buttons}
+            {covers && <span className="text-[11px] text-muted-foreground">{dt.hint}</span>}
             {obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
             <span className="text-[11px] text-muted-foreground">{deadline}</span>
             {forMission && <span className="text-[11px] text-muted-foreground">{t.forMissionHint}</span>}
