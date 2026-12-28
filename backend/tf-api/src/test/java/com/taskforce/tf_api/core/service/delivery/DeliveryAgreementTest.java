@@ -97,7 +97,7 @@ class DeliveryAgreementTest {
             new RuleApprovers(members, projectMembers), signatures, members, feed);
         delegator = User.builder().id(7L).email("ada@example.com").displayName("Ada").build();
         workspace = Workspace.builder().id(3L).slug("acme").owner(delegator).build();
-        Project project = Project.builder().id(12L).identifier("WEB").workspace(workspace).build();
+        Project project = Project.builder().id(12L).identifier("WEB").workspace(workspace).repoFullName("acme/web").build();
         Issue issue = Issue.builder().id(55L).sequenceNumber(12).title("Fix").project(project).build();
         run = DeliveryRun.builder().id(100L).issue(issue).providerKey("claude-code").status(DeliveryRunStatus.RUNNING)
             .startedBy(delegator).build();
@@ -152,23 +152,39 @@ class DeliveryAgreementTest {
     }
 
     private static RunnerApprovalRequest.Delivery delivery(String body) {
-        return new RunnerApprovalRequest.Delivery("WEB-12: Fix", body, HEAD, "main", "acme/web");
+        return delivery(body, "acme/web");
+    }
+
+    private static RunnerApprovalRequest.Delivery delivery(String body, String repo) {
+        return new RunnerApprovalRequest.Delivery("WEB-12: Fix", body, HEAD, "main", repo);
     }
 
     private RunnerApprovalRequest push(RunnerApprovalRequest.Delivery delivery) {
+        return push(delivery, "private");
+    }
+
+    private RunnerApprovalRequest push(RunnerApprovalRequest.Delivery delivery, String visibility) {
         return new RunnerApprovalRequest("git push", "Push the branch and open a pull request", "runner", "git.push", "ask-push",
-            "We read what leaves.", List.of(facts("git.push", "private")), null, null,
+            "We read what leaves.", List.of(facts("git.push", visibility)), null, null,
             delivery == null ? null : List.of("pr.open"), delivery, null);
     }
 
     private RunnerApprovalRequest pullRequest(Long coveredBy, Map<String, String> facts, String body) {
+        return pullRequest(coveredBy, facts, delivery(body));
+    }
+
+    private RunnerApprovalRequest pullRequest(Long coveredBy, Map<String, String> facts, RunnerApprovalRequest.Delivery delivery) {
         return new RunnerApprovalRequest("gh pr create", "Open a pull request", "runner", "pr.open", "ask-pr", "We read what leaves.",
-            List.of(facts), null, null, null, delivery(body), coveredBy);
+            List.of(facts), null, null, null, delivery, coveredBy);
     }
 
     /** La poussée demandée, puis accordée avec le choix de la personne. */
     private DeliveryRunApproval agreed(String choice) {
-        service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(delivery("Done.")));
+        return agreed(choice, "private");
+    }
+
+    private DeliveryRunApproval agreed(String choice, String visibility) {
+        service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(delivery("Done."), visibility));
         DeliveryRunApproval agreement = saved.getLast();
         when(approvalRepository.findByIdAndRunIdForUpdate(agreement.getId(), 100L)).thenReturn(Optional.of(agreement));
         service.decide("acme", 100L, agreement.getId(), true, true, null, choice, 7L);
@@ -286,10 +302,67 @@ class DeliveryAgreementTest {
     void changed_facts_are_not_covered() {
         DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN);
 
+        Map<String, String> other = facts("pr.open", "private");
+        other.put("branch", "tf/web-12-other");
         assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
-            pullRequest(agreement.getId(), facts("pr.open", null), "Done.")).status()).isEqualTo("PENDING");
+            pullRequest(agreement.getId(), other, "Done.")).status()).isEqualTo("PENDING");
         assertThat(evidence("action.decided").getLast().get("notCovered").toString())
             .contains("the pull request is not judged on the facts of the push");
+    }
+
+    @Test
+    @DisplayName("un dépôt public est couvert à la visibilité que la personne a vue")
+    void a_public_repository_is_covered_at_the_visibility_shown() {
+        DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN, "public");
+        assertThat(agreement.coversPullRequest()).isTrue();
+        assertThat(agreement.getDelivery().visibility()).isEqualTo("public");
+
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "public"), "Done.")).status()).isEqualTo("ALLOWED");
+    }
+
+    @Test
+    @DisplayName("une visibilité qui change entre l'accord et la pull request redemande")
+    void a_changed_visibility_asks_again() {
+        DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN, "private");
+
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "public"), "Done.")).status()).isEqualTo("PENDING");
+        assertThat(evidence("action.decided").getLast().get("notCovered").toString())
+            .contains("the visibility of the repository is not the one the person saw");
+    }
+
+    @Test
+    @DisplayName("une visibilité inconnue, interne ou autre, ne donne pas d'accord unique")
+    void an_unknown_visibility_never_covers() {
+        for (String visibility : java.util.Arrays.asList(null, "internal", "unknown")) {
+            service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(delivery("Done."), visibility));
+            assertThat(saved.getLast().coversPullRequest()).as(String.valueOf(visibility)).isFalse();
+        }
+    }
+
+    @Test
+    @DisplayName("une pull request sur un autre dépôt que celui du projet n'est jamais couverte")
+    void another_repository_never_covers() {
+        service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(delivery("Done.", "acme/other")));
+        assertThat(saved.getLast().coversPullRequest()).isFalse();
+
+        DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN);
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "private"), delivery("Done.", "acme/other"))).status()).isEqualTo("PENDING");
+        assertThat(evidence("action.decided").getLast().get("notCovered").toString())
+            .contains("the pull request is not on the repository of the project");
+    }
+
+    @Test
+    @DisplayName("des règles qui refusent la pull request sur ce dépôt ne donnent pas d'accord unique")
+    void rules_that_refuse_the_pull_request_offer_no_agreement() {
+        Map<String, Object> deny = rule("deny-pr", Map.of("action", "pr.open"), null);
+        deny.put("effect", "deny");
+        workspaceRules(rule("ask-push", Map.of("action", "git.push"), null), deny);
+
+        service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(delivery("Done.")));
+        assertThat(saved.getLast().coversPullRequest()).isFalse();
     }
 
     @Test

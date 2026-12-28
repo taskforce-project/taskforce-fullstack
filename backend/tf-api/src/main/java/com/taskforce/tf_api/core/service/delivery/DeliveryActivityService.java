@@ -184,9 +184,10 @@ public class DeliveryActivityService {
         RulesEngine.Obligations require = judged == null ? ruleObligations(bundle, ruling) : judged.require();
         boolean refused = judged != null && RulesEngine.DENY.equals(judged.effect());
         // La poussée couvre aussi la pull request quand la personne qui a délégué l'accorde seule : une règle qui demande
-        // d'autres personnes, ou plus d'une signature, garde la pull request à part.
+        // d'autres personnes, ou plus d'une signature, garde la pull request à part. Et seulement sur le dépôt du projet, à une
+        // visibilité connue, quand les règles ne refusent pas la pull request (DeliveryAgreements.canCover).
         boolean covers = !refused && ruling != null && ruling.coversPullRequest() && DeliveryAgreements.PUSH.equals(ruling.action())
-            && RuleApprovers.ordinary(require);
+            && RuleApprovers.ordinary(require) && DeliveryAgreements.canCover(bundle, facts, ruling.delivery(), run);
         DeliveryRunApproval approval = approvalRepository.save(DeliveryRunApproval.builder()
             .run(run)
             .tool(tool.strip())

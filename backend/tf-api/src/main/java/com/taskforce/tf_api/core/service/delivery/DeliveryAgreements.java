@@ -12,6 +12,7 @@ import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
 import com.taskforce.tf_api.core.harness.evidence.CanonicalJson;
 import com.taskforce.tf_api.core.harness.evidence.EvidenceChain;
 import com.taskforce.tf_api.core.harness.evidence.EvidenceIntake;
+import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 import com.taskforce.tf_api.core.harness.rules.RulesEngine;
 import com.taskforce.tf_api.core.model.DeliveryRun;
 import com.taskforce.tf_api.core.model.DeliveryRunApproval;
@@ -46,6 +47,36 @@ final class DeliveryAgreements {
         return EvidenceChain.sha256(CanonicalJson.of(node));
     }
 
+    /**
+     * Une visibilité que la carte montre et que le serveur compare : privée ou publique. Inconnue, interne ou autre : pas
+     * d'accord unique, la pull request se demande à part.
+     */
+    static boolean knownVisibility(String visibility) {
+        return "private".equals(visibility) || "public".equals(visibility);
+    }
+
+    /**
+     * La poussée peut couvrir sa pull request : jugée sur un fait, une visibilité connue, la pull request sur le dépôt du
+     * projet, et des règles qui ne refusent pas de l'ouvrir sur les faits de la poussée. Le runner fait le même calcul avant
+     * de composer la pull request : la carte ne propose « Push and open » que là où l'accord la couvrira.
+     */
+    static boolean canCover(RulesBundle bundle, List<Map<String, String>> facts, RunnerApprovalRequest.Delivery delivery,
+                            DeliveryRun run) {
+        if (facts == null || facts.size() != 1 || delivery == null || !knownVisibility(facts.getFirst().get("repoVisibility"))
+            || !ofProject(delivery.repo(), run)) {
+            return false;
+        }
+        Map<String, String> opening = new LinkedHashMap<>(facts.getFirst());
+        opening.put("action", DeliveryRunApproval.PR_OPEN);
+        return !RulesEngine.DENY.equals(RulesEngine.decideAll(bundle, List.of(opening)).effect());
+    }
+
+    /** Le dépôt de la pull request est celui du projet de la mission. */
+    static boolean ofProject(String repo, DeliveryRun run) {
+        String own = run.getIssue() == null || run.getIssue().getProject() == null ? null : run.getIssue().getProject().getRepoFullName();
+        return repo != null && own != null && repo.equalsIgnoreCase(own);
+    }
+
     /** La pull request que la demande montre, telle que le serveur la garde, avec les faits de la poussée qui la porte. */
     static DeliveryRunApproval.Delivery of(RunnerApprovalRequest.Delivery delivery, List<Map<String, String>> facts) {
         String title = EvidenceIntake.text(delivery.title());
@@ -60,8 +91,9 @@ final class DeliveryAgreements {
      * Pourquoi l'accord ne couvre pas cette pull request ; null quand il la couvre. Il la couvre quand il est de ce run, que
      * la mission tourne encore, qu'il accorde une poussée qui couvre la pull request avec « Push and open the pull
      * request », sans obligation de plus, et qu'il n'a encore rien couvert ; que la demande ouvre la pull request avec les
-     * faits de la poussée, sur un dépôt privé ; que la pull request est celle que la personne a lue, à l'empreinte près ; et
-     * que les règles la demandent à la seule personne qui a délégué.
+     * faits de la poussée, sur le dépôt du projet, dont la visibilité, privée ou publique, est celle que la personne a vue ;
+     * que la pull request est celle que la personne a lue, à l'empreinte près ; et que les règles la demandent à la seule
+     * personne qui a délégué.
      */
     static String refused(DeliveryRun run, DeliveryRunApproval agreement, RunnerApprovalRequest ruling,
                           List<Map<String, String>> facts, RulesEngine.Decision judged) {
@@ -89,6 +121,13 @@ final class DeliveryAgreements {
             return "the request does not open the pull request";
         }
         DeliveryRunApproval.Delivery kept = agreement.getDelivery();
+        String visibility = facts.getFirst().get("repoVisibility");
+        if (!knownVisibility(visibility) || !visibility.equals(kept.visibility())) {
+            return "the visibility of the repository is not the one the person saw";
+        }
+        if (!ofProject(ruling.delivery().repo(), run) || !ruling.delivery().repo().equals(kept.repo())) {
+            return "the pull request is not on the repository of the project";
+        }
         Map<String, String> expected = kept.facts() == null ? null : new LinkedHashMap<>(kept.facts());
         if (expected == null) {
             return "the approval does not say what the push was judged on";
@@ -96,9 +135,6 @@ final class DeliveryAgreements {
         expected.put("action", DeliveryRunApproval.PR_OPEN);
         if (!expected.equals(facts.getFirst())) {
             return "the pull request is not judged on the facts of the push";
-        }
-        if (!"private".equals(facts.getFirst().get("repoVisibility"))) {
-            return "the repository is not private";
         }
         RunnerApprovalRequest.Delivery sent = ruling.delivery();
         String digest = digest(EvidenceIntake.text(sent.title()), EvidenceIntake.text(sent.body()), sent.head(), sent.base(),
