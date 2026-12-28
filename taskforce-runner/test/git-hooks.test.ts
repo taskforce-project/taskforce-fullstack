@@ -327,6 +327,16 @@ describe("les hooks git du dépôt pendant une mission", () => {
     assert.equal(git(origin, "for-each-ref", "--format=%(refname:short)"), "main");
   }));
 
+  it("le commit que la carte a montré part, pas la branche telle qu'elle est au moment de pousser", () => withHooks(".hooks", async ({ root, repo }) => {
+    const open = await prepareWorktree(repo, claim, join(root, "home"));
+    writeFileSync(join(open.path, "a.txt"), "shown\n");
+    assert.equal(await finalizeCommits(open, claim), 1);
+    const shown = git(open.path, "rev-parse", "HEAD");
+    git(open.path, "commit", "--quiet", "--allow-empty", "-m", "after the card");
+    await pushBranch(open, repo, shown);
+    assert.equal(git(join(root, "origin.git"), "rev-parse", `refs/heads/${open.branch}`), shown);
+  }));
+
   it("un dossier de la copie qui ressemble à un dépôt nu : le git de l'agent ne le prend pas pour un dépôt", () => withHooks(".hooks", async ({ dir }) => {
     const lib = join(dir, "lib");
     execFileSync("git", ["init", "--quiet", "--bare", lib]);

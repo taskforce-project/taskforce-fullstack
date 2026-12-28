@@ -131,7 +131,7 @@ function withoutLfsDownload(): NodeJS.ProcessEnv {
  * Les fichiers LFS de la branche, envoyés avant elle : les hooks sont coupés, celui de Git LFS aussi. Sans Git LFS, rien de
  * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé.
  */
-async function pushLfsFiles(worktree: Worktree, repo: RepoConfig): Promise<void> {
+async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string): Promise<void> {
   // Le fichier `.git` d'un worktree nomme `<.git du clone>/worktrees/<nom>` ; Git LFS range ses fichiers dans `<.git du clone>/lfs`,
   // ou dans le dossier que `lfs.storage` nomme.
   const gitDir = readFileSync(join(worktree.path, ".git"), "utf8").replace(/^gitdir:/, "").trim();
@@ -139,7 +139,7 @@ async function pushLfsFiles(worktree: Worktree, repo: RepoConfig): Promise<void>
     && (await run("git", ["-C", worktree.path, "config", "--get", "lfs.storage"])).code !== 0) return;
   if ((await run("git", ["lfs", "version"])).code !== 0) return;
   if (await lfsConfigChanged(worktree.path, worktree.baseSha)) throw new LfsConfigChangedError(worktree);
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", worktree.branch], {
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", head ?? worktree.branch], {
     timeoutMs: 5 * 60_000,
   });
 }
@@ -366,12 +366,17 @@ export async function pullRequestHead(url: string): Promise<string | null> {
   return isCommitSha(out.trim()) ? out.trim() : null;
 }
 
-/** Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le faire. */
-export async function pushBranch(worktree: Worktree, repo: RepoConfig): Promise<void> {
-  await pushLfsFiles(worktree, repo);
+/**
+ * Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le
+ * faire. Avec `head`, c'est ce commit qui part (`<head>:refs/heads/<branche>`), celui que la carte a montré, et non la
+ * branche telle qu'elle est au moment de pousser.
+ */
+export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string): Promise<void> {
+  await pushLfsFiles(worktree, repo, head);
+  const what = head ? `${head}:refs/heads/${worktree.branch}` : worktree.branch;
   // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter. Elle seule part : pas celle d'un
   // dépôt imbriqué, même si la personne a réglé `push.recurseSubmodules` ou `submodule.recurse`.
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", "origin", worktree.branch], {
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", "origin", what], {
     timeoutMs: 5 * 60_000,
   });
 }

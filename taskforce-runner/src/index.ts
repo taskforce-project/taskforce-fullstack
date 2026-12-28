@@ -329,7 +329,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${push.why}.`, 7900),
           };
         } else {
-          await pushBranch(worktree, repo);
+          // Le commit que la carte a montré, pas la branche telle qu'elle serait au moment de pousser.
+          await pushBranch(worktree, repo, head);
           const pushed = pushedLine(branch, commits, push.why);
           let note = "";
           if (opens && !("pushOnly" in push && push.pushOnly)) {
