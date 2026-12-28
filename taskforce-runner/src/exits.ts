@@ -104,12 +104,16 @@ export const OPENED_AS_SHOWN = "Opened this pull request: allowed in TaskForce, 
 /**
  * La poussée peut porter aussi sa pull request (B2), le même calcul que le serveur (`DeliveryAgreements.canCover`) : une
  * visibilité connue, privée ou publique, une poussée que les règles demandent, et une pull request qu'elles ne refusent
- * pas sur les faits de la poussée. Sinon la carte ne propose pas « Push and open », et la pull request se demande à part.
+ * pas sur les faits de la poussée. L'une et l'autre ne demandent que la personne qui a délégué : une règle qui nomme
+ * d'autres personnes, ou plus d'une signature, garde la pull request à part. Sinon la carte ne propose pas « Push and
+ * open », et la pull request se demande à part.
  */
 export function canCover(rules: RulesBundle, pushFacts: Facts): boolean {
   const visibility = pushFacts.repoVisibility;
   if (visibility !== "public" && visibility !== "private") return false;
-  return decide(rules, pushFacts).effect === "ask" && decide(rules, { ...pushFacts, action: "pr.open" }).effect !== "deny";
+  const push = decide(rules, pushFacts);
+  const opening = decide(rules, { ...pushFacts, action: "pr.open" });
+  return push.effect === "ask" && !push.require && opening.effect !== "deny" && !(opening.effect === "ask" && opening.require);
 }
 
 /**
