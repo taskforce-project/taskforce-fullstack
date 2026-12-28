@@ -69,6 +69,10 @@ The product is reserved as "TaskForce" (MSIX or PWA app). Each section of the su
 - Upload `TaskForce-<version>-store.appx`. Device family: Windows 10/11 Desktop only.
 
 **Store listings**
+- Lengths allowed by Partner Center: description 10,000 characters, plain text and no URL (Microsoft's guidance);
+  what's new 1,500; up to 20 product features of 200 each; screenshot captions 200; short description 1,000 (only the
+  first 270 always show); up to 7 keywords of 40 characters, 21 words in all; copyright 200; additional license terms
+  10,000; developed by 255.
 - English (United States), from the package: `listing.en.md`.
 - French (France), with "Add/remove languages": `listing.fr.md`.
 - Screenshots: the four files of `screenshots/`, in order, with their captions.
