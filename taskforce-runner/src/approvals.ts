@@ -13,7 +13,7 @@ import { binding, bindingCall } from "./harness/verifier/binding.js";
 import type { ProvidedSource } from "./harness/verifier/sources.js";
 import { inputHash, sensitivePath, sha256, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
-import { approvalText, MAX_APPROVAL_TEXT, toolLabel } from "./stream.js";
+import { approvalText, MAX_APPROVAL_TEXT, toolLabel, toolParts } from "./stream.js";
 
 /**
  * La porte locale de Claude Code (spécification de la v2, §7.1), deux hooks HTTP servis par ce serveur local :
@@ -30,6 +30,11 @@ import { approvalText, MAX_APPROVAL_TEXT, toolLabel } from "./stream.js";
  *
  * Chaque appel `PreToolUse` reçu est noté par son `tool_use_id` : le runner vérifie dans la sortie de Claude Code que
  * chaque action est bien passée par ici (`passedGate`, stream.ts).
+ *
+ * - `PostToolUse` et `PostToolUseFailure`, après chaque outil du serveur MCP de TaskForce : la réponse dit ce qu'elle
+ *   rend du dehors, et Claude Code attend ce hook avant de la rendre à l'agent. Un hook qui échoue ou expire laisse
+ *   passer la réponse sans qu'elle soit lue : la sortie de Claude Code le montre (`streamed`), et elle compte alors comme
+ *   un texte du dehors entier.
  *
  * Refus par défaut, à chaque maillon : TaskForce injoignable, demande expirée, réponse illisible, ou délai du hook
  * dépassé (Claude Code refuse alors de lui-même, vérifié sur la CLI 2.1.293).
@@ -78,6 +83,11 @@ export interface ApprovalServerOptions {
    * rapporte un contenu de dehors, une fois partie, s'y ajoute. Absent : aucun de ces faits.
    */
   exposure?: Exposure;
+  /**
+   * Combien de temps un appel jugé pendant qu'un appel à TaskForce n'est pas lu attend que la sortie de Claude Code le
+   * montre (`streamed`). Par défaut, {@link STREAM_WAIT_MS}.
+   */
+  streamWaitMs?: number;
   /**
    * La mission s'arrête (R159 de #551, troisième tour, c-c) : dès que ce signal tombe, le hook refuse toute action, avant
    * même que Claude Code ne soit arrêté ; rien ne tourne après le plafond sans être dit.
@@ -383,6 +393,11 @@ const MAX_BODY = 1_000_000;
 const UNKNOWN_TOOL = "unknown tool";
 /** Les outils du serveur MCP de TaskForce, tels que Claude Code les nomme. */
 const TASKFORCE_TOOL = "mcp__taskforce__";
+/**
+ * L'attente d'une décision derrière la sortie de Claude Code. Sur la CLI 2.1.312, la ligne d'un appel arrive avant son
+ * hook `PreToolUse` : l'attente ne dure que lorsque la sortie a pris du retard.
+ */
+export const STREAM_WAIT_MS = 2_000;
 
 export class ApprovalServer {
   private server: Server | null = null;
@@ -395,6 +410,10 @@ export class ApprovalServer {
   private changes = 0;
   /** Les appels d'outils passés par `PreToolUse`, par leur `tool_use_id`. */
   private readonly gated = new Set<string>();
+  /** Les appels que la sortie de Claude Code a déjà montrés, et leur outil ; null tant qu'aucune ligne n'est lue. */
+  private shown: Map<string, string> | null = null;
+  /** Les décisions qui attendent que la sortie montre leur appel. */
+  private readonly behind = new Map<string, () => void>();
 
   constructor(
     private readonly api: ApprovalApi,
@@ -438,6 +457,43 @@ export class ApprovalServer {
   /** URL du hook `ConfigChange`, une fois le serveur démarré. */
   get configChangeUrl(): string {
     return `${this.baseUrl}/config-change`;
+  }
+
+  /**
+   * Une ligne de la sortie de Claude Code, lue dans l'ordre : les appels qu'elle montre, et les résultats que l'agent
+   * reçoit. Le résultat d'un outil de TaskForce que le hook `PostToolUse` n'a pas lu compte comme un texte du dehors.
+   */
+  streamed(message: unknown): void {
+    const shown = (this.shown ??= new Map());
+    const { calls, results } = toolParts(message);
+    for (const id of results) {
+      const tool = shown.get(id);
+      if (tool?.startsWith(TASKFORCE_TOOL) && this.options.exposure?.rendered(id)) {
+        log.warn(`${tool}: Claude Code gave the answer to the agent before the runner read it. It counts as text from outside.`);
+      }
+    }
+    for (const { id, tool } of calls) {
+      shown.set(id, tool);
+      this.behind.get(id)?.();
+    }
+  }
+
+  /**
+   * Avant de juger un appel pendant qu'un appel à TaskForce n'est pas lu : la sortie de Claude Code, écrite dans l'ordre,
+   * montre cet appel après chaque résultat que l'agent a reçu avant de l'écrire. L'attendre, c'est savoir si l'un d'eux
+   * a échappé au hook. Borné : une sortie qui ne le montre pas ne retient pas la mission.
+   */
+  private async caughtUp(id: unknown): Promise<void> {
+    if (this.shown === null || typeof id !== "string" || this.shown.has(id) || !this.options.exposure?.waiting) return;
+    await new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        this.behind.delete(id);
+        resolve();
+      };
+      const timer = setTimeout(done, this.options.streamWaitMs ?? STREAM_WAIT_MS);
+      this.behind.set(id, done);
+    });
   }
 
   /** Vrai si l'appel d'outil `id` est passé par `PreToolUse` (le fil de détente de la porte, stream.ts). */
@@ -498,6 +554,7 @@ export class ApprovalServer {
     if (route === "/pre-tool-use") {
       // Noté avant tout jugement : l'outil ne part qu'après la réponse de ce hook, quelle qu'elle soit.
       if (typeof input.tool_use_id === "string") this.gated.add(input.tool_use_id);
+      await this.caughtUp(input.tool_use_id);
       const decision = this.judge(input);
       if (decision.effect !== "ask") {
         if (decision.effect === "allow") this.took(tool, input.tool_input, cwd, input.tool_use_id);
@@ -530,8 +587,8 @@ export class ApprovalServer {
   }
 
   /**
-   * Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). Un appel au serveur MCP
-   * de TaskForce compte comme un texte du dehors jusqu'à ce que sa réponse soit lue (`/post-tool-use`).
+   * Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). La réponse d'un appel au
+   * serveur MCP de TaskForce se lit ensuite, au hook `PostToolUse` (`/post-tool-use`), ou manque au hook (`streamed`).
    */
   private took(tool: string, toolInput: unknown, cwd: string, id?: unknown): void {
     this.options.exposure?.took(toolFacts(tool, toolInput, this.workDir, cwd));

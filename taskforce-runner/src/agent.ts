@@ -593,6 +593,7 @@ export async function runAgent(
           // La porte d'abord, sans rien devant elle : une action qui a tourné sans passer par elle arrête la mission, que la
           // chronologie sache dire cette ligne ou non.
           const bypass = gate.check(message, (id) => approvals.passedGate(id));
+          approvals.streamed(message);
           timeline(message);
           if (bypass) raise(GATE_SILENT, gateSilentText(toolLabel(bypass.tool)), toolLabel(bypass.tool));
           if (watcher.wrote(message)) opts.onWrite?.();

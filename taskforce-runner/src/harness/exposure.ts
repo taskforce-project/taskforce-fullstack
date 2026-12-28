@@ -11,19 +11,21 @@ import type { Facts } from "./engine/rules-engine.js";
  *   rapporte part ; ou dès le début, pour une issue importée d'un outil de l'entreprise, écrite par n'importe qui dans cet
  *   outil (R158 ; R159 de #570, B2), pour une tâche dont un agent a écrit le texte ou un commentaire par TaskForce
  *   (ADR-032), et pour une reprise qui continue la conversation de la mission d'avant, ou dont la chaîne a lu le web (B3) ;
- *   aussi quand une réponse du serveur MCP de TaskForce dit avoir rendu un texte entier du dehors, et tant qu'une réponse
- *   de ce serveur n'est pas lue. Ensuite, ça ne s'efface pas ;
+ *   aussi quand une réponse du serveur MCP de TaskForce dit avoir rendu un texte entier du dehors, ou quand l'agent en
+ *   reçoit une que le runner n'a pas lue. Ensuite, ça ne s'efface pas ;
  * - `titles` : l'état léger, des titres ou des noms seuls du dehors (ADR-032) : le nom du projet, le texte d'une tâche
- *   rédigé depuis des titres, ou une réponse du serveur MCP qui n'en rend pas plus. Le socle n'y demande que la page
- *   qu'aucune personne n'a fournie.
+ *   rédigé depuis des titres, ou une réponse du serveur MCP qui n'en rend pas plus. Le socle n'y demande que ce qui part
+ *   vers une adresse que l'agent compose : la page qu'aucune personne n'a fournie, la commande que sa règle laisse sortir.
  *
  * Chaque action est celle d'un agent (`actor`) : Claude Code, ou TaskForce pour lui (pousser, ouvrir la pull request).
  */
 export class Exposure {
   private outside: boolean;
   private titles: boolean;
-  /** Les appels au serveur MCP de TaskForce partis, dont la réponse n'est pas encore lue, par leur `tool_use_id`. */
-  private readonly pending = new Set<string>();
+  /** Les appels au serveur MCP de TaskForce partis, dont le hook n'a pas encore lu la réponse, par leur `tool_use_id`. */
+  private readonly open = new Set<string>();
+  /** Les réponses que le hook a lues, et que la sortie de Claude Code n'a pas encore montrées à l'agent. */
+  private readonly read = new Set<string>();
 
   constructor(readonly sensitive: boolean, outside = false, titles = false) {
     this.outside = outside;
@@ -44,12 +46,17 @@ export class Exposure {
   }
 
   get untrusted(): boolean {
-    return this.outside || this.pending.size > 0;
+    return this.outside;
   }
 
-  /** Un appel au serveur MCP de TaskForce part : jusqu'à ce que sa réponse soit lue, elle compte comme un texte du dehors. */
+  /** Un appel au serveur MCP de TaskForce part ; sa réponse se lit au hook `PostToolUse`, avant que l'agent la reçoive. */
   asked(id: string): void {
-    this.pending.add(id);
+    this.open.add(id);
+  }
+
+  /** Un appel au serveur MCP de TaskForce est parti, et son hook n'a encore rien lu. */
+  get waiting(): boolean {
+    return this.open.size > 0;
   }
 
   /**
@@ -57,12 +64,23 @@ export class Exposure {
    * rendu du dehors entre dans ce que la mission a en main ({@link outsideOf}). `failed` : l'appel a échoué, sans réponse.
    */
   answered(id: string | null, response: unknown, failed = false): OutsideLevel | null {
-    if (id !== null) this.pending.delete(id);
+    if (id !== null && this.open.delete(id)) this.read.add(id);
     if (failed) return null;
     const level = outsideOf(response);
     if (level === "text") this.outside = true;
     else if (level === "titles") this.titles = true;
     return level;
+  }
+
+  /**
+   * La sortie de Claude Code montre le résultat d'un appel au serveur MCP de TaskForce : l'agent le reçoit. Un résultat
+   * que le hook n'a pas lu (un hook qui a échoué ou expiré : Claude Code rend alors le résultat tel quel) compte comme
+   * un texte du dehors entier. Vrai quand il compte ainsi ; un appel que la porte n'a pas laissé partir ne compte pas.
+   */
+  rendered(id: string): boolean {
+    if (this.read.delete(id) || !this.open.delete(id)) return false;
+    this.outside = true;
+    return true;
   }
 
   /** Une action vient de partir : si elle rapporte un contenu de dehors (le web), la mission l'a désormais en main. */

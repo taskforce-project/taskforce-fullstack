@@ -287,6 +287,30 @@ const REFUSED_BEFORE_HOOK = /^<tool_use_error>[\s\S]*<\/tool_use_error>$/;
 /** Les outils pour lesquels `PreToolUse` ne s'appelle pas (documentation des hooks). */
 const WITHOUT_HOOK: ReadonlySet<string> = new Set(["EndConversation"]);
 
+/** Les appels d'outils qu'une ligne de la sortie montre (`tool_use`), et les résultats que l'agent y reçoit (`tool_result`). */
+export interface ToolParts {
+  calls: Array<{ id: string; tool: string }>;
+  results: string[];
+}
+
+/** Ce qu'une ligne de la sortie de Claude Code montre des appels d'outils, sous-agents compris. */
+export function toolParts(message: unknown): ToolParts {
+  const found: ToolParts = { calls: [], results: [] };
+  if (!message || typeof message !== "object") return found;
+  const line = message as Record<string, unknown>;
+  const content = ((line.message ?? {}) as Record<string, unknown>).content;
+  if (!Array.isArray(content)) return found;
+  for (const part of parts(content)) {
+    if (line.type === "assistant" && part.type === "tool_use" && typeof part.id === "string" && typeof part.name === "string") {
+      found.calls.push({ id: part.id, tool: part.name });
+    } else if (line.type === "user" && part.type === "tool_result" && typeof part.tool_use_id === "string"
+      && !(part.is_error === true && REFUSED_BEFORE_HOOK.test(contentText(part.content).trim()))) {
+      found.results.push(part.tool_use_id);
+    }
+  }
+  return found;
+}
+
 /** Une action qui a tourné sans passer par la porte. */
 export interface GateBypass {
   id: string;
