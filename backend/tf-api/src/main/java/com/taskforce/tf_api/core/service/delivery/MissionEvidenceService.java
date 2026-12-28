@@ -105,7 +105,7 @@ public class MissionEvidenceService {
     /** Ce que la réserve garde, quand le serveur ou une personne l'écrit : la fin, les gestes, le plafond. */
     private static final Set<String> RESERVED_TYPES = Set.of("mission.ended", "human.decision", "limit.reached");
     /** Les notes du serveur que la réserve garde : les personnes, la liste de la fin, le témoin, la purge, le sceau tardif. */
-    private static final Set<String> RESERVED_NOTES = Set.of("person", "checklist", "witness", "erased", "late-seal");
+    private static final Set<String> RESERVED_NOTES = Set.of("person", "checklist", "reads", "witness", "erased", "late-seal");
     /** Les faits que le runner rapporte viennent du poste de l'agent, quelle que soit la garde de la clé (R159, M5). */
     static final String AGENT_MACHINE = "agent-machine";
     static final String LIMIT_REACHED = "limit.reached";
@@ -118,6 +118,10 @@ public class MissionEvidenceService {
     static final int MAX_FACT = 4_000;
     /** Ce que le dossier garde du résumé de l'agent, à côté de la chaîne. */
     static final int MAX_SUMMARY = 8_000;
+    /** Les textes du dehors qu'un outil du serveur MCP rend, gardés à la fin de la mission ({@link #readsAtEnd}). */
+    static final int MAX_READS = 200;
+    /** Une clé ou une origine d'un texte du dehors. */
+    private static final int MAX_KEY = 120;
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -495,7 +499,7 @@ public class MissionEvidenceService {
     /**
      * Ce que la réserve garde au-delà du plafond, et rien d'autre (R159, second tour, N2) : ce que le serveur ou une personne
      * écrit pour la fin de la mission, un geste d'une personne, le plafond lui-même, et les notes des personnes, de la liste
-     * de la fin, du témoin, de la purge et du sceau tardif. Le trou d'un runner perdu, dit à la fin ({@link #lost}), sans
+     * et des lectures de la fin, du témoin, de la purge et du sceau tardif. Le trou d'un runner perdu, dit à la fin ({@link #lost}), sans
      * fin connue. Rien de ce que l'agent ou le runner envoie, quel que soit le nom qu'ils lui donnent.
      */
     static boolean reserved(String type, Actor actor, Map<String, ?> data) {
@@ -1070,6 +1074,7 @@ public class MissionEvidenceService {
             return;
         }
         checklistAtEnd(run);
+        readsAtEnd(run);
         if (poll.status() == DeliveryRunStatus.FAILED && poll.error() != null && poll.error().startsWith(ClaudeCodeProvider.RUNNER_LOST)) {
             lost(run);
         }
@@ -1086,6 +1091,58 @@ public class MissionEvidenceService {
             .orElse(null);
         run.setEvidenceRoot(root);
         seal(run.getId(), true);
+    }
+
+    /**
+     * Ce que la mission a lu par le serveur MCP de TaskForce (V142, ADR-032), un outil par ligne : ses appels, et chaque texte
+     * du dehors qu'il a rendu, par sa clé, son origine et ce qui en a été lu, le texte entier ({@code text}) ou son titre, son
+     * nom seul ({@code titles}). Seul le serveur pose ces niveaux : la page dit d'après eux « lu » ou « vu par son titre ».
+     * Rien quand la mission n'a rien lu par lui. Chaque outil garde au plus {@link #MAX_READS} textes, et dit combien de plus.
+     */
+    private void readsAtEnd(DeliveryRun run) {
+        List<DeliveryRunRepository.RunRead> reads = runRepository.findReads(run.getId());
+        if (reads == null || reads.isEmpty()) {
+            return;
+        }
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (DeliveryRunRepository.RunRead read : reads) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("tool", EvidenceIntake.clip(read.getTool(), MAX_TEXT));
+            entry.put("calls", read.getCalls());
+            List<Map<String, Object>> outside = new ArrayList<>();
+            int more = 0;
+            for (JsonNode origin : origins(read.getOrigins())) {
+                if (outside.size() >= MAX_READS) {
+                    more++;
+                    continue;
+                }
+                Map<String, Object> one = new LinkedHashMap<>();
+                if (origin.path("key").isTextual()) one.put("key", EvidenceIntake.clip(origin.get("key").asText(), MAX_KEY));
+                one.put("from", EvidenceIntake.clip(origin.path("from").asText("unknown"), MAX_KEY));
+                // Un niveau que ce serveur ne connaît pas compte comme un texte lu en entier.
+                one.put("level", "titles".equals(origin.path("level").asText()) ? "titles" : "text");
+                outside.add(one);
+            }
+            entry.put("outside", outside);
+            if (more > 0) entry.put("more", more);
+            list.add(entry);
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("kind", "reads");
+        data.put("reads", list);
+        append(run, "note", Actor.SERVER, data);
+    }
+
+    /** Les textes du dehors d'une lecture, tels que la base les garde ; une liste illisible n'en donne aucun. */
+    private static List<JsonNode> origins(String json) {
+        List<JsonNode> list = new ArrayList<>();
+        try {
+            JsonNode node = json == null ? null : JSON.readTree(json);
+            if (node != null && node.isArray()) node.forEach(entry -> { if (entry.isObject()) list.add(entry); });
+        } catch (JsonProcessingException e) {
+            log.warn("Unreadable MCP reads kept for a run: {}", e.getOriginalMessage());
+        }
+        return list;
     }
 
     /**
