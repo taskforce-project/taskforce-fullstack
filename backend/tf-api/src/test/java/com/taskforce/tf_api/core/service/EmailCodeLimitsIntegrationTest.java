@@ -215,8 +215,8 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
 
     @ParameterizedTest(name = "inscription avec un code : {0}, entrée : {1}")
     @CsvSource({"true, PASSWORD", "true, PROVIDER", "false, PASSWORD", "false, PROVIDER"})
-    @DisplayName("une connexion pendant la création du compte attend son tour, et le compte reste entier")
-    void an_entry_during_the_creation_waits_its_turn(boolean withCode, Entry entry) {
+    @DisplayName("une connexion pendant la création du compte ne la double pas, et le compte reste entier")
+    void an_entry_during_the_creation_leaves_the_account_whole(boolean withCode, Entry entry) {
         emailVerification(withCode);
         String code = withCode ? send(Use.SIGN_UP, EMAIL) : null;
         // Keycloak a créé le compte, TaskForce pas encore : la personne entre à ce moment-là.
@@ -229,7 +229,11 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
         assertThat(withCode ? submit(Use.SIGN_UP, code)
             : answer(() -> authService.register(TestDataBuilder.buildRegisterRequest(EMAIL)))).isEqualTo(ACCEPTED);
 
-        assertThat(meanwhile).containsExactly("Another request for this address is in progress. Please try again in a moment.");
+        // Par mot de passe, la connexion attend son tour. Un fournisseur ne crée jamais de compte : il ne trouve pas encore
+        // celui-ci, le dit, et n'écrit rien.
+        assertThat(meanwhile).containsExactly(entry == Entry.PASSWORD
+            ? "Another request for this address is in progress. Please try again in a moment."
+            : AuthService.noAccount(EMAIL));
         verify(keycloakService, never()).deleteUser(anyString());
         assertThat(enter(entry)).isEqualTo(ACCEPTED);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Integer.class, EMAIL)).isEqualTo(1);
@@ -247,7 +251,8 @@ class EmailCodeLimitsIntegrationTest extends AbstractIntegrationTest {
                 authService.login(TestDataBuilder.buildLoginRequest(EMAIL, PASSWORD));
             } else {
                 authService.completeOAuthLogin(
-                    Map.of("email", EMAIL, "given_name", "Ada", "family_name", "Lovelace", "sub", "kc-ada"),
+                    Map.of("email", EMAIL, "email_verified", true, "given_name", "Ada", "family_name", "Lovelace",
+                        "sub", "kc-ada"),
                     Map.of("access_token", "kc-access", "expires_in", 300));
             }
         });

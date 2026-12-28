@@ -61,18 +61,27 @@ TaskForce sends sign-up codes, invitations and password resets by email. Without
   keeps the person out;
 - an account you prepare in the console (Users, Add user) is ready with a first name, a last name, **Email verified**
   on, and a password set as above, **Temporary** off. Until then, the person reads that an administrator must finish
-  setting up their account.
+  setting up their account. Turning **Email verified** on is your word for that address: TaskForce sends it no code.
 
 With an SMTP server, fill the `MAIL_*` values in `.env`, set `SIGNUP_EMAIL_VERIFICATION=true` and run
-`docker compose up -d`.
+`docker compose up -d`. An account you prepare in the console is then finished by its owner: the first sign-in asks
+them to use **Forgot password?**, whose code proves the address, and the account keeps only the new password.
 
-If you add Google or GitHub to the realm as identity providers, a person may first open an account you prepared
-through one of them. TaskForce then removes the password you set: they sign in with that provider, or get a new
-password with **Forgot password?** or from you.
+If you add Google or GitHub to the realm as identity providers, they open accounts that exist: a provider never
+creates one. People sign up with their email address, or open an account you prepared (with its password, or through
+**Forgot password?** when there is an SMTP server), then sign in with GitHub or Google. The first time, Keycloak joins that identity to the account of the same address
+only once the person types that account's password, in the browser that signs in; its **Forgot password?** leads to
+TaskForce's. Someone without an account reads that they need to create one first.
 
-Leave **Trust email** off for GitHub: the address it gives is then confirmed by email before it counts. Keep the
-realm's first login flow, Keycloak's default: an identity from a provider joins an existing account of the same
-address only from an email sent to that address, or with that account's password when there is no SMTP server.
+A new instance gets this from the realm file: its first login flow, `taskforce first broker login`, is the realm's,
+and a provider you add follows it. Leave **Trust email** off for GitHub. If you set up Keycloak by hand, use that flow
+for the realm and for each provider. Turning off **Create User If Unique** alone is not enough: Keycloak then refuses
+every first sign-in, to an existing account too, which is why the flow also requires **Detect existing broker user**
+before **Handle Existing Account**.
+
+Updating TaskForce leaves the realm of an existing instance as it is: run
+`KC_CONTAINER=taskforce-keycloak-1 KC_REALM=taskforce bash ops/kc-setup.sh` once, which sets up that flow and moves
+the realm and each provider onto it. Until then, TaskForce refuses to open an account that a provider created.
 
 ## Passkeys
 

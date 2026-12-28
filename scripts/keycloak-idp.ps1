@@ -123,9 +123,10 @@ $existant = ($LASTEXITCODE -eq 0) -and ($lecture -match '"alias"')
 # `syncMode: IMPORT` — le profil est copié à la première connexion puis n'est plus écrasé : un
 # changement de nom côté GitHub n'écrase pas ce que la personne a réglé chez nous.
 # `trustEmail` : Google dit lui-même si son adresse est confirmée (`email_verified`), et Keycloak le lit ;
-# l'adresse que donne GitHub n'est pas tenue pour confirmée, un compte créé par GitHub la confirme par e-mail.
-# Comme sur le service en ligne (ops/kc-setup.sh). Le flux de premier passage reste celui de Keycloak par
-# défaut : une identité ne rejoint un compte existant que par le lien d'un e-mail envoyé à son adresse.
+# l'adresse que donne GitHub n'est pas tenue pour confirmée. Comme sur le service en ligne (ops/kc-setup.sh).
+# Le fournisseur suit le flux de premier passage du realm, `taskforce first broker login` dans le fichier du
+# realm : il ne crée aucun compte, et une identité ne rejoint un compte existant que par le mot de passe de ce
+# compte, tapé dans le navigateur qui veut le lien. Sur un Keycloak créé avant ce flux : KC_CONTAINER=... KC_REALM=... bash ops/kc-setup.sh.
 $defaultScopes = if ($Provider -eq 'google') { 'openid profile email' } else { 'user:email' }
 $trustEmail    = if ($Provider -eq 'google') { 'true' } else { 'false' }
 

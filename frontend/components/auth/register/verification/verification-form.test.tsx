@@ -297,25 +297,35 @@ describe('OTPForm - Step 2: Verification', () => {
       expect(authService.resendOtp).not.toHaveBeenCalled();
     });
 
-    it('should handle registration error gracefully', async () => {
+    it('says no code was sent when the sign-up is refused, and leads to the sign-in', async () => {
       vi.mocked(authService.register).mockRejectedValue(
-        new Error('User already exists')
+        new Error('This email is already verified. Sign in, or use Forgot password? to choose a password.')
       );
 
       render(<OTPForm />);
 
-      await waitFor(() => {
-        expect(toast.error).toHaveBeenCalledWith(
-          'Error',
-          expect.objectContaining({
-            description: expect.stringContaining('User already exists'),
-          })
-        );
-      });
-
-      // Should NOT redirect - user can still enter OTP
+      expect(await screen.findByRole('alert')).toHaveTextContent('This email is already verified.');
+      expect(screen.getByRole('heading', { name: 'No code was sent' })).toBeInTheDocument();
+      expect(screen.queryByText(/Code sent to/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /resend/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth/login');
+      expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute('href', '/auth/forgot-password');
+      expect(toast.error).not.toHaveBeenCalled();
       expect(mockPush).not.toHaveBeenCalled();
       expect(mockSetRegisterData).not.toHaveBeenCalled();
+    });
+
+    it('keeps the code form when only a new code was refused: the code already sent still holds', async () => {
+      mockGetRegisterData.mockReturnValue({ ...mockRegisterData, codeSentTo: mockRegisterData.email, codeSentAt: 0 });
+      vi.mocked(authService.resendOtp).mockRejectedValue(new Error('Too many codes.'));
+
+      render(<OTPForm />);
+
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith('Error', expect.objectContaining({ description: 'Too many codes.' }))
+      );
+      expect(screen.queryByRole('heading', { name: 'No code was sent' })).not.toBeInTheDocument();
+      expect(screen.getByText(`Code sent to ${mockRegisterData.email}`)).toBeInTheDocument();
     });
   });
 
