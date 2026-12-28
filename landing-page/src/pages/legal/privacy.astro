@@ -3,8 +3,9 @@
  * Confidentialité : le site (aucun cookie, visites comptées sans cookie par Umami Cloud quand PUBLIC_UMAMI_* est posé,
  * journaux de l'hébergeur, téléchargements comptés par GitHub), l'app desktop (sans compte, données locales, aucune
  * télémétrie, connexions choisies), l'ancienne web app (hors ligne depuis le 17 novembre 2026 : ses comptes et ses
- * projets ne se restaurent pas, et rien ne dit qu'ils sont effacés), Brevo, les droits RGPD. Aucun service de comptes
- * n'est en ligne.
+ * projets étaient sur des serveurs prêtés, que leur propriétaire remet à zéro avant de les prêter de nouveau ; nous ne
+ * les joignons plus et n'en avons pas de copie, donc rien ne se restaure), Brevo, les droits RGPD. Aucun service de
+ * comptes n'est en ligne.
  */
 import LegalDoc from "@/layouts/LegalDoc.astro";
 import { LINKS } from "@/lib/site";
@@ -90,8 +91,9 @@ import { LINKS } from "@/lib/site";
   <h2>The web app</h2>
   <p>
     The hosted web app at app.taskforce-project.fr went offline on 17 November 2026. Its accounts and projects were on
-    servers we can no longer reach, and we have no copy of them, so we can't restore them. Our email provider, Brevo,
-    may still hold the address of people we wrote to. To have yours deleted,{" "}
+    servers lent to us, which their owner resets before lending them again. We can no longer reach them and we have no
+    copy, so we can't restore anything. Our email provider, Brevo, may still hold the address of people we wrote to. To
+    have yours deleted,{" "}
     <a href={`mailto:${LINKS.email}`}>write to us</a>.
   </p>
 
