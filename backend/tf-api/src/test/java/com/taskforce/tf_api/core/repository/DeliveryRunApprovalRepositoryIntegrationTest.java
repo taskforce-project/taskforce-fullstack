@@ -233,6 +233,29 @@ class DeliveryRunApprovalRepositoryIntegrationTest extends AbstractIntegrationTe
         assertThat(approvalRepository.findById(saved.getId()).orElseThrow().getSummary()).isEqualTo(summary);
     }
 
+    @Test
+    @DisplayName("une poussée garde la pull request qu'elle couvre, et le choix de la personne (V143)")
+    void a_push_keeps_the_pull_request_it_covers() {
+        DeliveryRun run = persistRun(persistIssue(web, "Fix the footer"), DeliveryRunStatus.RUNNING, pierre, LocalDateTime.now());
+        DeliveryRunApproval.Delivery delivery = new DeliveryRunApproval.Delivery("WEB-12: Fix", "Done.\n\n- Pushed.", "a".repeat(40),
+            "main", "acme/web", "private", java.util.Map.of("action", "git.push", "repoVisibility", "private"), "sha256:" + "d".repeat(64));
+        DeliveryRunApproval saved = approvalRepository.saveAndFlush(DeliveryRunApproval.builder()
+            .run(run).tool("git push").summary("Push").status(DeliveryApprovalStatus.ALLOWED).action("git.push")
+            .covers(DeliveryRunApproval.PR_OPEN).choice(DeliveryRunApproval.PUSH_AND_OPEN).delivery(delivery)
+            .usedAt(LocalDateTime.now()).expiresAt(LocalDateTime.now().plusMinutes(5)).build());
+        DeliveryRunApproval covered = approvalRepository.saveAndFlush(DeliveryRunApproval.builder()
+            .run(run).tool("gh pr create").summary("Open").status(DeliveryApprovalStatus.ALLOWED).action("pr.open")
+            .coveredBy(saved.getId()).delivery(delivery).expiresAt(LocalDateTime.now()).build());
+        em.clear();
+
+        DeliveryRunApproval read = approvalRepository.findById(saved.getId()).orElseThrow();
+        assertThat(read.coversPullRequest()).isTrue();
+        assertThat(read.getChoice()).isEqualTo("PUSH_AND_OPEN");
+        assertThat(read.getDelivery()).isEqualTo(delivery);
+        assertThat(read.getUsedAt()).isNotNull();
+        assertThat(approvalRepository.findById(covered.getId()).orElseThrow().getCoveredBy()).isEqualTo(saved.getId());
+    }
+
     private Notification persistNotification(User recipient, String issueIdentifier, String type) {
         return notificationRepository.saveAndFlush(Notification.builder()
             .recipient(recipient).workspace(workspace).type(type).urgency("warning").title("A title")

@@ -408,7 +408,9 @@ describe("textes produits", () => {
     assert.match(body, /- Tests passed: `npm test`/);
     assert.match(body, /Fixed the links\./);
     assert.match(body, /<summary>Test output<\/summary>[\s\S]*1 passing/);
-    assert.match(body, /run #42/);
+    // Le numéro du run sans « # », qui citerait l'issue 42 du dépôt (B2).
+    assert.match(body, /run 42\)/);
+    assert.doesNotMatch(body, /#42/);
     assert.match(body, /nothing is merged automatically/);
   });
 

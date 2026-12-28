@@ -170,8 +170,24 @@ public class DeliveryActivityService {
         RulesBundle bundle = bundleOf(run);
         List<Map<String, String>> facts = factsOf(ruling);
         RulesEngine.Decision judged = facts == null ? null : RulesEngine.decideAll(bundle, facts);
+        // Une pull request que l'accord de sa poussée couvre (B2) : elle passe sans carte si tout ce que la personne a accordé
+        // tient ; sinon elle s'ouvre comme une autre demande, et la carte montre la pull request qui partira.
+        String uncovered = null;
+        if (ruling != null && ruling.coveredBy() != null) {
+            DeliveryRunApproval agreement = approvalRepository.findByIdAndRunIdForUpdate(ruling.coveredBy(), run.getId()).orElse(null);
+            uncovered = DeliveryAgreements.refused(run, agreement, ruling, facts, judged);
+            if (uncovered == null) {
+                return covered(run, tool, summary, agreement, facts, judged);
+            }
+            log.info("Run {} : la pull request n'est pas couverte par l'accord {} ({})", run.getId(), ruling.coveredBy(), uncovered);
+        }
         RulesEngine.Obligations require = judged == null ? ruleObligations(bundle, ruling) : judged.require();
         boolean refused = judged != null && RulesEngine.DENY.equals(judged.effect());
+        // La poussée couvre aussi la pull request quand la personne qui a délégué l'accorde seule : une règle qui demande
+        // d'autres personnes, ou plus d'une signature, garde la pull request à part. Et seulement sur le dépôt du projet, à une
+        // visibilité connue, quand les règles ne refusent pas la pull request (DeliveryAgreements.canCover).
+        boolean covers = !refused && ruling != null && ruling.coversPullRequest() && DeliveryAgreements.PUSH.equals(ruling.action())
+            && RuleApprovers.ordinary(require) && DeliveryAgreements.canCover(bundle, facts, ruling.delivery(), run);
         DeliveryRunApproval approval = approvalRepository.save(DeliveryRunApproval.builder()
             .run(run)
             .tool(tool.strip())
@@ -187,8 +203,15 @@ public class DeliveryActivityService {
             .separateRoles(require != null && require.separate())
             .binding(binds(bundle, facts, judged, require, ruling))
             .expiresAt(LocalDateTime.now().plus(settings.approvalTimeout()))
+            .covers(covers ? DeliveryRunApproval.PR_OPEN : null)
+            .delivery(ruling != null && ruling.delivery() != null ? DeliveryAgreements.of(ruling.delivery(), facts) : null)
             .build());
         Map<String, Object> asked = approvalData(approval);
+        if (approval.getDelivery() != null) {
+            if (covers) asked.put("covers", List.of(DeliveryRunApproval.PR_OPEN));
+            asked.put("delivery", deliveryData(run, approval.getDelivery()));
+            if (uncovered != null) asked.put("notCovered", Map.of("by", ruling.coveredBy(), "why", uncovered));
+        }
         asked.put("askedBy", approval.getAskedBy());
         asked.put("effect", refused ? "deny" : "ask");
         // La personne à qui l'on demande, par son identifiant opaque comme partout dans la chaîne (R159, M6).
@@ -448,7 +471,11 @@ public class DeliveryActivityService {
             a.getCreatedAt(), a.getExpiresAt(), a.getDecidedAt(), displayName(a.getDecidedBy()),
             canSign(run, a, userId), a.getAskedBy(), a.getAction(), a.getRuleId(), reasonOf(run, a), a.getScope(),
             approvers.labels(require, workspaceId), require == null ? 1 : require.signatures(),
-            require != null && require.separate(), signedBy, a.isBinding(), signedAt);
+            require != null && require.separate(), signedBy, a.isBinding(), signedAt, a.coversPullRequest(), a.getChoice(),
+            a.getDelivery() == null ? null : new DeliveryRunActivityResponse.Delivery(a.getDelivery().title(),
+                a.getDelivery().body(), a.getDelivery().head(), a.getDelivery().base(), a.getDelivery().repo(),
+                a.getDelivery().visibility()),
+            a.getCoveredBy());
     }
 
     /**
@@ -520,6 +547,18 @@ public class DeliveryActivityService {
     @Transactional
     public String decide(String slug, Long runId, Long approvalId, boolean allow, boolean forMission, String reason,
                          Long userId) {
+        return decide(slug, runId, approvalId, allow, forMission, reason, null, userId);
+    }
+
+    /**
+     * Comme la décision ci-dessus ; {@code choice} : pour une poussée qui couvre la pull request (B2), ce que la personne
+     * accorde, la poussée et la pull request ({@code PUSH_AND_OPEN}) ou la poussée seule ({@code PUSH_ONLY}). Un accord sans
+     * choix vaut la poussée seule : la pull request ne s'accorde que là où son texte se lit en entier, sur la carte qui
+     * offre le choix. Ignoré pour une autre demande.
+     */
+    @Transactional
+    public String decide(String slug, Long runId, Long approvalId, boolean allow, boolean forMission, String reason,
+                         String choice, Long userId) {
         String why = blankToNull(reason);
         DeliveryRun run = scopedRun(slug, runId);
         Project project = run.getIssue().getProject();
@@ -572,7 +611,10 @@ public class DeliveryActivityService {
             }
         }
         approval.setStatus(allow ? DeliveryApprovalStatus.ALLOWED : DeliveryApprovalStatus.DENIED);
-        approval.setScope(allow && forMission && !approval.isBinding() ? SCOPE_MISSION : SCOPE_ONCE);
+        // L'accord d'une livraison vaut pour elle seule, jamais pour le reste de la mission.
+        approval.setScope(allow && forMission && !approval.isBinding() && !approval.coversPullRequest() ? SCOPE_MISSION : SCOPE_ONCE);
+        // Sans choix, la poussée seule : seule la carte qui montre la pull request entière offre « Push and open ».
+        if (allow && approval.coversPullRequest()) approval.setChoice(choice == null ? DeliveryRunApproval.PUSH_ONLY : choice);
         approval.setDecidedAt(now);
         approval.setDecidedBy(person);
         approvalRepository.save(approval);
@@ -583,6 +625,7 @@ public class DeliveryActivityService {
         Map<String, Object> decided = approvalData(approval);
         decided.put("decision", approval.getStatus().name());
         decided.put("scope", approval.getScope());
+        if (approval.getChoice() != null) decided.put("choice", approval.getChoice());
         if (why != null) decided.put("reason", why);
         evidenceService.append(run, "human.decision", personActor(run, userId), decided);
         feed.approval(run, approval);
@@ -635,6 +678,59 @@ public class DeliveryActivityService {
         evidenceService.append(run, "action.decided", MissionEvidenceService.Actor.SERVER, data);
     }
 
+    /**
+     * La pull request que l'accord de sa poussée couvre (B2) : accordée sans carte, au nom de la personne qui a accordé la
+     * poussée, une fois. Le dossier dit quel accord la couvre ; l'accord est marqué servi.
+     */
+    private RunnerApprovalResponse covered(DeliveryRun run, String tool, String summary, DeliveryRunApproval agreement,
+                                           List<Map<String, String>> facts, RulesEngine.Decision judged) {
+        LocalDateTime now = LocalDateTime.now();
+        agreement.setUsedAt(now);
+        approvalRepository.save(agreement);
+        DeliveryRunApproval approval = approvalRepository.save(DeliveryRunApproval.builder()
+            .run(run)
+            .tool(tool.strip())
+            .summary(whole(summary))
+            .askedBy("runner")
+            .action(DeliveryRunApproval.PR_OPEN)
+            .ruleId(judged.rule() == null ? null : judged.rule().id())
+            .ruleReason(judged.rule() == null ? null : clip(judged.rule().reason()))
+            .status(DeliveryApprovalStatus.ALLOWED)
+            .scope(SCOPE_ONCE)
+            .decidedAt(now)
+            .decidedBy(agreement.getDecidedBy())
+            .binding(true)
+            .expiresAt(now)
+            .delivery(agreement.getDelivery())
+            .coveredBy(agreement.getId())
+            .build());
+        Map<String, Object> data = approvalData(approval);
+        data.put("askedBy", approval.getAskedBy());
+        data.put("effect", "allow");
+        data.put("coveredBy", agreement.getId());
+        data.put("delivery", deliveryData(run, approval.getDelivery()));
+        data.put("facts", MissionEvidenceService.facts(facts));
+        evidenceService.append(run, "action.decided", MissionEvidenceService.Actor.SERVER, data);
+        feed.approval(run, approval);
+        log.info("Run {} : pull request couverte par l'accord {} (demande {})", run.getId(), agreement.getId(), approval.getId());
+        return toRunnerResponse(approval);
+    }
+
+    /**
+     * La pull request d'une demande au dossier : son titre et son corps gardés à côté de la chaîne (leur empreinte salée),
+     * puis ce que le runner déclare, le commit, la base, le dépôt et sa visibilité.
+     */
+    private Map<String, Object> deliveryData(DeliveryRun run, DeliveryRunApproval.Delivery delivery) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("title", evidenceService.ref(run.getId(), "pr.title", delivery.title()));
+        data.put("body", evidenceService.ref(run.getId(), "pr.body", delivery.body()));
+        data.put("head", delivery.head());
+        data.put("base", delivery.base());
+        data.put("repo", delivery.repo());
+        if (delivery.visibility() != null) data.put("visibility", delivery.visibility());
+        return data;
+    }
+
     private static Map<String, Object> approvalData(DeliveryRunApproval approval) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("approval", approval.getId());
@@ -658,7 +754,7 @@ public class DeliveryActivityService {
 
     private static RunnerApprovalResponse toRunnerResponse(DeliveryRunApproval approval) {
         return new RunnerApprovalResponse(approval.getId(), approval.getStatus().name(), approval.getExpiresAt(), approval.getScope(),
-            approval.getSummary() == null ? 0 : approval.getSummary().length());
+            approval.getSummary() == null ? 0 : approval.getSummary().length(), approval.getChoice());
     }
 
     private static String displayName(User user) {

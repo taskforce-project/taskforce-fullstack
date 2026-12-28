@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
-import { ApprovalCommand } from "./approval-command"
+import { ApprovalCommand, CommandText } from "./approval-command"
 
 /** Une commande longue, sur plusieurs lignes : sa fin arrive bien après ce qui se lit replié. */
 const LONG = `${"echo step; ".repeat(40)}\nnpm publish --tag next\nnpm dist-tag ls`
@@ -76,6 +76,16 @@ describe("ApprovalCommand : la commande d'une demande, entière, là où l'on d�
     // On coupe entre les mots d'abord : « --access » ne se lit plus « - » puis « -access ».
     expect(container.querySelector("pre")).toHaveClass("wrap-anywhere")
     expect(container.querySelector("pre")).not.toHaveClass("break-all")
+  })
+
+  it("la colonne des numéros a la largeur du plus grand : « 69 » ou « 120 » ne débordent pas sur le texte", () => {
+    const widthOf = (count: number): string => {
+      const { container, unmount } = render(<code><CommandText text={Array.from({ length: count }, (_, n) => `line ${n}`).join("\n")} /></code>)
+      const width = (container.querySelector("[data-line]") as HTMLElement).style.getPropertyValue("--gutter")
+      unmount()
+      return width
+    }
+    expect([widthOf(3), widthOf(69), widthOf(120), widthOf(1024)]).toEqual(["2ch", "2ch", "3ch", "4ch"])
   })
 
   it("un caractère qui ne se voit pas est montré par son code, et la carte le dit", () => {

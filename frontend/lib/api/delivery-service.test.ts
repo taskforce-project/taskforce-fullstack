@@ -228,6 +228,20 @@ describe('delivery-service', () => {
     expect(apiClient.post).toHaveBeenCalledWith(DELIVERY_ROUTES.DECIDE(SLUG, 100, 9), body);
   });
 
+  // B2 : une poussée qui couvre la pull request part avec ce que la personne accorde ; un refus n'en porte jamais.
+  it.each([
+    [true, 'PUSH_AND_OPEN', { decision: 'ALLOW', choice: 'PUSH_AND_OPEN' }],
+    [true, 'PUSH_ONLY', { decision: 'ALLOW', choice: 'PUSH_ONLY' }],
+    [false, 'PUSH_AND_OPEN', { decision: 'DENY' }],
+    [true, null, { decision: 'ALLOW' }],
+  ] as const)('POST le choix d\'une livraison (autorisé=%s, %s) -> %o', async (allow, choice, body) => {
+    vi.mocked(apiClient.post).mockResolvedValue(envelope(null));
+
+    await decideApproval(SLUG, 100, 9, allow, false, null, choice);
+
+    expect(apiClient.post).toHaveBeenCalledWith(DELIVERY_ROUTES.DECIDE(SLUG, 100, 9), body);
+  });
+
   it.each([['json'], ['md']] as const)('télécharge le dossier de preuve en %s, comme fichier', async (format) => {
     const blob = new Blob(['{}']);
     vi.mocked(apiClient.get).mockResolvedValue({ data: blob });

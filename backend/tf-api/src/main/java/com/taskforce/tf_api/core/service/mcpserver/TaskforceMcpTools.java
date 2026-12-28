@@ -122,7 +122,8 @@ public class TaskforceMcpTools {
 
             new McpTool("get_issue", "Get issue with context",
                 "Read one issue with its context: title, full description, status, priority, assignee, due date, its "
-                    + "checklist (each item with its id and whether it is done), and the comment thread from oldest to newest. "
+                    + "checklist (each item with its id, whether it is done, the mission whose agent checked it, null when a person "
+                    + "did, and whether a person unchecked it), and the comment thread from oldest to newest. "
                     + "Call it first when you work on a task: it is the specification and the discussion around it.",
                 schema().integer("projectId", "Project id", true).integer("issueId", "Issue id", true).build(),
                 true, READ, "GET", args -> issuePath(args),
@@ -231,7 +232,8 @@ public class TaskforceMcpTools {
 
             new McpTool("check_checklist_item", "Check a checklist item",
                 "Check or uncheck one item of the issue's checklist, by its id from get_issue. Check an item when you have "
-                    + "done its work, and only then: the person reads the checklist to see where the task stands.",
+                    + "done its work, and only then: the person reads the checklist to see where the task stands. An item a person "
+                    + "unchecked stays unchecked: only a person checks it again.",
                 schema().integer("projectId", "Project id", true)
                     .integer("issueId", "Issue id", true)
                     .integer("itemId", "Checklist item id, from get_issue", true)
@@ -340,7 +342,8 @@ public class TaskforceMcpTools {
      */
     public record ListedIssue(Long id, String key, Long projectId, String title, IssueStatusResponse status,
                               UserSummaryResponse assignee, IssuePriority priority, LocalDate dueDate,
-                              @JsonIgnore boolean imported, @JsonIgnore TextOrigin origin) {
+                              @JsonIgnore boolean imported, @JsonIgnore TextOrigin origin,
+                              @JsonIgnore TextOrigin projectOrigin) {
 
         static ListedIssue of(IssueResponse issue) {
             return of(issue, null);
@@ -353,7 +356,7 @@ public class TaskforceMcpTools {
                 : TextOrigin.titleShown(issue.getOrigin(), issue.getTitle());
             return new ListedIssue(issue.getId(), issue.getIdentifier(), issue.getProjectId(), title,
                 issue.getStatus(), issue.getAssignee(), issue.getPriority(), issue.getDueDate(), issue.isImported(),
-                issue.getOrigin());
+                issue.getOrigin(), issue.getProjectOrigin());
         }
     }
 

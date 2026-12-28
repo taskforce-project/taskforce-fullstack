@@ -88,6 +88,8 @@ export interface ApprovalServerOptions {
    * et le socle ne demande pas une page qu'une personne a fournie.
    */
   sources?: readonly ProvidedSource[];
+  /** L'issue de la mission : une ligne cochée de sa checklist le dit dans ses faits. */
+  missionIssue?: number;
   /**
    * Les réglages de la personne changent pendant la mission (hook `ConfigChange`) : le serveur refuse toujours le
    * changement ; le runner décide, lui, s'il touche la porte et arrête la mission.
@@ -524,7 +526,7 @@ export class ApprovalServer {
    * et pour une page lue, si une personne l'a fournie.
    */
   private factsOf(tool: string, toolInput: unknown, cwd: string): Facts[] {
-    const facts = toolFacts(tool, toolInput, this.workDir, cwd, this.options.sources);
+    const facts = toolFacts(tool, toolInput, this.workDir, cwd, this.options.sources, this.options.missionIssue);
     return this.options.exposure ? this.options.exposure.with(facts) : facts;
   }
 

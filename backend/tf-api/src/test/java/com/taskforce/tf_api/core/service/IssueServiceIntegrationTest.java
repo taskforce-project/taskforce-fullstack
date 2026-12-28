@@ -1989,7 +1989,8 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
                     org.mockito.Mockito.mock(com.taskforce.tf_api.core.service.mcpserver.IssueGestures.class),
                     org.mockito.Mockito.mock(com.taskforce.tf_api.core.service.mcpserver.ProjectGestures.class));
             com.taskforce.tf_api.core.service.mcpserver.McpReads reads = new com.taskforce.tf_api.core.service.mcpserver.McpReads(
-                issueRepository, org.mockito.Mockito.mock(com.taskforce.tf_api.core.repository.DeliveryRunRepository.class), mapper);
+                issueRepository, org.mockito.Mockito.mock(com.taskforce.tf_api.core.repository.DeliveryRunRepository.class),
+                projectRepository, mapper);
             String cut = TextOrigin.titleShown(TextOrigin.TEXT, name);
             String parentKey = "APP-" + reread(parent).getSequenceNumber();
 
@@ -2017,6 +2018,46 @@ class IssueServiceIntegrationTest extends AbstractIntegrationTest {
                 new com.taskforce.tf_api.core.service.mcpserver.McpReads.Read("APP",
                     com.taskforce.tf_api.core.service.agent.CortexGate.PROJECT_BY_AGENT,
                     com.taskforce.tf_api.core.service.mcpserver.McpReads.TITLES));
+        }
+
+        @Test
+        @DisplayName("list_issue_statuses, list_issues et list_my_issues, par leur vrai handler : les noms qu'un projet du dehors "
+            + "donne (ses colonnes, le statut de chaque issue) comptent à l'état léger")
+        void the_mcp_lists_count_the_names_a_project_gives() {
+            Long id = issueService.createIssue(SLUG, project.getId(), createRequest("Fix the footer", owner.getId()),
+                owner.getId()).getId();
+            Project imported = projectRepository.findById(project.getId()).orElseThrow();
+            imported.written(TextOrigin.TEXT);
+            projectRepository.saveAndFlush(imported);
+            em.flush();
+            em.clear();
+
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+            com.taskforce.tf_api.core.service.mcpserver.TaskforceMcpTools tools =
+                new com.taskforce.tf_api.core.service.mcpserver.TaskforceMcpTools(mapper,
+                    org.mockito.Mockito.mock(ProjectService.class), issueService,
+                    org.mockito.Mockito.mock(SmartAssignService.class),
+                    org.mockito.Mockito.mock(com.taskforce.tf_api.core.service.brain.BrainSearchService.class),
+                    org.mockito.Mockito.mock(AnalyticsService.class),
+                    org.mockito.Mockito.mock(com.taskforce.tf_api.core.service.agent.AgentService.class),
+                    org.mockito.Mockito.mock(com.taskforce.tf_api.core.service.mcpserver.IssueGestures.class),
+                    org.mockito.Mockito.mock(com.taskforce.tf_api.core.service.mcpserver.ProjectGestures.class));
+            com.taskforce.tf_api.core.service.mcpserver.McpReads reads = new com.taskforce.tf_api.core.service.mcpserver.McpReads(
+                issueRepository, org.mockito.Mockito.mock(com.taskforce.tf_api.core.repository.DeliveryRunRepository.class),
+                projectRepository, mapper);
+            com.taskforce.tf_api.core.service.mcpserver.McpReads.Read named =
+                new com.taskforce.tf_api.core.service.mcpserver.McpReads.Read("APP",
+                    com.taskforce.tf_api.core.service.agent.CortexGate.PROJECT_BY_AGENT,
+                    com.taskforce.tf_api.core.service.mcpserver.McpReads.TITLES);
+
+            for (String tool : List.of("list_issue_statuses", "list_issues", "list_my_issues")) {
+                com.fasterxml.jackson.databind.node.ObjectNode args = mapper.createObjectNode().put("projectId", project.getId());
+                Object listed = tools.find(tool).orElseThrow().handler().call(SLUG, owner.getId(), args);
+                assertThat(mapper.valueToTree(listed).toString()).as(tool).contains("\"name\"");
+                assertThat(reads.of(tool, args, listed).reads()).as(tool).contains(named)
+                    .allSatisfy(read -> assertThat(read.level()).isEqualTo(com.taskforce.tf_api.core.service.mcpserver.McpReads.TITLES));
+            }
+            assertThat(id).isNotNull();
         }
 
         @Test

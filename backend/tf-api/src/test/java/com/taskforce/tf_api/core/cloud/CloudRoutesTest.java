@@ -57,9 +57,6 @@ class CloudRoutesTest {
         "POST, /api/assistant/chat",
         // Ce que la licence vaut sur le poste : le backend de l'app le dit, sans réseau.
         "GET, /api/desktop/license",
-        // La copie entre la webapp et l'app desktop : plus aucun espace n'est gardé en ligne.
-        "POST, /api/auth/desktop/transfer/projects",
-        "POST, /api/auth/desktop/transfer/workspace",
         // Les jetons personnels, qui ouvrent l'API des espaces, et le jeton d'un runner.
         "GET, /api/users/me/tokens",
         "DELETE, /api/users/me/tokens/3",

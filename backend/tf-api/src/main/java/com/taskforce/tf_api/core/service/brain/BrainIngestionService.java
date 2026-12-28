@@ -178,8 +178,10 @@ public class BrainIngestionService {
         Map<String, Integer> byAssignee = new LinkedHashMap<>();
         int pointsPlanned = 0;
         int pointsDelivered = 0;
-        // Le nom du projet et le titre de chaque issue : un titre marqué donne l'état léger (V142).
-        TextOrigin origin = cycle.getProject().getOrigin().titleOnly();
+        // Le nom du projet et le titre de chaque issue : un titre marqué donne l'état léger (V142), et se montre coupé comme
+        // un titre du dehors partout ailleurs (TextOrigin.titleShown) ; les noms que le projet donne suivent son niveau.
+        TextOrigin projectOrigin = cycle.getProject().getOrigin();
+        TextOrigin origin = projectOrigin.titleOnly();
 
         String identifier = cycle.getProject().getIdentifier();
         for (CycleIssue link : cycleIssueRepository.findByCycleId(cycle.getId())) {
@@ -192,7 +194,7 @@ public class BrainIngestionService {
             IssueFact fact  = new IssueFact(
                 issue.getId(),
                 identifier + "-" + issue.getSequenceNumber(),
-                issue.getTitle(),
+                TextOrigin.titleShown(issue.textOrigin(), issue.getTitle()),
                 assignee,
                 points);
 
@@ -207,14 +209,14 @@ public class BrainIngestionService {
             }
             if (points != null) pointsPlanned += points;
 
-            String type = issue.getType() != null ? issue.getType().getName() : "No type";
+            String type = issue.getType() != null ? TextOrigin.titleShown(projectOrigin, issue.getType().getName()) : "No type";
             byType.merge(type, 1, Integer::sum);
             byAssignee.merge(assignee, 1, Integer::sum);
         }
 
         return new CycleFacts(
-            cycle.getId(), cycle.getName(),
-            cycle.getProject().getName(), identifier,
+            cycle.getId(), TextOrigin.titleShown(projectOrigin, cycle.getName()),
+            TextOrigin.titleShown(projectOrigin, cycle.getProject().getName()), identifier,
             cycle.getStartDate(), cycle.getEndDate(),
             delivered, slipped, cancelled,
             byType, byAssignee,

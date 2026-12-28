@@ -26,6 +26,7 @@ import {
   listProjectRuns,
   getProjectRun,
   type ChangeComment,
+  type DeliveryChoice,
   type DeliveryProvider,
   type DeliveryRun,
   type DeliveryRunActivity,
@@ -68,6 +69,11 @@ interface DeliveryState {
    * l'arrivée, le nombre de la barre de gauche et le volet « Waiting for you » lisent ceci, jamais les notifications.
    */
   openApprovals: OpenApproval[];
+  /**
+   * Pourquoi la dernière décision n'a pas été enregistrée, dans les mots du serveur (« This request has expired… ») ; vide
+   * quand il n'en donne pas (le réseau), nul après une décision enregistrée. La carte le dit au lieu de se taire (m4 de #609).
+   */
+  decisionError: string | null;
   /** Runner local de l'utilisateur (ADR-013). `null` = pas encore chargé. Jamais de secret ici. */
   runner: RunnerStatus | null;
   /** Activité par runId : chronologie cumulée (dans l'ordre) et demandes de validation du run (lot 5). */
@@ -145,7 +151,10 @@ interface DeliveryState {
    * Autorise une fois, ou pour le reste de la mission (`forMission`, R46), ou refuse ; `true` si la décision est enregistrée.
    * `reason` (le workflow) entre au dossier avec elle.
    */
-  decideApproval: (slug: string, runId: number, approvalId: number, allow: boolean, forMission?: boolean, reason?: string | null) => Promise<boolean>;
+  decideApproval: (
+    slug: string, runId: number, approvalId: number, allow: boolean, forMission?: boolean, reason?: string | null,
+    choice?: DeliveryChoice | null,
+  ) => Promise<boolean>;
   /** Télécharge le dossier de preuve d'un run ; `false` si le run n'en a pas (run de la v1) ou en cas d'erreur. */
   downloadEvidence: (slug: string, runId: number, format: "json" | "md") => Promise<boolean>;
   /**
@@ -292,6 +301,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   workspaceRuns: [],
   projectRuns: {},
   openApprovals: [],
+  decisionError: null,
   runner: null,
   activity: {},
   resultErrors: {},
@@ -581,15 +591,16 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     }
   },
 
-  decideApproval: async (slug, runId, approvalId, allow, forMission = false, reason = null) => {
+  decideApproval: async (slug, runId, approvalId, allow, forMission = false, reason = null, choice = null) => {
     try {
-      await decideApprovalApi(slug, runId, approvalId, allow, forMission, reason);
+      await decideApprovalApi(slug, runId, approvalId, allow, forMission, reason, choice);
       // Répondre fait baisser le nombre aussitôt (R128) ; la relecture qui suit dit la vérité du serveur.
-      set((state) => ({ openApprovals: answered(state.openApprovals, runId) }));
+      set((state) => ({ openApprovals: answered(state.openApprovals, runId), decisionError: null }));
       await Promise.all([get().fetchActivity(slug, runId), get().fetchOpenApprovals(slug)]);
       return true;
-    } catch {
-      // Refusée parce que la demande a expiré entre-temps : la liste n'était plus vraie.
+    } catch (e) {
+      // Refusée parce que la demande a expiré entre-temps : la liste n'était plus vraie, et la carte dit pourquoi.
+      set({ decisionError: refusalOf(e) });
       await get().fetchOpenApprovals(slug);
       return false;
     }

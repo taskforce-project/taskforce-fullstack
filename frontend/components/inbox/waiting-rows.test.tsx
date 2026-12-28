@@ -38,6 +38,15 @@ describe("WaitingRows", () => {
     expect(markAsRead).not.toHaveBeenCalled()
   })
 
+  it("a request is never decided from its line, whatever it asks: the line opens the card, where the pull request shows whole (B2)", () => {
+    render(<WaitingRows slug="acme" items={[item({})]} />)
+
+    expect(screen.getAllByRole("button")).toHaveLength(1)
+    expect(screen.queryByRole("button", { name: /^(Allow|Approve|Push only|Push and open the pull request)$/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Approve or refuse: OPS-12 Fix" }))
+    expect(push).toHaveBeenCalledWith("/acme/projects/3?issue=12", { scroll: false })
+  })
+
   it("shows the count at the right only when several wait, never in red", () => {
     render(<WaitingRows slug="acme" items={[item({ count: 3 }), item({ id: "b", name: "Other one", label: "Other" })]} />)
 

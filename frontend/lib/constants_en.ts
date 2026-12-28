@@ -924,6 +924,10 @@ export const CONSTANTS_EN = {
       notYours: "Waiting for {who}. You can't decide this one.",
       delegator: "the person who delegated it",
       approve: "Approve",
+      // A push that a pull request follows (B2): here the pull request doesn't show whole, so approving pushes the branch only.
+      pushOnly: "Push only",
+      pushOnlyHere: "Here you can push the branch only. To open the pull request with it, decide from {card}, where you can read its full text.",
+      taskCard: "the task's card",
       refuse: "Refuse",
       approved: "Approved",
       signed: "Signed: the request waits for the other people",
@@ -2473,6 +2477,8 @@ export const CONSTANTS_EN = {
     failedHere: "It stopped here",
     starting: "Getting started",
     wants: "Wants to {want}",
+    // A push that covers its pull request, in the words of its card (missions.delivery.want).
+    pushAndOpen: "push the branch and open a pull request",
     and: " and ",
     tests: {
       passed: "Tests passed",
@@ -3326,6 +3332,40 @@ export const CONSTANTS_EN = {
     commandShowLess: "Show less",
     // A folded command is allowed only once it was shown whole: its end never hides under the buttons.
     commandShowAllFirst: "Show all of the command to allow it.",
+    // A push that a pull request follows (B2): one approval for the push and the pull request as it will be opened.
+    delivery: {
+      // The card of a push that covers its pull request says both, with the verb of its buttons.
+      want: "push the branch and open a pull request",
+      will: "Push the branch to {repo} and open the pull request below. Nothing is merged.",
+      ifRefused: "Nothing leaves this computer.",
+      pushAndOpen: "Push and open the pull request",
+      pushOnly: "Push only",
+      dontPush: "Don't push",
+      heading: "The pull request, as it will be opened",
+      show: "Show the pull request",
+      showFirst: "Show the pull request first.",
+      title: "Title",
+      body: "Description, as GitHub receives it",
+      lines: "{lines} lines",
+      empty: "(empty)",
+      runnerSays: "Where it goes",
+      head: "Commit",
+      base: "Into",
+      repo: "Repository",
+      visibility: "Visibility",
+      visibilityUnknown: "unknown",
+      hint: "Push and open the pull request opens exactly this text, once. Push only pushes the branch and opens nothing.",
+      // Who can read the pull request, beside the buttons: on a public repository, more than the code leaves.
+      public: "Public: everyone can read it.",
+      publicCarries: "Everyone can read the code, the agent's summary and the test output. These can contain a path on this computer or data from your workspace.",
+      private: "Private: the people who see the repository can read it.",
+      // A push whose repository's visibility TaskForce could not read never says who can read it.
+      willUnsure: "Send the branch to the repository on GitHub. TaskForce could not tell whether this repository is public.",
+      starts: "Opening it starts the repository's workflows and bots.",
+      allowedBoth: "Allowed: TaskForce pushes the branch and opens the pull request.",
+      allowedPush: "Allowed: TaskForce pushes the branch, and opens no pull request.",
+      refused: "Not pushed: the branch stays on the computer",
+    },
     // The runner stopped or refused a mission because Claude Code's settings changed on this computer (N1, review of #571).
     settingsAlert: {
       label: "Claude Code's settings",
@@ -3345,6 +3385,8 @@ export const CONSTANTS_EN = {
     allowed: "Allowed: the agent goes on",
     allowedForMission: "Allowed for this mission",
     refused: "Refused: the agent goes on without it",
+    // An answer the server did not record, without a sentence of its own (a network failure).
+    decideFailed: "TaskForce could not record your answer. Try again.",
     // What became of a request, in the activity.
     outcomeAllowed: "Allowed by {who}",
     outcomeAllowedForMission: "Allowed for this mission by {who}",
@@ -3495,6 +3537,9 @@ export const CONSTANTS_EN = {
   // An issue's activity: who did what, and through which agent.
   issueActivity: {
     system: "System",
+    // A checklist item an agent checked: what it says it did, not checked by a person (V143).
+    checkedByAgent: "checked by the agent, not verified by a person yet",
+    checkedByAgentHint: "The agent of a mission checked this item: it says the work is done. Nobody has verified it yet.",
     created: "created",
     createdVia: "created, prepared by {via}",
     commented: "commented",

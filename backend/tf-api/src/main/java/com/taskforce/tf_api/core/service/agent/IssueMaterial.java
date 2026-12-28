@@ -324,7 +324,7 @@ public class IssueMaterial {
             long checked = checklist.stream().filter(ChecklistItemResponse::isDone).count();
             sb.append("Checklist, ").append(checked).append(" of ").append(checklist.size()).append(" done: ")
                 .append(checklist.stream().limit(MAX_CHECKLIST)
-                    .map(item -> (item.isDone() ? "[x] " : "[ ] ") + clip(flat(item.getContent()), 120))
+                    .map(item -> item.box() + " " + clip(flat(item.getContent()), 120))
                     .collect(Collectors.joining("; ")))
                 .append(checklist.size() > MAX_CHECKLIST ? "; ..." : "").append('\n');
         }

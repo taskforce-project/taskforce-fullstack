@@ -1,7 +1,9 @@
 package com.taskforce.tf_api.core.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -23,6 +25,7 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 
 import com.taskforce.tf_api.core.dto.request.CreateIssueCommentRequest;
 import com.taskforce.tf_api.core.dto.request.UpdateChecklistItemRequest;
+import com.taskforce.tf_api.core.dto.response.ChecklistItemResponse;
 import com.taskforce.tf_api.core.enums.IssueActivityType;
 import com.taskforce.tf_api.core.model.Issue;
 import com.taskforce.tf_api.core.model.IssueActivity;
@@ -42,6 +45,7 @@ import com.taskforce.tf_api.core.repository.WorkspaceRepository;
 import com.taskforce.tf_api.core.security.DelegatedAgent;
 import com.taskforce.tf_api.core.security.DeliverySessionFilter;
 import com.taskforce.tf_api.core.service.SlackIntegrationService;
+import com.taskforce.tf_api.shared.exception.BusinessException;
 
 /**
  * L'activité d'une issue dit qui a fait quoi : une action faite par l'agent d'une mission, au nom de la personne qui
@@ -125,6 +129,76 @@ class IssueServiceActivityViaTest {
         assertThat(activity.getVia()).isEqualTo("Claude Code");
         // L'agent le déclare, au dossier de sa mission : la page distingue ce qu'il déclare de ce qu'on vérifie (TF-J2-7).
         org.mockito.Mockito.verify(events).publishEvent(new IssueService.ChecklistDeclared(100L, item));
+    }
+
+    /** Une ligne de la checklist de l'issue 55 de TESTTA, dans l'espace acme, telle que Pierre la lit. */
+    private IssueChecklistItem aChecklistItem(IssueChecklistItem item) {
+        Workspace acme = Workspace.builder().id(1L).slug("acme").build();
+        Project testta = Project.builder().id(3L).workspace(acme).build();
+        when(workspaceRepository.findBySlug("acme")).thenReturn(Optional.of(acme));
+        when(projectRepository.findByIdAndWorkspaceId(3L, 1L)).thenReturn(Optional.of(testta));
+        when(workspaceMemberRepository.existsByWorkspaceIdAndUserId(1L, 7L)).thenReturn(true);
+        when(issueRepository.findById(55L)).thenReturn(Optional.of(Issue.builder().id(55L).project(testta).build()));
+        when(checklistRepository.findByIdAndIssueId(9L, 55L)).thenReturn(Optional.of(item));
+        return item;
+    }
+
+    private static UpdateChecklistItemRequest done(boolean done) {
+        UpdateChecklistItemRequest request = new UpdateChecklistItemRequest();
+        request.setDone(done);
+        return request;
+    }
+
+    @Test
+    @DisplayName("la ligne que l'agent d'une mission coche garde sa mission (V143), et la fiche le lit")
+    void the_agent_check_keeps_its_mission() {
+        delegatedSession();
+        IssueChecklistItem item = aChecklistItem(IssueChecklistItem.builder().id(9L).issueId(55L).content("Update the README").build());
+        when(checklistRepository.save(item)).thenReturn(item);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(pierre));
+
+        var response = service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(true));
+
+        assertThat(item.getCheckedByRunId()).isEqualTo(100L);
+        assertThat(response.getCheckedByRunId()).isEqualTo(100L);
+        assertThat(response.isUncheckedByPerson()).isFalse();
+        assertThat(response.box()).isEqualTo("[x, checked by an agent]");
+    }
+
+    @Test
+    @DisplayName("ce qu'une personne a décoché, la session d'une mission ne le recoche pas : rien ne change")
+    void a_mission_does_not_check_again_what_a_person_unchecked() {
+        delegatedSession();
+        IssueChecklistItem item = aChecklistItem(IssueChecklistItem.builder().id(9L).issueId(55L).content("Update the README")
+            .uncheckedByPerson(true).build());
+
+        assertThatThrownBy(() -> service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(true)))
+            .isInstanceOf(BusinessException.class).hasMessage(IssueService.UNCHECKED_BY_A_PERSON);
+
+        assertThat(item.isDone()).isFalse();
+        verify(checklistRepository, never()).save(any());
+        verify(activityRepository, never()).save(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("une personne coche ou décoche : la mission qui avait coché s'efface, et ce qu'elle décoche reste à elle")
+    void a_person_clears_the_mission_that_checked() {
+        IssueChecklistItem item = aChecklistItem(IssueChecklistItem.builder().id(9L).issueId(55L).content("Update the README").build());
+        item.toggled(true, false, 100L);
+        when(checklistRepository.save(item)).thenReturn(item);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(pierre));
+
+        service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(false));
+        assertThat(item.isDone()).isFalse();
+        assertThat(item.getCheckedByRunId()).isNull();
+        assertThat(item.isUncheckedByPerson()).isTrue();
+
+        service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(true));
+        assertThat(item.isDone()).isTrue();
+        assertThat(item.getCheckedByRunId()).isNull();
+        assertThat(item.isUncheckedByPerson()).isFalse();
+        assertThat(ChecklistItemResponse.from(item).box()).isEqualTo("[x]");
     }
 
     @Test

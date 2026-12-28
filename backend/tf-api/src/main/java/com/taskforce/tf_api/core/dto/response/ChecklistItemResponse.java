@@ -18,11 +18,29 @@ public class ChecklistItemResponse {
     private int position;
 
     /**
+     * La mission dont l'agent a coché la ligne (V143), tant qu'elle reste cochée : une déclaration de l'agent, qu'une
+     * personne n'a pas vérifiée. Nulle pour ce qu'une personne a coché, et pour une ligne d'avant V143.
+     */
+    private Long checkedByRunId;
+
+    /** Une personne a décoché la ligne (V143) : seule une personne la recoche. */
+    private boolean uncheckedByPerson;
+
+    /**
      * Le niveau de la ligne (V142), lu pour le run de la session qui le lit : pour ce que le serveur rend à un
      * agent, jamais envoyé au client, jamais reçu de lui.
      */
     @JsonIgnore
     private TextOrigin origin;
+
+    /**
+     * La case de la ligne, telle qu'un modèle la lit : cochée par une personne, cochée par l'agent d'une mission (ce qu'il
+     * déclare, V143), ou vide.
+     */
+    public String box() {
+        if (!done) return "[ ]";
+        return checkedByRunId == null ? "[x]" : "[x, checked by an agent]";
+    }
 
     public static ChecklistItemResponse from(IssueChecklistItem item) {
         return ChecklistItemResponse.builder()
@@ -30,6 +48,8 @@ public class ChecklistItemResponse {
             .content(item.getContent())
             .done(item.isDone())
             .position(item.getPosition())
+            .checkedByRunId(item.getCheckedByRunId())
+            .uncheckedByPerson(item.isUncheckedByPerson())
             .origin(item.originFor(DelegatedAgent.writingRun().orElse(null)))
             .build();
     }

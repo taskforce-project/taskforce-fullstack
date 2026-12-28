@@ -87,6 +87,14 @@ describe("useNotificationsRealtime", () => {
     expect(mockNotify).toHaveBeenCalledWith({ title: "Assigned to you", body: "APO-12", path: "/acme/projects/5/issues/12" })
   })
 
+  it("une demande d'accord mène à sa carte, sur le ticket : la notification du système ne décide rien (B2)", () => {
+    renderHook(() => useNotificationsRealtime("acme"))
+    const notif = { id: 7, type: "agentApproval", title: "WEB-12 Fix: TaskForce asks: git push", body: "Push the branch and open a pull request",
+      issueUrl: "/acme/projects/5/issues/12", projectUrl: "/acme/projects/5" }
+    messageHandler?.({ body: JSON.stringify(notif) })
+    expect(mockNotify).toHaveBeenCalledWith({ title: notif.title, body: notif.body, path: "/acme/projects/5/issues/12" })
+  })
+
   it("ignore un message non-JSON sans lever d'erreur", () => {
     renderHook(() => useNotificationsRealtime("acme"))
     expect(() => messageHandler?.({ body: "<< not json" })).not.toThrow()
