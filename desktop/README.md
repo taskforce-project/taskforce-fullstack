@@ -3,9 +3,8 @@
 The desktop app runs TaskForce for one person on their computer: projects, Brain OS, AI and coding agents, with the
 data on the disk. It needs no account: the person types a name and starts, and nothing is sent to our service.
 
-- **Online accounts, off for now.** Accounts come with the team plan. Until our account service is online, the app
-  never calls it: no sign-in, no license renewal, no account photo, no payment (`src/online-accounts.ts`). Two
-  switches go together: `PRODUCTION_ACCOUNTS` in the shell, or `TF_DESKTOP_ACCOUNTS=1` in a development build only,
+- **Online accounts, off for now.** Until our account service is online, the app never calls it: no sign-in, no
+  license renewal, no account photo, no payment (`src/online-accounts.ts`). Two switches go together: `PRODUCTION_ACCOUNTS` in the shell, or `TF_DESKTOP_ACCOUNTS=1` in a development build only,
   and `NEXT_PUBLIC_ACCOUNTS=true` when the interface is built (`frontend/lib/desktop-accounts.ts`). If either is
   missing, everything stays off. With accounts off, a profile already linked to an account opens as it does offline,
   with no question; from Settings > Account, other work linked to an account opens after a confirmation that names the
