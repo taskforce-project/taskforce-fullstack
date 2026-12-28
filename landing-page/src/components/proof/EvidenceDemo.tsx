@@ -11,7 +11,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, Info, RotateCcw, TriangleAlert, X } from "lucide-react";
 import exampleText from "@/lib/evidence/example-mission-2.json?raw";
-import type { Line } from "@/lib/evidence/verifier/dossier";
+import type { chainOf as ChainOf, Line } from "@/lib/evidence/verifier/dossier";
 import type { Verdict } from "@/lib/evidence/verifier/verify";
 
 type Event = { seq: number; at: string; type: string; data: Record<string, unknown> };
@@ -61,31 +61,52 @@ const BROKEN: Record<Preset, string> = {
   date: `You moved event ${ANSWER_EVENT} back one day: its hash covers the date, so the event no longer matches the hash it carries, and the chain breaks there.`,
 };
 
-const isJson = (text: string) => {
+/**
+ * Où la chaîne s'arrête, lu par le vérificateur lui-même (`chainOf`) : l'événement où elle casse (un événement changé,
+ * ajouté, retiré ou déplacé), ou le dernier du fichier quand la fin a été coupée ; `not json` pour un texte qui n'en est
+ * pas, `null` pour une chaîne qui tient ou un fichier qui n'est pas un dossier.
+ */
+type Stop = { at: number; how: "link" | "end" } | "not json" | null;
+
+function stopOf(text: string, chainOf: typeof ChainOf): Stop {
+  let file: unknown;
   try {
-    JSON.parse(text);
-    return true;
+    file = JSON.parse(text);
   } catch {
-    return false;
+    return "not json";
   }
-};
+  if (!file || typeof file !== "object" || Array.isArray(file)) return null;
+  const chain = chainOf(file as Record<string, unknown>);
+  if (chain.ok) return null;
+  if (chain.reason === "link" && chain.brokenAt !== undefined) return { at: chain.brokenAt, how: "link" };
+  const last = (file as { events?: { seq?: unknown }[] }).events?.at(-1)?.seq;
+  return chain.reason === "root" && typeof last === "number" ? { at: last, how: "end" } : null;
+}
+
+const checksFail = (count: number) => (count === 1 ? "one other check fails" : `${count} other checks fail`);
 
 /**
  * La phrase de la page sous le titre du verdict : jamais les mots du vérificateur, qui sont à un clic. Elle ne promet rien
  * que « What it does not show » contredit : un dossier qui tient n'est pas prouvé l'original.
  */
-function sentence(verdict: Verdict, change: Change | null, text: string): string {
+function sentence(verdict: Verdict, change: Change | null, stop: Stop): string {
   if (verdict.ok) {
     const holds = change === "hand" ? "Every hash still holds after your edit" : "Every hash holds";
-    return verdict.seal === "self"
-      ? `${holds}, but this example's seal is one anyone can make: for a real mission, you check it against the key in TaskForce's comment on the pull request.`
-      : `${holds}. What the verifier says, below, tells what its seal is worth.`;
+    if (verdict.seal === "self") {
+      return `${holds}, but this example's seal is one anyone can make: for a real mission, you check it against the key in TaskForce's comment on the pull request.`;
+    }
+    if (verdict.seal === "none") return `${holds}, but the record is not sealed. What the verifier says, below, tells what that leaves to check.`;
+    return `${holds}. What the verifier says, below, tells what its seal is worth.`;
   }
   if (change !== null && change !== "hand") return BROKEN[change];
-  if (!isJson(text)) return "What you wrote is not a JSON file, so there is nothing to check.";
+  if (stop === "not json") return "What you wrote is not a JSON file, so there is nothing to check.";
+  if (stop?.how === "link") return `The chain breaks at event ${stop.at}: that event, or what comes just before it, is not as it was written.`;
+  if (stop?.how === "end") return `Every event holds up to event ${stop.at}, but the root is not its hash: the end of the record, after event ${stop.at}, was cut.`;
   const fails = verdict.lines.filter((line) => line.level === "fail").length;
-  if (fails === 0) return "The check cannot follow the chain of hashes to its end: what the verifier says, below, tells where it stops.";
-  return `Every hash holds, but ${fails === 1 ? "one other check fails" : `${fails} other checks fail`}: what the verifier says, below, tells which.`;
+  if (fails === 0) return "The verifier cannot read this file as a TaskForce record: what it says, below, tells why.";
+  if (verdict.seal === "none") return "Every hash holds, but the record is not sealed: what the verifier says, below, tells what fails.";
+  if (verdict.seal === "broken") return "Every hash holds, but the seal does not hold: what the verifier says, below, tells why.";
+  return `Every hash holds, but ${checksFail(fails)}: what the verifier says, below, tells which.`;
 }
 
 const MARKS: Record<Line["level"], { icon: typeof Check; className: string; label: string }> = {
@@ -99,7 +120,7 @@ const MARKS: Record<Line["level"], { icon: typeof Check; className: string; labe
  * Le dernier contrôle : ce qui l'a précédé, son verdict, le texte qu'il a lu (pour savoir s'il vaut encore) et son
  * numéro, qui ramène le focus sur le titre à chaque contrôle, même quand le verdict ne change pas.
  */
-type Result = { change: Change | null; verdict: Verdict; text: string; at: number } | null;
+type Result = { change: Change | null; verdict: Verdict; stop: Stop; text: string; at: number } | null;
 
 /** La hauteur de l'en-tête fixe du site (`scroll-padding-top`, global.css) : au-dessus, le titre serait caché. */
 const HEADER = 96;
@@ -135,8 +156,12 @@ export default function EvidenceDemo() {
   const check = async (next: string, by: Change | null) => {
     setBusy(true);
     try {
-      const { verifyEvidence } = await import("@/lib/evidence/verifier/verify");
-      setResult({ change: by, verdict: await verifyEvidence(next), text: next, at: ++checks.current });
+      const [{ verifyEvidence }, { chainOf }] = await Promise.all([
+        import("@/lib/evidence/verifier/verify"),
+        import("@/lib/evidence/verifier/dossier"),
+      ]);
+      const verdict = await verifyEvidence(next);
+      setResult({ change: by, verdict, stop: stopOf(next, chainOf), text: next, at: ++checks.current });
     } finally {
       setBusy(false);
     }
@@ -253,7 +278,7 @@ export default function EvidenceDemo() {
                 {verdict.ok ? <Check className="size-5" aria-hidden="true" /> : <CircleAlert className="size-5" aria-hidden="true" />}
                 {verdict.ok ? "The record holds" : "The check fails"}
               </p>
-              <p className="t-body mt-3">{sentence(verdict, result.change, result.text)}</p>
+              <p className="t-body mt-3">{sentence(verdict, result.change, result.stop)}</p>
             </div>
           )}
           {stale && <p className="t-small mt-3 font-medium">The file has changed since this check: check it again to see what it says now.</p>}
