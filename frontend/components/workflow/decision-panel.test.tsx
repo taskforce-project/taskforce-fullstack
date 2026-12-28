@@ -101,16 +101,39 @@ describe("DecisionPanel", () => {
     fireEvent.change(screen.getByLabelText("Why? (optional)"), { target: { value: "Checked the diff" } })
     fireEvent.click(screen.getByRole("button", { name: "Approve" }))
 
-    await waitFor(() => expect(decideApproval).toHaveBeenCalledWith("acme", 1, 9, true, false, "Checked the diff"))
+    await waitFor(() => expect(decideApproval).toHaveBeenCalledWith("acme", 1, 9, true, false, "Checked the diff", null))
     expect(fetchProjectRun).toHaveBeenCalledWith("acme", 3, 1)
     expect(toast.success).toHaveBeenCalledWith("Approved")
+  })
+
+  it("a push that covers the pull request is approved here as a push only, and the panel says where the pull request opens (B2)", async () => {
+    const delivery = { title: "WEB-12: Fix", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/app", visibility: "private" }
+    render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)} now={now}
+      approval={approval(9, { tool: "git push", summary: "Push the branch and open a pull request", coversPullRequest: true, delivery })} />)
+
+    expect(screen.getByText(/^Here you can push the branch only\./)).toHaveTextContent(
+      "Here you can push the branch only. To open the pull request with it, decide from the task's card, where you can read its full text.")
+    // La carte de la tâche s'ouvre d'un clic, par-dessus le tableau du projet.
+    expect(screen.getByRole("link", { name: "the task's card" })).toHaveAttribute("href", expect.stringMatching(/\?issue=\d+$/))
+    expect(screen.queryByRole("button", { name: "Push and open the pull request" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Approve" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Push only" }))
+    await waitFor(() => expect(decideApproval).toHaveBeenCalledWith("acme", 1, 9, true, false, "", "PUSH_ONLY"))
+  })
+
+  it("a refusal of a push that covers the pull request carries no choice", async () => {
+    const delivery = { title: "WEB-12: Fix", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/app", visibility: "private" }
+    render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)} now={now}
+      approval={approval(9, { tool: "git push", coversPullRequest: true, delivery })} />)
+    fireEvent.click(screen.getByRole("button", { name: "Refuse" }))
+    await waitFor(() => expect(decideApproval).toHaveBeenCalledWith("acme", 1, 9, false, false, "", null))
   })
 
   it("refuses, and says a failure in words", async () => {
     decideApproval.mockResolvedValue(false)
     render(<DecisionPanel slug="acme" projectId={3} run={deliveryRun(1, 2)} approval={approval(9)} now={now} />)
     fireEvent.click(screen.getByRole("button", { name: "Refuse" }))
-    await waitFor(() => expect(decideApproval).toHaveBeenCalledWith("acme", 1, 9, false, false, ""))
+    await waitFor(() => expect(decideApproval).toHaveBeenCalledWith("acme", 1, 9, false, false, "", null))
     expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Couldn't record your decision/))
     // Refusée par le serveur (échue, tranchée ailleurs) : la mission se relit aussi, et le nœud dit où elle en est.
     expect(fetchProjectRun).toHaveBeenCalledWith("acme", 3, 1)

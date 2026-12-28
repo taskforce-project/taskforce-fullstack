@@ -316,6 +316,33 @@ export interface DeliveryRunApproval {
    * seuil), ou le socle. L'accord n'y vaut qu'une fois : l'écran n'offre pas « pour cette mission ».
    */
   binding?: boolean;
+  /**
+   * La poussée couvre aussi la pull request, si la personne le choisit (B2) : la carte offre « Push and open the pull
+   * request », « Push only » et « Don't push », et montre la pull request telle qu'elle partira.
+   */
+  coversPullRequest?: boolean;
+  /** Ce que la personne a choisi pour une poussée qui couvre la pull request. */
+  choice?: DeliveryChoice | null;
+  /** La pull request que la demande montre, en entier ; absente pour une autre demande. */
+  delivery?: PullRequestDelivery | null;
+  /** L'accord de la poussée qui a couvert cette pull request : elle est passée sans carte. */
+  coveredBy?: number | null;
+}
+
+/** Ce que la personne accorde d'une livraison : la poussée et la pull request, ou la poussée seule (B2). */
+export type DeliveryChoice = "PUSH_AND_OPEN" | "PUSH_ONLY";
+
+/**
+ * Une pull request telle qu'elle partira (B2) : son titre et son corps, le texte que GitHub recevra, puis ce que le runner
+ * déclare, le commit qu'elle aura pour tête, sa base, le dépôt et sa visibilité.
+ */
+export interface PullRequestDelivery {
+  title: string;
+  body: string;
+  head: string;
+  base: string;
+  repo: string;
+  visibility: string | null;
 }
 
 export interface DeliveryRunActivity {
@@ -408,16 +435,19 @@ export async function getRunActivity(slug: string, runId: number, after: number)
 
 /**
  * Autorise ou refuse une action demandée par l'agent. `reason` : pourquoi, en une ligne, si la personne le dit ; il entre au
- * dossier de preuve avec la décision (le workflow, séance n°25).
+ * dossier de preuve avec la décision (le workflow, séance n°25). `choice` : pour une poussée qui couvre la pull request
+ * (B2), ce que la personne accorde.
  */
 export async function decideApproval(
   slug: string, runId: number, approvalId: number, allow: boolean, forMission = false, reason?: string | null,
+  choice?: DeliveryChoice | null,
 ): Promise<void> {
   const why = reason?.trim();
   await apiClient.post(DELIVERY_ROUTES.DECIDE(slug, runId, approvalId), {
     decision: allow ? "ALLOW" : "DENY",
     ...(allow && forMission ? { scope: "MISSION" } : {}),
     ...(why ? { reason: why } : {}),
+    ...(allow && choice ? { choice } : {}),
   });
 }
 

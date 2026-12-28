@@ -446,7 +446,7 @@ public class TrialAgentLoop {
             ? "(none)" : clip(issue.getDescription().strip(), MAX_TEXT)).append('\n');
         if (!checklist.isEmpty()) {
             sb.append("\nChecklist:\n");
-            checklist.forEach(item -> sb.append("- [").append(item.isDone() ? 'x' : ' ').append("] ")
+            checklist.forEach(item -> sb.append("- ").append(item.box()).append(" ")
                 .append(item.getContent()).append('\n'));
         }
         if (!comments.isEmpty()) {

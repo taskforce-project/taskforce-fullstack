@@ -16,10 +16,9 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
  *   {@value #FROM_A_FILE}), qui vaut pour son texte, son fil, sa checklist et son historique ; le projet, les lignes de
  *   checklist et les notes prennent {@code TEXT}. Rien ne dit à tort qu'un agent a écrit un texte : les marques que le
  *   fichier pose restent, aucune n'est ajoutée.</li>
- *   <li>Un fichier que la personne dit sien ({@link BundleSource#MINE}, {@link BundleSource#TRANSFER}) : ses niveaux
- *   sont gardés. Un niveau absent ou illisible (un fichier d'avant V142) compte comme un texte du dehors : {@code TEXT}
- *   pour une colonne de niveau, la marque d'un import pour une issue dont le texte ou un commentaire ne dit pas le
- *   sien.</li>
+ *   <li>Un fichier que la personne dit sien ({@link BundleSource#MINE}) : ses niveaux sont gardés. Un niveau absent ou
+ *   illisible (un fichier d'avant V142) compte comme un texte du dehors : {@code TEXT} pour une colonne de niveau, la
+ *   marque d'un import pour une issue dont le texte ou un commentaire ne dit pas le sien.</li>
  * </ul>
  *
  * <p>Dans tous les cas, l'id du run qui a écrit un texte ne voyage pas : il ne vaut que pour les missions de l'instance
@@ -66,6 +65,9 @@ final class ImportedLevels {
             }
             case "issue_checklist_items" -> {
                 row.putNull("written_by_run_id");
+                // La mission qui a coché la ligne non plus (V143) ; ce qu'une personne a décoché reste, s'il se lit.
+                row.putNull("checked_by_run_id");
+                if (!row.path("unchecked_by_person").isBoolean()) row.remove("unchecked_by_person");
                 level(row, "origin");
             }
             default -> {

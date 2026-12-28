@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { type CSSProperties, useId, useState } from "react"
 
 import { commandParts, foldCommand, UNSEEN_CHIP, unseenCodes, webCodes, webParts } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
@@ -14,21 +14,27 @@ const count = (n: number): string => n.toLocaleString("en-US")
  * Une ligne de la commande, sous son numéro : trop longue pour l'écran, elle continue en retrait, sans numéro, et ne
  * passe pas pour une commande de plus. Lue de gauche à droite comme elle s'écrit : des lettres de droite à gauche ne
  * déplacent pas les caractères qui les entourent (R159 de #567, L4 et L5). Le numéro n'est pas du texte, la copie ne le
- * prend pas.
+ * prend pas, et un lecteur d'écran ne le lit pas (son texte de remplacement est vide, m1 de #609).
  */
-const LINE = "relative block pl-7 [unicode-bidi:bidi-override] before:absolute before:left-0 before:w-5 before:text-right "
-  + "before:text-muted-foreground before:content-[attr(data-line)]"
+const LINE = "relative block pl-[calc(var(--gutter)_+_0.5rem)] [unicode-bidi:bidi-override] before:absolute before:left-0 "
+  + "before:w-(--gutter) before:text-right before:text-muted-foreground before:content-[attr(data-line)_/_'']"
+
+/** Une ligne sans numéro : le titre d'une pull request, qui n'en a qu'une. */
+const PLAIN = "block [unicode-bidi:bidi-override]"
 
 /**
  * Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. `web` :
  * l'adresse ou la requête d'une lecture du web, marquée comme sur la page de vérification et dans la liste des sources.
  */
-function CommandText({ text, web }: Readonly<{ text: string; web: boolean }>) {
+export function CommandText({ text, web = false, numbered = true }: Readonly<{ text: string; web?: boolean; numbered?: boolean }>) {
   const lines = text.split("\n")
+  // La colonne des numéros a la largeur du plus grand, en chiffres : « 69 » ou « 1 024 » ne débordent pas sur le texte, au
+  // téléphone non plus (a256b2e sur #609).
+  const gutter = { "--gutter": `${Math.max(2, String(lines.length).length)}ch` } as CSSProperties
   return (
     <>
       {lines.map((line, n) => (
-        <span key={n} data-line={n + 1} className={LINE}>
+        <span key={n} data-line={numbered ? n + 1 : undefined} className={numbered ? LINE : PLAIN} style={numbered ? gutter : undefined}>
           {(web ? webParts(line) : commandParts(line)).map((part) => part.kind === "text"
             ? <span key={part.at}>{part.text}</span>
             : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}

@@ -407,14 +407,16 @@ function outgoing(toolName: string, toolInput: unknown): string {
  * ce refus, et le vérificateur n'en admet pas d'autre (M3).
  * `tool_input` vient de Claude Code : on n'en lit que ce qui sert à juger. `cwd` est le dossier où il est au moment de
  * l'appel : ses chemins relatifs et ses commandes partent de là. `sources` : les sources fournies de la mission, quand
- * TaskForce les a données ; une page lue dit alors si son adresse en est une (ADR-032).
+ * TaskForce les a données ; une page lue dit alors si son adresse en est une (ADR-032). `missionIssue` : l'issue de la
+ * mission, qu'une ligne cochée de sa checklist dit viser (`issue: "mission"`).
  */
 export function toolFacts(
   toolName: string, toolInput: unknown, workDir: string, cwd: string = workDir, sources?: readonly ProvidedSource[],
+  missionIssue?: number,
 ): Facts[] {
   if (INTERNAL_TOOLS.has(toolName)) return [];
   let withheld = false;
-  const facts = describedFacts(toolName, toolInput, workDir, cwd, sources).map((f) => {
+  const facts = describedFacts(toolName, toolInput, workDir, cwd, sources, missionIssue).map((f) => {
     const kept: Facts = {};
     for (const [key, value] of Object.entries(f)) {
       const shown = typeof value === "string" ? withhold(value) : value;
@@ -451,8 +453,20 @@ function webFacts(toolName: string, input: Record<string, unknown>, sources?: re
   return facts;
 }
 
+/**
+ * Les faits d'une ligne de la checklist cochée ou décochée : ce qu'elle devient (`done`, seulement pour un booléen) et,
+ * pour l'issue de la mission, `issue: "mission"`. Le socle ne laisse partir sans demander que la coche de sa propre issue.
+ */
+function checklistFacts(toolName: string, input: Record<string, unknown>, missionIssue?: number): Facts {
+  const facts: Facts = { action: "issue.update", tool: toolName, change: "checklist.done" };
+  if (typeof input.done === "boolean") facts.done = String(input.done);
+  if (missionIssue !== undefined && input.issueId === missionIssue) facts.issue = "mission";
+  return facts;
+}
+
 function describedFacts(
   toolName: string, toolInput: unknown, workDir: string, cwd: string, sources?: readonly ProvidedSource[],
+  missionIssue?: number,
 ): Facts[] {
   const input = (toolInput && typeof toolInput === "object" ? toolInput : {}) as Record<string, unknown>;
 
@@ -490,6 +504,7 @@ function describedFacts(
 
   const mcp = /^mcp__taskforce__([a-z_]+)$/.exec(toolName);
   if (mcp) {
+    if (mcp[1] === "check_checklist_item") return [checklistFacts(toolName, input, missionIssue)];
     const action = TASKFORCE_TOOLS[mcp[1] ?? ""];
     return [action ? { action, tool: toolName } : { tool: toolName }];
   }

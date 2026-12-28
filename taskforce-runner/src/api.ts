@@ -300,6 +300,24 @@ export interface Approval {
   summaryLength?: number | null;
   /** Le runner l'a refusée lui-même : TaskForce n'a gardé qu'une partie de l'action, la personne ne l'aurait pas lue entière. */
   cut?: boolean;
+  /**
+   * Ce que la personne a choisi pour une poussée qui couvre la pull request (B2) : la poussée et la pull request, ou la
+   * poussée seule. Absent d'un serveur plus ancien, qui ne connaît pas l'accord unique : la pull request se demande à part.
+   */
+  choice?: "PUSH_AND_OPEN" | "PUSH_ONLY" | null;
+}
+
+/**
+ * La pull request qu'une poussée couvre (B2), telle qu'elle partira : la personne l'accorde avec la poussée. Le titre et
+ * le corps sont inertes (pr-text.ts) ; le commit, la base et le dépôt sont ce que le runner déclare.
+ */
+export interface Delivery {
+  title: string;
+  body: string;
+  /** Le commit poussé, que la pull request doit avoir pour tête. */
+  head: string;
+  base: string;
+  repo: string;
 }
 
 /** Ce que les règles ont jugé d'une action demandée, pour que TaskForce la dise en mots (R78, séance n°13). */
@@ -318,6 +336,12 @@ export interface Ruling {
   input?: string;
   /** Pour une écriture de fichier : ce que le fichier contiendra si la personne accorde. */
   written?: WrittenFile;
+  /** Ce que la poussée couvre aussi, quand la personne choisit « Push and open the pull request » : `["pr.open"]` (B2). */
+  covers?: string[];
+  /** La pull request que l'accord couvre, ou que la demande ouvre sous un accord. */
+  delivery?: Delivery;
+  /** L'accord de la poussée qui couvre cette pull request : le serveur le vérifie et répond sans carte (B2). */
+  coveredBy?: number;
 }
 
 export class ApiError extends Error {

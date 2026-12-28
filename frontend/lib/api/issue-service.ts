@@ -548,6 +548,10 @@ export interface ChecklistItem {
   content: string;
   done: boolean;
   position: number;
+  /** The mission whose agent checked the item, while it stays checked: what the agent says it did. Null when a person did. */
+  checkedByRunId: number | null;
+  /** A person unchecked the item: only a person checks it again. */
+  uncheckedByPerson: boolean;
 }
 
 export async function listChecklist(slug: string, projectId: number, issueId: number): Promise<ChecklistItem[]> {

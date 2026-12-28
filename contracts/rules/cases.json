@@ -621,6 +621,72 @@
       }
     },
     {
+      "name": "after reading from outside, checking an item of the mission's own issue is allowed: nothing leaves TaskForce",
+      "facts": {
+        "action": "issue.update",
+        "tool": "mcp__taskforce__check_checklist_item",
+        "change": "checklist.done",
+        "done": "true",
+        "issue": "mission",
+        "actor": "agent",
+        "sensitive": "true",
+        "untrusted": "true"
+      },
+      "expect": {
+        "effect": "allow",
+        "rule": "update-issue"
+      }
+    },
+    {
+      "name": "after reading from outside, unchecking an item asks a person: it may erase what a person checked",
+      "facts": {
+        "action": "issue.update",
+        "tool": "mcp__taskforce__check_checklist_item",
+        "change": "checklist.done",
+        "done": "false",
+        "issue": "mission",
+        "actor": "agent",
+        "sensitive": "true",
+        "untrusted": "true"
+      },
+      "expect": {
+        "effect": "ask",
+        "rule": "floor-three-at-once"
+      }
+    },
+    {
+      "name": "after reading from outside, checking an item of another issue asks a person",
+      "facts": {
+        "action": "issue.update",
+        "tool": "mcp__taskforce__check_checklist_item",
+        "change": "checklist.done",
+        "done": "true",
+        "actor": "agent",
+        "sensitive": "true",
+        "untrusted": "true"
+      },
+      "expect": {
+        "effect": "ask",
+        "rule": "floor-three-at-once"
+      }
+    },
+    {
+      "name": "after reading from outside, a check without saying what it sets asks a person",
+      "facts": {
+        "action": "issue.update",
+        "tool": "mcp__taskforce__check_checklist_item",
+        "change": "checklist.done",
+        "issue": "mission",
+        "actor": "agent",
+        "sensitive": "true",
+        "untrusted": "true"
+      },
+      "expect": {
+        "effect": "ask",
+        "rule": "floor-three-at-once"
+      }
+    },
+    {
       "name": "deleting an issue asks: it cannot be undone",
       "facts": {
         "action": "issue.delete"

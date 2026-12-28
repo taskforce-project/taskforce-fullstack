@@ -42,6 +42,7 @@ import com.taskforce.tf_api.core.model.Project;
 import com.taskforce.tf_api.core.model.TextOrigin;
 import com.taskforce.tf_api.core.repository.DeliveryRunRepository;
 import com.taskforce.tf_api.core.repository.IssueRepository;
+import com.taskforce.tf_api.core.repository.ProjectRepository;
 import com.taskforce.tf_api.core.security.DeliverySessionFilter;
 import com.taskforce.tf_api.core.service.AnalyticsService;
 import com.taskforce.tf_api.core.service.IssueService;
@@ -58,11 +59,12 @@ class McpReadsTest {
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     @Mock private IssueRepository issues;
     @Mock private DeliveryRunRepository runs;
+    @Mock private ProjectRepository projects;
     private McpReads reads;
 
     @BeforeEach
     void setUp() {
-        reads = new McpReads(issues, runs, mapper);
+        reads = new McpReads(issues, runs, projects, mapper);
     }
 
     @AfterEach
@@ -118,6 +120,27 @@ class McpReadsTest {
         // Un outil qui ne l'est pas rend, dans le doute, un texte du dehors.
         assertThat(of("a_new_tool", Map.of())).containsExactly(new McpReads.Read(null, McpReads.UNKNOWN, McpReads.TEXT));
         assertThat(of("workspace_kpis", Map.of("resolved", 3))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("les noms qu'un projet du dehors donne, ses colonnes et le statut de chaque issue listée, comptent à l'état léger")
+    void the_names_a_project_gives_count() {
+        when(projects.findById(12L)).thenReturn(Optional.of(Project.builder().id(12L).identifier("WEB").build()));
+        Project imported = Project.builder().id(13L).identifier("SHOP").build();
+        imported.written(TextOrigin.TEXT);
+        when(projects.findById(13L)).thenReturn(Optional.of(imported));
+        Map<String, Object> statuses = Map.of("statuses", List.of(Map.of("name", "Done")));
+
+        assertThat(of("list_issue_statuses", statuses)).isEmpty();
+        assertThat(reads.of("list_issue_statuses", mapper.createObjectNode().put("projectId", 13), statuses).reads())
+            .containsExactly(new McpReads.Read("SHOP", CortexGate.PROJECT_BY_AGENT, McpReads.TITLES));
+        assertThat(reads.of("list_issue_statuses", mapper.createObjectNode().put("projectId", 14), statuses).reads())
+            .containsExactly(new McpReads.Read(null, McpReads.UNKNOWN, McpReads.TEXT));
+
+        IssueResponse issue = issue("SHOP-3", TextOrigin.PEOPLE, false);
+        issue.setProjectOrigin(TextOrigin.TEXT);
+        assertThat(of("list_my_issues", Map.of("issues", List.of(TaskforceMcpTools.ListedIssue.of(issue)))))
+            .containsExactly(new McpReads.Read("SHOP", CortexGate.PROJECT_BY_AGENT, McpReads.TITLES));
     }
 
     @Test

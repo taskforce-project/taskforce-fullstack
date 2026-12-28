@@ -12,6 +12,12 @@ public record DeliveryRunActivityResponse(List<Event> events, List<Approval> app
     public record Event(int seq, String kind, String tool, String text, LocalDateTime at) {}
 
     /**
+     * Une pull request telle qu'elle partira (B2) : le titre et le corps que la personne lit en entier, puis ce que le runner
+     * déclare, le commit qu'elle aura pour tête, sa base, le dépôt et sa visibilité.
+     */
+    public record Delivery(String title, String body, String head, String base, String repo, String visibility) {}
+
+    /**
      * @param canDecide la personne qui lit est celle qui a délégué, et la demande attend encore sa réponse
      * @param askedBy   {@code agent} ou {@code runner} : qui pose la demande, l'agent ou TaskForce (décision J4)
      * @param action    l'action que les règles ont jugée, pour la dire en mots (R78) ; vide pour un runner plus ancien
@@ -45,8 +51,26 @@ public record DeliveryRunActivityResponse(List<Event> events, List<Approval> app
         List<String> signedBy,
         /** La décision lie (une couche de l'entreprise, des obligations, le socle) : un accord n'y vaut qu'une fois. */
         boolean binding,
-        List<LocalDateTime> signedAt
+        List<LocalDateTime> signedAt,
+        /** La poussée couvre aussi la pull request, si la personne le choisit (B2) : la carte offre trois choix. */
+        boolean coversPullRequest,
+        /** Ce que la personne a choisi : {@code PUSH_AND_OPEN}, {@code PUSH_ONLY}, ou nul. */
+        String choice,
+        /** La pull request que la demande montre, en entier ; nulle pour une autre demande. */
+        Delivery delivery,
+        /** L'accord de la poussée qui a couvert cette pull request : elle est passée sans carte. */
+        Long coveredBy
     ) {
+
+        /** Une demande sans pull request (une autre action que la livraison, un test). */
+        public Approval(Long id, String tool, String summary, String status, LocalDateTime createdAt,
+                        LocalDateTime expiresAt, LocalDateTime decidedAt, String decidedBy, boolean canDecide,
+                        String askedBy, String action, String rule, String reason, String scope,
+                        List<List<String>> waitingFor, int signatures, boolean separate, List<String> signedBy,
+                        boolean binding, List<LocalDateTime> signedAt) {
+            this(id, tool, summary, status, createdAt, expiresAt, decidedAt, decidedBy, canDecide, askedBy, action, rule,
+                reason, scope, waitingFor, signatures, separate, signedBy, binding, signedAt, false, null, null, null);
+        }
 
         /** Sans l'heure des signatures (une demande ordinaire, un test). */
         public Approval(Long id, String tool, String summary, String status, LocalDateTime createdAt,

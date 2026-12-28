@@ -5,7 +5,9 @@ import java.util.Map;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -21,6 +23,9 @@ import jakarta.validation.constraints.Size;
  * @param reason  la raison de cette règle, telle qu'elle s'écrit pour la personne
  * @param facts   les faits que le runner a jugés (un jeu par morceau de l'appel) : le serveur les rejuge avec les mêmes
  *                règles pour savoir qui peut accorder (R98) ; vide pour un runner plus ancien
+ * @param covers  ce que la poussée couvre aussi, quand la personne le choisit : {@code ["pr.open"]} (B2)
+ * @param delivery la pull request que la poussée couvre, ou que la demande ouvre, telle qu'elle partira
+ * @param coveredBy l'accord de la poussée qui couvre cette pull request : le serveur le vérifie et répond sans carte
  */
 public record RunnerApprovalRequest(
     @NotBlank @Size(max = 120)
@@ -42,8 +47,43 @@ public record RunnerApprovalRequest(
     String input,
     /** Pour une écriture de fichier : le fichier et l'empreinte de ce qui s'y écrira si la personne accorde. */
     @Valid
-    RunnerEventsRequest.Written written
+    RunnerEventsRequest.Written written,
+    @Size(max = 4)
+    List<@Pattern(regexp = "pr\\.open", message = "a push covers only pr.open") String> covers,
+    @Valid
+    Delivery delivery,
+    @Positive
+    Long coveredBy
 ) {
+
+    /**
+     * Une pull request telle qu'elle partira (B2) : son titre et son corps, que le runner a rendus inertes, puis ce qu'il
+     * déclare, le commit qu'elle aura pour tête, sa base et le dépôt.
+     */
+    public record Delivery(
+        @NotBlank @Size(max = 256)
+        String title,
+        @NotNull @Size(max = 60_000)
+        String body,
+        @NotBlank @Pattern(regexp = "[0-9a-f]{40}|[0-9a-f]{64}", message = "head must be a commit sha")
+        String head,
+        @NotBlank @Size(max = 255)
+        String base,
+        @NotBlank @Size(max = 140) @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", message = "repo must be owner/name")
+        String repo
+    ) {
+    }
+
+    /** Une demande sans l'accord d'une livraison, comme les envoie un runner d'avant B2. */
+    public RunnerApprovalRequest(String tool, String summary, String askedBy, String action, String rule, String reason,
+                                 List<Map<String, String>> facts, String input, RunnerEventsRequest.Written written) {
+        this(tool, summary, askedBy, action, rule, reason, facts, input, written, null, null, null);
+    }
+
+    /** La poussée couvre la pull request, si la personne le choisit. */
+    public boolean coversPullRequest() {
+        return covers != null && covers.contains("pr.open") && delivery != null;
+    }
 
     /** Une demande de l'agent. */
     public RunnerApprovalRequest(String tool, String summary) {

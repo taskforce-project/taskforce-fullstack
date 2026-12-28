@@ -188,7 +188,7 @@ async function missionLife({ root, repo, ran }: Hooked): Promise<{ steps: Record
   await step("a file put back", () => revertFile(open.path, open.baseSha, "a.txt"));
   await step("a new file put back", () => revertFile(open.path, open.baseSha, "new.txt"));
   await step("push", () => pushBranch(open, repo));
-  assert.match(await step("pull request", () => openPullRequest(open, repo, claim, { facts: [], summary: "Done." }, home)), /\/pull\/1$/);
+  assert.match(await step("pull request", () => openPullRequest(open, repo, claim, { title: "WEB-12: Fix", body: "Done." }, home)), /\/pull\/1$/);
   await step("folder removed", () => removeWorktree(repo, open));
   const again = await step("reopen", () => reopenWorktree(repo, claim.runId, open.branch, open.baseSha, home));
   assert.equal(await step("read back", () => commitsSince(again.path, open.baseSha)), 3);
@@ -325,6 +325,16 @@ describe("les hooks git du dépôt pendant une mission", () => {
     assert.match(spawnSync("git", ["-C", open.path, "push", "--dry-run", "origin", open.branch], { encoding: "utf8" }).stderr, /Pushing submodule 'lib'/);
     await pushBranch(open, repo);
     assert.equal(git(origin, "for-each-ref", "--format=%(refname:short)"), "main");
+  }));
+
+  it("le commit que la carte a montré part, pas la branche telle qu'elle est au moment de pousser", () => withHooks(".hooks", async ({ root, repo }) => {
+    const open = await prepareWorktree(repo, claim, join(root, "home"));
+    writeFileSync(join(open.path, "a.txt"), "shown\n");
+    assert.equal(await finalizeCommits(open, claim), 1);
+    const shown = git(open.path, "rev-parse", "HEAD");
+    git(open.path, "commit", "--quiet", "--allow-empty", "-m", "after the card");
+    await pushBranch(open, repo, shown);
+    assert.equal(git(join(root, "origin.git"), "rev-parse", `refs/heads/${open.branch}`), shown);
   }));
 
   it("un dossier de la copie qui ressemble à un dépôt nu : le git de l'agent ne le prend pas pour un dépôt", () => withHooks(".hooks", async ({ dir }) => {

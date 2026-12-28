@@ -82,6 +82,35 @@ public class IssueChecklistItem {
         origin = origin.worst(level);
     }
 
+    /**
+     * La mission dont l'agent a coché la ligne, tant qu'elle reste cochée (V143) : une déclaration de l'agent, que la fiche
+     * de l'issue et les agents distinguent de ce qu'une personne a coché. Seul le serveur la pose, par {@link #toggled}.
+     */
+    @Column(name = "checked_by_run_id")
+    @Setter(AccessLevel.NONE)
+    private Long checkedByRunId;
+
+    /**
+     * Une personne a décoché la ligne, et personne ne l'a recochée depuis (V143) : la session d'une mission ne la recoche
+     * pas. Seul le serveur le pose, par {@link #toggled}.
+     */
+    @Column(name = "unchecked_by_person", nullable = false)
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    private boolean uncheckedByPerson = false;
+
+    /**
+     * La ligne vient d'être cochée ({@code done}) ou décochée. Par une personne ({@code person}) : la mission qui l'avait
+     * cochée s'efface, et une ligne qu'elle décoche le reste pour les missions. Par un agent : celui de la mission
+     * {@code run} quand il y en a une, que la ligne garde tant qu'elle reste cochée.
+     */
+    public void toggled(boolean done, boolean person, Long run) {
+        this.done = done;
+        checkedByRunId = done && !person ? run : null;
+        if (person) uncheckedByPerson = !done;
+        else if (done) uncheckedByPerson = false;
+    }
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

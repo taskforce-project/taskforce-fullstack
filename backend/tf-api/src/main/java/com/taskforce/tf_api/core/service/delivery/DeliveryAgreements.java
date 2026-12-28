@@ -1,0 +1,150 @@
+package com.taskforce.tf_api.core.service.delivery;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.taskforce.tf_api.core.dto.request.RunnerApprovalRequest;
+import com.taskforce.tf_api.core.enums.DeliveryApprovalStatus;
+import com.taskforce.tf_api.core.enums.DeliveryRunStatus;
+import com.taskforce.tf_api.core.harness.evidence.CanonicalJson;
+import com.taskforce.tf_api.core.harness.evidence.EvidenceChain;
+import com.taskforce.tf_api.core.harness.evidence.EvidenceIntake;
+import com.taskforce.tf_api.core.harness.rules.RulesBundle;
+import com.taskforce.tf_api.core.harness.rules.RulesEngine;
+import com.taskforce.tf_api.core.model.DeliveryRun;
+import com.taskforce.tf_api.core.model.DeliveryRunApproval;
+import com.taskforce.tf_api.core.service.rules.RuleApprovers;
+
+/**
+ * Une livraison, un accord (B2, ADR-032). Quand la poussée d'une mission se demande et qu'une pull request la suivra, la
+ * personne accorde en une fois la poussée et la pull request telle qu'elle partira : la carte montre son titre et son
+ * corps en entier, et ce que le runner déclare (le commit, la base, le dépôt et sa visibilité). Ensuite, la demande de la
+ * pull request cite cet accord ({@code coveredBy}), et le serveur la passe sans carte si tout ce que la personne a accordé
+ * tient ; sinon elle s'ouvre comme une autre demande.
+ */
+final class DeliveryAgreements {
+
+    static final String PUSH = "git.push";
+
+    private DeliveryAgreements() {
+    }
+
+    /**
+     * L'empreinte d'une pull request, que le serveur calcule sur ce qu'il garde : le SHA-256 du JSON canonique de son titre,
+     * de son corps, de sa tête, de sa base et de son dépôt. Elle reste sur la demande, jamais dans la chaîne, qui ne porte
+     * du titre et du corps que leur empreinte salée.
+     */
+    static String digest(String title, String body, String head, String base, String repo) {
+        ObjectNode node = JsonNodeFactory.instance.objectNode();
+        node.put("base", base);
+        node.put("body", body);
+        node.put("head", head);
+        node.put("repo", repo);
+        node.put("title", title);
+        return EvidenceChain.sha256(CanonicalJson.of(node));
+    }
+
+    /**
+     * Une visibilité que la carte montre et que le serveur compare : privée ou publique. Inconnue, interne ou autre : pas
+     * d'accord unique, la pull request se demande à part.
+     */
+    static boolean knownVisibility(String visibility) {
+        return "private".equals(visibility) || "public".equals(visibility);
+    }
+
+    /**
+     * La poussée peut couvrir sa pull request : jugée sur un fait, une visibilité connue, la pull request sur le dépôt du
+     * projet, et des règles qui ne refusent pas de l'ouvrir sur les faits de la poussée. Le runner fait le même calcul avant
+     * de composer la pull request : la carte ne propose « Push and open » que là où l'accord la couvrira.
+     */
+    static boolean canCover(RulesBundle bundle, List<Map<String, String>> facts, RunnerApprovalRequest.Delivery delivery,
+                            DeliveryRun run) {
+        if (facts == null || facts.size() != 1 || delivery == null || !knownVisibility(facts.getFirst().get("repoVisibility"))
+            || !ofProject(delivery.repo(), run)) {
+            return false;
+        }
+        Map<String, String> opening = new LinkedHashMap<>(facts.getFirst());
+        opening.put("action", DeliveryRunApproval.PR_OPEN);
+        return !RulesEngine.DENY.equals(RulesEngine.decideAll(bundle, List.of(opening)).effect());
+    }
+
+    /** Le dépôt de la pull request est celui du projet de la mission. */
+    static boolean ofProject(String repo, DeliveryRun run) {
+        String own = run.getIssue() == null || run.getIssue().getProject() == null ? null : run.getIssue().getProject().getRepoFullName();
+        return repo != null && own != null && repo.equalsIgnoreCase(own);
+    }
+
+    /** La pull request que la demande montre, telle que le serveur la garde, avec les faits de la poussée qui la porte. */
+    static DeliveryRunApproval.Delivery of(RunnerApprovalRequest.Delivery delivery, List<Map<String, String>> facts) {
+        String title = EvidenceIntake.text(delivery.title());
+        String body = EvidenceIntake.text(delivery.body());
+        Map<String, String> pushed = facts != null && facts.size() == 1 ? facts.getFirst() : null;
+        return new DeliveryRunApproval.Delivery(title, body, delivery.head(), delivery.base(), delivery.repo(),
+            pushed == null ? null : pushed.get("repoVisibility"), pushed,
+            digest(title, body, delivery.head(), delivery.base(), delivery.repo()));
+    }
+
+    /**
+     * Pourquoi l'accord ne couvre pas cette pull request ; null quand il la couvre. Il la couvre quand il est de ce run, que
+     * la mission tourne encore, qu'il accorde une poussée qui couvre la pull request avec « Push and open the pull
+     * request », sans obligation de plus, et qu'il n'a encore rien couvert ; que la demande ouvre la pull request avec les
+     * faits de la poussée, sur le dépôt du projet, dont la visibilité, privée ou publique, est celle que la personne a vue ;
+     * que la pull request est celle que la personne a lue, à l'empreinte près ; et que les règles la demandent à la seule
+     * personne qui a délégué.
+     */
+    static String refused(DeliveryRun run, DeliveryRunApproval agreement, RunnerApprovalRequest ruling,
+                          List<Map<String, String>> facts, RulesEngine.Decision judged) {
+        if (agreement == null) {
+            return "no such approval in this mission";
+        }
+        if (run.getStatus() != DeliveryRunStatus.RUNNING) {
+            return "the mission has ended";
+        }
+        if (!agreement.coversPullRequest() || !PUSH.equals(agreement.getAction()) || agreement.getDelivery() == null) {
+            return "the approval is not for a push that covers the pull request";
+        }
+        if (agreement.getStatus() != DeliveryApprovalStatus.ALLOWED
+            || !DeliveryRunApproval.PUSH_AND_OPEN.equals(agreement.getChoice())) {
+            return "the person did not approve the pull request with the push";
+        }
+        if (agreement.getUsedAt() != null) {
+            return "the approval already covered a pull request";
+        }
+        if (agreement.obligations() != null) {
+            return "the push needed more than the person who delegated";
+        }
+        if (!DeliveryRunApproval.PR_OPEN.equals(ruling.action()) || ruling.delivery() == null || facts == null
+            || facts.size() != 1) {
+            return "the request does not open the pull request";
+        }
+        DeliveryRunApproval.Delivery kept = agreement.getDelivery();
+        String visibility = facts.getFirst().get("repoVisibility");
+        if (!knownVisibility(visibility) || !visibility.equals(kept.visibility())) {
+            return "the visibility of the repository is not the one the person saw";
+        }
+        if (!ofProject(ruling.delivery().repo(), run) || !ruling.delivery().repo().equals(kept.repo())) {
+            return "the pull request is not on the repository of the project";
+        }
+        Map<String, String> expected = kept.facts() == null ? null : new LinkedHashMap<>(kept.facts());
+        if (expected == null) {
+            return "the approval does not say what the push was judged on";
+        }
+        expected.put("action", DeliveryRunApproval.PR_OPEN);
+        if (!expected.equals(facts.getFirst())) {
+            return "the pull request is not judged on the facts of the push";
+        }
+        RunnerApprovalRequest.Delivery sent = ruling.delivery();
+        String digest = digest(EvidenceIntake.text(sent.title()), EvidenceIntake.text(sent.body()), sent.head(), sent.base(),
+            sent.repo());
+        if (!digest.equals(kept.digest())) {
+            return "the pull request is not the one the person approved";
+        }
+        if (judged == null || !RulesEngine.ASK.equals(judged.effect()) || !RuleApprovers.ordinary(judged.require())) {
+            return "the rules ask more than the person who delegated for the pull request";
+        }
+        return null;
+    }
+}

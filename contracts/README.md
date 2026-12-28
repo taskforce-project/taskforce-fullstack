@@ -65,7 +65,12 @@ compiles the module again from the Java sources and refuses a difference with th
    exit, and the floor asks a person (`floor-three-at-once`); a search never is. A page whose `url` carries a tab, a line
    feed or a carriage return is refused as if it carried a secret (`floor-no-secret`): the URL standard removes them
    before sending, so what leaves is not what was judged. The runner also reads an address as it leaves (its `href`):
-   when that carries a secret, the call is marked `secret` and the address withheld. An engine refuses a bundle issued for a
+   when that carries a secret, the call is marked `secret` and the address withheld. Checking an item of the mission's
+   own checklist (`issue.update` with `change: checklist.done`, `done: "true"` and `issue: "mission"`) changes
+   nothing outside TaskForce and a person can uncheck it: the floor counts it as a write in the sandbox, never as three
+   at once. Unchecking, or an item of another issue, stays a reversible exit. Floor 2 is frozen from the release that
+   publishes it: anything it allows later takes a new number, or an older verifier would judge the allowed action as
+   asked and read a sound record as changed. An engine refuses a bundle issued for a
    floor newer than its own, and the runner does not start the mission. An engine older than the `floor` field ignores
    it and judges with floor 1, where every reading of the web asks a person: its decisions are stricter, and a newer
    verifier, judging them again with floor 2 and the facts that runner wrote (no `url`, no `query`), finds the same.
@@ -231,7 +236,8 @@ resumes; `web`, a reading of the web by a mission of its chain). A reading with 
 gap being able to explain it. A value withheld for a secret is compared to nothing. Faced with a newer format, it says one
 line, `This record is in a newer format (taskforce-evidence/3): use a newer verifier.`, and nothing else. A verifier
 that reads only the first format answers `Not a TaskForce evidence file (taskforce-evidence/1) with events.`: it never
-judges a record of floor 2 with floor 1, so it never passes one wrongly.
+judges a record of floor 2 with floor 1, so it never passes one wrongly. A record made with a version of TaskForce is
+checked with that version or a newer one.
 
 ### Gaps and the cap
 

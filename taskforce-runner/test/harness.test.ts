@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
-import { exitFacts, judgeExit } from "../src/exits.js";
+import type { Approval, Delivery, Ruling } from "../src/api.js";
+import { allowedWhy, canCover, exitFacts, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered } from "../src/exits.js";
 import { visibilityOf } from "../src/git.js";
 import { readCommand } from "../src/harness/command-line.js";
 import {
@@ -438,4 +439,90 @@ describe("dossier exporté, vérifié sans TaskForce", () => {
       assert.match(verdict.message, message);
     });
   }
+});
+
+// B2 : une livraison, un accord. La poussée qu'une pull request suivra s'accorde avec elle, telle qu'elle partira.
+describe("la poussée et la pull request, en un accord", () => {
+  const branch = "tf/web-12-fix-r42";
+  const asks: RulesBundle = { ...defaults, rules: [{ id: "ask-push", when: { action: "git.push" }, class: "irreversible", effect: "ask", owner: "x", reason: "Pushing asks.", review: "2027-01-01" }] };
+  const delivery: Delivery = { title: "WEB-12: Fix", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/web" };
+  const facts = exitFacts("git.push", branch, "private");
+  const answer = (choice: Approval["choice"], status: Approval["status"] = "ALLOWED"): Approval =>
+    ({ approvalId: 31, status, expiresAt: "", scope: "ONCE", choice });
+
+  it("« Push and open the pull request » : la poussée part, et l'accord couvre la pull request", async () => {
+    const sent: Ruling[] = [];
+    const verdict = await judgePush(asks, facts, "git push", "summary", async (_tool, _summary, ruling) => {
+      sent.push(ruling);
+      return answer("PUSH_AND_OPEN");
+    }, delivery);
+    assert.deepEqual([verdict.go, verdict.agreement, verdict.pushOnly], [true, 31, undefined]);
+    assert.deepEqual(sent[0]?.covers, ["pr.open"]);
+    assert.deepEqual(sent[0]?.delivery, delivery);
+    assert.deepEqual(sent[0]?.facts, [facts]);
+    // La phrase que le corps de la pull request porte, composée avant la demande : la même après l'accord.
+    assert.equal(verdict.why, allowedWhy(asks, facts));
+    assert.equal(pushedLine(branch, 2, verdict.why), `Pushed the branch \`${branch}\` (2 commits): allowed in TaskForce (the rule ask-push asks).`);
+  });
+
+  it("« Push only » : la poussée part, aucune pull request ne s'ouvre", async () => {
+    const verdict = await judgePush(asks, facts, "git push", "summary", async () => answer("PUSH_ONLY"), delivery);
+    assert.deepEqual([verdict.go, verdict.agreement, verdict.pushOnly], [true, undefined, true]);
+  });
+
+  it("un serveur d'avant ne dit pas de choix : l'accord ne vaut que pour la poussée", async () => {
+    const verdict = await judgePush(asks, facts, "git push", "summary", async () => answer(undefined), delivery);
+    assert.deepEqual([verdict.go, verdict.agreement, verdict.pushOnly], [true, undefined, undefined]);
+  });
+
+  it("« Don't push », ou pas de réponse : rien ne part", async () => {
+    for (const approval of [answer(null, "DENIED"), answer(null, "EXPIRED"), null]) {
+      const verdict = await judgePush(asks, facts, "git push", "summary", async () => approval, delivery);
+      assert.deepEqual([verdict.go, verdict.agreement], [false, undefined]);
+      assert.equal(verdict.why, "not allowed in TaskForce (the rule ask-push asks)");
+    }
+  });
+
+  it("sans pull request qui suive, la demande ne couvre rien", async () => {
+    const sent: Ruling[] = [];
+    const verdict = await judgePush(asks, facts, "git push", "summary", async (_tool, _summary, ruling) => {
+      sent.push(ruling);
+      return answer("PUSH_AND_OPEN");
+    });
+    assert.deepEqual([verdict.go, verdict.agreement], [true, undefined]);
+    assert.equal(sent[0]?.covers, undefined);
+    assert.equal(sent[0]?.delivery, undefined);
+  });
+
+  it("une règle qui permet ou refuse ne demande rien", async () => {
+    const allows: RulesBundle = { ...asks, rules: [{ ...asks.rules[0]!, id: "push-ok", effect: "allow", class: "reversible" }] };
+    const denies: RulesBundle = { ...asks, rules: [{ ...asks.rules[0]!, id: "no-push", effect: "deny" }] };
+    const never = async (): Promise<Approval | null> => assert.fail("rien n'est demandé");
+    assert.deepEqual(await judgePush(allows, facts, "git push", "s", never, delivery), { go: true, why: "allowed by the rule push-ok", rule: "push-ok" });
+    const refused = await judgePush(denies, facts, "git push", "s", never, delivery);
+    assert.deepEqual([refused.go, refused.rule, refused.reason], [false, "no-push", "Pushing asks"]);
+    // Vrai avec la poussée comme sur une seconde carte : la personne a accordé une demande qui montrait ce texte.
+    assert.equal(OPENED_AS_SHOWN, "Opened this pull request: allowed in TaskForce, with this title and this text.");
+  });
+
+  it("« Push and open » ne se propose que là où l'accord couvrira : visibilité connue, pull request que les règles ne refusent pas", () => {
+    assert.equal(canCover(asks, facts), true);
+    assert.equal(canCover(asks, exitFacts("git.push", branch, "public")), true);
+    assert.equal(canCover(asks, exitFacts("git.push", branch, null)), false);
+    assert.equal(canCover(asks, { ...facts, repoVisibility: "internal" }), false);
+    const noPullRequest: RulesBundle = { ...asks, rules: [...asks.rules, { ...asks.rules[0]!, id: "no-pr", when: { action: "pr.open" }, effect: "deny" }] };
+    assert.equal(canCover(noPullRequest, facts), false);
+    const allows: RulesBundle = { ...asks, rules: [{ ...asks.rules[0]!, id: "push-ok", effect: "allow", class: "reversible" }] };
+    assert.equal(canCover(allows, facts), false);
+  });
+
+  it("la visibilité relue avant d'ouvrir doit être celle que la carte a montrée", () => {
+    const agreed = { go: true, why: "w", agreement: 30 };
+    assert.equal(stillCovered(agreed, "public", "public"), true);
+    assert.equal(stillCovered(agreed, "private", "private"), true);
+    assert.equal(stillCovered(agreed, "private", "public"), false);
+    assert.equal(stillCovered(agreed, "public", "private"), false);
+    assert.equal(stillCovered(agreed, "private", null), false);
+    assert.equal(stillCovered({ go: true, why: "w" }, "private", "private"), false);
+  });
 });
