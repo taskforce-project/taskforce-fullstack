@@ -59,6 +59,7 @@ import { runnerScript } from "./runner";
 import { acceptRunnerSettings, gateHome, registerRunnerGate, runnerHome } from "./runner-gate";
 import { settings, type Account } from "./settings";
 import { signOutOnce } from "./sign-out";
+import { keepSpellcheckLocal } from "./spellcheck";
 import { AddressTakenError } from "./backend";
 import { startStack, type Stack } from "./stack";
 import { toolsStatus } from "./tools";
@@ -185,6 +186,8 @@ async function main(): Promise<void> {
   releaseUpdateScreenOnFirstWindow();
   // Micro pour la seule origine de la fenêtre ; ce que l'interface n'utilise pas est refusé (cf. permissions.ts).
   applyPermissions(session.defaultSession, () => stack?.origin ?? null, voiceAvailable());
+  // Le correcteur d'orthographe ne télécharge aucun dictionnaire (cf. spellcheck.ts).
+  keepSpellcheckLocal(session.defaultSession);
 
   // La première fenêtre s'ouvre là où était l'écran d'avant, et dit d'abord ce qu'il disait : celui de l'installeur qui
   // passe la main après une mise à jour, ou celui de l'instance qui s'est relancée.
