@@ -1,7 +1,8 @@
 ---
 /**
  * Coquille de toutes les pages : <head> (SEO, OpenGraph, JSON-LD, polices servies par le site), en-tête,
- * contenu, pied de page. Site en clair ; aucun script de mesure, aucun cookie.
+ * contenu, pied de page. Site en clair, aucun cookie. Les visites se comptent avec Umami Cloud, sans cookie, quand
+ * PUBLIC_UMAMI_SRC et PUBLIC_UMAMI_WEBSITE_ID sont posés à la construction : sans eux, aucun script de mesure.
  */
 import "@/styles/global.css";
 import { Font } from "astro:assets";
@@ -24,10 +25,20 @@ interface Props {
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   /** Pages sans intérêt pour un moteur (404). */
   noindex?: boolean;
+  /** La bulle de tâche en bas de page (Composer) ; une page qui a son propre résultat en bas la retire. */
+  composer?: boolean;
 }
 
-const { title, description, image = "/og-image.jpg", software = false, softwareVersion, jsonLd, noindex = false } =
-  Astro.props;
+const {
+  title,
+  description,
+  image = "/og-image.jpg",
+  software = false,
+  softwareVersion,
+  jsonLd,
+  noindex = false,
+  composer = true,
+} = Astro.props;
 
 // Sans barre finale, comme les liens internes et le sitemap (le build produit /features/ pour /features).
 const pathname = Astro.url.pathname.replace(/\/+$/, "") || "/";
@@ -48,6 +59,12 @@ const pageAnimation = {
   new: { name: "tf-page-in", duration: "0.45s", easing: "cubic-bezier(0.22, 1, 0.36, 1)", fillMode: "both" },
 };
 const pageTransition = { forwards: pageAnimation, backwards: pageAnimation };
+
+// Les visites, comptées sans cookie (Umami Cloud, région UE) : rien tant que les deux variables ne sont pas posées.
+// Seul le domaine du site compte, pas les aperçus de Vercel ; un navigateur qui demande à ne pas être suivi ne l'est pas.
+const umami = import.meta.env.PUBLIC_UMAMI_SRC && import.meta.env.PUBLIC_UMAMI_WEBSITE_ID
+  ? { src: String(import.meta.env.PUBLIC_UMAMI_SRC), id: String(import.meta.env.PUBLIC_UMAMI_WEBSITE_ID), domain: new URL(origin).hostname }
+  : null;
 ---
 
 <!doctype html>
@@ -91,6 +108,7 @@ const pageTransition = { forwards: pageAnimation, backwards: pageAnimation };
     <Font cssVariable="--font-geist" preload />
     <Font cssVariable="--font-geist-mono" />
 
+    {umami && <script is:inline defer src={umami.src} data-website-id={umami.id} data-domains={umami.domain} data-do-not-track="true" />}
     {structuredData.map((node) => <script type="application/ld+json" is:inline set:html={JSON.stringify(node)} />)}
   </head>
 
@@ -136,6 +154,6 @@ const pageTransition = { forwards: pageAnimation, backwards: pageAnimation };
     </script>
     <Footer />
     <DownloadNotice />
-    {!noindex && <Composer />}
+    {!noindex && composer && <Composer />}
   </body>
 </html>

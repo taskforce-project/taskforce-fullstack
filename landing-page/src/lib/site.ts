@@ -34,7 +34,6 @@ export type MenuArt =
   | "pr"
   | "download"
   | "releases"
-  | "migrate"
   | "source";
 
 export type MenuItem = NavLink & { desc: string; art: MenuArt; tone: Tone; external?: boolean };
@@ -99,7 +98,7 @@ export const MENUS: Menu[] = [
         items: [
           { label: "Download", href: "/download", desc: "For Windows and Linux, macOS soon", art: "download", tone: "blue" },
           { label: "Release notes", href: "/download#whats-new", desc: "What changed in each version", art: "releases", tone: "lime" },
-          { label: "Moving from the web app", href: "/migrate", desc: "Bring all your work to the desktop", art: "migrate", tone: "yellow" },
+          { label: "Check a mission's record", href: "/proof", desc: "Change it, and watch the check catch it", art: "approval", tone: "yellow" },
           { label: "Source code", href: GITHUB, desc: "Open source, under AGPL-3.0", art: "source", tone: "sky", external: true },
         ],
       },
@@ -113,7 +112,8 @@ export const NAV: NavLink[] = [
   { label: "Agents", href: "/agents" },
   { label: "Security", href: "/security" },
   { label: "Download", href: "/download" },
-  { label: "Moving from the web app", href: "/migrate" },
+  { label: "Proof", href: "/proof" },
+  { label: "The web app", href: "/migrate" },
 ];
 
 export const FOOTER_GROUPS: { title: string; links: (NavLink & { external?: boolean })[] }[] = [
@@ -129,7 +129,7 @@ export const FOOTER_GROUPS: { title: string; links: (NavLink & { external?: bool
   {
     title: "Resources",
     links: [
-      { label: "Moving from the web app", href: "/migrate" },
+      { label: "Check a mission's record", href: "/proof" },
       { label: "Release notes", href: "/download#whats-new" },
       { label: "Source code", href: GITHUB, external: true },
       { label: "Report an issue", href: `${GITHUB}/issues`, external: true },

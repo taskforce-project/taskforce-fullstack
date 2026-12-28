@@ -11,6 +11,7 @@ on:
       - 'taskforce-runner/**'
       - 'contracts/**'
       - 'frontend/lib/evidence/**'
+      - 'landing-page/src/lib/evidence/**'
       - '.github/workflows/runner-tests.yml'
   pull_request:
     branches:
@@ -20,6 +21,7 @@ on:
       - 'taskforce-runner/**'
       - 'contracts/**'
       - 'frontend/lib/evidence/**'
+      - 'landing-page/src/lib/evidence/**'
       - '.github/workflows/runner-tests.yml'
 
 permissions:
@@ -68,17 +70,18 @@ jobs:
         env:
           DRAWS: ${{ matrix.os == 'windows-latest' && '1000' || '20000' }}
 
-      # L'app vérifie un dossier avec le vérificateur du runner (R159, #551), copié sous frontend/lib/evidence par
-      # `npm run share:app` : la copie doit être celle de la source, octet pour octet.
-      - name: The app's copy of the evidence verifier
+      # L'app et le site vérifient un dossier avec le vérificateur du runner (#551), copié sous frontend/lib/evidence
+      # et landing-page/src/lib/evidence par `npm run share:app` : chaque copie doit être celle de la source, octet pour octet.
+      - name: The app's and the site's copies of the evidence verifier
         if: matrix.os == 'ubuntu-latest'
         shell: bash
         run: |
           npm run share:app
-          added=$(git ls-files --others --exclude-standard -- ../frontend/lib/evidence)
-          if ! git diff --quiet -- ../frontend/lib/evidence || [ -n "$added" ]; then
-            git status --short -- ../frontend/lib/evidence
-            echo "::error::frontend/lib/evidence is not the copy of taskforce-runner/src/harness/{verifier,engine}: run npm run share:app in taskforce-runner and commit the result."
+          copies=(../frontend/lib/evidence ../landing-page/src/lib/evidence)
+          added=$(git ls-files --others --exclude-standard -- "${copies[@]}")
+          if ! git diff --quiet -- "${copies[@]}" || [ -n "$added" ]; then
+            git status --short -- "${copies[@]}"
+            echo "::error::frontend/lib/evidence or landing-page/src/lib/evidence is not the copy of taskforce-runner/src/harness/{verifier,engine} and of the contract's example: run npm run share:app in taskforce-runner and commit the result."
             exit 1
           fi
 

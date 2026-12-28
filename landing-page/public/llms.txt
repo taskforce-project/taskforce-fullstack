@@ -4,7 +4,7 @@
 
 You write your issues in TaskForce. When an issue is ready, you assign it to an agent. The agent reads the issue and its comments, searches your workspace's knowledge for the decisions that relate to it, works on its own branch, asks before any action outside its limits, and comes back with a pull request, or a comment when there is no code. Nothing is merged without you.
 
-TaskForce needs a free account, used to sign in: our server keeps the account (name and email address), while your projects stay in a folder on your computer, and the app sends no usage data. The AI can run on a local model through Ollama, or on any OpenAI-compatible API key you choose. Without AI, the project management features keep working. The app is made for one person: there is no sync between computers.
+TaskForce needs no account: the first time you open the app, you type your name and start. Your projects stay in a folder on your computer, and the app sends no usage data. The AI can run on a local model through Ollama, or on any OpenAI-compatible API key you choose. Without AI, the project management features keep working. The app is made for one person: there is no sync between computers. To move a workspace to another computer, download its file in Settings and import it there.
 
 ## Pages
 - [Home](https://taskforce-project.fr/): What TaskForce does, in one page.
@@ -12,7 +12,8 @@ TaskForce needs a free account, used to sign in: our server keeps the account (n
 - [Agents](https://taskforce-project.fr/agents): How a run works with Claude Code or GitHub Copilot, what an agent can touch, and what each one needs.
 - [Security](https://taskforce-project.fr/security): Where the data lives, what can leave the computer and when, and how to report a vulnerability.
 - [Download](https://taskforce-project.fr/download): The current release, system requirements, AI options and release notes.
-- [Moving from the web app](https://taskforce-project.fr/migrate): The hosted web app is closing: sign in to the desktop app with the same account, and it offers to bring your web app projects to your computer.
+- [Check a mission's record](https://taskforce-project.fr/proof): An example of the record TaskForce keeps of an agent's mission, chained by hashes. Change it, and check it again in the browser with the same verifier as the app.
+- [The web app](https://taskforce-project.fr/migrate): The hosted web app went offline on 17 November 2026, and its accounts and projects can't be restored. TaskForce is a desktop app; the page shows how to move a workspace from one computer to another with its file, which also imports a workspace file exported from the web app.
 - [Code signing policy](https://taskforce-project.fr/code-signing-policy): How the desktop app is built and published, whether its installers are signed, and how to check a download.
 
 ## Docs
@@ -25,6 +26,6 @@ TaskForce needs a free account, used to sign in: our server keeps the account (n
 - TaskForce is not affiliated with Anthropic or GitHub. Claude Code and GitHub Copilot are used with each person's own account.
 
 ## Optional
-- [Privacy policy](https://taskforce-project.fr/legal/privacy): No cookies and no analytics on the website; the desktop app keeps projects on the computer, and the free account is the only thing held on our server.
-- [Terms of use](https://taskforce-project.fr/legal/terms): The app, the account, the website, and the name and logo.
+- [Privacy policy](https://taskforce-project.fr/legal/privacy): No cookies on the website, and visits counted without cookies; the desktop app keeps projects on the computer and needs no account; what remains of the web app, and how to have your address deleted from our email provider.
+- [Terms of use](https://taskforce-project.fr/legal/terms): The app, the website, and the name and logo.
 - [Legal notice](https://taskforce-project.fr/legal/notice): Who publishes and hosts the website.
