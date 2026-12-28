@@ -13,7 +13,7 @@ TaskForce needs no account: the first time you open the app, you type your name 
 - [Security](https://taskforce-project.fr/security): Where the data lives, what can leave the computer and when, and how to report a vulnerability.
 - [Download](https://taskforce-project.fr/download): The current release, system requirements, AI options and release notes.
 - [Check a mission's record](https://taskforce-project.fr/proof): An example of the record TaskForce keeps of an agent's mission, chained by hashes. Change it, and check it again in the browser with the same verifier as the app.
-- [The web app](https://taskforce-project.fr/migrate): The hosted web app is no longer online. TaskForce is a desktop app; the page shows how to move a workspace from one computer to another with its file.
+- [The web app](https://taskforce-project.fr/migrate): The hosted web app went offline on 17 November 2026, and its accounts and projects can't be restored. TaskForce is a desktop app; the page shows how to move a workspace from one computer to another with its file, which also imports a workspace file exported from the web app.
 - [Code signing policy](https://taskforce-project.fr/code-signing-policy): How the desktop app is built and published, whether its installers are signed, and how to check a download.
 
 ## Docs
@@ -26,6 +26,6 @@ TaskForce needs no account: the first time you open the app, you type your name 
 - TaskForce is not affiliated with Anthropic or GitHub. Claude Code and GitHub Copilot are used with each person's own account.
 
 ## Optional
-- [Privacy policy](https://taskforce-project.fr/legal/privacy): No cookies on the website, and visits counted without cookies; the desktop app keeps projects on the computer and needs no account.
+- [Privacy policy](https://taskforce-project.fr/legal/privacy): No cookies on the website, and visits counted without cookies; the desktop app keeps projects on the computer and needs no account; what remains of the web app, and how to have your address deleted from our email provider.
 - [Terms of use](https://taskforce-project.fr/legal/terms): The app, the website, and the name and logo.
 - [Legal notice](https://taskforce-project.fr/legal/notice): Who publishes and hosts the website.
