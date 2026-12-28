@@ -36,17 +36,21 @@ const OUTBOUND = [
   },
   {
     what: "Claude Code",
-    when: "It talks to Anthropic with your own account, exactly as when you use it yourself.",
+    when: "It talks to Anthropic with your own account, exactly as when you use it yourself, and reaches the web only as your rules or your answers allow.",
   },
   {
     what: "GitHub",
     when: "Only if you connect it: the repositories, issues and pull requests you work with, and the tasks you give to Copilot.",
   },
   {
-    what: "MCP servers and Plane",
-    when: "Only the ones you connect, when the assistant or a sync uses them.",
+    what: "Tools you connect",
+    when: "MCP servers, Plane, Google Drive, OneDrive or SharePoint: only the ones you connect, when the assistant or a sync uses them.",
   },
   { what: "Webhooks", when: "Only to the addresses you add, while the app is open." },
+  {
+    what: "Voice",
+    when: "Once, a few minutes after the first start: the speech model, from Hugging Face. What you say stays on your computer.",
+  },
   { what: "Updates", when: "The app checks the project's GitHub releases for a new version." },
 ];
 
@@ -190,7 +194,7 @@ const FAQ: FaqItem[] = [
           <SectionHead
             label="What can leave"
             tone="glass"
-            lead="The app sends no usage data. These are the only connections TaskForce makes, and apart from the check for updates, each one is something you set up."
+            lead="The app sends no usage data. These are the only connections TaskForce makes, and apart from the check for updates and the speech model, each one is something you set up."
           >
             <Fragment slot="title">Nothing leaves <span class="t-word">without your say.</span></Fragment>
           </SectionHead>
