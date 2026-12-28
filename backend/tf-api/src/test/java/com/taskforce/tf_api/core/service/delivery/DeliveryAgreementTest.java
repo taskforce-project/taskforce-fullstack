@@ -355,6 +355,16 @@ class DeliveryAgreementTest {
     }
 
     @Test
+    @DisplayName("une pull request que les règles demandent à d'autres personnes, ou à deux signatures, ne donne pas d'accord unique")
+    void a_pull_request_asked_of_others_offers_no_agreement() {
+        for (Map<String, Object> require : List.<Map<String, Object>>of(Map.of("signatures", 2), Map.of("approvers", List.of("role:admin")))) {
+            workspaceRules(rule("ask-push", Map.of("action", "git.push"), null), rule("ask-pr", Map.of("action", "pr.open"), require));
+            service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(delivery("Done.")));
+            assertThat(saved.getLast().coversPullRequest()).as(require.toString()).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("des règles qui refusent la pull request sur ce dépôt ne donnent pas d'accord unique")
     void rules_that_refuse_the_pull_request_offer_no_agreement() {
         Map<String, Object> deny = rule("deny-pr", Map.of("action", "pr.open"), null);

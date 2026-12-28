@@ -57,7 +57,8 @@ final class DeliveryAgreements {
 
     /**
      * La poussée peut couvrir sa pull request : jugée sur un fait, une visibilité connue, la pull request sur le dépôt du
-     * projet, et des règles qui ne refusent pas de l'ouvrir sur les faits de la poussée. Le runner fait le même calcul avant
+     * projet, et des règles qui ne refusent pas de l'ouvrir sur les faits de la poussée, ni ne la demandent à d'autres
+     * personnes ou à plus d'une signature : {@link #refused} la renverrait sinon à une seconde demande. Le runner fait le même calcul avant
      * de composer la pull request : la carte ne propose « Push and open » que là où l'accord la couvrira.
      */
     static boolean canCover(RulesBundle bundle, List<Map<String, String>> facts, RunnerApprovalRequest.Delivery delivery,
@@ -68,7 +69,9 @@ final class DeliveryAgreements {
         }
         Map<String, String> opening = new LinkedHashMap<>(facts.getFirst());
         opening.put("action", DeliveryRunApproval.PR_OPEN);
-        return !RulesEngine.DENY.equals(RulesEngine.decideAll(bundle, List.of(opening)).effect());
+        RulesEngine.Decision opened = RulesEngine.decideAll(bundle, List.of(opening));
+        return !RulesEngine.DENY.equals(opened.effect())
+            && (!RulesEngine.ASK.equals(opened.effect()) || RuleApprovers.ordinary(opened.require()));
     }
 
     /** Le dépôt de la pull request est celui du projet de la mission. */
