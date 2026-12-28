@@ -69,6 +69,11 @@ interface DeliveryState {
    * l'arrivée, le nombre de la barre de gauche et le volet « Waiting for you » lisent ceci, jamais les notifications.
    */
   openApprovals: OpenApproval[];
+  /**
+   * Pourquoi la dernière décision n'a pas été enregistrée, dans les mots du serveur (« This request has expired… ») ; vide
+   * quand il n'en donne pas (le réseau), nul après une décision enregistrée. La carte le dit au lieu de se taire (m4 de #609).
+   */
+  decisionError: string | null;
   /** Runner local de l'utilisateur (ADR-013). `null` = pas encore chargé. Jamais de secret ici. */
   runner: RunnerStatus | null;
   /** Activité par runId : chronologie cumulée (dans l'ordre) et demandes de validation du run (lot 5). */
@@ -296,6 +301,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   workspaceRuns: [],
   projectRuns: {},
   openApprovals: [],
+  decisionError: null,
   runner: null,
   activity: {},
   resultErrors: {},
@@ -589,11 +595,12 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     try {
       await decideApprovalApi(slug, runId, approvalId, allow, forMission, reason, choice);
       // Répondre fait baisser le nombre aussitôt (R128) ; la relecture qui suit dit la vérité du serveur.
-      set((state) => ({ openApprovals: answered(state.openApprovals, runId) }));
+      set((state) => ({ openApprovals: answered(state.openApprovals, runId), decisionError: null }));
       await Promise.all([get().fetchActivity(slug, runId), get().fetchOpenApprovals(slug)]);
       return true;
-    } catch {
-      // Refusée parce que la demande a expiré entre-temps : la liste n'était plus vraie.
+    } catch (e) {
+      // Refusée parce que la demande a expiré entre-temps : la liste n'était plus vraie, et la carte dit pourquoi.
+      set({ decisionError: refusalOf(e) });
       await get().fetchOpenApprovals(slug);
       return false;
     }

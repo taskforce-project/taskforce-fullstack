@@ -3361,6 +3361,8 @@ export const CONSTANTS_EN = {
     allowed: "Allowed: the agent goes on",
     allowedForMission: "Allowed for this mission",
     refused: "Refused: the agent goes on without it",
+    // An answer the server did not record, without a sentence of its own (a network failure).
+    decideFailed: "TaskForce could not record your answer. Try again.",
     // What became of a request, in the activity.
     outcomeAllowed: "Allowed by {who}",
     outcomeAllowedForMission: "Allowed for this mission by {who}",

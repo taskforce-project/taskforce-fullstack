@@ -32,6 +32,11 @@ function Said({ label, children }: Readonly<{ label: string; children: React.Rea
   )
 }
 
+/** Pourquoi la décision n'a pas été enregistrée : la phrase du serveur, sinon la nôtre. */
+function decisionFailed(fallback: string): void {
+  toast.error(useDeliveryStore.getState().decisionError || fallback)
+}
+
 /**
  * « Accorder » (R78, séance n°13) : la demande dite en mots, ce que l'agent veut faire, pourquoi on la pose (la raison
  * de la règle), sa tâche, ce qui se passe si l'on refuse ; la commande reste repliée (R49, R133), entière derrière un clic,
@@ -93,6 +98,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
     const ok = await decide(slug, runId, approval.id, allow, allow && forMission)
     setBusy(null)
     if (ok) toast.success(allow ? (forMission ? t.allowedForMission : t.allowed) : t.refused)
+    else decisionFailed(t.decideFailed)
   }
 
   async function onDeliver(choice: DeliveryChoice | null) {
@@ -100,6 +106,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
     const ok = await decide(slug, runId, approval.id, choice !== null, false, null, choice)
     setBusy(null)
     if (ok) toast.success(choice === "PUSH_AND_OPEN" ? dt.allowedBoth : choice === "PUSH_ONLY" ? dt.allowedPush : dt.refused)
+    else decisionFailed(t.decideFailed)
   }
 
   // Pendant la réponse, le bouton garde son libellé à côté de la roue : il ne rétrécit pas, et son nom se lit (m9 de #609).

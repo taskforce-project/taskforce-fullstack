@@ -93,7 +93,8 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
       const multi = allow && (approval.signatures ?? 1) > 1
       toast.success(allow ? (multi ? t.signed : t.approved) : t.refused)
     } else {
-      toast.error(t.failed)
+      // La phrase du serveur quand il en donne une (une demande échue), sinon la nôtre (m4 de #609).
+      toast.error(useDeliveryStore.getState().decisionError || t.failed)
     }
     // La ligne de la mission se relit tout de suite, décision prise ou refusée (échue, tranchée ailleurs) : le nœud dit
     // où elle en est sans attendre le topic.

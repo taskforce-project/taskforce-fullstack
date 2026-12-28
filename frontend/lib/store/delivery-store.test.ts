@@ -466,6 +466,19 @@ describe('delivery-store', () => {
     let ok = true;
     await act(async () => { ok = await useDeliveryStore.getState().decideApproval('acme', 100, 9, false); });
     expect(ok).toBe(false);
+    // Sans réponse du serveur (le réseau), aucune phrase : l'écran dit la sienne.
+    expect(useDeliveryStore.getState().decisionError).toBe('');
+  });
+
+  it('decideApproval keeps the sentence of a refusal, and forgets it once a decision is recorded (m4 of #609)', async () => {
+    const said = 'This request has expired: the agent already went on without it.';
+    vi.mocked(svc.decideApproval).mockRejectedValueOnce({ isAxiosError: true, response: { status: 409, data: { message: said } } });
+    await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, true); });
+    expect(useDeliveryStore.getState().decisionError).toBe(said);
+
+    vi.mocked(svc.decideApproval).mockResolvedValueOnce(undefined);
+    await act(async () => { await useDeliveryStore.getState().decideApproval('acme', 100, 9, true); });
+    expect(useDeliveryStore.getState().decisionError).toBeNull();
   });
 
   // ---- agents par projet (lot 5) ----

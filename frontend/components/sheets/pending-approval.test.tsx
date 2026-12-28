@@ -369,6 +369,25 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     expect(screen.getByLabelText("Description, as GitHub receives it").querySelectorAll("[data-line]")).toHaveLength(3);
   });
 
+  it("une demande échue, cliquée, le dit avec la phrase du serveur (m4 de #609)", async () => {
+    const said = "This request has expired: the agent already went on without it.";
+    vi.mocked(svc.decideApproval).mockRejectedValue(Object.assign(new Error(said), { isAxiosError: true, response: { status: 409, data: { message: said } } }));
+    show(push());
+    fireEvent.click(screen.getByRole("button", { name: "Push only" }));
+
+    const { toast } = await import("sonner");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(said));
+  });
+
+  it("sans phrase du serveur, la carte dit qu'elle n'a pas pu enregistrer la réponse", async () => {
+    vi.mocked(svc.decideApproval).mockRejectedValue(new Error("Network Error"));
+    show(push());
+    fireEvent.click(screen.getByRole("button", { name: "Don't push" }));
+
+    const { toast } = await import("sonner");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("TaskForce could not record your answer. Try again."));
+  });
+
   it("pendant la réponse, le bouton garde son libellé, et « Don't push » se tient à l'écart, discret (m6, m9 de #609)", async () => {
     let answer: () => void = () => {};
     vi.mocked(svc.decideApproval).mockReturnValue(new Promise<undefined>((resolve) => { answer = () => resolve(undefined); }));
