@@ -10,6 +10,7 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import type { DeliveryRun, MissionChanges as Changes, MissionFileChange } from "@/lib/api/delivery-service"
 import { commentTarget, diffRows, splitPath, textRows, type DiffLine, type DiffRow } from "@/lib/delivery/diff-rows"
@@ -198,7 +199,7 @@ function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonl
 
   return (
     <li className="group/file flex flex-col">
-      <div className="flex h-9 items-center gap-1.5 pr-1 transition-colors duration-150 hover:bg-muted/50 motion-reduce:transition-none">
+      <div className="flex h-9 items-center gap-1.5 rounded-sm pr-1 transition-colors duration-150 hover:bg-block-hover motion-reduce:transition-none">
         <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}
           aria-label={fillText(open ? t.close : t.open, { path: file.path })}
           className={cn("flex h-full min-w-0 flex-1 items-center gap-2 pl-1 text-left text-xs", FOCUS)}>
@@ -229,7 +230,7 @@ function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonl
       </div>
       {error && <p role="alert" className="px-6 pb-1.5 text-xs text-destructive">{error}</p>}
       {open && (
-        <div className="border-t border-border">
+        <div className="mb-1 overflow-hidden rounded-sm bg-card">
           {readable || file.truncated
             ? <FileDiff slug={slug} runId={runId} file={file} canComment={canComment && file.status !== "written"} t={t} />
             : <p className="px-3 py-2 text-xs text-muted-foreground">{file.withheld ? t.diff.withheld : t.diff.binary}</p>}
@@ -271,9 +272,9 @@ function Correction({ slug, runId, changes, error, t }: Readonly<{ slug: string;
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5">
-        <input value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} aria-label={t.correction.label} title={t.correction.hint}
+        <Input value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} aria-label={t.correction.label} title={t.correction.hint}
           placeholder={t.correction.placeholder}
-          className="h-8 min-w-0 flex-1 border border-border bg-transparent px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring" />
+          className="h-8 flex-1 text-xs md:text-xs" />
         <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs" disabled={busy || !text.trim()} title={t.correction.send} aria-label={busy ? t.correction.sending : t.correction.send}>
           {busy ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Send className="size-3.5" aria-hidden="true" />}
         </Button>
@@ -358,7 +359,7 @@ export function MissionChanges({ run }: Readonly<{ run: DeliveryRun }>) {
       {empty ? (
         <p className="text-xs text-muted-foreground">{working ? t.noneYet : t.none}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border border-y border-border" aria-label={t.title}>
+        <ul className="flex flex-col rounded-md bg-block-soft p-1" aria-label={t.title}>
           {files.map((file) => (
             <FileRow key={file.path} slug={slug} runId={run.id} file={file} canRevert={changes.canRevert} canComment={changes.canComment}
               error={fileError(file)} t={t} />

@@ -51,7 +51,7 @@ export function MissionFiles({ run, events, documentsOnly = false }: Readonly<{
         {t.files}
         <span className="tabular-nums">{files.length + documents.reduce((sum, [, count]) => sum + count, 0)}</span>
       </h3>
-      <ul className="flex flex-col divide-y divide-border border-y border-border">
+      <ul className="flex flex-col rounded-md bg-block-soft px-1 py-0.5">
         {files.map((file) => {
           const anchor = anchors[file.path]
           const diff = pull ? `${pull.url}/files${anchor ? `#${anchor}` : ""}` : null
