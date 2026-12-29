@@ -1757,7 +1757,7 @@ const COVER_WORDS: Readonly<Record<CoverFault, string>> = {
   noAgreement: "no push request of this record covered it",
   notChosen: "no person approved that push with \"Push and open the pull request\" before it opened",
   twice: "that approval had already covered a pull request",
-  late: "the person approved that push more than 15 minutes before it opened",
+  late: "the person's approval of that push was more than 15 minutes old when it opened",
   visibility: "the visibility of the repository is not the one the person saw",
   otherPullRequest: "it is not the pull request the person read",
   otherFacts: "it is not judged on the facts of the push",

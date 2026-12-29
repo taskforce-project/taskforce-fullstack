@@ -166,7 +166,7 @@ describe("une pull request ouverte sous l'accord de sa poussée (B2)", () => {
     ["d'autres messages de commit", (list) => { data(list, 5).delivery = { ...DELIVERY, messages: { sha256: `sha256:${"7".repeat(64)}`, chars: 9 } }; },
       /it is not the pull request the person read/],
     ["ouverte plus de quinze minutes après l'accord", (list) => { (list[4] as { at: string }).at = "2026-12-28T11:03:00.000Z"; },
-      /the person approved that push more than 15 minutes before it opened/],
+      /the person's approval of that push was more than 15 minutes old when it opened/],
     ["un autre nombre de fichiers", (list) => {
       data(list, 3).delivery = { ...DELIVERY, files: 3 };
       data(list, 5).delivery = { ...DELIVERY, files: 4 };
