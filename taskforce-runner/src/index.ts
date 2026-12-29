@@ -30,7 +30,7 @@ import {
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
-  commitsOf, finalizeCommits, gitIdentity, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteHead,
+  commitsOf, finalizeCommits, gitIdentity, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
@@ -227,7 +227,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
         stopped: ({ changes }) => changes.finish(),
         then: async (outcome, { repo, open, changes, identity }) => {
-          const commits = await finalizeCommits(open, claim, config.agent.attribution, identity);
+          // Les commits de la mission se comptent depuis son départ, sans ce que le dépôt a déjà sur sa branche de base.
+          const commits = await finalizeCommits(open, claim, config.agent.attribution, identity, await remoteBase(open, repo));
           if (commits > 0) head = await headOf(open.path);
           // L'état final, relu dans les commits : ce que les tests écriront ensuite ne compte pas.
           await changes.finish(() => repoChanges(open.path, open.baseSha));
@@ -313,7 +314,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         const origin = await originRepo(worktree.path);
         const elsewhere = origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
         // Les commits que la pull request montrera, que la personne lit sur la carte : trop longs pour elle, pas d'accord unique.
-        const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head) : null;
+        const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head, await remoteBase(worktree, repo)) : null;
         // Quand la poussée se demande et qu'une pull request la suivra, la personne accorde les deux en une fois, la pull
         // request telle qu'elle partira : son titre et son corps sont composés avant de demander (B2). Seulement là où
         // l'accord la couvrira, le calcul du serveur : une visibilité connue, une pull request que les règles ne refusent pas.
