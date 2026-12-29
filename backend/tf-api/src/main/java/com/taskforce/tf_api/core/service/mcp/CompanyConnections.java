@@ -40,12 +40,24 @@ public class CompanyConnections {
     private final McpTokenService tokens;
     private final ObjectMapper objectMapper;
 
-    /** Une connexion branchée : l'adresse de l'API, si elle est partagée avec l'espace, et les portées accordées. */
-    public record Usable(ConnectorConnection connection, String base, boolean shared, Set<String> granted) {
+    /**
+     * Une connexion branchée : l'adresse de l'API, si elle est partagée avec l'espace, les portées accordées, et si elle
+     * sait ce que la personne a demandé à sa connexion ({@code chosen}).
+     */
+    public record Usable(ConnectorConnection connection, String base, boolean shared, Set<String> granted,
+                         boolean chosen) {
 
         /** L'éditeur a-t-il accordé cette portée ? (sans casse : Microsoft rend {@code Files.ReadWrite.All}) */
         public boolean grants(String scope) {
             return granted.contains(scope.toLowerCase(Locale.ROOT));
+        }
+
+        /**
+         * La connexion écrit-elle avec cette portée ? Il faut que l'éditeur l'ait accordée et que la connexion sache ce que
+         * la personne a demandé : une connexion qui ne le sait pas ne fait que lire, jusqu'à ce qu'elle soit reconnectée.
+         */
+        public boolean writes(String scope) {
+            return chosen && grants(scope);
         }
     }
 
@@ -78,7 +90,8 @@ public class CompanyConnections {
         String granted = config.getOrDefault(McpTokenService.K_GRANTED, "");
         Set<String> scopes = Arrays.stream(granted.split("\\s+")).filter(s -> !s.isBlank())
             .map(s -> s.toLowerCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
-        return new Usable(conn, trim(config.getOrDefault(WorkspaceMcpService.CONFIG_URL, "")), conn.isShared(), scopes);
+        return new Usable(conn, trim(config.getOrDefault(WorkspaceMcpService.CONFIG_URL, "")), conn.isShared(), scopes,
+            config.containsKey(McpTokenService.K_ASKED));
     }
 
     /**

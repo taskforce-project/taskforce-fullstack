@@ -127,13 +127,13 @@ public class CompanyApiTools {
     }
 
     /**
-     * Cet outil se sert-il par cette connexion ? Une lecture, toujours ; une écriture, seulement quand l'éditeur a accordé
-     * la portée qu'elle demande ({@link #WRITE_SCOPES}).
+     * Cet outil se sert-il par cette connexion ? Une lecture, toujours ; une écriture, seulement quand la connexion écrit
+     * avec la portée qu'elle demande ({@link #WRITE_SCOPES}, {@link Usable#writes}).
      */
     boolean allowed(String connectorKey, String tool, Usable usable) {
         if (catalog.classOf(connectorKey, tool).reads()) return true;
         String scope = WRITE_SCOPES.get(tool);
-        return scope != null && usable.grants(scope);
+        return scope != null && usable.writes(scope);
     }
 
     /** L'appel d'un outil, avec la connexion du moment : une écriture qu'elle ne tient plus ne part pas. */
