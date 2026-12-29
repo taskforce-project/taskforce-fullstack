@@ -1557,7 +1557,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
         <div className="flex flex-1 min-h-0 flex-col overflow-y-auto @2xl:flex-row @2xl:overflow-hidden">
 
           {/* Left: title + description + comments (scrollable) */}
-          <div className="flex-1 min-w-0 px-6 py-5 flex flex-col gap-5 @2xl:overflow-y-auto">
+          <div className="flex-1 min-w-0 px-6 py-5 flex flex-col gap-5 @2xl:overflow-y-auto @2xl:[--pane-end:-1.25rem]">
             {/* Title - inline editable */}
             {editingTitle ? (
               <input
@@ -1661,7 +1661,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
           </div>
 
           {/* Right: metadata sidebar (fully editable) - empilée sous le contenu dans un volet étroit */}
-          <div className="w-full shrink-0 border-t border-border px-5 py-5 @2xl:w-72 @4xl:w-96 @2xl:border-t-0 @2xl:border-l @2xl:overflow-y-auto">
+          <div className="w-full shrink-0 border-t border-border px-5 py-5 @2xl:w-72 @4xl:w-96 @2xl:border-t-0 @2xl:border-l @2xl:overflow-y-auto @2xl:[--pane-end:-1.25rem]">
             <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Details</p>
 
             {/* Priority */}

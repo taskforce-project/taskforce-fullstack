@@ -113,7 +113,7 @@ export function Pane({ route, full, wide, width, issue, children, composer }: Re
         </div>
         <div
           ref={contentRef}
-          className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6 md:p-8", covered && "invisible")}
+          className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-1.5 [--pane-end:-1.5rem]", covered && "invisible")}
           aria-hidden={covered || undefined}
           inert={covered}
         >

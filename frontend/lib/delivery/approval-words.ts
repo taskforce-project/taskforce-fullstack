@@ -61,22 +61,43 @@ export function visibilityUnknown(approval: Pick<DeliveryRunApproval, "action" |
 /** Au-delà, la poussée se demande seule : la carte ne montrerait pas tout ce qui part (`DeliveryAgreements`). */
 const MAX_COMMITS = 100;
 
+/** Ce qui part, morceau par morceau : la phrase de tête et ses pastilles disent les mêmes. */
+export interface LeavesParts {
+  /** « 4 commits » ; null quand la carte ne sait pas combien. */
+  readonly commits: string | null;
+  /** « 3 files » ; null quand le runner ne le dit pas. */
+  readonly files: string | null;
+  /** « public », « private » ou « visibility unknown ». */
+  readonly visibility: string;
+}
+
 /**
- * La première ligne d'une carte de livraison, avant le texte de la pull request : ce qui part, en dix secondes. « 1 commit,
- * 3 files, from tf/web-12 into main on acme/web, public » : la branche part sous son nom, et la pull request propose de la
- * fusionner dans la base. Le nombre de fichiers manque quand le runner ne le dit pas, la branche quand le serveur ne la dit pas.
- * `unshown` : une pull request qui se demande seule après une poussée dont les commits ne tenaient pas sur la carte ; elle ne
- * les liste pas, et dit combien partent.
+ * Les nombres et la visibilité de ce qui part. `unshown` : une pull request qui se demande seule après une poussée dont les
+ * commits ne tenaient pas sur la carte ; elle ne les liste pas, et dit combien partent.
  */
-export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts, unshown?: number | null): string {
+export function leavesParts(delivery: PullRequestDelivery, t: MissionTexts, unshown?: number | null): LeavesParts {
   const w = t.delivery.leaves;
   const listed = delivery.commits?.length ?? 0;
   const commits = listed > 0 ? listed : unshown && unshown > 0 ? unshown : 0;
   const files = delivery.files;
-  const visibility = delivery.visibility === "public" ? w.public : delivery.visibility === "private" ? w.private : w.unknown;
+  return {
+    commits: commits > 0 ? (commits === 1 ? w.commitOne : fillText(w.commits, { count: commits.toLocaleString("en-US") })) : null,
+    files: typeof files === "number" ? (files === 1 ? w.fileOne : fillText(w.files, { count: files.toLocaleString("en-US") })) : null,
+    visibility: delivery.visibility === "public" ? w.public : delivery.visibility === "private" ? w.private : w.unknown,
+  };
+}
+
+/**
+ * La première ligne d'une carte de livraison, avant le texte de la pull request : ce qui part, en dix secondes. « 1 commit,
+ * 3 files, from tf/web-12 into main on acme/web, public » : la branche part sous son nom, et la pull request propose de la
+ * fusionner dans la base. Le nombre de fichiers manque quand le runner ne le dit pas, la branche quand le serveur ne la dit pas.
+ */
+export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts, unshown?: number | null): string {
+  const w = t.delivery.leaves;
+  const { commits, files, visibility } = leavesParts(delivery, t, unshown);
   return [
-    commits > 0 ? (commits === 1 ? w.commitOne : fillText(w.commits, { count: commits.toLocaleString("en-US") })) : null,
-    typeof files === "number" ? (files === 1 ? w.fileOne : fillText(w.files, { count: files.toLocaleString("en-US") })) : null,
+    commits,
+    files,
     delivery.branch ? fillText(w.fromInto, { branch: delivery.branch, base: delivery.base, repo: delivery.repo })
       : fillText(w.into, { base: delivery.base, repo: delivery.repo }),
     visibility,

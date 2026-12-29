@@ -68,7 +68,7 @@ export function DelegateAgentControl({
   const pending = running ? (activity?.approvals ?? []).filter((approval) => approval.status === "PENDING") : []
 
   return (
-    <div className="flex flex-col gap-1.5 border border-border bg-muted/20 px-3 py-2 text-xs">
+    <div className="flex flex-col gap-2 rounded-lg bg-block-soft p-2.5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="flex min-w-0 items-center gap-2 text-foreground">
           <RunDot run={run} asks={pending.some((approval) => approval.canDecide)} />

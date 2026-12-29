@@ -3482,6 +3482,9 @@ export const CONSTANTS_EN = {
         into: "into {base} on {repo}",
         // The branch the push sends, and the base the pull request asks to merge it into: nothing goes onto the base.
         fromInto: "from {branch} into {base} on {repo}",
+        // The same facts as pills, for the eye: the sentence above stays the one a screen reader reads.
+        intoBase: "into {base}",
+        where: "{repo}, {visibility}",
         public: "public",
         private: "private",
         unknown: "visibility unknown",
