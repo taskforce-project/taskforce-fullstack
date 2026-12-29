@@ -1289,14 +1289,16 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
       decisions.set(data.approval, event);
     }
   }
-  const fingerprint = (delivery: unknown): string => {
+  const fingerprint = (delivery: unknown, files: boolean): string => {
     const d = isObj(delivery) ? delivery : {};
     const sha = (ref: unknown): Json => (isObj(ref) && typeof ref.sha256 === "string" ? ref.sha256 : null);
-    // Le nombre de fichiers que la carte a dit, que l'accord couvre ; un dossier d'avant ne le porte d'aucun côté.
+    // Le nombre de fichiers que la carte a dit, que l'accord couvre, quand les deux côtés le portent : un serveur d'avant ne
+    // l'écrivait pas, et une mission à cheval sur sa mise à jour le porte d'un seul côté.
     return canonicalJson({ title: sha(d.title), body: sha(d.body), head: (d.head ?? null) as Json, base: (d.base ?? null) as Json,
       repo: (d.repo ?? null) as Json, commits: (d.commits ?? null) as Json, messages: sha(d.messages),
-      files: (typeof d.files === "number" ? d.files : null) as Json });
+      ...(files ? { files: d.files as Json } : {}) });
   };
+  const counted = (delivery: unknown): boolean => isObj(delivery) && typeof delivery.files === "number";
   const used = new Set<number>();
   const checks: CoverCheck[] = [];
   for (const event of kept) {
@@ -1322,7 +1324,8 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
       const now = isObj(data.delivery) ? data.delivery.visibility : undefined;
       if ((shown !== "private" && shown !== "public") || now !== shown || facts.length !== 1 || !isObj(facts[0])
         || facts[0].repoVisibility !== shown) return "visibility";
-      if (fingerprint(asked.delivery) !== fingerprint(data.delivery)) return "otherPullRequest";
+      const files = counted(asked.delivery) && counted(data.delivery);
+      if (fingerprint(asked.delivery, files) !== fingerprint(data.delivery, files)) return "otherPullRequest";
       if (!pushed || canonicalJson({ ...pushed, action: "pr.open" } as Json) !== canonicalJson(facts[0] as Json)) return "otherFacts";
       if (rules && textFacts(facts)) {
         const judged = decideAll(rules, facts as Facts[]);
