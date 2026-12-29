@@ -132,7 +132,7 @@ const STEPS = [
                   </li>
                   <li class="flow-pop" style="--i: 2">
                     <span>Merge the pull request</span>
-                    <span class="flow-verdict is-ask">Asks you</span>
+                    <span class="flow-verdict is-you">Only you</span>
                   </li>
                 </ul>
               )}
@@ -142,12 +142,13 @@ const STEPS = [
                   <p class="flow-ask-line">
                     <BrandMark brand="claude-code" className="mt-0.5 size-4 flex-none" />
                     <span>
-                      Claude Code asks to <span data-slot="ask" />
+                      Let Claude Code run a command?
                     </span>
                   </p>
+                  <p class="flow-command" data-slot="ask" />
                   <div class="flow-buttons" aria-hidden="true">
-                    <span class="flow-btn">Deny</span>
-                    <span class="flow-btn is-primary flow-press">Allow</span>
+                    <span class="flow-btn">Refuse</span>
+                    <span class="flow-btn is-primary flow-press">Allow once</span>
                   </div>
                   <p class="flow-ok flow-pop" style="--i: 8">
                     <Check className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
@@ -297,9 +298,9 @@ const STEPS = [
       when: "This cycle",
       title: "Fix the flaky sign-in test",
       desc: "It fails about one run in ten in CI. Find the race and fix it without changing the sign-in flow.",
-      askRule: "Search the web",
-      ask: "search the web for “Playwright waitForURL flaky”",
-      askDone: "You allowed the web search",
+      askRule: "Run a command it doesn't know",
+      ask: "npx playwright install",
+      askDone: "You allowed the command, once",
       branch: "tf/web-131",
       files: "2 files changed",
       tests: "212 tests passed",
@@ -313,9 +314,9 @@ const STEPS = [
       when: "Due Friday",
       title: "Add dark mode to the settings page",
       desc: "A dark theme for Settings, built on the design tokens and following the system theme by default.",
-      askRule: "Search the web",
-      ask: "search the web for “prefers-color-scheme”",
-      askDone: "You allowed the web search",
+      askRule: "Run a command it doesn't know",
+      ask: "npm install next-themes",
+      askDone: "You allowed the command, once",
       branch: "tf/web-128",
       files: "4 files changed",
       tests: "48 tests passed",
@@ -329,9 +330,9 @@ const STEPS = [
       when: "Due Monday",
       title: "Write the release notes for 1.7",
       desc: "Cover every change merged since 1.6, in plain words, with the fixes last.",
-      askRule: "Open a web page",
-      ask: "open the public changelog page",
-      askDone: "You allowed the web page",
+      askRule: "Run a command it doesn't know",
+      ask: "npm view next version",
+      askDone: "You allowed the command, once",
       branch: "tf/site-140",
       files: "1 file changed",
       tests: "12 tests passed",
@@ -345,9 +346,9 @@ const STEPS = [
       when: "This cycle",
       title: "Find why the nightly sync fails on Mondays",
       desc: "Read the Monday logs, find the cause, then fix it or say what to do next.",
-      askRule: "Search the web",
-      ask: "search the web for “weekly backup table lock”",
-      askDone: "You allowed the web search",
+      askRule: "Run a command it doesn't know",
+      ask: "psql -f slow-queries.sql",
+      askDone: "You allowed the command, once",
       branch: "tf/ops-133",
       files: "1 file changed",
       tests: "96 tests passed",
@@ -361,9 +362,9 @@ const STEPS = [
       when: "Backlog",
       title: "Spec: export the board as CSV",
       desc: "Columns, filters and file format, written with your spec template.",
-      askRule: "Search the web",
-      ask: "search the web for “RFC 4180 quoting”",
-      askDone: "You allowed the web search",
+      askRule: "Run a command it doesn't know",
+      ask: "npm install csv-parse",
+      askDone: "You allowed the command, once",
       branch: "tf/web-126",
       files: "1 file changed",
       tests: "48 tests passed",
@@ -376,9 +377,9 @@ const STEPS = [
     project: "Your project",
     when: "Backlog",
     desc: "Written up from your request, with the conventions it found.",
-    askRule: "Search the web",
-    ask: "search the web for the docs it needs",
-    askDone: "You allowed the web search",
+    askRule: "Run a command it doesn't know",
+    ask: "npm install",
+    askDone: "You allowed the command, once",
     branch: "tf/task-142",
     files: "3 files changed",
     tests: "64 tests passed",

@@ -1,9 +1,11 @@
 import { motion, type Transition } from "motion/react";
+import { useEffect, useState } from "react";
 import { Check, FileText, GitBranch, GitPullRequest, Lock, Search, Sparkles } from "lucide-react";
 
 import type { MenuArt as ArtKey } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/visuals/brand";
+import { Dial, STEPS } from "@/components/visuals/Dial";
 import { LogoMark } from "./LogoMark";
 
 /**
@@ -238,32 +240,25 @@ function PaletteArt() {
 }
 
 function RunArt() {
-  const steps = ["Assign", "Context", "Branch", "Approve", "Review"];
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setStep(STEPS.length - 1);
+      return;
+    }
+    const id = window.setInterval(() => setStep((s) => (s + 1) % STEPS.length), 1300);
+    return () => window.clearInterval(id);
+  }, []);
+  const { big, note } = [
+    { big: "6", note: "files read" },
+    { big: "4", note: "things to do" },
+    { big: "3", note: "files changed" },
+    { big: "12/12", note: "tests passed" },
+    { big: "1", note: "pull request" },
+  ][step];
   return (
-    <div className="absolute inset-x-[22px] top-[72px]">
-      <div className="relative h-px bg-rule">
-        <motion.span
-          className="absolute inset-y-[-1px] left-0 h-[3px] origin-left bg-primary"
-          style={{ width: "100%" }}
-          animate={{ scaleX: [0, 1, 1, 0] }}
-          transition={loop(5.5, [0, 0.7, 0.92, 1], { ease: "linear" })}
-        />
-      </div>
-      <div className="relative -mt-[7px] flex justify-between">
-        {steps.map((s, i) => (
-          <div key={s} className="flex flex-col items-center gap-2">
-            <motion.span
-              className="size-[13px] rounded-full border-2 border-rule bg-white"
-              animate={{ backgroundColor: ["#ffffff", "#ffffff", "#2f6bf6", "#2f6bf6", "#ffffff"], borderColor: ["#d9d6d0", "#d9d6d0", "#2f6bf6", "#2f6bf6", "#d9d6d0"] }}
-              transition={loop(5.5, [0, 0.14 * i + 0.02, 0.14 * i + 0.06, 0.92, 1], { ease: "linear" })}
-            />
-            <span className="text-[8px] text-muted-foreground font-medium">{s}</span>
-          </div>
-        ))}
-      </div>
-      <Sheet className="top-[60px] left-[30px] flex items-center gap-1.5 px-2 py-1.5 text-[9.5px]">
-        <GitPullRequest className="size-3 text-ink-green" /> Pull request #42 · ready for your review
-      </Sheet>
+    <div className="absolute top-0 left-[36px] size-[208px] rounded-full bg-white p-2.5 shadow-float">
+      <Dial active={step} big={big} note={note} />
     </div>
   );
 }

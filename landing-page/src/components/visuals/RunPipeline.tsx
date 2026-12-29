@@ -1,121 +1,124 @@
-import { motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring } from "motion/react";
-import { Check, FileText, GitBranch, GitPullRequest } from "lucide-react";
+import { useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
+import { FileText, GitBranch, GitPullRequest, ListChecks, ShieldCheck } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
-import { BrandMark } from "./brand";
+import { AppButton, Chip, StepIcon } from "./app";
+import { Dial, STEP_ICONS, STEPS } from "./Dial";
 import { cn } from "@/lib/utils";
 
 /**
- * Le déroulé d'un run en cinq étapes, sur un panneau pastel. Le tracé cobalt
- * avance avec le défilement et chaque étape s'allume quand il l'atteint. Horizontal sur grand écran, vertical sur
- * téléphone. Mouvement réduit : tout est allumé.
+ * Le déroulé d'une mission, avec la roue de l'app : elle reste à l'écran pendant que la page défile, et tourne à
+ * l'étape qu'on lit. Survoler une étape la montre tout de suite. Sur téléphone, la roue suit en petit, en haut.
+ * Mouvement réduit : la roue change d'étape sans glisser.
  */
 
-type Stage = { title: string; text: string; badge: string; chip: ReactNode };
+type Stage = { title: string; text: string; big: string; note: string; chip: ReactNode };
 
 const STAGES: Stage[] = [
   {
-    title: "You assign it",
-    text: "Pick an agent in the issue's assignee menu. Only agents ready for this project are offered.",
-    badge: "bg-shape-blue text-white",
+    title: "It gets the context",
+    text: "The agent reads the issue and its comments, and searches your workspace's knowledge for the decisions that relate to it.",
+    big: "6",
+    note: "files read",
     chip: (
-      <span className="inline-flex items-center gap-1.5 border border-input bg-white px-2 py-1 text-[11.5px] whitespace-nowrap rounded-lg">
-        <BrandMark brand="claude-code" className="size-4" /> Claude Code
-      </span>
+      <Chip tone="green">
+        <FileText className="size-3.5" /> Design tokens
+      </Chip>
     ),
   },
   {
-    title: "It gets the context",
-    text: "The agent reads the issue and its comments, and searches your workspace's knowledge for the decisions that relate to it.",
-    badge: "bg-shape-green text-white",
+    title: "It says what it will do",
+    text: "When it makes a to-do list or announces its next steps, you read them on the issue, live.",
+    big: "4",
+    note: "things to do",
     chip: (
-      <span className="inline-flex items-center gap-1.5 bg-tint-green px-2 py-1 text-[11.5px] whitespace-nowrap text-ink-green rounded-md">
-        <FileText className="size-3.5" /> Design tokens
-      </span>
+      <Chip>
+        <ListChecks className="size-3.5" /> 4 things to do
+      </Chip>
     ),
   },
   {
     title: "It works on its own branch",
-    text: "Claude Code works in a separate copy of your repository, on a new branch. Your checkout is never touched.",
-    badge: "bg-shape-pink text-white",
+    text: "Claude Code works in a separate copy of your repository, so your checkout is never touched. What your rules don't allow waits for your answer, and no answer in 10 minutes means no.",
+    big: "3",
+    note: "files changed",
     chip: (
-      <span className="inline-flex items-center gap-1.5 bg-muted px-2 py-1 font-mono text-[10.5px] whitespace-nowrap rounded-md">
-        <GitBranch className="size-3.5" /> tf/web-42
+      <span className="flex flex-wrap items-center gap-2">
+        <Chip mono>
+          <GitBranch className="size-3.5" /> tf/web-42
+        </Chip>
+        <AppButton className="h-7 px-3 text-[11.5px]">Refuse</AppButton>
+        <AppButton solid className="h-7 px-3 text-[11.5px]">
+          Allow once
+        </AppButton>
       </span>
     ),
   },
   {
-    title: "It asks before going further",
-    text: "What your rules don't allow, like a web search, waits for your Allow or Deny on the issue. No answer in 10 minutes means no.",
-    badge: "bg-shape-yellow text-foreground",
+    title: "TaskForce runs the tests",
+    text: "The app runs your project's tests itself. By default, the agent can't run your project's scripts.",
+    big: "12/12",
+    note: "tests passed",
     chip: (
-      <span className="inline-flex items-center gap-1.5">
-        <span className="inline-flex h-6 items-center bg-primary px-2.5 text-[11px] font-medium text-white shadow-key rounded-lg">Allow</span>
-        <span className="inline-flex h-6 items-center px-2.5 text-[11px] shadow-[inset_0_0_0_1px_var(--input)] rounded-lg">Deny</span>
-      </span>
+      <Chip tone="green">
+        <ShieldCheck className="size-3.5" /> Tests passed
+      </Chip>
     ),
   },
   {
     title: "It hands the work back",
-    text: "TaskForce runs your tests, then opens a pull request that lists what it checked, or posts a comment when there is no code. The issue moves to “In review by AI”, and merging stays your call.",
-    badge: "bg-shape-red text-white",
+    text: "A pull request that lists what it checked, or a comment when there is no code. The issue moves to “In review by AI”, and merging stays your call.",
+    big: "1",
+    note: "pull request",
     chip: (
-      <span className="inline-flex items-center gap-1.5 bg-tint-green px-2 py-1 text-[11.5px] whitespace-nowrap text-ink-green rounded-md">
+      <Chip tone="green">
         <GitPullRequest className="size-3.5" /> PR #42
-      </span>
+      </Chip>
     ),
   },
 ];
 
 export default function RunPipeline() {
   const reduce = useReducedMotion() ?? false;
-  const host = useRef<HTMLDivElement>(null);
-  // de « le haut du bloc entre à 85 % de l'écran » à « son bas arrive à 85 % » : la cinquième étape s'allume pendant
-  // que le bloc est encore entièrement visible, sur grand écran comme sur téléphone (où il est haut)
-  const { scrollYProgress } = useScroll({ target: host, offset: ["start 0.85", "end 0.85"] });
-  const progress = useSpring(scrollYProgress, { stiffness: 140, damping: 28, mass: 0.4 });
-  const [reached, setReached] = useState(reduce ? STAGES.length : 0);
-  useMotionValueEvent(progress, "change", (p) => {
-    if (reduce) return;
-    // une étape s'allume quand le tracé atteint son milieu ; la dernière vers 90 % de la course
-    const n = Math.min(STAGES.length, Math.floor(p * STAGES.length + 0.5));
-    setReached((r) => (r === n ? r : n));
+  const list = useRef<HTMLOListElement>(null);
+  const [read, setRead] = useState(0); // l'étape atteinte par le défilement
+  const [hover, setHover] = useState<number | null>(null);
+  // l'étape qu'on lit est celle qui passe aux deux tiers de l'écran
+  const { scrollYProgress } = useScroll({ target: list, offset: ["start 0.66", "end 0.66"] });
+  useMotionValueEvent(scrollYProgress, "change", (p) => {
+    const n = Math.min(STAGES.length - 1, Math.max(0, Math.floor(p * STAGES.length)));
+    setRead((r) => (r === n ? r : n));
   });
-  const lit = reduce ? STAGES.length : reached;
+  const active = hover ?? read;
 
   return (
-    <div ref={host} className="relative">
-      <div className="wash wash-sky p-4 sm:p-8 lg:p-10">
-        <ol className="relative grid gap-4 lg:grid-cols-5 lg:gap-5">
-          {/* le tracé : horizontal sur grand écran, vertical sur téléphone */}
-          <span aria-hidden="true" className="absolute top-[38px] right-[10%] left-[10%] hidden h-0.5 bg-ink-blue/20 lg:block">
-            <motion.span className="absolute inset-0 origin-left bg-primary" style={{ scaleX: reduce ? 1 : progress }} />
-          </span>
-          <span aria-hidden="true" className="absolute top-6 bottom-6 left-[38px] w-0.5 bg-ink-blue/20 lg:hidden">
-            <motion.span className="absolute inset-0 origin-top bg-primary" style={{ scaleY: reduce ? 1 : progress }} />
-          </span>
+    <div className="rounded-2xl bg-white p-2.5 shadow-md">
+      <div className="grid gap-2.5 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <div className="sticky top-16 z-10 self-start bg-white px-4 pt-5 pb-4 sm:py-7 lg:top-[calc(50vh-190px)] lg:px-8 lg:py-8" aria-hidden="true">
+          <Dial active={active} big={STAGES[active].big} note={STAGES[active].note} className="mx-auto w-[168px] sm:w-[240px] lg:w-full lg:max-w-[340px]" />
+        </div>
+        <ol ref={list} className="flex flex-col gap-1.5" onPointerLeave={() => setHover(null)}>
           {STAGES.map((s, i) => {
-            const on = i < lit;
+            const on = i === active;
             return (
-              <li key={s.title} className="relative flex gap-4 rounded-xl bg-white p-5 shadow-float lg:flex-col lg:gap-0 lg:p-6">
-                <motion.span
-                  className={cn("relative z-10 grid size-9 shrink-0 place-items-center rounded-full font-mono text-[11px]", on ? s.badge : "bg-white text-subtle shadow-[inset_0_0_0_1.5px_var(--rule)]")}
-                  animate={{ scale: on ? [1, 1.18, 1] : 1 }}
-                  transition={{ duration: 0.45 }}
-                >
-                  {on && (i < lit - 1 || lit === STAGES.length) ? <Check className="size-4" strokeWidth={2.6} /> : String(i + 1).padStart(2, "0")}
-                </motion.span>
-                <div className="min-w-0 lg:mt-6">
-                  <p className={cn("text-[17px] font-medium tracking-[-0.015em] transition-colors duration-500", on ? "text-foreground" : "text-foreground/45")}>{s.title}</p>
-                  <p className={cn("mt-2 text-[14.5px] leading-relaxed transition-colors duration-500", on ? "text-muted-foreground" : "text-muted-foreground/50")}>{s.text}</p>
-                  <motion.div
-                    className="mt-4"
-                    initial={false}
-                    animate={{ opacity: on ? 1 : 0, y: on ? 0 : 6 }}
-                    transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                  >
-                    {s.chip}
-                  </motion.div>
+              <li
+                key={s.title}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse") setHover(i);
+                }}
+                className={cn(
+                  "rounded-[14px] px-5 py-5 transition-colors sm:px-7 sm:py-6",
+                  reduce ? "duration-0" : "duration-200",
+                  on ? "bg-solid text-solid-foreground" : "bg-muted",
+                )}
+              >
+                <p className={cn("flex items-center gap-2 text-[13.5px] font-medium", on ? "text-solid-foreground/80" : "text-muted-foreground")}>
+                  <StepIcon d={STEP_ICONS[STEPS[i].key]} /> {STEPS[i].name}
+                </p>
+                <h3 className="mt-2 text-[19px] font-medium tracking-[-0.018em]">{s.title}</h3>
+                <p className={cn("mt-1.5 max-w-[34rem] text-[15px] leading-relaxed", on ? "text-solid-foreground/80" : "text-muted-foreground")}>{s.text}</p>
+                <div className="mt-4 text-foreground" aria-hidden="true">
+                  {s.chip}
                 </div>
               </li>
             );

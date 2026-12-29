@@ -1,34 +1,20 @@
 import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
-import {
-  BarChart3,
-  Check,
-  ChevronDown,
-  FileText,
-  GitBranch,
-  GitCommitHorizontal,
-  GitPullRequest,
-  Inbox,
-  LayoutDashboard,
-  ListTodo,
-  Loader2,
-  MousePointer2,
-  Plus,
-  Search,
-  ShieldCheck,
-  Wrench,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, Columns2, FileText, Folder, GitPullRequest, MousePointer2, Plus, Search, ShieldCheck } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
+import { AppButton, Chip, CommandRequest, MiniSteps, StepRows, type ChipTone } from "./app";
 import { BrandMark } from "./brand";
+import { Dial } from "./Dial";
+import { LogoMark } from "@/components/nav/LogoMark";
 import { cn } from "@/lib/utils";
 
 /**
- * Le héros : l'app desktop qui travaille toute seule, en boucle (environ 19 s). Le board, un curseur qui ouvre
- * WEB-42 (la caméra plonge dans l'issue), l'assigne à Claude Code, le run s'affiche en direct, l'agent demande une
- * recherche web, on clique Allow, il commite, TaskForce lance les tests (l'agent ne lance pas les scripts du dépôt :
- * règle no-agent-scripts), la pull request arrive, puis la caméra recule sur le board où la carte passe en revue.
- * Libellés repris de l'app (statut « In review by AI », carte de validation, délai de 10 minutes).
- * Données d'exemple. Hors écran ou onglet caché : pause. Mouvement réduit : l'état final, immobile.
+ * Le héros : l'app desktop qui travaille toute seule, en boucle (environ 19 s). Le board, un curseur qui ouvre WEB-42
+ * (la caméra plonge dans la tâche), la confie à Claude Code ; la roue des cinq étapes avance, l'agent demande avant une
+ * commande qu'il ne connaît pas, on l'autorise une fois, TaskForce lance les tests (l'agent ne lance pas les scripts du
+ * dépôt : règle no-agent-scripts), la pull request arrive avec le relevé de la mission, puis la caméra recule sur le
+ * board où la carte passe en revue. Libellés de l'app (étapes d'une mission, délai de 10 minutes). Données d'exemple.
+ * Hors écran ou onglet caché : pause. Mouvement réduit : l'état final, immobile.
  */
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -39,15 +25,15 @@ const B = {
   TO_CARD: 1,
   PRESS_CARD: 2,
   ISSUE: 3,
-  TO_ASSIGNEE: 4,
+  TO_HAND: 4,
   MENU: 5,
   HOVER_CLAUDE: 6,
   ASSIGNED: 7,
-  TL1: 8,
-  TL2: 9,
-  TL3: 10,
-  TL4: 11,
-  TL5: 12,
+  READ: 8,
+  READ_MORE: 9,
+  PLAN: 10,
+  EDIT: 11,
+  EDIT_MORE: 12,
   APPROVAL: 13,
   TO_ALLOW: 14,
   PRESS_ALLOW: 15,
@@ -60,21 +46,33 @@ const B = {
   MOVE: 22,
   END: 23,
 } as const;
-const AT = [0, 700, 1550, 1800, 2900, 3550, 4050, 4700, 5300, 5900, 6500, 7100, 7700, 8500, 9500, 10250, 10450, 11100, 11700, 12400, 13000, 15200, 15900, 19000];
+const AT = [0, 700, 1550, 1800, 2700, 3400, 3900, 4600, 5200, 5800, 6500, 7300, 7900, 8600, 9600, 10350, 10550, 11300, 12000, 13000, 13600, 15900, 16600, 19400];
 const FINAL = B.REVIEW; // état montré quand l'utilisateur réduit les animations
 
 // Taille intérieure fixe de la scène (mise à l'échelle par CSS) et place de la fenêtre dedans.
-const STAGE = { w: 1320, h: 800 };
-const WIN = { x: 100, y: 54, w: 1120, h: 700 };
-const COMPACT = { w: 560, h: 720 };
+const STAGE = { w: 1320, h: 706 };
+const WIN = { x: 100, y: 40, w: 1120, h: 610 };
+const COMPACT = { w: 460, h: 704 };
 
-const TIMELINE: { beat: number; icon: "start" | "read" | "edit"; verb: string; detail: string }[] = [
-  { beat: B.TL1, icon: "start", verb: "Run started", detail: "on its own branch" },
-  { beat: B.TL2, icon: "read", verb: "Searched", detail: "your notes, found “Design tokens”" },
-  { beat: B.TL3, icon: "read", verb: "Read", detail: "app/settings/page.tsx" },
-  { beat: B.TL4, icon: "edit", verb: "Edit", detail: "styles/theme.css" },
-  { beat: B.TL5, icon: "edit", verb: "Edit", detail: "app/settings/appearance.tsx" },
-];
+const TITLE = "Add dark mode to the settings page";
+const SHORT_TITLE = "Dark mode in settings"; // sur une ligne, au téléphone
+const BRANCH = "tf/web-42";
+const COMMAND = "npm install next-themes";
+
+/** Où en est la mission à un temps donné : l'étape de la roue, le nombre au moyeu et sa légende. */
+function mission(beat: number): { step: number; big: string; note: string } {
+  if (beat >= B.PR) return { step: 4, big: "1", note: "pull request" };
+  if (beat >= B.TESTS) return { step: 3, big: "12/12", note: "tests passed" };
+  if (beat >= B.COMMIT) return { step: 2, big: "3", note: "files changed" };
+  if (beat >= B.ALLOWED) return { step: 2, big: "2", note: "files changed" };
+  if (beat >= B.APPROVAL) return { step: 2, big: "1", note: "request for you" };
+  if (beat >= B.EDIT_MORE) return { step: 2, big: "2", note: "files changed" };
+  if (beat >= B.EDIT) return { step: 2, big: "1", note: "file changed" };
+  if (beat >= B.PLAN) return { step: 1, big: "4", note: "things to do" };
+  if (beat >= B.READ_MORE) return { step: 0, big: "6", note: "files read" };
+  if (beat >= B.READ) return { step: 0, big: "2", note: "files read" };
+  return { step: 0, big: "0", note: "files read" };
+}
 
 /* ───────────────────────────── horloge ───────────────────────────── */
 
@@ -130,110 +128,63 @@ function useFit(ref: RefObject<HTMLElement | null>, width: number) {
   return k;
 }
 
-/* ───────────────────────────── petits éléments de l'app ───────────────────────────── */
-
-type Status = "todo" | "progress" | "review";
-const STATUS: Record<Status, { label: string; dot: string; cls: string }> = {
-  todo: { label: "Todo", dot: "bg-subtle", cls: "bg-muted text-muted-foreground" },
-  progress: { label: "In progress", dot: "bg-shape-yellow", cls: "bg-tint-yellow text-ink-yellow" },
-  review: { label: "In review by AI", dot: "bg-shape-pink", cls: "bg-tint-pink text-ink-pink" },
-};
-
-function StatusPill({ status, big = false }: Readonly<{ status: Status; big?: boolean }>) {
-  const s = STATUS[status];
-  return (
-    <AnimatePresence mode="popLayout" initial={false}>
-      <motion.span
-        key={status}
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -8 }}
-        transition={{ duration: 0.3, ease: EASE }}
-        className={cn(
-          "inline-flex items-center gap-1.5 rounded-full font-medium whitespace-nowrap",
-          big ? "px-2.5 py-1 text-[11.5px]" : "px-2 py-0.5 text-[11px]",
-          s.cls,
-        )}
-      >
-        <span className={cn("size-1.5 rounded-full", s.dot)} />
-        {s.label}
-      </motion.span>
-    </AnimatePresence>
-  );
-}
-
-function Avatar({ initials, tone = "bg-shape-pink" }: Readonly<{ initials: string; tone?: string }>) {
-  return (
-    <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-full text-[8.5px] font-semibold text-white", tone)}>
-      {initials}
-    </span>
-  );
-}
-
 /* ───────────────────────────── barre latérale ───────────────────────────── */
 
-function Sidebar({ running }: Readonly<{ running: boolean }>) {
+function Sidebar({ inMission, waiting }: Readonly<{ inMission: boolean; waiting: boolean }>) {
   const nav = [
-    { icon: LayoutDashboard, t: "Dashboard" },
-    { icon: ListTodo, t: "My Queue", n: "2" },
-    { icon: Inbox, t: "Inbox" },
-    { icon: BarChart3, t: "Analytics" },
+    { icon: Columns2, t: "Board", n: "8", on: !inMission },
+    { icon: Clock, t: "Missions", n: inMission ? "2" : "1", on: inMission },
+    { icon: ShieldCheck, t: "Approvals", n: waiting ? "1" : undefined, on: false },
+    { icon: FileText, t: "Notes", n: undefined, on: false },
   ];
   return (
-    <aside className="flex w-[208px] shrink-0 flex-col border-r border-black/[0.06] bg-paper p-3 text-[12.5px]">
-      <div className="flex items-center gap-2 px-1.5 py-1">
-        <span className="flex size-6 items-center justify-center rounded-md bg-primary text-[9px] font-semibold text-white">AC</span>
-        <span className="font-medium">Acme</span>
-        <ChevronDown className="ml-auto size-3.5 text-subtle" />
-      </div>
-      <div className="mt-3 flex items-center gap-2 rounded-lg border border-black/[0.06] bg-white px-2 py-1.5 text-subtle">
-        <Search className="size-3.5" /> Search
+    <aside className="flex w-[208px] shrink-0 flex-col px-2.5 py-3.5 text-[13px]">
+      <LogoMark className="px-2 pt-0.5 pb-3.5 [&_span]:text-[14px]!" />
+      <div className="mb-2.5 flex h-[34px] items-center gap-2 rounded-lg bg-white pr-1.5 pl-2.5 text-subtle shadow-sm">
+        <Search className="size-4" strokeWidth={1.7} /> Where to?
         <span className="kbd ml-auto">Ctrl K</span>
       </div>
-      <nav className="mt-4 flex flex-col gap-0.5">
+      <nav className="flex flex-col gap-0.5">
         {nav.map((n) => (
-          <span key={n.t} className="flex items-center gap-2 px-1.5 py-1.5 text-muted-foreground">
-            <n.icon className="size-3.5" /> {n.t}
-            {n.n && <span className="ml-auto font-mono text-[10px] text-subtle">{n.n}</span>}
+          <span
+            key={n.t}
+            className={cn(
+              "flex h-[34px] items-center gap-2.5 rounded-lg px-2.5 transition-colors duration-200",
+              n.on ? "bg-solid font-medium text-solid-foreground" : "text-muted-foreground",
+            )}
+          >
+            <n.icon className="size-4" strokeWidth={1.7} /> {n.t}
+            {n.n && <span className="ml-auto text-[12px] tabular-nums">{n.n}</span>}
           </span>
         ))}
       </nav>
-      <p className="mt-5 px-1.5 text-[9.5px] text-subtle font-medium">Projects</p>
-      <div className="mt-1.5 flex flex-col gap-0.5">
-        {[
-          { t: "Website", c: "bg-shape-blue", on: true },
-          { t: "Mobile app", c: "bg-shape-green" },
-          { t: "Billing API", c: "bg-shape-yellow" },
-        ].map((p) => (
-          <span key={p.t} className={cn("flex items-center gap-2 rounded-lg px-1.5 py-1.5", p.on ? "bg-accent text-accent-foreground" : "text-muted-foreground")}>
-            <span className={cn("size-2 rounded-full", p.c)} /> {p.t}
-          </span>
-        ))}
-      </div>
-      <div className="mt-auto border-t border-black/[0.06] pt-3">
-        <p className="px-1.5 text-[9.5px] text-subtle font-medium">Agents</p>
-        {[
-          { brand: "claude-code" as const, t: "Claude Code", live: running },
-          { brand: "github-copilot" as const, t: "GitHub Copilot", live: false },
-        ].map((a) => (
-          <span key={a.t} className="mt-1 flex items-center gap-2 px-1.5 py-1 text-muted-foreground">
-            <BrandMark brand={a.brand} className="size-4" /> {a.t}
-            <span className="relative ml-auto flex size-2">
-              {a.live && <span className="anim-pulse-ring absolute inline-flex size-full rounded-full bg-shape-green" />}
-              <span className={cn("relative inline-flex size-2 rounded-full", a.live ? "bg-shape-green" : "bg-rule")} />
-            </span>
-          </span>
-        ))}
-      </div>
+      <p className="px-2.5 pt-4 pb-1.5 text-[12px] text-subtle">Projects</p>
+      {["Website", "Mobile app", "Billing API"].map((p) => (
+        <span key={p} className="flex h-[34px] items-center gap-2.5 px-2.5 text-muted-foreground">
+          <Folder className="size-4" strokeWidth={1.7} /> {p}
+        </span>
+      ))}
     </aside>
   );
 }
 
+function Person() {
+  return <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-tint-pink text-[9px] font-semibold text-ink-pink">Y</span>;
+}
+
 /* ───────────────────────────── le board ───────────────────────────── */
 
-type Card = { key: string; title: string; label?: string; who: "me" | "claude-code" | "github-copilot" | null; pr?: boolean };
+type Card = {
+  key: string;
+  title: string;
+  who?: "me" | "claude-code" | "github-copilot";
+  chip?: { tone: ChipTone; t: string };
+  /** L'étape de la mission en cours sur cette tâche. */
+  step?: number;
+};
 
 function BoardCard({ card, lifted = false, innerRef }: Readonly<{ card: Card; lifted?: boolean; innerRef?: RefObject<HTMLDivElement | null> }>) {
+  const live = card.step !== undefined;
   return (
     <motion.div
       ref={innerRef}
@@ -241,43 +192,39 @@ function BoardCard({ card, lifted = false, innerRef }: Readonly<{ card: Card; li
       layoutId={card.key === "WEB-42" ? "web42" : undefined}
       transition={{ layout: { type: "spring", stiffness: 260, damping: 30 } }}
       animate={{ y: lifted ? -3 : 0, boxShadow: lifted ? "var(--shadow-lg)" : "var(--shadow-sm)" }}
-      className={cn("rounded-lg border bg-white p-3", card.key === "WEB-42" ? "border-primary/40" : "border-black/[0.06]")}
+      className={cn("flex flex-col gap-2 rounded-lg bg-white p-3", live && "outline-2 -outline-offset-1 outline-solid")}
     >
-      <div className="flex items-center justify-between">
-        <span className="font-mono text-[10px] text-subtle">{card.key}</span>
-        {card.pr && (
-          <span className="flex items-center gap-1 bg-tint-green px-1.5 py-0.5 font-mono text-[9px] text-ink-green rounded-md">
-            <GitPullRequest className="size-2.5" /> #42
-          </span>
-        )}
-      </div>
-      <p className="mt-1.5 text-[12.5px] leading-snug font-medium">{card.title}</p>
-      <div className="mt-2.5 flex items-center justify-between">
-        {card.label ? <span className="bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground rounded-md">{card.label}</span> : <span />}
-        {card.who === "me" && <Avatar initials="Y" />}
-        {card.who && card.who !== "me" && <BrandMark brand={card.who} className="size-5" />}
-      </div>
+      <span className="font-mono text-[10.5px] text-subtle">{card.key}</span>
+      <span className="text-[12.5px] leading-[1.35] font-medium">{card.title}</span>
+      {live && <MiniSteps active={card.step ?? 0} />}
+      {(card.chip || card.who) && (
+        <span className="flex min-h-5 items-center justify-between gap-1">
+          {card.chip ? <Chip tone={card.chip.tone} className="h-[22px] px-2 text-[11px]">{card.chip.t}</Chip> : <span />}
+          {card.who === "me" && <Person />}
+          {card.who && card.who !== "me" && <BrandMark brand={card.who} className="size-[18px]" />}
+        </span>
+      )}
     </motion.div>
   );
 }
 
 function Board({ beat, cardRef }: Readonly<{ beat: number; cardRef: RefObject<HTMLDivElement | null> }>) {
-  const where: Status = beat >= B.MOVE ? "review" : beat >= B.BACK ? "progress" : "todo";
+  const where = beat >= B.MOVE ? "review" : beat >= B.BACK ? "progress" : "todo";
   const web42: Card = {
     key: "WEB-42",
-    title: "Add dark mode to the settings page",
-    label: "Design",
-    who: where === "todo" ? null : "claude-code",
-    pr: where === "review",
+    title: TITLE,
+    who: where === "todo" ? undefined : "claude-code",
+    step: where === "progress" ? 4 : undefined,
+    chip: where === "review" ? { tone: "green", t: "Tests passed" } : where === "todo" ? { tone: "plain", t: "Design" } : undefined,
   };
-  const cols: { id: Status; name: string; cards: Card[] }[] = [
+  const cols: { id: string; name: string; cards: Card[] }[] = [
     {
       id: "todo",
-      name: "Todo",
+      name: "To do",
       cards: [
         ...(where === "todo" ? [web42] : []),
-        { key: "WEB-44", title: "Empty state for search", label: "UX", who: null },
-        { key: "API-17", title: "Rate limit the export", label: "API", who: "me" },
+        { key: "WEB-44", title: "Empty state for search", chip: { tone: "plain", t: "Design" } },
+        { key: "API-17", title: "Rate limit the export", chip: { tone: "sky", t: "Data" }, who: "me" },
       ],
     },
     {
@@ -285,8 +232,8 @@ function Board({ beat, cardRef }: Readonly<{ beat: number; cardRef: RefObject<HT
       name: "In progress",
       cards: [
         ...(where === "progress" ? [web42] : []),
-        { key: "WEB-39", title: "Keyboard shortcuts page", label: "Docs", who: "me" },
-        { key: "MOB-12", title: "Offline mode for notes", label: "Mobile", who: "github-copilot" },
+        { key: "MOB-12", title: "Offline mode for notes", who: "github-copilot", step: 2 },
+        { key: "WEB-39", title: "Keyboard shortcuts page", chip: { tone: "plain", t: "Docs" }, who: "me" },
       ],
     },
     {
@@ -294,32 +241,37 @@ function Board({ beat, cardRef }: Readonly<{ beat: number; cardRef: RefObject<HT
       name: "In review",
       cards: [
         ...(where === "review" ? [web42] : []),
-        { key: "WEB-37", title: "Contrast fixes in the sidebar", label: "Design", who: "claude-code", pr: true },
+        { key: "WEB-37", title: "Contrast fixes in the sidebar", chip: { tone: "green", t: "Tests passed" }, who: "claude-code" },
+      ],
+    },
+    {
+      id: "done",
+      name: "Done",
+      cards: [
+        { key: "WEB-31", title: "Export the board as CSV", chip: { tone: "plain", t: "Merged" }, who: "claude-code" },
+        { key: "API-12", title: "Refuse an empty import", chip: { tone: "plain", t: "Merged" }, who: "me" },
       ],
     },
   ];
   const lifted = beat === B.TO_CARD || beat === B.PRESS_CARD;
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-3 border-b border-black/[0.06] px-6">
-        <span className="text-[13px] font-medium">Website</span>
-        <span className="flex items-center gap-0.5 rounded-lg bg-muted p-0.5 text-[11.5px]">
-          <span className="rounded-md bg-white px-2 py-0.5 shadow-sm">Board</span>
-          <span className="px-2 py-0.5 text-muted-foreground">List</span>
-          <span className="px-2 py-0.5 text-muted-foreground">Backlog</span>
-        </span>
-        <span className="ml-auto inline-flex h-7 items-center gap-1 rounded-lg bg-primary px-2.5 text-[11.5px] font-medium text-white">
-          <Plus className="size-3.5" /> New issue
-        </span>
+    <div className="flex h-full flex-col px-6 pt-5 pb-5">
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-[20px] leading-tight font-semibold tracking-[-0.022em]">Website</p>
+          <p className="mt-1 text-[13px] text-muted-foreground">8 tasks, 1 mission running</p>
+        </div>
+        <AppButton solid>
+          <Plus className="size-3.5" /> New task
+        </AppButton>
       </div>
       <LayoutGroup>
-        <div className="grid flex-1 grid-cols-3 gap-4 p-6">
+        <div className="mt-5 grid flex-1 grid-cols-4 gap-3">
           {cols.map((c) => (
-            <div key={c.id} className="flex min-w-0 flex-col gap-2.5 rounded-lg bg-paper p-2.5">
-              <p className="flex items-center gap-2 px-1 text-[12px] font-medium">
-                <span className={cn("size-2 rounded-full", STATUS[c.id].dot)} />
+            <div key={c.id} className="flex min-w-0 flex-col gap-2 rounded-xl bg-muted p-2.5">
+              <p className="mx-1 mt-0.5 mb-1 flex justify-between text-[12.5px] font-medium text-muted-foreground">
                 {c.name}
-                <span className="font-mono text-[10.5px] text-subtle">{c.cards.length}</span>
+                <span className="tabular-nums">{c.cards.length}</span>
               </p>
               {c.cards.map((card) => (
                 <BoardCard key={card.key} card={card} lifted={card.key === "WEB-42" && lifted} innerRef={card.key === "WEB-42" ? cardRef : undefined} />
@@ -332,252 +284,198 @@ function Board({ beat, cardRef }: Readonly<{ beat: number; cardRef: RefObject<HT
   );
 }
 
-/* ───────────────────────────── l'issue ───────────────────────────── */
+/* ───────────────────────────── la tâche, puis sa mission ───────────────────────────── */
 
-function Row({ children, done, live }: Readonly<{ children: ReactNode; done?: boolean; live?: boolean }>) {
+type TaskRefs = { hand: RefObject<HTMLSpanElement | null>; claude: RefObject<HTMLSpanElement | null>; allow: RefObject<HTMLSpanElement | null> };
+
+/** La tâche avant qu'un agent la prenne : ce qu'elle demande, et à quoi on saura qu'elle est faite. */
+function TaskBody() {
   return (
-    <motion.li
-      layout="position"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35, ease: EASE }}
-      className="flex h-[30px] items-center gap-2.5 text-[12px]"
-    >
-      <span className="flex size-4 items-center justify-center">
-        {live ? <Loader2 className="size-3.5 animate-spin text-primary" /> : done ? <Check className="size-3.5 text-ink-green" strokeWidth={2.6} /> : null}
-      </span>
-      {children}
-    </motion.li>
+    <div className="flex flex-col gap-3">
+      <p className="rounded-xl bg-muted px-5 py-4 text-[13.5px] leading-relaxed text-muted-foreground">
+        Follow the system theme by default, with a toggle in Settings. Colors come from the design tokens.
+      </p>
+      <p className="mt-3 text-[12.5px] font-medium text-muted-foreground">Done when</p>
+      <div className="flex flex-col gap-1.5">
+        {["The page follows the system theme", "A toggle in Settings overrides it", "Every color is a design token"].map((t) => (
+          <span key={t} className="flex h-[38px] items-center gap-2.5 rounded-lg bg-muted px-3 text-[12.5px]">
+            <span className="size-4 rounded-full shadow-[inset_0_0_0_1.5px_var(--input)]" /> {t}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
-function IssueView({
-  beat,
-  compact,
-  refs,
-}: Readonly<{
-  beat: number;
-  compact: boolean;
-  refs: { assignee: RefObject<HTMLSpanElement | null>; claude: RefObject<HTMLSpanElement | null>; allow: RefObject<HTMLSpanElement | null> };
-}>) {
-  const status: Status = beat >= B.REVIEW ? "review" : beat >= B.ASSIGNED ? "progress" : "todo";
-  const assigned = beat >= B.ASSIGNED;
-  const menu = beat >= B.MENU && beat < B.ASSIGNED;
-  const rows = TIMELINE.filter((r) => beat >= r.beat);
-  const lastRunBeat = beat >= B.APPROVAL ? -1 : rows.at(-1)?.beat;
-  const approval = beat >= B.APPROVAL && beat < B.ALLOWED;
-  const allowed = beat >= B.ALLOWED;
+function PullRequestCard({ compact }: Readonly<{ compact: boolean }>) {
+  return (
+    <motion.div
+      key="pr"
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ type: "spring", stiffness: 300, damping: 28 }}
+      className={cn("rounded-xl bg-white shadow-md", compact ? "p-3.5" : "px-5 py-4")}
+    >
+      <p className="flex items-center gap-2 text-[14.5px] font-semibold tracking-[-0.01em]">
+        <GitPullRequest className="size-4 text-ink-green" /> Pull request #42 is open
+      </p>
+      <p className="mt-2.5 flex items-center gap-1.5">
+        <Chip mono>{BRANCH}</Chip>
+        <ArrowRight className="size-3.5" />
+        <Chip mono>main</Chip>
+        <Chip>3 files</Chip>
+        {!compact && <Chip>2 commits</Chip>}
+      </p>
+      <div className="mt-3 flex items-center justify-between gap-3">
+        <span className="text-[12.5px] text-muted-foreground">Nothing is merged: that is your call.</span>
+        <AppButton solid>
+          <BrandMark brand="github" className="size-3.5 invert" /> {compact ? "Review" : "Review on GitHub"}
+        </AppButton>
+      </div>
+    </motion.div>
+  );
+}
 
-  const props = (
-    <div className={cn("flex flex-col text-[12px]", compact ? "mt-5 border-y border-black/[0.06] py-2" : "w-[272px] shrink-0 border-l border-black/[0.06] pl-6")}>
-      <div className="flex h-11 items-center justify-between border-b border-black/[0.06]">
-        <span className="text-muted-foreground">Status</span>
-        <StatusPill status={status} />
-      </div>
-      <div className="relative flex h-11 items-center justify-between border-b border-black/[0.06]">
-        <span className="text-muted-foreground">Assignee</span>
-        <span ref={refs.assignee} className="inline-flex items-center gap-1.5 rounded-lg border border-input bg-white px-2 py-1">
-          <AnimatePresence mode="popLayout" initial={false}>
-            {assigned ? (
-              <motion.span key="cc" className="inline-flex items-center gap-1.5" initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.3, ease: EASE }}>
-                <BrandMark brand="claude-code" className="size-4" /> Claude Code
-              </motion.span>
-            ) : (
-              <motion.span key="none" className="text-muted-foreground" exit={{ opacity: 0, x: -6 }}>
-                Unassigned
-              </motion.span>
-            )}
-          </AnimatePresence>
-          <ChevronDown className="size-3 text-subtle" />
-        </span>
-        <AnimatePresence>
-          {menu && (
-            <motion.div
-              className="absolute top-[42px] right-0 z-20 w-[236px] rounded-lg border border-black/[0.06] bg-white p-1 shadow-xl"
-              initial={{ opacity: 0, y: -6, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.15 } }}
-              transition={{ duration: 0.25, ease: EASE }}
-              style={{ transformOrigin: "top right" }}
-            >
-              <p className="px-2 pt-1 pb-1.5 text-[9px] text-subtle font-medium">Assign to</p>
-              {[
-                { t: "You", brand: null, ref: undefined },
-                { t: "Claude Code", brand: "claude-code" as const, ref: refs.claude },
-                { t: "GitHub Copilot", brand: "github-copilot" as const, ref: undefined },
-              ].map((o) => {
-                const hot = o.brand === "claude-code" && beat >= B.HOVER_CLAUDE;
-                return (
-                  <span key={o.t} ref={o.ref} className="relative flex h-[30px] items-center gap-2 px-2 text-[12px]">
-                    {hot && <motion.span layoutId="assign-hl" className="absolute inset-0 rounded-lg bg-accent" transition={{ duration: 0.2 }} />}
-                    <span className="relative">{o.brand ? <BrandMark brand={o.brand} className="size-4" /> : <Avatar initials="Y" />}</span>
-                    <span className={cn("relative", hot && "text-accent-foreground")}>{o.t}</span>
-                    {o.brand && <span className="relative ml-auto text-[9px] text-ink-green font-medium">Ready</span>}
-                  </span>
-                );
-              })}
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-      <div className="flex h-11 items-center justify-between border-b border-black/[0.06]">
-        <span className="text-muted-foreground">Branch</span>
-        <AnimatePresence mode="popLayout" initial={false}>
-          {beat >= B.TL1 ? (
-            <motion.span key="b" className="flex items-center gap-1 font-mono text-[10.5px]" initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }}>
-              <GitBranch className="size-3 text-subtle" /> tf/web-42-dark-mode
-            </motion.span>
-          ) : (
-            <motion.span key="n" className="text-subtle" exit={{ opacity: 0 }}>
-              None yet
-            </motion.span>
-          )}
-        </AnimatePresence>
-      </div>
-      {!compact && (
-        <>
-          <div className="flex h-11 items-center justify-between border-b border-black/[0.06]">
-            <span className="text-muted-foreground">Labels</span>
-            <span className="bg-muted px-1.5 py-0.5 text-[11px] rounded-md">Design</span>
-          </div>
-          <div className="flex h-11 items-center justify-between border-b border-black/[0.06]">
-            <span className="text-muted-foreground">Priority</span>
-            <span className="flex items-center gap-1.5 text-[11.5px]">
-              <span className="flex items-end gap-px" aria-hidden="true">
-                <span className="h-1.5 w-[3px] bg-foreground" />
-                <span className="h-2.5 w-[3px] bg-foreground" />
-                <span className="h-3.5 w-[3px] bg-foreground" />
-              </span>
-              High
-            </span>
-          </div>
-        </>
-      )}
+/** Le relevé de la mission, qui se remplit pendant qu'elle travaille. */
+function RecordBlock({ beat }: Readonly<{ beat: number }>) {
+  const allowed = beat >= B.ALLOWED;
+  return (
+    <div className="mt-6 rounded-xl bg-muted p-3.5 text-[12.5px]">
+      <p className="font-medium">The record</p>
+      <p className="mt-1 leading-snug text-muted-foreground">
+        {allowed ? "What it did, and the command you allowed." : "Every step, written down as it happens."}
+      </p>
+      <motion.p className="mt-2.5" initial={false} animate={{ opacity: beat >= B.PR ? 1 : 0, y: beat >= B.PR ? 0 : 4 }} transition={{ duration: 0.3, ease: EASE }}>
+        <span className="inline-flex h-8 items-center rounded-full bg-block px-3.5 text-[12px] font-medium">Download the record</span>
+      </motion.p>
     </div>
   );
+}
+
+function MissionBody({ beat, compact, allowRef }: Readonly<{ beat: number; compact: boolean; allowRef: RefObject<HTMLSpanElement | null> }>) {
+  const { step, big, note } = mission(beat);
+  const waiting = beat >= B.APPROVAL && beat < B.ALLOWED;
+  const lines = [
+    beat >= B.READ ? "Read the issue and 6 files" : "Getting started",
+    "Made a to-do list",
+    waiting ? "Wants to run a command" : beat >= B.COMMIT ? "Changed 3 files" : beat >= B.EDIT_MORE ? "Edited appearance.tsx" : "Edited theme.css",
+    "Tests passed: 12 of 12",
+    "Opened a pull request",
+  ];
+  const card = (
+    <AnimatePresence mode="popLayout" initial={false}>
+      {waiting && (
+        <motion.div
+          key="request"
+          initial={{ opacity: 0, y: 10, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.18 } }}
+          transition={{ type: "spring", stiffness: 380, damping: 30 }}
+        >
+          <CommandRequest command={COMMAND} pressing={beat === B.PRESS_ALLOW} lit={beat === B.TO_ALLOW} short={compact} allowRef={allowRef} className={compact ? "p-3.5" : undefined} />
+        </motion.div>
+      )}
+      {beat >= B.PR && <PullRequestCard key="pr" compact={compact} />}
+    </AnimatePresence>
+  );
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-3">
+        <Dial active={step} big={big} note={note} className="mx-auto w-[204px]" />
+        <StepRows active={step} lines={lines} rowClassName="h-[34px]" />
+        {card}
+      </div>
+    );
+  }
+  return (
+    <div className="grid grid-cols-[272px_minmax(0,1fr)] items-start gap-8">
+      <div>
+        <Dial active={step} big={big} note={note} className="w-[272px]" />
+        <RecordBlock beat={beat} />
+      </div>
+      <div className="flex min-w-0 flex-col gap-3">
+        <StepRows active={step} lines={lines} />
+        {card}
+      </div>
+    </div>
+  );
+}
+
+function TaskView({ beat, compact, refs }: Readonly<{ beat: number; compact: boolean; refs: TaskRefs }>) {
+  const assigned = beat >= B.ASSIGNED;
+  const menu = beat >= B.MENU && beat < B.ASSIGNED;
+  const state: { t: string; tone: ChipTone } = !assigned
+    ? { t: "To do", tone: "plain" }
+    : beat >= B.PR
+      ? { t: "Ready for your review", tone: "green" }
+      : beat >= B.APPROVAL && beat < B.ALLOWED
+        ? { t: "Waiting for you", tone: "yellow" }
+        : { t: "In progress", tone: "sky" };
 
   return (
-    <div className={cn("flex h-full", compact ? "flex-col p-6" : "gap-8 p-8")}>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[10.5px] text-subtle font-medium">Website › WEB-42</p>
-          {compact && <StatusPill status={status} />}
+    <div className={cn("h-full", compact ? "p-5" : "px-7 pt-6")}>
+      <div className={cn("flex justify-between", compact ? "flex-col gap-2.5" : "items-start gap-6")}>
+        <div className="min-w-0">
+          <p className="text-[20px] leading-tight font-semibold tracking-[-0.022em]">
+            <span className="text-subtle">WEB-42</span> {compact ? SHORT_TITLE : TITLE}
+          </p>
+          {!compact && <p className="mt-1.5 text-[13px] text-muted-foreground">{assigned ? "Claude Code, on its own branch" : "Website, written by you"}</p>}
         </div>
-        <p className="mt-3 text-[22px] leading-tight font-medium tracking-[-0.025em]">Add dark mode to the settings page</p>
-        <p className="mt-2.5 max-w-[520px] text-[13px] leading-relaxed text-muted-foreground">
-          Follow the system theme by default, with a toggle in Settings. Colors come from the design tokens.
-        </p>
-        {compact && props}
-
-        <p className="mt-7 flex items-center gap-2 text-[10px] text-subtle font-medium">
-          Activity
-          {beat >= B.TL1 && beat < B.REVIEW && (
-            <span className="flex items-center gap-1 text-ink-green normal-case">
-              <span className="size-1.5 rounded-full bg-shape-green" /> live
+        <div className="relative flex shrink-0 items-center gap-2">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span key={state.t} className="inline-flex" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.22, ease: EASE }}>
+              <Chip tone={state.tone} className="h-[26px] text-[12px]">{state.t}</Chip>
+            </motion.span>
+          </AnimatePresence>
+          {assigned ? (
+            <AppButton>{beat >= B.PR ? "Ask for changes" : "Stop"}</AppButton>
+          ) : (
+            <span ref={refs.hand} className="inline-flex">
+              <AppButton solid lit={beat === B.TO_HAND}>
+                Hand to an agent <ChevronDown className="size-3.5" />
+              </AppButton>
             </span>
           )}
-        </p>
-        <ul className="mt-2 flex flex-col">
-          {beat < B.TL1 && (
-            <li className="flex h-[30px] items-center gap-2.5 text-[12px] text-subtle">
-              <span className="size-4" /> Created by you · 2 days ago
-            </li>
-          )}
-          {rows.map((r) => (
-            <Row key={r.beat} done={r.beat !== lastRunBeat} live={r.beat === lastRunBeat}>
-              {r.icon === "edit" ? <Wrench className="size-3.5 text-subtle" /> : r.icon === "read" ? <FileText className="size-3.5 text-subtle" /> : <GitBranch className="size-3.5 text-subtle" />}
-              <span className="font-medium">{r.verb}</span>
-              <span className={cn("truncate text-muted-foreground", r.icon !== "start" && r.verb !== "Searched" && "font-mono text-[11px]")}>{r.detail}</span>
-            </Row>
-          ))}
-
-          <AnimatePresence mode="popLayout">
-            {approval && (
-              <motion.li
-                key="approval"
-                layout
-                initial={{ opacity: 0, y: 10, scale: 0.98 }}
+          <AnimatePresence>
+            {menu && (
+              <motion.div
+                className={cn("absolute top-[40px] z-20 w-[244px] rounded-xl bg-white p-1.5 shadow-xl", compact ? "left-0" : "right-0")}
+                initial={{ opacity: 0, y: -6, scale: 0.97 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.18 } }}
-                transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                className="mt-2 mb-1 rounded-lg border border-black/[0.06] border-l-[3px] border-l-shape-yellow bg-white p-3 shadow-md"
+                exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.15 } }}
+                transition={{ duration: 0.2, ease: EASE }}
+                style={{ transformOrigin: compact ? "top left" : "top right" }}
               >
-                <p className="flex items-center gap-2 text-[12.5px] font-medium">
-                  <BrandMark brand="claude-code" className="size-4" /> Claude Code asks to search the web
-                </p>
-                <p className="mt-2 bg-muted px-2 py-1 font-mono text-[11px] rounded-md">prefers-color-scheme</p>
-                <div className="mt-2.5 flex items-center gap-2">
-                  <motion.span
-                    ref={refs.allow}
-                    animate={{ scale: beat === B.PRESS_ALLOW ? 0.93 : 1 }}
-                    transition={{ duration: 0.12 }}
-                    className="inline-flex h-7 items-center bg-primary px-3 text-[11.5px] font-medium text-white shadow-key rounded-lg"
-                  >
-                    Allow
-                  </motion.span>
-                  <span className="inline-flex h-7 items-center px-3 text-[11.5px] shadow-[inset_0_0_0_1px_var(--input)] rounded-lg">Deny</span>
-                  <span className="ml-auto text-[11px] text-muted-foreground">9 min left, then it is denied</span>
-                </div>
-                <div className="mt-2.5 h-[3px] bg-muted">
-                  <motion.span
-                    className="block h-full origin-left bg-shape-yellow"
-                    initial={{ scaleX: 1 }}
-                    animate={{ scaleX: 0.86 }}
-                    transition={{ duration: 2, ease: "linear" }}
-                  />
-                </div>
-              </motion.li>
+                {[
+                  { t: "Claude Code", brand: "claude-code" as const, ref: refs.claude },
+                  { t: "GitHub Copilot", brand: "github-copilot" as const, ref: undefined },
+                ].map((o) => {
+                  const hot = o.brand === "claude-code" && beat >= B.HOVER_CLAUDE;
+                  return (
+                    <span key={o.t} ref={o.ref} className={cn("flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-[13px] transition-colors duration-150", hot && "bg-block")}>
+                      <BrandMark brand={o.brand} className="size-4" /> {o.t}
+                      <Chip tone="green" className="ml-auto h-5 px-2 text-[10.5px]">Ready</Chip>
+                    </span>
+                  );
+                })}
+              </motion.div>
             )}
           </AnimatePresence>
-
-          {allowed && (
-            <Row done>
-              <ShieldCheck className="size-3.5 text-subtle" />
-              <span className="font-medium">Web search</span>
-              <span className="font-mono text-[11px] text-muted-foreground">prefers-color-scheme</span>
-              <span className="text-muted-foreground">· Allowed by you</span>
-            </Row>
-          )}
-          {beat >= B.COMMIT && (
-            <Row done>
-              <GitCommitHorizontal className="size-3.5 text-subtle" />
-              <span className="font-medium">Committed</span>
-              <span className="text-muted-foreground">3 files on tf/web-42-dark-mode</span>
-            </Row>
-          )}
-          {beat >= B.TESTS && (
-            <Row done>
-              <Check className="size-3.5 text-subtle" />
-              <span className="font-medium">Tests</span>
-              <span className="text-ink-green">12 passed</span>
-              <span className="text-muted-foreground">· run by TaskForce</span>
-            </Row>
-          )}
-        </ul>
-
-        <AnimatePresence>
-          {beat >= B.PR && (
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ type: "spring", stiffness: 300, damping: 28 }}
-              className="mt-4 overflow-hidden rounded-lg border border-black/[0.06] bg-white shadow-md"
-            >
-              <p className="flex items-center gap-2 border-b border-black/[0.06] bg-paper px-3 py-2.5 text-[12.5px] font-medium rounded-md">
-                <GitPullRequest className="size-4 text-ink-green" /> Pull request #42 opened
-                <span className="ml-auto font-mono text-[10px] font-normal text-subtle">ready for your review</span>
-              </p>
-              <p className="flex items-center gap-3 px-3 py-2.5 text-[12px] text-muted-foreground">
-                3 files <span className="text-ink-green">+84</span> <span className="text-ink-red">−12</span>
-                <span className="ml-auto inline-flex h-7 items-center gap-1 bg-primary px-3 text-[11.5px] font-medium text-white shadow-key rounded-lg">
-                  <BrandMark brand="github" className="size-3.5 invert" /> Review on GitHub
-                </span>
-              </p>
-            </motion.div>
-          )}
+        </div>
+      </div>
+      <div className={cn("relative", compact ? "mt-4" : "mt-6")}>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div
+            key={assigned ? "mission" : "task"}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, transition: { duration: 0.15 } }}
+            transition={{ duration: 0.35, ease: EASE }}
+          >
+            {assigned ? <MissionBody beat={beat} compact={compact} allowRef={refs.allow} /> : <TaskBody />}
+          </motion.div>
         </AnimatePresence>
       </div>
-      {!compact && props}
     </div>
   );
 }
@@ -596,7 +494,7 @@ function Badge({ show, className, delay = "0s", children }: Readonly<{ show: boo
           transition={{ type: "spring", stiffness: 300, damping: 24 }}
         >
           <div
-            className="anim-float flex items-center gap-2.5 rounded-full bg-white/95 px-4 py-2.5 text-[14px] whitespace-nowrap shadow-lg ring-1 ring-black/5 backdrop-blur"
+            className="anim-float flex items-center gap-2.5 rounded-full bg-white px-4 py-2.5 text-[14px] whitespace-nowrap shadow-lg"
             style={{ animationDelay: delay }}
           >
             {children}
@@ -621,7 +519,7 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
   const { beat, cycle } = useBeat(playing, reduce);
 
   const cardRef = useRef<HTMLDivElement>(null);
-  const assigneeRef = useRef<HTMLSpanElement>(null);
+  const handRef = useRef<HTMLSpanElement>(null);
   const claudeRef = useRef<HTMLSpanElement>(null);
   const allowRef = useRef<HTMLSpanElement>(null);
 
@@ -632,8 +530,8 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
     const target: RefObject<HTMLElement | null> | null =
       beat === B.TO_CARD || beat === B.PRESS_CARD
         ? cardRef
-        : beat === B.TO_ASSIGNEE || beat === B.MENU
-          ? assigneeRef
+        : beat === B.TO_HAND || beat === B.MENU
+          ? handRef
           : beat === B.HOVER_CLAUDE || beat === B.ASSIGNED
             ? claudeRef
             : beat === B.TO_ALLOW || beat === B.PRESS_ALLOW
@@ -650,25 +548,20 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
     // « rest » est recalculé à chaque rendu : seules la page, l'échelle et le format relancent la mesure.
   }, [beat, k, compact]);
 
-  const pressing = beat === B.PRESS_CARD || beat === B.ASSIGNED || beat === B.PRESS_ALLOW;
+  const pressing = beat === B.PRESS_CARD || beat === B.MENU || beat === B.ASSIGNED || beat === B.PRESS_ALLOW;
   const cursorShown = !reduce && beat >= B.TO_CARD && beat < B.BACK && !(compact && beat < B.ISSUE);
-  const scene = compact ? "issue" : beat >= B.ISSUE && beat < B.BACK ? "issue" : "board";
-  const running = beat >= B.TL1 && beat < B.REVIEW;
+  const scene = compact ? "task" : beat >= B.ISSUE && beat < B.BACK ? "task" : "board";
+  const waiting = beat >= B.APPROVAL && beat < B.ALLOWED;
+  const running = beat >= B.READ && beat < B.PR && !waiting;
 
   const window_ = (
-    <div className="absolute flex flex-col overflow-hidden rounded-xl bg-white shadow-window" style={compact ? { inset: 0 } : { left: WIN.x, top: WIN.y, width: WIN.w, height: WIN.h }}>
-      <div className="flex h-9 shrink-0 items-center border-b border-black/[0.06] bg-paper px-3.5">
-        <span className="flex gap-1.5" aria-hidden="true">
-          <span className="size-3 rounded-full bg-shape-red/80" />
-          <span className="size-3 rounded-full bg-shape-yellow/80" />
-          <span className="size-3 rounded-full bg-shape-green/80" />
-        </span>
-        <span className="mx-auto pr-12 text-[10.5px] text-subtle font-medium">TaskForce</span>
-      </div>
-      <div className="flex min-h-0 flex-1">
-        {!compact && <Sidebar running={running} />}
-        <div className="relative min-w-0 flex-1 overflow-hidden">
-          <AnimatePresence initial={false}>
+    <div
+      className="absolute flex overflow-hidden rounded-2xl bg-app p-2 shadow-window"
+      style={compact ? { inset: 0 } : { left: WIN.x, top: WIN.y, width: WIN.w, height: WIN.h, paddingLeft: 0 }}
+    >
+      {!compact && <Sidebar inMission={scene === "task" && beat >= B.ASSIGNED} waiting={waiting} />}
+      <div className="relative min-w-0 flex-1 overflow-hidden rounded-xl bg-white shadow-md">
+        <AnimatePresence initial={false}>
             {scene === "board" ? (
               <motion.div
                 key={`board-${cycle}-${beat >= B.BACK ? "back" : "start"}`}
@@ -683,14 +576,14 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
               </motion.div>
             ) : (
               <motion.div
-                key={`issue-${cycle}`}
+                key={`task-${cycle}`}
                 className="absolute inset-0 bg-white"
                 initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.45, ease: [0.5, 0, 0.75, 0] } }}
                 transition={{ duration: 0.55, ease: EASE, delay: compact ? 0 : 0.2 }}
               >
-                <IssueView beat={beat} compact={compact} refs={{ assignee: assigneeRef, claude: claudeRef, allow: allowRef }} />
+                <TaskView beat={beat} compact={compact} refs={{ hand: handRef, claude: claudeRef, allow: allowRef }} />
               </motion.div>
             )}
           </AnimatePresence>
@@ -699,17 +592,16 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
           <AnimatePresence>
             {beat >= B.ALLOWED && beat < B.TESTS && (
               <motion.div
-                className="absolute right-5 bottom-5 z-20 flex items-center gap-2 rounded-full bg-foreground px-4 py-2.5 text-[12.5px] text-white shadow-lg"
+                className="absolute right-5 bottom-5 z-20 flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-[13px] font-medium shadow-lg"
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 8 }}
                 transition={{ type: "spring", stiffness: 340, damping: 28 }}
               >
-                <Check className="size-4 text-shape-lime" strokeWidth={2.6} /> Allowed: the agent goes on
+                <Check className="size-4 text-ink-green" strokeWidth={2.4} /> Allowed once: the agent goes on
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
       </div>
     </div>
   );
@@ -720,7 +612,7 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
       className={cn("relative w-full", className)}
       style={{ aspectRatio: `${size.w} / ${size.h}` }}
       role="img"
-      aria-label="The TaskForce desktop app at work: an issue is assigned to Claude Code, the agent's steps appear live, it asks before searching the web, you allow it, TaskForce runs the tests, and a pull request comes back for your review."
+      aria-label="The TaskForce desktop app at work: you hand a task to Claude Code, a wheel of five steps follows it, it asks before running a command, you allow it once, TaskForce runs the tests, and a pull request comes back for your review with the record of the mission."
     >
       <div
         ref={stage}
@@ -732,24 +624,22 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
 
         {!compact && (
           <>
-            <Badge show={running} className="top-[540px] left-0" delay="-1.2s">
+            <Badge show={running} className="top-[500px] left-0" delay="-1.2s">
               <BrandMark brand="claude-code" className="size-5" />
               <span className="font-medium">Claude Code</span>
-              <span className="flex items-center gap-1.5 bg-tint-green px-1.5 py-0.5 text-[10px] text-ink-green font-medium rounded-md">
-                <span className="size-1.5 rounded-full bg-shape-green" /> Running
-              </span>
+              <Chip tone="sky">Working</Chip>
             </Badge>
-            <Badge show={beat >= B.APPROVAL && beat < B.ALLOWED} className="top-[410px] right-0" delay="-3s">
+            <Badge show={waiting} className="top-[392px] right-0" delay="-3s">
               <span className="relative flex size-2.5">
                 <span className="anim-pulse-ring absolute inline-flex size-full rounded-full bg-shape-yellow" />
                 <span className="relative inline-flex size-2.5 rounded-full bg-shape-yellow" />
               </span>
-              <span className="font-medium">Needs your approval</span>
+              <span className="font-medium">It asks you first</span>
             </Badge>
-            <Badge show={beat >= B.PR && beat < B.END} className="top-[560px] right-[10px]" delay="-2.2s">
-              <GitPullRequest className="size-4 text-ink-green" />
-              <span className="font-medium">Pull request #42</span>
-              <span className="text-muted-foreground">ready for review</span>
+            <Badge show={beat >= B.REVIEW && beat < B.BACK} className="top-[560px] right-[10px]" delay="-2.2s">
+              <CircleCheck className="size-[18px] text-ink-green" />
+              <span className="font-medium">Tests passed</span>
+              <span className="text-muted-foreground">run by TaskForce</span>
             </Badge>
           </>
         )}

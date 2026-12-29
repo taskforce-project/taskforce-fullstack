@@ -10,6 +10,7 @@
 
 :root {
   --canvas: #f7f8fc; /* la page */
+  --app: #f1f3f8; /* le cadre de l'app dessinée (HeroApp, vignettes) */
   --background: #ffffff; /* panneaux, cartes, boutons posés sur une peinture */
   --block: #e9ebf3; /* bloc gris lavande : bouton secondaire, touche, étiquette neutre */
   --block-hover: #dde0eb;
@@ -31,6 +32,7 @@
   --destructive: #a52d17;
 
   /* Le halo : bouton principal qu'on touche, étape en cours. Jamais un décor. */
+  --tick: #a9aebd;
   --glow-a: #ff9a3d;
   --glow-b: #4cc3ff;
   --glow-c: #2f6bf6;
@@ -85,7 +87,9 @@
 }
 
 @theme inline {
+  --color-glow-b: var(--glow-b);
   --color-canvas: var(--canvas);
+  --color-app: var(--app);
   --color-background: var(--background);
   --color-block: var(--block);
   --color-block-hover: var(--block-hover);
@@ -665,6 +669,10 @@
   }
   .anim-pulse {
     animation: tf-pulse 1.6s ease-in-out infinite;
+  }
+  /* Le nombre au moyeu de la roue (components/visuals/Dial) quand il change. */
+  .dial-text {
+    animation: tf-fade-in 220ms var(--ease-out) both;
   }
   .anim-pulse-ring {
     animation: tf-pulse-ring 2.4s ease-out infinite;
@@ -1448,6 +1456,19 @@
 .flow-verdict.is-ask {
   background: var(--tint-yellow);
   color: var(--ink-yellow);
+}
+.flow-verdict.is-you {
+  background: var(--solid);
+  color: var(--solid-foreground);
+}
+.flow-command {
+  margin-top: 8px;
+  border-radius: 8px;
+  background: var(--muted);
+  padding: 7px 10px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .flow-ask-line {
   display: flex;

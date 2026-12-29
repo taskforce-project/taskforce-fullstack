@@ -16,14 +16,14 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
-import { toneInk, toneTint, toneWash, type Tone } from "./shapes";
+import { toneWash, type Tone } from "./shapes";
 import { Fit } from "./vignettes/parts";
 import { VIGNETTES, type VignetteKey } from "./vignettes";
 import { cn } from "@/lib/utils";
 
 /**
  * Section produit à la manière de Duna : une liste dépliante (l'entrée ouverte montre son texte et une barre qui
- * se remplit) qui pilote l'illustration animée du panneau pastel. La liste avance seule toutes les `interval` ms
+ * se remplit) qui pilote l'illustration animée du panneau teinté. La liste avance seule toutes les `interval` ms
  * quand la section est à l'écran, se met en pause au survol ou au focus, et s'arrête dès qu'on choisit une entrée.
  */
 
@@ -93,7 +93,7 @@ export default function FeatureTabs({
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHold(false);
       }}
     >
-      {/* le panneau en lavis pastel et sa scène */}
+      {/* le panneau teinté et sa scène */}
       <div className={cn("relative", reverse && "lg:order-2")}>
         <div className={cn("wash flex items-center justify-center px-4 py-8 sm:px-10 sm:py-12", toneWash[tone])}>
           <div id={`${uid}-panel`} className="relative w-full max-w-[560px]" aria-hidden="true">
@@ -131,20 +131,20 @@ export default function FeatureTabs({
                   setManual(true);
                 }}
                 className={cn(
-                  "group relative w-full overflow-hidden rounded-xl px-5 text-left transition-colors duration-300",
-                  on ? "bg-card py-5" : "py-3.5 hover:bg-card/60",
+                  "group relative w-full overflow-hidden rounded-xl px-5 text-left transition-[background-color,box-shadow] duration-200",
+                  on ? "bg-background py-5 shadow-md" : "py-3.5 hover:bg-card",
                 )}
               >
                 <span className="flex items-center gap-3">
                   <span
                     className={cn(
-                      "flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-300",
-                      on ? cn(toneTint[tone], toneInk[tone]) : "bg-transparent text-subtle group-hover:text-foreground",
+                      "flex size-8 shrink-0 items-center justify-center rounded-lg transition-colors duration-200",
+                      on ? "bg-solid text-solid-foreground" : "bg-block text-muted-foreground group-hover:text-foreground",
                     )}
                   >
                     <Icon className="size-[17px]" strokeWidth={1.8} aria-hidden="true" />
                   </span>
-                  <span className={cn("text-[17px] tracking-[-0.015em] transition-colors", on ? "font-medium text-foreground" : "text-foreground/75 group-hover:text-foreground")}>
+                  <span className={cn("text-[17px] tracking-[-0.015em] transition-colors", on ? "font-medium text-foreground" : "text-muted-foreground group-hover:text-foreground")}>
                     {it.title}
                   </span>
                 </span>
@@ -162,7 +162,7 @@ export default function FeatureTabs({
                   <motion.span
                     key={`bar-${active}`}
                     aria-hidden="true"
-                    className="absolute right-5 bottom-0 left-16 h-[2px] origin-left rounded-full bg-primary/70"
+                    className="absolute right-5 bottom-0 left-16 h-[2px] origin-left rounded-full bg-solid"
                     initial={{ scaleX: 0 }}
                     animate={{ scaleX: 1 }}
                     transition={{ duration: interval / 1000, ease: "linear" }}
