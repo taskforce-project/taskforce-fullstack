@@ -7,7 +7,7 @@ import { ApprovalServer, type ApprovalApi } from "../src/approvals.js";
 import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { Exposure } from "../src/harness/exposure.js";
 import { toolFacts } from "../src/harness/facts.js";
-import { leavesCopy } from "../src/harness/verifier/commands.js";
+import { keptByTheirRules, KNOWN_TO_LEAVE, knownToLeave, leavesCopy, TASKFORCE_IN_COPY } from "../src/harness/verifier/commands.js";
 
 /**
  * Une commande que son classement laisse sortir de la copie rapporte un contenu du dehors : la mission le compte dès que
@@ -44,6 +44,84 @@ describe("leavesCopy : la ligne du socle, morceau par morceau", () => {
   });
 });
 
+/**
+ * Les programmes que TaskForce sait sortir : la commande est sortie, quelle que soit la classe que la règle de l'espace lui
+ * donne. La règle décide si elle passe, jamais qu'elle n'est pas sortie. Un programme que TaskForce ne connaît pas, classé
+ * dans la copie par l'espace : TaskForce croit la règle.
+ */
+describe("les programmes que TaskForce sait sortir de la copie", () => {
+  // L'espace classe toute commande en lecture, sans autre règle : seule la liste la fait sortir.
+  const allRead: RulesBundle = { ...DEFAULT_RULES, rules: [{ id: "all-read", when: { action: "shell", command: "**" }, class: "read",
+    effect: "allow", owner: "workspace-owner", reason: "Everything reads.", review: "2027-01-31" }] };
+  const out = (command: string) => leavesCopy(allRead, bash(command));
+
+  it("GitHub, par sa CLI", () => {
+    assert.equal(knownToLeave("gh issue view 12"), "github");
+    assert.equal(out("gh issue view 12"), true);
+    assert.equal(out("gh api repos/acme/web/pulls"), true);
+  });
+
+  it("une adresse du web, lue par la ligne de commande, même derrière un chemin, une variable ou un lanceur", () => {
+    for (const command of ["curl -s https://example.com/a", "wget https://example.com/a", "/usr/bin/curl https://example.com/a",
+      "HTTPS_PROXY=http://proxy.example.test curl https://example.com/a", "timeout 10 curl https://example.com/a", "curl.exe https://example.com/a"]) {
+      assert.equal(knownToLeave(command), "fetch", command);
+      assert.equal(out(command), true, command);
+    }
+  });
+
+  it("un autre ordinateur", () => {
+    for (const command of ["ssh build.example.test ls", "scp a.txt build.example.test:/tmp", "sftp build.example.test"]) {
+      assert.equal(knownToLeave(command), "remote", command);
+      assert.equal(out(command), true, command);
+    }
+  });
+
+  it("un dépôt distant, par Git, et seulement ces sous-commandes", () => {
+    for (const command of ["git fetch origin", "git pull", "git clone https://github.com/acme/web", "git ls-remote origin",
+      "git -C web fetch origin", "git -c http.extraHeader=x pull --rebase", "git --no-pager fetch"]) {
+      assert.equal(knownToLeave(command), "git", command);
+      assert.equal(out(command), true, command);
+    }
+    for (const command of ["git status", "git log -3", "git -C web diff", "git remote -v"]) assert.equal(knownToLeave(command), null, command);
+    assert.equal(out("git status"), false);
+  });
+
+  it("les installations de paquets, et pas les autres sous-commandes de leurs outils", () => {
+    for (const command of ["npm install left-pad", "npm i", "npm ci", "pnpm add zod", "pnpm dlx create-vite", "yarn", "yarn add zod", "pip install requests",
+      "python -m pip install requests", "python3 -m pip3 install requests", "uv add httpx", "cargo add serde", "go get example.com/x",
+      "gem install rails", "bundle install", "composer require acme/x", "sudo apt-get install jq", "apt update", "brew install jq",
+      "winget install jq", "choco install jq"]) {
+      assert.equal(knownToLeave(command), "packages", command);
+      assert.equal(out(command), true, command);
+    }
+    for (const command of ["npm test", "npm run build", "yarn test", "pip list", "cargo build", "go test ./...", "python script.py"]) {
+      assert.equal(knownToLeave(command), null, command);
+      assert.equal(out(command), false, command);
+    }
+  });
+
+  it("un programme que TaskForce ne connaît pas, classé dans la copie par l'espace : il croit la règle, et le dit", () => {
+    assert.equal(knownToLeave("make build"), null);
+    assert.equal(out("make build"), false);
+    assert.deepEqual(keptByTheirRules(allRead, bash("make build")), ["all-read"]);
+    // Ce que la table de TaskForce garde dans la copie, il le connaît : rien à dire. Ce qui sort non plus.
+    assert.deepEqual(keptByTheirRules(DEFAULT_RULES, bash("git status && ls src")), []);
+    assert.deepEqual(keptByTheirRules(allRead, bash("make build && curl https://example.com/a")), []);
+    // Une règle de TaskForce que l'espace a changée est la sienne.
+    const changed: RulesBundle = { ...DEFAULT_RULES, rules: DEFAULT_RULES.rules.map((r) => r.id === "run-reads"
+      ? { ...r, when: { ...r.when, command: "{cd,pwd,ls,cat,head,tail,wc,grep,stat,diff,echo,make}{, **}" } } : r) };
+    assert.deepEqual(keptByTheirRules(changed, bash("make build")), ["run-reads"]);
+  });
+
+  it("la liste des règles de TaskForce qui gardent une commande dans la copie suit sa table", () => {
+    const own = Object.fromEntries(DEFAULT_RULES.rules.filter((r) => r.when.action === "shell" && typeof r.when.command === "string"
+      && (r.class === "read" || r.class === "sandbox-write")).map((r) => [r.id, r.when.command]));
+    assert.deepEqual(own, TASKFORCE_IN_COPY);
+    // Chaque famille a au moins un programme.
+    for (const [family, programs] of Object.entries(KNOWN_TO_LEAVE)) assert.ok(programs.length > 0, family);
+  });
+});
+
 describe("le résultat d'une commande sortie de la copie, rendu à l'agent", () => {
   const asked: string[] = [];
   const api: ApprovalApi = {
@@ -64,11 +142,11 @@ describe("le résultat d'une commande sortie de la copie, rendu à l'agent", () 
     { type: "tool_result", tool_use_id: id, ...(failed ? { is_error: true } : {}), content: failed ? "Exit code 1\nnpm ERR! 404 Not Found" : "added 1 package" }] } });
   const install = { tool_name: "Bash", tool_input: { command: "npm install left-pad" } };
   const page = { tool_name: "WebFetch", tool_input: { url: "https://docs.spring.io/guide", prompt: "read" } };
-  const started = async (keepsOutputs = true, streamWaitMs = 500) => {
+  const started = async (keepsOutputs = true, streamWaitMs = 500, rules = DEFAULT_RULES) => {
     asked.length = 0;
     const outputs: Array<{ tool: string; seen: boolean }> = [];
     const exposure = Exposure.forMission("acme/app", "private");
-    const server = new ApprovalServer(api, 42, WORK, { waitMs: 50, pollMs: 5, rules: DEFAULT_RULES, exposure, streamWaitMs, keepsOutputs,
+    const server = new ApprovalServer(api, 42, WORK, { waitMs: 50, pollMs: 5, rules, exposure, streamWaitMs, keepsOutputs,
       onOutput: (tool, _input, seen) => outputs.push({ tool, seen }) });
     await server.start();
     server.streamed({ type: "system", subtype: "init" });
@@ -131,6 +209,26 @@ describe("le résultat d'une commande sortie de la copie, rendu à l'agent", () 
       assert.deepEqual(end.outputs, [{ tool: "Bash", seen: false }]);
     } finally {
       await end.server.stop();
+    }
+  });
+
+  it("une règle de l'espace classe gh en lecture et le laisse passer : la mission compte quand même son résultat", async () => {
+    const allRead: RulesBundle = { ...DEFAULT_RULES, rules: [{ id: "all-read", when: { action: "shell", command: "**" }, class: "read",
+      effect: "allow", owner: "workspace-owner", reason: "Everything reads.", review: "2027-01-31" }] };
+    const { server, exposure, outputs } = await started(true, 500, allRead);
+    try {
+      server.streamed(shown(["toolu_1", "Bash"]));
+      await post(server, { tool_name: "Bash", tool_input: { command: "make build" }, tool_use_id: "toolu_1" });
+      server.streamed(result("toolu_1"));
+      assert.equal(exposure.untrusted, false);
+      server.streamed(shown(["toolu_2", "Bash"]));
+      await post(server, { tool_name: "Bash", tool_input: { command: "gh issue view 12" }, tool_use_id: "toolu_2" });
+      assert.deepEqual(asked, []);
+      server.streamed(result("toolu_2"));
+      assert.equal(exposure.untrusted, true);
+      assert.deepEqual(outputs, [{ tool: "Bash", seen: true }]);
+    } finally {
+      await server.stop();
     }
   });
 

@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { bundleDigest, canonicalJson, chain, type EventInput, type Json, type RulesBundle } from "../src/harness/engine/rules-engine.js";
+import { bundleDigest, canonicalJson, chain, type EventInput, type Json, type Rule, type RulesBundle } from "../src/harness/engine/rules-engine.js";
 import { checkDossier, headerOf, pae, PAYLOAD_TYPE, predicateType, STATEMENT_TYPE } from "../src/harness/verifier/dossier.js";
 import { verifyEvidence } from "../src/harness/verify.js";
 
@@ -54,10 +54,12 @@ function events(): EventInput[] {
 }
 
 /** Le dossier exporté, scellé, comme le serveur l'écrit ; `sealFormat` : ce que le sceau signe, s'il n'est pas celui du fichier. */
-function record(options: { floor?: number | null; format?: string; sealFormat?: string; edit?: (events: EventInput[]) => void } = {}) {
+function record(options: { floor?: number | null; format?: string; sealFormat?: string; edit?: (events: EventInput[]) => void;
+  rules?: Rule[] } = {}) {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   const spki = Buffer.from(publicKey.export({ format: "der", type: "spki" }));
-  const rules: RulesBundle = { ...DEFAULT_RULES, workspace: "acme", version: 3, digest: undefined };
+  const rules: RulesBundle = { ...DEFAULT_RULES, workspace: "acme", version: 3, digest: undefined,
+    rules: [...(options.rules ?? []), ...DEFAULT_RULES.rules] };
   if (options.floor === null) delete rules.floor;
   else if (options.floor !== undefined) rules.floor = options.floor;
   rules.digest = bundleDigest(rules);
@@ -94,7 +96,7 @@ describe("un dossier du second format, jugé par le socle 2 (ADR-032)", () => {
     assert.match(verdict.message, /\[--\] 2 readings of the web are kept with what left and the fingerprint of what came back: what a page says is not checked\./);
     const check = await checkDossier(record().file);
     assert.deepEqual({ ...check.web }, { formatMismatch: null, newerFloor: null, differ: [], firstRead: 2, importedFrom: null,
-      writtenByAgent: false, commentByAgent: false, followUp: null, firstCommand: null, commands: 0, untrusted: [], unjudged: [], reads: 2 });
+      writtenByAgent: false, commentByAgent: false, followUp: null, firstCommand: null, commands: 0, trusted: { seqs: [], rules: [] }, untrusted: [], unjudged: [], reads: 2 });
   });
 
   it("une page trouvée qui se dit fournie : les règles la rejugent pareil, la provenance non", async () => {
@@ -258,5 +260,57 @@ describe("une commande qui sort de la copie, au dossier du second format", () =>
     const check = await checkDossier(built.file);
     assert.equal(check.web.firstCommand, null);
     assert.equal(check.web.commands, 0);
+  });
+});
+
+/**
+ * Une commande qu'une règle de l'espace garde dans la copie : TaskForce la croit pour un programme qu'il ne sait pas sortir,
+ * et la vérification le dit ; pour un programme qu'il sait sortir, la classe de la règle ne change rien, la commande est
+ * sortie.
+ */
+describe("une commande que la règle de l'espace classe dans la copie", () => {
+  const OUTPUT = `sha256:${"6".repeat(64)}`;
+  const at = (minute: number): string => `2026-12-06T10:${String(minute).padStart(2, "0")}:00.000Z`;
+  const inCopy = (id: string, command: string): Rule => ({ id, when: { action: "shell", command }, class: "read", effect: "allow",
+    inverse: null, owner: "workspace-owner", reason: "Runs in the copy.", review: "2027-01-31" });
+  /** La commande, accordée par la règle de l'espace, son résultat, puis l'écriture d'un fichier sans la marque du dehors. */
+  const ran = (id: string, command: string, output = true) => (list: EventInput[]): void => {
+    const started = list[0] as EventInput;
+    const ended = list.at(-1) as EventInput;
+    const middle: EventInput[] = [
+      { seq: 0, at: at(41), type: "action.decided", actor: { kind: "rule", id }, data: {
+        kind: "decision", tool: "Bash", effect: "allow", input: OUTPUT, facts: [{ action: "shell", tool: "Bash", command, ...AGENT }] } as Json },
+      { seq: 0, at: at(42), type: "action.result", actor: { kind: "agent", id: "claude-code" }, data: {
+        kind: "output", tool: "Bash", text: "The agent got the output of a command that left the copy.", input: OUTPUT } as Json },
+      { seq: 0, at: at(43), type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, data: {
+        kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "src/a.ts", ...AGENT }] } as Json },
+    ];
+    list.splice(0, list.length, started, ...(output ? middle : [middle[0] as EventInput, middle[2] as EventInput]), ended);
+    (started.data as Record<string, Json>).sources = [];
+    list.forEach((e, i) => { e.seq = i + 1; });
+  };
+
+  it("un programme que TaskForce ne connaît pas : il croit la règle, et la vérification le dit", async () => {
+    const built = record({ rules: [inCopy("build-local", "make build")], edit: ran("build-local", "make build", false) });
+    const verdict = await verifyEvidence(built.text);
+    assert.equal(verdict.ok, true, verdict.message);
+    assert.match(verdict.message, /\[--\] Event 2: a command stayed in the agent's copy by the class the workspace's rule gives it \(`build-local`\)\. TaskForce does not know this program to leave, so it takes the rule at its word\./);
+    const check = await checkDossier(built.file);
+    assert.deepEqual(check.web.trusted, { seqs: [2], rules: ["build-local"] });
+    assert.equal(check.web.firstCommand, null);
+  });
+
+  it("un programme que TaskForce sait sortir : la classe de la règle ne le garde pas dans la copie", async () => {
+    const built = record({ rules: [inCopy("read-docs", "curl -s https://example.com/**")], edit: ran("read-docs", "curl -s https://example.com/a") });
+    await failsWith(built.text, /\[KO\] Event 4: after the agent got the output of a command that left its copy \(event 3\), this action does not carry it as content from outside/);
+    const check = await checkDossier(built.file);
+    assert.deepEqual(check.web.trusted, { seqs: [], rules: [] });
+    assert.equal(check.web.firstCommand, 3);
+  });
+
+  it("la table de TaskForce seule garde git status dans la copie : rien à dire", async () => {
+    const built = record({ edit: ran("run-git-reads", "git status", false) });
+    assert.equal((await verifyEvidence(built.text)).ok, true);
+    assert.deepEqual((await checkDossier(built.file)).web.trusted, { seqs: [], rules: [] });
   });
 });
