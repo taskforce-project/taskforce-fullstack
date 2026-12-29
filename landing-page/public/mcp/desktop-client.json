@@ -1,0 +1,15 @@
+{
+  "client_id": "https://taskforce-project.fr/mcp/desktop-client.json",
+  "client_name": "TaskForce",
+  "client_uri": "https://taskforce-project.fr",
+  "redirect_uris": [
+    "http://127.0.0.1:47816/mcp/callback",
+    "http://127.0.0.1:47817/mcp/callback",
+    "http://127.0.0.1:47818/mcp/callback",
+    "http://127.0.0.1:47819/mcp/callback"
+  ],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none",
+  "application_type": "native"
+}
