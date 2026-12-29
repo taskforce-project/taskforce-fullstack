@@ -1264,12 +1264,16 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
             Download
           </Button>
         </div>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-foreground">Import a workspace file</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Creates a new workspace from a TaskForce workspace file.</p>
+        {/* La question vient avant le bouton qu'elle débloque, à l'écran et au clavier ; le focus du champ se voit sur le bouton. */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div>
+              <p className="text-sm font-medium text-foreground">Import a workspace file</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Creates a new workspace from a TaskForce workspace file.</p>
+            </div>
+            <BundleOrigin value={from} onChange={setFrom} disabled={importing} />
           </div>
-          <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 shrink-0 text-xs", from ? "cursor-pointer" : "pointer-events-none opacity-50")}
+          <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 shrink-0 text-xs has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50", from ? "cursor-pointer" : "pointer-events-none opacity-50")}
             aria-disabled={!from || importing}>
             {importing ? "Importing…" : "Choose a file"}
             <input
@@ -1281,7 +1285,6 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
             />
           </label>
         </div>
-        <BundleOrigin value={from} onChange={setFrom} disabled={importing} />
       </div>
     </SectionCard>
   )

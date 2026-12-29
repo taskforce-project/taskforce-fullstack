@@ -32,8 +32,12 @@ describe("CreateProjectDialog", () => {
 
     await user.click(screen.getByRole("button", { name: "From a file" }))
     const file = new File(["PK"], "web.taskforce-project.zip", { type: "application/zip" })
+    // Le champ est dans son étiquette : son focus au clavier se voit sur elle.
+    expect(screen.getByLabelText(/Choose a TaskForce project file/).closest("label")).toHaveClass("has-[:focus-visible]:ring-[3px]")
     await user.upload(screen.getByLabelText(/Choose a TaskForce project file/), file)
     const go = screen.getByRole("button", { name: "Import project" })
+    // La question vient avant le bouton qu'elle débloque.
+    expect(screen.getByRole("group", { name: /comes? from|Where/i }).compareDocumentPosition(go) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(go).toBeDisabled()
     for (const radio of screen.getAllByRole("radio")) expect(radio).not.toBeChecked()
 

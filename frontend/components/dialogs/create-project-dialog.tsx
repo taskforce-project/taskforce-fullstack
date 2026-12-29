@@ -553,7 +553,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
           <div className="flex flex-col gap-3 py-2">
             <label
               htmlFor="project-file"
-              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-center transition-colors hover:bg-accent"
+              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-center transition-colors hover:bg-accent has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
             >
               <FileArchive className="size-6 text-muted-foreground" />
               <span className="text-sm font-medium text-foreground">
@@ -562,14 +562,15 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
               <span className="text-xs text-muted-foreground">
                 {projectFile ? `${(projectFile.size / (1024 * 1024)).toFixed(1)} MB` : "A .zip file, from a project's Export menu"}
               </span>
+              {/* Dans l'étiquette : son focus au clavier se voit sur elle. */}
+              <input
+                id="project-file"
+                type="file"
+                accept=".zip,application/zip"
+                className="sr-only"
+                onChange={(e) => setProjectFile(e.target.files?.[0] ?? null)}
+              />
             </label>
-            <input
-              id="project-file"
-              type="file"
-              accept=".zip,application/zip"
-              className="sr-only"
-              onChange={(e) => setProjectFile(e.target.files?.[0] ?? null)}
-            />
             <BundleOrigin value={fileFrom} onChange={setFileFrom} disabled={importing} />
             {fileProgress !== null && (
               <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
