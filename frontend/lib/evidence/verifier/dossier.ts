@@ -3,7 +3,7 @@ import {
   bundleDigest, canonicalJson, decideAll, firstBrokenLink, floorVersion, type ChainedEvent, type Facts, type Json, type RulesBundle,
 } from "../engine/rules-engine.js";
 import { bindingCall } from "./binding";
-import { leavesCopy } from "./commands";
+import { keptByTheirRules, leavesCopy } from "./commands";
 import { concat, ed25519Key, ed25519Supported, fromBase64, sha256, text, utf8, verifyEd25519, type Bytes } from "./crypto";
 import { hostOf, sourceOf, type ProvidedSource } from "./sources";
 
@@ -751,6 +751,11 @@ export interface WebCheck {
   /** Les résultats de commandes sorties de la copie que le dossier garde. */
   readonly commands: number;
   /**
+   * Les commandes de l'agent qu'une règle de l'espace garde dans la copie, pour un programme que TaskForce ne sait pas sortir :
+   * TaskForce croit la règle. Leurs événements, et les identifiants de ces règles.
+   */
+  readonly trusted: { readonly seqs: readonly number[]; readonly rules: readonly string[] };
+  /**
    * Les décisions de l'agent, après cette lecture ou ce résultat, ou dès le début d'une tâche importée, d'une tâche qu'un agent a écrite
    * ou d'une reprise qui part avec un contenu du dehors, qui ne portent pas `untrusted`.
    */
@@ -961,10 +966,20 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
     && textFacts(data.facts) && !cutFacts(data.facts as Facts[]) && leavesCopy(judged, data.facts as Facts[]);
   const askedCommands = new Map<number, ChainedEvent>();
   const presumed: number[] = [];
+  const trusted = { seqs: [] as number[], rules: new Set<string>() };
   if (format === FORMAT_2) {
     for (const event of kept) {
       const data = dataOf(event);
       if (!data) continue;
+      // Une commande que la règle de l'espace garde dans la copie : TaskForce la croit, et la page le dit.
+      if (event.type === "action.decided" && data.kind === "decision" && judged !== null && Array.isArray(data.facts) && data.facts.length > 0
+        && textFacts(data.facts) && !cutFacts(data.facts as Facts[])) {
+        const ids = keptByTheirRules(judged, data.facts as Facts[]);
+        if (ids.length > 0) {
+          trusted.seqs.push(event.seq);
+          for (const id of ids) trusted.rules.add(id);
+        }
+      }
       if (event.type === "action.decided" && data.kind === "decision" && data.effect === "allow" && leftCopy(data)
         && !shownAfter(data.input, event.seq)) presumed.push(event.seq);
       // La demande que le serveur écrit porte le numéro de l'accord ; la personne l'accorde ensuite.
@@ -987,7 +1002,7 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
       && data.facts.some((part) => isObj(part) && part.actor === "agent" && part.untrusted !== "true");
   }).map((e) => e.seq);
   return { formatMismatch, newerFloor, differ, firstRead: first?.seq ?? null, importedFrom, writtenByAgent, commentByAgent, followUp,
-    firstCommand, commands: outputs.length, untrusted, unjudged, reads };
+    firstCommand, commands: outputs.length, trusted: { seqs: trusted.seqs, rules: [...trusted.rules] }, untrusted, unjudged, reads };
 }
 
 /** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
@@ -1786,6 +1801,13 @@ function webLines(web: WebCheck): Line[] {
   }
   if (web.commands > 0 && web.untrusted.length === 0) {
     lines.push({ level: "info", text: `${web.commands === 1 ? "1 command" : `${web.commands} commands`} left the agent's copy: what ${web.commands === 1 ? "it" : "each"} brought back counts as content from outside once the agent got it, whether it succeeded or not.` });
+  }
+  if (web.trusted.seqs.length > 0) {
+    const one = web.trusted.seqs.length === 1;
+    const ids = web.trusted.rules.map((id) => `\`${id}\``).join(", ");
+    lines.push({ level: "info", text: one
+      ? `Event ${seqs(web.trusted.seqs)}: a command stayed in the agent's copy by the class the workspace's rule gives it (${ids}). TaskForce does not know this program to leave, so it takes the rule at its word.`
+      : `Events ${seqs(web.trusted.seqs)}: commands stayed in the agent's copy by the class the workspace's rules give them (${ids}). TaskForce does not know these programs to leave, so it takes the rules at their word.` });
   }
   if (web.reads > 0 && web.differ.length === 0 && web.untrusted.length === 0) {
     lines.push({ level: "info", text: `${web.reads === 1 ? "1 reading" : `${web.reads} readings`} of the web ${web.reads === 1 ? "is" : "are"} kept with what left and the fingerprint of what came back: what a page says is not checked.` });

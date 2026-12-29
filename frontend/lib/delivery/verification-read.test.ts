@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest"
 
 import type { MissionEvidence } from "@/lib/api/delivery-service"
 import { CONSTANTS_EN } from "@/lib/constants_en"
-import { bundleDigest, type RulesBundle } from "@/lib/evidence/engine/rules-engine"
+import { bundleDigest, type ChainedEvent, type RulesBundle } from "@/lib/evidence/engine/rules-engine"
+import { headerOf } from "@/lib/evidence/verifier/dossier"
 import { chained, salted } from "./__tests__/records"
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
@@ -456,6 +457,28 @@ describe("what the page says of a record whose reading of the web does not hold"
       "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not.")
     expect((await lines([output(7), output(8), write(1, true)])).map((l) => l.text)).toContain(
       "2 commands left the agent's copy: what each brought back counts as content from outside once the agent got it, whether it succeeded or not.")
+  })
+
+  it("a program TaskForce does not know to leave, that a rule of the workspace keeps in the copy: the page says TaskForce takes the rule at its word", async () => {
+    const keep = (id: string, command: string) => ({ id, when: { action: "shell", command }, class: "read", effect: "allow", inverse: null,
+      owner: "workspace-owner", reason: "Runs in the copy.", review: "2027-01-31" })
+    const bundle = { format: "taskforce-rules/1", workspace: "acme", version: 1, floor: 2,
+      rules: [keep("build-local", "make build"), keep("lint-local", "make lint")] } as unknown as RulesBundle
+    const rules = { ...bundle, digest: bundleDigest(bundle) }
+    const ran = (command: string, id: string) => ({ type: "action.decided", actor: { kind: "rule", id }, at: AT,
+      data: { kind: "decision", tool: "Bash", effect: "allow", facts: [{ action: "shell", tool: "Bash", command, actor: "agent" }] } })
+    const lines = async (events: Array<Record<string, unknown>>) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [],
+        rules: { version: 1, digest: rules.digest } } }, ...events], { format: "taskforce-evidence/2", rules })
+      const header = { ...file, mission: { id: 42, workspace: "acme", ...headerOf(file.events as unknown as ChainedEvent[]).header } }
+      return verdictLines(verificationPage(header, await checkRecord(header, null)), t)
+    }
+
+    const one = await lines([ran("make build", "build-local")])
+    expect(one).toContainEqual({ text: "A command (event 2) stayed in the agent's copy by the class your workspace's rule gives it (build-local). TaskForce does not know this program to leave, so it takes the rule at its word.", tone: "muted" })
+    expect(alertLines(one).map((l) => l.text)).toEqual([])
+    expect((await lines([ran("make build", "build-local"), ran("make lint", "lint-local")])).map((l) => l.text)).toContain(
+      "2 commands (events 2, 3) stayed in the agent's copy by the class your workspace's rules give them (build-local, lint-local). TaskForce does not know these programs to leave, so it takes the rules at their word.")
   })
 
   it("a first reading a person allowed counts from its result, even a failed one; a refused one does not (R159 of #570, F9)", async () => {

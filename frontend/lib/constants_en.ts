@@ -2746,6 +2746,9 @@ export const CONSTANTS_EN = {
       // A command that leaves the agent's copy: what it brings back is content from outside once the agent gets it.
       commandsOne: "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not.",
       commands: "{count} commands left the agent's copy: what each brought back counts as content from outside once the agent got it, whether it succeeded or not.",
+      // A program TaskForce does not know to leave, that a rule of the workspace keeps in the copy: TaskForce takes the rule at its word.
+      keptByRuleOne: "A command (event {seq}) stayed in the agent's copy by the class your workspace's rule gives it ({rules}). TaskForce does not know this program to leave, so it takes the rule at its word.",
+      keptByRule: "{count} commands (events {seqs}) stayed in the agent's copy by the class your workspace's rules give them ({rules}). TaskForce does not know these programs to leave, so it takes the rules at their word.",
       webUntrustedImportedOne: "The task was imported from {tool}, written there by anyone, and event {seq} does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.",
       webUntrustedImported: "The task was imported from {tool}, written there by anyone, and {count} events ({seqs}) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.",
       webUntrustedAgentOne: "An agent wrote the task through TaskForce, and event {seq} does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.",

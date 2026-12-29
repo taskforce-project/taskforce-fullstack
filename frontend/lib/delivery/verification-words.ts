@@ -491,6 +491,12 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   if (web.commands > 0 && web.untrusted.length === 0) {
     lines.push({ text: web.commands === 1 ? v.commandsOne : fillText(v.commands, { count: web.commands }), tone: "muted" })
   }
+  // Une commande qu'une règle de l'espace garde dans la copie, pour un programme que TaskForce ne sait pas sortir : il croit la règle.
+  if (web.trusted.seqs.length > 0) {
+    const rules = web.trusted.rules.join(", ")
+    lines.push({ text: web.trusted.seqs.length === 1 ? fillText(v.keptByRuleOne, { seq: web.trusted.seqs[0] ?? "?", rules })
+      : fillText(v.keptByRule, { count: web.trusted.seqs.length, seqs: web.trusted.seqs.join(", "), rules }), tone: "muted" })
+  }
   if (web.unjudged.length > 0) {
     lines.push({ text: web.unjudged.length === 1 ? fillText(v.webUnjudgedOne, { seq: web.unjudged[0] ?? "?" })
       : fillText(v.webUnjudged, { count: web.unjudged.length, seqs: web.unjudged.join(", ") }), tone: "muted" })
