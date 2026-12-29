@@ -22,7 +22,7 @@ import { missionOf, workflowProjectOf } from "@/lib/window/address"
 import { changesOf } from "@/lib/window/changes"
 import { projectInView } from "@/lib/window/environment"
 import { conversationMission, runLabel } from "@/lib/window/missions"
-import { boardPath } from "@/lib/window/pane"
+import { boardPath, paneOf, paneTitle } from "@/lib/window/pane"
 
 /** Le haut de la fenêtre de l'app desktop : la marge de 8 px au-dessus du contenu arrondi, puis cette ligne de 44 px. */
 export const DESKTOP_TITLE_BAR_HEIGHT = 52
@@ -40,8 +40,12 @@ const TEXT_BUTTON =
  * lancée depuis cette conversation tourne ; puis le bouton de la zone de droite, un tiroir sous `lg`. Dans l'app
  * desktop, c'est la zone qu'on saisit pour déplacer la fenêtre ; ses boutons restent cliquables, et les boutons de
  * Windows se posent après eux.
+ *
+ * `folded` : le volet a pris toute la place, et la conversation n'est plus que son compositeur. Son titre ne se lit plus ici,
+ * il nommerait ce qu'on ne voit pas : l'en-tête du volet, juste dessous, dit où l'on est, et le premier titre de la page le
+ * redit au lecteur d'écran, une mission par son issue.
  */
-export function TitleLine() {
+export function TitleLine({ folded = false }: Readonly<{ folded?: boolean }>) {
   const pathname = usePathname()
   const params = useParams()
   const slug = typeof params?.workspace === "string" ? params.workspace : ""
@@ -76,6 +80,9 @@ export function TitleLine() {
   const mission = useMemo(() => conversationMission(changesOf(turns, done), runs, me), [turns, done, runs, me])
   const showMission = mission !== null && missionOf(pathname) !== mission.id
   const panelOpen = wide ? rightOpen : rightDrawer
+  const route = folded ? paneOf(pathname) : null
+  const shownMission = route ? runs.find((r) => r.id === missionOf(pathname)) : undefined
+  const screenTitle = route && (shownMission ? runLabel(shownMission) : paneTitle(route, projects, t.screens))
 
   return (
     <header
@@ -83,8 +90,8 @@ export function TitleLine() {
     >
       <SidebarTrigger aria-label={t.toggleLeftBar} title={t.toggleLeftBar} className="text-muted-foreground" />
       {/* Le titre de la fenêtre, celui de la conversation : le premier titre de la page pour les lecteurs d'écran. */}
-      <h1 className="min-w-0 truncate px-1 text-ui font-medium text-foreground">
-        {conversation?.title ?? untitled}
+      <h1 className={screenTitle ? "sr-only" : "min-w-0 truncate px-1 text-ui font-medium text-foreground"}>
+        {screenTitle ?? conversation?.title ?? untitled}
       </h1>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         {project && board && pathname !== board && (

@@ -72,6 +72,18 @@ describe("TitleLine", () => {
     expect(screen.queryByRole("button", { name: "Board" })).toBeNull()
   })
 
+  it("when the pane takes the whole width, names the screen for a screen reader, not a conversation that isn't there", () => {
+    nav.pathname = "/acme/missions/100"
+    useDeliveryStore.setState({ workspaceRuns: [RUN] })
+    const { rerender } = render(<SidebarProvider><TitleLine folded /></SidebarProvider>)
+    expect(screen.getByRole("heading", { level: 1, name: "WEB-28 Fix the footer" })).toHaveClass("sr-only")
+    expect(screen.queryByText("New conversation")).toBeNull()
+
+    nav.pathname = "/acme/projects/3"
+    rerender(<SidebarProvider><TitleLine folded /></SidebarProvider>)
+    expect(screen.getByRole("heading", { level: 1, name: "Website" })).toHaveClass("sr-only")
+  })
+
   it("opens the board of the conversation's project", () => {
     useCortexStore.setState({
       conversationId: 5,

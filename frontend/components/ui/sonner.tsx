@@ -7,8 +7,9 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react"
+import { useLayoutEffect, useState } from "react"
 import { useTheme } from "next-themes"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
+import { Toaster as Sonner, useSonner, type ToasterProps } from "sonner"
 
 /** La teinte de l'app pour chaque toast de couleur (`richColors`). */
 const RICH_HUES = { success: "green", info: "blue", warning: "yellow", error: "red" } as const
@@ -26,13 +27,52 @@ const RICH_COLORS = Object.fromEntries(
   ]),
 )
 
+/** La marge des toasts au bord de la fenêtre, et leur largeur, celles de sonner (px). */
+const EDGE = 24
+const TOAST_WIDTH = 356
+/** L'air entre un toast et le champ de la conversation. */
+const GAP = 12
+
+/**
+ * La distance au bas de la fenêtre où poser les toasts : au-dessus du champ de la conversation quand il est en bas à droite,
+ * là où ils se posent ; un toast qui le couvrirait cacherait ce qu'on écrit et le bouton d'envoi. Sinon le bord.
+ */
+export function toastBottom(field: Pick<DOMRect, "top" | "right" | "bottom" | "width"> | null, view: Readonly<{ width: number; height: number }>): number {
+  if (!field || field.width === 0) return EDGE
+  const besides = field.right <= view.width - EDGE - TOAST_WIDTH
+  // Au milieu de la fenêtre (une conversation qui commence), le champ laisse la place d'un toast sous lui.
+  const above = view.height - field.bottom >= EDGE + 72
+  return besides || above ? EDGE : Math.round(view.height - field.top) + GAP
+}
+
+/** La place des toasts, relue quand il en arrive un, et quand la fenêtre change de taille pendant qu'il est là. */
+function useToastBottom(): number {
+  const { toasts } = useSonner()
+  const count = toasts.length
+  const [bottom, setBottom] = useState(EDGE)
+  useLayoutEffect(() => {
+    if (count === 0) return
+    const place = () => {
+      const field = document.querySelector('[data-slot="composer"]')
+      setBottom(toastBottom(field?.getBoundingClientRect() ?? null, { width: window.innerWidth, height: window.innerHeight }))
+    }
+    place()
+    window.addEventListener("resize", place)
+    return () => window.removeEventListener("resize", place)
+  }, [count])
+  return bottom
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme()
+  const bottom = useToastBottom()
 
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      offset={{ bottom, right: EDGE }}
+      mobileOffset={{ bottom: bottom === EDGE ? 16 : bottom }}
       // Bouton (×) sur CHAQUE toast : sans lui, impossible de fermer à la main (surtout les toasts
       // persistants / empilés) - on attendait l'auto-dismiss ou on restait coincé.
       closeButton

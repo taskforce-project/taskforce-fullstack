@@ -168,7 +168,7 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
       {IS_DESKTOP && <DesktopUpdateToast />}
       <AppSidebar />
       <SidebarInset className="overflow-hidden">
-        <TitleLine />
+        <TitleLine folded={folded} />
         {/* Invitations reçues en attente d'approbation : un seul fetch par session, persistante à la navigation. Ni
             l'une ni l'autre dans l'app desktop : pas d'invitations, et le compte se supprime en ligne. */}
         {!IS_DESKTOP && <PendingInvitationsBanner />}
