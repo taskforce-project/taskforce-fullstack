@@ -445,7 +445,8 @@ describe("dossier exporté, vérifié sans TaskForce", () => {
 describe("la poussée et la pull request, en un accord", () => {
   const branch = "tf/web-12-fix-r42";
   const asks: RulesBundle = { ...defaults, rules: [{ id: "ask-push", when: { action: "git.push" }, class: "irreversible", effect: "ask", owner: "x", reason: "Pushing asks.", review: "2027-01-01" }] };
-  const delivery: Delivery = { title: "WEB-12: Fix", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/web" };
+  const delivery: Delivery = { title: "WEB-12: Fix", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/web",
+    commits: [{ sha: "a".repeat(40), message: "WEB-12: Fix" }] };
   const facts = exitFacts("git.push", branch, "private");
   const answer = (choice: Approval["choice"], status: Approval["status"] = "ALLOWED"): Approval =>
     ({ approvalId: 31, status, expiresAt: "", scope: "ONCE", choice });

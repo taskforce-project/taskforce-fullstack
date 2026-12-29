@@ -319,7 +319,8 @@ export interface Approval {
 
 /**
  * La pull request qu'une poussée couvre (B2), telle qu'elle partira : la personne l'accorde avec la poussée. Le titre et
- * le corps sont inertes (pr-text.ts) ; le commit, la base et le dépôt sont ce que le runner déclare.
+ * le corps sont inertes (pr-text.ts) ; le commit, la base et le dépôt sont ce que le runner déclare ; ses commits, chacun
+ * avec son message entier, inerte aussi, que la pull request montre.
  */
 export interface Delivery {
   title: string;
@@ -328,6 +329,14 @@ export interface Delivery {
   head: string;
   base: string;
   repo: string;
+  /** Les commits de la pull request, du plus ancien au plus récent. */
+  commits: DeliveryCommit[];
+}
+
+/** Un commit de la pull request : son SHA et son message entier. */
+export interface DeliveryCommit {
+  sha: string;
+  message: string;
 }
 
 /** Ce que les règles ont jugé d'une action demandée, pour que TaskForce la dise en mots (R78, séance n°13). */

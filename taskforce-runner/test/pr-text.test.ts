@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { Claim } from "../src/api.js";
-import { gitIdentity, inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote, withoutCoAuthors } from "../src/git.js";
+import { commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote, withoutCoAuthors } from "../src/git.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
 
 // Ce que le runner écrit sur GitHub, rendu inerte (B2) : rien du texte d'un modèle ou d'une issue importée n'y agit.
@@ -172,6 +172,45 @@ describe("une mention ou une référence collée à un souligné ou à une lettr
       run("commit", "--quiet", "-m", forms.join(" "));
       assert.equal(await inertCommits({ path: dir, base }), 1);
       assert.equal(run("log", "-1", "--format=%B"), plain.join(" "));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// Les commits que la pull request montre, que la personne lit sur la carte (B2) : chacun en entier, du plus ancien.
+describe("les commits que la carte montre", () => {
+  it("chacun son SHA et son message entier, du plus ancien au plus récent ; trop longs pour une carte, aucun", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tf-commits-"));
+    try {
+      const run = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+      run("init", "--quiet");
+      run("config", "user.name", "Ada");
+      run("config", "user.email", "person@example.com");
+      run("config", "commit.gpgsign", "false");
+      writeFileSync(join(dir, "a.txt"), "a");
+      run("add", "a.txt");
+      run("commit", "--quiet", "-m", "base");
+      const base = run("rev-parse", "HEAD");
+      for (const [file, message] of [["b.txt", "WEB-12: Fix\n\nThe footer links."], ["c.txt", "WEB-12: Fix\n\nThe footer links."]]) {
+        writeFileSync(join(dir, file ?? "x"), file ?? "x");
+        run("add", file ?? "x");
+        run("commit", "--quiet", "-m", message ?? "");
+      }
+      const head = run("rev-parse", "HEAD");
+      const commits = await commitsOf({ path: dir, base }, head);
+      assert.deepEqual(commits, [
+        { sha: run("rev-parse", "HEAD~1"), message: "WEB-12: Fix\n\nThe footer links." },
+        { sha: head, message: "WEB-12: Fix\n\nThe footer links." },
+      ]);
+      assert.equal(await commitsOf({ path: dir, base: head }, head), null);
+
+      writeFileSync(join(dir, "d.txt"), "d");
+      run("add", "d.txt");
+      // Un message trop long pour la ligne de commande de Windows : il passe par un fichier.
+      writeFileSync(join(dir, "message.txt"), "x".repeat(MAX_COMMIT_TEXT + 1));
+      run("commit", "--quiet", "-F", join(dir, "message.txt"));
+      assert.equal(await commitsOf({ path: dir, base }, run("rev-parse", "HEAD")), null);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

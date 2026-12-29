@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type { Claim } from "./api.js";
+import type { Claim, DeliveryCommit } from "./api.js";
 import { withoutTaskforce } from "./child-env.js";
 import type { RepoConfig } from "./config.js";
 import { run, runOrThrow } from "./proc.js";
@@ -452,6 +452,27 @@ export interface PullRequestReport {
   summary: string;
   /** La fin de la sortie des tests, quand ils ont tourné. */
   testOutput?: string;
+}
+
+/** Au-delà, la carte ne montrerait pas tout ce qui part : la poussée se demande seule (`DeliveryAgreements`). */
+export const MAX_COMMITS = 100;
+export const MAX_COMMIT_TEXT = 60_000;
+
+/**
+ * Les commits que la pull request portera, du plus ancien au plus récent, chacun son SHA et son message entier, déjà
+ * inerte ({@link inertCommits}) : la personne les lit sur la carte, car la pull request les montre (B2). Null quand ils
+ * dépassent ce qu'une carte montre : la poussée se demande alors seule.
+ */
+export async function commitsOf(worktree: Pick<Worktree, "path" | "base">, head: string): Promise<DeliveryCommit[] | null> {
+  const listed = await runOrThrow("git", ["-C", worktree.path, "log", "--reverse", "--format=%H%x00%B%x1e", `${worktree.base}..${head}`],
+    { raw: true });
+  const commits = listed.split("\x1e").map((entry) => entry.replace(/^\r?\n/, "")).filter((entry) => entry.includes("\0"))
+    .map((entry) => {
+      const at = entry.indexOf("\0");
+      return { sha: entry.slice(0, at).trim(), message: entry.slice(at + 1).replace(/\s+$/, "") };
+    });
+  const chars = commits.reduce((sum, c) => sum + [...c.message].length, 0);
+  return commits.length === 0 || commits.length > MAX_COMMITS || chars > MAX_COMMIT_TEXT ? null : commits;
 }
 
 /** Le titre et le corps d'une pull request, composés avant de demander : la personne accorde ce texte-là (B2). */

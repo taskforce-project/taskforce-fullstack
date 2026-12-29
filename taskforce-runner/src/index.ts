@@ -30,7 +30,7 @@ import {
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
-  finalizeCommits, gitIdentity, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteHead,
+  commitsOf, finalizeCommits, gitIdentity, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
@@ -312,16 +312,18 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2).
         const origin = await originRepo(worktree.path);
         const elsewhere = origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
+        // Les commits que la pull request montrera, que la personne lit sur la carte : trop longs pour elle, pas d'accord unique.
+        const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head) : null;
         // Quand la poussée se demande et qu'une pull request la suivra, la personne accorde les deux en une fois, la pull
         // request telle qu'elle partira : son titre et son corps sont composés avant de demander (B2). Seulement là où
         // l'accord la couvrira, le calcul du serveur : une visibilité connue, une pull request que les règles ne refusent pas.
-        const delivery: Delivery | undefined = opens && !elsewhere && canCover(rules, pushFacts) && claim.repoFullName
+        const delivery: Delivery | undefined = opens && !elsewhere && shownCommits && canCover(rules, pushFacts) && claim.repoFullName
           ? {
             ...pullRequestText(claim, {
               facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_AS_SHOWN, testsFact],
               summary: outcome.text, testOutput,
             }),
-            head, base: repo.baseBranch, repo: claim.repoFullName,
+            head, base: repo.baseBranch, repo: claim.repoFullName, commits: shownCommits,
           }
           : undefined;
         const push = elsewhere
