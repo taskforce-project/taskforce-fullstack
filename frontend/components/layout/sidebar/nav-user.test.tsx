@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fireEvent, render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const theme = vi.hoisted(() => ({ theme: "system", setTheme: vi.fn() }))
@@ -44,6 +44,17 @@ describe("NavUser", () => {
   it("shows the person and the workspace they are in", () => {
     render(<SidebarProvider><NavUser /></SidebarProvider>)
     expect(screen.getByRole("button", { name: /Ada Lovelace/ })).toHaveTextContent("Acme")
+  })
+
+  it("keeps the avatar, next to the name, out of what the menu and its button announce", async () => {
+    await openMenu()
+
+    // Le menu ouvert cache le reste de la page aux lecteurs d'écran : son bouton se lit avec les éléments cachés.
+    const button = screen.getByRole("button", { name: /Ada Lovelace/, hidden: true })
+    expect(button.querySelector('[data-slot="avatar"]')).toHaveAttribute("aria-hidden", "true")
+    const menu = screen.getByRole("menu")
+    expect(menu.querySelector('[data-slot="avatar"]')).toHaveAttribute("aria-hidden", "true")
+    expect(within(menu).queryByRole("img")).toBeNull()
   })
 
   it("opens the settings, the profile and the notifications", async () => {

@@ -21,6 +21,11 @@ export interface UserAvatarProps {
   fallbackClassName?: string
   /** Classe sur l'image (ex: `object-cover` pour une photo uploadée). */
   imageClassName?: string
+  /**
+   * À côté du nom déjà écrit : l'avatar n'est qu'une image, cachée aux lecteurs d'écran. Dans un menu, une image
+   * annoncée serait un enfant que son rôle n'admet pas.
+   */
+  decorative?: boolean
 }
 
 /**
@@ -39,17 +44,18 @@ export function UserAvatar({
   className,
   fallbackClassName,
   imageClassName,
+  decorative = false,
 }: UserAvatarProps) {
   const seedEmail = email ?? ""
   const label = name ?? email ?? "User"
   const initials = getInitials({ email, name, firstName, lastName })
 
   return (
-    <Avatar className={className}>
+    <Avatar className={className} aria-hidden={decorative || undefined}>
       {seedEmail && (
         <AvatarImage
           src={getAvatarUrl({ email: seedEmail, avatarUrl })}
-          alt={label}
+          alt={decorative ? "" : label}
           className={imageClassName}
         />
       )}
