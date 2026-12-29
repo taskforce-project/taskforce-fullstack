@@ -10,7 +10,7 @@ import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBund
 import type { Exposure } from "./harness/exposure.js";
 import { carriesSecret, changesTaskForce, inputCarriesSecret, toolFacts, withhold } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
-import { leavesCopy } from "./harness/verifier/commands.js";
+import { leavesCopy, runsGitConfig } from "./harness/verifier/commands.js";
 import type { ProvidedSource } from "./harness/verifier/sources.js";
 import { inputHash, sensitivePath, sha256, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
@@ -177,6 +177,30 @@ function tooLongToKeep(): Rule {
     reason: `This web address or query is longer than the ${MAX_FACT} characters TaskForce keeps: it would leave without being `
       + "kept whole in the record, so it doesn't leave.",
   };
+}
+
+/**
+ * Un agent ne change pas les réglages de git : ils disent où la branche part, et quels programmes git lance. Une commande
+ * dont un morceau lance `git config` se refuse sans rien demander, même quand une règle de l'espace la permet ; le refus
+ * de Claude Code (`DENIED_TOOLS`) ne lit que le début de la commande. La décision va au dossier sous ce nom.
+ */
+export const GIT_SETTINGS = "cap:git-settings";
+
+const GIT_SETTINGS_RULE: Rule = {
+  id: GIT_SETTINGS, when: {}, class: "irreversible", effect: "deny", inverse: null, owner: "runner", review: "",
+  reason: "TaskForce does not let an agent change git's settings (git config).",
+};
+
+/**
+ * Une commande de Bash ou de PowerShell dont un morceau lance `git config` ({@link runsGitConfig}). L'accent grave de
+ * PowerShell échappe le caractère qui le suit : le nom se lit sans lui.
+ */
+export function changesGitSettings(tool: string, toolInput: unknown): boolean {
+  if (tool !== "Bash" && tool !== "PowerShell") return false;
+  const given = toolInput && typeof toolInput === "object" ? (toolInput as Record<string, unknown>).command : undefined;
+  if (typeof given !== "string") return false;
+  const line = tool === "PowerShell" ? given.replaceAll("`", "") : given;
+  return readCommand(line).commands.some((piece) => runsGitConfig(piece.words.map((word) => word.text)));
 }
 
 /** Un fait plus long que ce que le dossier garde : aucune demande d'accord ne part sur lui. */
@@ -756,8 +780,11 @@ export class ApprovalServer {
     const facts = this.factsOf(tool, input.tool_input, cwd);
     const ruled: Decision = rules ? decideAll(rules, facts) : { effect: "ask", rule: null };
     // Ce qui part sur le web ne sort pas sans être gardé entier au dossier (ADR-032), même quand les règles le permettent.
-    const kept: Decision = ruled.effect !== "deny" && readsTheWeb(facts) && tooLongToAsk(facts)
+    const web: Decision = ruled.effect !== "deny" && readsTheWeb(facts) && tooLongToAsk(facts)
       ? { effect: "deny", rule: tooLongToKeep() } : ruled;
+    // Un agent ne change pas les réglages de git, quelle que soit la règle qui le permettrait.
+    const kept: Decision = web.effect !== "deny" && changesGitSettings(tool, input.tool_input)
+      ? { effect: "deny", rule: GIT_SETTINGS_RULE } : web;
     const decision = this.capped(tool, kept);
     this.options.onDecision?.(tool, decision, input.tool_input, facts, cwd);
     return decision;

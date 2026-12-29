@@ -268,7 +268,7 @@ export interface PageDecision {
   readonly seq: number
   readonly at: string
   /** `tooLong` : le runner a refusé une action trop longue pour être accordée, sans rien demander (troisième tour de #551, C1). */
-  readonly kind: "approval" | "signature" | "expired" | "gesture" | "erased" | "tooLong"
+  readonly kind: "approval" | "signature" | "expired" | "gesture" | "erased" | "tooLong" | "gitSettings"
   readonly decision: string
   readonly who: Who | null
   /**
@@ -460,6 +460,8 @@ export const EMAIL = SHARED_EMAIL
 const TOO_LONG_TO_ASK = "cap:fact-length"
 export const TOO_LONG_TO_SHOW = "cap:approval-length"
 const TOO_LONG = new Set([TOO_LONG_TO_ASK, TOO_LONG_TO_SHOW])
+/** Le refus du runner d'une commande qui change les réglages de git (`approvals.ts`) : un agent ne les change pas. */
+const GIT_SETTINGS = "cap:git-settings"
 
 /** Les gestes de la personne sur le résultat : la décision de fin est le dernier d'entre eux. */
 const END_GESTURES = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE", "STOP"])
@@ -912,6 +914,13 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       const facts = Array.isArray(d.facts) && isObj(d.facts[0]) ? d.facts[0] : {}
       decisions.push({ ...base, kind: "tooLong", decision: "DENIED", who: null, where: "runner",
         action: str(d.text) ?? str(facts.command) ?? str(facts.path), rule: null, ruleId: e.actor.id })
+    } else if (e.type === "action.decided" && d.kind === "decision" && e.actor.kind === "rule" && e.actor.id === GIT_SETTINGS
+      && d.effect === "deny") {
+      // Un agent ne change pas les réglages de git : le runner refuse la commande, sans rien demander. Sous un autre effet, ce
+      // n'est pas un refus du runner.
+      const facts = Array.isArray(d.facts) && isObj(d.facts[0]) ? d.facts[0] : {}
+      decisions.push({ ...base, kind: "gitSettings", decision: "DENIED", who: null, where: "runner",
+        action: str(d.text) ?? str(facts.command), rule: null, ruleId: e.actor.id })
     } else if (e.type === "human.decision" && typeof d.decision === "string" && GESTURES.has(d.decision)) {
       const merger = d.decision === "MERGE" ? (refText(d.by) ?? str(d.by)) : null
       decisions.push({ ...base, kind: "gesture", decision: d.decision, action: str(d.pullRequest) ?? str(d.path),

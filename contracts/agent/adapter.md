@@ -91,7 +91,9 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     `git.commit`, any other command is `shell`.
     The line starts from `cwd`, and a command is judged from every folder it may run in: what `&&` joins to a `cd` runs
     where it leads, what follows another separator may run in either folder, since the `cd` may have failed. On
-    Windows, a path in a command is judged in each way its programs may read it, those of Git Bash and the others;
+    Windows, a path in a command is judged in each way its programs may read it, those of Git Bash and the others.
+    TaskForce does not let an agent change git's settings: a command that runs `git config`, in any piece of the line
+    and after git's own options, is refused without asking (`cap:git-settings`), in Bash and in PowerShell;
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web (ADR-032): `web.search` with its `query`; `web.fetch` with its `url`, its `host` (the WHATWG URL standard) and,
     when TaskForce gave the mission its sources, `source`: `provided` for an address of the task as written or a page

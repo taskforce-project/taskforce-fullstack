@@ -116,6 +116,15 @@ export function knownToLeave(command: string): string | null {
   return null;
 }
 
+/**
+ * Un morceau de commande qui lance `git config`, après ses variables, ses lanceurs et les options de Git
+ * (`git -C web config …`) : ses mots tels que le shell les lit, guillemets ôtés.
+ */
+export function runsGitConfig(words: readonly string[]): boolean {
+  const named = programAndSubOf(words);
+  return named !== null && named.program === "git" && named.sub === "config";
+}
+
 /** Un programme qui peut sortir de la copie ({@link CAN_LEAVE}) : `npx tsc`, `npm exec vitest`. */
 export function canLeave(command: string): boolean {
   const named = programAndSub(command);
@@ -124,7 +133,10 @@ export function canLeave(command: string): boolean {
 
 /** Le programme d'un morceau de commande, après ses variables et ses lanceurs, et sa sous-commande ; null sans programme. */
 function programAndSub(command: string): { program: string; sub: string } | null {
-  const words = command.trim().split(/\s+/).filter((w) => w !== "");
+  return programAndSubOf(command.trim().split(/\s+/).filter((w) => w !== ""));
+}
+
+function programAndSubOf(words: readonly string[]): { program: string; sub: string } | null {
   let i = 0;
   for (;;) {
     while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i] ?? "")) i++;
@@ -143,7 +155,7 @@ function programAndSub(command: string): { program: string; sub: string } | null
     rest = rest.slice(j);
   }
   // `python -m pip install …` : le module dit le programme.
-  if (/^(python|python3|py)$/.test(program) && rest[0] === "-m" && /^(pip|pip3)$/.test(rest[1] ?? "")) return programAndSub(rest.slice(1).join(" "));
+  if (/^(python|python3|py)$/.test(program) && rest[0] === "-m" && /^(pip|pip3)$/.test(rest[1] ?? "")) return programAndSubOf(rest.slice(1));
   return { program, sub: (rest.find((w) => !w.startsWith("-")) ?? "").toLowerCase() };
 }
 

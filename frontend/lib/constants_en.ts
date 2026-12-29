@@ -3145,6 +3145,7 @@ export const CONSTANTS_EN = {
       tooLongCut: "The runner refused {action} (the record keeps {kept} characters of it): one part of it was longer than {max} characters, too long for TaskForce to have it approved, so no one was asked",
       tooLongWhole: "The runner refused {action}: all of it was longer than {max} characters, too long for TaskForce to show it whole to the person asked, so no one was asked",
       tooLongWholeCut: "The runner refused {action} (the record keeps {kept} characters of it): all of it was longer than {max} characters, too long for TaskForce to show it whole to the person asked, so no one was asked",
+      gitSettings: "The runner refused {action}: TaskForce does not let an agent change git's settings (git config), so no one was asked",
       gestures: {
         APPLY: "Applied by {who}",
         DISCARD: "Discarded by {who}",

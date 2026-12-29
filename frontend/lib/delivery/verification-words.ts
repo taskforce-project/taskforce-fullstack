@@ -1181,6 +1181,7 @@ function decisionWords(d: PageDecision, t: Texts): string {
     return fillText(whole ? t.decisions.tooLongWholeCut : t.decisions.tooLongCut,
       { action: actionWords({ ...d, action: kept.slice(0, QUOTE).join("") }, t), kept: kept.length, max })
   }
+  if (d.kind === "gitSettings") return fillText(t.decisions.gitSettings, { action: actionWords(d, t) })
   if (d.kind === "erased") return fillText(t.decisions.erased, { what: kindWords(d.erased, t), who })
   if (d.kind === "gesture") {
     const gestures = t.decisions.gestures as Record<string, string>
@@ -1206,7 +1207,7 @@ function decisions(page: VerificationPage, t: Texts): Line[] {
       if (d.scope && scopes[d.scope]) lines.push({ text: scopes[d.scope], tone: "muted" })
     }
     // Un refus du runner dit lui-même pourquoi ; une demande échue n'a pas de raison.
-    if (d.kind !== "expired" && d.kind !== "tooLong") {
+    if (d.kind !== "expired" && d.kind !== "tooLong" && d.kind !== "gitSettings") {
       lines.push(d.reason ? { text: fillText(t.decisions.reason, { reason: d.reason }), tone: "muted" } : { text: t.decisions.noReason, tone: "muted" })
     }
   }

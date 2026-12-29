@@ -297,8 +297,8 @@ verifier says how many.
 
 The runner also decides some actions itself, outside the bundle, under a name of its own that starts with `cap:`, which
 no rule of the bundle can take: `cap:fact-length` (one part of the action is longer than 4,000 characters, so it is
-refused and no one is asked) and `cap:taskforce-changes` (the cap on the changes the agent makes in TaskForce during a
-mission). The verifier does not judge those again: its first line counts them, "made by the runner itself, which no rule
+refused and no one is asked), `cap:git-settings` (a command that changes git's settings: refused, no one is asked) and
+`cap:taskforce-changes` (the cap on the changes the agent makes in TaskForce during a mission). The verifier does not judge those again: its first line counts them, "made by the runner itself, which no rule
 judges". Any other `cap:` is judged again with the bundle, like every decision. So a verifier older than the runner that
 wrote a record fails on a `cap:` it does not know: that is the price of judging every other decision again. A runner
 that adds one adds it to the verifier (`RUNNER_CAPS`, in the runner and in the app's copy) and to the verification page.
