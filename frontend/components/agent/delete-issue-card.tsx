@@ -82,7 +82,7 @@ export function DeleteIssueCard({ slug, call, target }: Readonly<{ slug: string;
       {status === "archived" || status === "restoring" ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-foreground">{fillText(t.deleteArchived, { key })}</span>
-          <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy} onClick={() => void archiveFromCard(slug, asCall, false)}>
+          <Button variant="outline" size="sm" className="h-7 px-2.5 text-2xs" disabled={busy} onClick={() => void archiveFromCard(slug, asCall, false)}>
             {status === "restoring" ? <Loader2 className="size-3 animate-spin" /> : <Undo2 className="size-3" />} {t.deleteUndo}
           </Button>
         </div>
@@ -91,11 +91,11 @@ export function DeleteIssueCard({ slug, call, target }: Readonly<{ slug: string;
           {target.archived ? (
             <span className="text-muted-foreground">{fillText(t.deleteAlreadyArchived, { key })}</span>
           ) : (
-            <Button size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy} onClick={() => void archiveFromCard(slug, asCall, true)}>
+            <Button size="sm" className="h-7 px-2.5 text-2xs" disabled={busy} onClick={() => void archiveFromCard(slug, asCall, true)}>
               {status === "archiving" ? <Loader2 className="size-3 animate-spin" /> : <Archive className="size-3" />} {t.deleteArchive}
             </Button>
           )}
-          <Button variant="destructive" size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy} onClick={() => void deleteFromCard(slug, asCall)}>
+          <Button variant="destructive" size="sm" className="h-7 px-2.5 text-2xs" disabled={busy} onClick={() => void deleteFromCard(slug, asCall)}>
             {status === "deleting" ? <Loader2 className="size-3 animate-spin" /> : <Trash2 className="size-3" />} {t.deleteDelete}
           </Button>
         </div>

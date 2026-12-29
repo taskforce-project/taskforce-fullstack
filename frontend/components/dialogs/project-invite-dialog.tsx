@@ -151,7 +151,7 @@ export function ProjectInviteDialog({ workspace, projectId, onInvited }: Project
                   name={selected.displayName ?? selected.email}
                   avatarUrl={selected.avatarUrl}
                   className="size-6"
-                  fallbackClassName="text-[9px]"
+                  fallbackClassName="text-[0.5625rem]"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{selected.displayName ?? selected.email}</p>
@@ -187,7 +187,7 @@ export function ProjectInviteDialog({ workspace, projectId, onInvited }: Project
                           name={u.displayName ?? u.email}
                           avatarUrl={u.avatarUrl}
                           className="size-6"
-                          fallbackClassName="text-[9px]"
+                          fallbackClassName="text-[0.5625rem]"
                         />
                         <div className="min-w-0">
                           <p className="truncate text-sm">{u.displayName ?? u.email}</p>

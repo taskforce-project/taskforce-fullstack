@@ -189,7 +189,7 @@ export function CardSubSection({
       <div className="flex items-center gap-2 px-4 py-2">
         <span className="text-xs font-medium text-muted-foreground">{label}</span>
         {count !== undefined && count > 0 && (
-          <span className="text-[11px] tabular-nums text-muted-foreground/70">{count}</span>
+          <span className="text-2xs tabular-nums text-subtle">{count}</span>
         )}
       </div>
       <div>{children}</div>

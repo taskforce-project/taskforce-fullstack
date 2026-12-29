@@ -108,7 +108,7 @@ export function Pane({ route, full, wide, width, issue, children, composer }: Re
               <ArrowLeft className="size-4" />
             </button>
           )}
-          <h2 className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium text-foreground">{title}</h2>
+          <h2 className="min-w-0 flex-1 truncate px-1 text-ui font-medium text-foreground">{title}</h2>
           {!covered && actions}
         </div>
         <div

@@ -42,7 +42,7 @@ export function NeedsAttentionCard({ slug, refreshToken }: DashboardCardBodyProp
       <div className="flex h-full flex-col items-center justify-center gap-1.5 p-4 text-center">
         <CheckCircle2 className="size-5 text-ink-green" />
         <p className="text-sm font-medium text-muted-foreground">Nothing to report</p>
-        <p className="text-xs text-muted-foreground/70">All operations are healthy.</p>
+        <p className="text-xs text-subtle">All operations are healthy.</p>
       </div>
     )
   }
@@ -63,7 +63,7 @@ export function NeedsAttentionCard({ slug, refreshToken }: DashboardCardBodyProp
         </Link>
       ))}
       {flagged.length > MAX_ROWS && (
-        <Link href="./projects" className="px-4 py-2 text-[11px] text-muted-foreground hover:text-foreground">
+        <Link href="./projects" className="px-4 py-2 text-2xs text-muted-foreground hover:text-foreground">
           +{flagged.length - MAX_ROWS} more operations
         </Link>
       )}

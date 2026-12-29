@@ -28,7 +28,7 @@ export function EventPicker({ value, onChange }: Readonly<{ value: string[]; onC
           {event}
         </button>
       ))}
-      <span className="text-[11px] text-muted-foreground">{value.length === 0 ? "All events" : ""}</span>
+      <span className="text-2xs text-muted-foreground">{value.length === 0 ? "All events" : ""}</span>
     </div>
   )
 }

@@ -71,7 +71,7 @@ export function WorkloadCard({ slug, card, globalRange, refreshToken }: Dashboar
     <div className="flex h-full flex-col justify-center gap-1.5 p-4">
       {visible.map((m) => (
         <div key={m.userId} className="flex items-center gap-2">
-          <span className="w-20 shrink-0 truncate text-[10px] text-muted-foreground" title={m.displayName}>
+          <span className="w-20 shrink-0 truncate text-2xs text-muted-foreground" title={m.displayName}>
             {m.displayName}
           </span>
           <div className="flex min-w-0 flex-1 gap-px">
@@ -83,10 +83,10 @@ export function WorkloadCard({ slug, card, globalRange, refreshToken }: Dashboar
               />
             ))}
           </div>
-          <span className="w-6 shrink-0 text-right text-[10px] tabular-nums text-muted-foreground">{m.openIssues}</span>
+          <span className="w-6 shrink-0 text-right text-2xs tabular-nums text-muted-foreground">{m.openIssues}</span>
         </div>
       ))}
-      <div className="mt-1 flex items-center justify-between text-[10px] text-muted-foreground/70">
+      <div className="mt-1 flex items-center justify-between text-2xs text-subtle">
         <span>Due dates · {days} d</span>
         {members.length > MAX_MEMBERS && <span>+{members.length - MAX_MEMBERS} members</span>}
       </div>

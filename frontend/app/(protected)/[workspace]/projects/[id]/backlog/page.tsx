@@ -140,7 +140,7 @@ export default function ProjectBacklogPage() {
 
             <div className="hidden md:flex w-36 shrink-0 justify-end gap-1 overflow-hidden">
               {issue.labels.slice(0, 2).map((l) => (
-                <Badge key={l.id} variant="secondary" className="text-[10px] px-1.5 h-4 bg-muted/60 border-0 text-muted-foreground">{l.name}</Badge>
+                <Badge key={l.id} variant="secondary" className="text-2xs px-1.5 h-4 bg-muted/60 border-0 text-muted-foreground">{l.name}</Badge>
               ))}
             </div>
 
@@ -150,7 +150,7 @@ export default function ProjectBacklogPage() {
                   email={issue.assignee.email}
                   name={issue.assignee.displayName ?? issue.assignee.email}
                   className="h-5 w-5"
-                  fallbackClassName="text-[9px]"
+                  fallbackClassName="text-[0.5625rem]"
                 />
               )}
             </div>
@@ -160,7 +160,7 @@ export default function ProjectBacklogPage() {
 
         {/* Sentinel infinite-scroll (QA2-33) */}
         {hasMore && (
-          <div ref={sentinelRef} className="flex items-center justify-center gap-2 px-4 py-3 text-xs text-muted-foreground/60 border-b border-border/50">
+          <div ref={sentinelRef} className="flex items-center justify-center gap-2 px-4 py-3 text-xs text-subtle border-b border-border/50">
             <span className="size-3 animate-spin rounded-full border-2 border-muted-foreground/30 border-t-transparent" />
             Loading… ({visibleIssues.length}/{backlogIssues.length})
           </div>

@@ -577,7 +577,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                 <div className="h-full bg-primary transition-[width]" style={{ width: `${fileProgress}%` }} />
               </div>
             )}
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-2xs text-muted-foreground">
               The project arrives with its issues, sub-issues, comments, history, cycles and attachments.{" "}
               {IS_DESKTOP
                 ? "Issues and comments keep the names of the people who wrote them."
@@ -647,7 +647,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                   </div>
                 )}
 
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   Pick a connected tool to import its issues, or connect one in 1 click - no need to open Settings.
                 </p>
               </>

@@ -63,8 +63,8 @@ function WorkItem({ sentence }: Readonly<{ sentence: WorkSentence }>) {
 function RawBlock({ label, text }: Readonly<{ label: string; text: string }>) {
   return (
     <div>
-      <p className="text-[11px] text-muted-foreground">{label}</p>
-      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-foreground">{text}</pre>
+      <p className="text-2xs text-muted-foreground">{label}</p>
+      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono text-2xs text-foreground">{text}</pre>
     </div>
   )
 }

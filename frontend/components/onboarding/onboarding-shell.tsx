@@ -77,7 +77,7 @@ function StepBadge({ n, done, isCurrent }: { readonly n: number; readonly done: 
   return (
     <span
       className={cn(
-        "grid size-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold",
+        "grid size-5 shrink-0 place-items-center rounded-full border text-2xs font-semibold",
         done
           ? "border-primary bg-primary text-primary-foreground"
           : isCurrent
@@ -193,7 +193,7 @@ export function OnboardingShell({
                         ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
                         : reachable
                           ? "text-sidebar-foreground hover:bg-sidebar-accent/50"
-                          : "cursor-default text-muted-foreground/60"
+                          : "cursor-default text-subtle"
                     )}
                   >
                     <StepBadge n={n} done={done} isCurrent={isCurrent} />
@@ -232,7 +232,7 @@ export function OnboardingShell({
           {/* Desktop : fil d'Ariane, façon AppTopbar. */}
           <div className="hidden items-center gap-1.5 text-sm md:flex">
             <span className="text-muted-foreground">Configuration</span>
-            <span className="text-muted-foreground/50">/</span>
+            <span className="text-subtle">/</span>
             <span className="font-medium text-foreground">{steps[current - 1]}</span>
           </div>
           <span className="ml-auto text-sm text-muted-foreground md:hidden">

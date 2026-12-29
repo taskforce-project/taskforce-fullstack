@@ -50,7 +50,7 @@ export function SettingsAlert({ run, compact = false }: Readonly<{
   }, [inApp, fetchHold])
 
   if (!alert || accepted) return null
-  const box = compact ? "flex flex-col gap-1.5 text-[11px]" : "flex flex-col gap-2 border border-border bg-card p-3 text-xs"
+  const box = compact ? "flex flex-col gap-1.5 text-2xs" : "flex flex-col gap-2 border border-border bg-card p-3 text-xs"
 
   if (!inApp) {
     const [before, after] = t.command.split("{command}")

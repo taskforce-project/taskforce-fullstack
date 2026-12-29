@@ -195,7 +195,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
           {copied ? <Check className="size-3.5 text-ink-green" /> : <Copy className="size-3.5" />}
         </button>
       </div>
-      <pre className="overflow-x-auto px-3 py-2 text-[0.8rem] leading-relaxed"><code className="font-mono">{highlightCode(code)}</code></pre>
+      <pre className="overflow-x-auto px-3 py-2 text-ui leading-relaxed"><code className="font-mono">{highlightCode(code)}</code></pre>
     </div>
   )
 }
@@ -295,7 +295,7 @@ export function Markdown(props: MarkdownProps) {
               <div className={`mb-1 flex items-center gap-1.5 text-xs font-semibold ${c.accent}`}>
                 <Icon className="size-3.5" /> {b.title || c.label}
               </div>
-              <div className="space-y-1 text-foreground/90">
+              <div className="space-y-1 text-foreground">
                 {b.lines.map((ln, j) => <p key={j}>{inl(ln, `c${i}-${j}`)}</p>)}
               </div>
             </div>

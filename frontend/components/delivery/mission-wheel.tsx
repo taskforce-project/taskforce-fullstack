@@ -16,7 +16,7 @@ const NOT_YET: ReadonlySet<MissionStep["state"]> = new Set(["not-started", "skip
 
 /** Un nombre court se lit en grand ; « 45/48 », un cran dessous ; « 1204/1310 », encore un. */
 function sizeOf(value: string): string {
-  if (value.length <= 3) return "text-xl @min-[660px]:text-[34px]"
+  if (value.length <= 3) return "text-xl @min-[660px]:text-[2.125rem]"
   return value.length <= 5 ? "text-sm @min-[660px]:text-2xl" : "text-xs tracking-tighter @min-[660px]:text-lg"
 }
 

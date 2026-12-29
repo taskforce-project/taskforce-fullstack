@@ -187,7 +187,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
                 return (
                 <li key={source.id} className="flex items-start justify-between gap-3 py-2">
                   <div className="flex min-w-0 flex-col gap-0.5">
-                    <span className="break-all font-mono text-[13px] text-foreground"><MarkedAddress text={readable} /></span>
+                    <span className="break-all font-mono text-ui text-foreground"><MarkedAddress text={readable} /></span>
                     {ascii !== null && <span className="break-all font-mono text-xs text-muted-foreground">{fill(w.ascii, { host: ascii })}</span>}
                     {codes.length > 0 && <span className="text-xs text-ink-yellow">{fill(w.marked, { codes: codes.join(", ") })}</span>}
                     <span className="text-xs text-muted-foreground">{coversBelow(source.url) ? w.coversUnder : w.coversPage}</span>

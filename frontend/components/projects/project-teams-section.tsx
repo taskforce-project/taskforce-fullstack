@@ -214,7 +214,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-semibold text-foreground">{team.name}</p>
                       {isLinked && (
-                        <Badge variant="secondary" className="shrink-0 gap-1 text-[10px]">
+                        <Badge variant="secondary" className="shrink-0 gap-1 text-2xs">
                           <span className="size-1.5 rounded-full bg-primary" /> Linked
                         </Badge>
                       )}
@@ -225,11 +225,11 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                   <div className="hidden items-center sm:flex">
                     <div className="flex -space-x-2">
                       {team.members.slice(0, 5).map((m) => (
-                        <UserAvatar key={m.userId} email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-7 ring-2 ring-card" fallbackClassName="text-[9px]" />
+                        <UserAvatar key={m.userId} email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-7 ring-2 ring-card" fallbackClassName="text-[0.5625rem]" />
                       ))}
                     </div>
                     {extra > 0 && (
-                      <div className="ml-1 flex size-7 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground ring-2 ring-card">
+                      <div className="ml-1 flex size-7 items-center justify-center rounded-full bg-muted text-2xs font-medium text-muted-foreground ring-2 ring-card">
                         +{extra}
                       </div>
                     )}
@@ -274,9 +274,9 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                         <p className="py-1 text-xs text-muted-foreground">No members in this team.</p>
                       ) : team.members.map((m) => (
                         <div key={m.userId} className="flex items-center gap-2.5 rounded-md px-1 py-1">
-                          <UserAvatar email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-6" fallbackClassName="text-[9px]" />
+                          <UserAvatar email={m.displayName} name={m.displayName} avatarUrl={m.avatarUrl} className="size-6" fallbackClassName="text-[0.5625rem]" />
                           <span className="flex-1 truncate text-sm text-foreground">{m.displayName}</span>
-                          {m.role === "LEAD" && <Badge variant="secondary" className="gap-1 text-[10px]"><Crown className="size-3 text-ink-yellow" /> Lead</Badge>}
+                          {m.role === "LEAD" && <Badge variant="secondary" className="gap-1 text-2xs"><Crown className="size-3 text-ink-yellow" /> Lead</Badge>}
                           <button
                             type="button"
                             onClick={() => removeMember(team, m.userId)}
@@ -312,7 +312,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                               >
                                 <UserPlus className="size-3.5 shrink-0 text-muted-foreground" />
                                 <span className="flex-1 truncate">{u.displayName ?? u.email}</span>
-                                <span className="truncate text-[10px] text-muted-foreground">{u.email}</span>
+                                <span className="truncate text-2xs text-muted-foreground">{u.email}</span>
                               </button>
                             ))}
                         </div>

@@ -168,11 +168,11 @@ function MemberStack({ project }: { readonly project: Project }) {
           avatarUrl={m.avatarUrl}
           name={m.displayName}
           className="size-5 ring-1 ring-background"
-          fallbackClassName="text-[8px]"
+          fallbackClassName="text-[0.5rem]"
         />
       ))}
       {extra > 0 && (
-        <div className="flex size-5 items-center justify-center rounded-full bg-muted text-[8px] font-medium text-muted-foreground ring-1 ring-background">
+        <div className="flex size-5 items-center justify-center rounded-full bg-muted text-[0.5rem] font-medium text-muted-foreground ring-1 ring-background">
           +{extra}
         </div>
       )}
@@ -294,7 +294,7 @@ function OperationRow({
             {riskSignal}
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground/60">No signals</span>
+          <span className="text-xs text-subtle">No signals</span>
         )}
       </TableCell>
       <TableCell className="hidden lg:table-cell">
@@ -421,7 +421,7 @@ function ProjectCard({
           onClick={(e) => { e.stopPropagation(); toggleFavorite(slug, project.id, !project.isFavorite) }}
           className={cn(
             "shrink-0 rounded p-1 transition-colors hover:bg-muted",
-            project.isFavorite ? "text-shape-yellow" : "text-muted-foreground/50 hover:text-foreground"
+            project.isFavorite ? "text-shape-yellow" : "text-subtle hover:text-foreground"
           )}
         >
           <Star className={cn("size-4", project.isFavorite && "fill-shape-yellow text-shape-yellow")} />
@@ -436,7 +436,7 @@ function ProjectCard({
           `-mb-3` annule le `gap-3` de la carte : le dégradé rejoint le filet séparateur du bas
           au lieu de flotter au-dessus. */}
       <div className="mt-auto -mb-3">
-        <p className="mb-0.5 text-xs font-medium text-muted-foreground/70">Activity</p>
+        <p className="mb-0.5 text-xs font-medium text-subtle">Activity</p>
         <Sparkline values={activity} tone="blue" height={36} emptyLabel="No recent activity" />
       </div>
 
@@ -494,7 +494,7 @@ function EmptyState({ isSearch }: { readonly isSearch: boolean }) {
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
       {isSearch ? (
         <>
-          <Search className="size-8 text-muted-foreground/50" />
+          <Search className="size-8 text-subtle" />
           <p className="text-sm font-medium text-muted-foreground">No operations match your search</p>
         </>
       ) : (

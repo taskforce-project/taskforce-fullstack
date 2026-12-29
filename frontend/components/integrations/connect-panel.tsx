@@ -284,7 +284,7 @@ export function FailureNote({ failure, name, withKey = false }: Readonly<{ failu
               </DisclosureButton>
               {raw && (
                 // Entre les mots ; un mot plus long que la ligne seulement se coupe (R161).
-                <pre tabIndex={0} className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-[11px] text-foreground">
+                <pre tabIndex={0} className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs text-foreground">
                   {failure.raw}
                 </pre>
               )}
@@ -411,7 +411,7 @@ function CompanyAppForm({ slug, tool, instructions, onSaved, onUseKey }: Readonl
       <label className="flex flex-col gap-1">
         <span className="text-xs font-medium text-muted-foreground">{t.clientSecret}</span>
         <Input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
-        {tool.companyApp && <span className="text-[11px] text-muted-foreground">{t.clientSecretKept}</span>}
+        {tool.companyApp && <span className="text-2xs text-muted-foreground">{t.clientSecretKept}</span>}
       </label>
       <DialogFooter>
         {onUseKey && <Button variant="ghost" onClick={onUseKey}>{t.useKeyInstead}</Button>}

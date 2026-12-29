@@ -27,13 +27,13 @@ export function MissionInChat({ slug, target }: Readonly<{ slug: string; target:
   return (
     <div className="my-2 flex flex-col gap-1.5" role="group" aria-label={label}>
       {runId === null ? (
-        <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+        <p className="text-2xs font-medium text-muted-foreground">{label}</p>
       ) : (
         <PaneLink
           href={missionPath(slug, runId)}
           open={() => openMission(runId)}
           title={workView}
-          className="w-fit text-[11px] font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+          className="w-fit text-2xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
         >
           {label}
         </PaneLink>

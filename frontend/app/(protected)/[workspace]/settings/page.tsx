@@ -1490,11 +1490,11 @@ function AuditLogPanel() {
         ) : (
           logs.slice(0, 30).map((l, i) => (
             <div key={l.id} className={cn("flex items-center gap-3 px-4 py-2.5", i < Math.min(logs.length, 30) - 1 && "border-b border-border/50")}>
-              <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">{l.action}</Badge>
+              <Badge variant="secondary" className="shrink-0 font-mono text-2xs">{l.action}</Badge>
               <span className="flex-1 truncate text-xs text-muted-foreground">
                 {l.entityType ? `${l.entityType}${l.entityId ? ` #${l.entityId}` : ""}` : (l.details ?? "-")}
               </span>
-              <span className="shrink-0 text-[10px] text-muted-foreground/70">
+              <span className="shrink-0 text-2xs text-subtle">
                 {parseServerDate(l.createdAt).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" })}
               </span>
             </div>
@@ -1567,7 +1567,7 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
 
       {repo && (
         <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
-          <p className="text-[11px] text-muted-foreground">Add this repository&apos;s issues &amp; PRs to the workspace&apos;s knowledge.</p>
+          <p className="text-2xs text-muted-foreground">Add this repository&apos;s issues &amp; PRs to the workspace&apos;s knowledge.</p>
           <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs shrink-0" onClick={handleSync} disabled={syncing}>
             {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
             {syncing ? "Syncing…" : "Sync"}
@@ -1589,11 +1589,11 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
               rel="noopener noreferrer"
               className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-muted/40"
             >
-              <Badge variant="outline" className={cn("h-4 px-1.5 text-[10px]", i.pullRequest ? "text-ink-pink border-shape-pink/30" : "text-muted-foreground")}>
+              <Badge variant="outline" className={cn("h-4 px-1.5 text-2xs", i.pullRequest ? "text-ink-pink border-shape-pink/30" : "text-muted-foreground")}>
                 {i.pullRequest ? "PR" : "Issue"} #{i.number}
               </Badge>
               <span className="flex-1 truncate text-foreground">{i.title}</span>
-              <span className={cn("text-[10px]", i.state === "open" ? "text-ink-green" : "text-muted-foreground")}>{i.state}</span>
+              <span className={cn("text-2xs", i.state === "open" ? "text-ink-green" : "text-muted-foreground")}>{i.state}</span>
             </a>
           ))}
         </div>
@@ -1999,7 +1999,7 @@ export function SettingsNav({
       onClick={() => onSelect(s.key)}
       aria-current={active === s.key || undefined}
       className={cn(
-        "flex h-control w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] transition-colors",
+        "flex h-control w-full items-center gap-2.5 rounded-md px-2.5 text-left text-ui transition-colors",
         active === s.key
           ? "bg-primary text-primary-foreground font-medium"
           : "text-muted-foreground hover:bg-soft hover:text-foreground"
@@ -2022,7 +2022,7 @@ export function SettingsNav({
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search settings…"
           aria-label="Search settings"
-          className="h-control w-full rounded-md border border-transparent bg-card pl-9 pr-2 text-[13px] text-foreground shadow-card outline-none transition-colors placeholder:text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30"
+          className="h-control w-full rounded-md border border-transparent bg-card pl-9 pr-2 text-ui text-foreground shadow-card outline-none transition-colors placeholder:text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30"
         />
       </div>
 

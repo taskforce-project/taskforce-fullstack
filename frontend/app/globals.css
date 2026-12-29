@@ -344,6 +344,11 @@
   --spacing-control-lg: var(--control-height-lg);
   --spacing-row:        var(--row-height);
 
+  /* Sous `text-xs` (12 px), une seule taille ; entre `text-xs` et `text-sm`, celle des titres de barre et de volet. En rem :
+     elles suivent le réglage de taille du texte, ce qu'une taille en pixels ne fait pas. */
+  --text-2xs: 0.6875rem;
+  --text-ui:  0.8125rem;
+
   --shadow-2xs: var(--shadow-2xs);
   --shadow-xs:  var(--shadow-xs);
   --shadow-sm:  var(--shadow-sm);

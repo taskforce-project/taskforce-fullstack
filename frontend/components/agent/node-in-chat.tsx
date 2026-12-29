@@ -105,7 +105,7 @@ export function NodeInChat({ slug, target, withSentence = true, withDecision = t
     <div className="flex flex-col gap-1 border border-border bg-card px-3 py-2" role="group" aria-label={word ? `${target.title}, ${word}` : target.title}>
       <div className="flex min-w-0 items-center gap-2">
         {word && <StateMark state={node.state} word={word} still={markStill(node.reason)} />}
-        <span className="min-w-0 flex-1 truncate text-[13px] font-[450] text-foreground" title={target.title}>{target.title}</span>
+        <span className="min-w-0 flex-1 truncate text-ui font-[450] text-foreground" title={target.title}>{target.title}</span>
         {word && <span className="shrink-0 text-xs text-muted-foreground">{word}</span>}
       </div>
       {withSentence && sentence && <p className="line-clamp-2 pl-6 text-xs text-muted-foreground">{sentence}</p>}

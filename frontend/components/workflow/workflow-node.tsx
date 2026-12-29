@@ -146,7 +146,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
                 name={assignee.displayName ?? assignee.email}
                 avatarUrl={assignee.avatarUrl}
                 className="size-4 shrink-0"
-                fallbackClassName="text-[8px]"
+                fallbackClassName="text-[0.5rem]"
               />
               <span className="truncate">{firstName(assignee)}</span>
             </span>
@@ -261,7 +261,7 @@ export const SummaryNodeCard = memo(function SummaryNodeCard({ view, selected, f
         onClick={() => handlers.onSelect(node.key)} onDoubleClick={() => handlers.onOpen(node.key)} />
       {/* Le titre sur deux lignes : la lecture du dirigeant ne coupe plus à dix caractères. */}
       <span data-summary-title className="pointer-events-none relative z-10 line-clamp-2 min-w-0 flex-1 text-xs leading-4 text-foreground">{node.issue.title}</span>
-      <span className="pointer-events-none relative z-10 max-w-[56px] shrink-0 truncate text-[11px] leading-4 text-muted-foreground">{who}</span>
+      <span className="pointer-events-none relative z-10 max-w-[56px] shrink-0 truncate text-2xs leading-4 text-muted-foreground">{who}</span>
     </div>
   )
 })

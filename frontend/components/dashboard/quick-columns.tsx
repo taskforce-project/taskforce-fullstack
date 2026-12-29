@@ -65,7 +65,7 @@ function OperationsColumn() {
             <Link key={p.id} href={`./projects/${p.id}`} className={ROW_CLASS}>
               <ProjectIcon iconUrl={p.iconUrl} name={p.name} color={p.color} size={22} />
               <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{p.name}</span>
-              <span className="shrink-0 font-mono text-[11px] uppercase text-muted-foreground">{p.identifier}</span>
+              <span className="shrink-0 font-mono text-2xs uppercase text-muted-foreground">{p.identifier}</span>
             </Link>
           ))}
           {/* Tuile fantôme : ouvre le modal GLOBAL de création en place (plus de navigation `?new=1`). */}
@@ -131,7 +131,7 @@ function MyQueueColumn({ slug }: { readonly slug: string }) {
         open.map((i) => (
           // Board du projet + sheet ouverte (`?issue=`) - même cible que My Work.
           <Link key={i.id} href={`./projects/${i.projectId}?issue=${i.id}`} className={ROW_CLASS}>
-            <span className="shrink-0 font-mono text-[11px] uppercase text-muted-foreground">{i.identifier}</span>
+            <span className="shrink-0 font-mono text-2xs uppercase text-muted-foreground">{i.identifier}</span>
             <span className="min-w-0 flex-1 truncate text-sm text-foreground">{i.title}</span>
           </Link>
         ))
@@ -178,7 +178,7 @@ function RecentColumn({ slug }: { readonly slug: string }) {
           const inner = (
             <>
               <span className="min-w-0 flex-1 truncate text-sm text-foreground">{n.title}</span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">
+              <span className="shrink-0 text-2xs text-muted-foreground">
                 {formatDistanceToNow(parseServerDate(n.createdAt), { addSuffix: true })}
               </span>
             </>

@@ -59,7 +59,7 @@ export function AuthStepper({ current }: AuthStepperProps) {
           return (
             <span
               key={label}
-              className="flex-1 text-[11px] font-medium leading-none"
+              className="flex-1 text-2xs font-medium leading-none"
               style={{
                 color:
                   position === current

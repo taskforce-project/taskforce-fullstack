@@ -243,12 +243,12 @@ function CardState({ tool, manager }: Readonly<{ tool: ConnectorView; manager: b
   // L'accès que la carte montre : la native, ou le second accès quand lui seul a une connexion (sa portée, son compte).
   const shown = shownAccess(tool)
   const live = liveShown(tool)
-  const shared = shown.scope === "WORKSPACE" ? <span className="text-[10px] text-muted-foreground">{c.shared}</span> : null
+  const shared = shown.scope === "WORKSPACE" ? <span className="text-2xs text-muted-foreground">{c.shared}</span> : null
   if (isConnected(tool)) {
     return (
       <span className="flex flex-col items-end gap-0.5">
         <Badge variant="outline" title={shown.accountLabel ? c.connectedAs.replace("{account}", shown.accountLabel) : undefined}
-               className="gap-1 border-shape-green/25 bg-shape-green/10 text-[10px] text-ink-green">
+               className="gap-1 border-shape-green/25 bg-shape-green/10 text-2xs text-ink-green">
           <Check className="size-3" /> {connectedLabel(tool, c)}
         </Badge>
         {shared}
@@ -261,7 +261,7 @@ function CardState({ tool, manager }: Readonly<{ tool: ConnectorView; manager: b
       : (live ? c.liveWaitingForAdmin : c.waitingForAdmin)
     return (
       <span className="flex flex-col items-end gap-0.5">
-        <Badge variant="outline" className="gap-1 border-shape-yellow/25 bg-shape-yellow/10 text-[10px] text-ink-yellow">
+        <Badge variant="outline" className="gap-1 border-shape-yellow/25 bg-shape-yellow/10 text-2xs text-ink-yellow">
           <AlertTriangle className="size-3" /> {words}
         </Badge>
         {shared}
@@ -509,7 +509,7 @@ function ConnectorCard({ tool, manager, onOpenDetail, onConnect }: Readonly<{
     <div className="relative flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left transition-all focus-within:border-foreground/20 hover:border-foreground/20 hover:shadow-sm">
       {/* Ligne haute : logo + état */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-2 text-[11px]">
+        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-2 text-2xs">
           <BrandLogo slug={tool.key} name={tool.name} className="size-full" />
         </div>
         <CardState tool={tool} manager={manager} />
@@ -524,7 +524,7 @@ function ConnectorCard({ tool, manager, onOpenDetail, onConnect }: Readonly<{
       {caps.length > 0 && (
         <div className="flex min-w-0 flex-wrap gap-1">
           {caps.map((cap) => (
-            <span key={cap} className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            <span key={cap} className="rounded bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
               {capabilityOf(cap, t).label}
             </span>
           ))}
@@ -596,7 +596,7 @@ function ConnectorDetailView({
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-lg font-semibold text-foreground">{tool.name}</h3>
               {connected && (
-                <Badge variant="outline" className="gap-1 border-shape-green/25 bg-shape-green/10 text-[10px] text-ink-green">
+                <Badge variant="outline" className="gap-1 border-shape-green/25 bg-shape-green/10 text-2xs text-ink-green">
                   <Check className="size-3" /> {connectedLabel(tool, c)}
                 </Badge>
               )}
@@ -1174,7 +1174,7 @@ function McpServerForm({
                 <Check className="size-4 shrink-0" /> Connected, {status.tools.length} tool(s) available
               </span>
               {status.tools.length > 0 && (
-                <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={toggleConsole}>
+                <Button variant="outline" size="sm" className="h-7 gap-1.5 text-2xs" onClick={toggleConsole}>
                   <Terminal className="size-3" /> {showConsole ? "Hide actions" : "Run an action"}
                 </Button>
               )}
@@ -1184,11 +1184,11 @@ function McpServerForm({
             ) : status.tools.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {status.tools.slice(0, 8).map((t) => (
-                  <span key={t} className="inline-flex items-center gap-1 rounded bg-shape-green/15 px-1.5 py-0.5 text-[11px] text-ink-green">
+                  <span key={t} className="inline-flex items-center gap-1 rounded bg-shape-green/15 px-1.5 py-0.5 text-2xs text-ink-green">
                     <Wrench className="size-3" /> {t}
                   </span>
                 ))}
-                {status.tools.length > 8 && <span className="self-center text-[11px] text-muted-foreground">+{status.tools.length - 8} more</span>}
+                {status.tools.length > 8 && <span className="self-center text-2xs text-muted-foreground">+{status.tools.length - 8} more</span>}
               </div>
             )}
           </div>
@@ -1203,7 +1203,7 @@ function McpServerForm({
                   onClick={handleDisconnect} disabled={busy}>
             Disconnect
           </Button>
-          <span className="max-w-[55%] self-center truncate text-[11px] text-muted-foreground" title={status.host ?? undefined}>
+          <span className="max-w-[55%] self-center truncate text-2xs text-muted-foreground" title={status.host ?? undefined}>
             {status.host}
           </span>
         </DialogFooter>
@@ -1231,7 +1231,7 @@ function McpServerForm({
         <span className="text-xs font-medium text-muted-foreground">MCP server URL *</span>
         <Input type="text" placeholder="https://.../mcp" value={mcpUrl}
                onChange={(e) => setMcpUrl(e.target.value)} autoComplete="off" />
-        <span className="text-[11px] text-muted-foreground/70">
+        <span className="text-2xs text-subtle">
           {tool.mcpSuggestedUrl ? "Official server, prefilled." : "The address of the server (Streamable HTTP)."}
         </span>
       </label>

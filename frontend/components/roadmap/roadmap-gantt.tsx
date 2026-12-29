@@ -467,12 +467,12 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
                       className="shrink-0 flex items-center gap-2 px-3 border-r border-border/50 h-full"
                       style={{ width: LABEL_W }}
                     >
-                      <button onClick={() => toggleCollapse(projectName)} className="flex items-center gap-2 min-w-0 text-sm font-semibold text-foreground hover:text-foreground/80 transition-colors">
+                      <button onClick={() => toggleCollapse(projectName)} className="flex items-center gap-2 min-w-0 text-sm font-semibold text-foreground hover:text-foreground transition-colors">
                         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", isCollapsed && "-rotate-90")} />
                         <span className={cn("size-2 shrink-0 rounded-full", firstItem.project.color)} />
                         <span className="truncate">{projectName}</span>
                         <span className="shrink-0 text-xs font-normal text-muted-foreground">{itemCount}</span>
-                        {projItem && <span className="shrink-0 text-[10px] font-normal text-muted-foreground tabular-nums">· {projItem.progress}%</span>}
+                        {projItem && <span className="shrink-0 text-2xs font-normal text-muted-foreground tabular-nums">· {projItem.progress}%</span>}
                       </button>
                     </div>
 
@@ -500,12 +500,12 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
                         style={{ width: LABEL_W }}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <Badge variant="outline" className={cn("h-4 shrink-0 text-[10px] px-1.5 font-normal capitalize", TYPE_COLORS[item.type])}>
+                          <Badge variant="outline" className={cn("h-4 shrink-0 text-2xs px-1.5 font-normal capitalize", TYPE_COLORS[item.type])}>
                             {item.type}
                           </Badge>
                           <span className="text-xs text-foreground truncate">{item.title}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 pl-0.5 text-[10px] text-muted-foreground">
+                        <div className="flex items-center gap-1.5 pl-0.5 text-2xs text-muted-foreground">
                           <span className="whitespace-nowrap">{formatRange(item)}</span>
                           {item.type !== "milestone" && (
                             <span className="tabular-nums">· {item.progress}%</span>

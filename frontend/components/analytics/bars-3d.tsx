@@ -163,7 +163,7 @@ export function Bars3D({
           </p>
         </div>
       )}
-      <p className="pointer-events-none absolute bottom-1 left-2 text-[10px] text-muted-foreground/60">
+      <p className="pointer-events-none absolute bottom-1 left-2 text-2xs text-subtle">
         Drag to rotate · hover a bar
       </p>
     </div>

@@ -13,16 +13,16 @@ import { parseServerDate } from "@/lib/utils/server-date"
 const SHOWN_LINES = 8
 
 const ICON: Readonly<Record<MissionStepState, { icon: LucideIcon; className: string }>> = {
-  "not-started": { icon: Circle, className: "text-muted-foreground/45" },
+  "not-started": { icon: Circle, className: "text-subtle" },
   "in-progress": { icon: Loader2, className: "animate-spin text-ink-blue motion-reduce:animate-none" },
   waiting: { icon: CirclePause, className: "text-ink-yellow" },
   done: { icon: CircleCheck, className: "text-ink-green" },
-  skipped: { icon: CircleDashed, className: "text-muted-foreground/60" },
+  skipped: { icon: CircleDashed, className: "text-subtle" },
   failed: { icon: CircleX, className: "text-destructive" },
   stopped: { icon: CircleStop, className: "text-muted-foreground" },
 }
 
-const ROW = "flex h-9 items-center gap-2.5 rounded-md px-3 text-[13px] transition-colors duration-150 motion-reduce:transition-none"
+const ROW = "flex h-9 items-center gap-2.5 rounded-md px-3 text-ui transition-colors duration-150 motion-reduce:transition-none"
 
 /** L'étape où en est la mission, en noir plein ; tant qu'elle n'est pas partie, aucune ne l'est. */
 const isHere = (step: MissionStep): boolean => step.current && step.state !== "not-started"
@@ -56,7 +56,7 @@ export function MissionDetailLine({ line, times = 1, showCommands }: Readonly<{ 
         {times > 1 && <span className="tabular-nums text-muted-foreground"> · {fillText(t.times, { count: times })}</span>}
       </span>
       {showCommands && (line.raw || line.at) && (
-        <span className="flex min-w-0 items-baseline justify-between gap-3 text-[11px] text-muted-foreground">
+        <span className="flex min-w-0 items-baseline justify-between gap-3 text-2xs text-muted-foreground">
           <span className="min-w-0 break-all font-mono">{line.raw}</span>
           {line.at && <span className="shrink-0 tabular-nums">{timeOf(line.at)}</span>}
         </span>
@@ -74,7 +74,7 @@ function StepLines({ lines, showCommands }: Readonly<{ lines: readonly MissionLi
   return (
     <>
       {hidden > 0 && (
-        <button type="button" onClick={() => setAll(true)} className="w-fit py-0.5 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+        <button type="button" onClick={() => setAll(true)} className="w-fit py-0.5 text-2xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
           {fillText(t.showEarlier, { count: hidden })}
         </button>
       )}

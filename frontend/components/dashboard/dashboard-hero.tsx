@@ -115,7 +115,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
     key: `p-${p.id}`, section: "Operations",
     icon: <ProjectIcon iconUrl={p.iconUrl} name={p.name} color={p.color} size={20} className="shrink-0 rounded" />,
     label: p.name,
-    trailing: <span className="shrink-0 font-mono text-[11px] uppercase text-muted-foreground">{p.identifier}</span>,
+    trailing: <span className="shrink-0 font-mono text-2xs uppercase text-muted-foreground">{p.identifier}</span>,
     run: () => go(`/projects/${p.id}`),
   }))
   ;(query ? NAV_ITEMS.filter((n) => match(n.label)) : NAV_ITEMS).forEach((n) => rows.push({
@@ -158,7 +158,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
       >
         <span className="flex items-center gap-1.5">
           {PILL_TOOLS.filter((t) => !IS_DESKTOP || !DESKTOP_HIDDEN_CONNECTORS.has(t.slug)).map((t) => (
-            <BrandLogo key={t.slug} slug={t.slug} name={t.name} className="size-3.5 text-[7px]" />
+            <BrandLogo key={t.slug} slug={t.slug} name={t.name} className="size-3.5 text-[0.4375rem]" />
           ))}
         </span>
         <span>Connect your tools</span>
@@ -194,7 +194,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
             placeholder="Search an operation, an issue, an action…"
             className="min-w-0 flex-1 bg-transparent text-left text-foreground outline-none placeholder:text-muted-foreground"
           />
-          <kbd className="hidden shrink-0 items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground sm:flex">
+          <kbd className="hidden shrink-0 items-center gap-1 rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-2xs font-medium text-muted-foreground sm:flex">
             {modKey} K
           </kbd>
         </div>
@@ -242,18 +242,18 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
             </div>
 
             {/* Barre en bas - la même que le modal Ctrl+K (rappels clavier). */}
-            <div className="flex items-center gap-4 border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
+            <div className="flex items-center gap-4 border-t border-border px-3 py-2 text-2xs text-muted-foreground">
               <span className="flex items-center gap-1.5">
-                <kbd className="inline-flex size-4 items-center justify-center rounded border border-border bg-muted text-[10px]">↑</kbd>
-                <kbd className="inline-flex size-4 items-center justify-center rounded border border-border bg-muted text-[10px]">↓</kbd>
+                <kbd className="inline-flex size-4 items-center justify-center rounded border border-border bg-muted text-2xs">↑</kbd>
+                <kbd className="inline-flex size-4 items-center justify-center rounded border border-border bg-muted text-2xs">↓</kbd>
                 to navigate
               </span>
               <span className="flex items-center gap-1.5">
-                <kbd className="inline-flex h-4 items-center justify-center rounded border border-border bg-muted px-1 text-[10px]">↵</kbd>
+                <kbd className="inline-flex h-4 items-center justify-center rounded border border-border bg-muted px-1 text-2xs">↵</kbd>
                 to open
               </span>
               <span className="ml-auto flex items-center gap-1.5">
-                <kbd className="inline-flex h-4 items-center justify-center rounded border border-border bg-muted px-1 text-[10px]">esc</kbd>
+                <kbd className="inline-flex h-4 items-center justify-center rounded border border-border bg-muted px-1 text-2xs">esc</kbd>
                 to close
               </span>
             </div>

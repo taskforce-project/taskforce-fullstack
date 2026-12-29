@@ -83,7 +83,7 @@ function InsightRow({ insight }: { readonly insight: AiInsight }) {
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-foreground">{insight.action}</span>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">
+          <Badge variant="secondary" className="h-5 px-1.5 text-2xs font-normal">
             {insight.agent}
           </Badge>
         </div>
@@ -180,7 +180,7 @@ export default function AnalyticsPage() {
       {/* 1 - La décision du jour : la raison d'être de la page. */}
       {projectFilter === ALL_PROJECTS ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-6 py-10 text-center">
-          <Brain className="size-7 text-muted-foreground/40" />
+          <Brain className="size-7 text-subtle" />
           <p className="text-sm font-medium text-foreground">Choose a project for decision support</p>
           <p className="max-w-md text-sm text-muted-foreground">
             The AI reads the project&apos;s real metrics and the workspace&apos;s knowledge, then suggests the situation, the risks

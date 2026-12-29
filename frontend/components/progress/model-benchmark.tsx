@@ -115,7 +115,7 @@ function ModelLine({ slug, matrix, row, open, onToggle }: Readonly<{
             <span className="min-w-0 flex-1 truncate font-mono text-xs text-foreground">{row.model}</span>
           </Named>
           {words && <BusyMark short={words.short} text={words.text} announced={false} />}
-          {queued && !running && <span className="shrink-0 text-[11px] text-muted-foreground">{t.queued}</span>}
+          {queued && !running && <span className="shrink-0 text-2xs text-muted-foreground">{t.queued}</span>}
           {chats ? (
             <span className="flex shrink-0">
               {row.cells.map((cell) => (
@@ -126,11 +126,11 @@ function ModelLine({ slug, matrix, row, open, onToggle }: Readonly<{
             </span>
           ) : (
             <Named name={t.cannotChatHint} wide>
-              <span className="shrink-0 text-[11px] text-muted-foreground">{t.cannotChat}</span>
+              <span className="shrink-0 text-2xs text-muted-foreground">{t.cannotChat}</span>
             </Named>
           )}
         </span>
-        {reason && <span className="-mt-1 w-full pb-2 pl-5 text-[11px] leading-4 text-muted-foreground">{reason}</span>}
+        {reason && <span className="-mt-1 w-full pb-2 pl-5 text-2xs leading-4 text-muted-foreground">{reason}</span>}
       </button>
       {open && (
         <div id={detailId}>
@@ -305,7 +305,7 @@ function RunPicker({ slug, matrix, disabled }: Readonly<{ slug: string; matrix: 
                     aria-label={row.model}
                   />
                   <Named name={row.model}>
-                    <span className="min-w-0 flex-1 truncate font-mono text-[11px]">{row.model}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-2xs">{row.model}</span>
                   </Named>
                   <span className="shrink-0 text-xs text-muted-foreground">{side}</span>
                 </label>

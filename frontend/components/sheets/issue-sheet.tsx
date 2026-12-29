@@ -163,7 +163,7 @@ function SectionHeading({ icon, title, count }: Readonly<{ icon: React.ReactNode
       <span className="text-muted-foreground">{icon}</span>
       <span className="text-sm font-semibold text-foreground">{title}</span>
       {typeof count === "number" && count > 0 && (
-        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-[11px] font-medium text-muted-foreground">{count}</span>
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1.5 text-2xs font-medium text-muted-foreground">{count}</span>
       )}
     </div>
   )
@@ -254,9 +254,9 @@ function GitHubTab({ issueId, workspaceSlug }: Readonly<{ issueId: number; works
   if (!connected) {
     return (
       <div className="flex flex-col items-center gap-3 py-8 text-center">
-        <GitBranch className="size-8 text-muted-foreground/40" />
+        <GitBranch className="size-8 text-subtle" />
         <p className="text-sm text-muted-foreground">GitHub not connected</p>
-        <p className="text-xs text-muted-foreground/60">Connect GitHub to link pull requests and commits to this issue.</p>
+        <p className="text-xs text-subtle">Connect GitHub to link pull requests and commits to this issue.</p>
         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => openSettings("integrations")}>
           Open integrations
         </Button>
@@ -457,7 +457,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
     <div className="flex flex-col gap-4">
       {/* Zone de saisie - en tête : le commentaire posté apparaît juste en dessous (plus récent d'abord). */}
       <div className="flex gap-3">
-        <UserAvatar email={currentUser?.email} name={currentUser?.displayName ?? currentUser?.email} avatarUrl={currentUser?.avatarUrl} className="size-7 shrink-0 mt-0.5" fallbackClassName="text-[9px]" />
+        <UserAvatar email={currentUser?.email} name={currentUser?.displayName ?? currentUser?.email} avatarUrl={currentUser?.avatarUrl} className="size-7 shrink-0 mt-0.5" fallbackClassName="text-[0.5625rem]" />
         <div className="flex flex-1 flex-col gap-2">
           <Textarea
             placeholder="Add a comment…  (Ctrl+Enter to send)"
@@ -491,18 +491,18 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
               const agent = agentName(c.via, c.model)
               return (
                 <div key={`c-${c.id}`} className="flex gap-3">
-                  <UserAvatar email={c.author.email} name={c.author.displayName ?? c.author.email} avatarUrl={c.author.avatarUrl} className="size-7 shrink-0 mt-0.5" fallbackClassName="text-[9px]" />
+                  <UserAvatar email={c.author.email} name={c.author.displayName ?? c.author.email} avatarUrl={c.author.avatarUrl} className="size-7 shrink-0 mt-0.5" fallbackClassName="text-[0.5625rem]" />
                   <div className="min-w-0 flex-1">
                     <div className="mb-1 flex items-center gap-2">
                       {/* Écrit par un agent pour son auteur (R51, #471) : « qwen3:8b for Pierre ». */}
                       <span className="text-xs font-semibold text-foreground">{agent || (c.author.displayName ?? c.author.email)}</span>
                       {agent && (
-                        <span className="text-xs text-muted-foreground/70">
+                        <span className="text-xs text-subtle">
                           {activityText.forWhom.replace("{who}", c.author.displayName ?? c.author.email)}
                         </span>
                       )}
                       <span className="text-xs text-muted-foreground">{formatCommentTime(c.createdAt)}</span>
-                      {c.isEdited && <span className="text-[10px] italic text-muted-foreground/60">(edited)</span>}
+                      {c.isEdited && <span className="text-2xs italic text-subtle">(edited)</span>}
                       {isMe && (
                         <button type="button" onClick={() => onDelete(c.id)} title="Delete comment" className="ml-auto rounded p-0.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
                           <Trash2 className="size-3" />
@@ -527,10 +527,10 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
                   <span className="truncate text-xs text-muted-foreground">
                     {line.what}
                     {line.link && <> <a href={line.link.href} target="_blank" rel="noopener noreferrer" className="text-foreground hover:underline">{line.link.label}</a></>}
-                    {line.change && <> : <span className="text-muted-foreground/80">{line.change.from}</span> → <span className="text-foreground">{line.change.to}</span></>}
-                    {line.forWhom && <span className="text-muted-foreground/70"> {line.forWhom}</span>}
+                    {line.change && <> : <span className="text-subtle">{line.change.from}</span> → <span className="text-foreground">{line.change.to}</span></>}
+                    {line.forWhom && <span className="text-subtle"> {line.forWhom}</span>}
                   </span>
-                  <span className="ml-auto shrink-0 text-[11px] text-muted-foreground/60">{formatCommentTime(a.createdAt)}</span>
+                  <span className="ml-auto shrink-0 text-2xs text-subtle">{formatCommentTime(a.createdAt)}</span>
                 </div>
               </div>
             )
@@ -660,7 +660,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
               )}
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-medium truncate text-foreground">{a.originalName}</p>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   {formatFileSize(a.fileSize)} · {a.uploadedByName}
                 </p>
               </div>
@@ -759,7 +759,7 @@ export function SubtasksTab({
       {children.map((c) => (
         <div key={c.id} className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5">
           <CircleDot className="size-3.5 shrink-0" style={{ color: c.status?.color }} />
-          <span className="w-16 shrink-0 truncate font-mono text-[10px] text-muted-foreground">{c.identifier}</span>
+          <span className="w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground">{c.identifier}</span>
           <span className="flex-1 truncate text-xs text-foreground">{c.title}</span>
           {c.assignee && (
             <UserAvatar
@@ -767,7 +767,7 @@ export function SubtasksTab({
               name={c.assignee.displayName ?? c.assignee.email}
               avatarUrl={c.assignee.avatarUrl}
               className="size-5 shrink-0"
-              fallbackClassName="text-[8px]"
+              fallbackClassName="text-[0.5rem]"
             />
           )}
         </div>
@@ -857,7 +857,7 @@ export function ChecklistTab({
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full transition-all bg-primary" style={{ width: `${pct}%` }} />
           </div>
-          <span className="text-[10px] text-muted-foreground">{doneCount}/{items.length}</span>
+          <span className="text-2xs text-muted-foreground">{doneCount}/{items.length}</span>
         </div>
       )}
       {loading && <p className="text-xs text-muted-foreground text-center py-3">Loading…</p>}
@@ -882,7 +882,7 @@ export function ChecklistTab({
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className={cn("text-xs", item.done && "text-muted-foreground line-through")}>{item.content}</span>
             {item.done && item.checkedByAgent && (
-              <span title={text.checkedByAgentHint} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              <span title={text.checkedByAgentHint} className="rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
                 {text.checkedByAgent}
               </span>
             )}
@@ -991,14 +991,14 @@ function WorklogTab({
             name={e.user.displayName ?? e.user.email}
             avatarUrl={e.user.avatarUrl}
             className="size-5"
-            fallbackClassName="text-[8px]"
+            fallbackClassName="text-[0.5rem]"
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-medium text-foreground">{formatMinutes(e.minutes)}</span>
-              <span className="text-[10px] text-muted-foreground">· {e.loggedAt}</span>
+              <span className="text-2xs text-muted-foreground">· {e.loggedAt}</span>
             </div>
-            {e.description && <p className="truncate text-[11px] text-muted-foreground">{e.description}</p>}
+            {e.description && <p className="truncate text-2xs text-muted-foreground">{e.description}</p>}
           </div>
           <button
             type="button"
@@ -1091,8 +1091,8 @@ function RelationsTab({
       )}
       {relations.map((r) => (
         <div key={r.id} className="flex items-center gap-2 rounded-md border border-border px-2.5 py-1.5">
-          <Badge variant="outline" className="text-[9px] shrink-0">{relationLabel(r)}</Badge>
-          <span className="w-16 shrink-0 truncate font-mono text-[10px] text-muted-foreground">{r.relatedIssue.identifier}</span>
+          <Badge variant="outline" className="text-2xs shrink-0">{relationLabel(r)}</Badge>
+          <span className="w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground">{r.relatedIssue.identifier}</span>
           <span className="flex-1 truncate text-xs text-foreground">{r.relatedIssue.title}</span>
           <button
             type="button"
@@ -1457,7 +1457,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
         {/* ── Topbar (GitHub-style: breadcrumb + actions) ── */}
         <div className="flex items-center gap-2 px-4 py-2.5 border-b border-border shrink-0 bg-muted/30">
           <span className="text-xs font-mono text-muted-foreground">{issue.identifier}</span>
-          <span className="text-muted-foreground/40 text-xs">·</span>
+          <span className="text-subtle text-xs">·</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors">
@@ -1502,7 +1502,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
           </DropdownMenu>
 
           {pinned && (
-            <span className="flex items-center gap-1 rounded-full bg-shape-yellow/10 px-2 py-0.5 text-[10px] font-medium text-ink-yellow">
+            <span className="flex items-center gap-1 rounded-full bg-shape-yellow/10 px-2 py-0.5 text-2xs font-medium text-ink-yellow">
               <Pin className="size-3" /> Pinned
             </span>
           )}
@@ -1693,7 +1693,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
 
             {/* Assignee - un seul menu cherchable (Linear-like) : la reco IA vit EN HAUT du menu,
                 les membres au milieu, les agents en bas. Plus de panneau de scores a cote. */}
-            <MetaRow icon={<Avatar className="size-3.5"><AvatarFallback className="text-[7px]">?</AvatarFallback></Avatar>} label="Assignee">
+            <MetaRow icon={<Avatar className="size-3.5"><AvatarFallback className="text-[0.4375rem]">?</AvatarFallback></Avatar>} label="Assignee">
               {workspaceSlug && projectId ? (
                 <AssigneeMenu
                   workspaceSlug={workspaceSlug}
@@ -1768,7 +1768,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                             <Badge
                               key={l.id}
                               variant="secondary"
-                              className="text-[10px] px-1.5 h-4 border-0"
+                              className="text-2xs px-1.5 h-4 border-0"
                               style={{ backgroundColor: `${l.color}22`, color: l.color }}
                             >
                               {l.name}
@@ -1876,7 +1876,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                 className={cn(isOverdue && "border-destructive/40 text-destructive hover:text-destructive")}
               />
               {isOverdue && (
-                <span className="mt-1 flex items-center gap-1 text-[11px] font-medium text-destructive">
+                <span className="mt-1 flex items-center gap-1 text-2xs font-medium text-destructive">
                   <AlertTriangle className="size-3" /> Overdue
                 </span>
               )}

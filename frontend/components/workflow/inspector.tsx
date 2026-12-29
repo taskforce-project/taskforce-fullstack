@@ -44,8 +44,8 @@ export type InspectorMode = "side" | "sheet" | "full"
 function Row({ label, children }: Readonly<{ label: string; children: ReactNode }>) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words text-[13px] text-foreground">{children}</dd>
+      <dt className="text-2xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 break-words text-ui text-foreground">{children}</dd>
     </div>
   )
 }
@@ -253,7 +253,7 @@ function LinkList({ items, model, onSelect, more }: Readonly<{
             <button
               type="button"
               onClick={() => onSelect(issueKey(item.id))}
-              className="flex h-9 w-full items-center gap-2 px-1 text-left text-[13px] hover:bg-muted"
+              className="flex h-9 w-full items-center gap-2 px-1 text-left text-ui hover:bg-muted"
             >
               {other && <StateMark state={other.state} word={t.state[other.state]} still={markStill(other.reason)} />}
               <span className="shrink-0 font-mono text-xs text-subtle">{item.identifier}</span>
@@ -308,7 +308,7 @@ function Details({ slug, projectId, node, model, agents, agent, me, onSelect, on
 
   return (
     <div className="flex flex-col gap-4">
-      <p className="text-[13px] text-foreground">{what}</p>
+      <p className="text-ui text-foreground">{what}</p>
 
       {node.reason.kind === "approval" && run && (
         <DecisionPanel slug={slug} projectId={projectId} run={run} approval={node.reason.approval} now={now}
@@ -316,13 +316,13 @@ function Details({ slug, projectId, node, model, agents, agent, me, onSelect, on
       )}
       {node.reason.kind === "review" && (
         <div className="flex items-center justify-between gap-2 border border-border bg-card p-3">
-          <p className="text-[13px] text-foreground">{t.now.review}</p>
+          <p className="text-ui text-foreground">{t.now.review}</p>
           <Button size="sm" onClick={() => onOpen(node)}>{t.action.review}</Button>
         </div>
       )}
       {node.reason.kind === "failed" && (
         <div className="flex flex-col gap-2 border border-destructive/40 bg-card p-3">
-          <p className="text-[13px] text-foreground">{node.reason.cause ?? t.now.failedNoCause}</p>
+          <p className="text-ui text-foreground">{node.reason.cause ?? t.now.failedNoCause}</p>
           {can.retry && (
             <Button size="sm" className="w-fit self-end" onClick={() => void gestures.retry(node)}>{t.gesture.retry}</Button>
           )}
@@ -372,7 +372,7 @@ function Details({ slug, projectId, node, model, agents, agent, me, onSelect, on
         </button>
       </div>
       {raw && (
-        <pre tabIndex={0} className="max-h-64 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-[11px] text-foreground">
+        <pre tabIndex={0} className="max-h-64 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-2xs text-foreground">
           {JSON.stringify({ issue: node.issue, mission: node.run }, null, 2)}
         </pre>
       )}
@@ -411,7 +411,7 @@ function Activity({ slug, projectId, node, me }: Readonly<{
     const sequence = missionSequence(run, runActivity, sequenceTexts, isMine(run, me), rulesTexts)
     return (
       <div className="flex flex-col gap-2">
-        <p className="text-[13px] text-foreground">{sequence.status}</p>
+        <p className="text-ui text-foreground">{sequence.status}</p>
         <MissionSteps steps={sequence.steps} showCommands={showCommands}
           waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther} />
         <label className="flex w-fit items-center gap-2 text-xs text-muted-foreground">

@@ -54,7 +54,7 @@ function ResultView({ result }: { result: EvalResult }) {
             ))}
           </ul>
           {result.calls.length > 0 && (
-            <p className="font-mono text-[11px] text-muted-foreground">
+            <p className="font-mono text-2xs text-muted-foreground">
               {result.calls.map((c) => `${c.tool} (${c.status})`).join(" · ")}
             </p>
           )}

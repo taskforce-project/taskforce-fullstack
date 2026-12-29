@@ -121,7 +121,7 @@ function PriorityCard({
       pinned ? "border-primary/40 bg-primary/[0.04]" : "border-border bg-card",
       dismissed && "opacity-50",
     )}>
-      <span className={cn("mt-0.5 shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium", LEVEL[priority.level].cls)}>
+      <span className={cn("mt-0.5 shrink-0 rounded border px-1.5 py-0.5 text-2xs font-medium", LEVEL[priority.level].cls)}>
         {LEVEL[priority.level].label}
       </span>
 
@@ -261,7 +261,7 @@ export function DecisionBoard({
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-foreground">Today&apos;s decision</h3>
               {brief?.mode === "fallback" && (
-                <Badge variant="secondary" className="text-[10px]">metrics only</Badge>
+                <Badge variant="secondary" className="text-2xs">metrics only</Badge>
               )}
             </div>
             <p className="truncate text-xs text-muted-foreground">{projectName}</p>

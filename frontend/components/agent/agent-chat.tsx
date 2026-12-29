@@ -151,7 +151,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
                     {rawShown ? t.hideRawRequest : t.rawRequest}
                   </DisclosureButton>
                   {rawShown && (
-                    <pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-words bg-muted px-2 py-1.5 font-mono text-[11px] text-foreground">
+                    <pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-words bg-muted px-2 py-1.5 font-mono text-2xs text-foreground">
                       {rawRequest}
                     </pre>
                   )}
@@ -495,7 +495,7 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
               <span className="hidden tabular-nums text-ink-blue sm:inline">{t.chatThinking} · {elapsed.toFixed(1)} s</span>
             ) : tokens > 0 ? (
               <span className="hidden items-center gap-1.5 sm:flex">
-                <TokenMeter value={tokens} className="text-muted-foreground/70" />
+                <TokenMeter value={tokens} className="text-subtle" />
                 {lastMs != null && <span className="tabular-nums">· {(lastMs / 1000).toFixed(1)} s</span>}
               </span>
             ) : null}

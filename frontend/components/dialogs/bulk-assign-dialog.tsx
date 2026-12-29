@@ -187,7 +187,7 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
                       r.skipped ? "bg-muted/20" : "hover:bg-muted/30"
                     )}
                   >
-                    <span className={cn("w-16 shrink-0 truncate font-mono text-[10px] text-muted-foreground", r.skipped && "opacity-50")}>
+                    <span className={cn("w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground", r.skipped && "opacity-50")}>
                       {r.identifier}
                     </span>
                     <span className={cn("min-w-0 flex-1 truncate text-xs", r.skipped ? "text-muted-foreground line-through" : "text-foreground")}>
@@ -210,10 +210,10 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
                           name={name}
                           avatarUrl={r.candidate.avatarUrl}
                           className="size-5 shrink-0"
-                          fallbackClassName="text-[8px]"
+                          fallbackClassName="text-[0.5rem]"
                         />
                       )}
-                      <span className="max-w-24 truncate text-xs font-medium text-foreground/90">
+                      <span className="max-w-24 truncate text-xs font-medium text-foreground">
                         {isAgent ? `→ ${first}` : first}
                       </span>
                     </span>
@@ -236,7 +236,7 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
               })}
             </div>
 
-            <p className="px-0.5 text-[11px] text-muted-foreground">
+            <p className="px-0.5 text-2xs text-muted-foreground">
               {activeCount} of {rows.length} · {distinctUsers} {distinctUsers > 1 ? "people" : "person"}
               {agentCount > 0 ? ` · ${agentCount} agent${agentCount > 1 ? "s" : ""}` : ""}
             </p>

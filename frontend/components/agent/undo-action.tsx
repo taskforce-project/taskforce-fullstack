@@ -29,7 +29,7 @@ export function UndoAction({ slug, call }: { slug: string; call: AssistantToolCa
       type="button"
       onClick={() => void undo(slug, call)}
       disabled={running}
-      className="my-1 flex h-6 w-fit items-center gap-1 border border-border px-2 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
+      className="my-1 flex h-6 w-fit items-center gap-1 border border-border px-2 text-2xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-60"
     >
       <Undo2 className="size-3" /> {running ? "Undoing…" : "Undo"}
     </button>

@@ -402,7 +402,7 @@ function BreakdownChart({
 /** Aperçu compact de la heatmap : quelques barres d'intensité, sans axes. */
 function MiniHeatmap({ workload }: { readonly workload: Workload | null }) {
   const totals = (workload?.members ?? []).map((m) => m.openIssues)
-  if (totals.length === 0) return <Centered><p className="text-xs text-muted-foreground/60">-</p></Centered>
+  if (totals.length === 0) return <Centered><p className="text-xs text-subtle">-</p></Centered>
   const max = Math.max(...totals, 1)
   return (
     <div className="flex h-full items-end gap-1">
@@ -463,7 +463,7 @@ export function ChartExplorer({
                 </span>
                 <Maximize2 className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
               </div>
-              <p className="text-[11px] text-muted-foreground/70">{caption}</p>
+              <p className="text-2xs text-subtle">{caption}</p>
               <div className="h-20 w-full">
                 <SpecChart slug={slug} projectId={projectId} spec={p.spec} variant="preview" />
               </div>
@@ -635,7 +635,7 @@ function ChartExplorerModal({
                 <Pin className="size-3" /> Pinned {saved.length > 0 && <span className="tabular-nums opacity-60">{saved.length}</span>}
               </p>
               {saved.length === 0 ? (
-                <p className="px-2.5 py-2 text-xs leading-relaxed text-muted-foreground/70">
+                <p className="px-2.5 py-2 text-xs leading-relaxed text-subtle">
                   Generate a chart with AI, then click <span className="font-medium text-foreground">Pin</span> to keep it here.
                 </p>
               ) : (
@@ -682,8 +682,8 @@ function ChartExplorerModal({
                   {generating ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                 </Button>
               </div>
-              {genError && <p className="mt-1.5 px-1 text-[11px] text-destructive">Generation failed, try again.</p>}
-              <p className="mt-1.5 px-1 text-[11px] text-muted-foreground/70">Rendered from your real data.</p>
+              {genError && <p className="mt-1.5 px-1 text-2xs text-destructive">Generation failed, try again.</p>}
+              <p className="mt-1.5 px-1 text-2xs text-subtle">Rendered from your real data.</p>
             </div>
           </aside>
 
@@ -694,7 +694,7 @@ function ChartExplorerModal({
                 <div className="mb-1 flex items-center gap-2">
                   <h2 className="text-base font-semibold text-foreground">{activeSpec.title}</h2>
                   {aiGenerated && !activeSpec.unsupported && (
-                    <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                    <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-2xs font-medium text-primary">
                       <Sparkles className="size-2.5" /> AI
                     </span>
                   )}

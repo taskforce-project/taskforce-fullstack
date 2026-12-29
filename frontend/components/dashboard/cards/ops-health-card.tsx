@@ -45,7 +45,7 @@ export function OpsHealthCard({ slug, refreshToken }: DashboardCardBodyProps) {
       </div>
 
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+        <div className="flex items-center justify-between text-2xs text-muted-foreground">
           <span>Operations health</span>
           <span className="tabular-nums">
             {health.healthy} healthy · {atRisk} at risk · {health.paused} paused

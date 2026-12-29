@@ -66,7 +66,7 @@ function DeliveryList({ deliveries }: Readonly<{ deliveries: WebhookDelivery[] |
     <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
       {deliveries.map((d) => (
         <li key={d.deliveryId} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-xs">
-          <Badge variant="outline" className={cn("text-[10px]", DELIVERY_STATUS[d.status].cls)}>{DELIVERY_STATUS[d.status].label}</Badge>
+          <Badge variant="outline" className={cn("text-2xs", DELIVERY_STATUS[d.status].cls)}>{DELIVERY_STATUS[d.status].label}</Badge>
           <span className="font-mono text-foreground">{d.eventType}</span>
           <span className="text-muted-foreground">
             {d.lastStatus != null ? `HTTP ${d.lastStatus}` : d.attempts > 0 ? "no response" : "not sent yet"}
@@ -155,7 +155,7 @@ function WebhookRow({ slug, webhook, onSecret }: Readonly<{ slug: string; webhoo
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <p className="truncate font-mono text-sm text-foreground">{webhook.url}</p>
-              <Badge variant="outline" className={cn("shrink-0 text-[10px]", webhook.active
+              <Badge variant="outline" className={cn("shrink-0 text-2xs", webhook.active
                 ? "border-shape-green/25 bg-shape-green/10 text-ink-green" : "text-muted-foreground")}>
                 {webhook.active ? "Active" : "Paused"}
               </Badge>
@@ -289,7 +289,7 @@ export function WebhooksPanel({ slug }: Readonly<{ slug: string }>) {
       </div>
       <EventPicker value={events} onChange={setEvents} />
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-2xs leading-relaxed text-muted-foreground">
         Each event is a JSON POST, signed: <span className="font-mono">X-TaskForce-Signature</span> is
         <span className="font-mono"> sha256=</span>HMAC-SHA256 of
         <span className="font-mono"> X-TaskForce-Timestamp + &quot;.&quot; + body</span> with the signing secret. A failed

@@ -75,7 +75,7 @@ function IssueRow({ issue, onOpen, onToggleDone }: { readonly issue: Issue; read
           <Badge
             key={l.id}
             variant="secondary"
-            className="text-[10px] px-1.5 h-4 bg-muted/60 border-0 font-normal"
+            className="text-2xs px-1.5 h-4 bg-muted/60 border-0 font-normal"
             style={{ color: l.color }}
           >
             <span className="size-1.5 rounded-full mr-1 inline-block" style={{ backgroundColor: l.color }} />
@@ -93,7 +93,7 @@ function IssueRow({ issue, onOpen, onToggleDone }: { readonly issue: Issue; read
             name={issue.assignee.displayName ?? issue.assignee.email}
             avatarUrl={issue.assignee.avatarUrl}
             className="h-5 w-5"
-            fallbackClassName="text-[9px]"
+            fallbackClassName="text-[0.5625rem]"
           />
         )}
       </div>

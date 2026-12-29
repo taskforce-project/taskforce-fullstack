@@ -230,7 +230,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
           <button
             type="button"
             onClick={() => { setTotpStep(false); setCode("") }}
-            className="auth-link-muted mx-auto block text-[11px]"
+            className="auth-link-muted mx-auto block text-2xs"
           >
             {t.auth.ui.twoFactorUseAnother}
           </button>
@@ -263,7 +263,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
                 <label htmlFor="password" className="auth-label">
                   {t.auth.ui.password}
                 </label>
-                <Link href="/auth/forgot-password" className="auth-link-muted mb-1.5 text-[11px]">
+                <Link href="/auth/forgot-password" className="auth-link-muted mb-1.5 text-2xs">
                   {t.auth.ui.forgotPassword}
                 </Link>
               </div>

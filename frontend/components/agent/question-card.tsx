@@ -91,7 +91,7 @@ export function QuestionCard({ slug, call, then }: Readonly<{
         </p>
       )}
       <div className="flex justify-end">
-        <Button type="submit" size="sm" className="h-7 px-2.5 text-[11px]" disabled={!answers || sending}>
+        <Button type="submit" size="sm" className="h-7 px-2.5 text-2xs" disabled={!answers || sending}>
           {sending ? <Loader2 className="size-3 animate-spin" /> : <CornerDownLeft className="size-3" />}
           {sending ? t.questionSending : t.questionSend}
         </Button>
@@ -143,7 +143,7 @@ function QuestionField({ question, picked, disabled, onChange }: Readonly<{
             {question.header}
           </span>
         )}
-        <p id={`${id}-text`} className="text-[13px] font-medium leading-snug text-foreground">{question.text}</p>
+        <p id={`${id}-text`} className="text-ui font-medium leading-snug text-foreground">{question.text}</p>
         {question.multiple && <p id={`${id}-hint`} className="text-muted-foreground">{t.questionSeveral}</p>}
       </div>
       {question.choices.length === 0 ? (
@@ -213,7 +213,7 @@ function ChoiceRow({ id, choice, children }: Readonly<{ id: string; choice: Assi
         <span className="flex flex-wrap items-center gap-1.5">
           <span id={`${id}-label`} className="break-words font-medium text-foreground">{choice.label}</span>
           {choice.recommended && (
-            <span id={`${id}-recommended`} className="bg-primary/10 px-1 py-px text-[10px] font-medium text-primary">
+            <span id={`${id}-recommended`} className="bg-primary/10 px-1 py-px text-2xs font-medium text-primary">
               {t.questionRecommended}
             </span>
           )}

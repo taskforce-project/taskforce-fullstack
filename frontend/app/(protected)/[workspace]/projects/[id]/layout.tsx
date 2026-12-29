@@ -156,12 +156,12 @@ export default function ProjectLayout({ children }: { readonly children: React.R
                   name={m.displayName ?? m.email}
                   avatarUrl={m.avatarUrl}
                   className="h-7 w-7 ring-2 ring-background"
-                  fallbackClassName="text-[9px]"
+                  fallbackClassName="text-[0.5625rem]"
                 />
               ))}
               {(project?.members?.length ?? 0) > 3 && (
                 <div className="h-7 w-7 rounded-full bg-muted ring-2 ring-background flex items-center justify-center">
-                  <span className="text-[9px] text-muted-foreground">+{(project?.members?.length ?? 0) - 3}</span>
+                  <span className="text-[0.5625rem] text-muted-foreground">+{(project?.members?.length ?? 0) - 3}</span>
                 </div>
               )}
             </div>

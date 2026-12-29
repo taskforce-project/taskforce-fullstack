@@ -150,7 +150,7 @@ export function ProjectIconPicker({ value, onChange }: Readonly<ProjectIconPicke
             title="Choose icon or upload image"
           >
             <ProjectIcon iconUrl={value} size={28} className="rounded-md border-0 bg-transparent" />
-            <span className="text-[10px] text-muted-foreground group-hover:text-foreground transition-colors">
+            <span className="text-2xs text-muted-foreground group-hover:text-foreground transition-colors">
               {value ? "Change" : "Choose"}
             </span>
           </button>

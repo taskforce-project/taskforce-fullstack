@@ -258,7 +258,7 @@ function DraftView({ draft, t, members, raw, onRaw }: Readonly<{
           {raw ? t.hideFormat : t.showFormat}
         </button>
         {raw && (
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-[11px]">
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-2xs">
             {JSON.stringify(draft.rules, null, 2)}
           </pre>
         )}

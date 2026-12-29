@@ -156,14 +156,14 @@ export function RedistributionDialog({ slug, targetUserId, trigger, onApplied }:
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-xs">{r.issueTitle}</span>
-                  <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <span className="flex items-center gap-1 text-2xs text-muted-foreground">
                     <span className="truncate">{r.fromName}</span>
                     <ArrowRight className="size-2.5 shrink-0" />
                     <span className="truncate font-medium text-foreground">{r.toName}</span>
                     <span className="truncate">· {r.projectName}</span>
                   </span>
                 </span>
-                <Badge variant="secondary" className="shrink-0 text-[10px]">{r.toScore}%</Badge>
+                <Badge variant="secondary" className="shrink-0 text-2xs">{r.toScore}%</Badge>
               </button>
             ))}
           </div>

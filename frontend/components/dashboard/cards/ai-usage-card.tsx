@@ -70,7 +70,7 @@ export function AiUsageCard({ slug, refreshToken }: DashboardCardBodyProps) {
         />
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between text-2xs text-muted-foreground">
         <span className="tabular-nums">
           {unlimited
             ? "Unlimited"
@@ -78,7 +78,7 @@ export function AiUsageCard({ slug, refreshToken }: DashboardCardBodyProps) {
         </span>
         <span className="tabular-nums">{usage.requestCount.toLocaleString("en-US")} requests</span>
       </div>
-      <p className="text-[11px] text-muted-foreground/70">
+      <p className="text-2xs text-subtle">
         Reset on {new Date(usage.resetAt).toLocaleDateString("en-US")}
       </p>
     </div>

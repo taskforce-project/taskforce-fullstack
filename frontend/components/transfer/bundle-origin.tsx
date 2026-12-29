@@ -43,8 +43,8 @@ export function BundleOrigin({ value, onChange, disabled = false }: Readonly<{
           </label>
         ))}
       </div>
-      <p id={hintId} className="text-[11px] text-muted-foreground">{t.hint}</p>
-      {value === null && <p className="text-[11px] text-muted-foreground">{t.answerFirst}</p>}
+      <p id={hintId} className="text-2xs text-muted-foreground">{t.hint}</p>
+      {value === null && <p className="text-2xs text-muted-foreground">{t.answerFirst}</p>}
     </fieldset>
   )
 }

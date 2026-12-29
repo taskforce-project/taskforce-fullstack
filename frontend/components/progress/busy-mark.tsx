@@ -13,7 +13,7 @@ export function BusyMark({ short, text, announced = true }: Readonly<{ short: st
   return (
     <>
       <Named name={text} wide>
-        <span aria-hidden className="flex shrink-0 items-center gap-1 text-[11px] tabular-nums text-muted-foreground">
+        <span aria-hidden className="flex shrink-0 items-center gap-1 text-2xs tabular-nums text-muted-foreground">
           <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" />
           {short}
         </span>

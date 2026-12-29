@@ -57,7 +57,7 @@ function Counts({ added, removed, t }: Readonly<{ added: number; removed: number
 function Line({ row, plain, t, onComment }: Readonly<{ row: DiffLine; plain: boolean; t: Words; onComment: ((row: DiffLine) => void) | null }>) {
   const marker = row.kind === "add" ? "+" : row.kind === "del" ? "−" : ""
   return (
-    <div className={cn("group/line relative flex min-w-0 font-mono text-[12px] leading-5",
+    <div className={cn("group/line relative flex min-w-0 font-mono text-xs leading-5",
       row.kind === "add" && "bg-chart-3/10", row.kind === "del" && "bg-chart-2/10")}>
       {!plain && <span className="w-9 shrink-0 select-none pr-1.5 text-right tabular-nums text-muted-foreground">{row.oldLine ?? ""}</span>}
       <span className="w-9 shrink-0 select-none pr-1.5 text-right tabular-nums text-muted-foreground">{row.newLine ?? ""}</span>
@@ -155,7 +155,7 @@ function FileDiff({ slug, runId, file, canComment, t }: Readonly<{ slug: string;
     <div className="overflow-hidden py-1" role="group" aria-label={file.path}>
       {rows.map((row) => {
         if (row.kind === "gap") {
-          return <div key={row.key} title={t.diff.gap} aria-label={t.diff.gap} className="select-none bg-muted/50 px-3 text-center font-mono text-[11px] leading-5 text-muted-foreground">⋯</div>
+          return <div key={row.key} title={t.diff.gap} aria-label={t.diff.gap} className="select-none bg-muted/50 px-3 text-center font-mono text-2xs leading-5 text-muted-foreground">⋯</div>
         }
         const target = commentTarget(row)
         const here = onFile.filter((comment) => comment.side === target.side && comment.line === target.line)
@@ -204,7 +204,7 @@ function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonl
           className={cn("flex h-full min-w-0 flex-1 items-center gap-2 pl-1 text-left text-xs", FOCUS)}>
           <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} />
           <span title={t.kinds[file.status]} className="shrink-0"><Icon className="size-3.5 text-muted-foreground" aria-label={t.kinds[file.status]} /></span>
-          <span className="flex min-w-0 items-baseline font-mono text-[12px]" title={file.path}>
+          <span className="flex min-w-0 items-baseline font-mono text-xs" title={file.path}>
             {dir && <span className="truncate text-muted-foreground">{dir}</span>}
             <span className="shrink-0 text-foreground">{name}</span>
           </span>

@@ -60,8 +60,8 @@ export function PaletteWheel({ destinations, selected, onSelect, onOpen }: Reado
         onPick={onOpen}
         className="w-full"
       >
-        <span className="px-1 text-[15px] font-semibold leading-tight text-foreground">{here?.name ?? title}</span>
-        {caption && <span className="mt-1 max-w-[88px] text-[11px] leading-tight text-muted-foreground">{caption}</span>}
+        <span className="px-1 text-[0.9375rem] font-semibold leading-tight text-foreground">{here?.name ?? title}</span>
+        {caption && <span className="mt-1 max-w-[88px] text-2xs leading-tight text-muted-foreground">{caption}</span>}
       </Dial>
     </div>
   )

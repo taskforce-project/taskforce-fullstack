@@ -305,7 +305,7 @@ export function Composer({ variant, inputRef, onToggle }: Readonly<{
             aria-autocomplete="list"
             aria-activedescendant={current ? optionDomId(listId, current) : undefined}
             style={{ maxHeight: LINE_PX * MAX_LINES }}
-            className="block w-full resize-none bg-transparent text-sm leading-5 outline-none placeholder:text-muted-foreground/60"
+            className="block w-full resize-none bg-transparent text-sm leading-5 outline-none placeholder:text-subtle"
           />
         </div>
         <div className="flex h-11 items-center gap-1 px-2 pb-1">

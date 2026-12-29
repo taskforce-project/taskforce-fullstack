@@ -46,7 +46,7 @@ function CallLine({ call }: { call: EvalDraftCall }) {
         <span className={status.tone}>{status.label}</span>
         {call.read && <span className="text-muted-foreground">· kept for the replay</span>}
       </p>
-      <p className="truncate font-mono text-[11px] text-muted-foreground" title={call.arguments}>{call.arguments}</p>
+      <p className="truncate font-mono text-2xs text-muted-foreground" title={call.arguments}>{call.arguments}</p>
     </li>
   )
 }

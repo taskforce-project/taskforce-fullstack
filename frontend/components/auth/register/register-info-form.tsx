@@ -256,7 +256,7 @@ export function SignupForm({
                 }}
               />
             </div>
-            <span className="text-[10px] font-medium" style={{ color: strengthColor }}>
+            <span className="text-2xs font-medium" style={{ color: strengthColor }}>
               {strengthLabel}
             </span>
           </div>
@@ -323,8 +323,8 @@ export function SignupForm({
           <p
             className={
               afficheCaseACocher
-                ? "mt-1.5 pl-6 text-[11px] leading-snug"
-                : "mt-2 text-[11px] leading-snug"
+                ? "mt-1.5 pl-6 text-2xs leading-snug"
+                : "mt-2 text-2xs leading-snug"
             }
             style={{ color: "var(--label-quaternary)" }}
           >

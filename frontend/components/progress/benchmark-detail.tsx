@@ -64,7 +64,7 @@ export function BenchmarkDetail({ slug, row, tasks, models }: Readonly<{
         <section aria-label={t.canGiveTitle} className="flex flex-col gap-1">
           <div className="flex h-5 items-baseline justify-between gap-2">
             <h4 className="font-medium text-foreground">{t.canGiveTitle}</h4>
-            <p className="truncate text-[11px] text-muted-foreground">{fillText(t.indicative, { cases: detail.cases })}</p>
+            <p className="truncate text-2xs text-muted-foreground">{fillText(t.indicative, { cases: detail.cases })}</p>
           </div>
           {detail.tasks.map((task) => (
             <TaskBlock
@@ -119,7 +119,7 @@ function AboutModel({ slug, row, table }: Readonly<{ slug: string; row: Benchmar
       {(family || onDisk) && <p>{[family, onDisk].filter(Boolean).join(" ")}</p>}
       {words.map((item) => (
         <p key={item.word}>
-          <span className="font-mono text-[11px] text-foreground">{item.word}</span>
+          <span className="font-mono text-2xs text-foreground">{item.word}</span>
           {`: ${item.meaning}.`}
         </p>
       ))}
@@ -153,7 +153,7 @@ function CapabilityMeasures({ table, row }: Readonly<{ table: ModelCapabilityTab
     <section aria-label={t.canDoTitle} className="flex flex-col gap-0.5">
       <div className="flex h-5 items-baseline justify-between gap-2">
         <h4 className="font-medium text-foreground">{t.canDoTitle}</h4>
-        <p className="truncate text-[11px] text-muted-foreground">
+        <p className="truncate text-2xs text-muted-foreground">
           {row.measuredAt ? fillModelText(tm.measuredOn, { date: dayOf(row.measuredAt) }) : tp.notMeasuredYet}
         </p>
       </div>
@@ -168,7 +168,7 @@ function CapabilityMeasures({ table, row }: Readonly<{ table: ModelCapabilityTab
               <div className="min-w-0 flex-1">
                 <div className="flex items-baseline justify-between gap-2">
                   <span className="shrink-0 font-medium text-foreground">{label}</span>
-                  <span className="min-w-0 text-right text-[11px] tabular-nums text-muted-foreground">{text}</span>
+                  <span className="min-w-0 text-right text-2xs tabular-nums text-muted-foreground">{text}</span>
                 </div>
                 {info && <p className="text-muted-foreground">{info.description}</p>}
               </div>
@@ -202,7 +202,7 @@ function TaskBlock({ slug, model, task, info }: Readonly<{
         <VerdictMark verdict={task.verdict} judge={task.judge} name={word} />
         <span className="shrink-0 text-foreground">{word}</span>
         {judge && <span className="min-w-0 truncate text-muted-foreground">{judge}</span>}
-        <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+        <span className="ml-auto shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">
           {task.measured === task.total ? `${task.passed}/${task.total}` : fillText(t.partly, { measured: task.measured, total: task.total })}
         </span>
       </div>
@@ -252,7 +252,7 @@ function CaseRow({ slug, model, item }: Readonly<{ slug: string; model: string; 
           <span className={cn("min-w-0 flex-1 truncate", played ? "text-foreground" : "text-muted-foreground")}>{item.title}</span>
         </Named>
         {judge && <span className="shrink-0 text-muted-foreground">{judge}</span>}
-        {played && <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{timeText(item.durationMs, t)}</span>}
+        {played && <span className="shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">{timeText(item.durationMs, t)}</span>}
         {played && <ChevronRight className={cn("size-3 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} aria-hidden="true" />}
       </button>
       {open && played && item.tooSlow && (
@@ -268,7 +268,7 @@ function CaseRow({ slug, model, item }: Readonly<{ slug: string; model: string; 
               {item.calls.map((call, index) => (
                 <li key={`${call.tool}-${index}`} className="min-w-0">
                   <Named name={call.arguments} wide>
-                    <span className="block truncate font-mono text-[11px] text-muted-foreground">{call.tool} {call.arguments}</span>
+                    <span className="block truncate font-mono text-2xs text-muted-foreground">{call.tool} {call.arguments}</span>
                   </Named>
                 </li>
               ))}
@@ -332,7 +332,7 @@ function TrialLine({ trial, tasks, model }: Readonly<{ trial: BlindTrialResult; 
         <div className="flex flex-col gap-1 py-1 pl-5">
           {trial.answers.map((answer) => (
             <div key={answer.letter}>
-              <p className="truncate font-mono text-[11px] text-muted-foreground">{trial.answers.length === 1 ? answer.model : `${answer.letter} · ${answer.model}`}</p>
+              <p className="truncate font-mono text-2xs text-muted-foreground">{trial.answers.length === 1 ? answer.model : `${answer.letter} · ${answer.model}`}</p>
               <pre className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words font-sans text-xs text-foreground">
                 {answer.tooSlow ? fillText(t.trialTooSlow, { minutes: BUDGET_MINUTES }) : answer.answer}
               </pre>

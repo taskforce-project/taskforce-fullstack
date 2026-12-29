@@ -152,14 +152,14 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
       </span>
 
       {connection === null && (
-        <p className="flex items-center gap-2 text-[11px] text-muted-foreground">
+        <p className="flex items-center gap-2 text-2xs text-muted-foreground">
           <Loader2 className="size-3 animate-spin" /> Checking Claude Code&apos;s connection to TaskForce…
         </p>
       )}
 
       {connection !== null && !connection.connected && (
         <>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             Work on your issues from your own Claude Code, in a terminal or your editor: it reads and updates them with
             your rights while this app is open. TaskForce adds itself to Claude Code with a personal access token made
             for it.
@@ -175,7 +175,7 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
 
       {connection?.connected && !connection.current && (
         <>
-          <p className="text-[11px] text-ink-yellow">
+          <p className="text-2xs text-ink-yellow">
             Claude Code still points to a previous address of this app: connect it again.
           </p>
           <div>
@@ -189,7 +189,7 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
 
       {connection?.connected && connection.current && (
         <>
-          <p className="flex items-center gap-1.5 text-[11px] text-foreground">
+          <p className="flex items-center gap-1.5 text-2xs text-foreground">
             <CircleCheck className="size-3.5 shrink-0 text-ink-green" /> Your Claude Code is connected to this workspace.
           </p>
           <CopyableCode label="In any project, ask Claude Code for example" text="List my TaskForce issues and pick one to work on." />

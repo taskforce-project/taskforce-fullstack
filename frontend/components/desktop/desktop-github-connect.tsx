@@ -100,7 +100,7 @@ export function DesktopGitHubConnect({ purpose }: Readonly<{ purpose: string }>)
             </Button>
             <Button size="sm" variant="ghost" onClick={cancelGitHubSignIn}>Cancel</Button>
           </div>
-          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <p className="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <Loader2 className="size-3 animate-spin" /> Waiting for GitHub…
           </p>
         </div>

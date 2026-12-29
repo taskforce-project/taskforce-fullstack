@@ -25,7 +25,7 @@ export function ComposerQueue({ slug }: Readonly<{ slug: string }>) {
       {queue.map((message, index) => {
         const removeLabel = fillText(t.queueRemove, { text: message.text })
         return (
-          <li key={message.id} className="flex h-7 items-center gap-2 rounded-md bg-muted pl-2.5 pr-0.5 text-xs text-foreground/90">
+          <li key={message.id} className="flex h-7 items-center gap-2 rounded-md bg-muted pl-2.5 pr-0.5 text-xs text-foreground">
             <span className="min-w-0 flex-1 truncate" title={message.text}>{message.text}</span>
             {index === 0 && halted && !busy && (
               <button

@@ -177,7 +177,7 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
                   {v.digest && (
                     <details>
                       <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t.digest}</summary>
-                      <code className="break-all font-mono text-[11px] text-muted-foreground">{v.digest}</code>
+                      <code className="break-all font-mono text-2xs text-muted-foreground">{v.digest}</code>
                     </details>
                   )}
                 </li>

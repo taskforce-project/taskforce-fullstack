@@ -51,11 +51,11 @@ function ContributionGraph({ heatmap }: Readonly<{ heatmap: HeatWeek[] }>) {
       </div>
 
       <div className="flex items-center justify-end gap-1.5 mt-2">
-        <span className="text-[10px] text-muted-foreground">Less</span>
+        <span className="text-2xs text-muted-foreground">Less</span>
         {HEAT_COLORS.map((c) => (
           <div key={c} className={cn("h-3 w-3 rounded-sm", c)} />
         ))}
-        <span className="text-[10px] text-muted-foreground">More</span>
+        <span className="text-2xs text-muted-foreground">More</span>
       </div>
     </div>
   )

@@ -106,7 +106,7 @@ function PriorityChip({ priority }: { readonly priority: IssuePriority }) {
   const p = PRIORITY_CHIP[priority]
   if (!p) return null
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium leading-none", p.cls)}>
+    <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-2xs font-medium leading-none", p.cls)}>
       <Flag className="size-2.5 shrink-0" strokeWidth={2.5} />
       {p.label}
     </span>
@@ -136,7 +136,7 @@ function DueChip({ due }: { readonly due?: string | null }) {
   const label = formatDue(due)
   if (!label) return null
   return (
-    <span className={cn("inline-flex items-center gap-1 text-[11px] tabular-nums",
+    <span className={cn("inline-flex items-center gap-1 text-2xs tabular-nums",
       isDueSoon(due) ? "text-ink-yellow" : "text-muted-foreground")}>
       <CalendarDays className="size-3 shrink-0" strokeWidth={2.25} />
       {label}
@@ -193,7 +193,7 @@ function IssueCard({
           {issue.labels.map((label) => (
             <span
               key={label.id}
-              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-none"
+              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-2xs font-medium leading-none"
               style={{ color: label.color, borderColor: `${label.color}40`, backgroundColor: `${label.color}15` }}
             >
               {label.name}
@@ -217,10 +217,10 @@ function IssueCard({
       <div className="mt-3 h-px bg-border/60" />
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
+          <span className="shrink-0 font-mono text-2xs text-muted-foreground">{issue.identifier}</span>
           <DueChip due={issue.dueDate} />
           {issue.storyPoints != null && (
-            <span className="inline-flex shrink-0 items-center rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+            <span className="inline-flex shrink-0 items-center rounded bg-muted px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
               {issue.storyPoints} pts
             </span>
           )}
@@ -233,7 +233,7 @@ function IssueCard({
               name={issue.assignee.displayName ?? issue.assignee.email}
               avatarUrl={issue.assignee.avatarUrl}
               className="size-5"
-              fallbackClassName="text-[9px]"
+              fallbackClassName="text-[0.5625rem]"
             />
           )}
 
@@ -284,7 +284,7 @@ function IssueCardPreview({ issue }: { readonly issue: Issue }) {
           {issue.labels.map((label) => (
             <span
               key={label.id}
-              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-none"
+              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-2xs font-medium leading-none"
               style={{ color: label.color, borderColor: `${label.color}40`, backgroundColor: `${label.color}15` }}
             >
               {label.name}
@@ -299,7 +299,7 @@ function IssueCardPreview({ issue }: { readonly issue: Issue }) {
       <div className="mt-3 h-px bg-border/60" />
       <div className="mt-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
+          <span className="font-mono text-2xs text-muted-foreground">{issue.identifier}</span>
           <DueChip due={issue.dueDate} />
         </div>
         {issue.assignee && (
@@ -308,7 +308,7 @@ function IssueCardPreview({ issue }: { readonly issue: Issue }) {
             name={issue.assignee.displayName ?? issue.assignee.email}
             avatarUrl={issue.assignee.avatarUrl}
             className="size-5"
-            fallbackClassName="text-[9px]"
+            fallbackClassName="text-[0.5625rem]"
           />
         )}
       </div>
@@ -388,12 +388,12 @@ function BoardColumn({
             onChange={(e) => setEditName(e.target.value)}
             onKeyDown={onEditKeyDown}
             onBlur={commitEdit}
-            className="min-w-0 flex-1 border-b border-ring bg-transparent text-[13px] font-medium tracking-[-0.005em] text-foreground outline-none"
+            className="min-w-0 flex-1 border-b border-ring bg-transparent text-ui font-medium tracking-[-0.005em] text-foreground outline-none"
           />
         ) : (
           <button
             type="button"
-            className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[13px] font-medium tracking-[-0.005em] text-foreground hover:text-foreground"
+            className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-ui font-medium tracking-[-0.005em] text-foreground hover:text-foreground"
             onDoubleClick={startEdit}
             onKeyDown={(e) => e.key === "Enter" && startEdit()}
             title="Double-click to rename"
@@ -401,7 +401,7 @@ function BoardColumn({
             {status.name}
           </button>
         )}
-        <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-md bg-muted px-1 text-[11px] font-medium tabular-nums text-muted-foreground">
+        <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-md bg-muted px-1 text-2xs font-medium tabular-nums text-muted-foreground">
           {issues.length}
         </span>
 
@@ -419,7 +419,7 @@ function BoardColumn({
               Rename
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-[10px] font-normal text-muted-foreground">Color</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">Color</DropdownMenuLabel>
             <div className="px-2 py-1.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
               <ColorPicker value={status.color} onChange={(c) => onChangeColor(status.id, c)} />
             </div>

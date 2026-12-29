@@ -109,7 +109,7 @@ export function Sparkline({
   const hasSignal = values.some((v) => v > 0)
   if (values.length === 0 || (!hasSignal && !renderZero)) {
     return (
-      <div className={cn("flex items-center text-[10px] text-muted-foreground/50", className)} style={{ height }}>
+      <div className={cn("flex items-center text-2xs text-subtle", className)} style={{ height }}>
         {emptyLabel}
       </div>
     )

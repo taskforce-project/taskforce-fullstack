@@ -174,7 +174,7 @@ function CycleCard({ cycle, slug, reload }: Readonly<{ cycle: Cycle; slug: strin
               <Badge
                 variant="outline"
                 className={cn(
-                  "text-[10px] px-1.5 py-0 h-4 border font-medium",
+                  "text-2xs px-1.5 py-0 h-4 border font-medium",
                   cycle.status === "active"    && "border-shape-green/30 bg-shape-green/10 text-ink-green",
                   cycle.status === "upcoming"  && "border-transparent bg-tint-blue text-ink-blue",
                   cycle.status === "completed" && "border-border bg-muted/50 text-muted-foreground",
@@ -243,17 +243,17 @@ function CycleCard({ cycle, slug, reload }: Readonly<{ cycle: Cycle; slug: strin
           {/* Mini breakdown */}
           <div className="flex items-center gap-3 mt-0.5">
             {cycle.issues.inProgress > 0 && (
-              <span className="flex items-center gap-1 text-[10px] text-ink-blue">
+              <span className="flex items-center gap-1 text-2xs text-ink-blue">
                 <RefreshCw className="h-3 w-3" />{cycle.issues.inProgress}
               </span>
             )}
             {cycle.issues.todo > 0 && (
-              <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1 text-2xs text-muted-foreground">
                 <CircleDot className="h-3 w-3" />{cycle.issues.todo}
               </span>
             )}
             {cycle.issues.cancelled > 0 && (
-              <span className="text-[10px] text-muted-foreground/50">{cycle.issues.cancelled} cancelled</span>
+              <span className="text-2xs text-subtle">{cycle.issues.cancelled} cancelled</span>
             )}
           </div>
         </div>
@@ -304,7 +304,7 @@ function CycleSection({ title, cycles, defaultOpen = true, slug, reload }: Reado
       >
         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", !open && "-rotate-90")} />
         {title}
-        <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-semibold">
+        <Badge variant="outline" className="h-4 px-1.5 text-2xs font-semibold">
           {cycles.length}
         </Badge>
       </button>

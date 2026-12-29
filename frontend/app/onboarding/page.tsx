@@ -464,7 +464,7 @@ function OnboardingWizard() {
                 />
                 {/* Indice clavier : rappelle qu'on valide avec Entrée. */}
                 <kbd
-                  className="pointer-events-none absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium"
+                  className="pointer-events-none absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded border px-1.5 py-0.5 text-2xs font-medium"
                   style={{ borderColor: "var(--border)", background: "var(--muted)", color: "var(--label-tertiary)" }}
                 >
                   ↵ Enter

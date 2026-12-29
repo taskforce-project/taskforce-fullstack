@@ -144,7 +144,7 @@ function IssueRow({
           name={issue.assignee.displayName ?? issue.assignee.email}
           avatarUrl={issue.assignee.avatarUrl}
           className="h-6 w-6 shrink-0"
-          fallbackClassName="text-[9px]"
+          fallbackClassName="text-[0.5625rem]"
         />
       ) : (
         <div className="size-6 rounded-full border border-dashed border-border shrink-0" />
@@ -512,7 +512,7 @@ export default function CycleDetailPage() {
                   <span className="text-xs font-medium text-muted-foreground">
                     {getCategoryLabel(cat)}
                   </span>
-                  <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px]">{group.length}</Badge>
+                  <Badge variant="secondary" className="h-4 min-w-4 px-1 text-2xs">{group.length}</Badge>
                 </div>
                 <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
                   {group.map((issue) => (

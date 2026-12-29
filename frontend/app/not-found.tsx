@@ -26,7 +26,7 @@ export default function NotFound() {
       {/* Content */}
       <div className="relative z-30 flex flex-col items-center gap-8 px-6 text-center">
         {/* Logo */}
-        <div className="flex items-center gap-3 text-foreground/90">
+        <div className="flex items-center gap-3 text-foreground">
           <Image
             src="/assets/logo/logo_taskforce_tp.png"
             alt="TaskForce"

@@ -10,7 +10,7 @@ const TONE: Readonly<Record<Sign, string>> = {
   failed: "text-ink-red",
   // Ni la couleur d'un raté ni celle d'un réussi : « trop lent » parle de la machine, pas du modèle (R142).
   slow: "text-muted-foreground",
-  none: "text-muted-foreground/60",
+  none: "text-subtle",
 }
 
 /** Le dessin d'un signe, 16 px de large : point plein, demi-point, cercle, cadran, tiret (« Le dessin », séance n°19 ; R142). */

@@ -183,7 +183,7 @@ export function NavUser() {
                   {t.shell.manageCookies}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground/70" title={version.title}>
+              <DropdownMenuLabel className="text-2xs font-normal text-subtle" title={version.title}>
                 TaskForce {version.label}
               </DropdownMenuLabel>
             </DropdownMenuContent>

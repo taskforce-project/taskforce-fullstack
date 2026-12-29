@@ -120,7 +120,7 @@ export function DashboardGrid({ slug, cards, globalRange, refreshToken, onAddCar
             type="button"
             onClick={onAddCard}
             aria-label="Add a card"
-            className="flex min-h-[230px] items-center justify-center rounded-xl border border-dashed border-border text-muted-foreground/50 transition-colors hover:border-primary/40 hover:bg-muted/30 hover:text-primary"
+            className="flex min-h-[230px] items-center justify-center rounded-xl border border-dashed border-border text-subtle transition-colors hover:border-primary/40 hover:bg-muted/30 hover:text-primary"
           >
             <Plus className="size-5" />
           </button>

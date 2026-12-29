@@ -232,7 +232,7 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                       name={u.displayName ?? u.email}
                       avatarUrl={u.avatarUrl}
                       className="size-5"
-                      fallbackClassName="text-[8px]"
+                      fallbackClassName="text-[0.5rem]"
                     />
                     <span className="max-w-[140px] truncate">{u.displayName ?? u.email}</span>
                     <button type="button" onClick={() => removeUser(u.id)} className="text-muted-foreground hover:text-foreground">
@@ -268,7 +268,7 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                         name={u.displayName ?? u.email}
                         avatarUrl={u.avatarUrl}
                         className="size-6"
-                        fallbackClassName="text-[9px]"
+                        fallbackClassName="text-[0.5625rem]"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-sm">{u.displayName ?? u.email}</p>
@@ -537,7 +537,7 @@ export default function MembersPage() {
         const label = m.displayName ?? m.email
         return (
           <span className="flex min-w-0 items-center gap-2">
-            <UserAvatar email={m.email} name={label} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[8px] font-semibold" />
+            <UserAvatar email={m.email} name={label} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[0.5rem] font-semibold" />
             {slug ? (
               <Link href={`/${slug}/members/${m.id}`} className="truncate hover:underline">{label}</Link>
             ) : (
@@ -603,13 +603,13 @@ export default function MembersPage() {
       className: "hidden xl:table-cell",
       render: (m) => {
         const profile = profilesByUser[m.userId]
-        if (!profile || profile.skills.length === 0) return <span className="text-[10px] text-muted-foreground/40">-</span>
+        if (!profile || profile.skills.length === 0) return <span className="text-2xs text-subtle">-</span>
         return (
           <div className="flex flex-wrap items-center gap-1">
             {profile.skills.slice(0, 3).map((s) => (
-              <span key={s} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{s}</span>
+              <span key={s} className="rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">{s}</span>
             ))}
-            {profile.skills.length > 3 && <span className="text-[10px] text-muted-foreground">+{profile.skills.length - 3}</span>}
+            {profile.skills.length > 3 && <span className="text-2xs text-muted-foreground">+{profile.skills.length - 3}</span>}
           </div>
         )
       },
@@ -621,13 +621,13 @@ export default function MembersPage() {
       className: "hidden xl:table-cell",
       render: (m) => {
         const list = projectsByUser.get(m.userId) ?? []
-        if (list.length === 0) return <span className="text-[10px] text-muted-foreground/40">-</span>
+        if (list.length === 0) return <span className="text-2xs text-subtle">-</span>
         return (
           <div className="flex flex-wrap items-center gap-1">
             {list.slice(0, 2).map((p) => (
-              <span key={p.id} className="max-w-[90px] truncate rounded-full border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">{p.name}</span>
+              <span key={p.id} className="max-w-[90px] truncate rounded-full border border-border px-1.5 py-0.5 text-2xs text-muted-foreground">{p.name}</span>
             ))}
-            {list.length > 2 && <span className="text-[10px] text-muted-foreground">+{list.length - 2}</span>}
+            {list.length > 2 && <span className="text-2xs text-muted-foreground">+{list.length - 2}</span>}
           </div>
         )
       },

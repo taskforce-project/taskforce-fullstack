@@ -91,7 +91,7 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
             <span className="text-sm font-semibold text-foreground">{issueTitle}</span>
             <span className="text-muted-foreground">{who}</span>
           </div>
-          <span className="border border-shape-green/40 px-1.5 py-0.5 text-[11px] text-ink-green">{r.ready}</span>
+          <span className="border border-shape-green/40 px-1.5 py-0.5 text-2xs text-ink-green">{r.ready}</span>
         </div>
       )}
 
@@ -233,7 +233,7 @@ type Gesture = "apply" | "discard" | "done" | "retry"
 function Zone({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
   return (
     <div className="flex flex-col gap-1.5 border-b border-border px-3 py-2.5">
-      <span className="text-[11px] font-medium text-muted-foreground">{label}</span>
+      <span className="text-2xs font-medium text-muted-foreground">{label}</span>
       {children}
     </div>
   )

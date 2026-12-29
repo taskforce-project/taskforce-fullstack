@@ -334,7 +334,7 @@ export function CreateIssueDialog({
                         name={currentAssignee.displayName ?? currentAssignee.email}
                         avatarUrl={currentAssignee.avatarUrl}
                         className="size-4"
-                        fallbackClassName="text-[8px]"
+                        fallbackClassName="text-[0.5rem]"
                       />
                     ) : (
                       <User className="size-3.5 text-muted-foreground" />
@@ -356,7 +356,7 @@ export function CreateIssueDialog({
                         name={m.displayName ?? m.email}
                         avatarUrl={m.avatarUrl}
                         className="size-5"
-                        fallbackClassName="text-[9px]"
+                        fallbackClassName="text-[0.5625rem]"
                       />
                       {m.displayName ?? m.email}
                     </DropdownMenuItem>
@@ -408,7 +408,7 @@ export function CreateIssueDialog({
                   </span>
                   <div className="flex items-center gap-2">
                     {suggestion.fallbackUsed && (
-                      <span className="text-[10px] text-ink-yellow">AI fallback</span>
+                      <span className="text-2xs text-ink-yellow">AI fallback</span>
                     )}
                     <span className="text-sm font-bold text-primary tabular-nums">{suggestion.recommended.score}%</span>
                   </div>
@@ -420,18 +420,18 @@ export function CreateIssueDialog({
                     name={suggestion.recommended.displayName ?? suggestion.recommended.email}
                     avatarUrl={suggestion.recommended.avatarUrl}
                     className="size-7 shrink-0"
-                    fallbackClassName="text-[10px]"
+                    fallbackClassName="text-2xs"
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-foreground truncate">
                       {suggestion.recommended.displayName ?? suggestion.recommended.email}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-2xs text-muted-foreground">
                       {suggestion.recommended.openIssues} open · {suggestion.recommended.availability}% avail.
                     </p>
                   </div>
                   {assigneeId === suggestion.recommended.userId ? (
-                    <Badge variant="secondary" className="text-[11px] gap-1">
+                    <Badge variant="secondary" className="text-2xs gap-1">
                       <Check className="size-3" /> Selected
                     </Badge>
                   ) : (
@@ -461,16 +461,16 @@ export function CreateIssueDialog({
                           key={c.userId}
                           type="button"
                           onClick={() => setAssigneeId(c.userId ?? undefined)}
-                          className="flex items-center gap-1.5 rounded-full border border-border bg-background/60 py-0.5 pl-0.5 pr-2 text-[11px] transition-colors hover:border-primary/40"
+                          className="flex items-center gap-1.5 rounded-full border border-border bg-background/60 py-0.5 pl-0.5 pr-2 text-2xs transition-colors hover:border-primary/40"
                         >
                           <UserAvatar
                             email={c.email}
                             name={c.displayName ?? c.email}
                             avatarUrl={c.avatarUrl}
                             className="size-4 shrink-0"
-                            fallbackClassName="text-[7px]"
+                            fallbackClassName="text-[0.4375rem]"
                           />
-                          <span className="font-medium text-foreground/80">{(c.displayName ?? c.email ?? "").split(" ")[0]}</span>
+                          <span className="font-medium text-foreground">{(c.displayName ?? c.email ?? "").split(" ")[0]}</span>
                           <span className="tabular-nums text-muted-foreground">{c.score}%</span>
                         </button>
                       ))}

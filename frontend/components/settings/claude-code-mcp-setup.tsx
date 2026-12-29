@@ -82,7 +82,7 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
       <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
         <KeyRound className="size-3.5 text-muted-foreground" /> Claude Code in your terminal
       </span>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-2xs text-muted-foreground">
         Work on your issues from your own Claude Code: it connects to the MCP server of this workspace with a personal
         access token. The token acts as you, and only on the MCP server.
       </p>
@@ -92,18 +92,18 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
           {tokens.map((token) => (
             <li key={token.id} className="flex items-center gap-2 px-2 py-1.5">
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
+                <p className="flex items-center gap-1.5 text-2xs font-medium text-foreground">
                   {token.name}
-                  <code className="rounded bg-muted px-1 text-[10px] font-normal">{token.hint}...</code>
+                  <code className="rounded bg-muted px-1 text-2xs font-normal">{token.hint}...</code>
                   {token.expired && <Badge variant="secondary" className="text-xs">Expired</Badge>}
                 </p>
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-2xs text-muted-foreground">
                   Created {shortDate(token.createdAt)}
                   {token.lastUsedAt ? ` · last used ${shortDate(token.lastUsedAt)}` : " · never used"}
                   {token.expiresAt ? ` · ${token.expired ? "expired" : "expires"} ${shortDate(token.expiresAt)}` : " · no expiration"}
                 </p>
               </div>
-              <Button variant="ghost" size="sm" className="h-6 px-2 text-[10px] text-destructive" onClick={() => onRevoke(token)}>
+              <Button variant="ghost" size="sm" className="h-6 px-2 text-2xs text-destructive" onClick={() => onRevoke(token)}>
                 Revoke
               </Button>
             </li>
@@ -119,11 +119,11 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
 
       {creating && (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-40 flex-1 flex-col gap-1 text-[11px] text-muted-foreground">
+          <label className="flex min-w-40 flex-1 flex-col gap-1 text-2xs text-muted-foreground">
             Name
             <Input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} className="h-7 text-xs" />
           </label>
-          <label className="flex flex-col gap-1 text-[11px] text-muted-foreground">
+          <label className="flex flex-col gap-1 text-2xs text-muted-foreground">
             Expires
             <Select value={expiry} onValueChange={setExpiry}>
               <SelectTrigger className="h-7 w-36 text-xs" aria-label="Expiration"><SelectValue /></SelectTrigger>
@@ -143,10 +143,10 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
 
       {created && (
         <div className="flex flex-col gap-2">
-          <p className="text-[11px] font-medium text-ink-yellow">Copy it now: the token is shown only once.</p>
+          <p className="text-2xs font-medium text-ink-yellow">Copy it now: the token is shown only once.</p>
           <CopyableCode label="1. Add the TaskForce MCP server to Claude Code" text={claudeMcpAddCommand(slug, created.value)} />
           <CopyableCode label="2. Then ask Claude Code, for example" text="List my TaskForce issues and pick one to work on." />
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             Other MCP clients connect the same way: the server is {mcpServerUrl(slug)}, with the header
             Authorization: Bearer and your token. Revoke the token here when you no longer use it.
           </p>

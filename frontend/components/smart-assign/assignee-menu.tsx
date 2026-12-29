@@ -93,7 +93,7 @@ function CandidateFace({ c }: Readonly<{ c: SmartAssignCandidate }>) {
       name={c.displayName ?? c.email ?? "?"}
       avatarUrl={c.avatarUrl}
       className="size-5 shrink-0"
-      fallbackClassName="text-[8px]"
+      fallbackClassName="text-[0.5rem]"
     />
   )
 }
@@ -164,7 +164,7 @@ export function AssigneeMenu({
             </span>
           ) : assignee ? (
             <span className="flex min-w-0 items-center gap-1.5">
-              <UserAvatar email={assignee.email ?? undefined} name={assignee.name} avatarUrl={assignee.avatarUrl} className="size-4 shrink-0" fallbackClassName="text-[8px]" />
+              <UserAvatar email={assignee.email ?? undefined} name={assignee.name} avatarUrl={assignee.avatarUrl} className="size-4 shrink-0" fallbackClassName="text-[0.5rem]" />
               <span className="truncate">{assignee.name}</span>
             </span>
           ) : (
@@ -173,7 +173,7 @@ export function AssigneeMenu({
               Unassigned
             </span>
           )}
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground/70" />
+          <ChevronDown className="size-4 shrink-0 text-subtle" />
         </button>
       </PopoverTrigger>
 
@@ -242,7 +242,7 @@ export function AssigneeMenu({
                       <span className="truncate text-sm text-foreground">
                         {isAgent ? `Delegate to ${name}` : name}
                       </span>
-                      <span className="truncate text-[11px] text-muted-foreground" title={reason}>{reason}</span>
+                      <span className="truncate text-2xs text-muted-foreground" title={reason}>{reason}</span>
                     </span>
                     <Sparkles className="ml-auto size-3 shrink-0 self-center text-primary/60" />
                   </CommandItem>
@@ -276,7 +276,7 @@ export function AssigneeMenu({
                     onSelect={() => choose(() => onAssign(m.userId))}
                     className="gap-2"
                   >
-                    <UserAvatar email={m.email} name={name} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[8px]" />
+                    <UserAvatar email={m.email} name={name} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[0.5rem]" />
                     <span className="truncate">{name}</span>
                     {active && <Check className="ml-auto size-4 shrink-0 text-primary" />}
                   </CommandItem>

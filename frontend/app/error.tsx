@@ -42,7 +42,7 @@ export default function ErrorPage({ error, reset }: Readonly<ErrorPageProps>) {
       {/* Content */}
       <div className="relative z-30 flex flex-col items-center gap-8 px-6 text-center">
         {/* Logo */}
-        <div className="flex items-center gap-3 text-foreground/90">
+        <div className="flex items-center gap-3 text-foreground">
           <Image
             src="/assets/logo/logo_taskforce_tp.png"
             alt="TaskForce"
@@ -77,7 +77,7 @@ export default function ErrorPage({ error, reset }: Readonly<ErrorPageProps>) {
             back to your dashboard.
           </p>
           {digest && (
-            <p className="text-xs text-muted-foreground/50 font-mono mt-1">
+            <p className="text-xs text-subtle font-mono mt-1">
               ref: {digest}
             </p>
           )}
