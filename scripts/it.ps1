@@ -35,6 +35,8 @@ $api = (Resolve-Path "$PSScriptRoot/../backend/tf-api").Path
 $contracts = (Resolve-Path "$PSScriptRoot/../contracts").Path
 # Référence d'API publiée (`fern/openapi/openapi.json`), lue par ProcessApiReferenceTest sous /fern.
 $fern = (Resolve-Path "$PSScriptRoot/../fern").Path
+# Le document client de l'app desktop, publié par le site, lu par DesktopClientDocumentTest sous /landing-page.
+$landing = (Resolve-Path "$PSScriptRoot/../landing-page/public/mcp").Path
 
 # Builds Maven du poste : conteneurs `*-mvn` créés ou en cours, du plus récent au plus ancien.
 function Get-MavenBuilds {
@@ -57,7 +59,7 @@ try {
   elseif ($Test -eq "ALL") { $mvnArgs = @("clean", "test") }  # clean → exec JaCoCo propre
   else              { $mvnArgs = @("test", "-Dtest=$Test") }
   if ($Offline) { $mvnArgs = @("-o") + $mvnArgs }
-  $mvnArgs = $mvnArgs + @("-Dcontracts.dir=/contracts", "-Dfern.dir=/fern")
+  $mvnArgs = $mvnArgs + @("-Dcontracts.dir=/contracts", "-Dfern.dir=/fern", "-Dlanding.dir=/landing-page")
 
   # Un seul build Maven à la fois. Le conteneur créé, pas encore lancé, sert de ticket : on attend la
   # fin des autres `*-mvn`, on crée le sien, et seul le plus ancien des tickets passe. Deux runs qui
@@ -74,7 +76,8 @@ try {
       continue
     }
     docker create --rm --name $mvn --network $net `
-      -v "${api}:/app" -v "${contracts}:/contracts:ro" -v "${fern}:/fern:ro" -v "tf-m2:/root/.m2" `
+      -v "${api}:/app" -v "${contracts}:/contracts:ro" -v "${fern}:/fern:ro" -v "${landing}:/landing-page/public/mcp:ro" `
+      -v "tf-m2:/root/.m2" `
       -e "SPRING_DATASOURCE_URL=jdbc:postgresql://${pg}:5432/tf" `
       -e "SPRING_DATASOURCE_USERNAME=tf" -e "SPRING_DATASOURCE_PASSWORD=tf" `
       -w /app maven:3.9-eclipse-temurin-21 mvn @mvnArgs | Out-Null

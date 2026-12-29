@@ -432,9 +432,9 @@ public class McpOAuthService {
             conn.setAccountLabel(accountLabel(tok));
             tokenService.storeInitialTokens(conn, tok, new McpTokenService.OAuthGrant(row.getMcpUrl(), row.getMcpName(),
                 row.getIssuer(), row.getClientId(), row.getClientSecret(), row.getTokenEndpoint(),
-                row.getRevocationEndpoint(), row.getClientSource(), row.getResource()));
+                row.getRevocationEndpoint(), row.getClientSource(), row.getResource(), row.isAllowWrites()));
             ConnectorPreset.Api api = apiOf(row.getConnectorKey());
-            if (api != null) tokenService.markApi(conn, api.kind(), tok.path("scope").asText(null));
+            if (api != null) tokenService.markApi(conn, api.kind(), row.getScope(), tok.path("scope").asText(null));
             // La liste des outils, figée à la connexion (R158).
             conn.setToolsPin(null);
             workspaceMcp.pinQuietly(conn);

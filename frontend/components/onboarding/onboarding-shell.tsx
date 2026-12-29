@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Check, Menu } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { desktopBridge, IS_DESKTOP } from "@/lib/desktop";
+import { desktopBridge, IS_DESKTOP, isLocalAddress } from "@/lib/desktop";
 import { usePreferencesStore } from "@/lib/store/preferences-store";
 import { useFocusReturn } from "@/lib/hooks/use-focus-return";
 import { UserAvatar } from "@/components/ui/user-avatar";
@@ -149,7 +149,8 @@ export function OnboardingShell({
             <UserAvatar email={account.email} name={account.name} avatarUrl={account.avatarUrl} className="size-8" />
             <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium text-sidebar-foreground">{account.name}</span>
-              <span className="truncate text-xs text-muted-foreground">{account.email}</span>
+              {/* Un profil de l'app desktop sans compte : son adresse technique ne se montre pas (lib/desktop.ts). */}
+              {!isLocalAddress(account.email) && <span className="truncate text-xs text-muted-foreground">{account.email}</span>}
             </div>
           </div>
         </SidebarFooter>
@@ -208,7 +209,7 @@ export function OnboardingShell({
               <UserAvatar email={account.email} name={account.name} avatarUrl={account.avatarUrl} className="size-8" />
               <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium text-sidebar-foreground">{account.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{account.email}</span>
+                {!isLocalAddress(account.email) && <span className="truncate text-xs text-muted-foreground">{account.email}</span>}
               </div>
             </div>
           </div>

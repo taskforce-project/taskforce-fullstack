@@ -75,6 +75,6 @@ public class OneDriveDocumentWriter implements DocumentWriter {
     }
 
     private static boolean writes(Usable u) {
-        return WRITE_SCOPES.stream().anyMatch(u::grants);
+        return WRITE_SCOPES.stream().anyMatch(u::writes);
     }
 }

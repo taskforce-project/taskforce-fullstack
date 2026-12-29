@@ -1,15 +1,26 @@
 package com.taskforce.tf_api.core.service.mcp;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskforce.tf_api.core.enums.ConnectionState;
@@ -21,9 +32,12 @@ import com.taskforce.tf_api.core.repository.ConnectorConnectionRepository;
 import com.taskforce.tf_api.core.service.integration.ConnectorCatalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -142,12 +156,179 @@ class McpTokenServiceTest {
     }
 
     @Test
-    @DisplayName("validAccessToken : expire sans refresh token -> token courant (best-effort) ; refreshNow -> à refaire")
+    @DisplayName("une demande que l'éditeur refuse (400 invalid_request) -> connexion à refaire, aucun jeton rendu")
+    void refusedRequestNeedsReconnect() {
+        ConnectorConnection c = conn(EXPIRED);
+        when(client.postForm(eq("https://as.ex/token"), any()))
+            .thenThrow(new McpOAuthClient.OAuthError("refused", "invalid_request", 400));
+
+        assertThat(service.renew(c)).isEqualTo(McpTokenService.Renewal.reconnect());
+        assertThat(c.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        verify(repository).save(c);
+    }
+
+    @Test
+    @DisplayName("renew : une API d'éditeur ne garde que les portées demandées ; une connexion qui ne les a pas gardées ne va pas au-delà de ce qu'elle tenait")
+    void aRenewalKeepsOnlyTheAskedScopes() throws Exception {
+        when(client.postForm(eq("https://as.ex/token"), any())).thenReturn(om.readTree("{\"access_token\":\"NEW\","
+            + "\"expires_in\":3600,\"scope\":\"offline_access Files.Read.All Files.ReadWrite.All\"}"));
+        String api = EXPIRED.substring(0, EXPIRED.length() - 1) + ",\"apiKind\":\"microsoft-graph\"";
+
+        ConnectorConnection read = graph(11L, api + ",\"apiAsked\":\"offline_access Files.Read.All\",\"apiScope\":\"Files.Read.All\"}");
+        ConnectorConnection writes = graph(12L, api + ",\"apiAsked\":\"offline_access https://graph.microsoft.com/Files.ReadWrite.All\"}");
+        ConnectorConnection earlier = graph(13L, api + ",\"apiScope\":\"offline_access Files.Read.All\"}");
+        ConnectorConnection unknown = graph(14L, api + "}");
+        for (ConnectorConnection c : List.of(read, writes, earlier, unknown)) {
+            assertThat(service.renew(c).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+        }
+
+        assertThat(service.grantedScope(read)).isEqualTo("offline_access Files.Read.All");
+        assertThat(service.grantedScope(writes)).isEqualTo("offline_access Files.ReadWrite.All");
+        assertThat(service.grantedScope(earlier)).isEqualTo("offline_access Files.Read.All");
+        assertThat(service.grantedScope(unknown)).isEmpty();
+    }
+
+    private static ConnectorConnection graph(Long id, String config) {
+        return ConnectorConnection.builder().id(id).connectorKey("microsoft-365").config(config).build();
+    }
+
+    @Test
+    @DisplayName("markApi : les portées demandées se gardent, et parmi celles accordées, seulement elles")
+    void markApiKeepsTheAskedScopes() throws Exception {
+        ConnectorConnection c = conn("{}");
+
+        service.markApi(c, "microsoft-graph", "offline_access Files.Read.All",
+            "offline_access Files.Read.All https://graph.microsoft.com/Files.ReadWrite.All");
+
+        Map<String, String> config = om.readValue(c.getConfig(), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+        assertThat(config).containsEntry("apiKind", "microsoft-graph").containsEntry("apiAsked", "offline_access Files.Read.All")
+            .containsEntry("apiScope", "offline_access Files.Read.All");
+    }
+
+    @Test
+    @DisplayName("renew : part de la connexion telle qu'elle est en base, et c'est elle qui s'écrit")
+    void aRenewalStartsFromTheConnectionAsItIsNow() throws Exception {
+        String api = EXPIRED.substring(0, EXPIRED.length() - 1) + ",\"apiKind\":\"microsoft-graph\"";
+        ConnectorConnection held = graph(21L, api + ",\"apiAsked\":\"offline_access Files.ReadWrite.All\","
+            + "\"apiScope\":\"offline_access Files.ReadWrite.All\"}");
+        ConnectorConnection now = graph(21L, api.replace("\"RT\"", "\"RT-NOW\"") + ",\"apiAsked\":\"offline_access Files.Read.All\","
+            + "\"apiScope\":\"offline_access Files.Read.All\"}");
+        when(repository.findById(21L)).thenReturn(Optional.of(now));
+        when(client.postForm(eq("https://as.ex/token"), any())).thenReturn(om.readTree("{\"access_token\":\"NEW\","
+            + "\"expires_in\":3600,\"scope\":\"offline_access Files.Read.All Files.ReadWrite.All\"}"));
+
+        assertThat(service.renew(held)).isEqualTo(McpTokenService.Renewal.renewed("NEW"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> form = ArgumentCaptor.forClass(Map.class);
+        verify(client).postForm(eq("https://as.ex/token"), form.capture());
+        assertThat(form.getValue()).containsEntry("refresh_token", "RT-NOW");
+        verify(repository).save(now);
+        verify(repository, never()).save(held);
+        assertThat(service.grantedScope(now)).isEqualTo("offline_access Files.Read.All");
+        assertThat(held.getConfig()).isEqualTo(now.getConfig());
+    }
+
+    @Test
+    @DisplayName("un renouvellement et une reconnexion de la même connexion ne se croisent pas : la seconde attend que le premier soit validé")
+    void aRenewalAndAReconnectionNeverCross() throws Exception {
+        CountDownLatch inFlight = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
+        when(client.postForm(eq("https://as.ex/token"), any())).thenAnswer(inv -> {
+            inFlight.countDown();
+            assertThat(answer.await(5, TimeUnit.SECONDS)).isTrue();
+            return om.readTree("{\"access_token\":\"NEW\",\"refresh_token\":\"RT2\",\"expires_in\":3600}");
+        });
+        CountDownLatch renewed = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        CountDownLatch completion = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Object> renewal = pool.submit(() -> {
+                TransactionSynchronizationManager.initSynchronization();
+                try {
+                    service.renew(conn(EXPIRED));
+                    renewed.countDown();
+                    assertThat(commit.await(5, TimeUnit.SECONDS)).isTrue();
+                    List<TransactionSynchronization> after = TransactionSynchronizationManager.getSynchronizations();
+                    TransactionSynchronizationUtils.invokeAfterCommit(after);
+                    assertThat(completion.await(5, TimeUnit.SECONDS)).isTrue();
+                    TransactionSynchronizationUtils.invokeAfterCompletion(after, TransactionSynchronization.STATUS_COMMITTED);
+                } finally {
+                    TransactionSynchronizationManager.clearSynchronization();
+                }
+                return null;
+            });
+            assertThat(inFlight.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<Object> reconnection = pool.submit(() -> {
+                service.markApi(conn("{}"), "microsoft-graph", "Files.Read.All", "Files.Read.All");
+                return null;
+            });
+
+            // Pendant l'appel au point de jeton, puis jusqu'à la validation du renouvellement, et pas au-delà.
+            assertThatThrownBy(() -> reconnection.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            answer.countDown();
+            assertThat(renewed.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> reconnection.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            commit.countDown();
+            reconnection.get(5, TimeUnit.SECONDS);
+            completion.countDown();
+            renewal.get(5, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        InOrder order = inOrder(repository);
+        order.verify(repository).save(argThat((ConnectorConnection c) -> c.getConfig().contains("RT2")));
+        order.verify(repository).save(argThat((ConnectorConnection c) -> c.getConfig().contains("apiAsked")));
+    }
+
+    @Test
+    @DisplayName("renew : l'éditeur rend le même jeton d'accès -> renouvelé quand même, c'est l'appel refait qui tranche")
+    void renewedWithTheSameAccessToken() throws Exception {
+        ConnectorConnection c = conn(EXPIRED);
+        when(client.postForm(eq("https://as.ex/token"), any()))
+            .thenReturn(om.readTree("{\"access_token\":\"OLD\",\"refresh_token\":\"RT2\",\"expires_in\":3600}"));
+
+        assertThat(service.renew(c)).isEqualTo(McpTokenService.Renewal.renewed("OLD"));
+        assertThat(c.getState()).isEqualTo(ConnectionState.CONNECTED);
+    }
+
+    @Test
+    @DisplayName("renew : un jeton de renouvellement sans point de jeton gardé, ou vide -> à refaire, sans appel à l'éditeur")
+    void noTokenEndpointOrBlankRefreshNeedsReconnect() {
+        ConnectorConnection noEndpoint = conn("{\"mcpOAuthIssuer\":\"i\",\"mcpAccessToken\":\"OLD\",\"mcpRefreshToken\":\"RT\"}");
+        ConnectorConnection blank = conn(EXPIRED.replace("\"RT\"", "\"\""));
+
+        assertThat(service.renew(noEndpoint)).isEqualTo(McpTokenService.Renewal.reconnect());
+        assertThat(noEndpoint.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        assertThat(service.renew(blank)).isEqualTo(McpTokenService.Renewal.reconnect());
+        assertThat(blank.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        verifyNoInteractions(client);
+    }
+
+    @Test
+    @DisplayName("trop de demandes, ou le réseau coupé, au renouvellement forcé -> le jeton courant, la connexion reste branchée")
+    void tooManyRequestsOrNoNetworkKeepsTheToken() {
+        ConnectorConnection busy = conn(EXPIRED);
+        when(client.postForm(eq("https://as.ex/token"), any()))
+            .thenThrow(new McpOAuthClient.OAuthError("slow down", null, 429))
+            .thenThrow(ConnectFailure.of(ConnectFailure.SIGN_IN_UNREACHABLE, "OAuth token https://as.ex/token failed"));
+
+        assertThat(service.renew(busy)).isEqualTo(McpTokenService.Renewal.outage("OLD"));
+        assertThat(busy.getState()).isEqualTo(ConnectionState.CONNECTED);
+        ConnectorConnection offline = conn(EXPIRED);
+        assertThat(service.renew(offline)).isEqualTo(McpTokenService.Renewal.outage("OLD"));
+        assertThat(offline.getState()).isEqualTo(ConnectionState.CONNECTED);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("validAccessToken : expire sans refresh token -> token courant (best-effort) ; renew -> à refaire")
     void expiredNoRefresh() {
         String cfg = "{\"mcpOAuthIssuer\":\"i\",\"mcpAccessToken\":\"AT\",\"mcpExpiresAt\":\"1000\"}";
         assertThat(service.validAccessToken(conn(cfg))).isEqualTo("AT");
         ConnectorConnection c = conn(cfg);
-        assertThat(service.refreshNow(c)).isNull();
+        assertThat(service.renew(c)).isEqualTo(McpTokenService.Renewal.reconnect());
         assertThat(c.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
         verifyNoInteractions(client);
     }
@@ -159,7 +340,7 @@ class McpTokenServiceTest {
         service.storeInitialTokens(c,
             om.readTree("{\"access_token\":\"AT\",\"refresh_token\":\"RT\",\"expires_in\":3600}"),
             new McpTokenService.OAuthGrant("https://mcp.ex/mcp", "Team docs", "https://as.ex", "cid", "csecret",
-                "https://as.ex/token", "https://as.ex/revoke", "dcr", "https://mcp.ex/mcp"));
+                "https://as.ex/token", "https://as.ex/revoke", "dcr", "https://mcp.ex/mcp", true));
 
         verify(repository).save(c);
         assertThat(c.getConfig())
@@ -172,6 +353,7 @@ class McpTokenServiceTest {
             .contains("\"mcpRevocationEndpoint\":\"https://as.ex/revoke\"")
             .contains("\"mcpClientSource\":\"dcr\"")
             .contains("\"mcpName\":\"Team docs\"")
+            .contains("\"mcpWrites\":\"true\"")
             .doesNotContain("mcpToken\"").doesNotContain("mcpHeader");
     }
 

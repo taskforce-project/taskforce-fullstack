@@ -63,8 +63,23 @@ public record IntegrationCatalogResponse(
         boolean writeChoice,
         String blocked,
         boolean tried,
-        ConnectorView live
+        ConnectorView live,
+        /** La connexion est celle de la personne qui lit : à la reconnexion, son partage avec l'espace se propose coché. */
+        boolean yours,
+        /** La connexion écrivait : à la reconnexion, l'écriture se propose, jamais cochée. */
+        boolean writes
     ) {
+        /** Une fiche sans connexion à reconnecter. */
+        public ConnectorView(String key, String name, String category, String authType, boolean connected,
+                             List<ConnectorField> fields, List<String> capabilities, String description,
+                             String docsUrl, String setupHint, String websiteUrl, String mcpSuggestedUrl, String state,
+                             String accountLabel, String scope, String connection, AdminStep admin, KeyGuide apiKey,
+                             boolean companyApp, boolean writeChoice, String blocked, boolean tried, ConnectorView live) {
+            this(key, name, category, authType, connected, fields, capabilities, description, docsUrl, setupHint,
+                websiteUrl, mcpSuggestedUrl, state, accountLabel, scope, connection, admin, apiKey, companyApp,
+                writeChoice, blocked, tried, live, false, false);
+        }
+
         /** Une fiche sans second accès. */
         public ConnectorView(String key, String name, String category, String authType, boolean connected,
                              List<ConnectorField> fields, List<String> capabilities, String description,
@@ -73,7 +88,7 @@ public record IntegrationCatalogResponse(
                              boolean companyApp, boolean writeChoice, String blocked, boolean tried) {
             this(key, name, category, authType, connected, fields, capabilities, description, docsUrl, setupHint,
                 websiteUrl, mcpSuggestedUrl, state, accountLabel, scope, connection, admin, apiKey, companyApp,
-                writeChoice, blocked, tried, null);
+                writeChoice, blocked, tried, null, false, false);
         }
 
         /** Une fiche sans connexion MCP (natives, essais) : non connectée, sans chemin. */
@@ -82,7 +97,7 @@ public record IntegrationCatalogResponse(
                              String docsUrl, String setupHint, String websiteUrl, String mcpSuggestedUrl) {
             this(key, name, category, authType, connected, fields, capabilities, description, docsUrl, setupHint,
                 websiteUrl, mcpSuggestedUrl, connected ? "CONNECTED" : "NOT_CONNECTED", null, null, null, null, null,
-                false, false, null, true, null);
+                false, false, null, true, null, false, false);
         }
     }
 }

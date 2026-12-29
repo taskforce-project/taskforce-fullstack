@@ -136,6 +136,30 @@ class IntegrationCatalogServiceTest {
     }
 
     @Test
+    @DisplayName("un outil à reconnecter dit si la personne l'a fait elle-même et s'il écrivait")
+    void a_tool_to_reconnect_says_who_made_it_and_its_writes() {
+        when(workspaceMemberRepository.existsByWorkspaceIdAndUserId(1L, 7L)).thenReturn(true);
+        when(integrationRepository.findByWorkspaceId(1L)).thenReturn(List.of());
+        when(workspaceMcp.connectedServers(1L, 7L)).thenReturn(List.of(
+            new ConnectedServer("notion", null, "https://example.test/mcp", ConnectionScope.WORKSPACE,
+                ConnectionState.NEEDS_RECONNECT, "team@acme.test", true, true),
+            new ConnectedServer("linear", null, "https://example.test/mcp", ConnectionScope.WORKSPACE,
+                ConnectionState.NEEDS_RECONNECT, "team@acme.test", false, false)));
+
+        IntegrationCatalogResponse catalog = service.getCatalog("acme", 7L);
+
+        assertThat(tool(catalog, "notion")).satisfies(t -> {
+            assertThat(t.yours()).isTrue();
+            assertThat(t.writes()).isTrue();
+        });
+        assertThat(tool(catalog, "linear")).satisfies(t -> {
+            assertThat(t.yours()).isFalse();
+            assertThat(t.writes()).isFalse();
+        });
+        assertThat(tool(catalog, "jira").yours()).isFalse();
+    }
+
+    @Test
     @DisplayName("rien de connecté : chaque outil du catalogue, essayé ou non, dans l'ordre du registre")
     void shows_every_tool_of_the_catalog() {
         when(workspaceMemberRepository.existsByWorkspaceIdAndUserId(1L, 7L)).thenReturn(true);

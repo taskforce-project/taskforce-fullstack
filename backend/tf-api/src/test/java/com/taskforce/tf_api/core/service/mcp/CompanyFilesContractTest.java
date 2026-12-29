@@ -19,6 +19,7 @@ import org.mockito.Mockito;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskforce.tf_api.core.enums.ConnectionScope;
 import com.taskforce.tf_api.core.model.ConnectorConnection;
@@ -302,6 +303,16 @@ class CompanyFilesContractTest {
             oauth.callback(back.get("state"), back.get("code"), null, null, null));
     }
 
+    /** La connexion de cet outil, qui ne sait pas ce que la personne a demandé : ni {@code apiAsked} ni {@code mcpWrites}. */
+    private ConnectorConnection withoutTheChoice(String connectorKey) throws Exception {
+        ConnectorConnection conn = rows.stream().filter(c -> connectorKey.equals(c.getConnectorKey())).findFirst().orElseThrow();
+        Map<String, Object> config = om.readValue(conn.getConfig(), new TypeReference<Map<String, Object>>() {});
+        config.remove("apiAsked");
+        config.remove("mcpWrites");
+        conn.setConfig(om.writeValueAsString(config));
+        return conn;
+    }
+
     @Test
     @DisplayName("Microsoft 365 se connecte par notre application Entra : droits délégués, PKCE S256, la lecture par défaut, sans resource")
     void microsoftConnects() {
@@ -420,6 +431,40 @@ class CompanyFilesContractTest {
         assertThat(microsoft.posted).containsExactly("channel General: Shipped", "chat: On it");
     }
 
+    @Test
+    @DisplayName("Teams : une connexion en lecture seule ne propose aucune écriture")
+    void aReadOnlyConnectionOffersNoWrite() {
+        connectMicrosoft(ada, false);
+
+        assertThat(toolsOf(ada)).extracting(AgentTool::name)
+            .contains("microsoft-365__read_channel", "microsoft-365__read_chat")
+            .doesNotContain("microsoft-365__post_channel_message", "microsoft-365__post_chat_message");
+        assertThat(workspaceMcp.serverTools(WS, ada.getId(), "microsoft-365")).extracting(WorkspaceMcpService.McpToolInfo::name)
+            .contains("read_channel", "read_chat").doesNotContain("post_channel_message", "post_chat_message");
+    }
+
+    @Test
+    @DisplayName("Teams : une écriture vérifie à l'appel que la connexion tient sa portée, même quand Microsoft redit les portées déjà accordées")
+    void aWriteChecksItsScopeWhenItRuns() {
+        microsoft.cumulativeConsent = true;
+        connectMicrosoft(ada, true);
+        AgentContext ctx = new AgentContext("acme", WS, ada.getId());
+        AgentTool channel = tool(ada, "microsoft-365__post_channel_message");
+        AgentTool chat = tool(ada, "microsoft-365__post_chat_message");
+
+        connectMicrosoft(ada, false);
+        ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(toolsOf(ada)).extracting(AgentTool::name).contains("microsoft-365__read_channel")
+            .doesNotContain("microsoft-365__post_channel_message", "microsoft-365__post_chat_message");
+        assertThatThrownBy(() -> channel.execute(Map.of("teamId", "team-1", "channelId", "19:general@thread.tacv2",
+            "text", "Shipped"), ctx)).isInstanceOf(BusinessException.class).hasMessageContaining("allow changes");
+        assertThatThrownBy(() -> chat.execute(Map.of("chatId", "19:chat@unq.gbl.spaces", "text", "On it"), ctx))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("allow changes");
+        assertThat(microsoft.posted).isEmpty();
+    }
+
     // ── Microsoft 365 : ranger dans OneDrive ou SharePoint (R156) ────────────
 
     @Test
@@ -452,6 +497,150 @@ class CompanyFilesContractTest {
         assertThat(first.version()).isEqualTo("1.0");
         assertThat(second.fileName()).isEqualTo("Weekly report 1.md");
         assertThat(microsoft.uploadedIn("drive-sp", "reports")).containsEntry("Weekly report.md", "# Week 46\n");
+    }
+
+    @Test
+    @DisplayName("OneDrive : une reconnexion sans l'écriture ne la garde pas, même quand Microsoft rend les portées déjà accordées")
+    void reconnectingWithoutWritesKeepsNoOneDriveWrites() {
+        microsoft.cumulativeConsent = true;
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
+        connectMicrosoft(ada, true);
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("ready");
+
+        connectMicrosoft(ada, false);
+
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("allow-changes");
+        ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
+        assertThat(connections.of(conn).grants("Files.Read.All")).isTrue();
+        assertThat(connections.of(conn).grants("Files.ReadWrite.All")).isFalse();
+    }
+
+    @Test
+    @DisplayName("OneDrive : un renouvellement garde ce que la personne a choisi, même quand Microsoft redit les portées déjà accordées")
+    void aRenewalKeepsWhatThePersonChose() {
+        microsoft.cumulativeConsent = true;
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
+        connectMicrosoft(ada, true);
+        connectMicrosoft(ada, false);
+        ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
+
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(microsoft.tokenRequests).anySatisfy(f -> assertThat(f).containsEntry("grant_type", "refresh_token"));
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("allow-changes");
+        assertThat(connections.of(conn).grants("Files.Read.All")).isTrue();
+        assertThat(connections.of(conn).grants("Files.ReadWrite.All")).isFalse();
+    }
+
+    @Test
+    @DisplayName("OneDrive : l'écriture choisie reste après un renouvellement")
+    void aRenewalKeepsTheChosenWrites() {
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
+        connectMicrosoft(ada, true);
+        ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
+
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("ready");
+        assertThat(connections.of(conn).grants("Files.ReadWrite.All")).isTrue();
+    }
+
+    @Test
+    @DisplayName("Google Drive : un renouvellement ne garde que les portées demandées, même quand Google en dit davantage")
+    void aGoogleRenewalKeepsOnlyTheAskedScopes() {
+        connectGoogle(ada);
+        ConnectorConnection conn = rows.stream().filter(c -> "google-drive".equals(c.getConnectorKey())).findFirst().orElseThrow();
+        google.renewScope = "openid email https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive";
+
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(google.tokenRequests).anySatisfy(f -> assertThat(f).containsEntry("grant_type", "refresh_token"));
+        assertThat(tokens.grantedScope(conn)).isEqualTo("openid email https://www.googleapis.com/auth/drive.file");
+    }
+
+    @Test
+    @DisplayName("une connexion qui ne sait pas ce que la personne a choisi ne fait que lire : ni Teams ni OneDrive n'écrivent, la fiche propose de reconnecter pour écrire")
+    void aConnectionWithoutTheChoiceOnlyReads() throws Exception {
+        microsoft.cumulativeConsent = true;
+        microsoft.folder("drive-sp", "reports", "root", "Reports");
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
+        StorageTarget wanted = StorageTarget.builder().kind(StorageKind.ONEDRIVE).driveId("drive-sp").folderId("reports").build();
+        AgentContext ctx = new AgentContext("acme", WS, ada.getId());
+        connectMicrosoft(ada, true);
+        AgentTool post = tool(ada, "microsoft-365__post_channel_message");
+        ConnectorConnection conn = withoutTheChoice("microsoft-365");
+
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(connections.of(conn).grants("Files.ReadWrite.All")).isTrue();
+        assertThat(toolsOf(ada)).extracting(AgentTool::name).contains("microsoft-365__read_channel")
+            .doesNotContain("microsoft-365__post_channel_message", "microsoft-365__post_chat_message");
+        assertThat(workspaceMcp.serverTools(WS, ada.getId(), "microsoft-365")).extracting(WorkspaceMcpService.McpToolInfo::name)
+            .contains("read_channel").doesNotContain("post_channel_message", "post_chat_message");
+        assertThatThrownBy(() -> post.execute(Map.of("teamId", "team-1", "channelId", "19:general@thread.tacv2",
+            "text", "Shipped"), ctx)).isInstanceOf(BusinessException.class).hasMessageContaining("allow changes");
+        assertThat(microsoft.posted).isEmpty();
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("allow-changes");
+        assertThatThrownBy(() -> writer.check(WS, ada.getId(), wanted)).hasMessageContaining("Reconnect Microsoft 365 and allow changes");
+        assertThat(microsoft.uploadedIn("drive-sp", "reports")).isEmpty();
+        // La fiche de reconnexion propose de rendre l'écriture, sans la cocher.
+        assertThat(workspaceMcp.connectedServers(WS, ada.getId())).filteredOn(s -> "microsoft-365".equals(s.connectorKey()))
+            .singleElement().satisfies(s -> assertThat(s.writes()).isTrue());
+
+        connectMicrosoft(ada, true);
+
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("ready");
+        assertThat(toolsOf(ada)).extracting(AgentTool::name).contains("microsoft-365__post_channel_message");
+    }
+
+    @Test
+    @DisplayName("une connexion qui ne sait pas ce que la personne a choisi lit toujours : canaux, conversations, documents de SharePoint et de Google Drive")
+    void aConnectionWithoutTheChoiceStillReads() throws Exception {
+        String item = microsoft.file("drive-sp", "root", "Q4 plan.docx", OfficeText.DOCX,
+            docx("Revenue target: 1.2 M"), "Grace Hopper");
+        String doc = google.addDoc("Q4 plan", "Revenue target: 1.2 M", "Grace Hopper", "42");
+        connectMicrosoft(ada, true);
+        connectGoogle(ada);
+        withoutTheChoice("microsoft-365");
+        withoutTheChoice("google-drive");
+        AgentContext ctx = new AgentContext("acme", WS, ada.getId());
+
+        assertThat(tool(ada, "microsoft-365__read_channel").execute(Map.of("teamId", "team-1",
+            "channelId", "19:general@thread.tacv2"), ctx)).contains("Grace Hopper: Ship the Q4 plan & tell finance");
+        assertThat(tool(ada, "microsoft-365__read_chat").execute(Map.of("chatId", "19:chat@unq.gbl.spaces"), ctx))
+            .contains("Grace Hopper: Budget is due Friday");
+        assertThat(tool(ada, "microsoft-365__read_file").execute(Map.of("driveId", "drive-sp", "itemId", item), ctx))
+            .endsWith("Revenue target: 1.2 M");
+        assertThat(tool(ada, "google-drive__read_file").execute(Map.of("fileId", doc), ctx))
+            .endsWith("Revenue target: 1.2 M");
+    }
+
+    @Test
+    @DisplayName("Google Drive : une connexion qui ne sait pas ce que la personne a choisi ne range rien avant d'être reconnectée")
+    void aDriveConnectionWithoutTheChoiceSavesNothing() throws Exception {
+        String folder = google.addFolder("Reports", true);
+        connectGoogle(ada);
+        GoogleDriveDocumentWriter writer = new GoogleDriveDocumentWriter(new CompanyStorageAccess(connections, authorization),
+            connections, drive);
+        StorageTarget wanted = StorageTarget.builder().kind(StorageKind.GOOGLE_DRIVE).folderId(folder).build();
+        StorageTarget checked = writer.check(WS, ada.getId(), wanted);
+        withoutTheChoice("google-drive");
+
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("allow-changes");
+        assertThatThrownBy(() -> writer.check(WS, ada.getId(), wanted)).isInstanceOf(BusinessException.class)
+            .hasMessageContaining("Reconnect Google Drive and allow changes");
+        assertThatThrownBy(() -> writer.write(WS, ada.getId(), checked,
+            DocumentWriter.DocumentFile.markdown("Weekly report", "# Week 46\n"))).isInstanceOf(BusinessException.class)
+            .hasMessageContaining("allow changes");
+        assertThat(google.uploadedIn(folder)).isEmpty();
+
+        connectGoogle(ada);
+
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("ready");
     }
 
     // ── La preuve de R156 : le même compte rendu, trois endroits ─────────────

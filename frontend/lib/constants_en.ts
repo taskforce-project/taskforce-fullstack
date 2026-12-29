@@ -498,16 +498,20 @@ export const CONSTANTS_EN = {
     // While online accounts are off (lib/desktop-accounts.ts): no sign-in, and work linked to an account still opens.
     // {email} is the address, shown as it is and linked.
     accountsOff: "TaskForce works on this computer without an account. Using it with a team, or have a question? Write to us at {email}.",
-    // The title of the card for work that no account was ever linked to.
+    // Said instead of accountsOff when the card already gives the address, in the note on earlier work.
+    accountsOffShort: "TaskForce works on this computer without an account.",
+    // The title of the card for the open work, linked to an account or not.
     thisComputer: "Your work on this computer",
-    linkedOffline: "This work is linked to a TaskForce account.",
+    // {email} is the address of the account, shown as text that can be selected.
+    linkedClosed: "Made with the TaskForce account {email}. That account is closed: the work stays here.",
     // Work from an earlier version that the shell couldn't read: it stays on this computer, and we help open it.
-    earlierOff: "Work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it. Nothing has been deleted.",
-    linkedOfflineHint: "This version doesn't connect to accounts: the work keeps its link, and nothing goes to TaskForce's servers.",
+    earlierOff: "Work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it, or with any other question. Nothing has been deleted.",
+    // The same, after the list of other work on this computer, or when the open work is itself from an earlier version.
+    earlierOffOther: "Other work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it, or with any other question. Nothing has been deleted.",
     otherWorkDescriptionOff: "Each person, or each account, keeps their own work here. Opening another work restarts TaskForce on it.",
     openAsLabel: "Open as {name} ({email})",
     openLinkedTitle: "Open the work linked to {email}?",
-    openLinked: "It opens without signing in, since this version doesn't connect to accounts. The work stays on this computer, keeps its link to the account, and nothing is deleted.",
+    openLinked: "It opens without signing in, since this version doesn't connect to accounts. The work stays on this computer with its link to the account, and none of your work is deleted.",
     openIt: "Open it",
   },
 
@@ -1636,6 +1640,9 @@ export const CONSTANTS_EN = {
     shareWithWorkspaceHelp: "Everyone in the workspace reads {name} through your account. Use it for a shared source only.",
     allowChanges: "Also let Cortex propose changes",
     allowChangesHelp: "Read only by default. With changes, you still approve each one.",
+    // Reconnecting a tool: what it had, offered again (writing is never ticked for the person)
+    reconnectWasShared: "This tool was shared with the workspace. Tick the box to share it through your account.",
+    reconnectCouldWrite: "This tool could also make changes. Tick the box to allow it again.",
     // The gesture
     connect: "Connect",
     reconnect: "Reconnect",

@@ -462,6 +462,57 @@ describe("ConnectPanel", () => {
     expect(screen.queryByRole("button", { name: t.disconnect })).toBeNull()
   })
 
+  it("reconnecting her own shared source: sharing stays ticked, and Reconnect shares it again", async () => {
+    connect.mockResolvedValue({ next: "connected", authorizeUrl: null, message: null })
+    show(notion({ state: "NEEDS_RECONNECT", scope: "WORKSPACE", yours: true }), true)
+
+    expect((screen.getByRole("checkbox", { name: new RegExp(t.shareWithWorkspace) }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.queryByText(t.reconnectWasShared)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: t.reconnect }))
+
+    await waitFor(() => expect(connect).toHaveBeenCalledWith("acme", "notion", { shared: true, allowWrites: false }))
+  })
+
+  it("reconnecting a source someone else shared, or one the view can't place: not ticked, and a line says what it was", async () => {
+    connect.mockResolvedValue({ next: "connected", authorizeUrl: null, message: null })
+    const { unmount } = show(notion({ state: "NEEDS_RECONNECT", scope: "WORKSPACE", yours: false }), true)
+
+    const box = screen.getByRole("checkbox", { name: new RegExp(t.shareWithWorkspace) }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(box.getAttribute("aria-describedby")).toBe("notion-was-shared")
+    expect(screen.getByText(t.reconnectWasShared)).toBeTruthy()
+    fireEvent.click(screen.getByRole("button", { name: t.reconnect }))
+    await waitFor(() => expect(connect).toHaveBeenCalledWith("acme", "notion", { shared: false, allowWrites: false }))
+    unmount()
+
+    show(notion({ state: "NEEDS_RECONNECT", scope: "WORKSPACE" }), true)
+    expect((screen.getByRole("checkbox", { name: new RegExp(t.shareWithWorkspace) }) as HTMLInputElement).checked).toBe(false)
+    expect(screen.getByText(t.reconnectWasShared)).toBeTruthy()
+  })
+
+  it("reconnecting a tool that could make changes: the box is never ticked, and a line says it could", () => {
+    show(notion({ state: "NEEDS_RECONNECT", scope: "PERSONAL", yours: true, writes: true, writeChoice: true }))
+
+    const box = screen.getByRole("checkbox", { name: new RegExp(t.allowChanges) }) as HTMLInputElement
+    expect(box.checked).toBe(false)
+    expect(box.getAttribute("aria-describedby")).toBe("notion-could-write")
+    expect(screen.getByText(t.reconnectCouldWrite)).toBeTruthy()
+    expect(screen.queryByText(t.reconnectWasShared)).toBeNull()
+  })
+
+  it("reconnecting a read-only personal tool, or connecting a new one: no line, nothing ticked", () => {
+    const { unmount } = show(notion({ state: "NEEDS_RECONNECT", scope: "PERSONAL", yours: true, writes: false, writeChoice: true }), true)
+    expect(screen.queryByText(t.reconnectCouldWrite)).toBeNull()
+    expect(screen.queryByText(t.reconnectWasShared)).toBeNull()
+    expect(screen.getAllByRole("checkbox").map((b) => (b as HTMLInputElement).checked)).toEqual([false, false])
+    unmount()
+
+    show(notion({ writeChoice: true, yours: true, writes: true, scope: "WORKSPACE" }), true)
+    expect(screen.queryByText(t.reconnectCouldWrite)).toBeNull()
+    expect(screen.queryByText(t.reconnectWasShared)).toBeNull()
+    expect(screen.getAllByRole("checkbox").map((b) => (b as HTMLInputElement).checked)).toEqual([false, false])
+  })
+
   it("says each path in the person's words", () => {
     expect(pathLabel(notion(), t)).toBe(t.pathOneClick)
     expect(pathLabel(notion({ connection: "our-app" }), t)).toBe(t.pathOneClick)

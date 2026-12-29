@@ -168,16 +168,13 @@ describe("McpCallback", () => {
 });
 
 describe("connectorEnvironment", () => {
-  it("gives the backend the fixed return address and the hosted API of the desktop client document", () => {
-    const env = connectorEnvironment("http://127.0.0.1:47816/mcp/callback", "https://api.example.test", {});
-    assert.deepEqual(env, {
-      TF_DESKTOP_MCP_REDIRECT_URI: "http://127.0.0.1:47816/mcp/callback",
-      TF_DESKTOP_HOSTED_API_URL: "https://api.example.test",
-    });
+  it("gives the backend the fixed return address, and no address of a TaskForce server", () => {
+    const env = connectorEnvironment("http://127.0.0.1:47816/mcp/callback", {});
+    assert.deepEqual(env, { TF_DESKTOP_MCP_REDIRECT_URI: "http://127.0.0.1:47816/mcp/callback" });
   });
 
   it("passes the person's own pre-registered clients, nothing else", () => {
-    const env = connectorEnvironment("http://127.0.0.1:47816/mcp/callback", "https://api.example.test", {
+    const env = connectorEnvironment("http://127.0.0.1:47816/mcp/callback", {
       TF_CATALOG_SHOW_UNTRIED: "true",
       TF_MCP_ASANA_CLIENT_ID: "id-1",
       TF_MCP_ASANA_CLIENT_SECRET: "secret-1",
@@ -192,7 +189,7 @@ describe("connectorEnvironment", () => {
   });
 
   it("passes our Google and Microsoft apps, never a Microsoft secret: the desktop app is a public client for Entra", () => {
-    const env = connectorEnvironment("http://127.0.0.1:47816/mcp/callback", "https://api.example.test", {
+    const env = connectorEnvironment("http://127.0.0.1:47816/mcp/callback", {
       TF_GOOGLE_CLIENT_ID: "g-id",
       TF_GOOGLE_CLIENT_SECRET: "g-secret",
       TF_GOOGLE_API_KEY: "g-key",

@@ -44,6 +44,14 @@ public class FakeVendor implements AutoCloseable {
     public volatile boolean cimd = false;
     public volatile boolean revocation = true;
     public volatile long expiresIn = 3600;
+    /** Le renouvellement répond ce statut ({@code temporarily_unavailable}) au lieu de jetons ; 0 : il marche. */
+    public volatile int refreshOutage = 0;
+    /** Le serveur MCP refuse tout jeton, même neuf. */
+    public volatile boolean refusesTokens = false;
+    /** Le renouvellement réussit mais rend ce jeton d'accès au lieu d'un neuf ; nul : un neuf. */
+    public volatile String renewsWith = null;
+    /** Les portées que le renouvellement dit accordées ; nul : il ne les dit pas. */
+    public volatile String renewScope = null;
     /** Les clients enregistrés d'avance chez l'éditeur : identifiant et secret. */
     public final Map<String, String> preRegistered = new ConcurrentHashMap<>();
 
@@ -53,6 +61,8 @@ public class FakeVendor implements AutoCloseable {
     public final List<Map<String, String>> revoked = new CopyOnWriteArrayList<>();
     public final List<String> calls = new CopyOnWriteArrayList<>();
     public final List<String> authorizedTokens = new CopyOnWriteArrayList<>();
+    /** Les lectures du document CIMD que ce faux sert, quel qu'en soit le lecteur. */
+    public final java.util.concurrent.atomic.AtomicInteger cimdReads = new java.util.concurrent.atomic.AtomicInteger();
     /** Les jetons qui ont fait chaque appel d'outil, dans l'ordre. */
     public final List<String> callTokens = new CopyOnWriteArrayList<>();
 
@@ -154,7 +164,10 @@ public class FakeVendor implements AutoCloseable {
                 case "/register" -> register(ex);
                 case "/token" -> token(ex);
                 case "/revoke" -> revoke(ex);
-                case "/taskforce-client.json" -> send(ex, 200, cimdDocument());
+                case "/taskforce-client.json" -> {
+                    cimdReads.incrementAndGet();
+                    send(ex, 200, cimdDocument());
+                }
                 default -> send(ex, 404, json.createObjectNode());
             }
         } catch (RuntimeException e) {
@@ -220,12 +233,19 @@ public class FakeVendor implements AutoCloseable {
             send(ex, 200, issue(clientId));
         } else if ("refresh_token".equals(form.get("grant_type"))) {
             String refresh = form.getOrDefault("refresh_token", "");
+            if (refreshOutage != 0) {
+                send(ex, refreshOutage, error("temporarily_unavailable"));
+                return;
+            }
             // Rotation : un jeton de renouvellement ne sert qu'une fois.
             if (refreshTokens.remove(refresh) == null) {
                 send(ex, 400, error("invalid_grant"));
                 return;
             }
-            send(ex, 200, issue(clientId));
+            ObjectNode tokens = issue(clientId);
+            if (renewsWith != null) tokens.put("access_token", renewsWith);
+            if (renewScope != null) tokens.put("scope", renewScope);
+            send(ex, 200, tokens);
         } else {
             send(ex, 400, error("unsupported_grant_type"));
         }
@@ -263,7 +283,7 @@ public class FakeVendor implements AutoCloseable {
         }
         String auth = ex.getRequestHeaders().getFirst("Authorization");
         String token = auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : null;
-        if (token == null || !accessTokens.contains(token)) {
+        if (token == null || refusesTokens || !accessTokens.contains(token)) {
             ex.getResponseHeaders().set("WWW-Authenticate", "Bearer resource_metadata=\"" + base
                 + "/.well-known/oauth-protected-resource/mcp\", scope=\"read\"");
             send(ex, 401, error("invalid_token"));

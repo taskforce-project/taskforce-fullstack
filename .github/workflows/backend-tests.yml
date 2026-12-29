@@ -11,6 +11,7 @@ on:
       - 'backend/tf-api/**'
       - 'contracts/**'
       - 'fern/openapi/**'  # la référence d'API publiée, lue par ProcessApiReferenceTest
+      - 'landing-page/public/mcp/**'  # le document client de l'app desktop, lu par DesktopClientDocumentTest
       - '.github/workflows/backend-tests.yml'
       - '.github/actions/maven-wrapper/**'
   pull_request:
@@ -21,6 +22,7 @@ on:
       - 'backend/tf-api/**'
       - 'contracts/**'
       - 'fern/openapi/**'
+      - 'landing-page/public/mcp/**'
       - '.github/workflows/backend-tests.yml'
       - '.github/actions/maven-wrapper/**'
 

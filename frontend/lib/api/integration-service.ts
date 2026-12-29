@@ -327,6 +327,10 @@ export interface ConnectorView {
    * avec la connexion de chaque personne ; une carte par outil. Absent pour les autres.
    */
   live?: ConnectorView | null;
+  /** La connexion est celle de la personne : à la reconnexion, son partage avec l'espace se propose coché. */
+  yours?: boolean;
+  /** La connexion écrivait : à la reconnexion, l'écriture se propose, jamais cochée. */
+  writes?: boolean;
 }
 
 /** `NEEDS_SETUP` : l'étape de l'administrateur revient à la personne (propriétaire ou administrateur), qui la fait. */

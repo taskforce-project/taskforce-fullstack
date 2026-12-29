@@ -82,7 +82,7 @@ public final class CloudRoutes {
         // Les erreurs du navigateur, journalisées par le backend.
         route(HttpMethod.POST, "/api/logs/client"),
         // Le document de métadonnées client des connexions MCP de l'app desktop, que les éditeurs lisent à cette adresse
-        // (application-desktop.yml, integrations.mcp.oauth.cimd-url).
+        // pour les connexions qui la nomment ; l'app présente celui du site (application-desktop.yml, cimd-url).
         route(HttpMethod.GET, "/api/mcp/oauth/desktop-client.json"),
         // Les sondes des conteneurs (Actuator, hors des contrôleurs).
         route(HttpMethod.GET, "/livez"),

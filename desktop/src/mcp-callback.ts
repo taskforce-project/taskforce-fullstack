@@ -12,7 +12,7 @@ import { createServer, request, type IncomingMessage, type Server, type ServerRe
  * Le port est fixe, le premier libre de la liste, pour qu'une adresse de retour enregistrée chez un éditeur qui exige
  * la correspondance exacte (Asana, GitLab, l'application d'une entreprise) reste la même d'un lancement à l'autre ; le
  * backend local, lui, change de port à chaque lancement. Les quatre adresses sont listées dans le document de
- * métadonnées client de l'app desktop, publié par le serveur hébergé.
+ * métadonnées client de l'app desktop, un fichier du site (`landing-page/public/mcp/desktop-client.json`).
  */
 
 /** Ports de retour, essayés dans l'ordre (ceux de la connexion au compte sont 47812 à 47815). */

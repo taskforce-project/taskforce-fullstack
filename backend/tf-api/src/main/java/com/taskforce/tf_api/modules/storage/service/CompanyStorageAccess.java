@@ -23,13 +23,18 @@ public class CompanyStorageAccess {
     private final CompanyConnections connections;
     private final AuthorizationService authorization;
 
-    /** Ce que la personne doit faire avant de ranger par cet outil. */
+    /**
+     * Ce que la personne doit faire avant de ranger par cet outil. Une connexion qui ne sait pas ce que la personne a
+     * demandé ne fait que lire : ranger demande de la reconnecter.
+     */
     public String readiness(Long workspaceId, Long userId, String connectorKey, String writeScope) {
         Optional<Usable> usable = connections.usable(workspaceId, userId, connectorKey);
         if (usable.isEmpty() || (usable.get().shared() && !authorization.isManager(workspaceId, userId))) {
             return StorageTargetService.CONNECT;
         }
-        if (writeScope != null && !usable.get().grants(writeScope)) return StorageTargetService.ALLOW_CHANGES;
+        if (!usable.get().chosen() || (writeScope != null && !usable.get().writes(writeScope))) {
+            return StorageTargetService.ALLOW_CHANGES;
+        }
         return StorageTargetService.READY;
     }
 
@@ -41,6 +46,9 @@ public class CompanyStorageAccess {
         if (usable.shared() && !authorization.isManager(workspaceId, userId)) {
             throw new BusinessException("Only workspace owners and admins save through a connection shared with the "
                 + "workspace. Connect " + toolName + " with your own account to save there.");
+        }
+        if (!usable.chosen()) {
+            throw new BusinessException("Reconnect " + toolName + " and allow changes, so TaskForce can save there.");
         }
         return usable;
     }

@@ -65,7 +65,7 @@ describe("the welcome", () => {
     assert.match(welcome, /button\.textContent = `Open the work linked to \$\{offer\.email\}`;/);
     // The confirmation names the account, says what happens, and gives the focus back to its button when it closes.
     assert.match(welcome, /textContent = `Open the work linked to \$\{offer\.email\}\?`;/);
-    assert.match(welcome, /<p id="confirm-text">It opens without signing in, since this version doesn't connect to accounts\. The work stays on this computer, keeps its link to the account, and nothing is deleted\.<\/p>/);
+    assert.match(welcome, /<p id="confirm-text">It opens without signing in, since this version doesn't connect to accounts\. The work stays on this computer with its link to the account, and none of your work is deleted\.<\/p>/);
     assert.match(welcome, /<button id="confirm-cancel" type="button" autofocus>Cancel<\/button>\s*<button class="primary" id="confirm-open" type="button">Open it<\/button>/);
     assert.match(welcome, /confirm\.addEventListener\("close", \(\) => \{\s*if \(chosen && !chosen\.button\.disabled\) chosen\.button\.focus\(\);/);
     assert.match(welcome, /window\.taskforceSignIn\.openEarlier\(offer\.folder\)/);
@@ -74,9 +74,19 @@ describe("the welcome", () => {
   it("says where to write when the work of an earlier version can't be read, with an address that can be copied", () => {
     const welcome = page("signin.html");
     assert.match(welcome, /<p class="note" id="earlier-off" hidden>Work from an earlier version is on this computer, under an account, and this version can't open it by itself\. Write to us at <span class="selectable">contact@taskforce-project\.fr<\/span> and we'll help you open it\. Nothing has been deleted\.<\/p>/);
-    assert.match(welcome, /getElementById\("earlier-off"\)\.hidden = !found\.unreadable;/);
+    assert.match(welcome, /getElementById\("earlier-off"\)\.hidden = !found\.unreadable \|\| both;/);
     assert.match(welcome, /<link rel="stylesheet" href="welcome\.css">/);
     assert.match(page("welcome.css"), /\.selectable \{ user-select: text; -webkit-app-region: no-drag;/);
+  });
+
+  it("calls the work it can't read other work when it also offers earlier work, and says so before the name", () => {
+    const welcome = page("signin.html");
+    assert.match(welcome, /const both = found\.offers\.length > 0 && found\.unreadable;/);
+    assert.match(welcome, /getElementById\("earlier-other"\)\.hidden = !both;/);
+    const block = welcome.slice(welcome.indexOf('id="earlier-work"'), welcome.indexOf('id="earlier-off"'));
+    const other = block.indexOf('<p class="note" id="earlier-other" hidden>Other work from an earlier version is on this computer, under an account, and this version can\'t open it by itself. Write to us at <span class="selectable">contact@taskforce-project.fr</span>');
+    const or = block.indexOf('<p class="or" aria-hidden="true">or</p>');
+    assert.ok(other > block.indexOf('id="earlier-offers"') && or > other, "the note on other work comes after the offers and before the or");
   });
 });
 

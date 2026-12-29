@@ -101,6 +101,12 @@ jobs:
         timeout-minutes: 4
         run: ./.github/scripts/desktop-launch-checklist.ps1 without-account
 
+      # The tools a person connects read the app's client document on the site, at the address its backend names.
+      - name: The client document of the connectors
+        id: connector-document
+        timeout-minutes: 2
+        run: ./.github/scripts/desktop-launch-checklist.ps1 connector-document
+
       # The runner has this runtime and Windows does not guarantee it, so this step hides it. The app brings it from 1.10.0
       # on: from that version the step is fatal. For the published versions before it, it says what it finds without
       # stopping the checklist, and the last step repeats it.

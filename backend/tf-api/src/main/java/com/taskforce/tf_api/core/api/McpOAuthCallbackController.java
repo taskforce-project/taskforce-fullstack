@@ -39,8 +39,10 @@ import lombok.RequiredArgsConstructor;
  *
  * <p>Les deux documents CIMD sont servis par chaque instance en HTTPS ; leur adresse est l'identifiant du client.
  * {@code client.json} : le serveur, qui reçoit le retour sur sa propre adresse. {@code desktop-client.json} : l'app
- * desktop, publié par le serveur hébergé, dont le retour se fait sur 127.0.0.1, sur l'un des quatre ports fixes de la
- * coque. Une installation auto-hébergée sert les siens, à l'adresse de son API.</p>
+ * desktop, dont le retour se fait sur 127.0.0.1, sur l'un des quatre ports fixes de la coque ; le serveur hébergé le
+ * sert pour les connexions qui nomment son adresse, et l'app présente le même document publié par le site
+ * ({@code landing-page/public/mcp/desktop-client.json}). Une installation auto-hébergée sert les siens, à l'adresse de
+ * son API.</p>
  */
 @RestController
 @RequestMapping("/api/mcp/oauth")

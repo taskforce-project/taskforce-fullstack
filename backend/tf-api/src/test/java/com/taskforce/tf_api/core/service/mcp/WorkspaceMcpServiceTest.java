@@ -316,11 +316,74 @@ class WorkspaceMcpServiceTest {
         when(tokenService.validAccessToken(oauth)).thenReturn("OLD");
         when(client.initialize(new McpClient.ServerRef("linear", "http://x/mcp", "OLD", null)))
             .thenThrow(new McpClient.Unauthorized("linear"));
-        when(tokenService.refreshNow(oauth)).thenReturn(null);
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.reconnect());
 
         assertThat(service.toolsFor(ctx)).isEmpty();
         assertThat(oauth.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
         verify(repository).save(oauth);
+    }
+
+    @Test
+    @DisplayName("un 401 : le jeton renouvelé sert à l'appel refait, et la connexion reste branchée")
+    void unauthorized_then_renewed_lists_the_tools() throws Exception {
+        ConnectorConnection oauth = oauthConnection();
+        when(client.initialize(new McpClient.ServerRef("linear", "http://x/mcp", "OLD", null)))
+            .thenThrow(new McpClient.Unauthorized("linear"));
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.renewed("NEW"));
+        when(client.initialize(new McpClient.ServerRef("linear", "http://x/mcp", "NEW", null))).thenReturn(session);
+        when(client.listTools(session)).thenReturn(List.of(def("list_issues")));
+
+        assertThat(service.toolsFor(ctx)).extracting(AgentTool::name).containsExactly("linear__list_issues");
+        assertThat(oauth.getState()).isEqualTo(ConnectionState.CONNECTED);
+    }
+
+    @Test
+    @DisplayName("un 401 que le jeton renouvelé ne répare pas : la connexion est à refaire, et l'écran le dit")
+    void unauthorized_after_renewal_needs_reconnect() throws Exception {
+        ConnectorConnection oauth = oauthConnection();
+        when(client.initialize(any())).thenThrow(new McpClient.Unauthorized("linear"));
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.renewed("NEW"));
+
+        assertThat(service.toolsFor(ctx)).isEmpty();
+        assertThat(oauth.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        verify(repository).save(oauth);
+        verify(client).initialize(new McpClient.ServerRef("linear", "http://x/mcp", "NEW", null));
+        assertThat(service.serverStatuses(1L, 7L)).singleElement()
+            .satisfies(status -> assertThat(status.state()).isEqualTo(ConnectionState.NEEDS_RECONNECT));
+    }
+
+    @Test
+    @DisplayName("un renouvellement réussi qui rend le jeton refusé : l'appel se refait une fois, puis la connexion est à refaire")
+    void unauthorized_renewed_with_the_refused_token_needs_reconnect() throws Exception {
+        ConnectorConnection oauth = oauthConnection();
+        when(client.initialize(any())).thenThrow(new McpClient.Unauthorized("linear"));
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.renewed("OLD"));
+
+        assertThat(service.toolsFor(ctx)).isEmpty();
+        assertThat(oauth.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        verify(client, times(2)).initialize(new McpClient.ServerRef("linear", "http://x/mcp", "OLD", null));
+    }
+
+    @Test
+    @DisplayName("un 401 pendant une panne passagère du renouvellement : la connexion reste branchée, sans second appel")
+    void unauthorized_during_a_transient_failure_keeps_the_connection() throws Exception {
+        ConnectorConnection oauth = oauthConnection();
+        when(client.initialize(any())).thenThrow(new McpClient.Unauthorized("linear"));
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.outage("OLD"));
+
+        assertThat(service.toolsFor(ctx)).isEmpty();
+        assertThat(oauth.getState()).isEqualTo(ConnectionState.CONNECTED);
+        verify(client).initialize(any());
+        verify(repository, never()).save(any());
+    }
+
+    private ConnectorConnection oauthConnection() {
+        ConnectorConnection oauth = ConnectorConnection.builder().connectorKey("linear")
+            .config("{\"mcpUrl\":\"http://x/mcp\",\"mcpOAuthIssuer\":\"i\",\"mcpAccessToken\":\"OLD\"}").build();
+        when(repository.findUsable(1L, 7L)).thenReturn(List.of(oauth));
+        when(tokenService.isOAuth(any())).thenReturn(true);
+        when(tokenService.validAccessToken(oauth)).thenReturn("OLD");
+        return oauth;
     }
 
     // ── La liste figée (R158) ────────────────────────────────────────────────

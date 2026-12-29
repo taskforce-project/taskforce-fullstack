@@ -4,18 +4,20 @@ The desktop app runs TaskForce for one person on their computer: projects, Brain
 data on the disk. It needs no account: the person types a name and starts, and nothing is sent to our service.
 
 - **Online accounts, off for now.** Until our account service is online, the app never calls it: no sign-in, no
-  license renewal, no account photo, no payment (`src/online-accounts.ts`). Two switches go together: `PRODUCTION_ACCOUNTS` in the shell, or `TF_DESKTOP_ACCOUNTS=1` in a development build only,
-  and `NEXT_PUBLIC_ACCOUNTS=true` when the interface is built (`frontend/lib/desktop-accounts.ts`). The interface
-  shows accounts only with both; what the shell asks the service follows the shell's switch alone, so the release
-  keeps the two equal, and a test compares the shell's with the release workflow's. With accounts off, a profile already linked to an account opens as it does offline,
-  with no question; from Settings > Account, other work linked to an account opens after a confirmation that names the
-  account, without signing in. The link is kept and nothing is deleted. Work that an earlier version left in a folder
-  under an account, with nobody signed in, opens the same way (`src/earlier-work.ts`): the shell reads the account in
-  the folder's own database (`postgres --single`, read-only, no port), only where the computer keeps that database's
-  password under an identifier that gives the folder's name, and only when the database names that one account. The
-  welcome offers it above the name, and Settings > Account lists it with the other work; it becomes a profile linked to
-  that account, with no session. A folder that can't be read doesn't open, and the app says where to write. The rest
-  of this page describes the app with accounts on.
+  license renewal, no account photo, no payment (`src/online-accounts.ts`). Two switches go together:
+  `PRODUCTION_ACCOUNTS` in the shell, or `TF_DESKTOP_ACCOUNTS=1` in a development build only, and
+  `NEXT_PUBLIC_ACCOUNTS=true` when the interface is built (`frontend/lib/desktop-accounts.ts`). The interface shows
+  accounts only with both; what the shell asks the service follows the shell's switch alone, so the release keeps the
+  two equal, and a test compares the shell's with the release workflow's. With accounts off, a profile already linked
+  to an account opens as it does offline, with no question; from Settings > Account, other work linked to an account
+  opens after a confirmation that names the account, without signing in. The link is kept and none of your work is
+  deleted. Work that an earlier version left in a folder under an account, with nobody signed in, opens the same way
+  (`src/earlier-work.ts`): the shell reads the account in the folder's own database (`postgres --single`, without a
+  port, and it changes nothing in the tables), only where the computer keeps that database's password under an
+  identifier that gives the folder's name, and only when the database names that one account. The welcome offers it
+  above the name, and Settings > Account lists it with the other work; it becomes a profile linked to that account,
+  with no session. A folder that can't be read doesn't open, and the app says where to write. The rest of this page
+  describes the app with accounts on.
 
 This folder holds the Electron shell. The app itself is the rest of the repository, packed as resources:
 
@@ -62,6 +64,14 @@ This folder holds the Electron shell. The app itself is the rest of the reposito
   variables a server reads, and again when the person changes it, through a local call protected by a secret drawn at
   each start: the backend uses it right away, without restarting. The API key stays in the keychain; the backend keeps
   it in memory only.
+- **Connecting a tool.** A tool's sign-in opens in the system browser and comes back to the shell on
+  `http://127.0.0.1:<port>/mcp/callback`, ports 47816 to 47819 (`src/mcp-callback.ts`), which hands the code to the
+  local backend. To a tool whose sign-in reads client documents, the backend presents the site's,
+  `https://taskforce-project.fr/mcp/desktop-client.json` (`landing-page/public/mcp/desktop-client.json`), without
+  reading it: connecting a tool calls no server of TaskForce. There is no fallback: if the site does not serve that
+  file, the sign-in of such a tool fails in the browser. The site ships first and the app after, and the launch
+  checklist checks the file online: 200 with no redirect, JSON, its own address as `client_id`, and the four return
+  addresses.
 - **Claude Code.** The shell starts the runner with a secret drawn at each start. Claude Code must be installed and
   signed in on the computer. When the runner stops a mission because Claude Code's settings changed, and holds the next
   ones, the app shows it where the mission stopped: which settings changed, during which mission, and "Accept my

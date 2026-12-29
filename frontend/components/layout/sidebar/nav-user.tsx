@@ -97,7 +97,7 @@ export function NavUser() {
                 size="lg"
                 className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               >
-                <UserAvatar email={email} name={name} avatarUrl={avatar} className="size-8" />
+                <UserAvatar email={email} name={name} avatarUrl={avatar} className="size-8" decorative />
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">{name}</span>
                   <span className="truncate text-xs text-muted-foreground">{workspace?.name ?? shownEmail}</span>
@@ -113,7 +113,7 @@ export function NavUser() {
             >
               <DropdownMenuLabel className="p-0 font-normal">
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
-                  <UserAvatar email={email} name={name} avatarUrl={avatar} className="size-8" />
+                  <UserAvatar email={email} name={name} avatarUrl={avatar} className="size-8" decorative />
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{name}</span>
                     {shownEmail && <span className="truncate text-xs text-muted-foreground">{shownEmail}</span>}

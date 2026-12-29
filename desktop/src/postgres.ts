@@ -127,9 +127,10 @@ export class EmbeddedPostgres {
   }
 
   /**
-   * Lit la base sans la démarrer, le temps d'une requête : `postgres --single`, sans port ni connexion, en lecture
-   * seule. Pour le travail d'une version d'avant (earlier-work.ts), que l'app n'a pas encore ouvert. Une base restée
-   * ouverte est arrêtée d'abord ; sans base, ou si elle ne répond pas, une erreur.
+   * Lit la base sans la démarrer, le temps d'une requête : `postgres --single`, sans port ni connexion, dans une
+   * transaction en lecture seule : rien ne change dans les tables (l'arrêt peut écrire un point de reprise). Pour le
+   * travail d'une version d'avant (earlier-work.ts), que l'app n'a pas encore ouvert. Une base restée ouverte est
+   * arrêtée d'abord ; sans base, ou si elle ne répond pas, une erreur.
    */
   async readOnce(sql: string): Promise<string> {
     if (!this.initialized) throw new Error("There is no database in this folder");

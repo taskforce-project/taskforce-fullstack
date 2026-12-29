@@ -16,8 +16,8 @@ import org.springframework.stereotype.Component;
  *       d'autorisation doit pouvoir le lire).</li>
  *   <li><b>App desktop</b> (profil {@code desktop}) : le navigateur du système revient sur 127.0.0.1, sur un port fixe
  *       de la coque ({@code redirect-uri}, cf. {@code desktop/src/mcp-callback.ts}), qui remet le code au backend
- *       local ; le jeton ne quitte jamais la machine. Le CIMD est celui que publie le serveur hébergé pour l'app
- *       desktop ({@code cimd-url}), qui liste les quatre adresses de retour fixes.</li>
+ *       local ; le jeton ne quitte jamais la machine. Le CIMD est celui de l'app desktop ({@code cimd-url}), un
+ *       fichier du site qui liste les quatre adresses de retour fixes.</li>
  * </ul>
  */
 @Component
@@ -25,7 +25,7 @@ public class McpOAuthSettings {
 
     /** Chemin du retour sur le serveur. */
     public static final String CALLBACK_PATH = "/api/mcp/oauth/callback";
-    /** Document de métadonnées client du serveur, et celui de l'app desktop, servis par le serveur hébergé. */
+    /** Document de métadonnées client du serveur, et celui de l'app desktop que sert aussi le serveur hébergé. */
     public static final String CIMD_PATH = "/api/mcp/oauth/client.json";
     public static final String DESKTOP_CIMD_PATH = "/api/mcp/oauth/desktop-client.json";
     /** Les ports de retour de l'app desktop, essayés dans l'ordre par la coque (comme la connexion au compte). */
@@ -131,7 +131,7 @@ public class McpOAuthSettings {
         return redirectBase + CIMD_PATH;
     }
 
-    /** Le document de l'app desktop, publié par le serveur hébergé. */
+    /** Le document de l'app desktop que sert le serveur hébergé, à son adresse, pour les connexions qui la nomment. */
     public String desktopCimdUrl() {
         return redirectBase + DESKTOP_CIMD_PATH;
     }

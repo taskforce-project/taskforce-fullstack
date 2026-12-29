@@ -24202,6 +24202,12 @@
           },
           "live": {
             "$ref": "#/components/schemas/ConnectorView"
+          },
+          "yours": {
+            "type": "boolean"
+          },
+          "writes": {
+            "type": "boolean"
           }
         }
       },
