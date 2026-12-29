@@ -16,7 +16,7 @@ const SITE_HASH = "#website";
 const SOFTWARE_HASH = "#software";
 
 export const PRODUCT_SUMMARY =
-  "TaskForce is a free, open source desktop app for planning your work and handing tasks to AI coding agents such as Claude Code or GitHub Copilot. It runs on your computer and works with your own AI model.";
+  "TaskForce is a free, open source desktop app to plan your work and hand it to AI coding agents such as Claude Code or GitHub Copilot. When Claude Code works on your computer, you can show anyone what it did and what you allowed, with a record they can check.";
 
 export function organizationLd(origin: string): JsonLd {
   return {

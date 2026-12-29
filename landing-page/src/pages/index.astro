@@ -1,7 +1,8 @@
 ---
 /**
  * Accueil. Structure variée, façon duna.com, cluely.com et dust.tt : héros sur une peinture avec l'app au travail,
- * logos en défilé, manifeste en trois colonnes, deux cartes en paire (l'issue, puis l'agent), bande peinte pleine
+ * logos en défilé, le dossier d'une mission et son contrôle (la promesse du titre, qui mène à /proof), manifeste en
+ * trois colonnes, deux cartes en paire (l'issue, puis l'agent), bande peinte pleine
  * largeur, trois cartes « contrôle », bandeau open source, FAQ, appel final. Tout ce qui est montré existe dans l'app ;
  * le Brain OS n'a plus d'écran depuis la 1.5.0 (le moteur reste : les agents y cherchent le contexte d'une tâche).
  */
@@ -17,14 +18,30 @@ import PaintBand from "@/components/site/PaintBand.astro";
 import Pill from "@/components/site/Pill.astro";
 import RuleColumns, { type RuleItem } from "@/components/site/RuleColumns.astro";
 import HeroApp from "@/components/visuals/HeroApp";
+import RecordArt, { type RecordLine } from "@/components/visuals/RecordArt";
 import { BrandMark } from "@/components/visuals/brand";
 import { BRANDS, type BrandKey } from "@/lib/brands";
+import example from "@/lib/evidence/example-mission-2.json";
 import { getDesktopRelease } from "@/lib/release";
 import { LINKS } from "@/lib/site";
 
 const release = await getDesktopRelease();
 
 const WORKS_WITH: BrandKey[] = ["claude-code", "github-copilot", "github", "ollama", "openai", "mistral", "mcp", "plane"];
+
+/** Quatre événements du dossier d'exemple de /proof, avec leur vraie empreinte. */
+const RECORD_LINES: RecordLine[] = (
+  [
+    { seq: 9, what: "Edited src/components/footer.tsx", value: "Allowed by a rule", tone: "plain" },
+    { seq: 17, what: "Asked to read a web page", value: "Allowed by you, once", tone: "green" },
+    { seq: 24, what: "TaskForce ran the tests", value: "48 of 48 passed", tone: "green" },
+    { seq: 29, what: "The pull request", value: "Merged by you", tone: "plain" },
+  ] as const
+).map((line) => {
+  const event = example.events.find((e) => e.seq === line.seq);
+  if (!event) throw new Error(`The example record has no event ${line.seq}.`);
+  return { ...line, hash: event.hash.replace("sha256:", "").slice(0, 8) };
+});
 
 const PROMISES: RuleItem[] = [
   {
@@ -82,8 +99,8 @@ const FAQ: FaqItem[] = [
 ---
 
 <BaseLayout
-  title="TaskForce: plan your work and hand it to AI agents, from your desktop"
-  description="A free, open source desktop app to plan your work and hand tasks to Claude Code or GitHub Copilot. It runs on your computer and asks before anything risky."
+  title="TaskForce: hand the work to AI, keep the proof"
+  description="Hand work to an AI, then show anyone what it did and what you allowed, with a record they can check. A free, open source desktop app."
   software
   softwareVersion={release?.version}
 >
@@ -91,16 +108,15 @@ const FAQ: FaqItem[] = [
   <section class="on-paint relative isolate -mt-16 overflow-hidden pt-16">
     <Backdrop name="home" class="inset-x-0 top-0 h-[1040px] sm:h-[1240px]" fade veil="top" priority />
     <div class="container-wide relative flex flex-col items-center pt-20 text-center sm:pt-24 lg:pt-28">
-      <span class="anim-fade-up"><Pill tone="glass">Free and open source · Windows, Linux · macOS soon</Pill></span>
+      <span class="anim-fade-up"><Pill tone="glass">A free, open source desktop app</Pill></span>
       <h1 class="t-display mt-8" data-words="load" style="--d: 120ms">
-        <span class="block">Delegate to AI agents.</span>
-        <span class="block">Keep the <span class="t-word">final say.</span></span>
+        <span class="block">Hand the work to AI.</span>
+        <span class="block">Keep the proof.</span>
       </h1>
       <p class="t-lead anim-fade-up mt-8 max-w-[40rem] text-foreground/75" style="--d: 140ms">
-        TaskForce is a desktop app to plan your work and hand it to Claude Code or GitHub Copilot. Agents work on their
-        own branch, ask before anything risky, and never merge without you.
+        Hand work to an AI, then show anyone what it did and what you allowed, with a record they can check.
       </p>
-      <HeroDownload class="anim-fade-up mt-10" align="center" secondary={{ label: "See how it works", href: "#how" }} />
+      <HeroDownload class="anim-fade-up mt-10" align="center" secondary={{ label: "Check a record yourself", href: "/proof" }} />
     </div>
     <div class="container-wide anim-fade-up relative mt-14 sm:mt-16" style="--d: 260ms">
       <div data-tilt>
@@ -127,6 +143,32 @@ const FAQ: FaqItem[] = [
               </ul>
             ))
           }
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {/* ───────── La preuve : le dossier d'une mission et son contrôle, qui mène à /proof ───────── */}
+  <section id="record" class="scroll-mt-16 pt-24 sm:pt-32">
+    <div class="container-site">
+      <div class="duo grid gap-2.5 p-2.5 lg:grid-cols-[1fr_1.08fr]" data-reveal>
+        <div class="flex flex-col items-start justify-center px-5 py-9 sm:px-9 sm:py-12 lg:py-16 lg:pr-10">
+          <h2 class="t-h2" data-words>
+            <span class="block">Every mission leaves a record.</span>
+            <span class="t-word block">Anyone can check it.</span>
+          </h2>
+          <p class="t-lead mt-6 max-w-lg">
+            When Claude Code works on your computer, TaskForce writes down what it did, what you allowed and how the tests
+            went, each line chained to the one before. Change one, and the check shows where.
+          </p>
+          <a href="/proof" class="btn btn-primary btn-lg mt-9">
+            Try to change a record <ArrowRight aria-hidden="true" />
+          </a>
+          <p class="t-small mt-4">In your browser, on an example. Nothing is sent.</p>
+        </div>
+        <div class="duo-stage flex items-center justify-center px-3 py-8 sm:px-10 sm:py-14">
+          <Backdrop name="end" class="inset-0" parallax={0} />
+          <div class="relative w-full max-w-[440px]"><RecordArt client:visible lines={RECORD_LINES} changedSeq={17} /></div>
         </div>
       </div>
     </div>
@@ -212,11 +254,6 @@ const FAQ: FaqItem[] = [
           tone="green"
           delay={180}
         />
-      </div>
-      <div class="mt-12 flex justify-center" data-reveal>
-        <a href="/proof" class="link-arrow text-[15px]">
-          See the record a mission leaves, and try to change it <ArrowRight className="size-4" aria-hidden="true" />
-        </a>
       </div>
     </div>
   </section>

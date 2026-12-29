@@ -88,6 +88,7 @@ export const MENUS: Menu[] = [
     ],
     more: { label: "About agents", href: "/agents" },
   },
+  { id: "proof", label: "Proof", href: "/proof" },
   { id: "security", label: "Security", href: "/security" },
   {
     id: "resources",
@@ -98,7 +99,6 @@ export const MENUS: Menu[] = [
         items: [
           { label: "Download", href: "/download", desc: "For Windows and Linux, macOS soon", art: "download", tone: "blue" },
           { label: "Release notes", href: "/download#whats-new", desc: "What changed in each version", art: "releases", tone: "lime" },
-          { label: "Check a mission's record", href: "/proof", desc: "Change it, and watch the check catch it", art: "approval", tone: "yellow" },
           { label: "Source code", href: GITHUB, desc: "Open source, under AGPL-3.0", art: "source", tone: "sky", external: true },
         ],
       },

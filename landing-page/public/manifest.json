@@ -1,7 +1,7 @@
 {
   "name": "TaskForce",
   "short_name": "TaskForce",
-  "description": "A free, open source desktop app to plan your projects and hand tasks to AI agents, while you keep the final say.",
+  "description": "A free, open source desktop app to hand work to an AI, then show anyone what it did and what you allowed, with a record they can check.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
