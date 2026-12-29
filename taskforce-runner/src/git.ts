@@ -427,6 +427,27 @@ export async function originAddress(dir: string, repoName: string | null | undef
 }
 
 /**
+ * Les règles par lesquelles git réécrit une adresse (`url.<base>.insteadOf`, `url.<base>.pushInsteadOf`), telles qu'il les lit
+ * pour ce dossier, includes compris : elles s'appliquent aussi à une adresse écrite en entier. Lues avant de vérifier
+ * l'adresse d'`origin` ({@link originAddress}), puis de nouveau juste avant de pousser et avant de relire la branche : rien ne
+ * part, ni ne se relit, quand elles ont changé. Null quand git ne les donne pas.
+ */
+export async function urlRewrites(dir: string): Promise<string | null> {
+  const out = await run("git", ["-C", dir, "config", "--get-regexp", "^url\\..*\\.(insteadof|pushinsteadof)$"], { timeoutMs: 60_000 });
+  // 1 : aucune règle.
+  if (out.code === 1 && out.stdout.trim() === "") return "";
+  return out.code === 0 ? out.stdout.replace(/\r\n/g, "\n").trim() : null;
+}
+
+/** Ce que dit le runner quand les règles de réécriture d'adresse de git ont changé depuis la vérification. */
+export const REWRITES_CHANGED = "git's rules that rewrite an address changed after TaskForce checked where the branch goes";
+
+/** Les règles de réécriture d'adresse sont encore celles de la vérification ({@link urlRewrites}). */
+export async function sameRewrites(dir: string, checked: string | null): Promise<boolean> {
+  return checked !== null && (await urlRewrites(dir)) === checked;
+}
+
+/**
  * Pourquoi la branche ne part pas vers le dépôt de la tâche, d'après ce qu'`origin` donne : d'abord l'adresse où il pousse,
  * puis celles où il lit. Null quand `origin` lit et pousse sur ce seul dépôt.
  */

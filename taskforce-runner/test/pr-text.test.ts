@@ -9,7 +9,7 @@ import type { Claim } from "../src/api.js";
 import type { RepoConfig } from "../src/config.js";
 import {
   commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY, missionCommits, missionRange, originAddress, originReadsWhereItPushes, originRefusal,
-  pullRequestBody, pullRequestText, remoteBase, remoteHead, repoOfRemote, withoutCoAuthors,
+  pullRequestBody, pullRequestText, remoteBase, remoteHead, repoOfRemote, sameRewrites, urlRewrites, withoutCoAuthors,
 } from "../src/git.js";
 import { pullRequestPaths } from "../src/changes.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
@@ -499,6 +499,26 @@ describe("d'où se comptent les commits de la mission", () => {
       assert.equal(await originAddress(dir, null), null);
       git("remote", "set-url", "origin", join(dir, "other.git"));
       assert.equal(await originAddress(dir, "acme/web"), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("les règles de réécriture d'adresse de git : lues à la vérification, toute différence ensuite se voit", async () => {
+    const { dir, git } = repo("tf-rewrites-");
+    try {
+      git("remote", "add", "origin", "https://github.com/acme/web.git");
+      const none = await urlRewrites(dir);
+      assert.notEqual(none, null);
+      assert.equal(await sameRewrites(dir, none), true);
+      git("config", "url.https://mirror.example.test/.pushInsteadOf", "https://github.com/");
+      assert.equal(await sameRewrites(dir, none), false);
+      const one = await urlRewrites(dir);
+      assert.match(one ?? "", /^url\.https:\/\/mirror\.example\.test\/\.pushinsteadof https:\/\/github\.com\/$/m);
+      git("config", "url.https://other.example.test/.insteadOf", "git@github.com:");
+      assert.equal(await sameRewrites(dir, one), false);
+      // Une vérification que git n'a pas pu lire ne laisse rien partir.
+      assert.equal(await sameRewrites(dir, null), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

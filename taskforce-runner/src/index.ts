@@ -32,6 +32,7 @@ import {
 import { failureMessage } from "./failure.js";
 import {
   commitsOf, finalizeCommits, gitIdentity, headSha, inertCommits, missionCommits, openPullRequest, originAddress, originReadsWhereItPushes, originRefusal,
+  REWRITES_CHANGED, sameRewrites, urlRewrites,
   originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
@@ -311,7 +312,9 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         let head = await headSha(worktree.path);
         // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2), et le runner relit la base
         // et la branche là où elle part : `origin` lit et pousse sur ce seul dépôt, et le runner lit, pousse et relit à son
-        // adresse même, vérifiée ici, jamais par le nom `origin`.
+        // adresse même, vérifiée ici, jamais par le nom `origin`. Les règles de réécriture d'adresse de git sont lues d'abord :
+        // si elles changent ensuite, rien ne part ni ne se relit.
+        const rewrites = await urlRewrites(worktree.path);
         const address = await originAddress(worktree.path, claim.repoFullName);
         const elsewhere = address === null;
         const refusal = elsewhere
@@ -370,10 +373,15 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             await traceExit(relay, "git push", { go: false, why });
           },
         );
-        if (!push.go) {
+        const moved = push.go && address !== null && !(await sameRewrites(worktree.path, rewrites));
+        if (moved) {
+          log.warn(`Push refused: ${REWRITES_CHANGED}.`);
+          await traceExit(relay, "git push", { go: false, why: REWRITES_CHANGED });
+        }
+        if (!push.go || moved) {
           result = {
             status: "DONE",
-            summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${push.why}.`, 7900),
+            summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${push.go ? REWRITES_CHANGED : push.why}.`, 7900),
           };
         } else {
           // Le commit que la carte a montré, pas la branche telle qu'elle serait au moment de pousser.
@@ -383,8 +391,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           if (opens && !("pushOnly" in push && push.pushOnly)) {
             // Relus après la poussée : la visibilité du dépôt, et le commit que le dépôt a pour la branche (B2).
             const now = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
-            const landed = await remoteHead(worktree, repo, address ?? undefined);
-            if (landed !== head) {
+            const unchanged = address === null || await sameRewrites(worktree.path, rewrites);
+            const landed = unchanged ? await remoteHead(worktree, repo, address ?? undefined) : null;
+            if (!unchanged) {
+              await traceExit(relay, "gh pr create", { go: false, why: REWRITES_CHANGED });
+              note = `\n\nBranch ${branch} pushed, no pull request: ${REWRITES_CHANGED}.`;
+            } else if (landed !== head) {
               const why = `the repository has ${landed ?? "no commit"} for ${branch}, not the pushed commit ${head}`;
               await traceExit(relay, "gh pr create", { go: false, why });
               note = `\n\nBranch ${branch} pushed, no pull request: ${why}.`;
