@@ -3,6 +3,7 @@ package com.taskforce.tf_api.core.dto.response;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.taskforce.tf_api.core.harness.rules.RulesBundle;
 
 /**
@@ -62,6 +63,16 @@ public record RunnerClaimResponse(
     boolean textFromTitles,
     boolean projectNameMarked
 ) {
+
+    /**
+     * Ce serveur garde le résultat d'une commande sortie de la copie (l'événement {@code output}) : le runner compte ce
+     * qu'elle rapporte quand l'agent le reçoit, et le dossier dit quand. Un runner face à un serveur qui ne le dit pas compte la
+     * commande dès qu'elle part (ADR-032).
+     */
+    @JsonProperty("keepsCommandOutputs")
+    public boolean keepsCommandOutputs() {
+        return true;
+    }
 
     /** Une tâche neuve. */
     public RunnerClaimResponse(Long runId, Long issueId, String issueKey, String title, String description, Long projectId,

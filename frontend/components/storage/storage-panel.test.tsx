@@ -93,6 +93,18 @@ describe("StoragePanel", () => {
       { storage: "onedrive", folderId: "f1", driveId: "d1" }))
   })
 
+  it("a connection to reconnect says what to do, and asks to allow changes only where its sheet has the box", () => {
+    given(overview({ choices: [{ storage: "server", state: "ready" }, { storage: "google-drive", state: "allow-changes" },
+      { storage: "onedrive", state: "allow-changes" }] }))
+    render(<StoragePanel slug="acme" />)
+
+    fireEvent.click(screen.getByRole("button", { name: t.change }))
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(t.places["google-drive"]) }))
+    expect(screen.getByText("Reconnect Google Drive so TaskForce can save there: Settings, Integrations.")).toBeTruthy()
+    fireEvent.click(screen.getByRole("radio", { name: new RegExp(t.places.onedrive) }))
+    expect(screen.getByText("Reconnect Microsoft 365 and allow changes, so TaskForce can save there: Settings, Integrations.")).toBeTruthy()
+  })
+
   it("a project shows the workspace's choice, and a member only reads it", () => {
     given(overview({ scope: "project", canEdit: false, target: { storage: "onedrive", folderId: "f", driveId: "d", folderName: "Team", folderUrl: null,
       path: null, from: "workspace", chosenBy: null } }))

@@ -94,13 +94,66 @@ export function ghCredentialArgs(repo: RepoConfig): string[] {
 
 /**
  * `.lfsconfig`, à la racine du dépôt, donne l'adresse où Git LFS envoie les fichiers et celle d'où il les prend. Quand la
- * mission l'a changé, le runner ne la suit pas : la personne relit ce fichier et pousse la branche elle-même.
+ * mission l'a changé, le runner ne la suit pas : la personne relit ce fichier et pousse la branche elle-même. De même quand un
+ * réglage de git pourrait envoyer les fichiers LFS de la branche ailleurs que dans le dépôt de la tâche ({@link lfsSentElsewhere}).
  */
 export class LfsConfigChangedError extends Error {
-  constructor({ path, branch }: Pick<Worktree, "path" | "branch">) {
-    super("Nothing was pushed: this task changes .lfsconfig, the file that says where Git LFS sends your files. "
-      + `Read it in ${path}, then push the branch yourself from that folder: git lfs push origin ${branch}, then git push -u origin ${branch}.`);
+  constructor({ path, branch }: Pick<Worktree, "path" | "branch">, cause: "file" | "settings" = "file") {
+    super((cause === "file"
+      ? "Nothing was pushed: this task changes .lfsconfig, the file that says where Git LFS sends your files. "
+        + `Read it in ${path}, then push the branch yourself from that folder: `
+      : "Nothing was pushed: git's settings on this computer could send this task's Git LFS files elsewhere than its "
+        + `repository. Check them in ${path} (git config --list --show-origin), then push the branch yourself from that folder: `)
+      + `git lfs push origin ${branch}, then git push -u origin ${branch}.`);
   }
+}
+
+/** Les réglages qui donnent à Git LFS une adresse à lui, pour lire ou pour envoyer. */
+const LFS_ADDRESS: readonly RegExp[] = [/^lfs\.(?:url|pushurl)$/s, /^remote\..*\.(?:lfsurl|lfspushurl)$/s];
+
+/**
+ * Un réglage de git pourrait envoyer les fichiers LFS ailleurs que dans le dépôt de la tâche : une adresse LFS à part, ou,
+ * avec l'adresse vérifiée de la branche, une règle de réécriture qui vise son adresse LFS et mène ailleurs. Strict, comme
+ * {@link addressSentElsewhere} ; sans réglages lus, oui.
+ */
+export function lfsSentElsewhere(settings: GitSettings | null, address?: string, repoName?: string): boolean {
+  if (settings === null) return true;
+  if (settings.names.some((name) => LFS_ADDRESS.some((lfs) => lfs.test(name)))) return true;
+  if (address === undefined || !repoName) return false;
+  const repo = repoName.toLowerCase();
+  // Git LFS ajoute `.git` à une adresse qui ne l'a pas.
+  const ends = ["/info/lfs", ...(address.endsWith(".git") ? [] : [".git/info/lfs"])];
+  return ends.some((end) => {
+    const lfs = address + end;
+    return settings.rewrites.filter((rule) => lfs.startsWith(rule.value)).some((rule) => {
+      const url = rule.base + lfs.slice(rule.value.length);
+      return !url.endsWith(end) || repoOfRemote(url.slice(0, -end.length))?.toLowerCase() !== repo;
+    });
+  });
+}
+
+/** Le début d'un pointeur, sous chacune des formes que Git LFS lit encore ; un pointeur tient en moins de 1024 octets. */
+const LFS_POINTER = /(?:^|\n)version (?:https:\/\/(?:git-lfs|hawser)\.github\.com\/spec\/v1|http:\/\/git-media\.io\/v\/2)/;
+
+/**
+ * Les commits de `head` qui ne sont pas dans `base` portent-ils un fichier LFS, un pointeur dans l'un de leurs fichiers ? Lu
+ * sur ce poste, sans rien appeler. Une lecture qui échoue répond oui.
+ */
+export async function carriesLfsFiles(dir: string, head: string, base: string): Promise<boolean> {
+  const listed = await run("git", ["-C", dir, "rev-list", "--objects", "--no-object-names", head, "--not", base], { timeoutMs: 5 * 60_000 });
+  if (listed.code !== 0) return true;
+  const ids = listed.stdout.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  if (ids.length === 0) return false;
+  const sized = await run("git", ["-C", dir, "cat-file", "--batch-check=%(objecttype) %(objectsize) %(objectname)"],
+    { input: `${ids.join("\n")}\n`, timeoutMs: 5 * 60_000 });
+  if (sized.code !== 0) return true;
+  const small = sized.stdout.split("\n").flatMap((line) => {
+    const [type, size, id] = line.trim().split(" ");
+    return type === "blob" && Number(size) <= 1024 && id ? [id] : [];
+  });
+  if (small.length === 0) return false;
+  const read = await run("git", ["-C", dir, "cat-file", "--batch"], { input: `${small.join("\n")}\n`, timeoutMs: 5 * 60_000 });
+  return read.code !== 0 || LFS_POINTER.test(read.stdout);
 }
 
 /** Le `.lfsconfig` d'un commit, tel que `git ls-tree` le rend : vide s'il n'y est pas, null si le commit n'existe pas. */
@@ -129,9 +182,11 @@ function withoutLfsDownload(): NodeJS.ProcessEnv {
 
 /**
  * Les fichiers LFS de la branche, envoyés avant elle : les hooks sont coupés, celui de Git LFS aussi. Sans Git LFS, rien de
- * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé.
+ * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé. Sans fichier LFS dans les commits de
+ * la mission, rien ne part par lui : même sans fichier à envoyer, `git lfs push` appelle son adresse. Avec `address`, ils
+ * partent à cette adresse, celle de la branche : par le nom `origin`, Git LFS refait l'adresse à sa façon.
  */
-async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string): Promise<void> {
+async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string, address?: string, repoName?: string): Promise<void> {
   // Le fichier `.git` d'un worktree nomme `<.git du clone>/worktrees/<nom>` ; Git LFS range ses fichiers dans `<.git du clone>/lfs`,
   // ou dans le dossier que `lfs.storage` nomme.
   const gitDir = readFileSync(join(worktree.path, ".git"), "utf8").replace(/^gitdir:/, "").trim();
@@ -139,7 +194,9 @@ async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string)
     && (await run("git", ["-C", worktree.path, "config", "--get", "lfs.storage"])).code !== 0) return;
   if ((await run("git", ["lfs", "version"])).code !== 0) return;
   if (await lfsConfigChanged(worktree.path, worktree.baseSha)) throw new LfsConfigChangedError(worktree);
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", head ?? worktree.branch], {
+  if (!(await carriesLfsFiles(worktree.path, head ?? worktree.branch, worktree.baseSha))) return;
+  if (lfsSentElsewhere(await gitSettings(worktree.path), address, repoName)) throw new LfsConfigChangedError(worktree, "settings");
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", address ?? "origin", head ?? worktree.branch], {
     timeoutMs: 5 * 60_000,
   });
 }
@@ -283,6 +340,11 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim, attribut
     await runOrThrow("git", ["-C", worktree.path, "commit", "-m", pullRequestTitle(claim.issueKey, claim.title)]);
   }
   await inertCommits(worktree, attribution, identity, remote);
+  return missionCommits(worktree, remote);
+}
+
+/** Combien de commits de la mission partent : depuis son départ, sans ce que `remote`, la base du dépôt, a déjà. */
+export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha">, remote: string | null = null): Promise<number> {
   const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, "HEAD", remote)]);
   return Number.parseInt(count, 10) || 0;
 }
@@ -410,11 +472,127 @@ export async function originReadsWhereItPushes(dir: string): Promise<boolean> {
 }
 
 /**
+ * L'adresse où `origin` pousse, telle que git la lit, quand elle et chacune des autres adresses d'`origin` nomment le dépôt de
+ * la tâche ({@link originReadsWhereItPushes}) : le runner relit la base, pousse et relit la branche à cette adresse même, et
+ * non par le nom `origin`, qu'un processus pourrait faire pointer ailleurs entre le contrôle et l'envoi. Null sinon : rien
+ * ne se relit sur le dépôt, et rien ne part.
+ */
+export async function originAddress(dir: string, repoName: string | null | undefined): Promise<string | null> {
+  if (!repoName || !(await originReadsWhereItPushes(dir))) return null;
+  const url = (await runOrThrow("git", ["-C", dir, "remote", "get-url", "--push", "origin"]).catch(() => "")).trim();
+  return url !== "" && repoOfRemote(url)?.toLowerCase() === repoName.toLowerCase() ? url : null;
+}
+
+/**
+ * Les réglages que git, l'outil de GitHub, ou la préparation d'une autre mission du même clone écrivent d'eux-mêmes pendant
+ * une mission, sans effet sur l'envoi : le runner pousse vers une adresse et une référence écrites en entier, et ouvre la pull
+ * request en nommant le dépôt et la branche.
+ */
+const WRITTEN_ALONE: readonly RegExp[] = [/^branch\./s, /^remote\..*\.gh-resolved$/s, /^lfs\..*\.access$/s, /^lfs\.repositoryformatversion$/s];
+
+/** Ce que git lit pour ce dossier, includes compris. */
+export interface GitSettings {
+  /** Chaque réglage, tel que `git config --null --list` le donne (`remote.origin.url\n<valeur>`), dans son ordre. */
+  entries: readonly string[];
+  /** Chaque règle `url.<base>.insteadOf` ou `url.<base>.pushInsteadOf` : la base, et le début d'adresse qu'elle remplace. */
+  rewrites: ReadonlyArray<{ base: string; value: string }>;
+  /** Le nom de chaque réglage, tel que git le donne (`remote.origin.url`). */
+  names: readonly string[];
+}
+
+/** Les réglages tels que `git config --null --list` les donne : un par entrée, jamais coupés aux lignes. */
+export function readSettings(listed: string): GitSettings {
+  const entries = listed.split("\0").filter((entry) => entry !== "");
+  const names = entries.map((entry) => entry.split("\n", 1)[0] ?? "");
+  const rewrites = entries.flatMap((entry) => {
+    const cut = entry.indexOf("\n");
+    const found = /^url\.(.*)\.(?:insteadof|pushinsteadof)$/is.exec(cut < 0 ? entry : entry.slice(0, cut));
+    // Une règle sans valeur vise toute adresse.
+    return found ? [{ base: found[1] ?? "", value: cut < 0 ? "" : entry.slice(cut + 1) }] : [];
+  });
+  return { entries, rewrites, names };
+}
+
+/**
+ * Les réglages de git pour ce dossier ({@link GitSettings}) ; null quand git ne les donne pas. Relevés à la préparation, avant
+ * l'agent, puis comparés avant la carte, avant la poussée, avant la relecture et avant l'ouverture de la pull request.
+ */
+export async function gitSettings(dir: string): Promise<GitSettings | null> {
+  const list = await run("git", ["-C", dir, "config", "--null", "--list"], { timeoutMs: 60_000 });
+  return list.code === 0 ? readSettings(list.stdout) : null;
+}
+
+/**
+ * Les réglages sont ceux du début de la mission, entrée par entrée, sauf ceux qui s'écrivent d'eux-mêmes
+ * ({@link WRITTEN_ALONE}). Une commande de préparation d'une autre mission du même clone qui écrit un autre réglage pendant
+ * celle-ci la retient : rien ne part, dans le sens sûr.
+ */
+export function sameSettings(before: GitSettings, now: GitSettings): boolean {
+  const kept = (settings: GitSettings): string[] => settings.entries.filter((entry) => {
+    const name = entry.split("\n", 1)[0] ?? "";
+    return !WRITTEN_ALONE.some((alone) => alone.test(name));
+  });
+  const was = kept(before);
+  const is = kept(now);
+  return was.length === is.length && was.every((entry, i) => entry === is[i]);
+}
+
+/** Ce que dit le runner quand les réglages de git ont changé depuis le début de la mission. */
+export const GIT_SETTINGS_CHANGED = "git's settings for this repository changed during the mission";
+
+/** Ce que dit le runner quand il ne lit pas les réglages de git. */
+export const GIT_SETTINGS_UNREAD = "TaskForce could not read git's settings for this repository";
+
+/**
+ * La branche ne part que si aucun réglage de git n'envoie l'adresse vérifiée ailleurs. Volontairement plus simple que la
+ * lecture de git, et plus stricte ; la règle courante (`url.git@github.com:.insteadOf = https://github.com/`) passe. Null
+ * quand rien ne l'envoie ailleurs ; sinon, pourquoi, dans le ton d'{@link originRefusal}.
+ */
+export function addressSentElsewhere(settings: GitSettings | null, address: string, repoName: string): string | null {
+  if (settings === null) return GIT_SETTINGS_UNREAD;
+  const repo = repoName.toLowerCase();
+  const rewritten = settings.rewrites.filter((rule) => address.startsWith(rule.value))
+    .map((rule) => rule.base + address.slice(rule.value.length));
+  const own = `remote.${address}.`;
+  const named = settings.names.some((name) => name.startsWith(own) && !name.slice(own.length).includes("."));
+  return named || rewritten.some((url) => repoOfRemote(url)?.toLowerCase() !== repo)
+    ? `git's settings on this computer could send the address TaskForce checked elsewhere than ${repoName}`
+    : null;
+}
+
+/**
+ * Pourquoi la branche ne part pas, ou ne se relit pas, à l'adresse vérifiée, au moment même : les réglages de git ont changé
+ * depuis le début de la mission ({@link sameSettings}), ou l'un d'eux l'envoie ailleurs ({@link addressSentElsewhere}). Sans
+ * `since`, seulement le second : un geste hors d'une mission n'a pas de début à comparer. Null quand rien ne l'en empêche.
+ */
+export async function addressHeld(
+  dir: string, address: string, repoName: string, since?: GitSettings | null,
+): Promise<string | null> {
+  const now = await gitSettings(dir);
+  if (now === null || since === null) return GIT_SETTINGS_UNREAD;
+  if (since !== undefined && !sameSettings(since, now)) return GIT_SETTINGS_CHANGED;
+  return addressSentElsewhere(now, address, repoName);
+}
+
+/**
+ * Pourquoi la branche ne part pas vers le dépôt de la tâche, d'après ce qu'`origin` donne : d'abord l'adresse où il pousse,
+ * puis celles où il lit. Null quand `origin` lit et pousse sur ce seul dépôt.
+ */
+export function originRefusal(pushesTo: string | null, readsWherePushes: boolean, repoName: string): string | null {
+  if (pushesTo === null) return `the worktree pushes to an address that TaskForce does not read as a repository on GitHub, not to ${repoName}`;
+  if (pushesTo.toLowerCase() !== repoName.toLowerCase()) return `the worktree pushes to ${pushesTo}, not to ${repoName}`;
+  if (!readsWherePushes) {
+    return `the worktree reads its repository at another address than the one it pushes to, so TaskForce cannot read what ${repoName} already has`;
+  }
+  return null;
+}
+
+/**
  * Le commit qu'`origin` a pour une référence, sur la ligne de cette référence exactement : `ls-remote` prend une référence par
  * sa fin, et `refs/heads/a/refs/heads/main` répond aussi à `refs/heads/main`. Null quand le dépôt ne répond pas ou ne l'a pas.
  */
-async function originRef(dir: string, repo: RepoConfig, ref: string): Promise<string | null> {
-  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", dir, "ls-remote", "origin", ref], { timeoutMs: 2 * 60_000 })
+async function originRef(dir: string, repo: RepoConfig, ref: string, address: string): Promise<string | null> {
+  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", dir, "ls-remote", address, ref], { timeoutMs: 2 * 60_000 })
     .catch(() => "");
   const line = out.split(/\r?\n/).map((row) => row.trim().split(/\s+/)).find((row) => row[1] === ref);
   const sha = line?.[0] ?? "";
@@ -433,18 +611,18 @@ export function missionRange(worktree: Pick<Worktree, "baseSha">, head: string, 
 /**
  * La tête de la branche de base telle que le dépôt la donne au moment de partir, quand ce poste a ce commit : ce qu'elle
  * couvre est déjà sur le dépôt et ne part pas. Null quand le dépôt ne répond pas ou que ce poste ne l'a pas : les commits
- * se comptent alors depuis `baseSha` seul.
+ * se comptent alors depuis `baseSha` seul. `address` : où lire, l'adresse vérifiée d'`origin` ({@link originAddress}).
  */
-export async function remoteBase(worktree: Pick<Worktree, "path">, repo: RepoConfig): Promise<string | null> {
-  const sha = await originRef(worktree.path, repo, `refs/heads/${repo.baseBranch}`);
+export async function remoteBase(worktree: Pick<Worktree, "path">, repo: RepoConfig, address = "origin"): Promise<string | null> {
+  const sha = await originRef(worktree.path, repo, `refs/heads/${repo.baseBranch}`, address);
   if (sha === null) return null;
   const here = await run("git", ["-C", worktree.path, "cat-file", "-e", `${sha}^{commit}`]);
   return here.code === 0 ? sha : null;
 }
 
 /** Le commit de la branche sur le dépôt, relu après la poussée ; null quand le dépôt ne l'a pas. */
-export async function remoteHead(worktree: Pick<Worktree, "path" | "branch">, repo: RepoConfig): Promise<string | null> {
-  return originRef(worktree.path, repo, `refs/heads/${worktree.branch}`);
+export async function remoteHead(worktree: Pick<Worktree, "path" | "branch">, repo: RepoConfig, address = "origin"): Promise<string | null> {
+  return originRef(worktree.path, repo, `refs/heads/${worktree.branch}`, address);
 }
 
 /** La tête d'une pull request, relue sur GitHub après son ouverture ; null quand elle ne se lit pas. */
@@ -457,16 +635,31 @@ export async function pullRequestHead(url: string): Promise<string | null> {
 /**
  * Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le
  * faire. Avec `head`, c'est ce commit qui part (`<head>:refs/heads/<branche>`), celui que la carte a montré, et non la
- * branche telle qu'elle est au moment de pousser.
+ * branche telle qu'elle est au moment de pousser. Avec `address`, la branche part à cette adresse, l'adresse vérifiée
+ * d'`origin` ({@link originAddress}), et non par le nom `origin`, ses fichiers LFS aussi ; avec `repoName`, ils ne partent que si
+ * aucune règle de réécriture n'envoie leur adresse ailleurs ({@link lfsSentElsewhere}).
  */
-export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string): Promise<void> {
-  await pushLfsFiles(worktree, repo, head);
+export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string, address = "origin", repoName?: string): Promise<void> {
+  await pushLfsFiles(worktree, repo, head, address === "origin" ? undefined : address, repoName);
   const what = head ? `${head}:refs/heads/${worktree.branch}` : worktree.branch;
   // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter. Elle seule part : pas celle d'un
   // dépôt imbriqué, même si la personne a réglé `push.recurseSubmodules` ou `submodule.recurse`.
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", "origin", what], {
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", address, what], {
     timeoutMs: 5 * 60_000,
   });
+}
+
+/**
+ * Pousse la branche à l'adresse vérifiée ({@link pushBranch}), seulement si rien ne l'en empêche au moment même
+ * ({@link addressHeld}) : sinon rien ne part, et dit pourquoi. Null quand elle est partie.
+ */
+export async function pushChecked(
+  worktree: Worktree, repo: RepoConfig, head: string, address: string, repoName: string, since?: GitSettings | null,
+): Promise<string | null> {
+  const held = await addressHeld(worktree.path, address, repoName, since);
+  if (held !== null) return held;
+  await pushBranch(worktree, repo, head, address, repoName);
+  return null;
 }
 
 /** `gh repo view --json visibility` -> la visibilité que les règles connaissent ; `INTERNAL` ou illisible : null. */

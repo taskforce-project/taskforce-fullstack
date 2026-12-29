@@ -259,7 +259,7 @@ class CompanyFilesContractTest {
         String folder = google.addFolder("Reports", true);
         String locked = google.addFolder("Read only", false);
         connectGoogle(ada);
-        GoogleDriveDocumentWriter writer = new GoogleDriveDocumentWriter(new CompanyStorageAccess(connections, authorization),
+        GoogleDriveDocumentWriter writer = new GoogleDriveDocumentWriter(new CompanyStorageAccess(connections, authorization, catalog),
             connections, drive);
 
         assertThat(writer.readiness(WS, ada.getId())).isEqualTo("ready");
@@ -472,7 +472,7 @@ class CompanyFilesContractTest {
     void savesInOneDrive() {
         microsoft.folder("drive-sp", "reports", "root", "Reports");
         connectMicrosoft(ada, false);
-        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization, catalog);
         OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
         StorageTarget wanted = StorageTarget.builder().kind(StorageKind.ONEDRIVE).driveId("drive-sp").folderId("reports").build();
 
@@ -503,7 +503,7 @@ class CompanyFilesContractTest {
     @DisplayName("OneDrive : une reconnexion sans l'écriture ne la garde pas, même quand Microsoft rend les portées déjà accordées")
     void reconnectingWithoutWritesKeepsNoOneDriveWrites() {
         microsoft.cumulativeConsent = true;
-        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization, catalog);
         OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
         connectMicrosoft(ada, true);
         assertThat(writer.readiness(WS, ada.getId())).isEqualTo("ready");
@@ -520,7 +520,7 @@ class CompanyFilesContractTest {
     @DisplayName("OneDrive : un renouvellement garde ce que la personne a choisi, même quand Microsoft redit les portées déjà accordées")
     void aRenewalKeepsWhatThePersonChose() {
         microsoft.cumulativeConsent = true;
-        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization, catalog);
         OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
         connectMicrosoft(ada, true);
         connectMicrosoft(ada, false);
@@ -537,7 +537,7 @@ class CompanyFilesContractTest {
     @Test
     @DisplayName("OneDrive : l'écriture choisie reste après un renouvellement")
     void aRenewalKeepsTheChosenWrites() {
-        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization, catalog);
         OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
         connectMicrosoft(ada, true);
         ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
@@ -566,7 +566,7 @@ class CompanyFilesContractTest {
     void aConnectionWithoutTheChoiceOnlyReads() throws Exception {
         microsoft.cumulativeConsent = true;
         microsoft.folder("drive-sp", "reports", "root", "Reports");
-        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization, catalog);
         OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
         StorageTarget wanted = StorageTarget.builder().kind(StorageKind.ONEDRIVE).driveId("drive-sp").folderId("reports").build();
         AgentContext ctx = new AgentContext("acme", WS, ada.getId());
@@ -624,7 +624,7 @@ class CompanyFilesContractTest {
     void aDriveConnectionWithoutTheChoiceSavesNothing() throws Exception {
         String folder = google.addFolder("Reports", true);
         connectGoogle(ada);
-        GoogleDriveDocumentWriter writer = new GoogleDriveDocumentWriter(new CompanyStorageAccess(connections, authorization),
+        GoogleDriveDocumentWriter writer = new GoogleDriveDocumentWriter(new CompanyStorageAccess(connections, authorization, catalog),
             connections, drive);
         StorageTarget wanted = StorageTarget.builder().kind(StorageKind.GOOGLE_DRIVE).folderId(folder).build();
         StorageTarget checked = writer.check(WS, ada.getId(), wanted);
@@ -632,10 +632,10 @@ class CompanyFilesContractTest {
 
         assertThat(writer.readiness(WS, ada.getId())).isEqualTo("allow-changes");
         assertThatThrownBy(() -> writer.check(WS, ada.getId(), wanted)).isInstanceOf(BusinessException.class)
-            .hasMessageContaining("Reconnect Google Drive and allow changes");
+            .hasMessage("Reconnect Google Drive so TaskForce can save there.");
         assertThatThrownBy(() -> writer.write(WS, ada.getId(), checked,
             DocumentWriter.DocumentFile.markdown("Weekly report", "# Week 46\n"))).isInstanceOf(BusinessException.class)
-            .hasMessageContaining("allow changes");
+            .hasMessage("Reconnect Google Drive so TaskForce can save there.");
         assertThat(google.uploadedIn(folder)).isEmpty();
 
         connectGoogle(ada);
@@ -764,7 +764,7 @@ class CompanyFilesContractTest {
             lenient().when(workspaces.findBySlug("acme")).thenReturn(Optional.of(ws));
             com.taskforce.tf_api.core.service.ProjectVisibilityGuard visibility =
                 Mockito.mock(com.taskforce.tf_api.core.service.ProjectVisibilityGuard.class);
-            CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+            CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization, catalog);
             MockEnvironment desktop = new MockEnvironment();
             desktop.setActiveProfiles("desktop");
             storage = new StorageTargetService(targets, docs, workspaces,

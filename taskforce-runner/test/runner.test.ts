@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 
-import { agentArgs, agentEnv, agentSettings, DENIED_TOOLS, mcpConfig, parseAgentOutput, safeModel } from "../src/agent.js";
+import { agentArgs, agentEnv, agentSettings, DENIED_TOOLS, mcpConfig, parseAgentOutput, safeModel, taskListId } from "../src/agent.js";
 import type { Claim } from "../src/api.js";
 import { parseEnvFile, parseRunnerConfigFile, type RunnerConfig } from "../src/config.js";
 import { branchName, ghCredentialArgs, isValidRepoFullName, managedCheckoutDir, pullRequestBody, resolveRepo } from "../src/git.js";
@@ -264,6 +264,17 @@ describe("agent : frontière de sécurité de l'exécution locale", () => {
     assert.equal(env.TASKFORCE_RUNNER_HOME, undefined);
     assert.deepEqual(Object.keys(env).filter((name) => name.startsWith("TASKFORCE_")), []);
     assert.equal(env.PATH, "/bin");
+  });
+
+  it("la liste de tâches de l'agent est celle de la mission : ni celle que la personne partage, ni celle d'une équipe", () => {
+    const person = { PATH: "/bin", CLAUDE_CODE_TASK_LIST_ID: "my-shared-list", CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS: "1" };
+    const env = agentEnv(config(), person, undefined, undefined, taskListId("C:/tf/home", 7));
+    assert.equal(env.CLAUDE_CODE_TASK_LIST_ID, taskListId("C:/tf/home", 7));
+    assert.equal(env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS, undefined);
+    assert.equal(agentEnv(config(), person).CLAUDE_CODE_TASK_LIST_ID, undefined);
+    assert.match(taskListId("C:/tf/home", 7), /^taskforce-[0-9a-f]{12}-run-7$/);
+    assert.notEqual(taskListId("C:/tf/home", 7), taskListId("C:/tf/home", 8));
+    assert.notEqual(taskListId("C:/tf/home", 7), taskListId("C:/tf/other", 7));
   });
 
   it("le jeton du serveur local de validations passe par l'environnement, jamais par un fichier", () => {

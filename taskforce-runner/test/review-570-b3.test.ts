@@ -93,7 +93,7 @@ describe("B3 : une reprise part avec le contenu du dehors de ce qu'elle continue
   it("une reprise sans contenu du dehors se juge comme une mission neuve, dès sa première lecture", async () => {
     // Le début changé, la note du témoin ne tient plus : seul compte ici ce que le contrôle `untrusted` en dit.
     const verdict = await verifyEvidence(startedWith({ followUpOf: 60, comments: 1, outside: [] }));
-    assert.doesNotMatch(verdict.message, /does not carry/);
+    assert.doesNotMatch(verdict.message, /does not carry|do not carry/);
     assert.match(verdict.message, /2 readings of the web are kept/);
   });
 });

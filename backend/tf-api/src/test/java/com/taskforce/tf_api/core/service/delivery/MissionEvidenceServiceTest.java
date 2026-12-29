@@ -677,6 +677,25 @@ class MissionEvidenceServiceTest {
 
             assertThat(data(0).get("providerUnread")).extracting(JsonNode::asText)
                 .containsExactly("windows-registry", "server-managed-settings");
+            assertThat(data(0).has("outsideRule")).isFalse();
+        }
+
+        @Test
+        @DisplayName("la note sur l'agent porte la règle que le runner suit pour ce que les outils rapportent, dans la chaîne scellée")
+        void the_agent_note_carries_the_outside_rule_in_the_sealed_chain() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("agent", null, "Claude Code 2.1.312", null, null, 1, null, null,
+                null, null, new RunnerEventsRequest.Agent("2.1.312", "claude-sonnet-5-20261001", "1b2c3d4e", "anthropic",
+                    "sonnet", List.of(), "launch-configuration", List.of(), 1), null));
+
+            assertThat(data(0).get("outsideRule").asInt()).isEqualTo(1);
+            // L'empreinte de l'événement couvre ses données : elle se refait telle quelle, et sans la marque, elle ne tient plus.
+            DeliveryRunEvidence event = stored.getFirst();
+            ObjectNode kept = (ObjectNode) JSON.readTree(event.getData());
+            assertThat(EvidenceChain.link(event.getPrev(), EvidenceChain.event(event.getSeq(), event.getAt(), event.getType(),
+                event.getActorKind(), event.getActorId(), kept)).get("hash").asText()).isEqualTo(event.getHash());
+            kept.remove("outsideRule");
+            assertThat(EvidenceChain.link(event.getPrev(), EvidenceChain.event(event.getSeq(), event.getAt(), event.getType(),
+                event.getActorKind(), event.getActorId(), kept)).get("hash").asText()).isNotEqualTo(event.getHash());
         }
 
         @Test
@@ -1295,6 +1314,23 @@ class MissionEvidenceServiceTest {
             assertThat(read.get("received").get("sha256").asText()).isEqualTo(got);
             assertThat(read.get("received").get("chars").asLong()).isEqualTo(12400L);
             assertThat(read.get("readAt").asText()).isEqualTo("2026-12-06T10:43:00.000Z");
+        }
+
+        @Test
+        @DisplayName("le résultat d'une commande sortie de la copie entre au seul dossier, avec l'empreinte de son entrée")
+        void a_command_output_keeps_its_input() throws Exception {
+            String input = "sha256:" + "4".repeat(64);
+            boolean kept = service.runnerEvent(run, new RunnerEventsRequest.Event("output", "Bash",
+                "The agent got the output of a command that left the copy.", null, null, 1, null, input, null, null, null, null, null));
+
+            assertThat(kept).isTrue();
+            assertThat(stored.getFirst().getType()).isEqualTo("action.result");
+            assertThat(stored.getFirst().getActorKind()).isEqualTo("agent");
+            JsonNode output = data(0);
+            assertThat(output.get("kind").asText()).isEqualTo("output");
+            assertThat(output.get("tool").asText()).isEqualTo("Bash");
+            assertThat(output.get("input").asText()).isEqualTo(input);
+            assertThat(output.get("text").asText()).isEqualTo("The agent got the output of a command that left the copy.");
         }
 
         @Test

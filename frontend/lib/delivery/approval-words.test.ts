@@ -116,6 +116,10 @@ describe("the first lines of a delivery card (R161 of #614)", () => {
     // The branch the push sends, when the server says it: the pull request asks to merge it into the base.
     expect(leavesLine({ ...delivery, repo: "acme/website", branch: "tf/web-28", files: 5, commits: Array.from({ length: 7 }, () => commit) }, t))
       .toBe("7 commits, 5 files, from tf/web-28 into main on acme/website, private");
+    // A pull request asked on its own after a push whose commits did not fit: it says how many leave, without the list.
+    expect(leavesLine({ ...delivery, commits: [], branch: "tf/web-28" }, t, 140)).toBe("140 commits, from tf/web-28 into main on acme/web, private");
+    expect(leavesLine({ ...delivery, commits: [commit] }, t, 140)).toBe("1 commit, into main on acme/web, private");
+    expect(leavesLine({ ...delivery, commits: [] }, t, null)).toBe("into main on acme/web, private");
   });
 
   it("commits that don't fit: too many past 100, too long below", () => {

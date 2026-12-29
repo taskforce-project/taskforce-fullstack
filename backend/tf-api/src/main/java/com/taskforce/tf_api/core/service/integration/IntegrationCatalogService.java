@@ -141,7 +141,7 @@ public class IntegrationCatalogService {
         AdminStep admin = p == null || p.admin() == null ? null
             : new AdminStep(adminText(p.admin().text()), adminLink(p), p.admin().required(), redirectToRegister(p));
         KeyGuide key = p == null || p.apiKey() == null ? null : new KeyGuide(p.apiKey().hint(), p.apiKey().link());
-        boolean writeChoice = p != null && (p.readUrl() != null || !p.scopesFor(false).equals(p.scopesFor(true)));
+        boolean writeChoice = p != null && p.writeChoice();
         return new ConnectorView(d.key(), d.name(), d.category().name(), d.authType().name(), connected, d.fields(),
             d.capabilities(), d.description(), d.docsUrl(), d.setupHint(), d.websiteUrl(), d.mcpSuggestedUrl(),
             state, server == null ? null : server.accountLabel(), server == null ? null : server.scope().name(),

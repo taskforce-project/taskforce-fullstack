@@ -62,7 +62,8 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
 - It also starts with `--disable-slash-commands`: no skill and no command, those that ship with Claude Code included. A
   file mention (`@path`) in the brief or in a correction stays text (`CLAUDE_CODE_DISABLE_FILE_MENTIONS`): the agent
   opens the file with its tools, through the gate. A mission starts without the notes Claude Code keeps from one session
-  to the next (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`). Checked against Claude Code 2.1.312.
+  to the next (`CLAUDE_CODE_DISABLE_AUTO_MEMORY`). Its task list is its own, one per run (`CLAUDE_CODE_TASK_LIST_ID`),
+  and no team of agents shares it (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` is removed). Checked against Claude Code 2.1.312.
 - The session settings also keep the hooks on: `disableAllHooks: false`, the address and the variable of the runner's
   HTTP hooks in `allowedHttpHookUrls` and `httpHookAllowedEnvVars`, and neither safe mode nor bare mode. They do not
   change once the session runs (checked against Claude Code 2.1.312).
@@ -91,7 +92,9 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     `git.commit`, any other command is `shell`.
     The line starts from `cwd`, and a command is judged from every folder it may run in: what `&&` joins to a `cd` runs
     where it leads, what follows another separator may run in either folder, since the `cd` may have failed. On
-    Windows, a path in a command is judged in each way its programs may read it, those of Git Bash and the others;
+    Windows, a path in a command is judged in each way its programs may read it, those of Git Bash and the others.
+    TaskForce does not let an agent change git's settings: a command that runs `git config`, in any piece of the line
+    and after git's own options, is refused without asking (`cap:git-settings`), in Bash and in PowerShell;
   - TaskForce MCP tools: one action each (`issue.read`, `comment.create`...);
   - web (ADR-032): `web.search` with its `query`; `web.fetch` with its `url`, its `host` (the WHATWG URL standard) and,
     when TaskForce gave the mission its sources, `source`: `provided` for an address of the task as written or a page
@@ -102,8 +105,10 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     asked sees the whole address. Each reading is kept at its result, subagents included, read from the agent's
     stream: what left, what the tool says of it, and the fingerprint of what the agent received (contracts/README.md,
     Format 2);
-  - internal tools of the agent (`TodoWrite`, `ToolSearch`...) and a subagent of the session (`Agent`, `Task`): no
-    facts, allowed. The actions of a subagent go through the hook themselves. With `isolation`, a subagent works in
+  - the session's own housekeeping and what a background task returns, as the list of what stays in the copy names them
+    (`STAYS_IN_COPY.session` and `.background`: `TodoWrite`, `TaskCreate`, `TaskUpdate`, `TaskList`, `ToolSearch`, the
+    plan mode, `TaskOutput`...), and a subagent of the session (`Agent`, `Task`): no facts, allowed, so no card.
+    The actions of a subagent go through the hook themselves. With `isolation`, a subagent works in
     another folder or on another computer: the call is asked, and an approval for the mission covers that isolation
     only;
   - a call that carries a secret of a recognized form, in what it would send or in a text of its facts (a path

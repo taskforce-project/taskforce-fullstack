@@ -224,7 +224,8 @@ class DeliveryAgreementTest {
         assertThat((Map<String, Object>) asked.get("delivery")).containsEntry("head", HEAD).containsEntry("base", "main")
             .containsEntry("repo", "acme/web").containsEntry("visibility", "private")
             .containsEntry("title", Map.of("ref", "pr.title")).containsEntry("body", Map.of("ref", "pr.body"))
-            .containsEntry("commits", List.of("b".repeat(40), HEAD)).containsEntry("messages", Map.of("ref", "pr.commits"));
+            .containsEntry("commits", List.of("b".repeat(40), HEAD)).containsEntry("messages", Map.of("ref", "pr.commits"))
+            .doesNotContainKey("files");
         // Un seul texte pour les messages : deux commits au même message gardent chacun le sien.
         verify(evidenceService).ref(100L, "pr.commits", "commit " + "b".repeat(40) + "\n\nWEB-12: Fix\n\nThe footer links.\n\ncommit " + HEAD
             + "\n\nWEB-12: Fix\n\nThe footer links.");
@@ -242,11 +243,14 @@ class DeliveryAgreementTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     @DisplayName("le nombre de fichiers que la carte dit en tête est couvert : un autre, et la pull request se demande")
     void the_number_of_files_is_covered() {
         RunnerApprovalRequest.Delivery three = new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", COMMITS, 3);
         service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(three));
         DeliveryRunApproval agreement = saved.getLast();
+        // Le dossier garde le nombre que la carte a dit : le vérificateur le compare comme le reste de la pull request.
+        assertThat((Map<String, Object>) evidence("action.decided").getLast().get("delivery")).containsEntry("files", 3);
         when(approvalRepository.findByIdAndRunIdForUpdate(agreement.getId(), 100L)).thenReturn(Optional.of(agreement));
         service.decide("acme", 100L, agreement.getId(), true, true, null, DeliveryRunApproval.PUSH_AND_OPEN, 7L);
 
@@ -271,6 +275,17 @@ class DeliveryAgreementTest {
         assertThat(view.delivery().body()).isEqualTo("Done.");
         assertThat(view.delivery().commits()).isEmpty();
         assertThat(view.coversPullRequest()).isFalse();
+        assertThat(view.unshownCommits()).isNull();
+
+        // Après une poussée dont les commits ne tenaient pas sur la carte, elle dit combien partent ; avec ses commits, non.
+        service.openApproval(run, "gh pr create", "Open a pull request", true, new RunnerApprovalRequest("gh pr create",
+            "Open a pull request", "runner", "pr.open", "ask-pr", "We read what leaves.", List.of(facts("pr.open", "private")), null, null,
+            null, alone, null, 140));
+        assertThat(card(saved.getLast()).unshownCommits()).isEqualTo(140);
+        service.openApproval(run, "gh pr create", "Open a pull request", true, new RunnerApprovalRequest("gh pr create",
+            "Open a pull request", "runner", "pr.open", "ask-pr", "We read what leaves.", List.of(facts("pr.open", "private")), null, null,
+            null, new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", COMMITS), null, 140));
+        assertThat(card(saved.getLast()).unshownCommits()).isNull();
     }
 
     @Test

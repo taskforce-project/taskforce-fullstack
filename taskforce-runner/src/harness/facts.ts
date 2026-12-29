@@ -4,6 +4,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { foldersOf, readCommand, type Command, type Word } from "./command-line.js";
 import { secretIn, type Facts } from "./engine/rules-engine.js";
 import { atMost, copyAt, entryAt, followed, fromGitBash, inCopy, MAX_PATH, namesIn, otherScreenshot, place, readings, toolPath, type Place } from "./tool-path.js";
+import { STAYS_IN_COPY } from "./verifier/commands.js";
 import { hostOf, parsedUrl, sourceOf, type ProvidedSource } from "./verifier/sources.js";
 
 /**
@@ -11,8 +12,12 @@ import { hostOf, parsedUrl, sourceOf, type ProvidedSource } from "./verifier/sou
  * ne sait pas décrire n'a pas de classe : aucune règle ne la couvre, elle est donc demandée (invariant 3).
  */
 
-/** Outils internes de Claude Code, sans effet hors de la session : ni fichier, ni réseau, ni commande. */
-export const INTERNAL_TOOLS: ReadonlySet<string> = new Set(["TodoWrite", "ExitPlanMode", "ToolSearch"]);
+/**
+ * Outils internes de Claude Code, sans effet hors de la session : ni fichier, ni réseau, ni commande. Ce sont la tenue de la
+ * session et ce que rend une tâche en arrière-plan, dont le lancement a été jugé : la liste de ce qui reste dans la copie les
+ * dit ({@link STAYS_IN_COPY}), ici ils passent sans faits, donc sans carte.
+ */
+export const INTERNAL_TOOLS: ReadonlySet<string> = new Set([...STAYS_IN_COPY.session, ...STAYS_IN_COPY.background]);
 
 /** Outils MCP de TaskForce (serveur `taskforce`) et l'action que chacun fait. */
 export const TASKFORCE_TOOLS: Readonly<Record<string, string>> = {
