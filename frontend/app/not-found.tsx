@@ -34,7 +34,7 @@ export default function NotFound() {
             height={44}
             className="h-11 w-11 object-contain dark:invert"
           />
-          <span className="text-lg font-semibold tracking-wide uppercase">
+          <span className="text-lg font-semibold">
             TaskForce
           </span>
         </div>

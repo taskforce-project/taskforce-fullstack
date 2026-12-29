@@ -164,7 +164,7 @@ export function SourcesSection({ slug, t }: Readonly<{ slug: string; t: RulesTex
 
   return (
     <section aria-labelledby="rules-sources" className="flex flex-col gap-1.5">
-      <h4 id="rules-sources" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{w.title}</h4>
+      <h4 id="rules-sources" className="text-xs font-semibold text-muted-foreground">{w.title}</h4>
       <p className="text-xs text-muted-foreground">{w.intro}</p>
       {list === null ? (
         loadFailed ? (

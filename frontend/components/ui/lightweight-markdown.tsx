@@ -190,7 +190,7 @@ function CodeBlock({ code, lang }: { code: string; lang?: string }) {
   return (
     <div className="group relative my-2 overflow-hidden rounded-lg border bg-muted/40">
       <div className="flex items-center justify-between border-b bg-muted/60 px-3 py-1">
-        <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{lang || "code"}</span>
+        <span className="text-xs font-medium text-muted-foreground">{lang || "code"}</span>
         <button type="button" onClick={copy} className="text-muted-foreground hover:text-foreground" aria-label="Copy">
           {copied ? <Check className="size-3.5 text-ink-green" /> : <Copy className="size-3.5" />}
         </button>

@@ -613,7 +613,7 @@ function ChartExplorerModal({
           <aside className="flex w-full shrink-0 flex-col border-b border-border bg-muted/30 sm:w-64 sm:border-b-0 sm:border-r">
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
               {/* 1) Graphes permanents (base) - toujours là, non épinglables. */}
-              <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Permanent</p>
+              <p className="px-1 pb-2 text-xs font-semibold text-muted-foreground">Permanent</p>
               <div className="flex flex-col gap-0.5">
                 {PRESETS.map((p) => (
                   <button
@@ -631,7 +631,7 @@ function ChartExplorerModal({
               </div>
 
               {/* 2) Graphes épinglés - les graphes IA que tu as sauvegardés. Toujours visible. */}
-              <p className="mt-4 flex items-center gap-1.5 px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="mt-4 flex items-center gap-1.5 px-1 pb-2 text-xs font-semibold text-muted-foreground">
                 <Pin className="size-3" /> Pinned {saved.length > 0 && <span className="tabular-nums opacity-60">{saved.length}</span>}
               </p>
               {saved.length === 0 ? (
@@ -667,7 +667,7 @@ function ChartExplorerModal({
 
             {/* Input IA - ancré en bas de la sidebar */}
             <div className="shrink-0 border-t border-border p-3">
-              <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-semibold text-muted-foreground">
                 <Sparkles className="size-3 text-primary" /> Generate with AI
               </p>
               <div className="flex gap-1.5">

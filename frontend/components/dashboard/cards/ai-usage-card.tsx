@@ -52,7 +52,7 @@ export function AiUsageCard({ slug, refreshToken }: DashboardCardBodyProps) {
     <div className="flex h-full flex-col justify-center gap-3 p-4">
       <div className="flex items-baseline justify-between gap-2">
         <TokenMeter value={usage.usedTokens} className="text-xl font-semibold tracking-tight" />
-        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">This month</span>
+        <span className="text-xs text-muted-foreground">This month</span>
       </div>
 
       {/* Jauge bleue de référence - classes exactes de la jauge de tokens. */}

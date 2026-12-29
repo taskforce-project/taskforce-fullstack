@@ -52,7 +52,7 @@ export function AgentsPanel() {
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-medium text-foreground">
                     {p.displayName}
-                    {!p.available && <Badge variant="secondary" className="text-[10px] uppercase">Off</Badge>}
+                    {!p.available && <Badge variant="secondary" className="text-xs">Off</Badge>}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {p.key === TRIAL_AGENT ? models.cortexAgent : descriptionFor(p.key, p.available)}

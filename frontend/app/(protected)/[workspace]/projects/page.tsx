@@ -436,7 +436,7 @@ function ProjectCard({
           `-mb-3` annule le `gap-3` de la carte : le dégradé rejoint le filet séparateur du bas
           au lieu de flotter au-dessus. */}
       <div className="mt-auto -mb-3">
-        <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">Activity</p>
+        <p className="mb-0.5 text-xs font-medium text-muted-foreground/70">Activity</p>
         <Sparkline values={activity} tone="blue" height={36} emptyLabel="No recent activity" />
       </div>
 

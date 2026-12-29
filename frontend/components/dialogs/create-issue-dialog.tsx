@@ -403,7 +403,7 @@ export function CreateIssueDialog({
             {suggestion?.recommended && (
               <div className="rounded-lg bg-muted p-3 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+                  <span className="text-xs font-semibold text-primary">
                     Best match
                   </span>
                   <div className="flex items-center gap-2">
@@ -454,7 +454,7 @@ export function CreateIssueDialog({
 
                 {suggestion.alternatives.length > 0 && (
                   <div className="flex flex-col gap-1.5">
-                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Other candidates</span>
+                    <span className="text-xs text-muted-foreground">Other candidates</span>
                     <div className="flex flex-wrap gap-1.5">
                       {suggestion.alternatives.map((c) => (
                         <button

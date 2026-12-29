@@ -31,8 +31,9 @@ export default function GlobalError({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#0b0e19",
-          color: "#f3f2f0",
+          // Les jetons ne sont pas chargés ici : leurs valeurs du thème sombre (`globals.css`).
+          background: "#13161d",
+          color: "#f2f3f7",
           fontFamily: "Geist, system-ui, -apple-system, Segoe UI, sans-serif",
         }}
       >
@@ -49,17 +50,14 @@ export default function GlobalError({
         >
           <span
             style={{
-              fontSize: 13,
+              fontSize: 15,
               fontWeight: 550,
-              letterSpacing: "0.15em",
-              textTransform: "uppercase",
-              opacity: 0.85,
             }}
           >
             TaskForce
           </span>
           <h1 style={{ fontSize: 22, fontWeight: 550, letterSpacing: "-0.025em", margin: 0 }}>Something went wrong</h1>
-          <p style={{ fontSize: 14, lineHeight: 1.6, opacity: 0.7, margin: 0 }}>
+          <p style={{ fontSize: 14, lineHeight: 1.6, color: "#b4b9c8", margin: 0 }}>
             An unexpected error occurred. Try reloading the page.
             {error.digest ? ` (ref: ${error.digest})` : ""}
           </p>
@@ -69,11 +67,10 @@ export default function GlobalError({
             style={{
               marginTop: 4,
               padding: "9px 20px",
-              borderRadius: 0,
+              borderRadius: 9999,
               border: "none",
-              boxShadow: "inset 0 -2px 0 rgba(0, 0, 0, 0.30)",
-              background: "#2f6bf6",
-              color: "#ffffff",
+              background: "#f2f3f7",
+              color: "#14161c",
               fontSize: 14,
               fontWeight: 450,
               cursor: "pointer",

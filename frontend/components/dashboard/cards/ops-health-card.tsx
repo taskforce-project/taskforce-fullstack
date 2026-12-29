@@ -76,7 +76,7 @@ function MiniMetric({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span className={cn("text-2xl font-semibold tabular-nums tracking-tight", valueClassName)}>{value}</span>
     </div>
   )

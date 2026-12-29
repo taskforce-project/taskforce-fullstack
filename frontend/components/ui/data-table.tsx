@@ -172,7 +172,7 @@ export function DataTable<T>({
                 return (
                   <TableHead
                     key={col.key}
-                    className={cn("text-xs font-medium uppercase tracking-wide text-muted-foreground", alignClass(col.align), col.className)}
+                    className={cn("text-xs font-medium text-muted-foreground", alignClass(col.align), col.className)}
                   >
                     <button
                       type="button"

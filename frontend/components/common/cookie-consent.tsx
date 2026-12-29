@@ -79,7 +79,7 @@ export function CookieConsent() {
             <FieldContent className="min-w-0 gap-0.5">
               <FieldLabel htmlFor="cc-necessary" className="items-center gap-2">
                 Necessary
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-xs text-muted-foreground">
                   Always on
                 </span>
               </FieldLabel>

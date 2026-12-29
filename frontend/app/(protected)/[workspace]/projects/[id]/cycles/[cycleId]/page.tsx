@@ -509,7 +509,7 @@ export default function CycleDetailPage() {
               <div key={cat} className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
                   {getCategoryIcon(cat)}
-                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <span className="text-xs font-medium text-muted-foreground">
                     {getCategoryLabel(cat)}
                   </span>
                   <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px]">{group.length}</Badge>

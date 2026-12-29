@@ -166,7 +166,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
       </button>
 
       <div className="space-y-1.5">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="text-xs font-medium text-muted-foreground">
           {greeting}
           {displayName ? `, ${displayName}` : ""}
         </p>
@@ -212,7 +212,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
               rows.map((row, i) => (
                 <Fragment key={row.key}>
                   {(i === 0 || rows[i - 1].section !== row.section) && (
-                    <p className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <p className="px-2 pb-1 pt-2 text-xs font-semibold text-muted-foreground">
                       {row.section}
                     </p>
                   )}

@@ -92,7 +92,7 @@ export function WorkloadHeatmap({ data }: { readonly data: Workload | null }) {
         <div className="min-w-[640px]">
           {/* Légende d'intensité - en tête pour rester visible même avec beaucoup de membres. */}
           <div className="mb-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            <span className="mr-1 font-medium uppercase tracking-wide">Due dates / day</span>
+            <span className="mr-1 font-medium">Due dates / day</span>
             <span>less</span>
             <span className={cn("size-3 rounded-sm", EMPTY_CELL)} />
             <span className="size-3 rounded-sm bg-shape-yellow/30" />
@@ -110,7 +110,7 @@ export function WorkloadHeatmap({ data }: { readonly data: Workload | null }) {
               const { dow, dom } = dayLabel(d.date)
               return (
                 <div key={d.date} className="flex-1 text-center">
-                  <div className="text-[9px] uppercase leading-none text-muted-foreground/70">{dow}</div>
+                  <div className="text-xs leading-none text-muted-foreground/70">{dow}</div>
                   <div className="text-[10px] font-medium tabular-nums text-muted-foreground">{dom}</div>
                 </div>
               )

@@ -163,7 +163,7 @@ export function EvalBankPanel() {
 
         {bank.runs.length > 0 && (
           <div className="mt-4">
-            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Scores by model</p>
+            <p className="mb-1 text-xs font-medium text-muted-foreground">Scores by model</p>
             <ul className="divide-y divide-border/50">
               {bank.runs.map((r) => (
                 <li key={r.id}>
@@ -178,7 +178,7 @@ export function EvalBankPanel() {
                     <span className="w-24 text-right text-xs tabular-nums text-foreground">
                       {r.passed} / {r.total} passed
                     </span>
-                    {!r.finishedAt && <span className="text-[10px] uppercase text-ink-yellow">Partial</span>}
+                    {!r.finishedAt && <span className="text-xs text-ink-yellow">Partial</span>}
                   </button>
                 </li>
               ))}

@@ -110,7 +110,7 @@ export function Metric({
 }) {
   return (
     <div className="flex flex-1 flex-col gap-2 px-5 py-4">
-      <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <div className="flex items-baseline gap-2">
         <span className={cn("text-2xl font-semibold tabular-nums tracking-tight text-foreground", valueClassName)}>{value}</span>
         {delta}
@@ -187,7 +187,7 @@ export function CardSubSection({
   return (
     <div className={cn("border-b border-border last:border-0", className)}>
       <div className="flex items-center gap-2 px-4 py-2">
-        <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
         {count !== undefined && count > 0 && (
           <span className="text-[11px] tabular-nums text-muted-foreground/70">{count}</span>
         )}

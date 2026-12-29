@@ -288,16 +288,16 @@ export default function ProjectSettingsPage() {
         <SectionTitle icon={Settings} title="General" description="General project information" />
         <form onSubmit={handleSaveGeneral} className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Icon</label>
+            <label className="text-xs font-medium text-muted-foreground">Icon</label>
             <ProjectIconPicker value={iconUrl} onChange={setIconUrl} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="project-name" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Project name</label>
+              <label htmlFor="project-name" className="text-xs font-medium text-muted-foreground">Project name</label>
               <Input id="project-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="My project" />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="project-identifier" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Identifier</label>
+              <label htmlFor="project-identifier" className="text-xs font-medium text-muted-foreground">Identifier</label>
               <Input
                 id="project-identifier"
                 value={activeProject.identifier}
@@ -309,7 +309,7 @@ export default function ProjectSettingsPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="project-description" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Description</label>
+            <label htmlFor="project-description" className="text-xs font-medium text-muted-foreground">Description</label>
             <textarea
               id="project-description"
               value={description}
@@ -321,7 +321,7 @@ export default function ProjectSettingsPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Status</p>
+            <p className="text-xs font-medium text-muted-foreground">Status</p>
             <Select value={status} onValueChange={(v) => setStatus(v as ProjectStatus)}>
               <SelectTrigger className="w-48">
                 <SelectValue />

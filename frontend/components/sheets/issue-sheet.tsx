@@ -1589,7 +1589,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
 
             {/* Description - rendu markdown interactif (cases à cocher) + petit éditeur */}
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Description</p>
+              <p className="text-xs font-semibold text-muted-foreground mb-2">Description</p>
               <IssueDescription value={description} onSave={saveDescriptionValue} />
             </div>
 
@@ -1662,7 +1662,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
 
           {/* Right: metadata sidebar (fully editable) - empilée sous le contenu dans un volet étroit */}
           <div className="w-full shrink-0 border-t border-border px-5 py-5 @2xl:w-72 @4xl:w-96 @2xl:border-t-0 @2xl:border-l @2xl:overflow-y-auto @2xl:[--pane-end:-1.25rem]">
-            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">Details</p>
+            <p className="text-xs font-semibold text-muted-foreground mb-2">Details</p>
 
             {/* Priority */}
             <MetaRow icon={<Flag className="size-3.5" />} label="Priority">

@@ -238,7 +238,7 @@ function CardState({ tool, manager }: Readonly<{ tool: ConnectorView; manager: b
   // Un outil que l'éditeur ferme encore ne promet pas un chemin qu'il ne tient pas (R15).
   // Les petites étiquettes gardent le contraste du texte secondaire, 4,5:1 au moins (axe-core, R161).
   if (tool.blocked && !tool.connected) {
-    return <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{c.notAvailable}</span>
+    return <span className="text-xs font-medium text-muted-foreground">{c.notAvailable}</span>
   }
   // L'accès que la carte montre : la native, ou le second accès quand lui seul a une connexion (sa portée, son compte).
   const shown = shownAccess(tool)
@@ -268,7 +268,7 @@ function CardState({ tool, manager }: Readonly<{ tool: ConnectorView; manager: b
       </span>
     )
   }
-  return <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{cardPathLabel(tool, t, IS_DESKTOP, c, manager)}</span>
+  return <span className="text-xs font-medium text-muted-foreground">{cardPathLabel(tool, t, IS_DESKTOP, c, manager)}</span>
 }
 
 /**
@@ -452,7 +452,7 @@ export function IntegrationsCatalog({ slug }: Readonly<{ slug: string }>) {
             const folded = folds(filters, group.tools.length)
             return (
               <section key={group.category} className="flex flex-col gap-3">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</h4>
+                <h4 className="text-xs font-semibold text-muted-foreground">{group.label}</h4>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                   {(folded ? group.tools.slice(0, FOLDED_COUNT) : group.tools).map((tool) => (
                     <ConnectorCard key={tool.key} tool={tool} manager={manager} onOpenDetail={() => setDetailKey(tool.key)}
@@ -615,7 +615,7 @@ function ConnectorDetailView({
       {/* Ce que ça permet */}
       {lines.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">What this integration can do</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">What this integration can do</h4>
           <ul className="flex flex-col gap-1.5">
             {lines.map((line) => (
               <li key={line.text} className="flex items-start gap-2 text-sm text-foreground">
@@ -629,7 +629,7 @@ function ConnectorDetailView({
 
       {/* Connexion : une phrase simple par chemin ; un outil que l'éditeur ferme encore dit pourquoi (R15, R160) */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Connection</h4>
+        <h4 className="text-xs font-semibold text-muted-foreground">Connection</h4>
         <p className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{tool.blocked && !tool.connected ? c.notAvailable : connection.label}</span>
           {`: ${tool.blocked && !tool.connected ? tool.blocked : connection.help}`}
@@ -650,14 +650,14 @@ function ConnectorDetailView({
 
       {/* Catégorie */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Category</h4>
+        <h4 className="text-xs font-semibold text-muted-foreground">Category</h4>
         <Badge variant="secondary" className="w-fit font-normal">{categoryLabel}</Badge>
       </section>
 
       {/* Liens réels */}
       {(tool.websiteUrl || tool.docsUrl) && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Links</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">Links</h4>
           <div className="flex flex-wrap gap-2">
             {tool.websiteUrl && (
               <a href={tool.websiteUrl} target="_blank" rel="noopener noreferrer"

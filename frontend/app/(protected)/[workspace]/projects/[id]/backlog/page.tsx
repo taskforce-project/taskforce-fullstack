@@ -108,7 +108,7 @@ export default function ProjectBacklogPage() {
       {/* List */}
       <div className="rounded-xl border border-border bg-card overflow-hidden [box-shadow:var(--shadow-sm)]">
         {/* Header de colonnes (QA3-9) */}
-        <div className="flex items-center gap-3 border-b border-border bg-muted/30 px-4 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <div className="flex items-center gap-3 border-b border-border bg-muted/30 px-4 py-2 text-xs font-medium text-muted-foreground">
           <span className="h-2 w-2 shrink-0" aria-hidden />
           <span className="w-3.5 shrink-0" aria-hidden />
           <span className="w-14 shrink-0">ID</span>

@@ -100,7 +100,7 @@ export function StoragePanel({ projectId, slug: given }: Readonly<{ projectId?: 
       </section>
 
       <section aria-labelledby="storage-documents" className="flex flex-col gap-1">
-        <h4 id="storage-documents" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.documentsTitle}</h4>
+        <h4 id="storage-documents" className="text-xs font-semibold text-muted-foreground">{t.documentsTitle}</h4>
         {overview.documents.length === 0 ? (
           <p className="py-1 text-sm text-muted-foreground">{t.documentsEmpty}</p>
         ) : (

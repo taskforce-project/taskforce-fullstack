@@ -57,7 +57,7 @@ function KpiCell({ metric }: { readonly metric: KpiMetric }) {
   return (
     <div className="flex flex-1 flex-col gap-2 px-5 py-4">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{metric.label}</span>
+        <span className="text-xs font-medium text-muted-foreground">{metric.label}</span>
         <metric.icon className="size-4 shrink-0 text-muted-foreground" />
       </div>
       <div className="flex items-baseline gap-1.5">

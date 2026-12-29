@@ -274,7 +274,7 @@ export function McpActionConsole({
         {result != null && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Result</span>
+              <span className="text-xs font-semibold text-muted-foreground">Result</span>
               <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px]" onClick={copyResult}>
                 {copied ? <Check className="size-3" /> : <Copy className="size-3" />} {copied ? "Copied" : "Copy"}
               </Button>

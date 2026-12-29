@@ -95,7 +95,7 @@ export function ClaudeCodeMcpSetup({ slug }: Readonly<{ slug: string }>) {
                 <p className="flex items-center gap-1.5 text-[11px] font-medium text-foreground">
                   {token.name}
                   <code className="rounded bg-muted px-1 text-[10px] font-normal">{token.hint}...</code>
-                  {token.expired && <Badge variant="secondary" className="text-[9px] uppercase">Expired</Badge>}
+                  {token.expired && <Badge variant="secondary" className="text-xs">Expired</Badge>}
                 </p>
                 <p className="text-[10px] text-muted-foreground">
                   Created {shortDate(token.createdAt)}

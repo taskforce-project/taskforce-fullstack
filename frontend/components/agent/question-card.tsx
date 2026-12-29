@@ -139,7 +139,7 @@ function QuestionField({ question, picked, disabled, onChange }: Readonly<{
       <div className="flex flex-col gap-1">
         {question.header && (
           <span id={`${id}-header`}
-            className="w-fit bg-muted px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            className="w-fit bg-muted px-1.5 py-px text-xs font-medium text-muted-foreground">
             {question.header}
           </span>
         )}

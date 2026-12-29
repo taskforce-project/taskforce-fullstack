@@ -22,7 +22,7 @@ export function MatchReasoning({
     <div className="flex flex-col gap-1.5 rounded-md bg-background/60 p-2">
       {skills.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
-          <span className="text-[0.6875rem] uppercase tracking-wide text-muted-foreground">Matches</span>
+          <span className="text-xs text-muted-foreground">Matches</span>
           {skills.map((s) => (
             <Badge key={s} className="h-4 px-1.5 text-[0.6875rem] bg-shape-green/15 text-ink-green border-0">{s}</Badge>
           ))}
