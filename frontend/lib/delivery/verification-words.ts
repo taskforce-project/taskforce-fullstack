@@ -461,6 +461,11 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
       ? fillText(v.webUntrustedFollowUpOne, { mission, outside, seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedFollowUp, { mission, outside, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
       tone: "warn", alert: true, rule: true })
+  } else if (web.untrusted.length > 0 && web.firstCommand !== null && (web.firstRead === null || web.firstCommand < web.firstRead)) {
+    // Le résultat d'une commande sortie de la copie : ce qu'elle rapporte est un contenu du dehors dès que l'agent le reçoit.
+    lines.push({ text: web.untrusted.length === 1 ? fillText(v.webUntrustedCommandOne, { first: web.firstCommand, seq: web.untrusted[0] ?? "?" })
+      : fillText(v.webUntrustedCommand, { first: web.firstCommand, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
+      tone: "warn", alert: true, rule: true })
   } else if (web.untrusted.length > 0) {
     lines.push({ text: web.untrusted.length === 1 ? fillText(v.webUntrustedOne, { first: web.firstRead ?? "?", seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrusted, { first: web.firstRead ?? "?", count: web.untrusted.length, seqs: web.untrusted.join(", ") }), tone: "warn", alert: true, rule: true })
@@ -482,6 +487,9 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
       ? { text: fillText(v.covered, { seq: cover.seq, decision: cover.decision ?? "?",
         visibility: cover.visibility !== null && Object.hasOwn(visibilities, cover.visibility) ? visibilities[cover.visibility] : "?" }) }
       : { text: fillText(v.coverFails, { seq: cover.seq, why: coverWhy[cover.why] ?? cover.why }), tone: "warn", alert: true, rule: true })
+  }
+  if (web.commands > 0 && web.untrusted.length === 0) {
+    lines.push({ text: web.commands === 1 ? v.commandsOne : fillText(v.commands, { count: web.commands }), tone: "muted" })
   }
   if (web.unjudged.length > 0) {
     lines.push({ text: web.unjudged.length === 1 ? fillText(v.webUnjudgedOne, { seq: web.unjudged[0] ?? "?" })

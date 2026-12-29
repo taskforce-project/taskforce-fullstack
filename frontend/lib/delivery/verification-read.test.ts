@@ -434,6 +434,30 @@ describe("what the page says of a record whose reading of the web does not hold"
       .toEqual(expect.arrayContaining([t.request.writtenByAgent, t.request.commentByAgent]))
   })
 
+  it("a command that left the agent's copy: what it brought back is content from outside once the agent got it (ADR-032)", async () => {
+    const write = (n: number, tainted: boolean) => ({ type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
+      data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent",
+        ...(tainted ? { untrusted: "true" } : {}) }] } })
+    const output = (n: number) => ({ type: "action.result", actor: { kind: "agent", id: "claude-code" }, at: AT,
+      data: { kind: "output", tool: "Bash", text: "The agent got the output of a command that left the copy.", input: input(n) } })
+    const lines = async (events: Array<Record<string, unknown>>) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [] } }, ...events],
+        { format: "taskforce-evidence/2" })
+      return verdictLines(verificationPage(file, await checkRecord(file, null)), t)
+    }
+
+    expect(alertLines(await lines([write(1, false), output(7), write(2, false)])).map((l) => l.text)).toContain(
+      "After the agent got the output of a command that left its copy (event 3), event 4 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
+    expect(alertLines(await lines([output(7), output(8), write(1, false), write(2, false)])).map((l) => l.text)).toContain(
+      "After the agent got the output of a command that left its copy (event 2), 2 events (4, 5) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
+    const held = await lines([output(7), write(1, true)])
+    expect(alertLines(held).map((l) => l.text).join(" ")).not.toMatch(/content from outside/)
+    expect(held.map((l) => l.text)).toContain(
+      "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not.")
+    expect((await lines([output(7), output(8), write(1, true)])).map((l) => l.text)).toContain(
+      "2 commands left the agent's copy: what each brought back counts as content from outside once the agent got it, whether it succeeded or not.")
+  })
+
   it("a first reading a person allowed counts from its result, even a failed one; a refused one does not (R159 of #570, F9)", async () => {
     const write = { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
       data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent" }] } }
@@ -467,6 +491,8 @@ describe("what the page says of a record whose reading of the web does not hold"
       "The mission continues mission 41 with the conversation it resumes and what its chain read on the web in hand from its start, and 2 events (2, 3) do not say so: TaskForce could not ask before the agent acted on them.")
     expect(await alerts([started(["taskforce"]), decision(1)])).toContain(
       "The mission continues mission 41 with what its chain read in full through TaskForce in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
+    expect(await alerts([started(["command"]), decision(1)])).toContain(
+      "The mission continues mission 41 with what a command of its chain brought from outside its copy in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(["web"], null), decision(1)])).toContain(
       "The mission continues an earlier mission with what its chain read on the web in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)

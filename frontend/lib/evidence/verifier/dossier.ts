@@ -3,6 +3,7 @@ import {
   bundleDigest, canonicalJson, decideAll, firstBrokenLink, floorVersion, type ChainedEvent, type Facts, type Json, type RulesBundle,
 } from "../engine/rules-engine.js";
 import { bindingCall } from "./binding";
+import { leavesCopy } from "./commands";
 import { concat, ed25519Key, ed25519Supported, fromBase64, sha256, text, utf8, verifyEd25519, type Bytes } from "./crypto";
 import { hostOf, sourceOf, type ProvidedSource } from "./sources";
 
@@ -736,11 +737,21 @@ export interface WebCheck {
    * Une reprise qui part avec un contenu du dehors en main, dans un dossier du second format, comme son début le dit
    * (`mission.started.outside`) : la mission qu'elle continue (`of`, null si le début ne la nomme pas) et ce qu'elle a en
    * main (`session`, la conversation qu'elle reprend ; `web`, une lecture du web de sa chaîne ; `taskforce`, un texte du dehors
-   * que sa chaîne a lu en entier par TaskForce) (R159 de #570, B3). Null sinon.
+   * que sa chaîne a lu en entier par TaskForce ; `command`, une commande de sa chaîne sortie de la copie) (R159 de #570, B3).
+   * Null sinon.
    */
   readonly followUp: { readonly of: number | null; readonly outside: readonly string[] } | null;
   /**
-   * Les décisions de l'agent, après cette lecture, ou dès le début d'une tâche importée, d'une tâche qu'un agent a écrite
+   * Le premier résultat d'une commande sortie de la copie que l'agent a reçu, dans un dossier du second format : le
+   * premier que le runner garde (`output`) ; ou, pour une commande que les règles laissent sortir et dont le dossier ne garde
+   * aucun résultat, la décision qui l'a laissée partir, ou l'accord de la personne. Ce qu'elle rapporte est un contenu du
+   * dehors, que la commande réussisse ou non, qu'une règle ou une personne l'ait laissée partir.
+   */
+  readonly firstCommand: number | null;
+  /** Les résultats de commandes sorties de la copie que le dossier garde. */
+  readonly commands: number;
+  /**
+   * Les décisions de l'agent, après cette lecture ou ce résultat, ou dès le début d'une tâche importée, d'une tâche qu'un agent a écrite
    * ou d'une reprise qui part avec un contenu du dehors, qui ne portent pas `untrusted`.
    */
   readonly untrusted: readonly number[];
@@ -855,7 +866,7 @@ export interface CoverCheck {
  * quelque chose, chaque action de l'agent porte le contenu de dehors : sans lui, le socle n'aurait pas pu demander. Une
  * lecture sans décision qui l'a jugée se dit, un trou pouvant l'expliquer.
  */
-function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBundle | null): WebCheck {
+function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBundle | null, judged: RulesBundle | null): WebCheck {
   const dataOf = (event: ChainedEvent): Obj | null => (isObj(event.data) ? (event.data as Obj) : null);
   const floor = rules !== null && typeof rules.floor === "number" ? rules.floor : 1;
   const formatMismatch = rules !== null && (format === FORMAT_2) !== (floor >= 2) ? { format, floor } : null;
@@ -940,14 +951,43 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
     ? given.filter((reason): reason is string => typeof reason === "string" && reason.length > 0) : [];
   const parent: unknown = begun?.followUpOf;
   const followUp = outside.length > 0 ? { of: typeof parent === "number" ? parent : null, outside } : null;
-  const since = importedFrom !== null || writtenByAgent || commentByAgent || followUp !== null ? started : first;
+  // Une commande qui sort de la copie : ce qu'elle rapporte compte dès que l'agent reçoit son résultat, que le runner garde
+  // (`output`). Sans ce résultat au dossier, dès la décision qui la laisse partir, ou l'accord de la personne : les règles du
+  // paquet, quand son empreinte tient, la rejugent morceau par morceau, comme le runner (`leavesCopy`).
+  const outputs = format === FORMAT_2 ? kept.filter((e) => e.type === "action.result" && dataOf(e)?.kind === "output") : [];
+  const shownAfter = (input: unknown, seq: number): boolean =>
+    typeof input === "string" && outputs.some((e) => e.seq > seq && dataOf(e)?.input === input);
+  const leftCopy = (data: Obj): boolean => judged !== null && Array.isArray(data.facts) && data.facts.length > 0
+    && textFacts(data.facts) && !cutFacts(data.facts as Facts[]) && leavesCopy(judged, data.facts as Facts[]);
+  const askedCommands = new Map<number, ChainedEvent>();
+  const presumed: number[] = [];
+  if (format === FORMAT_2) {
+    for (const event of kept) {
+      const data = dataOf(event);
+      if (!data) continue;
+      if (event.type === "action.decided" && data.kind === "decision" && data.effect === "allow" && leftCopy(data)
+        && !shownAfter(data.input, event.seq)) presumed.push(event.seq);
+      // La demande que le serveur écrit porte le numéro de l'accord ; la personne l'accorde ensuite.
+      if (event.type === "action.decided" && typeof data.approval === "number" && leftCopy(data)) askedCommands.set(data.approval, event);
+      const asked = typeof data.approval === "number" ? askedCommands.get(data.approval) : undefined;
+      if (event.type === "human.decision" && data.decision === "ALLOWED" && asked !== undefined) {
+        if (!shownAfter(dataOf(asked)?.input, event.seq)) presumed.push(event.seq);
+        askedCommands.delete(data.approval as number);
+      }
+    }
+  }
+  const firstCommand = [outputs[0]?.seq, ...presumed].reduce<number | null>((min, seq) =>
+    (seq === undefined || (min !== null && min <= seq) ? min : seq), null);
+  const afterOutside = first === undefined || (firstCommand !== null && firstCommand < first.seq)
+    ? (firstCommand === null ? undefined : kept.find((e) => e.seq === firstCommand)) : first;
+  const since = importedFrom !== null || writtenByAgent || commentByAgent || followUp !== null ? started : afterOutside;
   const untrusted = since === undefined ? [] : kept.filter((e) => {
     const data = dataOf(e);
     return e.seq > since.seq && e.type === "action.decided" && data?.kind === "decision" && Array.isArray(data.facts)
       && data.facts.some((part) => isObj(part) && part.actor === "agent" && part.untrusted !== "true");
   }).map((e) => e.seq);
   return { formatMismatch, newerFloor, differ, firstRead: first?.seq ?? null, importedFrom, writtenByAgent, commentByAgent, followUp,
-    untrusted, unjudged, reads };
+    firstCommand, commands: outputs.length, untrusted, unjudged, reads };
 }
 
 /** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
@@ -1155,7 +1195,8 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     endMissing: endMissing(kept, file.seal === undefined ? null : { late: seal.late }),
     startMissing: startMissing(kept, file.seal !== undefined),
     required: requiredGaps(kept, file.seal !== undefined),
-    web: webCheck(String(file.format), kept, rules),
+    web: webCheck(String(file.format), kept, rules,
+      digestHolds && !(typeof rules?.floor === "number" && rules.floor > floorVersion()) ? rules : null),
     origin: originCheck(String(file.format), kept),
     covers: coverChecks(kept, digestHolds ? rules : null),
   };
@@ -1642,7 +1683,7 @@ function seqs(list: readonly number[]): string {
  */
 function outsideWords(outside: readonly string[]): string {
   const words: Record<string, string> = { session: "the conversation it resumes", web: "what its chain read on the web",
-    taskforce: "what its chain read in full through TaskForce" };
+    taskforce: "what its chain read in full through TaskForce", command: "what a command of its chain brought from outside its copy" };
   return outside.map((reason) => Object.hasOwn(words, reason) ? words[reason] : reason).join(" and ");
 }
 
@@ -1736,10 +1777,15 @@ function webLines(web: WebCheck): Line[] {
         ? `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: an agent wrote a comment on the task through TaskForce, which the mission reads with it, and ${one ? "this action does" : "these actions do"} not carry it as content from outside, so the floor could not ask about ${one ? "it" : "them"}.`
       : web.followUp !== null
         ? `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: the mission continues ${web.followUp.of === null ? "an earlier one" : `mission ${web.followUp.of}`} with ${outsideWords(web.followUp.outside)} in hand from its start, and ${one ? "this action does" : "these actions do"} not carry it as content from outside, so the floor could not ask about ${one ? "it" : "them"}.`
+      : web.firstCommand !== null && (web.firstRead === null || web.firstCommand < web.firstRead)
+        ? `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: after the agent got the output of a command that left its copy (event ${web.firstCommand}), ${one ? "this action does" : "these actions do"} not carry it as content from outside, so the floor could not ask about ${one ? "it" : "them"}.`
         : `${one ? "Event" : "Events"} ${seqs(web.untrusted)}: after the agent read the web (event ${web.firstRead ?? -1}), ${one ? "this action does" : "these actions do"} not carry what it read, so the floor could not ask about ${one ? "it" : "them"}.` });
   }
   if (web.unjudged.length > 0) {
     lines.push({ level: "warn", text: `${web.unjudged.length === 1 ? "Event" : "Events"} ${seqs(web.unjudged)}: the agent read the web with no decision in this record that judged ${web.unjudged.length === 1 ? "it" : "them"} (a gap in the record can explain it).` });
+  }
+  if (web.commands > 0 && web.untrusted.length === 0) {
+    lines.push({ level: "info", text: `${web.commands === 1 ? "1 command" : `${web.commands} commands`} left the agent's copy: what ${web.commands === 1 ? "it" : "each"} brought back counts as content from outside once the agent got it, whether it succeeded or not.` });
   }
   if (web.reads > 0 && web.differ.length === 0 && web.untrusted.length === 0) {
     lines.push({ level: "info", text: `${web.reads === 1 ? "1 reading" : `${web.reads} readings`} of the web ${web.reads === 1 ? "is" : "are"} kept with what left and the fingerprint of what came back: what a page says is not checked.` });
