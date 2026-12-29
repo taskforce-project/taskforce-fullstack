@@ -5,6 +5,8 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 import com.taskforce.tf_api.core.service.AuthorizationService;
+import com.taskforce.tf_api.core.service.integration.ConnectorCatalog;
+import com.taskforce.tf_api.core.service.integration.ConnectorPreset;
 import com.taskforce.tf_api.core.service.mcp.CompanyConnections;
 import com.taskforce.tf_api.core.service.mcp.CompanyConnections.Usable;
 import com.taskforce.tf_api.shared.exception.BusinessException;
@@ -22,6 +24,7 @@ public class CompanyStorageAccess {
 
     private final CompanyConnections connections;
     private final AuthorizationService authorization;
+    private final ConnectorCatalog catalog;
 
     /**
      * Ce que la personne doit faire avant de ranger par cet outil. Une connexion qui ne sait pas ce que la personne a
@@ -48,7 +51,10 @@ public class CompanyStorageAccess {
                 + "workspace. Connect " + toolName + " with your own account to save there.");
         }
         if (!usable.chosen()) {
-            throw new BusinessException("Reconnect " + toolName + " and allow changes, so TaskForce can save there.");
+            // « allow changes » seulement là où la fiche de connexion montre la case qui les accorde.
+            boolean box = catalog.preset(connectorKey).map(ConnectorPreset::writeChoice).orElse(true);
+            throw new BusinessException("Reconnect " + toolName + (box ? " and allow changes, so" : " so")
+                + " TaskForce can save there.");
         }
         return usable;
     }
