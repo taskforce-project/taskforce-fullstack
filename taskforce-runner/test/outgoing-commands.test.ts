@@ -92,7 +92,8 @@ describe("les programmes que TaskForce sait sortir de la copie", () => {
     for (const command of ["npm install left-pad", "npm i", "npm ci", "pnpm add zod", "pnpm dlx create-vite", "yarn", "yarn add zod", "pip install requests",
       "python -m pip install requests", "python3 -m pip3 install requests", "uv add httpx", "cargo add serde", "go get example.com/x",
       "gem install rails", "bundle install", "composer require acme/x", "sudo apt-get install jq", "apt update", "brew install jq",
-      "winget install jq", "choco install jq"]) {
+      "winget install jq", "choco install jq", "npm view react version", "npm info react", "npm show react", "npm audit", "npm outdated",
+      "npm init vite"]) {
       assert.equal(knownToLeave(command), "packages", command);
       assert.equal(out(command), true, command);
     }

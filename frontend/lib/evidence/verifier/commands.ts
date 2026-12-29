@@ -54,7 +54,7 @@ export const KNOWN_TO_LEAVE: Readonly<Record<string, ReadonlyArray<readonly [str
   git: [["git", ["fetch", "pull", "clone", "ls-remote", "submodule", "lfs", "push"]]],
   // Les installations de paquets : ce que le registre rend, et les scripts que le paquet lance.
   packages: [
-    ["npm", ["install", "i", "ci", "add", "update", "up", "upgrade", "create"]],
+    ["npm", ["install", "i", "ci", "add", "update", "up", "upgrade", "create", "init", "view", "info", "show", "audit", "outdated"]],
     ["pnpm", ["install", "i", "add", "update", "up", "dlx", "create"]],
     ["yarn", ["", "install", "add", "upgrade", "up", "dlx", "create"]],
     ["bun", ["add", "install", "i", "update", "x"]], ["bunx", null],
