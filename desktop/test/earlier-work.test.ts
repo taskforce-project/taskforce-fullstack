@@ -19,18 +19,23 @@ const ISSUER = "https://accounts.example.com";
 const ADA = "6f1c2d3e-0000-4a5b-9c8d-ada000000001";
 const GRACE = "6f1c2d3e-0000-4a5b-9c8d-grace0000002";
 
-/** What `postgres --single` writes for `USERS_QUERY`: the column descriptions, then one block per row. */
+/** What `postgres --single` writes for `USERS_QUERY`: the column description, then one line per person. */
 function singleUserOutput(rows: [string, string, string][]): string {
-  const description = "\t 1: keycloak_id\t(typeid = 1043, len = -1, typmod = 259, byval = f)\r\n"
-    + "\t 2: email\t(typeid = 1043, len = -1, typmod = 259, byval = f)\r\n"
-    + "\t 3: display_name\t(typeid = 1043, len = -1, typmod = -1, byval = f)\r\n\t----\r\n";
-  const blocks = rows.map(([id, email, name]) =>
-    `\t 1: keycloak_id = "${id}"\t(typeid = 1043, len = -1, typmod = 259, byval = f)\r\n`
-    + `\t 2: email = "${email}"\t(typeid = 1043, len = -1, typmod = 259, byval = f)\r\n`
-    + `\t 3: display_name = "${name}"\t(typeid = 1043, len = -1, typmod = -1, byval = f)\r\n\t----\r\n`);
-  return `\r\nPostgreSQL stand-alone backend 18.4\r\nbackend> ${description}${blocks.join("")}backend> `
+  const description = "\t 1: person\t(typeid = 25, len = -1, typmod = -1, byval = f)\r\n\t----\r\n";
+  const lines = rows.map(([id, email, name]) =>
+    `\t 1: person = "{"k" : ${JSON.stringify(id)}, "e" : ${JSON.stringify(email)}, "n" : ${JSON.stringify(name)}}"`
+    + "\t(typeid = 25, len = -1, typmod = -1, byval = f)\r\n\t----\r\n");
+  return `\r\nPostgreSQL stand-alone backend 18.4\r\nbackend> ${description}${lines.join("")}backend> `
     + "2026-12-28 23:13:30.504 CET [65488] LOG:  checkpoint starting: shutdown immediate\r\n";
 }
+
+/**
+ * A line as PostgreSQL 18 writes it in single-user mode, for a name with a line break, a tab, quotes, a backslash, and
+ * text shaped like another line.
+ */
+const TRICKY_LINE = "\t 1: person = \"{\"k\" : \"fake\", \"e\" : \"x@example.com\", \"n\" : "
+  + "\"Ada\\n\\t 1: person = \\\"{}\\\"\\t(typeid = 25, \\\"quoted\\\" \\\\ tab\\there\"}\""
+  + "\t(typeid = 25, len = -1, typmod = -1, byval = f)\r\n";
 
 const user = (keycloakId: string, email: string, displayName = ""): EarlierUser => ({ keycloakId, email, displayName });
 
@@ -56,8 +61,17 @@ describe("earlier work: the folder of an account", () => {
 });
 
 describe("earlier work: the people of its database", () => {
-  it("asks for the three columns it reads, in order", () => {
-    assert.match(USERS_QUERY, /^SELECT keycloak_id, email, coalesce\(display_name, ''\) AS display_name FROM users;\n$/);
+  it("asks for each person as one JSON value", () => {
+    assert.equal(USERS_QUERY,
+      "SELECT json_build_object('k', keycloak_id, 'e', email, 'n', coalesce(display_name, ''))::text AS person FROM users;\n");
+  });
+
+  it("reads one person per line: a line break, a tab or quotes in a name stay in that name", () => {
+    assert.deepEqual(readUsers(TRICKY_LINE), [
+      user("fake", "x@example.com", 'Ada\n\t 1: person = "{}"\t(typeid = 25, "quoted" \\ tab\there'),
+    ]);
+    const output = singleUserOutput([[ADA, "ada@example.com", 'Ada\n\t 1: person = "{"k" : "grace"}"\t(typeid = 25']]);
+    assert.deepEqual(readUsers(output), [user(ADA, "ada@example.com", 'Ada\n\t 1: person = "{"k" : "grace"}"\t(typeid = 25')]);
   });
 
   it("reads each row that single-user mode writes, and skips the column descriptions", () => {
@@ -72,6 +86,8 @@ describe("earlier work: the people of its database", () => {
     assert.deepEqual(readUsers(""), []);
     assert.deepEqual(readUsers("FATAL:  database \"taskforce\" does not exist\r\n"), []);
     assert.deepEqual(readUsers(singleUserOutput([])), []);
+    assert.deepEqual(readUsers("\t 1: person = \"{not json\"\t(typeid = 25, len = -1, typmod = -1, byval = f)\r\n"), []);
+    assert.deepEqual(readUsers("\t 1: person = \"{\"k\" : null, \"e\" : \"a@example.com\", \"n\" : \"\"}\"\t(typeid = 25, len = -1)\r\n"), []);
   });
 });
 

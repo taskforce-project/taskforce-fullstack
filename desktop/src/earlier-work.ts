@@ -43,29 +43,34 @@ export interface EarlierUser {
 /** L'adresse d'une personne effacée (User.PURGED_DOMAIN du backend) : ce n'est plus un compte. */
 const PURGED_DOMAIN = "@anonymized.invalid";
 
-/** La requête lue par `postgres --single` : les colonnes, dans l'ordre que `readUsers` attend. */
-export const USERS_QUERY = "SELECT keycloak_id, email, coalesce(display_name, '') AS display_name FROM users;\n";
+/**
+ * La requête lue par `postgres --single` : une personne par ligne, en JSON. Un saut de ligne, une tabulation ou un
+ * guillemet d'une valeur y est échappé : aucune valeur ne peut ajouter de ligne.
+ */
+export const USERS_QUERY =
+  "SELECT json_build_object('k', keycloak_id, 'e', email, 'n', coalesce(display_name, ''))::text AS person FROM users;\n";
 
 /**
- * Les lignes que `postgres --single` écrit pour `USERS_QUERY` : chaque valeur sur sa ligne, `N: colonne = "valeur"`
- * suivi de son type, et `----` entre deux lignes. La description des colonnes, sans valeur, est sautée.
+ * Les lignes que `postgres --single` écrit pour `USERS_QUERY` : `1: person = "<JSON>"`, suivi de son type, une par
+ * personne. La description de la colonne, sans valeur, et ce qui ne se lit pas comme une personne sont sautés.
  */
 export function readUsers(output: string): EarlierUser[] {
   const users: EarlierUser[] = [];
-  let row: Record<string, string> = {};
-  const flush = () => {
-    if (typeof row.keycloak_id === "string" && typeof row.email === "string") {
-      users.push({ keycloakId: row.keycloak_id, email: row.email, displayName: row.display_name ?? "" });
-    }
-    row = {};
-  };
   for (const line of output.split(/\r?\n/)) {
-    const value = /^\s*\d+: (keycloak_id|email|display_name) = "(.*)"\s+\(typeid = \d+/.exec(line);
-    const [, column, text] = value ?? [];
-    if (column !== undefined && text !== undefined) row[column] = text;
-    else if (/^\s*----\s*$/.test(line)) flush();
+    const [, text] = /^\s*\d+: person = "(.*)"\s+\(typeid = \d+/.exec(line) ?? [];
+    if (text === undefined) continue;
+    let person: unknown;
+    try {
+      person = JSON.parse(text);
+    } catch {
+      continue;
+    }
+    if (typeof person !== "object" || person === null) continue;
+    const { k, e, n } = person as Record<string, unknown>;
+    if (typeof k === "string" && typeof e === "string") {
+      users.push({ keycloakId: k, email: e, displayName: typeof n === "string" ? n : "" });
+    }
   }
-  flush();
   return users;
 }
 
