@@ -98,7 +98,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const obligations = obligationWords(approval, rulesText)
   const waiting = obligations.length > 0 ? obligations.join(" ") : t.waitingFor
   // Ce qui se lit avant tout le reste : ce qui part, pourquoi la carte se redemande, ce qu'elle ne peut pas montrer.
-  const leaves = delivery ? leavesLine(delivery, t) : null
+  const leaves = delivery ? leavesLine(delivery, t, approval.unshownCommits) : null
   const again = approval.notCovered ? againLine(approval.notCovered, t) : visibilityAgainLine(approval, t)
   const unshown = !delivery && approval.unshownCommits ? unshownLine(approval.unshownCommits, t) : null
   const first = [again, leaves, unshown].filter((line): line is string => line !== null)

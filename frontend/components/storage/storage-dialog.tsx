@@ -25,8 +25,14 @@ export interface ChosenFolder {
   label: string
 }
 
-/** Le nom de l'outil par lequel une cible s'écrit, pour « Connect … first ». */
-const TOOL_OF: Partial<Record<StorageKind, string>> = { "google-drive": "Google Drive", onedrive: "Microsoft 365" }
+/**
+ * L'outil par lequel une cible s'écrit, pour « Connect … first » ; `box` : sa fiche de connexion montre la case qui accorde
+ * les changements (Microsoft 365), et la phrase pour le reconnecter la nomme.
+ */
+const TOOL_OF: Partial<Record<StorageKind, { name: string; box: boolean }>> = {
+  "google-drive": { name: "Google Drive", box: false },
+  onedrive: { name: "Microsoft 365", box: true },
+}
 
 /** Une cible qui demande un dossier : tout sauf le serveur de TaskForce. */
 const needsFolder = (kind: StorageKind) => kind !== "server"
@@ -123,7 +129,8 @@ export function StorageDialog({ slug, projectId, overview, onClose }: Readonly<{
         </div>
         {choice && choice.state !== "ready" && TOOL_OF[kind] && (
           <p className="text-sm text-muted-foreground">
-            {fillText(choice.state === "connect" ? t.connectFirst : t.allowChanges, { name: TOOL_OF[kind] ?? "" })}
+            {fillText(choice.state === "connect" ? t.connectFirst : TOOL_OF[kind]?.box ? t.allowChanges : t.reconnect,
+              { name: TOOL_OF[kind]?.name ?? "" })}
           </p>
         )}
         {ready && needsFolder(kind) && (

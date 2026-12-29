@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest"
 
 import type { MissionEvidence } from "@/lib/api/delivery-service"
 import { CONSTANTS_EN } from "@/lib/constants_en"
-import { bundleDigest, type RulesBundle } from "@/lib/evidence/engine/rules-engine"
+import { bundleDigest, type ChainedEvent, type RulesBundle } from "@/lib/evidence/engine/rules-engine"
+import { headerOf } from "@/lib/evidence/verifier/dossier"
 import { chained, salted } from "./__tests__/records"
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
@@ -361,7 +362,7 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(alertLines(verdictLines(verificationPage(two, await checkRecord(two, null)), t)).map((l) => l.text)).toContain(
       "The task was imported from notion, written there by anyone, and 2 events (2, 3) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
     expect(alertLines(verdictLines(verificationPage(written, await checkRecord(written, null)), t)).map((l) => l.text).join(" "))
-      .not.toMatch(/content from outside/)
+      .not.toMatch(/TaskForce could not ask/)
   })
 
   it("a task an agent wrote through TaskForce: every action of the agent carries it as content from outside (ADR-032)", async () => {
@@ -377,8 +378,8 @@ describe("what the page says of a record whose reading of the web does not hold"
       "An agent wrote the task through TaskForce, and event 2 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(true), decision(1), decision(2)])).toContain(
       "An agent wrote the task through TaskForce, and 2 events (2, 3) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
-    expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/content from outside/)
-    expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
+    expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
     // La page le dit avec la demande, en sa ligne (R159 de #595).
     const file = chained([started(true), decision(1)], { format: "taskforce-evidence/2" })
     const page = verificationPage(file, await checkRecord(file, null))
@@ -421,8 +422,8 @@ describe("what the page says of a record whose reading of the web does not hold"
       "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and event 2 does not say the agent had that comment in hand: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started({ commentByAgent: true }), decision(1), decision(2)])).toContain(
       "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and 2 events (2, 3) do not say the agent had that comment in hand: TaskForce could not ask before the agent acted on them.")
-    expect((await alerts([started({ commentByAgent: false }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
-    expect((await alerts([started({ commentByAgent: "true" }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started({ commentByAgent: false }), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
+    expect((await alerts([started({ commentByAgent: "true" }), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
     // Le texte de la tâche et un commentaire : la ligne nomme le texte, la demande dit les deux.
     const both = await page([started({ writtenByAgent: true, commentByAgent: true }), decision(1)])
     const bothAlerts = alertLines(verdictLines(both, t)).map((l) => l.text)
@@ -432,6 +433,180 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(both.request.commentByAgent).toBe(true)
     expect((verificationSections(both, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text))
       .toEqual(expect.arrayContaining([t.request.writtenByAgent, t.request.commentByAgent]))
+  })
+
+  it("a command that left the agent's copy: what it brought back is content from outside once the agent got it (ADR-032)", async () => {
+    const write = (n: number, tainted: boolean) => ({ type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
+      data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: `a${n}.ts`, actor: "agent",
+        ...(tainted ? { untrusted: "true" } : {}) }] } })
+    const output = (n: number) => ({ type: "action.result", actor: { kind: "agent", id: "claude-code" }, at: AT,
+      data: { kind: "output", tool: "Bash", text: "The agent got the output of a command that left the copy.", input: input(n) } })
+    const lines = async (events: Array<Record<string, unknown>>) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [] } }, ...events],
+        { format: "taskforce-evidence/2" })
+      return verdictLines(verificationPage(file, await checkRecord(file, null)), t)
+    }
+
+    expect(alertLines(await lines([write(1, false), output(7), write(2, false)])).map((l) => l.text)).toContain(
+      "After the agent got the output of a command that left its copy (event 3), event 4 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
+    expect(alertLines(await lines([output(7), output(8), write(1, false), write(2, false)])).map((l) => l.text)).toContain(
+      "After the agent got the output of a command that left its copy (event 2), 2 events (4, 5) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
+    const held = await lines([output(7), write(1, true)])
+    expect(alertLines(held).map((l) => l.text).join(" ")).not.toMatch(/TaskForce could not ask/)
+    expect(held.map((l) => l.text)).toContain(
+      "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not. From then on, every action of the agent was judged knowing that.")
+    expect((await lines([output(7), output(8), write(1, true)])).map((l) => l.text)).toContain(
+      "2 commands left the agent's copy: what each brought back counts as content from outside once the agent got it, whether it succeeded or not. From the first one on, every action of the agent was judged knowing that.")
+  })
+
+  it("a record with a command that left the agent's copy never says, elsewhere on the page, that nothing came from outside", async () => {
+    const ran = (n: number, command: string) => ({ type: "action.decided", actor: { kind: "rule", id: "ask-shell" }, at: AT,
+      data: { kind: "decision", tool: "Bash", text: command, effect: "allow", input: input(n),
+        facts: [{ action: "shell", tool: "Bash", command, actor: "agent" }] } })
+    const output = (n: number | null) => ({ type: "action.result", actor: { kind: "agent", id: "claude-code" }, at: AT,
+      data: { kind: "output", tool: "Bash", text: "The agent got the output of a command that left the copy.", ...(n === null ? {} : { input: input(n) }) } })
+    const write = { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
+      data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent", untrusted: "true" }] } }
+    const page = async (events: Array<Record<string, unknown>>) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [] } }, ...events],
+        { format: "taskforce-evidence/2" })
+      const built = verificationPage(file, await checkRecord(file, null))
+      const sections = verificationSections(built, t, context)
+      return { verdict: verdictLines(built, t).map((l) => l.text), sections,
+        all: [...verdictLines(built, t), ...sections.flatMap((s) => s.lines)].map((l) => l.text).join("\n") }
+    }
+    const curl = "curl -s https://feed.example/today"
+    const long = `curl -s https://feed.example/?q=${"a".repeat(400)}`
+
+    const one = await page([ran(1, curl), output(1), write])
+    const said = one.sections.find((s) => s.id === "read")?.lines ?? []
+    expect(said.slice(0, 2)).toEqual([
+      { text: "The agent used no web tool, but a command left its copy: what it brought back counts as content from outside." },
+      { text: "Event 3: the command “curl -s https://feed.example/today”, as the agent wrote it.", tone: "muted", marked: curl },
+    ])
+    expect(one.verdict.join(" ")).toMatch(/A command left the agent's copy/)
+    // Les deux phrases qui disaient le contraire ne sont jamais là, ni ailleurs sur la page.
+    expect(one.all).not.toMatch(/read nothing from the web/)
+    expect(one.all).not.toMatch(/Nothing left the agent's copy/)
+    expect((one.sections.find((s) => s.id === "classification")?.lines ?? [])[0]?.text)
+      .toBe("The change was not pushed, and no pull request was opened, under a rule the record names.")
+
+    // Sans la décision au dossier, la commande se compte sans nom ; un long texte se coupe, et se lit en entier à part.
+    const two = await page([output(null), ran(2, long), output(2), write])
+    const lines = two.sections.find((s) => s.id === "read")?.lines ?? []
+    expect(lines[0]?.text).toBe("The agent used no web tool, but 2 commands left its copy: what they brought back counts as content from outside.")
+    expect(lines[1]).toEqual({ text: "Event 2: a command whose text the record does not keep.", tone: "muted" })
+    expect(lines[2]?.text).toBe(`Event 4: the command “${long.slice(0, 300)}...”, as the agent wrote it.`)
+    expect(lines[2]?.body).toBe(long)
+    expect(lines[2]?.bodyLabel).toBe("Show the whole command")
+    expect(two.all).not.toMatch(/read nothing from the web/)
+
+    // Un caractère qui ne se voit pas se montre par son code, jamais interprété.
+    const hidden = await page([ran(1, "curl -s https://feed.example/\u200b"), output(1), write])
+    expect((hidden.sections.find((s) => s.id === "read")?.lines ?? []).map((l) => l.text)).toContain(
+      "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: U+200B.")
+
+    // Avec une lecture du web, la tête dit le web, puis les commandes.
+    const both = await page([rule("fetch-web", "allow", 5, { action: "web.fetch", url: "https://docs.example.com/", host: "docs.example.com", source: "found" }),
+      read(5, { action: "web.fetch", url: "https://docs.example.com/", ok: true, status: 200, received: received(10) }), ran(1, curl), output(1), write])
+    const withWeb = (both.sections.find((s) => s.id === "read")?.lines ?? []).map((l) => l.text)
+    expect(withWeb[0]).toBe("The agent read 1 page: 1 it found.")
+    expect(withWeb).toContain("A command left the agent's copy: what it brought back counts as content from outside.")
+    expect(withWeb).toContain("Event 5: the command “curl -s https://feed.example/today”, as the agent wrote it.")
+  })
+
+  it("a program TaskForce does not know to leave, that a rule of the workspace keeps in the copy: the page says TaskForce takes the rule at its word", async () => {
+    const keep = (id: string, command: string) => ({ id, when: { action: "shell", command }, class: "read", effect: "allow", inverse: null,
+      owner: "workspace-owner", reason: "Runs in the copy.", review: "2027-01-31" })
+    const bundle = { format: "taskforce-rules/1", workspace: "acme", version: 1, floor: 2,
+      rules: [keep("build-local", "make build"), keep("lint-local", "make lint")] } as unknown as RulesBundle
+    const rules = { ...bundle, digest: bundleDigest(bundle) }
+    const ran = (command: string, id: string) => ({ type: "action.decided", actor: { kind: "rule", id }, at: AT,
+      data: { kind: "decision", tool: "Bash", effect: "allow", facts: [{ action: "shell", tool: "Bash", command, actor: "agent" }] } })
+    const lines = async (events: Array<Record<string, unknown>>) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [],
+        rules: { version: 1, digest: rules.digest } } }, ...events], { format: "taskforce-evidence/2", rules })
+      const header = { ...file, mission: { id: 42, workspace: "acme", ...headerOf(file.events as unknown as ChainedEvent[]).header } }
+      return verdictLines(verificationPage(header, await checkRecord(header, null)), t)
+    }
+
+    const one = await lines([ran("make build", "build-local")])
+    expect(one).toContainEqual({ text: "Your workspace's rule build-local says the command of event 2 stays in the agent's copy. TaskForce cannot tell where this program goes, so it relies on that rule: if the rule is wrong, what the command brought back did not count as content from outside.", tone: "muted" })
+    expect(alertLines(one).map((l) => l.text)).toEqual([])
+    expect((await lines([ran("make build", "build-local"), ran("make lint", "lint-local")])).map((l) => l.text)).toContain(
+      "Your workspace's rules build-local, lint-local say the commands of events 2, 3 stay in the agent's copy. TaskForce cannot tell where these programs go, so it relies on those rules: if a rule is wrong, what its commands brought back did not count as content from outside.")
+    expect((await lines([ran("make build", "build-local"), ran("make build", "build-local")])).map((l) => l.text)).toContain(
+      "Your workspace's rule build-local says the commands of events 2, 3 stay in the agent's copy. TaskForce cannot tell where these programs go, so it relies on that rule: if the rule is wrong, what the commands brought back did not count as content from outside.")
+    // Une seule commande que deux règles gardent dans la copie.
+    const pair = { type: "action.decided", actor: { kind: "rule", id: "build-local" }, at: AT,
+      data: { kind: "decision", tool: "Bash", effect: "allow", facts: [{ action: "shell", tool: "Bash", command: "make build", actor: "agent" },
+        { action: "shell", tool: "Bash", command: "make lint", actor: "agent" }] } }
+    expect((await lines([pair])).map((l) => l.text).join(" ")).toMatch(
+      /Your workspace's rules build-local, lint-local say the command of event 2 stays in the agent's copy\. TaskForce cannot tell where this program goes, so it relies on those rules: if they are wrong, what the command brought back did not count as content from outside\./)
+  })
+
+  it("npx, that a rule of the workspace keeps in the copy: the page says TaskForce knows it can fetch a package, and relies on the rule", async () => {
+    const keep = (id: string, command: string) => ({ id, when: { action: "shell", command }, class: "read", effect: "allow", inverse: null,
+      owner: "workspace-owner", reason: "Runs in the copy.", review: "2027-01-31" })
+    const bundle = { format: "taskforce-rules/1", workspace: "acme", version: 1, floor: 2,
+      rules: [keep("tsc-local", "npx tsc{, **}"), keep("npx-local", "npx **")] } as unknown as RulesBundle
+    const rules = { ...bundle, digest: bundleDigest(bundle) }
+    const ran = (...commands: string[]) => ({ type: "action.decided", actor: { kind: "rule", id: "tsc-local" }, at: AT,
+      data: { kind: "decision", tool: "Bash", effect: "allow", facts: commands.map((command) => ({ action: "shell", tool: "Bash", command, actor: "agent" })) } })
+    const lines = async (events: Array<Record<string, unknown>>) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [],
+        rules: { version: 1, digest: rules.digest } } }, ...events], { format: "taskforce-evidence/2", rules })
+      const header = { ...file, mission: { id: 42, workspace: "acme", ...headerOf(file.events as unknown as ChainedEvent[]).header } }
+      return verdictLines(verificationPage(header, await checkRecord(header, null)), t)
+    }
+
+    const one = await lines([ran("npx tsc --noEmit")])
+    expect(one).toContainEqual({ text: "Your workspace's rule tsc-local says the command of event 2 stays in the agent's copy. npx can fetch a package that is missing: TaskForce relies on your workspace's rule here.", tone: "muted" })
+    expect(one.map((l) => l.text).join(" ")).not.toMatch(/cannot tell where this program goes/)
+    expect(alertLines(one).map((l) => l.text)).toEqual([])
+    expect((await lines([ran("npx tsc --noEmit"), ran("npx tsc")])).map((l) => l.text)).toContain(
+      "Your workspace's rule tsc-local says the commands of events 2, 3 stay in the agent's copy. npx can fetch a package that is missing: TaskForce relies on your workspace's rule here.")
+    expect((await lines([ran("npx tsc --noEmit", "npx eslint .")])).map((l) => l.text)).toContain(
+      "Your workspace's rules tsc-local, npx-local say the command of event 2 stays in the agent's copy. npx can fetch a package that is missing: TaskForce relies on your workspace's rules here.")
+    expect((await lines([ran("npx tsc --noEmit", "npx eslint ."), ran("npx tsc")])).map((l) => l.text)).toContain(
+      "Your workspace's rules tsc-local, npx-local say the commands of events 2, 3 stay in the agent's copy. npx can fetch a package that is missing: TaskForce relies on your workspace's rules here.")
+  })
+
+  it("what the page does not presume: a record made before the rule, a gap, an approved command with no result", async () => {
+    const shell = [{ action: "shell", tool: "Bash", command: "npm install left-pad", actor: "agent" }]
+    const asked = (n: number) => [
+      { type: "action.decided", actor: { kind: "rule", id: "none" }, at: AT, data: { kind: "decision", tool: "Bash", effect: "ask", input: input(n), facts: shell } },
+      { type: "action.decided", actor: { kind: "server", id: "taskforce" }, at: AT, data: { approval: n, askedBy: "agent", effect: "ask", input: input(n), facts: shell, tool: "Bash" } },
+      { type: "human.decision", actor: { kind: "person", id: "who:7c2e4a6b8d0f1e3a5c7b9d2f4a6c8e0b" }, at: AT, data: { approval: n, decision: "ALLOWED", scope: "ONCE", tool: "Bash" } },
+    ]
+    const write = { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
+      data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent" }] } }
+    const note = (rule: number | null) => ({ type: "note", actor: { kind: "agent", id: "claude-code" }, at: AT,
+      data: { kind: "agent", version: "2.1.312", ...(rule === null ? {} : { outsideRule: rule }) } })
+    const gap = { type: "note", actor: { kind: "server", id: "taskforce" }, at: AT, data: { kind: "gap", from: 9, to: 9, text: "Event 9 from the runner never arrived." } }
+    const ended = { type: "mission.ended", actor: { kind: "server", id: "taskforce" }, at: AT, data: { status: "DONE" } }
+    const bundle = { format: "taskforce-rules/1", workspace: "acme", version: 1, floor: 2, rules: [{ id: "write-sandbox-files",
+      when: { action: "file.write" }, class: "sandbox-write", effect: "allow", inverse: null, owner: "workspace-owner",
+      reason: "Writes in the copy.", review: "2027-01-31" }] } as unknown as RulesBundle
+    const rules = { ...bundle, digest: bundleDigest(bundle) }
+    const lines = async (events: Array<Record<string, unknown>>) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [],
+        rules: { version: 1, digest: rules.digest } } }, ...events], { format: "taskforce-evidence/2", rules })
+      const header = { ...file, mission: { id: 42, workspace: "acme", ...headerOf(file.events as unknown as ChainedEvent[]).header } }
+      return verdictLines(verificationPage(header, await checkRecord(header, null)), t)
+    }
+
+    const before = await lines([note(null), ...asked(1), write, ended])
+    expect(before).toContainEqual({ text: "This record was made before TaskForce counted what commands bring back.", tone: "muted" })
+    expect(alertLines(before).map((l) => l.text).join(" ")).not.toMatch(/TaskForce could not ask/)
+    const approved = await lines([note(1), ...asked(1), write, ended])
+    expect(approved).toContainEqual({ text: "Event 5: this approved command has no result in the record: TaskForce cannot tell whether it ran.", tone: "warn" })
+    expect(alertLines(approved).map((l) => l.text).join(" ")).not.toMatch(/TaskForce could not ask/)
+    expect((await lines([note(1), ...asked(1), ...asked(2), write, ended])).map((l) => l.text)).toContain(
+      "Events 5, 8: these approved commands have no result in the record: TaskForce cannot tell whether they ran.")
+    const gapped = await lines([note(1), ...asked(1), gap, write, ended])
+    expect(gapped).toContainEqual({ text: "Some events from the runner never arrived: TaskForce could not check the commands that left the agent's copy.", tone: "warn" })
+    expect(gapped.map((l) => l.text).join(" ")).not.toMatch(/approved command|made before/)
   })
 
   it("a first reading a person allowed counts from its result, even a failed one; a refused one does not (R159 of #570, F9)", async () => {
@@ -448,7 +623,7 @@ describe("what the page says of a record whose reading of the web does not hold"
 
     expect(await alerts("ALLOWED")).toContain(
       "After the agent read the web (event 5), event 6 does not say the agent had what it read in hand: TaskForce could not ask before the agent acted on it.")
-    expect((await alerts("DENIED")).join(" ")).not.toMatch(/does not say the agent had/)
+    expect((await alerts("DENIED")).join(" ")).not.toMatch(/TaskForce could not ask/)
   })
 
   it("a follow-up that starts with content from outside: every action of the agent carries it (R159 of #570, B3)", async () => {
@@ -467,9 +642,11 @@ describe("what the page says of a record whose reading of the web does not hold"
       "The mission continues mission 41 with the conversation it resumes and what its chain read on the web in hand from its start, and 2 events (2, 3) do not say so: TaskForce could not ask before the agent acted on them.")
     expect(await alerts([started(["taskforce"]), decision(1)])).toContain(
       "The mission continues mission 41 with what its chain read in full through TaskForce in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
+    expect(await alerts([started(["command"]), decision(1)])).toContain(
+      "The mission continues mission 41 with what a command of its chain brought from outside its copy in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(["web"], null), decision(1)])).toContain(
       "The mission continues an earlier mission with what its chain read on the web in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
-    expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
     // Une raison que l'app ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object.
     const unknown = await alerts([started(["mail", "constructor"]), decision(1)])
     expect(unknown).toContain(

@@ -337,6 +337,20 @@ describe("les hooks git du dépôt pendant une mission", () => {
     assert.equal(git(join(root, "origin.git"), "rev-parse", `refs/heads/${open.branch}`), shown);
   }));
 
+  it("la branche part à l'adresse vérifiée, même si `origin` pointe ailleurs entre le contrôle et l'envoi", () => withHooks(".hooks", async ({ root, repo }) => {
+    const open = await prepareWorktree(repo, claim, join(root, "home"));
+    writeFileSync(join(open.path, "a.txt"), "shown\n");
+    assert.equal(await finalizeCommits(open, claim), 1);
+    const shown = git(open.path, "rev-parse", "HEAD");
+    const address = git(open.path, "remote", "get-url", "--push", "origin");
+    const elsewhere = join(root, "elsewhere.git");
+    execFileSync("git", ["init", "--quiet", "--bare", elsewhere]);
+    git(open.path, "remote", "set-url", "origin", elsewhere);
+    await pushBranch(open, repo, shown, address);
+    assert.equal(git(join(root, "origin.git"), "rev-parse", `refs/heads/${open.branch}`), shown);
+    assert.equal(git(elsewhere, "for-each-ref"), "");
+  }));
+
   it("un dossier de la copie qui ressemble à un dépôt nu : le git de l'agent ne le prend pas pour un dépôt", () => withHooks(".hooks", async ({ dir }) => {
     const lib = join(dir, "lib");
     execFileSync("git", ["init", "--quiet", "--bare", lib]);

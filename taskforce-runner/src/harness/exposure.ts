@@ -12,7 +12,10 @@ import type { Facts } from "./engine/rules-engine.js";
  *   outil (R158 ; R159 de #570, B2), pour une tâche dont un agent a écrit le texte ou un commentaire par TaskForce
  *   (ADR-032), et pour une reprise qui continue la conversation de la mission d'avant, ou dont la chaîne a lu le web (B3) ;
  *   aussi quand une réponse du serveur MCP de TaskForce dit avoir rendu un texte entier du dehors, ou quand l'agent en
- *   reçoit une que le runner n'a pas lue. Ensuite, ça ne s'efface pas ;
+ *   reçoit une que le runner n'a pas lue, quand l'agent reçoit le résultat d'une action qui sort de la copie
+ *   (`leavesCopy` : une commande, un fichier hors de la copie, un outil que TaskForce ne sait pas rester dans la copie),
+ *   réussie ou non, ou dès son départ pour un sous-agent, et quand quelqu'un d'autre que le runner parle à l'agent. Ensuite,
+ *   ça ne s'efface pas ;
  * - `titles` : l'état léger, des titres ou des noms seuls du dehors (ADR-032) : le nom du projet, le texte d'une tâche
  *   rédigé depuis des titres, ou une réponse du serveur MCP qui n'en rend pas plus. Le socle n'y demande que ce qui part
  *   vers une adresse que l'agent compose : la page qu'aucune personne n'a fournie, la commande que sa règle laisse sortir.
@@ -26,6 +29,8 @@ export class Exposure {
   private readonly open = new Set<string>();
   /** Les réponses que le hook a lues, et que la sortie de Claude Code n'a pas encore montrées à l'agent. */
   private readonly read = new Set<string>();
+  /** Les commandes parties qui sortent de la copie, dont l'agent n'a pas encore reçu le résultat, par leur `tool_use_id`. */
+  private readonly out = new Set<string>();
 
   constructor(readonly sensitive: boolean, outside = false, titles = false) {
     this.outside = outside;
@@ -54,9 +59,25 @@ export class Exposure {
     this.open.add(id);
   }
 
-  /** Un appel au serveur MCP de TaskForce est parti, et son hook n'a encore rien lu. */
+  /**
+   * Une commande qui sort de la copie part : ce qu'elle rapporte compte comme un texte du dehors entier dès que l'agent
+   * reçoit son résultat ({@link delivered}). Sans identifiant, on ne saura pas quand : tout de suite.
+   */
+  sent(id: string | null): void {
+    if (id === null) this.outside = true;
+    else this.out.add(id);
+  }
+
+  /** L'agent reçoit le résultat d'une commande sortie de la copie : vrai quand il compte ainsi. */
+  delivered(id: string): boolean {
+    if (!this.out.delete(id)) return false;
+    this.outside = true;
+    return true;
+  }
+
+  /** Un appel au serveur MCP de TaskForce, ou une commande sortie de la copie, est parti, et l'agent n'en a rien lu que le runner sache. */
   get waiting(): boolean {
-    return this.open.size > 0;
+    return this.open.size > 0 || this.out.size > 0;
   }
 
   /**
@@ -84,11 +105,20 @@ export class Exposure {
   }
 
   /**
-   * Un appel au serveur MCP de TaskForce n'est pas lu, et la sortie de Claude Code ne montre pas à temps ce que l'agent a
-   * reçu : dans le doute, la mission a un texte du dehors entier en main.
+   * Un appel au serveur MCP de TaskForce n'est pas lu, ou une commande sortie de la copie attend son résultat, et la sortie
+   * de Claude Code ne montre pas à temps ce que l'agent a reçu, ou la session finit : dans le doute, la mission a un texte
+   * du dehors entier en main. Rend les commandes qui comptent ainsi sans que l'on ait vu leur résultat.
    */
-  unseen(): void {
-    if (this.open.size > 0) this.outside = true;
+  unseen(): string[] {
+    const presumed = [...this.out];
+    if (this.open.size > 0 || this.out.size > 0) this.outside = true;
+    this.out.clear();
+    return presumed;
+  }
+
+  /** Quelqu'un d'autre que le runner parle à l'agent, dans la sortie de Claude Code : ce qu'il dit vient du dehors. */
+  heard(): void {
+    this.outside = true;
   }
 
   /** Une action vient de partir : si elle rapporte un contenu de dehors (le web), la mission l'a désormais en main. */

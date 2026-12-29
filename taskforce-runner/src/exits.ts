@@ -134,11 +134,13 @@ export const PUSH_ROUNDS = 3;
  * poussée se juge de nouveau à la visibilité du moment (la carte se redemande, et dit pourquoi). Après {@link PUSH_ROUNDS}
  * changements, rien ne part. `judge` rend le verdict et ce qui l'accompagne (la livraison montrée), avec le tour d'avant quand
  * il y en a un : la visibilité qu'il disait et son verdict ; `changed` est appelé pour chaque accord que la visibilité a rendu caduc.
+ * La pull request se juge de même entre son accord et son ouverture (`exit` : `opening`).
  */
 export async function judgeAtVisibility<T extends { push: PushVerdict }>(
   visibility: () => Promise<Visibility>,
   judge: (shown: Visibility, before: Before | undefined) => Promise<T>,
   changed: (judged: T, shown: Visibility, now: Visibility) => Promise<void>,
+  exit: "push" | "opening" = "push",
 ): Promise<T & { shown: Visibility }> {
   let shown = await visibility();
   let before: Before | undefined;
@@ -149,7 +151,7 @@ export async function judgeAtVisibility<T extends { push: PushVerdict }>(
     if (now === shown) return { ...judged, shown };
     await changed(judged, shown, now);
     if (round >= PUSH_ROUNDS) {
-      return { ...judged, push: { go: false, why: `the repository's visibility changed ${round} times between the approval and the push` }, shown: now };
+      return { ...judged, push: { go: false, why: `the repository's visibility changed ${round} times between the approval and the ${exit}` }, shown: now };
     }
     before = { visibility: shown, push: judged.push };
     shown = now;
@@ -184,4 +186,74 @@ export function stillCovered(push: PushVerdict, shown: string | null, now: strin
 /** Les faits d'une sortie vers le dépôt : la visibilité seulement quand on la connaît (sinon aucune règle qui la demande ne s'applique). */
 export function exitFacts(action: "git.push" | "pr.open", branch: string, visibility: "public" | "private" | null): Facts {
   return { action, branch, ...(visibility ? { repoVisibility: visibility } : {}) };
+}
+
+/** Ce qu'il faut pour juger la pull request qui suit une poussée partie ({@link judgeOpening}). */
+export interface OpeningInput {
+  branch: string;
+  repo: string;
+  /** Le verdict de la poussée, son accord quand la personne a choisi « Push and open ». */
+  push: PushVerdict;
+  /** La pull request que la carte de la poussée a montrée, quand l'accord la couvre. */
+  delivery?: Delivery;
+  /** La visibilité que la carte de la poussée a dite, et celle relue après la poussée. */
+  shown: Visibility;
+  now: Visibility;
+  /** La visibilité relue juste avant d'ouvrir, après l'accord de la pull request. */
+  visibility: () => Promise<Visibility>;
+  /** Les faits de la session (ce que l'agent a eu du dehors), ajoutés à ceux de la sortie. */
+  session: Facts;
+  /** La pull request telle qu'elle partira, quand elle se demande seule : son titre, son corps, sa tête, ses commits. */
+  alone: () => Delivery;
+  /** Les commits d'une poussée qui ne tenaient pas sur la carte : la carte de la pull request dit combien partent. */
+  unshown?: number;
+  ask: AskPerson;
+  /** Chaque verdict, pour le journal et le dossier. */
+  trace: (verdict: ExitVerdict) => Promise<void>;
+  warn: (line: string) => void;
+}
+
+/**
+ * La pull request qui suit une poussée partie : couverte par l'accord de la poussée tant que la visibilité est celle que la
+ * carte a montrée ; sinon jugée par les règles, et demandée seule avec son texte quand elles demandent. Elle se juge à la
+ * visibilité relue après la poussée, puis de nouveau après son accord, juste avant de l'ouvrir : la personne peut mettre
+ * des minutes à répondre, et un dépôt devenu public entre-temps ne reçoit pas une pull request accordée en privé ; elle se
+ * redemande à la visibilité du moment, comme la poussée ({@link judgeAtVisibility}).
+ */
+export async function judgeOpening(rules: RulesBundle, o: OpeningInput): Promise<{ pr: PushVerdict; covered: boolean; alone?: Delivery }> {
+  let read = false;
+  const word = (visibility: Visibility): string => visibility ?? "of unknown visibility";
+  const judged = await judgeAtVisibility(
+    async () => {
+      if (read) return o.visibility();
+      read = true;
+      return o.now;
+    },
+    async (seen, before) => {
+      const covered = before === undefined && o.delivery !== undefined && stillCovered(o.push, o.shown, seen);
+      // La visibilité a changé depuis l'accord : la pull request se redemande, et la carte dit pourquoi.
+      const changed = before !== undefined ? visibilityAgain(before, seen)
+        : o.push.agreement !== undefined && !covered ? `: the repository was ${word(o.shown)} when you approved, it is ${word(seen)} now` : "";
+      if (changed) o.warn(`Pull request asked again${changed}.`);
+      const facts = { ...exitFacts("pr.open", o.branch, seen), ...o.session };
+      const asks = decide(rules, facts).effect === "ask";
+      const alone = !covered && asks ? o.alone() : undefined;
+      // Ses commits ne tenaient pas sur la carte de la poussée : celle de la pull request dit combien partent.
+      const count = alone && (alone.commits ?? []).length === 0 && o.unshown !== undefined && o.unshown > 0 ? { unshownCommits: o.unshown } : {};
+      const verdict = await judgeExit(rules, facts, "gh pr create",
+        `Open a pull request from ${o.branch} on ${o.repo} (${seen ?? "visibility unknown"})${changed}`,
+        covered ? (tool, summary, ruling) => o.ask(tool, summary, { ...ruling, coveredBy: o.push.agreement, delivery: o.delivery })
+          : alone ? (tool, summary, ruling) => o.ask(tool, summary, { ...ruling, delivery: alone, ...count }) : o.ask);
+      await o.trace(verdict);
+      const pr: PushVerdict = { ...verdict, ...(asks && verdict.go ? { approved: true } : {}) };
+      return { push: pr, covered, alone };
+    },
+    async (_judged, was, later) => {
+      const why = `the repository was ${word(was)} when it was allowed, it is ${word(later)} now: no pull request was opened`;
+      o.warn(`Pull request judged again: ${why}.`);
+      await o.trace({ go: false, why });
+    },
+    "opening",
+  );
+  return { pr: judged.push, covered: judged.covered, ...(judged.alone ? { alone: judged.alone } : {}) };
 }

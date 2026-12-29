@@ -70,6 +70,11 @@ export interface Claim {
    * mission part avec l'état léger. Un serveur plus ancien ne le dit pas, ni rien de l'origine des textes qu'il rend.
    */
   projectNameMarked?: boolean;
+  /**
+   * Le serveur garde le résultat d'une commande sortie de la copie (`output`) : le runner le lui envoie. Un serveur plus
+   * ancien ne le dit pas, et refuserait le lot : la mission compte alors la commande dès qu'elle part.
+   */
+  keepsCommandOutputs?: boolean;
 }
 
 /**
@@ -276,6 +281,8 @@ export interface RunnerEvent {
     providerFrom?: string;
     /** Ce que le runner ne lit pas pour `provider` : le registre ou le profil géré du système, les réglages du serveur (c-a). */
     providerUnread?: string[];
+    /** La version de la règle par laquelle le runner compte ce que les outils de l'agent rapportent du dehors (`OUTSIDE_RULE`). */
+    outsideRule?: number;
   };
   /** `test` : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière gardée sur ce poste. */
   test?: {

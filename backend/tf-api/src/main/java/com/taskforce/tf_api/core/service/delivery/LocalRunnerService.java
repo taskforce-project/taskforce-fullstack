@@ -58,6 +58,8 @@ public class LocalRunnerService {
     static final String OUTSIDE_WEB = "web";
     /** Une reprise a en main un texte du dehors qu'une mission de sa chaîne a lu en entier par TaskForce (V142). */
     static final String OUTSIDE_TASKFORCE = "taskforce";
+    /** Une reprise a en main ce qu'une commande de sa chaîne, sortie de la copie, a rapporté (ADR-032). */
+    static final String OUTSIDE_COMMAND = "command";
 
     private final DeliveryRunRepository runRepository;
     private final UserRepository userRepository;
@@ -204,8 +206,8 @@ public class LocalRunnerService {
      * celui du premier run de la chaîne : Claude Code range ses sessions par dossier.
      *
      * <p>Et le contenu du dehors qu'elle a déjà en main (R158 ; R159 de #570, B3) : la conversation de la mission d'avant,
-     * quand elle la reprend par sa session, ce qu'une mission de sa chaîne a lu du web, que son dossier garde, et un texte du
-     * dehors qu'elle a lu en entier par TaskForce. Le runner
+     * quand elle la reprend par sa session, ce qu'une mission de sa chaîne a lu du web, que son dossier garde, un texte du
+     * dehors qu'elle a lu en entier par TaskForce, et ce qu'une de ses commandes sorties de la copie a rapporté. Le runner
      * part alors avec {@code untrusted}, comme pour une issue importée.</p>
      */
     private RunnerClaimResponse.FollowUp followUpOf(DeliveryRun run) {
@@ -226,6 +228,7 @@ public class LocalRunnerService {
         if (parent.getAgentSession() != null && !parent.getAgentSession().isBlank()) outside.add(OUTSIDE_SESSION);
         if (evidenceService.readTheWeb(chain)) outside.add(OUTSIDE_WEB);
         if (runRepository.readWholeTextIn(chain)) outside.add(OUTSIDE_TASKFORCE);
+        if (evidenceService.ranCommandsOut(chain)) outside.add(OUTSIDE_COMMAND);
         return new RunnerClaimResponse.FollowUp(parent.getId(), root.getId(), run.getBranch(), run.getBaseSha(),
             parent.getAgentSession(), parent.getResultUrl(), comments, List.copyOf(outside));
     }

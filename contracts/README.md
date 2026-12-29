@@ -225,17 +225,41 @@ characters and bytes, `readAt` by the runner's clock), and `input`, the digest o
 too. A reading the gate refused is kept as well, with the error the agent received. The runner sends readings only to a
 server that gives the mission its sources: an older server would refuse the whole batch.
 
+A tool TaskForce does not know to stay in the copy leaves it (`STAYS_IN_COPY`, in `verifier/commands.ts`, the one list
+the gate and the verifier read): the file tools only when their facts are bounded in the copy, the commands part by
+part, the session's own housekeeping, what a background task returned (its start was judged), a sub-agent without
+`isolation`, and the web and TaskForce through their own path. A command leaves the agent's copy when it runs a program
+TaskForce knows to leave, whatever its class, or when the rule that judges one of its parts classes it neither as a read
+nor as a write in the copy, or when no rule does (the floor's own line). A workspace rule that keeps in the copy a
+program TaskForce cannot place is relied on, and the verification says so; for `npx` (and `npm exec`, `npm x`), which
+can fetch a package that is missing, it says that too. What an action that left brings back is content from outside once
+the agent gets its result, whether it succeeded or not, whether a rule or a person let it run, from its start for a
+sub-agent's call: the result is kept as an `action.result` of kind `output`, with `input`, the digest of the call that
+its decision carries too, also when the runner could not see the result in time and counts it as received. The runner
+sends it only to a server that says it keeps it (`keepsCommandOutputs` in the claim); with any other, the action counts
+from its start. A `user` line of Claude Code's output that the runner did not write and that is no tool result counts as
+content from outside too, except what Claude Code writes itself, known by its fields: a compaction's summary, the notice
+of a task the session started, a sub-agent's brief. The `note` of kind `agent` carries `outsideRule`, the version of
+this rule the runner follows: the verifier presumes that an action left only in a record that carries it, so that the
+rule can change later without accusing the records of an earlier version.
+
 The verifier reads both formats, and checks what the second adds: the format goes with the bundle's floor (the second
 with floor 2, the first without); each page's `host` is the host of its `url`, and its `source` is the one the
 mission's sources give, recomputed with the same code (`verifier/sources.ts`); after the first reading, the earlier of
 the first decision that allows the agent to read the web and the first reading that returned something, or whose
-request a person allowed, whatever came of it, every action of the agent carries `untrusted`, and from the start when
-the task was imported from a company tool (`mission.started.request.importedFrom`), when an agent wrote its text or one
+request a person allowed, whatever came of it, every action of the agent carries `untrusted`; so it does after the first
+output of an action that left the copy, or, in a whole record that carries `outsideRule` and keeps no output for an
+action that a rule let leave, after the decision that let it run (an action a person allowed with no output in the
+record is said, never failed: the runner may have stopped waiting before the answer; a record with a gap says the
+actions that left could not be checked; a record without `outsideRule` says it was made before the rule); and from the
+start when the task was imported from a company tool
+(`mission.started.request.importedFrom`), when an agent wrote its text or one
 of its comments through TaskForce (`mission.started.request.writtenByAgent`, `commentByAgent`: the mission reads the
 comments with the task), or when a follow-up starts with
 content from outside in hand (`mission.started.outside`: `session`, the conversation of the earlier mission that it
 resumes; `web`, a reading of the web by a mission of its chain; `taskforce`, a text from outside that a mission of its
-chain read in full through TaskForce). A reading with no decision that judged it is said, a
+chain read in full through TaskForce; `command`, the output of a command of its chain that left the copy). A reading
+with no decision that judged it is said, a
 gap being able to explain it. A value withheld for a secret is compared to nothing. When the task's text was
 drafted from titles from outside (`mission.started.request.textFromTitles`) or the name of its project comes from
 outside (`projectNameMarked`), every action of the agent carries `titles`, or `untrusted`, from the start; a request
@@ -273,8 +297,8 @@ verifier says how many.
 
 The runner also decides some actions itself, outside the bundle, under a name of its own that starts with `cap:`, which
 no rule of the bundle can take: `cap:fact-length` (one part of the action is longer than 4,000 characters, so it is
-refused and no one is asked) and `cap:taskforce-changes` (the cap on the changes the agent makes in TaskForce during a
-mission). The verifier does not judge those again: its first line counts them, "made by the runner itself, which no rule
+refused and no one is asked), `cap:git-settings` (a command that changes git's settings: refused, no one is asked) and
+`cap:taskforce-changes` (the cap on the changes the agent makes in TaskForce during a mission). The verifier does not judge those again: its first line counts them, "made by the runner itself, which no rule
 judges". Any other `cap:` is judged again with the bundle, like every decision. So a verifier older than the runner that
 wrote a record fails on a `cap:` it does not know: that is the price of judging every other decision again. A runner
 that adds one adds it to the verifier (`RUNNER_CAPS`, in the runner and in the app's copy) and to the verification page.

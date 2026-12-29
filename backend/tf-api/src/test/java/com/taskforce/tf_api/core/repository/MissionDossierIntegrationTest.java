@@ -710,5 +710,15 @@ class MissionDossierIntegrationTest extends AbstractIntegrationTest {
         assertThat(evidence.readTheWeb(List.of(run.getId() + 1000, run.getId()))).isTrue();
         assertThat(evidence.readTheWeb(List.of(run.getId() + 1000))).isFalse();
         assertThat(evidence.readTheWeb(List.of())).isFalse();
+
+        // Le résultat d'une commande sortie de la copie se compte à part.
+        assertThat(evidence.ranCommandsOut(List.of(run.getId()))).isFalse();
+        evidence.runnerEvent(run, new RunnerEventsRequest.Event("output", "Bash", "The agent got the output of a command that left the copy.",
+            null, null, 3, null, "sha256:" + "4".repeat(64), null, null, null, null, null));
+        em.flush();
+
+        assertThat(evidence.ranCommandsOut(List.of(run.getId()))).isTrue();
+        assertThat(evidence.ranCommandsOut(List.of(run.getId() + 1000))).isFalse();
+        assertThat(evidence.ranCommandsOut(List.of())).isFalse();
     }
 }

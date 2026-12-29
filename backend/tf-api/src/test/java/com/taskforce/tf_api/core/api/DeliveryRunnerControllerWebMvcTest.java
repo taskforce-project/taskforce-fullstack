@@ -97,7 +97,9 @@ class DeliveryRunnerControllerWebMvcTest {
             .andExpect(jsonPath("$.data.issueKey").value("WEB-4"))
             .andExpect(jsonPath("$.data.workspaceSlug").value("acme"))
             .andExpect(jsonPath("$.data.repoFullName").value("acme/website"))
-            .andExpect(jsonPath("$.data.testCommand").value("npm test"));
+            .andExpect(jsonPath("$.data.testCommand").value("npm test"))
+            // Ce serveur garde le résultat d'une commande sortie de la copie : le runner le lui envoie.
+            .andExpect(jsonPath("$.data.keepsCommandOutputs").value(true));
     }
 
     @Test

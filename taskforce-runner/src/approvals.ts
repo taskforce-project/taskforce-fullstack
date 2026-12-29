@@ -10,6 +10,7 @@ import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBund
 import type { Exposure } from "./harness/exposure.js";
 import { carriesSecret, changesTaskForce, inputCarriesSecret, toolFacts, withhold } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
+import { leavesCopy, runsGitConfig } from "./harness/verifier/commands.js";
 import type { ProvidedSource } from "./harness/verifier/sources.js";
 import { inputHash, sensitivePath, sha256, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
@@ -88,6 +89,13 @@ export interface ApprovalServerOptions {
    * montre (`streamed`). Par défaut, {@link STREAM_WAIT_MS}.
    */
   streamWaitMs?: number;
+  /**
+   * Le serveur garde le résultat d'une commande sortie de la copie (`output`) : la mission compte ce qu'elle rapporte dès que
+   * l'agent le reçoit, et le dossier dit quand. Sinon, dès que la commande part : le dossier n'aurait pas de quoi le dire.
+   */
+  keepsOutputs?: boolean;
+  /** L'agent a reçu le résultat d'une commande sortie de la copie (`seen`), ou il compte comme reçu : au dossier. */
+  onOutput?: (tool: string, input: unknown, seen: boolean) => void;
   /**
    * La mission s'arrête (R159 de #551, troisième tour, c-c) : dès que ce signal tombe, le hook refuse toute action, avant
    * même que Claude Code ne soit arrêté ; rien ne tourne après le plafond sans être dit.
@@ -169,6 +177,30 @@ function tooLongToKeep(): Rule {
     reason: `This web address or query is longer than the ${MAX_FACT} characters TaskForce keeps: it would leave without being `
       + "kept whole in the record, so it doesn't leave.",
   };
+}
+
+/**
+ * Un agent ne change pas les réglages de git : ils disent où la branche part, et quels programmes git lance. Une commande
+ * dont un morceau lance `git config` se refuse sans rien demander, même quand une règle de l'espace la permet ; le refus
+ * de Claude Code (`DENIED_TOOLS`) ne lit que le début de la commande. La décision va au dossier sous ce nom.
+ */
+export const GIT_SETTINGS = "cap:git-settings";
+
+const GIT_SETTINGS_RULE: Rule = {
+  id: GIT_SETTINGS, when: {}, class: "irreversible", effect: "deny", inverse: null, owner: "runner", review: "",
+  reason: "TaskForce does not let an agent change git's settings (git config).",
+};
+
+/**
+ * Une commande de Bash ou de PowerShell dont un morceau lance `git config` ({@link runsGitConfig}). L'accent grave de
+ * PowerShell échappe le caractère qui le suit : le nom se lit sans lui.
+ */
+export function changesGitSettings(tool: string, toolInput: unknown): boolean {
+  if (tool !== "Bash" && tool !== "PowerShell") return false;
+  const given = toolInput && typeof toolInput === "object" ? (toolInput as Record<string, unknown>).command : undefined;
+  if (typeof given !== "string") return false;
+  const line = tool === "PowerShell" ? given.replaceAll("`", "") : given;
+  return readCommand(line).commands.some((piece) => runsGitConfig(piece.words.map((word) => word.text)));
 }
 
 /** Un fait plus long que ce que le dossier garde : aucune demande d'accord ne part sur lui. */
@@ -414,6 +446,12 @@ export class ApprovalServer {
   private shown: Map<string, string> | null = null;
   /** Les décisions qui attendent que la sortie montre leur appel. */
   private readonly behind = new Map<string, () => void>();
+  /** Les commandes sorties de la copie dont l'agent n'a pas encore reçu le résultat, pour le dossier. */
+  private readonly outgoing = new Map<string, { tool: string; input: unknown }>();
+  /** La ligne d'avant était la marque d'une compaction : le résumé qui la suit est celui de Claude Code. */
+  private compacted = false;
+  /** Les sous-agents dont la sortie a déjà montré la consigne, par l'appel qui les lance. */
+  private readonly briefed = new Set<string>();
 
   constructor(
     private readonly api: ApprovalApi,
@@ -461,21 +499,59 @@ export class ApprovalServer {
 
   /**
    * Une ligne de la sortie de Claude Code, lue dans l'ordre : les appels qu'elle montre, et les résultats que l'agent
-   * reçoit. Le résultat d'un outil de TaskForce que le hook `PostToolUse` n'a pas lu compte comme un texte du dehors.
+   * reçoit. Le résultat d'un outil de TaskForce que le hook `PostToolUse` n'a pas lu compte comme un texte du dehors, comme
+   * celui d'une commande sortie de la copie, réussie ou non.
    */
   streamed(message: unknown): void {
     const shown = (this.shown ??= new Map());
+    let flush = this.spoken(message, shown);
     const { calls, results } = toolParts(message);
     for (const id of results) {
       const tool = shown.get(id);
       if (tool?.startsWith(TASKFORCE_TOOL) && this.options.exposure?.rendered(id)) {
         log.warn(`${tool}: Claude Code gave the answer to the agent before the runner read it. It counts as text from outside.`);
       }
+      if (this.options.exposure?.delivered(id)) this.output(id, true);
+      if (tool === "Agent" || tool === "Task") flush = true;
     }
+    // Le compte rendu d'un sous-agent, ou l'avis d'une tâche : ce qui attendait encore son résultat a pu y passer, il compte
+    // comme reçu.
+    if (flush) for (const presumed of this.options.exposure?.unseen() ?? []) this.output(presumed, false);
     for (const { id, tool } of calls) {
       shown.set(id, tool);
       this.behind.get(id)?.();
     }
+  }
+
+  /**
+   * Une ligne `user` de la sortie qui n'est pas le résultat d'un outil : le runner n'en écrit aucune dans la sortie (le brief
+   * et les corrections passent par l'entrée, qui ne s'y recopie pas), quelqu'un d'autre parle donc à l'agent, et ce qu'il dit
+   * vient du dehors. Sauf ce que Claude Code écrit lui-même, reconnu par les champs qu'il pose, jamais par le texte : le
+   * résumé d'une compaction (juste après sa marque `compact_boundary`, `isSynthetic`), l'avis d'une tâche que cette session a
+   * lancée (`origin` `task-notification`, `producer` `session-task`), dont le lancement a été jugé, et la consigne d'un
+   * sous-agent, que l'agent a écrite dans l'appel qui le lance. Vrai pour l'avis d'une tâche, que `streamed` lit comme un
+   * compte rendu.
+   */
+  private spoken(message: unknown, shown: ReadonlyMap<string, string>): boolean {
+    if (!message || typeof message !== "object") return false;
+    const line = message as Record<string, unknown>;
+    const compacted = this.compacted;
+    this.compacted = line.type === "system" && line.subtype === "compact_boundary";
+    if (line.type !== "user" || !this.options.exposure) return false;
+    const content = isRecord(line.message) ? line.message.content : undefined;
+    const said = typeof content === "string" || (Array.isArray(content) && content.some((part) => !isRecord(part) || part.type !== "tool_result"));
+    if (!said) return false;
+    const origin = isRecord(line.origin) ? line.origin : null;
+    if (compacted && line.isSynthetic === true && origin === null) return false;
+    if (origin?.kind === "task-notification" && origin.producer === "session-task") return true;
+    const parent = typeof line.parent_tool_use_id === "string" ? line.parent_tool_use_id : null;
+    if (parent !== null && (shown.get(parent) === "Agent" || shown.get(parent) === "Task") && !this.briefed.has(parent)) {
+      this.briefed.add(parent);
+      return false;
+    }
+    if (!this.options.exposure.untrusted) log.warn("Someone other than the runner spoke to the agent: what they said counts as text from outside.");
+    this.options.exposure.heard();
+    return false;
   }
 
   /**
@@ -495,9 +571,25 @@ export class ApprovalServer {
       this.behind.set(id, () => done(true));
     });
     if (!shown && this.options.exposure.waiting) {
-      this.options.exposure.unseen();
-      log.warn("Claude Code's output did not catch up while a TaskForce answer was unread. It counts as text from outside.");
+      for (const presumed of this.options.exposure.unseen()) this.output(presumed, false);
+      log.warn("Claude Code's output did not catch up while a TaskForce answer or a command's output was unread. It counts as text from outside.");
     }
+  }
+
+  /**
+   * La session de l'agent est finie : une réponse de TaskForce non lue, ou une commande sortie de la copie dont la sortie
+   * n'a pas montré le résultat, compte comme un texte du dehors reçu, avant les sorties de la mission.
+   */
+  settle(): void {
+    for (const presumed of this.options.exposure?.unseen() ?? []) this.output(presumed, false);
+  }
+
+  /** Le résultat d'une commande sortie de la copie, au dossier, une fois. */
+  private output(id: string, seen: boolean): void {
+    const call = this.outgoing.get(id);
+    if (!call) return;
+    this.outgoing.delete(id);
+    this.options.onOutput?.(call.tool, call.input, seen);
   }
 
   /** Vrai si l'appel d'outil `id` est passé par `PreToolUse` (le fil de détente de la porte, stream.ts). */
@@ -560,20 +652,22 @@ export class ApprovalServer {
       if (typeof input.tool_use_id === "string") this.gated.add(input.tool_use_id);
       await this.caughtUp(input.tool_use_id);
       const decision = this.judge(input);
+      // Un appel d'un sous-agent, que le hook nomme (`agent_id`) : son résultat peut ne jamais passer dans la sortie.
+      const sub = typeof input.agent_id === "string";
       if (decision.effect !== "ask") {
-        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd, input.tool_use_id);
+        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd, input.tool_use_id, sub);
         this.reply(res, 200, preToolUseDecision({ effect: decision.effect, rule: decision.rule }));
       } else if (this.inAdvance(tool)
         && !bindingCall(this.options.rules, this.factsOf(tool, input.tool_input, cwd), decision)) {
         // Autorisé d'avance sur le poste, et aucun morceau de l'appel ne relève d'une décision qui lie.
         this.passed(decision);
-        this.took(tool, input.tool_input, cwd, input.tool_use_id);
+        this.took(tool, input.tool_input, cwd, input.tool_use_id, sub);
         this.reply(res, 200, {}); // aux permissions de Claude Code : autorisé d'avance, ou le hook PermissionRequest
       } else {
         const answer = await this.askPerson(tool, input.tool_input, cwd, decision);
         if (answer === "allowed") {
           this.passed(decision);
-          this.took(tool, input.tool_input, cwd, input.tool_use_id);
+          this.took(tool, input.tool_input, cwd, input.tool_use_id, sub);
         }
         this.reply(res, 200, answer === "too-long" ? tooLongAnswer() : preToolUseAnswer(answer === "allowed"));
       }
@@ -592,11 +686,29 @@ export class ApprovalServer {
 
   /**
    * Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). La réponse d'un appel au
-   * serveur MCP de TaskForce se lit ensuite, au hook `PostToolUse` (`/post-tool-use`), ou manque au hook (`streamed`).
+   * serveur MCP de TaskForce se lit ensuite, au hook `PostToolUse` (`/post-tool-use`), ou manque au hook (`streamed`) ;
+   * le résultat d'une action qui sort de la copie compte quand l'agent le reçoit (`streamed`). `sub` : l'appel d'un
+   * sous-agent, dont la sortie ne montrera peut-être pas le résultat, compte dès son départ.
    */
-  private took(tool: string, toolInput: unknown, cwd: string, id?: unknown): void {
-    this.options.exposure?.took(toolFacts(tool, toolInput, this.workDir, cwd));
-    if (typeof id === "string" && tool.startsWith(TASKFORCE_TOOL)) this.options.exposure?.asked(id);
+  private took(tool: string, toolInput: unknown, cwd: string, id?: unknown, sub = false): void {
+    const exposure = this.options.exposure;
+    if (!exposure) return;
+    // Classée sur les faits que la décision a jugés, avant que ce départ ne change ce que la mission a en main.
+    const out = leavesCopy(this.options.rules, this.factsOf(tool, toolInput, cwd));
+    exposure.took(toolFacts(tool, toolInput, this.workDir, cwd));
+    if (typeof id === "string" && tool.startsWith(TASKFORCE_TOOL)) exposure.asked(id);
+    if (!out) return;
+    if (typeof id === "string" && this.options.keepsOutputs === true && !sub) {
+      exposure.sent(id);
+      this.outgoing.set(id, { tool, input: toolInput });
+      return;
+    }
+    // Sans identifiant (le hook `PermissionRequest`), on ne saura pas quand l'agent reçoit le résultat : tout de suite. Sauf
+    // pour la même commande déjà en attente de son résultat (autorisée d'avance, puis demandée) : elle compte à son résultat.
+    const same = JSON.stringify(toolInput);
+    if (!sub && [...this.outgoing.values()].some((call) => call.tool === tool && JSON.stringify(call.input) === same)) return;
+    exposure.sent(null);
+    if (this.options.keepsOutputs === true) this.options.onOutput?.(tool, toolInput, false);
   }
 
   /**
@@ -668,8 +780,11 @@ export class ApprovalServer {
     const facts = this.factsOf(tool, input.tool_input, cwd);
     const ruled: Decision = rules ? decideAll(rules, facts) : { effect: "ask", rule: null };
     // Ce qui part sur le web ne sort pas sans être gardé entier au dossier (ADR-032), même quand les règles le permettent.
-    const kept: Decision = ruled.effect !== "deny" && readsTheWeb(facts) && tooLongToAsk(facts)
+    const web: Decision = ruled.effect !== "deny" && readsTheWeb(facts) && tooLongToAsk(facts)
       ? { effect: "deny", rule: tooLongToKeep() } : ruled;
+    // Un agent ne change pas les réglages de git, quelle que soit la règle qui le permettrait.
+    const kept: Decision = web.effect !== "deny" && changesGitSettings(tool, input.tool_input)
+      ? { effect: "deny", rule: GIT_SETTINGS_RULE } : web;
     const decision = this.capped(tool, kept);
     this.options.onDecision?.(tool, decision, input.tool_input, facts, cwd);
     return decision;
@@ -741,6 +856,10 @@ export class ApprovalServer {
     res.writeHead(status, { "Content-Type": "application/json" });
     res.end(JSON.stringify(body));
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {

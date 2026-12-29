@@ -639,6 +639,29 @@ describe("le reste du dossier, dit en clair", () => {
     expect(lines).not.toContain(t.decisions.noReason)
   })
 
+  it("une commande qui change les réglages de git, refusée par le runner, se lit dans les décisions avec sa raison", async () => {
+    const command = "git -C . config user.name Ada"
+    const decided = (effect: string) => verificationPage(chained([
+      { type: "mission.started", data: { mission: 7, workspace: "acme", accountable: "who:0" } },
+      { type: "action.decided", actor: { kind: "rule", id: "cap:git-settings" }, data: { kind: "decision", tool: "Bash", text: command, effect,
+        facts: [{ action: "shell", tool: "Bash", command }] } },
+      { type: "mission.ended", data: { status: "DONE" } },
+    ]))
+    const lines = texts(verificationSections(decided("deny"), t, context), "decisions")
+    expect(lines.some((l) => l.startsWith(`The runner refused the command “${command}”, as the agent wrote it: TaskForce does not let an agent `
+      + "change git's settings (git config), so no one was asked,"))).toBe(true)
+    expect(lines).not.toContain(t.decisions.noReason)
+    // Sous un autre effet, ce n'est pas un refus du runner.
+    expect(texts(verificationSections(decided("allow"), t, context), "decisions").join(" ")).not.toContain("The runner refused")
+
+    // Le vérificateur le compte parmi les décisions du runner, sans le rejuger, et seulement en refus.
+    const file = example()
+    const record = (effect: string) => rechained(file, file.events.filter((e) => !(e.type === "note" && (e.data as { kind?: unknown } | null)?.kind === "witness"))
+      .map((e) => (e.seq === 7 ? { ...e, actor: { ...e.actor, id: "cap:git-settings" }, data: { ...(e.data ?? {}), effect } } : e)))
+    expect(verificationPage(record("deny"), await checkRecord(record("deny"), [], at)).check?.details?.rules).toMatchObject({ runner: 1, differ: [] })
+    expect(verificationPage(record("allow"), await checkRecord(record("allow"), [], at)).check?.details?.rules.runner).toBe(0)
+  })
+
   it("une action trop longue pour qu'une demande la montre entière se lit de même, avec sa raison (cap:approval-length)", async () => {
     const command = `echo ${"a".repeat(30)} && echo ${"b".repeat(30)}`
     const page = verificationPage(chained([
