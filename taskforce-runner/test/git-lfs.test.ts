@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { devNull, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { describe, it } from "node:test";
 import { promisify } from "node:util";
 
@@ -198,6 +199,68 @@ describe("les fichiers LFS d'une mission", { skip: NO_LFS }, () => {
     assert.match(`${await person(here.origin, "show", `${open.branch}:a.bin`)}\n`, POINTER);
   }));
 
+  it("sans fichier LFS dans les commits de la mission : rien ne part par Git LFS, rien ne l'appelle, et la branche part", () => scene(() => lfsFile("one\n"), async (here) => {
+    const open = await mission(here, { "a.txt": "two\n" });
+    here.server.asked();
+    await person(here.repo.path, "config", "lfs.url", here.server.url);
+    const sent = await gitCommands(here, () => pushBranch(open, here.repo));
+    assert.deepEqual(sent.filter((args) => nameOf(args) === "lfs" && args.includes("push")), []);
+    assert.deepEqual(here.server.asked(), []);
+    assert.ok(pushed(here.origin, open.branch));
+  }));
+
+  it("un fichier LFS, et un réglage qui donne à Git LFS une autre adresse : rien ne part, et la phrase dit quoi faire", () => scene(() => ({}), async (here) => {
+    const open = await mission(here, lfsFile("two\n"));
+    for (const key of ["lfs.url", "lfs.pushurl", "remote.origin.lfsurl", "remote.origin.lfspushurl"]) {
+      await person(here.repo.path, "config", key, here.server.url);
+      await assert.rejects(pushBranch(open, here.repo), (error: Error) => {
+        assert.ok(error instanceof LfsConfigChangedError, key);
+        assert.ok(error.message.startsWith("Nothing was pushed: git's settings on this computer could send this task's Git LFS files"), error.message);
+        assert.ok(error.message.includes(open.path) && error.message.includes(`git lfs push origin ${open.branch}, then git push -u origin ${open.branch}`), error.message);
+        return true;
+      });
+      await person(here.repo.path, "config", "--unset", key);
+    }
+    assert.deepEqual(here.server.asked(), []);
+    assert.ok(!arrived(here.origin, "two\n") && !pushed(here.origin, open.branch));
+    await pushBranch(open, here.repo);
+    assert.ok(arrived(here.origin, "two\n") && pushed(here.origin, open.branch));
+  }));
+
+  it("les fichiers LFS partent à l'adresse vérifiée de la branche, et non par le nom `origin`, à la poussée comme au retour en arrière", () => scene(() => ({}), async (here) => {
+    const open = await mission(here, { ...lfsFile("two\n"), "a.txt": "two\n" });
+    // Git pousse à l'origine ; Git LFS, par le nom `origin`, refait l'adresse depuis `pushurl` et l'enverrait ailleurs. Des
+    // adresses écrites en entier, comme celles de GitHub : Git LFS ne prend pas un chemin à la place d'une adresse.
+    const elsewhere = join(here.root, "elsewhere.git");
+    execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", elsewhere]);
+    const [address, other] = [pathToFileURL(here.origin).href, pathToFileURL(elsewhere).href];
+    const named = "git@example.test:acme/website.git";
+    await person(here.repo.path, "config", "remote.origin.pushurl", named);
+    await person(here.repo.path, "config", `url.${address}.insteadOf`, named);
+    await person(here.repo.path, "config", `url.${other}.pushInsteadOf`, named);
+    assert.equal(await person(here.repo.path, "remote", "get-url", "--push", "origin"), address);
+    const sentTo = (sent: string[][]): string[] => sent.filter((args) => nameOf(args) === "lfs" && args.includes("push"))
+      .map((args) => args[args.indexOf("push") + 1] ?? "");
+
+    assert.deepEqual(sentTo(await gitCommands(here, () => pushBranch(open, here.repo, undefined, address))), [address]);
+    assert.ok(arrived(here.origin, "two\n") && pushed(here.origin, open.branch));
+
+    await removeWorktree(here.repo, open);
+    const order: RunnerCommand = {
+      commandId: 1, runId: 7, kind: "REVERT_FILE", path: "a.txt", branch: open.branch, base: open.baseSha, worktreeRun: 7,
+      repoFullName: "acme/website", rules: { ...RULES, digest: bundleDigest(RULES) },
+    };
+    const reverted = await gitCommands(here, async () => {
+      const result = await executeRevert({ home: here.home, repos: {}, autoClone: false, keepWorktree: false }, order, {
+        repoFor: async () => here.repo, visibilityOf: async () => "private", addressOf: async () => address,
+      });
+      assert.equal(result.ok, true, result.message);
+    });
+    assert.deepEqual(sentTo(reverted), [address]);
+    assert.equal(await person(here.origin, "show", `${open.branch}:a.txt`), "one");
+    assert.ok(!existsSync(join(elsewhere, "lfs")));
+  }));
+
   it("des fichiers LFS rangés ailleurs que dans `.git/lfs` (`lfs.storage`) : ils partent aussi", () => scene(() => ({}), async (here) => {
     await person(here.repo.path, "config", "lfs.storage", join(here.root, "storage"));
     const open = await mission(here, lfsFile("two\n"));
@@ -243,7 +306,9 @@ describe("les fichiers LFS d'une mission", { skip: NO_LFS }, () => {
       commandId: 1, runId: 7, kind: "REVERT_FILE", path: "a.txt", branch: open.branch, base: open.baseSha, worktreeRun: 7,
       repoFullName: "acme/website", rules: { ...RULES, digest: bundleDigest(RULES) },
     };
-    const result = await executeRevert({ home, repos: {}, autoClone: false, keepWorktree: false }, order, { repoFor: async () => repo, visibilityOf: async () => "private" });
+    const result = await executeRevert({ home, repos: {}, autoClone: false, keepWorktree: false }, order, {
+      repoFor: async () => repo, visibilityOf: async () => "private", addressOf: async () => origin,
+    });
     assert.equal(result.ok, false);
     assert.match(result.message, /^Nothing was pushed: this task changes \.lfsconfig/);
     assert.equal(await person(open.path, "log", "-1", "--format=%s"), "Put a.txt back as it was before the mission");

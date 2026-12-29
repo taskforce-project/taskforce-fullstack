@@ -94,6 +94,14 @@ public record ConnectorPreset(
         return readUrlSource != null && url != null && readUrl != null && !readUrl.isBlank() && bare(url).equals(bare(readUrl));
     }
 
+    /**
+     * L'éditeur sépare-t-il la lecture de l'écriture ? Par une adresse de lecture seule, ou par des portées d'écriture à
+     * part : la fiche de connexion montre alors la case qui accorde les changements.
+     */
+    public boolean writeChoice() {
+        return readUrl != null || !scopesFor(false).equals(scopesFor(true));
+    }
+
     /** Les portées à demander : celles de la lecture, ou celles de l'écriture quand elle est accordée. */
     public List<String> scopesFor(boolean writes) {
         Scopes s = scopes == null ? Scopes.NONE : scopes;

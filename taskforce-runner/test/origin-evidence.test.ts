@@ -142,6 +142,17 @@ describe("une pull request ouverte sous l'accord de sa poussée (B2)", () => {
   it("tient : la personne a accordé « Push and open », la pull request qu'elle a lue, à la visibilité qu'elle a vue", async () => {
     const verdict = await verifyEvidence(record().text);
     assert.equal(verdict.ok, true, verdict.message);
+    // Le nombre de fichiers, le même des deux côtés : tient aussi. Un dossier d'avant ne le porte d'aucun côté ; une mission à
+    // cheval sur la mise à jour du serveur le porte d'un seul : il ne se compare que s'il est des deux côtés.
+    const counted = record({ projectNameMarked: false }, (list) => {
+      for (const seq of [3, 5]) data(list, seq).delivery = { ...DELIVERY, files: 2 };
+    });
+    assert.equal((await verifyEvidence(counted.text)).ok, true);
+    for (const side of [3, 5]) {
+      const one = record({ projectNameMarked: false }, (list) => { data(list, side).delivery = { ...DELIVERY, files: 3 }; });
+      const check = await verifyEvidence(one.text);
+      assert.equal(check.ok, true, check.message);
+    }
     assert.match(verdict.message, /\[ok\] Event 5: the pull request opened under the approval of its push \(event 4\), as the person read it, at the visibility they saw \(private\)\./);
     assert.deepEqual((await checkDossier(record().file)).covers, [{ seq: 5, agreement: 3, decision: 4, visibility: "private", why: null }]);
   });
@@ -161,7 +172,11 @@ describe("une pull request ouverte sous l'accord de sa poussée (B2)", () => {
     ["d'autres messages de commit", (list) => { data(list, 5).delivery = { ...DELIVERY, messages: { sha256: `sha256:${"7".repeat(64)}`, chars: 9 } }; },
       /it is not the pull request the person read/],
     ["ouverte plus de quinze minutes après l'accord", (list) => { (list[4] as { at: string }).at = "2026-12-28T11:03:00.000Z"; },
-      /the person approved that push more than 15 minutes before it opened/],
+      /the person's approval of that push was more than 15 minutes old when it opened/],
+    ["un autre nombre de fichiers", (list) => {
+      data(list, 3).delivery = { ...DELIVERY, files: 3 };
+      data(list, 5).delivery = { ...DELIVERY, files: 4 };
+    }, /it is not the pull request the person read/],
     ["d'autres faits", (list) => { data(list, 5).facts = [{ ...OPEN, branch: "tf/other" }]; }, /it is not judged on the facts of the push/],
   ];
   for (const [what, edit, pattern] of faults) {

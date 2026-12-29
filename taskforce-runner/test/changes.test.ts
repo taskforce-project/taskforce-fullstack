@@ -483,7 +483,9 @@ describe("remettre un fichier comme avant (R139), sur un vrai dépôt", () => {
       git(wt.path, "push", "-q", "-u", "origin", wt.branch);
       await removeWorktree(repo, wt);
       assert.equal(existsSync(wt.path), false);
-      const result = await executeRevert(cfg(home), command(wt.branch, wt.baseSha), { repoFor: async () => repo, visibilityOf: async () => "private" });
+      const result = await executeRevert(cfg(home), command(wt.branch, wt.baseSha), {
+        repoFor: async () => repo, visibilityOf: async () => "private", addressOf: async () => origin,
+      });
       assert.equal(result.ok, true, result.message);
       assert.equal(result.pushed, true);
       assert.equal(result.commits, 2);
@@ -527,6 +529,33 @@ describe("remettre un fichier comme avant (R139), sur un vrai dépôt", () => {
       assert.equal(git(wt.path, "rev-parse", "HEAD"), head);
       assert.equal(git(origin, "rev-parse", `refs/heads/${wt.branch}`), head);
       assert.equal(readFileSync(join(wt.path, "a.txt"), "utf8"), "one\nTWO\nthree\nfour\n");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("la branche ne part que si aucun réglage de git n'envoie l'adresse vérifiée ailleurs : sinon rien ne bouge, nulle part", async () => {
+    const { wt, home, repo, origin, cleanup } = await mission();
+    try {
+      git(wt.path, "push", "-q", "-u", "origin", wt.branch);
+      const head = git(wt.path, "rev-parse", "HEAD");
+      const other = `${origin}.other`;
+      execFileSync("git", ["init", "--quiet", "--bare", other]);
+      git(repo.path, "config", `remote.${origin}.pushurl`, other);
+      const result = await executeRevert(cfg(home), command(wt.branch, wt.baseSha), {
+        repoFor: async () => repo, visibilityOf: async () => "private", addressOf: async () => origin,
+      });
+      assert.equal(result.ok, false);
+      assert.match(result.message, /couldn't be updated: git's settings on this computer could send the address TaskForce checked elsewhere than acme\/website\.$/);
+      assert.equal(git(wt.path, "rev-parse", "HEAD"), head);
+      assert.equal(git(origin, "rev-parse", `refs/heads/${wt.branch}`), head);
+      assert.equal(git(other, "for-each-ref"), "");
+      // Sans adresse vérifiée, rien ne bouge non plus.
+      git(repo.path, "config", "--unset", `remote.${origin}.pushurl`);
+      const unread = await executeRevert(cfg(home), command(wt.branch, wt.baseSha), { repoFor: async () => repo, visibilityOf: async () => "private" });
+      assert.equal(unread.ok, false);
+      assert.match(unread.message, /couldn't be updated: the worktree pushes to an address that TaskForce does not read as a repository on GitHub/);
+      assert.equal(git(wt.path, "rev-parse", "HEAD"), head);
     } finally {
       cleanup();
     }

@@ -65,10 +65,13 @@ const MAX_COMMITS = 100;
  * La première ligne d'une carte de livraison, avant le texte de la pull request : ce qui part, en dix secondes. « 1 commit,
  * 3 files, from tf/web-12 into main on acme/web, public » : la branche part sous son nom, et la pull request propose de la
  * fusionner dans la base. Le nombre de fichiers manque quand le runner ne le dit pas, la branche quand le serveur ne la dit pas.
+ * `unshown` : une pull request qui se demande seule après une poussée dont les commits ne tenaient pas sur la carte ; elle ne
+ * les liste pas, et dit combien partent.
  */
-export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts): string {
+export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts, unshown?: number | null): string {
   const w = t.delivery.leaves;
-  const commits = delivery.commits?.length ?? 0;
+  const listed = delivery.commits?.length ?? 0;
+  const commits = listed > 0 ? listed : unshown && unshown > 0 ? unshown : 0;
   const files = delivery.files;
   const visibility = delivery.visibility === "public" ? w.public : delivery.visibility === "private" ? w.private : w.unknown;
   return [

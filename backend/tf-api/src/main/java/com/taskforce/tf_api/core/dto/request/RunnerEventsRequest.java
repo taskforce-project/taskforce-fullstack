@@ -31,8 +31,10 @@ public record RunnerEventsRequest(
      *                (une règle, au seul dossier de preuve), {@code exit} (une sortie faite ou non par le runner),
      *                {@code limit} (le plafond d'événements du runner atteint), {@code test} (les tests du projet lancés
      *                par le runner après l'agent, S1), {@code brief} (le texte remis à l'agent, au seul dossier) ou
-     *                {@code agent} (l'agent réellement lancé : sa version, son modèle, sa session), ou {@code read} (une
-     *                lecture du web à son résultat, au seul dossier, ADR-032)
+     *                {@code agent} (l'agent réellement lancé : sa version, son modèle, sa session), {@code read} (une
+     *                lecture du web à son résultat, au seul dossier, ADR-032) ou {@code output} (l'agent a reçu le
+     *                résultat d'une commande sortie de la copie, ou il compte comme reçu ; au seul dossier, ADR-032) :
+     *                {@code input} porte l'empreinte de son entrée, la même que celle de la décision qui l'a jugée
      * @param effect  pour {@code decision}, l'effet de la règle ; pour {@code exit}, ce qui s'est passé : {@code allow}
      *                si la sortie est faite, {@code deny} sinon
      * @param rule    pour {@code decision}, la règle qui l'a donnée ; absente quand aucune ne s'applique
@@ -50,8 +52,8 @@ public record RunnerEventsRequest(
      */
     public record Event(
         @NotBlank
-        @Pattern(regexp = "start|text|tool|error|denied|decision|exit|limit|test|brief|agent|read",
-            message = "kind must be start, text, tool, error, denied, decision, exit, limit, test, brief, agent or read")
+        @Pattern(regexp = "start|text|tool|error|denied|decision|exit|limit|test|brief|agent|read|output",
+            message = "kind must be start, text, tool, error, denied, decision, exit, limit, test, brief, agent, read or output")
         String kind,
 
         @Size(max = 120)
@@ -157,7 +159,9 @@ public record RunnerEventsRequest(
      * lu, {@code launch-configuration} (l'environnement et les réglages que Claude Code charge au lancement, second tour,
      * L-c) ; absent d'un runner plus ancien, qui ne lisait que son environnement. {@code providerUnread} : ce que le
      * runner n'en lit pas, le registre de Windows, le profil géré de macOS, les réglages poussés par le serveur
-     * (troisième tour, c-a).
+     * (troisième tour, c-a). {@code outsideRule} : la version de la règle par laquelle le runner compte ce que les outils de
+     * l'agent rapportent du dehors ; le vérificateur ne présume une action sortie que dans un dossier qui la porte. Absente
+     * d'un runner plus ancien.
      */
     public record Agent(
         @Size(max = 80) String version,
@@ -167,23 +171,30 @@ public record RunnerEventsRequest(
         @Size(max = 120) String configured,
         @Size(max = 10) List<@Size(max = 120) String> served,
         @Size(max = 40) String providerFrom,
-        @Size(max = 4) List<@Size(max = 40) @Pattern(regexp = "[a-z-]+", message = "providerUnread names a source, like windows-registry") String> providerUnread
+        @Size(max = 4) List<@Size(max = 40) @Pattern(regexp = "[a-z-]+", message = "providerUnread names a source, like windows-registry") String> providerUnread,
+        @Min(1) @Max(1000) Integer outsideRule
     ) {
 
         /** L'agent comme le décrit un runner d'avant la relecture R159 : ni modèle de configuration ni modèle servi. */
         public Agent(String version, String model, String session, String provider) {
-            this(version, model, session, provider, null, null, null, null);
+            this(version, model, session, provider, null, null, null, null, null);
         }
 
         /** L'agent comme le décrit un runner du premier tour de la relecture R159 : sans dire d'où vient le fournisseur. */
         public Agent(String version, String model, String session, String provider, String configured, List<String> served) {
-            this(version, model, session, provider, configured, served, null, null);
+            this(version, model, session, provider, configured, served, null, null, null);
         }
 
         /** L'agent comme le décrit un runner du second tour : sans dire ce qu'il ne lit pas. */
         public Agent(String version, String model, String session, String provider, String configured, List<String> served,
                      String providerFrom) {
-            this(version, model, session, provider, configured, served, providerFrom, null);
+            this(version, model, session, provider, configured, served, providerFrom, null, null);
+        }
+
+        /** L'agent comme le décrit un runner d'avant la règle de ce que les outils rapportent : sans {@code outsideRule}. */
+        public Agent(String version, String model, String session, String provider, String configured, List<String> served,
+                     String providerFrom, List<String> providerUnread) {
+            this(version, model, session, provider, configured, served, providerFrom, providerUnread, null);
         }
     }
 

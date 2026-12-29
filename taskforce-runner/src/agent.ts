@@ -41,10 +41,22 @@ const HOOK_TOKEN_ENV = "TF_HOOK_TOKEN";
 export type AgentMode = "repo" | "repoless";
 
 /**
- * Jamais permis, même validé dans l'app : le runner pousse et ouvre la pull request lui-même, après l'agent. Une
- * règle de refus passe avant le hook de validation.
+ * Jamais permis, même validé dans l'app : le runner pousse et ouvre la pull request lui-même, après l'agent. Puis les outils
+ * de Claude Code qui ne servent à rien en mission et font sortir de la copie, ou agissent sur le compte en ligne de la
+ * personne. Une règle de refus passe avant le hook de validation ; un nom qu'une version de Claude Code ne connaît pas est
+ * une règle qui ne vise rien. Un agent ne change pas les réglages de git : Claude Code refuse `git config`, et la porte du
+ * runner aussi (approvals.ts, `GIT_SETTINGS`).
  */
-export const DENIED_TOOLS = ["Bash(git push)", "Bash(git push *)", "Bash(gh)", "Bash(gh *)"];
+export const DENIED_TOOLS = ["Bash(git push)", "Bash(git push *)", "Bash(gh)", "Bash(gh *)",
+  "Bash(git config)", "Bash(git config *)", "PowerShell(git config)", "PowerShell(git config *)",
+  "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "RemoteTrigger", "PushNotification", "SendFeedback", "SendMessage",
+  "Artifact", "ClaudeDesign", "Projects", "Workflow"];
+
+/**
+ * La version de la règle par laquelle ce runner compte ce que les outils de l'agent rapportent du dehors (`STAYS_IN_COPY`) :
+ * le dossier la porte dès le début, et le vérificateur ne présume une action sortie que dans un dossier qui la porte.
+ */
+export const OUTSIDE_RULE = 1;
 
 /**
  * Nom de modèle sûr à poser sur une ligne de commande, ou null. Le modèle choisi à la délégation vient du
@@ -160,7 +172,9 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
  * Environnement de l'agent. Par défaut (`auth: "subscription"`) la clé API ambiante est RETIRÉE : sinon
  * Claude Code la préfère au login de l'abonnement, et la facture part sur le compte API sans prévenir.
  */
-export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string): NodeJS.ProcessEnv {
+export function agentEnv(
+  config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string, taskList?: string,
+): NodeJS.ProcessEnv {
   // Rien du runner ne descend dans le processus de l'agent : ni ses identifiants machine, ni son dossier, ni son adresse,
   // ni le dossier de l'alerte de la porte (R159, L9). Son git ne lance pas les hooks du dépôt (README, « Git hooks »), et
   // ses `cd` partent du dossier où il est.
@@ -173,7 +187,17 @@ export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process
   }
   if (hookToken) env[HOOK_TOKEN_ENV] = hookToken;
   else delete env[HOOK_TOKEN_ENV];
+  // La liste de tâches de l'agent est celle de la mission ({@link taskListId}) : jamais celle que la personne partage entre
+  // ses sessions, ni celle d'une équipe d'agents.
+  delete env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS;
+  if (taskList) env.CLAUDE_CODE_TASK_LIST_ID = taskList;
+  else delete env.CLAUDE_CODE_TASK_LIST_ID;
   return env;
+}
+
+/** La liste de tâches d'une mission : une par run, et par dossier du runner, deux runners d'un même poste comptant chacun. */
+export function taskListId(home: string, runId: number): string {
+  return `taskforce-${createHash("sha256").update(home).digest("hex").slice(0, 12)}-run-${runId}`;
 }
 
 /** Serveur MCP de l'instance pour ce run : HTTP, jeton de session déléguée, en-tête du run. */
@@ -414,6 +438,7 @@ export function agentEvent(info: { version?: string; model?: string; session?: s
     kind: "agent",
     text: `Claude Code ${info.version ?? ""} with ${model ?? "its default model"}`.replace(/\s+/g, " "),
     agent: {
+      outsideRule: OUTSIDE_RULE,
       ...(info.version ? { version: info.version } : {}),
       ...(model ? { model } : {}),
       ...(info.model ? { configured: info.model } : {}),
@@ -520,6 +545,13 @@ export async function runAgent(
       }]);
     },
     onUnjudged: (tool) => relay.push([unjudgedEvent(tool)]),
+    // Ce qu'une commande sortie de la copie rapporte compte dès que l'agent le reçoit ; le dossier dit quand (`output`).
+    keepsOutputs: claim.keepsCommandOutputs === true,
+    onOutput: (tool, input, seen) => relay.push([{
+      kind: "output", tool: toolLabel(tool),
+      text: seen ? "The agent got the output of a command that left the copy." : "The output of a command that left the copy was not seen in time: it counts as received.",
+      ...exactAction(tool, input, workDir),
+    }]),
     beforeAsk: () => relay.flush(),
     // Déjà autorisée pour toute la mission (R46) : la décision de la personne s'applique encore, et le dossier le garde.
     onMissionAllowed: (tool, scope, input, cwd) => {
@@ -574,7 +606,7 @@ export async function runAgent(
     try {
       const result = await run(config.agent.command, agentArgs(config, claim, mcpConfigPath, settingsPath, resume), {
         cwd: workDir,
-        env: agentEnv(config, process.env, approvals.token, await gitHooks.update()),
+        env: agentEnv(config, process.env, approvals.token, await gitHooks.update(), taskListId(config.home, claim.runId)),
         timeoutMs: config.agent.timeoutMinutes * 60_000,
         signal,
         onStdin: (stdin) => {
@@ -639,6 +671,8 @@ export async function runAgent(
     }
     return { ...outcome, session: { ...(outcome.sessionId ? { id: outcome.sessionId } : {}), ...session.digest() } };
   } finally {
+    // Ce que l'agent a reçu sans que la sortie le montre compte avant les sorties de la mission.
+    approvals.settle();
     // La chronologie du runner continue après l'agent (les sorties, les tests) : il la ferme lui-même.
     const done = opts.relay ? relay.flush() : relay.close();
     await done.catch((e: unknown) => log.warn(`Live timeline: ${(e as Error).message}`));

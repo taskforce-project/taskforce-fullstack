@@ -502,6 +502,13 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     await waitFor(() => expect(svc.decideApproval).toHaveBeenCalledWith("acme", 100, 9, true, false, null, null));
   });
 
+  it("une pull request demandée seule après une poussée trop longue pour la carte dit combien de commits partent", () => {
+    show(approval({ tool: "gh pr create", summary: "Open a pull request", askedBy: "runner", action: "pr.open", unshownCommits: 140,
+      delivery: { ...delivery, commits: [] } }));
+
+    expect(screen.getByText(/^140 commits, /)).toBeInTheDocument();
+  });
+
   it("une autre personne voit la pull request, sans les choix", () => {
     show(push({ canDecide: false }));
 
