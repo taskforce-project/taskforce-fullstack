@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { Approval, Delivery, Ruling } from "../src/api.js";
-import { allowedWhy, canCover, exitFacts, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered } from "../src/exits.js";
+import {
+  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, PUSH_ROUNDS, pushedLine, stillCovered,
+  type Visibility,
+} from "../src/exits.js";
 import { visibilityOf } from "../src/git.js";
 import { readCommand } from "../src/harness/command-line.js";
 import {
@@ -464,6 +467,35 @@ describe("la poussée et la pull request, en un accord", () => {
     // La phrase que le corps de la pull request porte, composée avant la demande : la même après l'accord.
     assert.equal(verdict.why, allowedWhy(asks, facts));
     assert.equal(pushedLine(branch, 2, verdict.why), `Pushed the branch \`${branch}\` (2 commits): allowed in TaskForce (the rule ask-push asks).`);
+  });
+
+  it("la visibilité change entre l'accord et la poussée : rien ne part, et la carte se redemande à la visibilité du moment", async () => {
+    const seen: Visibility[] = ["private", "public", "public"];
+    const cards: Array<{ shown: Visibility; before: Visibility | undefined }> = [];
+    const dropped: Array<[Visibility, Visibility]> = [];
+    const result = await judgeAtVisibility(async () => seen.shift() ?? null, async (shown, before) => {
+      cards.push({ shown, before });
+      return { push: await judgePush(asks, exitFacts("git.push", branch, shown), "git push", "summary", async () => answer("PUSH_AND_OPEN"), delivery) };
+    }, async (_judged, was, now) => {
+      dropped.push([was, now]);
+    });
+    assert.deepEqual(cards, [{ shown: "private", before: undefined }, { shown: "public", before: "private" }]);
+    assert.deepEqual(dropped, [["private", "public"]]);
+    assert.deepEqual([result.push.go, result.shown], [true, "public"]);
+  });
+
+  it("une visibilité qui ne tient pas : rien ne part ; inchangée ou refusée, la poussée ne se relit qu'une fois", async () => {
+    let flips = 0;
+    const flipping = await judgeAtVisibility(async () => (flips++ % 2 === 0 ? "private" : "public"),
+      async () => ({ push: { go: true, why: "allowed" } }), async () => {});
+    assert.equal(flipping.push.go, false);
+    assert.equal(flipping.push.why, `the repository's visibility changed ${PUSH_ROUNDS} times between the approval and the push`);
+    let reads = 0;
+    const steady = await judgeAtVisibility(async () => { reads++; return "private"; }, async () => ({ push: { go: true, why: "allowed" } }), async () => {});
+    assert.deepEqual([steady.push.go, reads], [true, 2]);
+    reads = 0;
+    const refused = await judgeAtVisibility(async () => { reads++; return "public"; }, async () => ({ push: { go: false, why: "no" } }), async () => {});
+    assert.deepEqual([refused.push.go, reads], [false, 1]);
   });
 
   it("« Push only » : la poussée part, aucune pull request ne s'ouvre", async () => {

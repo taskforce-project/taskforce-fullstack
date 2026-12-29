@@ -120,6 +120,39 @@ export function canCover(rules: RulesBundle, pushFacts: Facts): boolean {
  * L'accord couvre encore la pull request : la personne l'a accordée avec la poussée, et la visibilité relue juste avant
  * l'ouverture est celle que la carte a montrée. Privé devenu public, ou l'inverse : une nouvelle demande.
  */
+/** La visibilité du dépôt telle que GitHub la donne ; null quand elle ne se lit pas. */
+export type Visibility = "public" | "private" | null;
+
+/** Combien de fois une poussée se juge de nouveau quand la visibilité du dépôt change entre l'accord et la poussée. */
+export const PUSH_ROUNDS = 3;
+
+/**
+ * La poussée jugée à la visibilité que la carte dit, puis relue juste avant de pousser : changée depuis, rien ne part, et la
+ * poussée se juge de nouveau à la visibilité du moment (la carte se redemande, et dit pourquoi). Après {@link PUSH_ROUNDS}
+ * changements, rien ne part. `judge` rend le verdict et ce qui l'accompagne (la livraison montrée) ; `changed` est appelé
+ * pour chaque accord que la visibilité a rendu caduc.
+ */
+export async function judgeAtVisibility<T extends { push: PushVerdict }>(
+  visibility: () => Promise<Visibility>,
+  judge: (shown: Visibility, before: Visibility | undefined) => Promise<T>,
+  changed: (judged: T, shown: Visibility, now: Visibility) => Promise<void>,
+): Promise<T & { shown: Visibility }> {
+  let shown = await visibility();
+  let before: Visibility | undefined;
+  for (let round = 1; ; round++) {
+    const judged = await judge(shown, before);
+    if (!judged.push.go) return { ...judged, shown };
+    const now = await visibility();
+    if (now === shown) return { ...judged, shown };
+    await changed(judged, shown, now);
+    if (round >= PUSH_ROUNDS) {
+      return { ...judged, push: { go: false, why: `the repository's visibility changed ${round} times between the approval and the push` }, shown: now };
+    }
+    before = shown;
+    shown = now;
+  }
+}
+
 export function stillCovered(push: PushVerdict, shown: string | null, now: string | null): boolean {
   return push.agreement !== undefined && (now === "public" || now === "private") && now === shown;
 }

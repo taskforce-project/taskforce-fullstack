@@ -26,7 +26,8 @@ import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
 import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import {
-  allowedWhy, canCover, exitFacts, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered, type ExitVerdict,
+  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered, type ExitVerdict,
+  type PushVerdict,
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
@@ -300,40 +301,55 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           summary: cut(`${report}\n\n${commits} commit(s) on local branch ${worktree.branch} (push disabled on this runner).`, 7900),
         };
       } else {
-        // Les sorties suivent les règles de la mission (§8.4) : ce qui est demandé attend la personne qui a délégué. La
-        // visibilité se relit ici, juste avant la carte : un dépôt devenu public pendant la mission ne s'y dit pas privé.
-        const shown = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
-        const where = `${claim.repoFullName} (${shown ?? "visibility unknown"})`;
+        // Les sorties suivent les règles de la mission (§8.4) : ce qui est demandé attend la personne qui a délégué.
         const branch = worktree.branch;
         // Une reprise pousse sur la branche de la pull request déjà ouverte : elle se met à jour, il n'y en a pas d'autre.
         let url: string | undefined = followUp?.pullRequestUrl ?? undefined;
         const opens = config.openPullRequest && !url;
-        const pushFacts = { ...exitFacts("git.push", branch, shown), ...exposure.facts() };
         const head = await headSha(worktree.path);
         // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2).
         const origin = await originRepo(worktree.path);
         const elsewhere = origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
         // Les commits que la pull request montrera, que la personne lit sur la carte : trop longs pour elle, pas d'accord unique.
         const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head, await remoteBase(worktree, repo)) : null;
-        // Quand la poussée se demande et qu'une pull request la suivra, la personne accorde les deux en une fois, la pull
-        // request telle qu'elle partira : son titre et son corps sont composés avant de demander (B2). Seulement là où
-        // l'accord la couvrira, le calcul du serveur : une visibilité connue, une pull request que les règles ne refusent pas.
-        const delivery: Delivery | undefined = opens && !elsewhere && shownCommits && canCover(rules, pushFacts) && claim.repoFullName
-          ? {
-            ...pullRequestText(claim, {
-              facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_AS_SHOWN, testsFact],
-              summary: outcome.text, testOutput,
-            }),
-            head, base: repo.baseBranch, repo: claim.repoFullName, commits: shownCommits,
-          }
-          : undefined;
-        const push = elsewhere
-          ? { go: false, why: `the worktree pushes to ${origin ?? "a repository that is not on GitHub"}, not to ${claim.repoFullName}` }
-          : await judgePush(rules, pushFacts, "git push", delivery
-            ? `Push the branch ${branch} to ${where} and open a pull request`
-            : `Push the branch ${branch} to ${where}`, askApproval, delivery);
-        log.info(`Push: ${push.why}`);
-        await traceExit(relay, "git push", push);
+        // La visibilité se lit juste avant la carte, puis de nouveau juste avant de pousser : un dépôt devenu public pendant la
+        // mission ne s'y dit pas privé, et un dépôt qui change entre l'accord et la poussée ne reçoit rien ; la carte se
+        // redemande à la visibilité du moment.
+        const baseBranch = repo.baseBranch;
+        const { push, delivery, shown } = await judgeAtVisibility(
+          async () => (claim.repoFullName ? repoVisibility(claim.repoFullName) : null),
+          async (seen, before) => {
+            const where = `${claim.repoFullName} (${seen ?? "visibility unknown"})`;
+            const again = before === undefined ? ""
+              : `: the repository was ${before ?? "of unknown visibility"} when you approved, it is ${seen ?? "of unknown visibility"} now`;
+            const pushFacts = { ...exitFacts("git.push", branch, seen), ...exposure.facts() };
+            // Quand la poussée se demande et qu'une pull request la suivra, la personne accorde les deux en une fois, la pull
+            // request telle qu'elle partira : son titre et son corps sont composés avant de demander (B2). Seulement là où
+            // l'accord la couvrira, le calcul du serveur : une visibilité connue, une pull request que les règles ne refusent pas.
+            const shownDelivery: Delivery | undefined = opens && !elsewhere && shownCommits && canCover(rules, pushFacts) && claim.repoFullName
+              ? {
+                ...pullRequestText(claim, {
+                  facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_AS_SHOWN, testsFact],
+                  summary: outcome.text, testOutput,
+                }),
+                head, base: baseBranch, repo: claim.repoFullName, commits: shownCommits,
+              }
+              : undefined;
+            const verdict: PushVerdict = elsewhere
+              ? { go: false, why: `the worktree pushes to ${origin ?? "a repository that is not on GitHub"}, not to ${claim.repoFullName}` }
+              : await judgePush(rules, pushFacts, "git push", shownDelivery
+                ? `Push the branch ${branch} to ${where} and open a pull request${again}`
+                : `Push the branch ${branch} to ${where}${again}`, askApproval, shownDelivery);
+            log.info(`Push: ${verdict.why}`);
+            await traceExit(relay, "git push", verdict);
+            return { push: verdict, delivery: shownDelivery };
+          },
+          async (_judged, was, now) => {
+            const why = `the repository was ${was ?? "of unknown visibility"} when it was allowed, it is ${now ?? "of unknown visibility"} now: nothing was pushed`;
+            log.warn(`Push judged again: ${why}.`);
+            await traceExit(relay, "git push", { go: false, why });
+          },
+        );
         if (!push.go) {
           result = {
             status: "DONE",
