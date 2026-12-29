@@ -2,16 +2,28 @@
 
 ## On release day: the fields that change
 
-The version without online accounts changes only these fields, in Partner Center:
+The version without online accounts changes these fields, in Partner Center:
 
 - **Store listings**, English and French (`listing.en.md`, `listing.fr.md`):
-  - **Description**: the "Hand over" paragraph, the license line (without its link), and the first line of "Good to
-    know".
-  - **What's new in this version**: the whole text.
+  - **Description**: the opening sentence, the "Hand over" and "Show" lines, the license line (without its link), and
+    the first line of "Good to know".
+  - **What's new in this version**: the whole text. The Store served 1.2.3 until this version, so the text says what
+    changed since 1.2.3, not only since the last desktop release.
+  - **Product features**: three new lines (the approval of the pull request, the record, the tools read only).
+  - **Short description**: it opens with the same sentence as the description.
 - **Submission options**: **Notes for certification** (below): the app has no sign-in.
 
-Properties, pricing, age ratings, product features, the short description, the keywords and the screenshots stay as
-they are.
+Properties, pricing, age ratings and the keywords stay as they are.
+
+The four screenshots date from October 2026 and no longer show the app as it is: a sidebar that is gone (Command,
+Signals, My Queue, Operations, Intelligence), the "Ask AI" button, and an account's email at the bottom of each
+screen, where the app now has no account. They are to capture again, with their captions:
+
+- `1-dashboard.png`: the same sidebar and account, and a usage card whose reset date, 11/1/2026, has passed.
+- `2-board.png`: the same sidebar and account, and a demo card titled "Login broken in production".
+- `3-delegate.png`, `4-brain-note.png`: the same sidebar and account.
+- Nothing shows what this version adds: a mission's steps, the card that pushes and opens the pull request, the
+  verification page of a mission, the choice of changes when connecting a tool.
 
 The Microsoft Store version of the desktop app, next to the installer of the website. Microsoft signs the package when
 it publishes it: neither SmartScreen nor Smart App Control stops it, which the unsigned installer cannot promise. The
