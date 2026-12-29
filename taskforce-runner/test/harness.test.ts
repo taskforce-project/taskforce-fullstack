@@ -6,7 +6,7 @@ import { after, describe, it } from "node:test";
 
 import type { Approval, Delivery, Ruling } from "../src/api.js";
 import {
-  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, PUSH_ROUNDS, pushedLine, stillCovered,
+  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, PUSH_ROUNDS, pushedLine, stillCovered, visibilityAgain,
   type Visibility,
 } from "../src/exits.js";
 import { visibilityOf } from "../src/git.js";
@@ -471,17 +471,52 @@ describe("la poussée et la pull request, en un accord", () => {
 
   it("la visibilité change entre l'accord et la poussée : rien ne part, et la carte se redemande à la visibilité du moment", async () => {
     const seen: Visibility[] = ["private", "public", "public"];
-    const cards: Array<{ shown: Visibility; before: Visibility | undefined }> = [];
+    const cards: Array<{ shown: Visibility; before: Visibility | undefined; again: string }> = [];
     const dropped: Array<[Visibility, Visibility]> = [];
     const result = await judgeAtVisibility(async () => seen.shift() ?? null, async (shown, before) => {
-      cards.push({ shown, before });
+      cards.push({ shown, before: before?.visibility, again: visibilityAgain(before, shown) });
       return { push: await judgePush(asks, exitFacts("git.push", branch, shown), "git push", "summary", async () => answer("PUSH_AND_OPEN"), delivery) };
     }, async (_judged, was, now) => {
       dropped.push([was, now]);
     });
-    assert.deepEqual(cards, [{ shown: "private", before: undefined }, { shown: "public", before: "private" }]);
+    assert.deepEqual(cards, [{ shown: "private", before: undefined, again: "" },
+      { shown: "public", before: "private", again: ": the repository was private when you approved, it is public now" }]);
     assert.deepEqual(dropped, [["private", "public"]]);
     assert.deepEqual([result.push.go, result.shown], [true, "public"]);
+  });
+
+  it("une visibilité illisible au moment de pousser : rien ne part, et la carte se redemande en le disant", async () => {
+    const seen: Visibility[] = ["private", null, null];
+    const cards: Array<{ shown: Visibility; again: string }> = [];
+    const dropped: Array<[Visibility, Visibility]> = [];
+    const result = await judgeAtVisibility(async () => seen.shift() ?? null, async (shown, before) => {
+      cards.push({ shown, again: visibilityAgain(before, shown) });
+      // Comme le runner : la pull request ne se montre avec la poussée qu'à une visibilité connue.
+      const facts = exitFacts("git.push", branch, shown);
+      return { push: await judgePush(asks, facts, "git push", "summary", async () => answer("PUSH_AND_OPEN"), canCover(asks, facts) ? delivery : undefined) };
+    }, async (_judged, was, now) => {
+      dropped.push([was, now]);
+    });
+    assert.deepEqual(cards, [{ shown: "private", again: "" },
+      { shown: null, again: ": the repository was private when you approved, it is of unknown visibility now" }]);
+    assert.deepEqual(dropped, [["private", null]]);
+    // La personne l'accorde de nouveau, à une visibilité qu'elle sait inconnue : la poussée part, sans accord pour la pull request.
+    assert.deepEqual([result.push.go, result.shown, result.push.agreement], [true, null, undefined]);
+  });
+
+  it("une poussée qu'une règle a laissée partir, redemandée : personne ne l'avait accordée, la demande ne le dit pas", async () => {
+    const allowsPrivate: RulesBundle = { ...asks, rules: [
+      { id: "push-private", when: { action: "git.push", repoVisibility: "private" }, class: "reversible", effect: "allow", owner: "x", reason: "Private pushes go.", review: "2027-01-01" },
+      { id: "ask-public", when: { action: "git.push", repoVisibility: "public" }, class: "irreversible", effect: "ask", owner: "x", reason: "Public pushes ask.", review: "2027-01-01" }] };
+    const seen: Visibility[] = ["private", "public", "public"];
+    const again: string[] = [];
+    const result = await judgeAtVisibility(async () => seen.shift() ?? null, async (shown, before) => {
+      again.push(visibilityAgain(before, shown));
+      return { push: await judgePush(allowsPrivate, exitFacts("git.push", branch, shown), "git push", "summary", async () => answer("PUSH_AND_OPEN"), delivery) };
+    }, async () => {});
+    assert.deepEqual(again, ["", ": the repository was private when the rules allowed it, it is public now"]);
+    assert.deepEqual([result.push.go, result.push.approved], [true, true]);
+    assert.equal((await judgePush(allowsPrivate, exitFacts("git.push", branch, "private"), "git push", "summary", async () => answer(null))).approved, undefined);
   });
 
   it("une visibilité qui ne tient pas : rien ne part ; inchangée ou refusée, la poussée ne se relit qu'une fois", async () => {

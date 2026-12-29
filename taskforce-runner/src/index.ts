@@ -26,8 +26,8 @@ import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
 import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import {
-  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered, type ExitVerdict,
-  type PushVerdict,
+  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered, visibilityAgain,
+  type ExitVerdict, type PushVerdict,
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
@@ -36,6 +36,7 @@ import {
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
+import { decide } from "./harness/engine/rules-engine.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
 import { startHeartbeat } from "./heartbeat.js";
@@ -331,8 +332,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           async () => (claim.repoFullName ? repoVisibility(claim.repoFullName) : null),
           async (seen, before) => {
             const where = `${claim.repoFullName} (${seen ?? "visibility unknown"})`;
-            const again = before === undefined ? ""
-              : `: the repository was ${before ?? "of unknown visibility"} when you approved, it is ${seen ?? "of unknown visibility"} now`;
+            const again = visibilityAgain(before, seen);
             const pushFacts = { ...exitFacts("git.push", branch, seen), ...exposure.facts() };
             // Quand la poussée se demande et qu'une pull request la suivra, la personne accorde les deux en une fois, la pull
             // request telle qu'elle partira : son titre et son corps sont composés avant de demander (B2). Seulement là où
@@ -389,13 +389,25 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                 ? `: the repository was ${shown ?? "of unknown visibility"} when you approved, it is ${now ?? "of unknown visibility"} now`
                 : "";
               if (changed) log.warn(`Pull request asked again${changed}.`);
-              const pr = await judgeExit(rules, { ...exitFacts("pr.open", branch, now), ...exposure.facts() }, "gh pr create",
+              const prFacts = { ...exitFacts("pr.open", branch, now), ...exposure.facts() };
+              // Une pull request qui se demande seule (l'accord de la poussée ne la couvre pas, ou ses commits ne tenaient pas
+              // sur la carte) montre son titre et son corps tels qu'ils partiront ; ses commits, quand la carte les tenait.
+              const alone: Delivery | undefined = !covered && claim.repoFullName && decide(rules, prFacts).effect === "ask"
+                ? {
+                  ...pullRequestText(claim, { facts: [pushed, OPENED_AS_SHOWN, testsFact], summary: outcome.text, testOutput }),
+                  head, base: baseBranch, repo: claim.repoFullName, commits: delivery?.commits ?? [],
+                  ...(delivery?.files !== undefined ? { files: delivery.files } : {}),
+                }
+                : undefined;
+              const pr = await judgeExit(rules, prFacts, "gh pr create",
                 `Open a pull request from ${branch} on ${claim.repoFullName} (${now ?? "visibility unknown"})${changed}`,
-                covered ? (tool, summary, ruling) => ask(tool, summary, { ...ruling, coveredBy: agreement, delivery }) : ask);
+                covered ? (tool, summary, ruling) => ask(tool, summary, { ...ruling, coveredBy: agreement, delivery })
+                  : alone ? (tool, summary, ruling) => ask(tool, summary, { ...ruling, delivery: alone }) : ask);
               log.info(`Pull request: ${pr.why}`);
               await traceExit(relay, "gh pr create", pr);
               if (pr.go) {
-                const text = covered ? delivery : pullRequestText(claim, {
+                // La pull request telle que la carte l'a montrée ; sans carte, une règle l'a permise, et le corps le dit.
+                const text = covered ? delivery : alone ?? pullRequestText(claim, {
                   facts: [pushed, `Opened this pull request: ${pr.why}.`, testsFact], summary: outcome.text, testOutput,
                 });
                 url = await openPullRequest(worktree, repo, claim, text, config.home);
