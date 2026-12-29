@@ -9,12 +9,17 @@ TaskForce
 
 ## Description
 
+Confiez du travail à une IA, puis montrez à n'importe qui ce qu'elle a fait et ce que vous avez autorisé, avec un
+dossier vérifiable.
+
 TaskForce réunit vos projets, vos tâches et vos notes dans une seule app, sur votre ordinateur.
 
 Planifier : projets, tâches et feuille de route, sur un même tableau.
 Déléguer : confiez une tâche à Claude Code, il s'en charge sur votre ordinateur, et vous gardez la main. Quand son
 travail est prêt, une validation peut le livrer : la poussée et la pull request, montrée en entier telle qu'elle sera
 ouverte.
+Montrer : chaque mission garde un dossier de ce que l'agent a fait et de ce que vous avez autorisé, que toute
+personne à qui vous le confiez peut vérifier hors de l'app, avec le vérificateur open source.
 Retenir : vos notes se relient entre elles et à vos projets, dans le Brain OS.
 
 Tout reste chez vous. Vos projets sont sur votre ordinateur, l'app ne collecte rien sur votre utilisation et marche
@@ -37,15 +42,21 @@ Bon à savoir
 
 ## What's new in this version
 
-Plus de compte en ligne : TaskForce s'ouvre avec votre nom et n'appelle jamais de service de comptes. Le travail qu'une version précédente avait lié à un compte s'ouvre toujours sur cet ordinateur.
-Quand le travail de Claude Code est prêt, une validation peut le pousser et ouvrir sa pull request : la carte montre la pull request en entier, telle qu'elle sera ouverte, et vous choisissez Push and open, Push only ou Don't push.
-Claude Code coche lui-même les éléments de la checklist de sa tâche, sans demander.
-Le correcteur d'orthographe ne télécharge plus de dictionnaire : celui de Windows fait le travail.
+Nouveau depuis la version 1.2.3 :
+
+Plus de compte à créer : tapez votre nom et commencez. Votre travail d'une version précédente reste sur cet ordinateur, et le premier écran propose de l'ouvrir sans connexion.
+Les missions confiées à Claude Code avancent étape par étape : Understand, Plan, Do, Check, Hand over. Vous voyez chaque fichier modifié, commentez une ligne pour demander un changement, lui écrivez pendant qu'il travaille, ou l'arrêtez.
+Quand le travail est prêt, une validation peut le pousser et ouvrir sa pull request : la carte montre la branche, les commits, le nombre de fichiers modifiés et la pull request telle qu'elle sera ouverte. Vous choisissez Push and open the pull request, Push only ou Don't push.
+Chaque mission garde un dossier de ce que l'agent a fait et de ce que vous avez autorisé. Toute personne à qui vous le confiez peut le vérifier hors de l'app, avec le vérificateur open source.
+Les outils que vous connectez, comme Notion, Linear ou Google Drive, sont en lecture seule par défaut : les changements sont une option à cocher en les connectant.
 
 ## Product features
 
 - Projets, tâches et feuille de route sur un même tableau
 - Des tâches confiées à Claude Code, qui travaille sur votre ordinateur
+- Une validation pour pousser et ouvrir la pull request, montrée telle qu'elle sera ouverte
+- Un dossier de chaque mission, que toute personne à qui vous le confiez peut vérifier
+- Les outils connectés en lecture seule par défaut
 - Brain OS : des notes reliées entre elles et à vos projets
 - Vos données sur votre ordinateur, aucune donnée d'usage envoyée
 - Marche sans internet, sans compte
@@ -64,8 +75,8 @@ Le correcteur d'orthographe ne télécharge plus de dictionnaire : celui de Wind
 
 ## Short description
 
-Vos projets, vos tâches et vos notes réunis dans une app, sur votre ordinateur, avec un agent IA quand une tâche a
-besoin d'un coup de main. Gratuit et open source.
+Confiez du travail à une IA, puis montrez à n'importe qui ce qu'elle a fait et ce que vous avez autorisé, avec un
+dossier vérifiable. Vos projets, vos tâches et vos notes dans une app, sur votre ordinateur. Gratuit et open source.
 
 ## Search terms
 

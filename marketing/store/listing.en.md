@@ -9,11 +9,15 @@ TaskForce
 
 ## Description
 
+Hand work to an AI, then show anyone what it did and what you allowed, with a record they can check.
+
 TaskForce brings your projects, your tasks and your notes together in one app, on your own computer.
 
 Plan: projects, tasks and a roadmap on one board.
 Hand over: give a task to Claude Code, which works on your computer while you keep the control. When its work is
 ready, one approval can deliver it: the push and the pull request, shown in full as it will be opened.
+Show: each mission keeps a record of what the agent did and what you allowed, which anyone you share it with can
+check outside the app, with the open source verifier.
 Remember: the Brain OS links your notes to each other and to your projects.
 
 Your data stays with you. Your projects live on your computer, the app sends no usage data, and it works offline. No
@@ -34,15 +38,21 @@ Good to know
 
 ## What's new in this version
 
-No more online account: TaskForce opens with your name and never calls an account service. Work that an earlier version linked to an account still opens on this computer.
-When Claude Code's work is ready, one approval can push it and open its pull request: the card shows the pull request in full, as it will be opened, and you choose Push and open, Push only or Don't push.
-Claude Code checks the items of its own task's checklist without asking.
-The spellchecker no longer downloads dictionaries: Windows' own spellchecker does the work.
+New since version 1.2.3:
+
+No account to create: type your name and start. Your work from an earlier version stays on this computer, and the first screen offers to open it without signing in.
+Missions handed to Claude Code go step by step: Understand, Plan, Do, Check, Hand over. You see each file it changed, comment on a line to ask for changes, tell it something while it works, or stop it.
+When the work is ready, one approval can push it and open its pull request: the card shows the branch, the commits, how many files change and the pull request as it will be opened. You choose Push and open the pull request, Push only or Don't push.
+Each mission keeps a record of what the agent did and what you allowed. Anyone you share it with can check it outside the app, with the open source verifier.
+Tools you connect, such as Notion, Linear or Google Drive, read only by default: changes are an option you tick when you connect them.
 
 ## Product features
 
 - Projects, tasks and a roadmap on one board
 - Hand tasks to Claude Code, which works on your computer
+- One approval to push and open the pull request, shown as it will be opened
+- A record of each mission, which anyone you share it with can check
+- Connected tools read only by default
 - Brain OS: notes linked to each other and to your projects
 - Your data on your computer, no usage data sent
 - Works offline, without an account
@@ -61,8 +71,8 @@ The spellchecker no longer downloads dictionaries: Windows' own spellchecker doe
 
 ## Short description
 
-Your projects, tasks and notes in one app, on your own computer, with an AI agent when a task needs a hand. Free and
-open source.
+Hand work to an AI, then show anyone what it did and what you allowed, with a record they can check. Your projects,
+tasks and notes in one app, on your own computer. Free and open source.
 
 ## Search terms
 
