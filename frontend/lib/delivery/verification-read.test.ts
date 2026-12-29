@@ -454,9 +454,65 @@ describe("what the page says of a record whose reading of the web does not hold"
     const held = await lines([output(7), write(1, true)])
     expect(alertLines(held).map((l) => l.text).join(" ")).not.toMatch(/TaskForce could not ask/)
     expect(held.map((l) => l.text)).toContain(
-      "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not.")
+      "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not. From then on, every action of the agent was judged knowing that.")
     expect((await lines([output(7), output(8), write(1, true)])).map((l) => l.text)).toContain(
-      "2 commands left the agent's copy: what each brought back counts as content from outside once the agent got it, whether it succeeded or not.")
+      "2 commands left the agent's copy: what each brought back counts as content from outside once the agent got it, whether it succeeded or not. From the first one on, every action of the agent was judged knowing that.")
+  })
+
+  it("a record with a command that left the agent's copy never says, elsewhere on the page, that nothing came from outside", async () => {
+    const ran = (n: number, command: string) => ({ type: "action.decided", actor: { kind: "rule", id: "ask-shell" }, at: AT,
+      data: { kind: "decision", tool: "Bash", text: command, effect: "allow", input: input(n),
+        facts: [{ action: "shell", tool: "Bash", command, actor: "agent" }] } })
+    const output = (n: number | null) => ({ type: "action.result", actor: { kind: "agent", id: "claude-code" }, at: AT,
+      data: { kind: "output", tool: "Bash", text: "The agent got the output of a command that left the copy.", ...(n === null ? {} : { input: input(n) }) } })
+    const write = { type: "action.decided", actor: { kind: "rule", id: "write-sandbox-files" }, at: AT,
+      data: { kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "a.ts", actor: "agent", untrusted: "true" }] } }
+    const page = async (events: Array<Record<string, unknown>>) => {
+      const file = chained([{ type: "mission.started", at: AT, data: { mission: 42, workspace: "acme", sources: [] } }, ...events],
+        { format: "taskforce-evidence/2" })
+      const built = verificationPage(file, await checkRecord(file, null))
+      const sections = verificationSections(built, t, context)
+      return { verdict: verdictLines(built, t).map((l) => l.text), sections,
+        all: [...verdictLines(built, t), ...sections.flatMap((s) => s.lines)].map((l) => l.text).join("\n") }
+    }
+    const curl = "curl -s https://feed.example/today"
+    const long = `curl -s https://feed.example/?q=${"a".repeat(400)}`
+
+    const one = await page([ran(1, curl), output(1), write])
+    const said = one.sections.find((s) => s.id === "read")?.lines ?? []
+    expect(said.slice(0, 2)).toEqual([
+      { text: "The agent used no web tool, but a command left its copy: what it brought back counts as content from outside." },
+      { text: "Event 3: the command “curl -s https://feed.example/today”, as the agent wrote it.", tone: "muted", marked: curl },
+    ])
+    expect(one.verdict.join(" ")).toMatch(/A command left the agent's copy/)
+    // Les deux phrases qui disaient le contraire ne sont jamais là, ni ailleurs sur la page.
+    expect(one.all).not.toMatch(/read nothing from the web/)
+    expect(one.all).not.toMatch(/Nothing left the agent's copy/)
+    expect((one.sections.find((s) => s.id === "classification")?.lines ?? [])[0]?.text)
+      .toBe("The change was not pushed, and no pull request was opened, under a rule the record names.")
+
+    // Sans la décision au dossier, la commande se compte sans nom ; un long texte se coupe, et se lit en entier à part.
+    const two = await page([output(null), ran(2, long), output(2), write])
+    const lines = two.sections.find((s) => s.id === "read")?.lines ?? []
+    expect(lines[0]?.text).toBe("The agent used no web tool, but 2 commands left its copy: what they brought back counts as content from outside.")
+    expect(lines[1]).toEqual({ text: "Event 2: a command whose text the record does not keep.", tone: "muted" })
+    expect(lines[2]?.text).toBe(`Event 4: the command “${long.slice(0, 300)}...”, as the agent wrote it.`)
+    expect(lines[2]?.body).toBe(long)
+    expect(lines[2]?.bodyLabel).toBe("Show the whole command")
+    expect(two.all).not.toMatch(/read nothing from the web/)
+
+    // Un caractère qui ne se voit pas se montre par son code, jamais interprété.
+    const hidden = await page([ran(1, "curl -s https://feed.example/\u200b"), output(1), write])
+    expect((hidden.sections.find((s) => s.id === "read")?.lines ?? []).map((l) => l.text)).toContain(
+      "Characters that don't show on screen, or that pass for Latin letters, are marked with their code: U+200B.")
+
+    // Avec une lecture du web, la tête dit le web, puis les commandes.
+    const both = await page([rule("fetch-web", "allow", 5, { action: "web.fetch", url: "https://docs.example.com/", host: "docs.example.com", source: "found" }),
+      read(5, { action: "web.fetch", url: "https://docs.example.com/", ok: true, status: 200, received: received(10) }), ran(1, curl), output(1), write])
+    const withWeb = (both.sections.find((s) => s.id === "read")?.lines ?? []).map((l) => l.text)
+    expect(withWeb[0]).toBe("The agent read 1 page: 1 it found.")
+    expect(withWeb).toContain("A command left the agent's copy: what it brought back counts as content from outside.")
+    expect(withWeb).toContain("Event 5: the command “curl -s https://feed.example/today”, as the agent wrote it.")
   })
 
   it("a program TaskForce does not know to leave, that a rule of the workspace keeps in the copy: the page says TaskForce takes the rule at its word", async () => {
@@ -475,10 +531,18 @@ describe("what the page says of a record whose reading of the web does not hold"
     }
 
     const one = await lines([ran("make build", "build-local")])
-    expect(one).toContainEqual({ text: "A command (event 2) stayed in the agent's copy by the class your workspace's rule gives it (build-local). TaskForce does not know this program to leave, so it takes the rule at its word.", tone: "muted" })
+    expect(one).toContainEqual({ text: "Your workspace's rule build-local says the command of event 2 stays in the agent's copy. TaskForce cannot tell where this program goes, so it relies on that rule: if the rule is wrong, what the command brought back did not count as content from outside.", tone: "muted" })
     expect(alertLines(one).map((l) => l.text)).toEqual([])
     expect((await lines([ran("make build", "build-local"), ran("make lint", "lint-local")])).map((l) => l.text)).toContain(
-      "2 commands (events 2, 3) stayed in the agent's copy by the class your workspace's rules give them (build-local, lint-local). TaskForce does not know these programs to leave, so it takes the rules at their word.")
+      "Your workspace's rules build-local, lint-local say the commands of events 2, 3 stay in the agent's copy. TaskForce cannot tell where these programs go, so it relies on those rules: if a rule is wrong, what its commands brought back did not count as content from outside.")
+    expect((await lines([ran("make build", "build-local"), ran("make build", "build-local")])).map((l) => l.text)).toContain(
+      "Your workspace's rule build-local says the commands of events 2, 3 stay in the agent's copy. TaskForce cannot tell where these programs go, so it relies on that rule: if the rule is wrong, what the commands brought back did not count as content from outside.")
+    // Une seule commande que deux règles gardent dans la copie.
+    const pair = { type: "action.decided", actor: { kind: "rule", id: "build-local" }, at: AT,
+      data: { kind: "decision", tool: "Bash", effect: "allow", facts: [{ action: "shell", tool: "Bash", command: "make build", actor: "agent" },
+        { action: "shell", tool: "Bash", command: "make lint", actor: "agent" }] } }
+    expect((await lines([pair])).map((l) => l.text).join(" ")).toMatch(
+      /Your workspace's rules build-local, lint-local say the command of event 2 stays in the agent's copy\. TaskForce cannot tell where this program goes, so it relies on those rules: if they are wrong, what the command brought back did not count as content from outside\./)
   })
 
   it("a first reading a person allowed counts from its result, even a failed one; a refused one does not (R159 of #570, F9)", async () => {

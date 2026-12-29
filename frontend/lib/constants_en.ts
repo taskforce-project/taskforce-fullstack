@@ -2745,11 +2745,14 @@ export const CONSTANTS_EN = {
       webUntrustedCommandOne: "After the agent got the output of a command that left its copy (event {first}), event {seq} does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.",
       webUntrustedCommand: "After the agent got the output of a command that left its copy (event {first}), {count} events ({seqs}) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.",
       // A command that leaves the agent's copy: what it brings back is content from outside once the agent gets it.
-      commandsOne: "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not.",
-      commands: "{count} commands left the agent's copy: what each brought back counts as content from outside once the agent got it, whether it succeeded or not.",
-      // A program TaskForce does not know to leave, that a rule of the workspace keeps in the copy: TaskForce takes the rule at its word.
-      keptByRuleOne: "A command (event {seq}) stayed in the agent's copy by the class your workspace's rule gives it ({rules}). TaskForce does not know this program to leave, so it takes the rule at its word.",
-      keptByRule: "{count} commands (events {seqs}) stayed in the agent's copy by the class your workspace's rules give them ({rules}). TaskForce does not know these programs to leave, so it takes the rules at their word.",
+      // Said only when every later action carries it: the line says what that changes.
+      commandsOne: "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not. From then on, every action of the agent was judged knowing that.",
+      commands: "{count} commands left the agent's copy: what each brought back counts as content from outside once the agent got it, whether it succeeded or not. From the first one on, every action of the agent was judged knowing that.",
+      // A program TaskForce cannot tell where it goes, that a rule of the workspace keeps in the copy: TaskForce relies on the rule.
+      keptByRuleOne: "Your workspace's rule {rules} says the command of event {seq} stays in the agent's copy. TaskForce cannot tell where this program goes, so it relies on that rule: if the rule is wrong, what the command brought back did not count as content from outside.",
+      keptByRulesOne: "Your workspace's rules {rules} say the command of event {seq} stays in the agent's copy. TaskForce cannot tell where this program goes, so it relies on those rules: if they are wrong, what the command brought back did not count as content from outside.",
+      keptByRule: "Your workspace's rule {rules} says the commands of events {seqs} stay in the agent's copy. TaskForce cannot tell where these programs go, so it relies on that rule: if the rule is wrong, what the commands brought back did not count as content from outside.",
+      keptByRules: "Your workspace's rules {rules} say the commands of events {seqs} stay in the agent's copy. TaskForce cannot tell where these programs go, so it relies on those rules: if a rule is wrong, what its commands brought back did not count as content from outside.",
       webUntrustedImportedOne: "The task was imported from {tool}, written there by anyone, and event {seq} does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.",
       webUntrustedImported: "The task was imported from {tool}, written there by anyone, and {count} events ({seqs}) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.",
       webUntrustedAgentOne: "An agent wrote the task through TaskForce, and event {seq} does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.",
@@ -2915,6 +2918,14 @@ export const CONSTANTS_EN = {
       fromGiven: "{count} from the sources people gave",
       fromFound: "{count} it found",
       nothing: "{agent} read nothing from the web.",
+      // Commands that left the copy, the ones the verdict counts: the head never says the agent read nothing from outside.
+      nothingButCommandOne: "{agent} used no web tool, but a command left its copy: what it brought back counts as content from outside.",
+      nothingButCommands: "{agent} used no web tool, but {count} commands left its copy: what they brought back counts as content from outside.",
+      commandsLeftOne: "A command left the agent's copy: what it brought back counts as content from outside.",
+      commandsLeft: "{count} commands left the agent's copy: what they brought back counts as content from outside.",
+      command: "Event {seq}: the command “{what}”, as the agent wrote it.",
+      commandUnnamed: "Event {seq}: a command whose text the record does not keep.",
+      showWholeCommand: "Show the whole command",
       // The head counts the texts written outside the team that the agent had through TaskForce, before the web.
       outsideHead: "{agent} read {texts} written outside your team.",
       outsideHeadSeen: "{agent} read {texts} written outside your team, and saw {count} more by their titles or names only.",
@@ -3063,7 +3074,8 @@ export const CONSTANTS_EN = {
       },
       exitOther: "{tool} ran",
       exitWho: "Rule {id}, version {version}, written by {author}.",
-      noExit: "Nothing left the agent's copy under a rule the record names.",
+      // What this section knows: the pushes and pull requests the runner judged. A command that left is said in section 2.
+      noExit: "The change was not pushed, and no pull request was opened, under a rule the record names.",
       heaviest: "Heaviest action of the mission: {action}, under the rule “{reason}” ({id}): {class}.",
       author: {
         taskforce: "TaskForce, in its default rules",

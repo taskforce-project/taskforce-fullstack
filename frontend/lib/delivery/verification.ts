@@ -236,6 +236,15 @@ export interface PageRead {
   readonly decision: PageReadDecision | null
 }
 
+/**
+ * 2. Une commande sortie de la copie, à son résultat que le dossier garde (`output`) : celles que le verdict compte. Son texte
+ * est celui de la décision qui l'a jugée, retrouvée par l'empreinte de son entrée ; nul quand le dossier ne l'a pas.
+ */
+export interface PageCommand {
+  readonly seq: number
+  readonly text: string | null
+}
+
 /** 2. Ce que l'agent a lu : sur le web (ADR-032), et par le serveur MCP de TaskForce (V142). */
 export interface PageReading {
   /** Le dossier garde ce que l'agent lit : un dossier du second format, celui d'une mission jugée par le socle 2. */
@@ -243,6 +252,8 @@ export interface PageReading {
   /** Des décisions sur des lectures du web dont le dossier ne garde pas la lecture : son runner ne la gardait pas. */
   readonly decidedOnly: number
   readonly reads: readonly PageRead[]
+  /** Les commandes sorties de la copie : ce qu'elles ont rapporté compte comme un contenu du dehors. */
+  readonly commands: readonly PageCommand[]
   /**
    * Ce que la mission a eu du dehors par le serveur MCP de TaskForce, outil par outil : chaque texte lu en entier, ou vu par
    * son titre, son nom seul. La note du serveur à la fin le dit, et elle seule ; null sans elle.
@@ -738,12 +749,19 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const judgedBefore = new Map<number, { decided: { effect: unknown; ruleId: string } | undefined; approval: number | undefined }>()
   const answers = new Map<number, { answer: "ALLOWED" | "DENIED" | "EXPIRED"; who: Who | null }>()
   let webDecisions = 0
+  // Le texte d'une action, par l'empreinte de son entrée : celui de la plus récente décision avant son résultat.
+  const said = new Map<string, string | null>()
+  const commands: PageCommand[] = []
   for (const e of events) {
     const d = data(e)
     if (e.type === "action.decided" && d.kind === "decision") {
       const part = Array.isArray(d.facts) && isObj(d.facts[0]) ? d.facts[0] : {}
       if (part.action === "web.fetch" || part.action === "web.search") webDecisions++
       if (typeof d.input === "string") ruled.set(d.input, { effect: d.effect, ruleId: e.actor.id })
+      if (typeof d.input === "string") said.set(d.input, str(d.text))
+    }
+    if (file.format === FORMAT_2 && e.type === "action.result" && d.kind === "output") {
+      commands.push({ seq: e.seq, text: typeof d.input === "string" ? (said.get(d.input) ?? null) : null })
     }
     if (e.type === "action.decided" && typeof d.approval === "number" && d.effect === "ask" && typeof d.input === "string") {
       askedFor.set(d.input, d.approval)
@@ -791,7 +809,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   })
   const fromTaskForce = originCheck(String(file.format), events)
   const reading: PageReading = { kept: file.format === FORMAT_2, decidedOnly: reads.length === 0 ? webDecisions : 0, reads,
-    taskforce: fromTaskForce.reads?.tools ?? null, unsaid: fromTaskForce.unsaid }
+    commands, taskforce: fromTaskForce.reads?.tools ?? null, unsaid: fromTaskForce.unsaid }
 
   // 4. Les vérifications, et 5. ce qui ne l'a pas été.
   // Une décision sur le résultat sans la fin de la mission : la mission n'est pas en cours, son dossier a perdu sa fin, et le

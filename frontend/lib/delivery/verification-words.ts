@@ -491,11 +491,13 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   if (web.commands > 0 && web.untrusted.length === 0) {
     lines.push({ text: web.commands === 1 ? v.commandsOne : fillText(v.commands, { count: web.commands }), tone: "muted" })
   }
-  // Une commande qu'une règle de l'espace garde dans la copie, pour un programme que TaskForce ne sait pas sortir : il croit la règle.
+  // Une commande qu'une règle de l'espace garde dans la copie, pour un programme dont TaskForce ne sait pas où il va : il s'en
+  // remet à la règle, et la page dit ce qu'il en coûte si elle se trompe.
   if (web.trusted.seqs.length > 0) {
     const rules = web.trusted.rules.join(", ")
-    lines.push({ text: web.trusted.seqs.length === 1 ? fillText(v.keptByRuleOne, { seq: web.trusted.seqs[0] ?? "?", rules })
-      : fillText(v.keptByRule, { count: web.trusted.seqs.length, seqs: web.trusted.seqs.join(", "), rules }), tone: "muted" })
+    const one = web.trusted.seqs.length === 1
+    const words = web.trusted.rules.length === 1 ? (one ? v.keptByRuleOne : v.keptByRule) : (one ? v.keptByRulesOne : v.keptByRules)
+    lines.push({ text: fillText(words, { seq: web.trusted.seqs[0] ?? "?", seqs: web.trusted.seqs.join(", "), rules }), tone: "muted" })
   }
   if (web.unjudged.length > 0) {
     lines.push({ text: web.unjudged.length === 1 ? fillText(v.webUnjudgedOne, { seq: web.unjudged[0] ?? "?" })
@@ -911,12 +913,38 @@ function agentOf(page: VerificationPage, t: Texts): string {
 
 function reading(page: VerificationPage, t: Texts): Line[] {
   const outside = outsideHead(page, agentOf(page, t), t)
-  if (outside === null) return [...webReading(page, t), ...throughTaskForce(page, t)]
+  if (outside === null) return [...webReading(page, t), ...commandLines(page, t), ...throughTaskForce(page, t)]
   // La phrase de tête dit d'abord les textes du dehors, puis le web, sous le même sujet (« It read nothing from the web »).
   const [first, ...rest] = webReading(page, t, t.read.it)
   const head: Line[] = first && first.tone === undefined && !first.list ? [{ ...first, text: `${outside} ${first.text}` }]
     : [{ text: outside }, ...(first ? [first] : [])]
-  return [...head, ...rest, ...throughTaskForce(page, t)]
+  return [...head, ...rest, ...commandLines(page, t), ...throughTaskForce(page, t)]
+}
+
+/**
+ * Les commandes sorties de la copie, celles que le verdict compte : chacune par son événement et son texte, cité comme celui
+ * de l'agent, coupé s'il est long, chaque caractère qui ne se voit pas montré par son code ; comptée sans nom quand le dossier
+ * ne garde pas la décision qui la jugeait. Sans web, la phrase de tête les dit déjà.
+ */
+function commandLines(page: VerificationPage, t: Texts): Line[] {
+  const w = t.read
+  const r = page.reading
+  if (r.commands.length === 0) return []
+  const lines: Line[] = r.reads.length === 0 && r.decidedOnly === 0 ? []
+    : [{ text: r.commands.length === 1 ? w.commandsLeftOne : fillText(w.commandsLeft, { count: r.commands.length }) }]
+  for (const command of r.commands) {
+    if (command.text === null) {
+      lines.push({ text: fillText(w.commandUnnamed, { seq: command.seq }), tone: "muted" })
+      continue
+    }
+    const chars = Array.from(command.text)
+    const shown = chars.length > READ_SHOWN ? `${chars.slice(0, READ_SHOWN).join("")}...` : command.text
+    const codes = webCodes(command.text)
+    lines.push({ text: fillText(w.command, { seq: command.seq, what: shown }), tone: "muted", marked: shown,
+      ...(chars.length > READ_SHOWN ? { body: command.text, bodyLabel: w.showWholeCommand } : {}) })
+    if (codes.length > 0) lines.push({ text: fillText(w.marked, { codes: codes.join(", ") }), tone: "muted" })
+  }
+  return lines
 }
 
 function webReading(page: VerificationPage, t: Texts, subject?: string): Line[] {
@@ -927,7 +955,10 @@ function webReading(page: VerificationPage, t: Texts, subject?: string): Line[] 
   if (r.reads.length === 0) {
     return [r.decidedOnly > 0
       ? { text: r.decidedOnly === 1 ? w.decidedOnlyOne : fillText(w.decidedOnly, { count: r.decidedOnly }), tone: "warn" }
-      : { text: fillText(w.nothing, { agent }) }]
+      : r.commands.length > 0
+        ? { text: r.commands.length === 1 ? fillText(w.nothingButCommandOne, { agent })
+          : fillText(w.nothingButCommands, { agent, count: r.commands.length }) }
+        : { text: fillText(w.nothing, { agent }) }]
   }
   const done = r.reads.filter((x) => outcomeOf(x) === "done")
   // Ce qu'il a essayé sans le lire se compte aussi : une lecture en échec est partie, une refusée non (R161 de #570, F6).
