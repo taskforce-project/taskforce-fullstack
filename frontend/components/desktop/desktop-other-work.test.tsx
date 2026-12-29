@@ -121,7 +121,7 @@ describe("the other work kept on this computer, while online accounts are off", 
 
     const dialog = await screen.findByRole("alertdialog")
     expect(dialog).toHaveTextContent("Open the work linked to ada@example.com?")
-    expect(dialog).toHaveTextContent("The work stays on this computer, keeps its link to the account, and nothing is deleted.")
+    expect(dialog).toHaveTextContent("The work stays on this computer with its link to the account, and none of your work is deleted.")
     expect(bridge.openProfile).not.toHaveBeenCalled()
     await user.click(screen.getByRole("button", { name: "Open it" }))
 

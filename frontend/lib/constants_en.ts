@@ -507,7 +507,7 @@ export const CONSTANTS_EN = {
     otherWorkDescriptionOff: "Each person, or each account, keeps their own work here. Opening another work restarts TaskForce on it.",
     openAsLabel: "Open as {name} ({email})",
     openLinkedTitle: "Open the work linked to {email}?",
-    openLinked: "It opens without signing in, since this version doesn't connect to accounts. The work stays on this computer, keeps its link to the account, and nothing is deleted.",
+    openLinked: "It opens without signing in, since this version doesn't connect to accounts. The work stays on this computer with its link to the account, and none of your work is deleted.",
     openIt: "Open it",
   },
 

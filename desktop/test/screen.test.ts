@@ -65,7 +65,7 @@ describe("the welcome", () => {
     assert.match(welcome, /button\.textContent = `Open the work linked to \$\{offer\.email\}`;/);
     // The confirmation names the account, says what happens, and gives the focus back to its button when it closes.
     assert.match(welcome, /textContent = `Open the work linked to \$\{offer\.email\}\?`;/);
-    assert.match(welcome, /<p id="confirm-text">It opens without signing in, since this version doesn't connect to accounts\. The work stays on this computer, keeps its link to the account, and nothing is deleted\.<\/p>/);
+    assert.match(welcome, /<p id="confirm-text">It opens without signing in, since this version doesn't connect to accounts\. The work stays on this computer with its link to the account, and none of your work is deleted\.<\/p>/);
     assert.match(welcome, /<button id="confirm-cancel" type="button" autofocus>Cancel<\/button>\s*<button class="primary" id="confirm-open" type="button">Open it<\/button>/);
     assert.match(welcome, /confirm\.addEventListener\("close", \(\) => \{\s*if \(chosen && !chosen\.button\.disabled\) chosen\.button\.focus\(\);/);
     assert.match(welcome, /window\.taskforceSignIn\.openEarlier\(offer\.folder\)/);
