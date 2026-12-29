@@ -32,8 +32,9 @@ import lombok.extern.slf4j.Slf4j;
  *
  * <p>Un renouvellement garde le nouveau jeton de renouvellement quand l'éditeur le fait tourner (norme MCP : un client
  * public doit suivre la rotation) ; deux renouvellements de la même connexion ne se croisent pas, sinon le second
- * présenterait un jeton déjà tourné. Un refus définitif ({@code invalid_grant}) passe la connexion à
- * {@link ConnectionState#NEEDS_RECONNECT} : la personne voit « Needs reconnecting ».</p>
+ * présenterait un jeton déjà tourné. Un refus de l'éditeur ({@code invalid_grant}, {@code invalid_client}, une demande
+ * qu'il n'accepte pas) passe la connexion à {@link ConnectionState#NEEDS_RECONNECT} : la personne voit « Needs
+ * reconnecting », et un bouton pour la refaire. Une panne passagère (5xx, réseau coupé) garde le jeton courant.</p>
  *
  * <p>Service <b>feuille</b> (deps : client HTTP + repo connexions) pour que {@code WorkspaceMcpService}
  * et {@code McpOAuthService} l'utilisent sans cycle.

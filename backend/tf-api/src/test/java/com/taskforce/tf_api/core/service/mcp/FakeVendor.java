@@ -44,6 +44,10 @@ public class FakeVendor implements AutoCloseable {
     public volatile boolean cimd = false;
     public volatile boolean revocation = true;
     public volatile long expiresIn = 3600;
+    /** Le renouvellement répond ce statut ({@code temporarily_unavailable}) au lieu de jetons ; 0 : il marche. */
+    public volatile int refreshOutage = 0;
+    /** Le serveur MCP refuse tout jeton, même neuf. */
+    public volatile boolean refusesTokens = false;
     /** Les clients enregistrés d'avance chez l'éditeur : identifiant et secret. */
     public final Map<String, String> preRegistered = new ConcurrentHashMap<>();
 
@@ -225,6 +229,10 @@ public class FakeVendor implements AutoCloseable {
             send(ex, 200, issue(clientId));
         } else if ("refresh_token".equals(form.get("grant_type"))) {
             String refresh = form.getOrDefault("refresh_token", "");
+            if (refreshOutage != 0) {
+                send(ex, refreshOutage, error("temporarily_unavailable"));
+                return;
+            }
             // Rotation : un jeton de renouvellement ne sert qu'une fois.
             if (refreshTokens.remove(refresh) == null) {
                 send(ex, 400, error("invalid_grant"));
@@ -268,7 +276,7 @@ public class FakeVendor implements AutoCloseable {
         }
         String auth = ex.getRequestHeaders().getFirst("Authorization");
         String token = auth != null && auth.startsWith("Bearer ") ? auth.substring(7) : null;
-        if (token == null || !accessTokens.contains(token)) {
+        if (token == null || refusesTokens || !accessTokens.contains(token)) {
             ex.getResponseHeaders().set("WWW-Authenticate", "Bearer resource_metadata=\"" + base
                 + "/.well-known/oauth-protected-resource/mcp\", scope=\"read\"");
             send(ex, 401, error("invalid_token"));

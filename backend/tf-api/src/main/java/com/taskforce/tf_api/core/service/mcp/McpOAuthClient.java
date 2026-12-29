@@ -61,10 +61,18 @@ public class McpOAuthClient {
             return status;
         }
 
-        /** Le serveur refuse le jeton de renouvellement ou le client : il faut se reconnecter. */
+        /**
+         * Le serveur refuse le jeton de renouvellement, le client ou la demande : il faut se reconnecter. Seule une panne
+         * passagère ({@link #transientFailure()}) laisse la connexion telle quelle.
+         */
         public boolean needsReconnect() {
-            return "invalid_grant".equals(error) || "invalid_client".equals(error)
-                || "unauthorized_client".equals(error) || status == 401;
+            return !transientFailure();
+        }
+
+        /** Une panne passagère du serveur d'autorisation : 5xx, 408, 429, ou l'erreur OAuth qui le dit. */
+        public boolean transientFailure() {
+            return status >= 500 || status == 408 || status == 429
+                || "temporarily_unavailable".equals(error) || "server_error".equals(error);
         }
     }
 

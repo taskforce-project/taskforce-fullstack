@@ -142,6 +142,34 @@ class McpTokenServiceTest {
     }
 
     @Test
+    @DisplayName("une demande que l'éditeur refuse (400 invalid_request) -> connexion à refaire, aucun jeton rendu")
+    void refusedRequestNeedsReconnect() {
+        ConnectorConnection c = conn(EXPIRED);
+        when(client.postForm(eq("https://as.ex/token"), any()))
+            .thenThrow(new McpOAuthClient.OAuthError("refused", "invalid_request", 400));
+
+        assertThat(service.refreshNow(c)).isNull();
+        assertThat(c.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        verify(repository).save(c);
+    }
+
+    @Test
+    @DisplayName("trop de demandes, ou le réseau coupé, au renouvellement forcé -> le jeton courant, la connexion reste branchée")
+    void tooManyRequestsOrNoNetworkKeepsTheToken() {
+        ConnectorConnection busy = conn(EXPIRED);
+        when(client.postForm(eq("https://as.ex/token"), any()))
+            .thenThrow(new McpOAuthClient.OAuthError("slow down", null, 429))
+            .thenThrow(ConnectFailure.of(ConnectFailure.SIGN_IN_UNREACHABLE, "OAuth token https://as.ex/token failed"));
+
+        assertThat(service.refreshNow(busy)).isEqualTo("OLD");
+        assertThat(busy.getState()).isEqualTo(ConnectionState.CONNECTED);
+        ConnectorConnection offline = conn(EXPIRED);
+        assertThat(service.refreshNow(offline)).isEqualTo("OLD");
+        assertThat(offline.getState()).isEqualTo(ConnectionState.CONNECTED);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("validAccessToken : expire sans refresh token -> token courant (best-effort) ; refreshNow -> à refaire")
     void expiredNoRefresh() {
         String cfg = "{\"mcpOAuthIssuer\":\"i\",\"mcpAccessToken\":\"AT\",\"mcpExpiresAt\":\"1000\"}";

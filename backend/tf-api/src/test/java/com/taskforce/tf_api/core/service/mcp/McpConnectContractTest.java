@@ -424,6 +424,37 @@ class McpConnectContractTest {
     }
 
     @Test
+    @DisplayName("un jeton renouvelé que le serveur refuse encore : la connexion passe à « Needs reconnecting »")
+    void renewedTokenStillRefused() {
+        McpOAuthService oauth = services(server());
+        connect(oauth, ada, false);
+        vendor.expireAccessTokens();
+        vendor.refusesTokens = true;
+
+        assertThat(workspaceMcp.toolsFor(new AgentContext("acme", WS, ada.getId()))).isEmpty();
+        assertThat(vendor.tokenRequests).anySatisfy(f -> assertThat(f).containsEntry("grant_type", "refresh_token"));
+        assertThat(only(KEY, ada).getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+    }
+
+    @Test
+    @DisplayName("une panne passagère du renouvellement : la connexion reste branchée, et repart quand l'éditeur répond")
+    void refreshOutageKeepsTheConnection() {
+        McpOAuthService oauth = services(server());
+        connect(oauth, ada, false);
+        vendor.expireAccessTokens();
+        vendor.refreshOutage = 503;
+        AgentContext context = new AgentContext("acme", WS, ada.getId());
+
+        assertThat(workspaceMcp.toolsFor(context)).isEmpty();
+        assertThat(only(KEY, ada).getState()).isEqualTo(ConnectionState.CONNECTED);
+
+        vendor.refreshOutage = 0;
+        workspaceMcp.invalidate(WS);
+        assertThat(workspaceMcp.toolsFor(context)).isNotEmpty();
+        assertThat(only(KEY, ada).getState()).isEqualTo(ConnectionState.CONNECTED);
+    }
+
+    @Test
     @DisplayName("déconnecter révoque chez l'éditeur (RFC 7009) et le dit ; sans révocation offerte, le dit aussi")
     void disconnectRevokes() {
         McpOAuthService oauth = services(server());
