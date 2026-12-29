@@ -49,9 +49,10 @@ const SIGNAL_ICON: Partial<Record<string, IconCfg>> = {
 // Pour tout type non mappé : évite le crash si le backend renvoie un type inconnu.
 const FALLBACK_ICON: IconCfg = { icon: Radio, tone: "text-muted-foreground" }
 
+/** Orange pour ce qui attend une décision de la personne : une demande, un résultat à relire, comme le point de leur mission. */
 const WAITING_ICON: Readonly<Record<WaitingItem["kind"], IconCfg>> = {
   approval: { icon: ShieldQuestion, tone: "text-ink-yellow" },
-  result:   { icon: CircleCheck,    tone: "text-ink-green" },
+  result:   { icon: CircleCheck,    tone: "text-ink-yellow" },
   mention:  { icon: AtSign,         tone: "text-ink-pink" },
 }
 

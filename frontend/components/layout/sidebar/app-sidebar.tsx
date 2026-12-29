@@ -11,7 +11,7 @@ import {
 
 import { PaneLink } from "@/components/layout/pane-link"
 import { NavUser } from "@/components/layout/sidebar/nav-user"
-import { WorkDot } from "@/components/layout/work-dot"
+import { RunDot, WorkDot } from "@/components/layout/work-dot"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Kbd } from "@/components/ui/kbd"
 import { ProjectIcon } from "@/components/ui/project-icon"
@@ -52,7 +52,7 @@ import { useWindowStore } from "@/lib/store/window-store"
 import { cn } from "@/lib/utils"
 import { groupConversations, leftBarProjects } from "@/lib/window/left-bar"
 import { missionPath } from "@/lib/window/address"
-import { liveRuns, runLabel, runState, type WorkState } from "@/lib/window/missions"
+import { liveRuns, runLabel, type WorkState } from "@/lib/window/missions"
 import { PROGRESS, boardPath, paneOf } from "@/lib/window/pane"
 import { unreadMentions, waitingCount } from "@/lib/window/waiting"
 
@@ -134,7 +134,7 @@ function MissionItem({ slug, run, here, onPick }: Readonly<{ slug: string; run: 
     <SidebarMenuSubItem>
       <SidebarMenuSubButton asChild isActive={here} size="sm">
         <PaneLink href={missionPath(slug, run.id)} open={() => { onPick(); openMission(run.id) }}>
-          <WorkDot state={runState(run)} />
+          <RunDot run={run} />
           <span>{runLabel(run)}</span>
         </PaneLink>
       </SidebarMenuSubButton>

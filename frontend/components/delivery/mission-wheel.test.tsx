@@ -1,0 +1,67 @@
+import { describe, expect, it, vi } from "vitest"
+import { fireEvent, render } from "@testing-library/react"
+
+import { MissionWheel } from "./mission-wheel"
+import type { MissionStep, MissionStepKey, MissionStepState } from "@/lib/delivery/mission-sequence"
+
+const step = (key: MissionStepKey, name: string, state: MissionStepState, current = false): MissionStep => ({ key, name, state, sentence: "", lines: [], current })
+const STEPS: readonly MissionStep[] = [
+  step("understand", "Understand", "done"), step("plan", "Plan", "skipped"), step("do", "Do", "in-progress", true),
+  step("check", "Check", "not-started"), step("handover", "Hand over", "not-started"),
+]
+const DO = STEPS[2]
+
+/** La roue d'une mission : cinq secteurs, celui où elle en est, un nombre vrai au centre. */
+describe("MissionWheel", () => {
+  const wheel = (over: Partial<Parameters<typeof MissionWheel>[0]> = {}) => {
+    const onPoint = vi.fn()
+    const { container } = render(<MissionWheel steps={STEPS} shown={DO} figure={{ value: "3", caption: "files changed" }} live onPoint={onPoint} {...over} />)
+    return { container, onPoint, segments: [...container.querySelectorAll("[data-slot=dial-segment]")] }
+  }
+
+  it("has the five steps, the current one filled, those that didn't happen in the background", () => {
+    const { segments } = wheel()
+    expect(segments).toHaveLength(5)
+    expect(segments.map((segment) => segment.getAttribute("data-active"))).toEqual([null, null, "true", null, null])
+    expect(segments.map((segment) => segment.querySelector("path")?.classList.contains("fill-block-soft"))).toEqual([false, true, false, true, true])
+  })
+
+  it("shows the number and what it counts", () => {
+    expect(wheel().container).toHaveTextContent("3files changed")
+  })
+
+  it("makes a long number smaller", () => {
+    const { container } = wheel({ figure: { value: "45/48", caption: "tests passed" } })
+    expect(container.querySelector("span")).toHaveClass("text-sm")
+    const { container: longer } = wheel({ figure: { value: "1204/1310", caption: "tests passed" } })
+    expect(longer.querySelector("span")).toHaveClass("text-[11px]")
+  })
+
+  it("says only the name of the step without a known number", () => {
+    expect(wheel({ figure: null }).container).toHaveTextContent(/^Do$/)
+  })
+
+  it("has its halo only while the mission works or waits", () => {
+    expect(wheel().container.querySelector("[data-slot=dial-halo]")).not.toBeNull()
+    expect(wheel({ live: false }).container.querySelector("[data-slot=dial-halo]")).toBeNull()
+  })
+
+  it("tells the list which step the mouse points at", () => {
+    const { segments, onPoint } = wheel()
+    fireEvent.pointerEnter(segments[0])
+    expect(onPoint).toHaveBeenCalledWith("understand")
+  })
+
+  it("before the mission starts, says so and fills no segment", () => {
+    const queued = STEPS.map((one, index) => ({ ...one, state: "not-started" as const, current: index === 0 }))
+    const { container, segments } = wheel({ steps: queued, shown: queued[0], figure: null, live: false })
+    expect(container).toHaveTextContent(/^Not started$/)
+    expect(segments.some((segment) => segment.hasAttribute("data-active"))).toBe(false)
+    // La souris sur une étape à venir dit son nom.
+    expect(wheel({ steps: queued, shown: queued[3], figure: null, live: false }).container).toHaveTextContent(/^Check$/)
+  })
+
+  it("draws nothing without a step", () => {
+    expect(wheel({ shown: undefined }).container).toBeEmptyDOMElement()
+  })
+})

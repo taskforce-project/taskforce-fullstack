@@ -180,6 +180,38 @@ describe("WorkView", () => {
     expect(shown.getByText("The address")).toBeVisible()
   })
 
+  it("the dot of the header is orange while a request waits for the person, as in the left bar", () => {
+    useDeliveryStore.setState({ activity: { 100: { events: WORKING.events.slice(0, 2), approvals: [REQUEST] } } })
+    render(<WorkView runId={100} />)
+
+    const status = screen.getByText("Waiting for you: 1 request").parentElement as HTMLElement
+    expect(within(status).getByRole("img", { name: "Waiting for you" })).toHaveAttribute("data-state", "waiting")
+  })
+
+  it("the wheel shows the true number of the current step, and follows the line the person points at", () => {
+    useDeliveryStore.setState({
+      runs: { 28: { ...RUN, tests: { command: "npm test", ran: true, passed: true, passedCount: 48, total: 48 } } },
+      activity: { 100: { events: [...WORKING.events.slice(0, 6), { seq: 9, kind: "test", tool: null, text: "Tests passed: 48 of 48", at: null }], approvals: [] } },
+    })
+    const { container } = render(<WorkView runId={100} />)
+
+    const wheel = container.querySelector("[data-slot=dial]") as HTMLElement
+    expect(wheel).toHaveAttribute("aria-hidden", "true")
+    expect(wheel).toHaveTextContent("48tests passed")
+
+    fireEvent.pointerEnter(within(steps()).getByText("Understand").closest("li") as HTMLElement)
+    expect(wheel).toHaveTextContent("1file read")
+    // Le runner n'a rien relevé : le nombre de fichiers changés n'est pas connu, il ne s'affiche pas.
+    fireEvent.focus(within(steps()).getByRole("button", { name: /^Done Do / }))
+    expect(wheel).toHaveTextContent(/^Do$/)
+    fireEvent.pointerLeave(within(steps()).getAllByRole("list")[0])
+    expect(wheel).toHaveTextContent("48tests passed")
+
+    // Un secteur désigné éclaire la ligne de son étape.
+    fireEvent.pointerEnter(wheel.querySelectorAll("[data-slot=dial-segment]")[0])
+    expect(within(steps()).getByRole("button", { name: /^Done Understand/ })).toHaveClass("bg-block-hover")
+  })
+
   it("for a teammate, the wait is someone else's", () => {
     useUserStore.setState({ user: { id: "8", email: "ada@acme.dev", firstName: "Ada", lastName: "L", displayName: "Ada" } })
     useDeliveryStore.setState({ activity: { 100: { events: [], approvals: [{ ...REQUEST, canDecide: false }] } } })

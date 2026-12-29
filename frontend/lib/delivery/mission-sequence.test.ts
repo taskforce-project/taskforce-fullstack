@@ -835,6 +835,20 @@ describe("a request for several commands names none of them (R159 on #567, B1)",
       .toBe("run several commands")
   })
 
+  it("counts the files it opened by their path, and says nothing once a gesture may have read others", () => {
+    const read = (path: string) => ev("tool", "Read", path)
+    const filesRead = (...events: DeliveryRunEvent[]) => sequence(RUN, events).filesRead
+    expect(filesRead(ev("start", null, "Claude Code 2.1 started"), read("src/a/index.ts"), read("src/b/index.ts"), read("src/a/index.ts"))).toBe(2)
+    expect(filesRead(read("a.ts"), ev("tool", "Grep", "links"), ev("tool", "Glob", "**/*.ts"))).toBe(1)
+    expect(filesRead()).toBe(0)
+    // Une commande, un script, un aide, une lecture qui n'a pas abouti, un chemin qui manque : le compte ne serait plus vrai.
+    for (const other of [ev("tool", "Bash", "cat b.ts"), ev("tool", "Bash", "python x.py"), ev("tool", "Task", "look"), ev("error", null, "no"), read("")]) {
+      expect(filesRead(read("a.ts"), other), `${other.tool} ${other.text}`).toBeNull()
+    }
+    // Ce qu'il relit en travaillant compte dans son étape, pas dans la compréhension.
+    expect(filesRead(read("a.ts"), ev("tool", "Edit", "a.ts"), read("b.ts"))).toBe(1)
+  })
+
   it("a single command keeps its words, and a quoted separator is not one", () => {
     expect(requestWant({ tool: "Bash", summary: "npm test" }, RUN, t)).toBe("run the project's tests")
     expect(requestWant({ tool: "Bash", summary: "git commit -m \"a; b && c\"" }, RUN, t)).toBe("save the changes")

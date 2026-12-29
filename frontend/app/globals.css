@@ -515,6 +515,9 @@ html.high-contrast :is([data-slot="badge"], [data-slot="tabs-list"], [data-slot=
   border: 1px solid #000000;
 }
 
+/* Le halo de la roue est une lueur : il s'efface avec les ombres. */
+html.high-contrast [data-slot="dial-halo"] { display: none; }
+
 /* Les couleurs imposées par le système (contraste de Windows) effacent les ombres et les fonds : un vrai bord les rend. */
 @media (forced-colors: active) {
   .shadow-card, .shadow-raised, .shadow-window, [data-slot="sidebar-inset"],

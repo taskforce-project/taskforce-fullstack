@@ -52,6 +52,8 @@ export interface MissionSequence {
    * une réponse, jamais « you ».
    */
   readonly waitsForYou: boolean
+  /** Combien de fichiers l'agent a ouverts pour comprendre ; null quand sa chronologie ne permet pas de les compter. */
+  readonly filesRead: number | null
 }
 
 /** Ce que le déroulé lit de la mission. */
@@ -620,6 +622,22 @@ function readEvents(run: SequencedRun, events: readonly DeliveryRunEvent[], t: S
 // Les phrases d'une étape
 // ---------------------------------------------------------------------------
 
+/**
+ * Les fichiers qu'une étape a ouverts, comptés par leur chemin (deux `index.ts` font deux fichiers). Null dès qu'un geste a
+ * pu en lire sans les nommer (une commande, un script, un aide) ou n'a pas abouti : le compte ne serait plus vrai.
+ */
+function filesReadIn(placed: readonly Placed[]): number | null {
+  const paths = new Set<string>()
+  for (const { gesture: g, line } of placed) {
+    if (g?.key === "started") continue
+    if (g === null || g.key === "lookInside" || g.nature !== "read") return null
+    if (g.key !== "readFile") continue
+    if (!g.value || !line.raw) return null
+    paths.add(line.raw)
+  }
+  return paths.size
+}
+
 function joined(phrases: readonly string[], t: SequenceTexts): string {
   if (phrases.length < 2) return phrases[0] ?? ""
   return `${phrases.slice(0, -1).join(", ")}${t.and}${phrases[phrases.length - 1]}`
@@ -844,6 +862,7 @@ export function missionSequence(
     steps,
     status: statusOf(run, pending, current, t, you, rules),
     waitsForYou: pending.length > 0 ? pending.some((approval) => approval.canDecide) : you,
+    filesRead: filesReadIn(placed.filter((entry) => entry.step === "understand")),
   }
 }
 

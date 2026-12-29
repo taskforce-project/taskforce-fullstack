@@ -2477,6 +2477,15 @@ export const CONSTANTS_EN = {
       // The mission's record reached its cap (R159, second round, N2): TaskForce stops it rather than let it go on unrecorded.
       evidenceCap: "TaskForce stopped it: its record reached 10,000 events, the most it keeps for one mission, and the agent can't go on without a record. Delegate the issue again to retry.",
     },
+    // The true number of a step, at the center of the wheel, and what it counts.
+    figures: {
+      filesRead: { one: "file read", many: "files read" },
+      filesChanged: { one: "file changed", many: "files changed" },
+      filesToReview: { one: "file to review", many: "files to review" },
+      tests: { one: "test passed", many: "tests passed" },
+      requestsForYou: { one: "request for you", many: "requests for you" },
+      requestsWaiting: { one: "request waiting", many: "requests waiting" },
+    },
     // A step that did not happen says so in a word.
     skipped: { understand: "Skipped", plan: "Skipped", do: "Nothing changed", check: "No tests", handover: "Nothing handed over" },
     notReached: "Not reached",

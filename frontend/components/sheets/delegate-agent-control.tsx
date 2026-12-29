@@ -6,7 +6,7 @@ import { Activity } from "lucide-react"
 import { MissionStepIcon } from "@/components/delivery/mission-steps"
 import { SettingsAlert } from "@/components/delivery/settings-alert"
 import { PaneLink } from "@/components/layout/pane-link"
-import { WorkDot } from "@/components/layout/work-dot"
+import { RunDot } from "@/components/layout/work-dot"
 import { PendingApproval } from "@/components/sheets/pending-approval"
 import { missionSequence } from "@/lib/delivery/mission-sequence"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
@@ -14,7 +14,7 @@ import { useDeliveryStore } from "@/lib/store/delivery-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useUserStore } from "@/lib/store/user-store"
 import { missionPath } from "@/lib/window/address"
-import { isMine, runState } from "@/lib/window/missions"
+import { isMine } from "@/lib/window/missions"
 
 /**
  * Une mission en petit, sur l'issue et dans la conversation (R138, TF-J1-16) : la phrase qui dit où elle en est, les cinq
@@ -71,7 +71,7 @@ export function DelegateAgentControl({
     <div className="flex flex-col gap-1.5 border border-border bg-muted/20 px-3 py-2 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <span className="flex min-w-0 items-center gap-2 text-foreground">
-          <WorkDot state={runState(run)} />
+          <RunDot run={run} asks={pending.some((approval) => approval.canDecide)} />
           <span className="min-w-0 break-words">{sequence.status}</span>
         </span>
         {/* Le pouls de la mission mène à sa vue du travail, dans le volet (R95, point 3). */}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { fireEvent, render, screen, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, within } from "@testing-library/react"
 
 const nav = vi.hoisted(() => ({ pathname: "/acme/projects/3", push: vi.fn() }))
 vi.mock("next/navigation", () => ({
@@ -147,6 +147,9 @@ describe("AppSidebar", () => {
     const website = screen.getByRole("link", { name: "Website" }).closest("li") as HTMLElement
     const footer = within(website).getByRole("link", { name: /WEB-28 Fix the footer/ })
     expect(footer).toHaveAttribute("href", "/acme/missions/1")
+    // Une de ses demandes attend la personne : orange, comme dans « Waiting for you » ; sinon, au travail.
+    expect(within(footer).getByRole("img", { name: "Waiting for you" })).toBeInTheDocument()
+    act(() => useDeliveryStore.setState({ openApprovals: [] }))
     expect(within(footer).getByRole("img", { name: "Working" })).toBeInTheDocument()
     expect(within(website).getByRole("button", { name: /Plan the launch/ })).toBeInTheDocument()
     // La mission d'une autre personne ne s'y montre pas (R57).

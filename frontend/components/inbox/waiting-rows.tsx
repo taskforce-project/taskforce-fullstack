@@ -17,7 +17,7 @@ const ROW =
 
 const ICON: Readonly<Record<WaitingItem["kind"], { icon: LucideIcon; tone: string }>> = {
   approval: { icon: ShieldQuestion, tone: "text-ink-yellow" },
-  result: { icon: CircleCheck, tone: "text-ink-green" },
+  result: { icon: CircleCheck, tone: "text-ink-yellow" },
   // Une mention reste une mention (R128) : elle ne bloque aucun agent, elle reste discrète.
   mention: { icon: AtSign, tone: "text-muted-foreground" },
 }
