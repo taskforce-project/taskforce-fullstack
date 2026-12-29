@@ -127,26 +127,31 @@ const umami = import.meta.env.PUBLIC_UMAMI_SRC && import.meta.env.PUBLIC_UMAMI_W
       // Apparition au défilement des blocs [data-reveal], relancée à chaque page (navigation sans rechargement) ;
       // tout apparaît d'un coup si l'utilisateur réduit les animations. En JavaScript simple : le Vite du conteneur
       // Docker de dev lit ce script sans TypeScript.
-      let io = null;
+      // Le pied de page a son propre seuil : ce qui finit la page n'entre jamais plus haut que le bas de l'écran.
+      let observers = [];
       function reveal() {
-        io?.disconnect();
+        observers.forEach((io) => io.disconnect());
+        observers = [];
         const items = document.querySelectorAll("[data-reveal]:not(.is-in)");
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !("IntersectionObserver" in window)) {
           items.forEach((el) => el.classList.add("is-in"));
           return;
         }
-        io = new IntersectionObserver(
-          (entries) => {
-            for (const e of entries) {
-              if (e.isIntersecting) {
-                e.target.classList.add("is-in");
-                io?.unobserve(e.target);
-              }
-            }
-          },
-          { rootMargin: "0px 0px -10% 0px" },
+        observers = ["0px 0px -10% 0px", "0px"].map(
+          (rootMargin) =>
+            new IntersectionObserver(
+              (entries, io) => {
+                for (const e of entries) {
+                  if (e.isIntersecting) {
+                    e.target.classList.add("is-in");
+                    io.unobserve(e.target);
+                  }
+                }
+              },
+              { rootMargin },
+            ),
         );
-        items.forEach((el) => io?.observe(el));
+        items.forEach((el) => observers[el.closest("footer") ? 1 : 0].observe(el));
       }
       // Dès le premier chargement : astro:page-load ne vient qu'une fois toutes les images chargées.
       reveal();
