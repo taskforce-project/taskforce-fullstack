@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { log } from "./log";
 import { freePort } from "./net";
 import { emptyCluster, emptyClusterDirs, fromStore, pgcmd, postgresDir, postgresTool } from "./paths";
-import { runCommand, serviceEnv, startService, type Service } from "./proc";
+import { runCommand, serviceEnv, startService, type RunResult, type Service } from "./proc";
 
 /** Base de l'app dans le cluster du compte. */
 export const DATABASE = "taskforce";
@@ -106,6 +106,8 @@ export class EmbeddedPostgres {
   private readonly logFile: string;
   /** Serveur lancé par l'app (version du Store) ; ailleurs, `pg_ctl` le lance hors de l'app. */
   private server: Service | null = null;
+  /** Le numéro de processus et l'heure de départ du serveur que l'app a lancé, lus dans son fichier de verrou. */
+  private ownLock: string | null = null;
 
   constructor(dataDir: string, private readonly password: string, private readonly packaged = fromStore()) {
     this.cluster = join(dataDir, "postgres");
@@ -228,6 +230,7 @@ export class EmbeddedPostgres {
       ], { env: this.env(), timeoutMs: 90_000 });
       if (result.code !== 0) throw new Error(`The database did not start: ${result.output.trim().slice(-500)}`);
     }
+    this.rememberLock();
     await this.ensureDatabase();
     log.info(`Embedded database started on 127.0.0.1:${this.port}`);
   }
@@ -276,10 +279,7 @@ export class EmbeddedPostgres {
     await this.stopLeftover();
     if (await this.running()) {
       log.warn("The database left by an interrupted first start did not stop: stopping it at once");
-      await runCommand(postgresTool("pg_ctl"), ["-D", this.cluster, "-m", "immediate", "-w", "-t", "30", "stop"], {
-        env: this.env(),
-        timeoutMs: 45_000,
-      }).catch((error: Error) => ({ code: -1, output: error.message }));
+      await this.pgCtl(["-m", "immediate", "-w", "-t", "30", "stop"], 45_000);
     }
     return (await setAsideUnfinished(this.cluster)) !== null;
   }
@@ -294,13 +294,39 @@ export class EmbeddedPostgres {
       log.info("The database lock file is from before the computer started: no server of this folder to stop");
       return false;
     }
-    const status = await runCommand(postgresTool("pg_ctl"), ["-D", this.cluster, "status"], { env: this.env(), timeoutMs: 15_000 })
-      .catch((error: Error) => ({ code: -1, output: error.message }));
+    const status = await this.pgCtl(["status"], 15_000);
     return status.code === 0;
   }
 
-  /** Le fichier de verrou de ce cluster date d'avant le démarrage du poste (lockFromBeforeBoot). Illisible : non. */
+  /** pg_ctl sur ce cluster, pour voir si un serveur tourne ou l'arrêter. Une erreur de lancement rend le code -1. */
+  protected pgCtl(args: string[], timeoutMs: number): Promise<RunResult> {
+    return runCommand(postgresTool("pg_ctl"), ["-D", this.cluster, ...args], { env: this.env(), timeoutMs })
+      .catch((error: Error) => ({ code: -1, output: error.message }));
+  }
+
+  /** Le numéro de processus et l'heure de départ que porte le fichier de verrou de ce cluster, ou null. */
+  private lockIdentity(): string | null {
+    try {
+      const lines = readFileSync(join(this.cluster, "postmaster.pid"), "utf8").split(/\r?\n/);
+      const pid = lines[0]?.trim();
+      const started = lines[2]?.trim();
+      return pid && started ? `${pid} ${started}` : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Juste après le démarrage : le fichier de verrou du serveur que l'app vient de lancer. */
+  private rememberLock(): void {
+    this.ownLock = this.lockIdentity();
+  }
+
+  /**
+   * Le fichier de verrou de ce cluster date d'avant le démarrage du poste (lockFromBeforeBoot). Illisible : non. Celui
+   * du serveur que l'app a lancé reste le sien, même quand l'horloge du poste a été corrigée depuis.
+   */
   private lockBeforeBoot(): boolean {
+    if (this.ownLock !== null && this.lockIdentity() === this.ownLock) return false;
     try {
       return lockFromBeforeBoot(readFileSync(join(this.cluster, "postmaster.pid"), "utf8"));
     } catch {
@@ -346,9 +372,7 @@ export class EmbeddedPostgres {
     if (!this.initialized) return;
     // Un fichier de verrou d'avant le démarrage du poste ne désigne aucun serveur de ce cluster : pg_ctl ne signale rien.
     if (!this.lockBeforeBoot()) {
-      const result = await runCommand(postgresTool("pg_ctl"), [
-        "-D", this.cluster, "-m", "fast", "-w", "-t", "30", "stop",
-      ], { env: this.env(), timeoutMs: 45_000 }).catch((error: Error) => ({ code: -1, output: error.message }));
+      const result = await this.pgCtl(["-m", "fast", "-w", "-t", "30", "stop"], 45_000);
       if (result.code !== 0 && !/not running|Is server running/i.test(result.output)) {
         log.warn(`Database stop: ${result.output.trim().slice(-300)}`);
       }

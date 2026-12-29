@@ -1,10 +1,11 @@
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { tmpdir, uptime } from "node:os";
+import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 
-import { lockFromBeforeBoot, postmasterReady, setAsideUnfinished, unfinishedCluster } from "../src/postgres";
+import { EmbeddedPostgres, lockFromBeforeBoot, postmasterReady, setAsideUnfinished, unfinishedCluster } from "../src/postgres";
+import type { RunResult } from "../src/proc";
 
 /** postmaster.pid tel que PostgreSQL l'écrit : numéro, dossier, début, port, socket, adresse, mémoire, état. */
 const pidFile = (pid: number, status: string) =>
@@ -101,6 +102,63 @@ describe("unfinishedCluster", () => {
   it("leaves a folder that was never a cluster to the first start", () => {
     assert.equal(unfinishedCluster(cluster(["1"], { version: false })), false);
     assert.equal(unfinishedCluster(join(root, "missing", "postgres")), false);
+  });
+});
+
+/** La base, sans programme de PostgreSQL : chaque appel de pg_ctl est noté, et répond qu'aucun serveur ne tourne. */
+class Probe extends EmbeddedPostgres {
+  readonly calls: string[][] = [];
+
+  protected override async pgCtl(args: string[]): Promise<RunResult> {
+    this.calls.push(args);
+    return { code: 3, output: "pg_ctl: no server running" };
+  }
+
+  checkRunning(): Promise<boolean> {
+    return (this as unknown as { running(): Promise<boolean> }).running();
+  }
+
+  afterStart(): void {
+    (this as unknown as { rememberLock(): void }).rememberLock();
+  }
+}
+
+describe("EmbeddedPostgres and its lock file", () => {
+  const boot = () => Math.floor(Date.now() / 1000 - uptime());
+  /** Un cluster qui a servi, avec le fichier de verrou d'un serveur de ce numéro, parti à cette heure. */
+  const withLock = (pid: number, started: number): string => {
+    const dir = cluster(["1", "4", "5", "16384"]);
+    writeLock(dir, pid, started);
+    return dirname(dir);
+  };
+  const writeLock = (dir: string, pid: number, started: number) =>
+    writeFileSync(join(dir, "postmaster.pid"), [String(pid), dir, String(started), "55329", "", "127.0.0.1", "  1 2", "ready   ", ""].join("\n"));
+
+  it("runs no pg_ctl from a lock file from before the computer started", async () => {
+    const probe = new Probe(withLock(4242, boot() - 3600), "unused", false);
+    assert.equal(await probe.checkRunning(), false);
+    await probe.stop();
+    assert.deepEqual(probe.calls, []);
+  });
+
+  it("asks pg_ctl about a lock file written since the computer started", async () => {
+    const probe = new Probe(withLock(4242, Math.floor(Date.now() / 1000) - 10), "unused", false);
+    assert.equal(await probe.checkRunning(), false);
+    await probe.stop();
+    assert.deepEqual(probe.calls, [["status"], ["-m", "fast", "-w", "-t", "30", "stop"]]);
+  });
+
+  it("stops the server it started even after the clock of the computer was corrected", async () => {
+    // Au démarrage, l'heure du fichier était juste ; l'horloge corrigée depuis la fait passer pour antérieure au démarrage.
+    const dataDir = withLock(4242, boot() - 3600);
+    const probe = new Probe(dataDir, "unused", false);
+    probe.afterStart();
+    await probe.stop();
+    assert.deepEqual(probe.calls, [["-m", "fast", "-w", "-t", "30", "stop"]]);
+    // Un autre serveur a écrit le fichier depuis : il n'est plus celui que l'app a lancé.
+    writeLock(join(dataDir, "postgres"), 5151, boot() - 3600);
+    await probe.stop();
+    assert.equal(probe.calls.length, 1);
   });
 });
 
