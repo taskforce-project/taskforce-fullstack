@@ -39,40 +39,68 @@ describe("Settings, Account in the desktop app", () => {
   }
 
   const work = (email: string) => ({ id: email ? "kc-ada" : "local-1", name: "Ada", email, lastOpened: "" })
+  const bea = { id: "kc-bea", name: "Bea", email: "bea@example.com", lastOpened: "" }
+
+  /** La carte du travail ouvert. */
+  function workCard() {
+    const card = screen.getByRole("heading", { name: t.thisComputer }).closest("section")
+    if (!card) throw new Error("no card for the open work")
+    return card
+  }
+
+  /** Le paragraphe dont le texte est `text`, son `{email}` remplacé par `address`. */
+  function paragraph(text: string, address: string) {
+    const [before, after = ""] = text.split("{email}")
+    return screen.getByText((_, node) => node?.tagName === "P" && node.textContent === `${before}${address}${after}`)
+  }
 
   beforeEach(() => {
     useDesktopAccountStore.setState({ account: null, profiles: null })
   })
 
-  it("with accounts off, names work linked to no account after this computer, with no address", () => {
+  it("with accounts off, names work linked to no account after this computer, and says where to write", () => {
     shell({ current: work(""), others: [] })
     render(<SettingsPanels active="account" />)
 
-    expect(screen.getByRole("heading", { name: t.thisComputer })).toBeInTheDocument()
+    const card = workCard()
     expect(screen.queryByRole("heading", { name: t.title })).not.toBeInTheDocument()
-    expect(screen.queryByText(t.linkedOffline)).not.toBeInTheDocument()
-    expect(screen.queryByText(t.earlierOff.split("{email}")[0].trim())).not.toBeInTheDocument()
+    expect(within(card).queryByText(/^Made with the TaskForce account/)).not.toBeInTheDocument()
+    expect(within(paragraph(t.accountsOff, contact)).getByRole("link", { name: contact })).toHaveAttribute("href", `mailto:${contact}`)
+    // No other work can be started from here: the hint doesn't promise it.
+    expect(within(card).getByRole("textbox", { name: t.workName })).toHaveValue("Ada")
+    expect(within(card).queryByText(t.workNameHint)).not.toBeInTheDocument()
   })
 
-  it("with accounts off, shows the address of linked work as text to select, not as a field", () => {
+  it("with accounts off, says linked work was made with an account that is closed, its address as text to select", () => {
     shell({ current: work("ada@example.com"), others: [] })
     render(<SettingsPanels active="account" />)
 
-    expect(screen.getByRole("heading", { name: t.title })).toBeInTheDocument()
-    expect(screen.getByText(t.linkedOffline)).toBeInTheDocument()
-    const address = screen.getByText("ada@example.com")
-    expect(address.tagName).toBe("P")
+    const card = workCard()
+    expect(screen.queryByRole("heading", { name: t.title })).not.toBeInTheDocument()
+    paragraph(t.linkedClosed, "ada@example.com")
+    const address = within(card).getByText("ada@example.com")
+    expect(address.tagName).toBe("SPAN")
     expect(address).toHaveClass("select-text")
-    expect(screen.queryByRole("textbox", { name: t.email })).not.toBeInTheDocument()
+    expect(within(card).queryByRole("textbox", { name: t.email })).not.toBeInTheDocument()
   })
 
-  it("with accounts off, says where to write when work of an earlier version can't be read", () => {
+  it("with accounts off, says once where to write when work of an earlier version can't be read", () => {
     shell({ current: work(""), others: [], earlierUnreadable: true })
     render(<SettingsPanels active="account" />)
 
-    const [before, after] = t.earlierOff.split("{email}")
-    const note = screen.getByText((_, node) => node?.tagName === "P" && node.textContent === `${before}${contact}${after}`)
-    expect(within(note).getByRole("link", { name: contact })).toHaveAttribute("href", `mailto:${contact}`)
+    const card = workCard()
+    expect(within(paragraph(t.earlierOff, contact)).getByRole("link", { name: contact })).toHaveAttribute("href", `mailto:${contact}`)
+    expect(within(card).getAllByRole("link", { name: contact })).toHaveLength(1)
+    expect(within(card).getByText(t.accountsOffShort)).toBeInTheDocument()
+  })
+
+  it("with accounts off, calls the work it can't read other work when work is already listed", () => {
+    shell({ current: work(""), others: [bea], earlierUnreadable: true })
+    render(<SettingsPanels active="account" />)
+
+    paragraph(t.earlierOffOther, contact)
+    expect(screen.getByRole("heading", { name: t.otherWorkTitle })).toBeInTheDocument()
+    expect(within(workCard()).getAllByRole("link", { name: contact })).toHaveLength(1)
   })
 
   it("with accounts off, Privacy & Data says TaskForce needs no account and where to write about one's data", () => {

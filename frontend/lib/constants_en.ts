@@ -498,12 +498,16 @@ export const CONSTANTS_EN = {
     // While online accounts are off (lib/desktop-accounts.ts): no sign-in, and work linked to an account still opens.
     // {email} is the address, shown as it is and linked.
     accountsOff: "TaskForce works on this computer without an account. Using it with a team, or have a question? Write to us at {email}.",
-    // The title of the card for work that no account was ever linked to.
+    // Said instead of accountsOff when the card already gives the address, in the note on earlier work.
+    accountsOffShort: "TaskForce works on this computer without an account.",
+    // The title of the card for the open work, linked to an account or not.
     thisComputer: "Your work on this computer",
-    linkedOffline: "This work is linked to a TaskForce account.",
+    // {email} is the address of the account, shown as text that can be selected.
+    linkedClosed: "Made with the TaskForce account {email}. Those accounts are closed: the work stays here.",
     // Work from an earlier version that the shell couldn't read: it stays on this computer, and we help open it.
-    earlierOff: "Work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it. Nothing has been deleted.",
-    linkedOfflineHint: "This version doesn't connect to accounts: the work keeps its link, and nothing goes to TaskForce's servers.",
+    earlierOff: "Work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it, or with any other question. Nothing has been deleted.",
+    // The same, when other work is already listed on this computer.
+    earlierOffOther: "Other work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it, or with any other question. Nothing has been deleted.",
     otherWorkDescriptionOff: "Each person, or each account, keeps their own work here. Opening another work restarts TaskForce on it.",
     openAsLabel: "Open as {name} ({email})",
     openLinkedTitle: "Open the work linked to {email}?",
