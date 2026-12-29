@@ -23,10 +23,13 @@ const FACTS = [
   { k: "Source code", v: "Open, under AGPL-3.0" },
 ];
 
+// Le Store installe un paquet MSIX : Windows lui donne son dossier (desktop/src/paths.ts, storeDataDir ; la famille du
+// paquet vient de l'identité d'electron-builder.yml). Ailleurs, le dossier d'Electron (app.getPath("userData")).
 const FOLDERS = [
-  { os: "Windows", path: "%APPDATA%\\TaskForce" },
+  { os: "Windows, from the Microsoft Store", path: "%LOCALAPPDATA%\\Packages\\TaskForceProject.TaskForce_9bkwj5xgjqyyy\\LocalState" },
+  { os: "Windows, with the installer", path: "%APPDATA%\\TaskForce" },
   { os: "macOS", path: "~/Library/Application Support/TaskForce" },
-  { os: "Linux", path: "~/.local/share/TaskForce" },
+  { os: "Linux", path: "~/.config/TaskForce" },
 ];
 
 const OUTBOUND = [
@@ -159,13 +162,17 @@ const FAQ: FaqItem[] = [
         <dl class="card-white divide-y divide-border px-6">
           {
             FOLDERS.map((f) => (
-              <div class="grid gap-1 py-4 sm:grid-cols-[7rem_1fr] sm:gap-6">
+              <div class="grid gap-1 py-4 sm:grid-cols-[11rem_1fr] sm:gap-6">
                 <dt class="text-[15px] font-medium">{f.os}</dt>
                 <dd class="font-mono text-[13px] break-all text-muted-foreground">{f.path}</dd>
               </div>
             ))
           }
         </dl>
+        <p class="t-small -mt-3">
+          Uninstalling the Microsoft Store version deletes its folder. To keep your work, download your workspace's file
+          in Settings first.
+        </p>
         <ul class="flex flex-col gap-3.5">
           {
             [
