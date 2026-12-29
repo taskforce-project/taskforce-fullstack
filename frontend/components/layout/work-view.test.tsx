@@ -196,16 +196,18 @@ describe("WorkView", () => {
     const { container } = render(<WorkView runId={100} />)
 
     const wheel = container.querySelector("[data-slot=dial]") as HTMLElement
+    // Le nombre, son mot dans une petite roue, sa légende dans une grande.
+    const said = () => [...wheel.querySelectorAll("span")].map((span) => span.textContent)
     expect(wheel).toHaveAttribute("aria-hidden", "true")
-    expect(wheel).toHaveTextContent("48tests passed")
+    expect(said()).toEqual(["48", "tests", "tests passed"])
 
     fireEvent.pointerEnter(within(steps()).getByText("Understand").closest("li") as HTMLElement)
-    expect(wheel).toHaveTextContent("1file read")
+    expect(said()).toEqual(["1", "file", "file read"])
     // Le runner n'a rien relevé : le nombre de fichiers changés n'est pas connu, il ne s'affiche pas.
     fireEvent.focus(within(steps()).getByRole("button", { name: /^Done Do / }))
     expect(wheel).toHaveTextContent(/^Do$/)
     fireEvent.pointerLeave(within(steps()).getAllByRole("list")[0])
-    expect(wheel).toHaveTextContent("48tests passed")
+    expect(said()).toEqual(["48", "tests", "tests passed"])
 
     // Un secteur désigné éclaire la ligne de son étape.
     fireEvent.pointerEnter(wheel.querySelectorAll("[data-slot=dial-segment]")[0])

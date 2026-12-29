@@ -22,8 +22,8 @@ const tests = (over: object = {}) => ({ command: "npm test", ran: true, passed: 
 /** Le nombre du moyeu : vrai, ou absent. */
 describe("missionFigure", () => {
   it("counts the files read, in the singular too", () => {
-    expect(missionFigure("understand", facts({ filesRead: 6 }), t)).toEqual({ value: "6", caption: "files read" })
-    expect(missionFigure("understand", facts({ filesRead: 1 }), t)).toEqual({ value: "1", caption: "file read" })
+    expect(missionFigure("understand", facts({ filesRead: 6 }), t)).toEqual({ value: "6", caption: "files read", unit: "files" })
+    expect(missionFigure("understand", facts({ filesRead: 1 }), t)).toEqual({ value: "1", caption: "file read", unit: "file" })
   })
 
   it("has no number when it isn't known, nor zero, nor for a plan", () => {
@@ -36,7 +36,7 @@ describe("missionFigure", () => {
   })
 
   it("counts the files the runner saw change, those past the cap of the list too", () => {
-    expect(missionFigure("do", facts({ changes: { mode: "repo", files: [file("a"), file("b")], more: 40 } }), t)).toEqual({ value: "42", caption: "files changed" })
+    expect(missionFigure("do", facts({ changes: { mode: "repo", files: [file("a"), file("b")], more: 40 } }), t)).toEqual({ value: "42", caption: "files changed", unit: "files" })
   })
 
   it("has no number for a step that didn't happen", () => {
@@ -46,10 +46,10 @@ describe("missionFigure", () => {
   })
 
   it.each([
-    ["all of them", tests(), { value: "48", caption: "tests passed" }],
-    ["one test", tests({ passedCount: 1, total: 1 }), { value: "1", caption: "test passed" }],
-    ["some of them", tests({ passed: false, passedCount: 45 }), { value: "45/48", caption: "tests passed" }],
-    ["none of them", tests({ passed: false, passedCount: 0 }), { value: "0/48", caption: "tests passed" }],
+    ["all of them", tests(), { value: "48", caption: "tests passed", unit: "tests" }],
+    ["one test", tests({ passedCount: 1, total: 1 }), { value: "1", caption: "test passed", unit: "test" }],
+    ["some of them", tests({ passed: false, passedCount: 45 }), { value: "45/48", caption: "tests passed", unit: "tests" }],
+    ["none of them", tests({ passed: false, passedCount: 0 }), { value: "0/48", caption: "tests passed", unit: "tests" }],
     ["an unknown count", tests({ passedCount: null, total: null }), null],
     ["tests that did not run", tests({ ran: false }), null],
     ["tests older than the files", tests({ stale: true }), null],
@@ -60,15 +60,15 @@ describe("missionFigure", () => {
 
   it("counts the requests of the step that waits, and says for whom", () => {
     const waiting = { states: { do: "waiting" as const }, changes: { mode: "repo" as const, files: [file("a")], more: 0 } }
-    expect(missionFigure("do", facts({ ...waiting, pending: [{ canDecide: true }] }), t)).toEqual({ value: "1", caption: "request for you" })
-    expect(missionFigure("do", facts({ ...waiting, pending: [{ canDecide: true }, { canDecide: false }] }), t)).toEqual({ value: "2", caption: "requests waiting" })
+    expect(missionFigure("do", facts({ ...waiting, pending: [{ canDecide: true }] }), t)).toEqual({ value: "1", caption: "request for you", unit: "request" })
+    expect(missionFigure("do", facts({ ...waiting, pending: [{ canDecide: true }, { canDecide: false }] }), t)).toEqual({ value: "2", caption: "requests waiting", unit: "requests" })
   })
 
   it("hands over files to review, then files changed once the person judged", () => {
     const changes = { mode: "repo" as const, files: [file("a"), file("b"), file("c")], more: 0 }
     const over = (outcome: "APPLIED" | null) => facts({ changes, run: { status: "DONE", tests: null, outcome }, states: { handover: outcome ? "done" : "waiting" } })
-    expect(missionFigure("handover", over(null), t)).toEqual({ value: "3", caption: "files to review" })
-    expect(missionFigure("handover", over("APPLIED"), t)).toEqual({ value: "3", caption: "files changed" })
+    expect(missionFigure("handover", over(null), t)).toEqual({ value: "3", caption: "files to review", unit: "files" })
+    expect(missionFigure("handover", over("APPLIED"), t)).toEqual({ value: "3", caption: "files changed", unit: "files" })
     expect(missionFigure("handover", facts({ changes, states: { handover: "failed" } }), t)).toBeNull()
   })
 })

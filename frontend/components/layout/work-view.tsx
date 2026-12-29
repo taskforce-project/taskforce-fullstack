@@ -282,8 +282,9 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
 
   return (
     <div className="@container mx-auto flex w-full max-w-4xl flex-col gap-5">
-      {/* La roue tient à côté de l'en-tête dans un volet, à côté des étapes en grand, et s'efface quand la place manque. */}
-      <div className="grid grid-cols-1 gap-x-4 gap-y-4 @min-[372px]:grid-cols-[136px_minmax(0,1fr)] @min-[660px]:grid-cols-[264px_minmax(0,1fr)] @min-[660px]:gap-x-9 @min-[660px]:gap-y-5">
+      {/* La roue tient à côté de l'en-tête dans un volet, à côté des étapes en grand, et s'efface quand la place manque. En grand,
+          elle suit la lecture : l'étape montrée reste en vue tant que la liste défile. */}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-4 @min-[372px]:grid-cols-[9.25rem_minmax(0,1fr)] @min-[660px]:grid-cols-[264px_minmax(0,1fr)] @min-[660px]:gap-x-9 @min-[660px]:gap-y-5">
         <header className="flex min-w-0 flex-col gap-1 @min-[372px]:col-start-2 @min-[372px]:row-start-1 @min-[372px]:justify-center @min-[660px]:col-span-full @min-[660px]:col-start-1">
           <h3 className="min-w-0 text-base font-semibold leading-snug text-foreground @min-[660px]:text-xl">
             {projectId === null ? key : (
@@ -323,7 +324,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
           figure={figure}
           live={running || waits}
           onPoint={setPointed}
-          className="hidden self-center @min-[372px]:col-start-1 @min-[372px]:row-start-1 @min-[372px]:block @min-[660px]:row-start-2 @min-[660px]:self-start"
+          className="hidden self-center @min-[372px]:col-start-1 @min-[372px]:row-start-1 @min-[372px]:block @min-[660px]:sticky @min-[660px]:top-4 @min-[660px]:row-start-2 @min-[660px]:self-start"
         />
 
         <section aria-label={t.steps} className="flex min-w-0 flex-col gap-1.5 @min-[372px]:col-span-full @min-[372px]:row-start-2 @min-[660px]:col-span-1 @min-[660px]:col-start-2">

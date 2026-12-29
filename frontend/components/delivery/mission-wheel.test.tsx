@@ -15,7 +15,7 @@ const DO = STEPS[2]
 describe("MissionWheel", () => {
   const wheel = (over: Partial<Parameters<typeof MissionWheel>[0]> = {}) => {
     const onPoint = vi.fn()
-    const { container } = render(<MissionWheel steps={STEPS} shown={DO} figure={{ value: "3", caption: "files changed" }} live onPoint={onPoint} {...over} />)
+    const { container } = render(<MissionWheel steps={STEPS} shown={DO} figure={{ value: "3", caption: "files changed", unit: "files" }} live onPoint={onPoint} {...over} />)
     return { container, onPoint, segments: [...container.querySelectorAll("[data-slot=dial-segment]")] }
   }
 
@@ -26,15 +26,21 @@ describe("MissionWheel", () => {
     expect(segments.map((segment) => segment.querySelector("path")?.classList.contains("fill-block-soft"))).toEqual([false, true, false, true, true])
   })
 
-  it("shows the number and what it counts", () => {
-    expect(wheel().container).toHaveTextContent("3files changed")
+  it("shows the number and what it counts: one word on a small wheel, the whole caption on a large one", () => {
+    const { container } = wheel()
+    const [value, unit, caption] = container.querySelectorAll("span")
+    expect(value).toHaveTextContent(/^3$/)
+    expect(unit).toHaveTextContent(/^files$/)
+    expect(unit).toHaveClass("text-xs", "@min-[660px]:hidden")
+    expect(caption).toHaveTextContent(/^files changed$/)
+    expect(caption).toHaveClass("hidden", "@min-[660px]:block")
   })
 
   it("makes a long number smaller", () => {
-    const { container } = wheel({ figure: { value: "45/48", caption: "tests passed" } })
+    const { container } = wheel({ figure: { value: "45/48", caption: "tests passed", unit: "tests" } })
     expect(container.querySelector("span")).toHaveClass("text-sm")
-    const { container: longer } = wheel({ figure: { value: "1204/1310", caption: "tests passed" } })
-    expect(longer.querySelector("span")).toHaveClass("text-[11px]")
+    const { container: longer } = wheel({ figure: { value: "1204/1310", caption: "tests passed", unit: "tests" } })
+    expect(longer.querySelector("span")).toHaveClass("text-xs")
   })
 
   it("says only the name of the step without a known number", () => {

@@ -9,6 +9,8 @@ type Counted = keyof FigureTexts
 export interface MissionFigure {
   readonly value: string
   readonly caption: string
+  /** Le même compte en un mot (« requests »), pour une roue trop petite pour la légende : la phrase est à côté. */
+  readonly unit: string
 }
 
 /** Ce qu'on sait de la mission : ce que le serveur et le runner ont relevé, jamais ce que l'agent dit de son travail. */
@@ -20,7 +22,7 @@ export interface FigureFacts {
 }
 
 const counted = (count: number, what: Counted, t: FigureTexts): MissionFigure =>
-  ({ value: String(count), caption: count === 1 ? t[what].one : t[what].many })
+  ({ value: String(count), ...(count === 1 ? { caption: t[what].one, unit: t[what].unitOne } : { caption: t[what].many, unit: t[what].unitMany }) })
 
 /** Les fichiers relevés par le runner, au-delà du plafond de la liste compris ; null quand il n'a rien relevé. */
 function changedFiles(changes: FigureFacts["changes"]): number | null {
@@ -35,7 +37,7 @@ function changedFiles(changes: FigureFacts["changes"]): number | null {
 function testsPassed(tests: FigureFacts["run"]["tests"], t: FigureTexts): MissionFigure | null {
   if (!tests?.ran || tests.stale || tests.passedCount == null || tests.total == null || tests.total === 0) return null
   if (tests.passedCount === tests.total) return counted(tests.total, "tests", t)
-  return { value: `${tests.passedCount}/${tests.total}`, caption: t.tests.many }
+  return { value: `${tests.passedCount}/${tests.total}`, caption: t.tests.many, unit: t.tests.unitMany }
 }
 
 /**

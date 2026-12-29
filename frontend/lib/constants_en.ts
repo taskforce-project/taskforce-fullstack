@@ -2498,12 +2498,12 @@ export const CONSTANTS_EN = {
     },
     // The true number of a step, at the center of the wheel, and what it counts.
     figures: {
-      filesRead: { one: "file read", many: "files read" },
-      filesChanged: { one: "file changed", many: "files changed" },
-      filesToReview: { one: "file to review", many: "files to review" },
-      tests: { one: "test passed", many: "tests passed" },
-      requestsForYou: { one: "request for you", many: "requests for you" },
-      requestsWaiting: { one: "request waiting", many: "requests waiting" },
+      filesRead: { one: "file read", many: "files read", unitOne: "file", unitMany: "files" },
+      filesChanged: { one: "file changed", many: "files changed", unitOne: "file", unitMany: "files" },
+      filesToReview: { one: "file to review", many: "files to review", unitOne: "file", unitMany: "files" },
+      tests: { one: "test passed", many: "tests passed", unitOne: "test", unitMany: "tests" },
+      requestsForYou: { one: "request for you", many: "requests for you", unitOne: "request", unitMany: "requests" },
+      requestsWaiting: { one: "request waiting", many: "requests waiting", unitOne: "request", unitMany: "requests" },
     },
     // A step that did not happen says so in a word.
     skipped: { understand: "Skipped", plan: "Skipped", do: "Nothing changed", check: "No tests", handover: "Nothing handed over" },
