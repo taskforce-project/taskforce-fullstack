@@ -211,7 +211,7 @@ class McpTokenServiceTest {
         service.storeInitialTokens(c,
             om.readTree("{\"access_token\":\"AT\",\"refresh_token\":\"RT\",\"expires_in\":3600}"),
             new McpTokenService.OAuthGrant("https://mcp.ex/mcp", "Team docs", "https://as.ex", "cid", "csecret",
-                "https://as.ex/token", "https://as.ex/revoke", "dcr", "https://mcp.ex/mcp"));
+                "https://as.ex/token", "https://as.ex/revoke", "dcr", "https://mcp.ex/mcp", true));
 
         verify(repository).save(c);
         assertThat(c.getConfig())
@@ -224,6 +224,7 @@ class McpTokenServiceTest {
             .contains("\"mcpRevocationEndpoint\":\"https://as.ex/revoke\"")
             .contains("\"mcpClientSource\":\"dcr\"")
             .contains("\"mcpName\":\"Team docs\"")
+            .contains("\"mcpWrites\":\"true\"")
             .doesNotContain("mcpToken\"").doesNotContain("mcpHeader");
     }
 

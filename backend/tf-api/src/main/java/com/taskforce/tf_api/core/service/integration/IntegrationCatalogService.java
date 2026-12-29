@@ -146,7 +146,8 @@ public class IntegrationCatalogService {
             d.capabilities(), d.description(), d.docsUrl(), d.setupHint(), d.websiteUrl(), d.mcpSuggestedUrl(),
             state, server == null ? null : server.accountLabel(), server == null ? null : server.scope().name(),
             p == null ? null : p.connection().wire(), admin, key, companyApp, writeChoice,
-            p == null ? null : p.blocked(), p == null || p.isTried(), live);
+            p == null ? null : p.blocked(), p == null || p.isTried(), live, server != null && server.yours(),
+            server != null && server.writes());
     }
 
     /**
@@ -178,7 +179,7 @@ public class IntegrationCatalogService {
         boolean connected = s.state() == ConnectionState.CONNECTED;
         return new ConnectorView(key, name, ConnectorCategory.CUSTOM_MCP.name(), ConnectorAuthType.MCP.name(), connected,
             List.of(), List.of("mcp"), host(s.url()), null, null, null, null, s.state().name(), s.accountLabel(),
-            s.scope().name(), null, null, null, false, false, null, true);
+            s.scope().name(), null, null, null, false, false, null, true, null, s.yours(), s.writes());
     }
 
     private static String host(String url) {

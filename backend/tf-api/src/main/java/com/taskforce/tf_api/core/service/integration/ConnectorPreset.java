@@ -1,6 +1,7 @@
 package com.taskforce.tf_api.core.service.integration;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import com.taskforce.tf_api.core.enums.ConnectionPath;
@@ -98,6 +99,17 @@ public record ConnectorPreset(
         Scopes s = scopes == null ? Scopes.NONE : scopes;
         List<String> chosen = writes ? s.write() : s.read();
         return chosen == null ? List.of() : chosen;
+    }
+
+    /**
+     * Une connexion faite à cette adresse, avec ces portées accordées (en minuscules), écrit-elle ? Par son adresse quand
+     * l'éditeur a une adresse de lecture seule, sinon par les portées de l'écriture ; faux quand rien ne le dit.
+     */
+    public boolean writesWith(String url, Set<String> granted) {
+        if (readUrl != null && !readUrl.isBlank() && serves(url)) return !bare(url).equals(bare(readUrl));
+        List<String> read = scopesFor(false);
+        return scopesFor(true).stream().filter(s -> !read.contains(s))
+            .anyMatch(s -> granted.contains(s.toLowerCase(Locale.ROOT)));
     }
 
     /** L'adresse à joindre : celle de la lecture seule quand l'éditeur en a une et que l'écriture n'est pas accordée. */

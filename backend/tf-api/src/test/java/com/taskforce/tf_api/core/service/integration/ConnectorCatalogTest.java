@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +45,21 @@ class ConnectorCatalogTest {
         catalogue = new ConnectorCatalog();
         // `build()` porte @PostConstruct : hors contexte Spring, on l'appelle nous-mêmes.
         catalogue.build();
+    }
+
+    @Test
+    @DisplayName("une connexion écrit-elle : par son adresse quand l'éditeur a une lecture seule, sinon par les portées accordées")
+    void writesWith() {
+        ConnectorPreset linear = catalogue.preset("linear").orElseThrow();
+        assertThat(linear.writesWith("https://mcp.linear.app/mcp", Set.of())).isTrue();
+        assertThat(linear.writesWith("https://mcp.linear.app/mcp/readonly/", Set.of("write"))).isFalse();
+
+        ConnectorPreset microsoft = catalogue.preset("microsoft-365").orElseThrow();
+        assertThat(microsoft.writesWith("https://graph.microsoft.com/v1.0", Set.of("files.read.all"))).isFalse();
+        assertThat(microsoft.writesWith("https://graph.microsoft.com/v1.0", Set.of("files.read.all", "files.readwrite.all")))
+            .isTrue();
+        assertThat(catalogue.preset("notion").orElseThrow().writesWith("https://mcp.notion.com/mcp", Set.of("default")))
+            .isFalse();
     }
 
     /** Les préréglages tels que le fichier les écrit, lus sans le catalogue : la source des comptes. */

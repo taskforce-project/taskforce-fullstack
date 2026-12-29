@@ -175,8 +175,12 @@ class McpConnectContractTest {
 
     /** Un geste « Connect » complet : le début du flux, le navigateur qui accepte, le retour, la fin dans l'app. */
     private String connect(McpOAuthService oauth, User person, boolean shared) {
+        return connect(oauth, person, shared, false);
+    }
+
+    private String connect(McpOAuthService oauth, User person, boolean shared, boolean writes) {
         String url = oauth.start(ws, person.getId(), new McpOAuthService.ConnectRequest(KEY, null, vendor.mcpUrl(), null,
-            null, shared, false, false, null), vendor.mcpUrl());
+            null, shared, writes, false, null), vendor.mcpUrl());
         Map<String, String> back = vendor.approve(url);
         return finish(oauth, person, oauth.callback(back.get("state"), back.get("code"), null, back.get("iss")));
     }
@@ -434,6 +438,28 @@ class McpConnectContractTest {
         assertThat(workspaceMcp.toolsFor(new AgentContext("acme", WS, ada.getId()))).isEmpty();
         assertThat(vendor.tokenRequests).anySatisfy(f -> assertThat(f).containsEntry("grant_type", "refresh_token"));
         assertThat(only(KEY, ada).getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+    }
+
+    @Test
+    @DisplayName("une reconnexion sans l'écriture ne la garde pas : la portée demandée et la connexion le disent")
+    void reconnectingWithoutWritesKeepsNoWrites() {
+        McpOAuthService oauth = services(server());
+        connect(oauth, ada, false, true);
+        assertThat(workspaceMcp.connectedServers(WS, ada.getId())).singleElement()
+            .satisfies(s -> assertThat(s.writes()).isTrue())
+            .satisfies(s -> assertThat(s.yours()).isTrue());
+
+        String url = oauth.start(ws, ada.getId(), new McpOAuthService.ConnectRequest(KEY, null, vendor.mcpUrl(), null,
+            null, false, false, false, null), vendor.mcpUrl());
+        Map<String, String> back = vendor.approve(url);
+        assertThat(finish(oauth, ada, oauth.callback(back.get("state"), back.get("code"), null, back.get("iss"))))
+            .isEqualTo("mcp=connected");
+
+        assertThat(back).containsEntry("scope", "read");
+        assertThat(config(only(KEY, ada))).containsEntry(McpTokenService.K_WRITES, "false");
+        assertThat(workspaceMcp.connectedServers(WS, ada.getId())).singleElement()
+            .satisfies(s -> assertThat(s.writes()).isFalse());
+        assertThat(workspaceMcp.connectedServers(WS, bob.getId())).isEmpty();
     }
 
     @Test

@@ -122,7 +122,12 @@ public class WorkspaceMcpService {
     /** Serveur MCP qu'une personne peut utiliser, lu sans appel réseau (pour le catalogue). {@code name} : serveur
      *  personnalisé seulement. */
     public record ConnectedServer(String connectorKey, String name, String url, ConnectionScope scope,
-                                  ConnectionState state, String accountLabel) {
+                                  ConnectionState state, String accountLabel, boolean yours, boolean writes) {
+        public ConnectedServer(String connectorKey, String name, String url, ConnectionScope scope,
+                               ConnectionState state, String accountLabel) {
+            this(connectorKey, name, url, scope, state, accountLabel, false, false);
+        }
+
         public ConnectedServer(String connectorKey, String name, String url) {
             this(connectorKey, name, url, ConnectionScope.WORKSPACE, ConnectionState.CONNECTED, null);
         }
@@ -201,7 +206,10 @@ public class WorkspaceMcpService {
         return tools;
     }
 
-    /** Serveurs MCP qu'une personne peut utiliser (les siens, ceux que l'espace partage), sans les sonder. */
+    /**
+     * Serveurs MCP qu'une personne peut utiliser (les siens, ceux que l'espace partage), sans les sonder : chacun dit si
+     * elle l'a fait elle-même et s'il écrit, pour qu'une reconnexion propose de rendre ce qu'il avait.
+     */
     @Transactional(readOnly = true)
     public List<ConnectedServer> connectedServers(Long workspaceId, Long userId) {
         List<ConnectedServer> out = new ArrayList<>();
@@ -209,10 +217,25 @@ public class WorkspaceMcpService {
             Map<String, String> config = readConfig(conn.getConfig());
             String url = config.getOrDefault(CONFIG_URL, "").trim();
             if (url.isEmpty() && conn.getState() != ConnectionState.WAITING_FOR_ADMIN) continue;
+            boolean yours = conn.getConnectedBy() != null && userId != null && userId.equals(conn.getConnectedBy().getId());
             out.add(new ConnectedServer(conn.getConnectorKey(), config.get(CONFIG_NAME), url, conn.getScope(),
-                conn.getState(), conn.getAccountLabel()));
+                conn.getState(), conn.getAccountLabel(), yours, writes(conn.getConnectorKey(), url, config)));
         }
         return out;
+    }
+
+    /**
+     * La connexion écrit-elle ? Pour l'API d'un éditeur, les portées qu'il a accordées ; sinon le choix gardé à la
+     * connexion, et pour une connexion qui ne l'a pas gardé, son adresse.
+     */
+    private boolean writes(String connectorKey, String url, Map<String, String> config) {
+        String kept = config.get(McpTokenService.K_WRITES);
+        if (McpTokenService.apiKind(config) == null && kept != null) return Boolean.parseBoolean(kept);
+        Set<String> granted = new HashSet<>();
+        for (String s : config.getOrDefault(McpTokenService.K_GRANTED, "").split("\\s+")) {
+            if (!s.isBlank()) granted.add(s.toLowerCase(Locale.ROOT));
+        }
+        return catalog.preset(connectorKey).map(p -> p.writesWith(url, granted)).orElse(false);
     }
 
     /** Invalide le cache d'un workspace, pour toutes ses personnes (après (dé)connexion d'un serveur MCP). */

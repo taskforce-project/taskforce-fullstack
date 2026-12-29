@@ -58,6 +58,8 @@ public class McpTokenService {
     static final String K_MCP_URL      = "mcpUrl";
     /** Un outil servi par l'API de son éditeur (Google Drive, Microsoft Graph) : pas de {@code resource}, et ses portées. */
     static final String K_API          = "apiKind";
+    /** L'écriture choisie à la connexion ({@code true}, {@code false}) : une reconnexion la propose sans la cocher. */
+    static final String K_WRITES       = "mcpWrites";
     static final String K_GRANTED      = "apiScope";
     // Clés de WorkspaceMcpService : nom d'un serveur personnalisé, jeton collé et son en-tête.
     static final String K_MCP_NAME      = WorkspaceMcpService.CONFIG_NAME;
@@ -208,6 +210,7 @@ public class McpTokenService {
         putOrRemove(config, K_REVOKE_EP, grant.revocationEndpoint());
         putOrRemove(config, K_CLIENT_SOURCE, grant.clientSource());
         putOrRemove(config, K_RESOURCE, grant.resource());
+        config.put(K_WRITES, String.valueOf(grant.writes()));
         applyTokens(config, tokenResponse, null);
         conn.setConfig(write(config));
         conn.setState(ConnectionState.CONNECTED);
@@ -241,7 +244,8 @@ public class McpTokenService {
 
     /** Ce que le retour du navigateur a obtenu, à garder avec les jetons. */
     public record OAuthGrant(String mcpUrl, String name, String issuer, String clientId, String clientSecret,
-                             String tokenEndpoint, String revocationEndpoint, String clientSource, String resource) {}
+                             String tokenEndpoint, String revocationEndpoint, String clientSource, String resource,
+                             boolean writes) {}
 
     /**
      * Révoque les jetons d'une connexion OAuth chez l'éditeur (RFC 7009), quand il offre la révocation : le jeton de
