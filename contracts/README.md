@@ -225,20 +225,34 @@ characters and bytes, `readAt` by the runner's clock), and `input`, the digest o
 too. A reading the gate refused is kept as well, with the error the agent received. The runner sends readings only to a
 server that gives the mission its sources: an older server would refuse the whole batch.
 
-A command leaves the agent's copy when the rule that judges one of its parts classes it neither as a read nor as a
-write in the copy, or when no rule does (`verifier/commands.ts`, the floor's own line). What it brings back is content
-from outside once the agent gets its result, whether it succeeded or not, whether a rule or a person let it run: the
-result is kept as an `action.result` of kind `output`, with `input`, the digest of the call that its decision carries
-too, also when the runner could not see the result in time and counts it as received. The runner sends it only to a
-server that says it keeps it (`keepsCommandOutputs` in the claim); with any other, the command counts from its start.
+A tool TaskForce does not know to stay in the copy leaves it (`STAYS_IN_COPY`, in `verifier/commands.ts`, the one list
+the gate and the verifier read): the file tools only when their facts are bounded in the copy, the commands part by
+part, the session's own housekeeping, what a background task returned (its start was judged), a sub-agent without
+`isolation`, and the web and TaskForce through their own path. A command leaves the agent's copy when it runs a program
+TaskForce knows to leave, whatever its class, or when the rule that judges one of its parts classes it neither as a read
+nor as a write in the copy, or when no rule does (the floor's own line). A workspace rule that keeps in the copy a
+program TaskForce cannot place is relied on, and the verification says so; for `npx` (and `npm exec`, `npm x`), which
+can fetch a package that is missing, it says that too. What an action that left brings back is content from outside once
+the agent gets its result, whether it succeeded or not, whether a rule or a person let it run, from its start for a
+sub-agent's call: the result is kept as an `action.result` of kind `output`, with `input`, the digest of the call that
+its decision carries too, also when the runner could not see the result in time and counts it as received. The runner
+sends it only to a server that says it keeps it (`keepsCommandOutputs` in the claim); with any other, the action counts
+from its start. A `user` line of Claude Code's output that the runner did not write and that is no tool result counts as
+content from outside too, except what Claude Code writes itself, known by its fields: a compaction's summary, the notice
+of a task the session started, a sub-agent's brief. The `note` of kind `agent` carries `outsideRule`, the version of
+this rule the runner follows: the verifier presumes that an action left only in a record that carries it, so that the
+rule can change later without accusing the records of an earlier version.
 
 The verifier reads both formats, and checks what the second adds: the format goes with the bundle's floor (the second
 with floor 2, the first without); each page's `host` is the host of its `url`, and its `source` is the one the
 mission's sources give, recomputed with the same code (`verifier/sources.ts`); after the first reading, the earlier of
 the first decision that allows the agent to read the web and the first reading that returned something, or whose
 request a person allowed, whatever came of it, every action of the agent carries `untrusted`; so it does after the first
-output of a command that left the copy, or, when the record keeps none for a command that its rules let leave, after
-the decision or the approval that let it run; and from the start when the task was imported from a company tool
+output of an action that left the copy, or, in a whole record that carries `outsideRule` and keeps no output for an
+action that a rule let leave, after the decision that let it run (an action a person allowed with no output in the
+record is said, never failed: the runner may have stopped waiting before the answer; a record with a gap says the
+actions that left could not be checked; a record without `outsideRule` says it was made before the rule); and from the
+start when the task was imported from a company tool
 (`mission.started.request.importedFrom`), when an agent wrote its text or one
 of its comments through TaskForce (`mission.started.request.writtenByAgent`, `commentByAgent`: the mission reads the
 comments with the task), or when a follow-up starts with
