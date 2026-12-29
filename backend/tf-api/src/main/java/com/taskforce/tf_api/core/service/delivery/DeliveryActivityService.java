@@ -175,7 +175,7 @@ public class DeliveryActivityService {
         String uncovered = null;
         if (ruling != null && ruling.coveredBy() != null) {
             DeliveryRunApproval agreement = approvalRepository.findByIdAndRunIdForUpdate(ruling.coveredBy(), run.getId()).orElse(null);
-            uncovered = DeliveryAgreements.refused(run, agreement, ruling, facts, judged);
+            uncovered = DeliveryAgreements.refused(run, agreement, ruling, facts, judged, LocalDateTime.now());
             if (uncovered == null) {
                 return covered(run, tool, summary, agreement, facts, judged);
             }

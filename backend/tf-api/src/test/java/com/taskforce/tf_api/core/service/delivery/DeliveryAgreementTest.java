@@ -228,6 +228,25 @@ class DeliveryAgreementTest {
     }
 
     @Test
+    @DisplayName("un accord donné il y a plus de quinze minutes ne couvre plus la pull request")
+    void an_old_approval_no_longer_covers() {
+        DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN);
+        RunnerApprovalRequest opening = pullRequest(agreement.getId(), facts("pr.open", "private"), "Done.");
+        LocalDateTime decided = agreement.getDecidedAt();
+
+        assertThat(DeliveryAgreements.refused(run, agreement, opening, List.of(facts("pr.open", "private")), null,
+            decided.plus(DeliveryAgreements.WINDOW).plusSeconds(1))).isEqualTo("the person approved it more than 15 minutes ago");
+        assertThat(DeliveryAgreements.refused(run, agreement, opening, List.of(facts("pr.open", "private")), null,
+            decided.plus(DeliveryAgreements.WINDOW))).isNotEqualTo("the person approved it more than 15 minutes ago");
+
+        agreement.setDecidedAt(LocalDateTime.now().minusMinutes(16));
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true, opening).status()).isEqualTo("PENDING");
+        assertThat(evidence("action.decided").getLast().get("notCovered").toString())
+            .contains("the person approved it more than 15 minutes ago");
+        assertThat(agreement.getUsedAt()).isNull();
+    }
+
+    @Test
     @DisplayName("« Push and open » : le choix entre au dossier, l'accord vaut une fois, et le runner le lit")
     void push_and_open_is_kept() {
         DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN);
@@ -397,7 +416,7 @@ class DeliveryAgreementTest {
         run.setStatus(DeliveryRunStatus.DONE);
 
         assertThat(DeliveryAgreements.refused(run, agreement, pullRequest(agreement.getId(), facts("pr.open", "private"), "Done."),
-            List.of(facts("pr.open", "private")), null)).isEqualTo("the mission has ended");
+            List.of(facts("pr.open", "private")), null, LocalDateTime.now())).isEqualTo("the mission has ended");
     }
 
     @Test

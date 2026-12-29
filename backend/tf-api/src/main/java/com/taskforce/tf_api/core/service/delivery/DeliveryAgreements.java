@@ -1,5 +1,7 @@
 package com.taskforce.tf_api.core.service.delivery;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +30,12 @@ import com.taskforce.tf_api.core.service.rules.RuleApprovers;
 final class DeliveryAgreements {
 
     static final String PUSH = "git.push";
+
+    /**
+     * Le temps qu'un accord couvre sa pull request après que la personne l'a donné : la poussée, la tête relue, puis
+     * l'ouverture. Au-delà, ce qu'elle a accordé a vieilli : la pull request se demande à part, avec sa carte.
+     */
+    static final Duration WINDOW = Duration.ofMinutes(15);
 
     private DeliveryAgreements() {
     }
@@ -93,13 +101,14 @@ final class DeliveryAgreements {
     /**
      * Pourquoi l'accord ne couvre pas cette pull request ; null quand il la couvre. Il la couvre quand il est de ce run, que
      * la mission tourne encore, qu'il accorde une poussée qui couvre la pull request avec « Push and open the pull
-     * request », sans obligation de plus, et qu'il n'a encore rien couvert ; que la demande ouvre la pull request avec les
+     * request », sans obligation de plus, qu'il n'a encore rien couvert, et que la personne l'a donné il y a moins de
+     * {@link #WINDOW} ; que la demande ouvre la pull request avec les
      * faits de la poussée, sur le dépôt du projet, dont la visibilité, privée ou publique, est celle que la personne a vue ;
      * que la pull request est celle que la personne a lue, à l'empreinte près ; et que les règles la demandent à la seule
      * personne qui a délégué.
      */
     static String refused(DeliveryRun run, DeliveryRunApproval agreement, RunnerApprovalRequest ruling,
-                          List<Map<String, String>> facts, RulesEngine.Decision judged) {
+                          List<Map<String, String>> facts, RulesEngine.Decision judged, LocalDateTime now) {
         if (agreement == null) {
             return "no such approval in this mission";
         }
@@ -115,6 +124,9 @@ final class DeliveryAgreements {
         }
         if (agreement.getUsedAt() != null) {
             return "the approval already covered a pull request";
+        }
+        if (agreement.getDecidedAt() == null || now.isAfter(agreement.getDecidedAt().plus(WINDOW))) {
+            return "the person approved it more than " + WINDOW.toMinutes() + " minutes ago";
         }
         if (agreement.obligations() != null) {
             return "the push needed more than the person who delegated";
