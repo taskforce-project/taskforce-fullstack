@@ -9,6 +9,10 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 /**
  * L'étape où en est une mission, des cinq du déroulé (comprendre, prévoir, faire, vérifier, rendre), calculée par le
  * serveur avec les règles de l'écran ({@code frontend/lib/delivery/mission-sequence.ts}, l'étape marquée « current ») :
@@ -188,6 +192,7 @@ public final class MissionSteps {
 
     static Nature toolNature(String tool, String text) {
         if ("Bash".equals(tool)) return commandNature(text);
+        if ("PowerShell".equals(tool)) return powershellNature(text);
         Nature known = NATIVE.get(tool);
         if (known != null) return known;
         Matcher mcp = MCP_TOOL.matcher(tool);
@@ -200,6 +205,38 @@ public final class MissionSteps {
         if (CONNECTOR_READS.matcher(name).find()) return Nature.READ;
         if (CONNECTOR_CHANGES.matcher(name).find()) return Nature.CHANGE;
         return Nature.NEUTRAL;
+    }
+
+    // ------------------------------------------------------------------------------------------------ par PowerShell
+
+    private static final ObjectMapper JSON = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+    /** Ce qui lance plus que les morceaux qu'on découpe, ou ce qu'on ne sait pas découper : un bloc, une sous-expression. */
+    private static final Pattern POWERSHELL_MORE = Pattern.compile("[`{}&]|\\$\\(|@[('\"{]");
+    /** Un flux renvoyé dans un autre ({@code 2>&1}) : ce n'est pas un appel. */
+    private static final Pattern MERGED_STREAMS = Pattern.compile("[0-9*]>&[0-9]");
+
+    /**
+     * Une commande lancée par l'outil PowerShell : lue comme par Bash quand sa forme est simple, des morceaux séparés par
+     * {@code ;} ou {@code |} sans bloc, sans sous-expression ni appel par {@code &}. Dans le doute, rien de notable. Une
+     * demande porte la ligne elle-même ; la chronologie, les arguments de l'outil, d'où la ligne se lit, et rien quand ils
+     * sont coupés.
+     */
+    static Nature powershellNature(String text) {
+        String line = powershellLine(text);
+        if (line == null || POWERSHELL_MORE.matcher(MERGED_STREAMS.matcher(line).replaceAll("")).find()) return Nature.NEUTRAL;
+        return commandNature(line);
+    }
+
+    /** La ligne de commande : le texte lui-même, ou le {@code command} de ses arguments ; null quand ils ne se lisent pas. */
+    static String powershellLine(String text) {
+        String trimmed = jsTrim(text == null ? "" : text);
+        if (!trimmed.startsWith("{")) return trimmed;
+        try {
+            JsonNode command = JSON.readTree(trimmed).get("command");
+            return command != null && command.isTextual() ? command.asText() : null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ------------------------------------------------------------------------------------------- une ligne de commande

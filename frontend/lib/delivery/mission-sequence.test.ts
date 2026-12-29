@@ -222,6 +222,18 @@ describe("Sentences, never commands", () => {
     ["TaskUpdate", '{"taskId":"1","status":"completed"}', "Made a to-do list"],
     ["EnterPlanMode", "", "Started planning"],
     ["ExitPlanMode", '{"plan":"x"}', "Proposed a plan"],
+    // Une commande par PowerShell : ses arguments dans la chronologie, la ligne seule dans une demande.
+    ["PowerShell", '{"command":"npm test","description":"Run the tests"}', "Ran the project's tests"],
+    ["PowerShell", "npx vitest run", "Ran the project's tests"],
+    ["PowerShell", '{"command":"cd frontend; npm run lint 2>&1 | Select-Object -Last 20"}', "Checked the code"],
+    ["PowerShell", '{"command":"Get-ChildItem -Name src"}', "Ran a command"],
+    // Dans le doute, une commande sans plus : un bloc, un appel par &, une sous-expression, des arguments coupés.
+    ["PowerShell", '{"command":"Get-ChildItem | ForEach-Object { npm test }"}', "Ran a command"],
+    ["PowerShell", '{"command":"& ./build.ps1; npm test"}', "Ran a command"],
+    ["PowerShell", '{"command":"npm test $(Get-Date)"}', "Ran a command"],
+    ["PowerShell", '{"command":"npm test @(1)"}', "Ran a command"],
+    ["PowerShell", '{"command":"npm te', "Ran a command"],
+    ["PowerShell", '{"description":"x"}', "Ran a command"],
     ["Task", '{"prompt":"x"}', "Asked a helper to look into it"],
     ["Agent", '{"prompt":"x"}', "Asked a helper to look into it"],
     ["Skill", '{"skill":"x"}', "Used one of its skills"],

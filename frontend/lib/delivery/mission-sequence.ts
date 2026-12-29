@@ -175,6 +175,7 @@ const NATIVE: Readonly<Record<string, (text: string) => Gesture>> = {
   Agent: () => neutral("helper"),
   Skill: () => neutral("skill"),
   Bash: (text) => commandGesture(text),
+  PowerShell: (text) => powershellGesture(text),
 }
 
 /** Les outils qui relisent la liste de tâches de l'agent : ils ne disent rien de la mission, et la laissent où elle en est. */
@@ -346,6 +347,32 @@ function commandGesture(line: string): Gesture {
     if (found && (best === null || RANK[found.nature] > RANK[best.nature])) best = found
   }
   return best ?? COMMAND
+}
+
+/** Ce qui lance plus que les morceaux qu'on découpe, ou ce qu'on ne sait pas découper : un bloc, une sous-expression. */
+const POWERSHELL_MORE = /[`{}&]|\$\(|@[('"{]/
+
+/** La ligne de commande : le texte lui-même, ou le `command` de ses arguments ; null quand ils ne se lisent pas. */
+function powershellLine(text: string): string | null {
+  const trimmed = text.trim()
+  if (!trimmed.startsWith("{")) return trimmed
+  try {
+    const command: unknown = (JSON.parse(trimmed) as Record<string, unknown>).command
+    return typeof command === "string" ? command : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Une commande lancée par l'outil PowerShell : lue comme par Bash quand sa forme est simple, des morceaux séparés par `;` ou
+ * `|` sans bloc, sans sous-expression ni appel par `&` (un flux renvoyé, `2>&1`, n'en est pas un). Dans le doute, une
+ * commande, sans plus. Une demande porte la ligne elle-même ; la chronologie, les arguments de l'outil, d'où la ligne se lit,
+ * et rien quand ils sont coupés.
+ */
+function powershellGesture(text: string): Gesture {
+  const line = powershellLine(text)
+  return line === null || POWERSHELL_MORE.test(line.replace(/[0-9*]>&[0-9]/g, "")) ? COMMAND : commandGesture(line)
 }
 
 function toolGesture(tool: string, text: string, run: SequencedRun): Gesture {
