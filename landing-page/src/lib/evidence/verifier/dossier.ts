@@ -3,7 +3,7 @@ import {
   bundleDigest, canonicalJson, decideAll, firstBrokenLink, floorVersion, type ChainedEvent, type Facts, type Json, type RulesBundle,
 } from "../engine/rules-engine.js";
 import { bindingCall } from "./binding";
-import { keptByTheirRules, leavesCopy } from "./commands";
+import { keptByTheirRules, leavesCopy, mayFetch } from "./commands";
 import { concat, ed25519Key, ed25519Supported, fromBase64, sha256, text, utf8, verifyEd25519, type Bytes } from "./crypto";
 import { hostOf, sourceOf, type ProvidedSource } from "./sources";
 
@@ -742,19 +742,41 @@ export interface WebCheck {
    */
   readonly followUp: { readonly of: number | null; readonly outside: readonly string[] } | null;
   /**
-   * Le premier résultat d'une commande sortie de la copie que l'agent a reçu, dans un dossier du second format : le
-   * premier que le runner garde (`output`) ; ou, pour une commande que les règles laissent sortir et dont le dossier ne garde
-   * aucun résultat, la décision qui l'a laissée partir, ou l'accord de la personne. Ce qu'elle rapporte est un contenu du
-   * dehors, que la commande réussisse ou non, qu'une règle ou une personne l'ait laissée partir.
+   * Le premier résultat d'une action sortie de la copie que l'agent a reçu, dans un dossier du second format : le premier
+   * que le runner garde (`output`) ; ou, dans un dossier qui dit suivre la règle ({@link WebCheck.before}), entier, pour une
+   * action que les règles laissent sortir et dont le dossier ne garde aucun résultat, la décision qui l'a laissée partir, ou
+   * l'accord de la personne. Ce qu'elle rapporte est un contenu du dehors, qu'elle réussisse ou non, qu'une règle ou une
+   * personne l'ait laissée partir.
    */
   readonly firstCommand: number | null;
-  /** Les résultats de commandes sorties de la copie que le dossier garde. */
+  /** Les résultats d'actions sorties de la copie que le dossier garde. */
   readonly commands: number;
   /**
-   * Les commandes de l'agent qu'une règle de l'espace garde dans la copie, pour un programme que TaskForce ne sait pas sortir :
-   * TaskForce croit la règle. Leurs événements, et les identifiants de ces règles.
+   * Le dossier ne dit pas suivre la règle par laquelle TaskForce compte ce que les outils de l'agent rapportent du dehors
+   * (`outsideRule`, dans la note du runner sur l'agent) : il vient d'un runner d'avant. Vrai seulement quand une action que
+   * ces règles font sortir y a été laissée partir : rien ne s'en présume, et le verdict le dit, sans échec.
+   */
+  readonly before: boolean;
+  /**
+   * Dans un dossier qui dit suivre la règle, des événements du runner ne sont jamais arrivés, et une action sortie de la copie
+   * n'y a pas de résultat : il a pu s'y perdre, rien ne s'en présume, et la vérification dit qu'elle n'a pas pu se faire.
+   */
+  readonly unchecked: boolean;
+  /**
+   * Dans un dossier complet qui dit suivre la règle, les accords de la personne (`human.decision`) pour une action sortie de la
+   * copie dont le dossier ne garde aucun résultat : TaskForce ne sait pas si elle est partie. Un avertissement, jamais un échec.
+   */
+  readonly approvedUnseen: readonly number[];
+  /**
+   * Les commandes de l'agent qu'une règle de l'espace garde dans la copie, pour un programme dont TaskForce ne sait pas où il
+   * va : TaskForce s'en remet à la règle. Leurs événements, et les identifiants de ces règles.
    */
   readonly trusted: { readonly seqs: readonly number[]; readonly rules: readonly string[] };
+  /**
+   * Les mêmes, pour un programme qui peut aller chercher ce qui manque au projet (`npx`, `CAN_LEAVE`) : TaskForce s'en remet
+   * à la règle là aussi, et la page dit ce que la règle couvre.
+   */
+  readonly fetches: { readonly seqs: readonly number[]; readonly rules: readonly string[] };
   /**
    * Les décisions de l'agent, après cette lecture ou ce résultat, ou dès le début d'une tâche importée, d'une tâche qu'un agent a écrite
    * ou d'une reprise qui part avec un contenu du dehors, qui ne portent pas `untrusted`.
@@ -966,18 +988,21 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
     && textFacts(data.facts) && !cutFacts(data.facts as Facts[]) && leavesCopy(judged, data.facts as Facts[]);
   const askedCommands = new Map<number, ChainedEvent>();
   const presumed: number[] = [];
+  const approved: number[] = [];
   const trusted = { seqs: [] as number[], rules: new Set<string>() };
+  const fetches = { seqs: [] as number[], rules: new Set<string>() };
   if (format === FORMAT_2) {
     for (const event of kept) {
       const data = dataOf(event);
       if (!data) continue;
-      // Une commande que la règle de l'espace garde dans la copie : TaskForce la croit, et la page le dit.
+      // Une commande que la règle de l'espace garde dans la copie : TaskForce s'en remet à elle, et la page le dit.
       if (event.type === "action.decided" && data.kind === "decision" && judged !== null && Array.isArray(data.facts) && data.facts.length > 0
         && textFacts(data.facts) && !cutFacts(data.facts as Facts[])) {
         const ids = keptByTheirRules(judged, data.facts as Facts[]);
         if (ids.length > 0) {
-          trusted.seqs.push(event.seq);
-          for (const id of ids) trusted.rules.add(id);
+          const group = mayFetch(data.facts as Facts[]) ? fetches : trusted;
+          group.seqs.push(event.seq);
+          for (const id of ids) group.rules.add(id);
         }
       }
       if (event.type === "action.decided" && data.kind === "decision" && data.effect === "allow" && leftCopy(data)
@@ -986,11 +1011,25 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
       if (event.type === "action.decided" && typeof data.approval === "number" && leftCopy(data)) askedCommands.set(data.approval, event);
       const asked = typeof data.approval === "number" ? askedCommands.get(data.approval) : undefined;
       if (event.type === "human.decision" && data.decision === "ALLOWED" && asked !== undefined) {
-        if (!shownAfter(dataOf(asked)?.input, event.seq)) presumed.push(event.seq);
+        if (!shownAfter(dataOf(asked)?.input, event.seq)) approved.push(event.seq);
         askedCommands.delete(data.approval as number);
       }
     }
   }
+  // La règle que le dossier dit suivre, dès le début, dans la note que le runner envoie sur l'agent : sans elle, il vient d'un
+  // runner d'avant, qui ne comptait pas ce que les outils rapportent, et rien ne s'en présume. Rien non plus dans un dossier
+  // sans fin (le runner s'est arrêté avant de rendre ce qu'il attendait), ni dans un dossier dont des événements du runner ne
+  // sont jamais arrivés : le résultat a pu s'y perdre, et la page dit que ces commandes n'ont pas pu se vérifier. Un accord
+  // de la personne sans résultat au dossier ne présume rien : le runner a pu cesser d'attendre avant lui, et la commande ne
+  // pas partir ; la page le dit. Une action qu'une règle a laissée partir, elle, a eu son résultat.
+  const follows = kept.some((e) => e.type === "note" && dataOf(e)?.kind === "agent" && typeof dataOf(e)?.outsideRule === "number");
+  const ended = kept.some((e) => e.type === "mission.ended");
+  const gapped = kept.some((e) => e.type === "note" && dataOf(e)?.kind === "gap");
+  const would = presumed.length > 0 || approved.length > 0;
+  const before = would && !follows;
+  const unchecked = would && follows && ended && gapped;
+  const approvedUnseen = follows && ended && !gapped ? approved : [];
+  if (!follows || !ended || gapped) presumed.length = 0;
   const firstCommand = [outputs[0]?.seq, ...presumed].reduce<number | null>((min, seq) =>
     (seq === undefined || (min !== null && min <= seq) ? min : seq), null);
   const afterOutside = first === undefined || (firstCommand !== null && firstCommand < first.seq)
@@ -1002,7 +1041,8 @@ function webCheck(format: string, kept: readonly ChainedEvent[], rules: RulesBun
       && data.facts.some((part) => isObj(part) && part.actor === "agent" && part.untrusted !== "true");
   }).map((e) => e.seq);
   return { formatMismatch, newerFloor, differ, firstRead: first?.seq ?? null, importedFrom, writtenByAgent, commentByAgent, followUp,
-    firstCommand, commands: outputs.length, trusted: { seqs: trusted.seqs, rules: [...trusted.rules] }, untrusted, unjudged, reads };
+    firstCommand, commands: outputs.length, before, unchecked, approvedUnseen, trusted: { seqs: trusted.seqs, rules: [...trusted.rules] },
+    fetches: { seqs: fetches.seqs, rules: [...fetches.rules] }, untrusted, unjudged, reads };
 }
 
 /** Ce que l'ordre des notes du témoin dit d'un dossier changé après coup (c-a). */
@@ -1290,14 +1330,16 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
       decisions.set(data.approval, event);
     }
   }
-  const fingerprint = (delivery: unknown): string => {
+  const fingerprint = (delivery: unknown, files: boolean): string => {
     const d = isObj(delivery) ? delivery : {};
     const sha = (ref: unknown): Json => (isObj(ref) && typeof ref.sha256 === "string" ? ref.sha256 : null);
-    // Le nombre de fichiers que la carte a dit, que l'accord couvre ; un dossier d'avant ne le porte d'aucun côté.
+    // Le nombre de fichiers que la carte a dit, que l'accord couvre, quand les deux côtés le portent : un serveur d'avant ne
+    // l'écrivait pas, et une mission à cheval sur sa mise à jour le porte d'un seul côté.
     return canonicalJson({ title: sha(d.title), body: sha(d.body), head: (d.head ?? null) as Json, base: (d.base ?? null) as Json,
       repo: (d.repo ?? null) as Json, commits: (d.commits ?? null) as Json, messages: sha(d.messages),
-      files: (typeof d.files === "number" ? d.files : null) as Json });
+      ...(files ? { files: d.files as Json } : {}) });
   };
+  const counted = (delivery: unknown): boolean => isObj(delivery) && typeof delivery.files === "number";
   const used = new Set<number>();
   const checks: CoverCheck[] = [];
   for (const event of kept) {
@@ -1323,7 +1365,8 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
       const now = isObj(data.delivery) ? data.delivery.visibility : undefined;
       if ((shown !== "private" && shown !== "public") || now !== shown || facts.length !== 1 || !isObj(facts[0])
         || facts[0].repoVisibility !== shown) return "visibility";
-      if (fingerprint(asked.delivery) !== fingerprint(data.delivery)) return "otherPullRequest";
+      const files = counted(asked.delivery) && counted(data.delivery);
+      if (fingerprint(asked.delivery, files) !== fingerprint(data.delivery, files)) return "otherPullRequest";
       if (!pushed || canonicalJson({ ...pushed, action: "pr.open" } as Json) !== canonicalJson(facts[0] as Json)) return "otherFacts";
       if (rules && textFacts(facts)) {
         const judged = decideAll(rules, facts as Facts[]);
@@ -1802,14 +1845,37 @@ function webLines(web: WebCheck): Line[] {
     lines.push({ level: "warn", text: `${web.unjudged.length === 1 ? "Event" : "Events"} ${seqs(web.unjudged)}: the agent read the web with no decision in this record that judged ${web.unjudged.length === 1 ? "it" : "them"} (a gap in the record can explain it).` });
   }
   if (web.commands > 0 && web.untrusted.length === 0) {
-    lines.push({ level: "info", text: `${web.commands === 1 ? "1 command" : `${web.commands} commands`} left the agent's copy: what ${web.commands === 1 ? "it" : "each"} brought back counts as content from outside once the agent got it, whether it succeeded or not.` });
+    lines.push({ level: "info", text: `${web.commands === 1 ? "1 command" : `${web.commands} commands`} left the agent's copy: what ${web.commands === 1 ? "it" : "each"} brought back counts as content from outside once the agent got it, whether it succeeded or not. ${web.commands === 1 ? "From then on" : "From the first one on"}, every action of the agent was judged knowing that.` });
   }
   if (web.trusted.seqs.length > 0) {
+    // TaskForce ne sait pas où va le programme : il s'en remet à la règle de l'espace, et dit ce qu'il en coûte si elle se trompe.
     const one = web.trusted.seqs.length === 1;
+    const single = web.trusted.rules.length === 1;
     const ids = web.trusted.rules.map((id) => `\`${id}\``).join(", ");
+    const says = single ? `The workspace's rule ${ids} says` : `The workspace's rules ${ids} say`;
     lines.push({ level: "info", text: one
-      ? `Event ${seqs(web.trusted.seqs)}: a command stayed in the agent's copy by the class the workspace's rule gives it (${ids}). TaskForce does not know this program to leave, so it takes the rule at its word.`
-      : `Events ${seqs(web.trusted.seqs)}: commands stayed in the agent's copy by the class the workspace's rules give them (${ids}). TaskForce does not know these programs to leave, so it takes the rules at their word.` });
+      ? `${says} the command of event ${seqs(web.trusted.seqs)} stays in the agent's copy. TaskForce cannot tell where this program goes, so it relies on ${single ? "that rule: if the rule is" : "those rules: if they are"} wrong, what the command brought back did not count as content from outside.`
+      : `${says} the commands of events ${seqs(web.trusted.seqs)} stay in the agent's copy. TaskForce cannot tell where these programs go, so it relies on ${single ? "that rule: if the rule is wrong, what the commands" : "those rules: if a rule is wrong, what its commands"} brought back did not count as content from outside.` });
+  }
+  if (web.fetches.seqs.length > 0) {
+    // Un programme qui peut aller chercher ce qui manque au projet : TaskForce le sait, et s'en remet à la règle de l'espace.
+    const one = web.fetches.seqs.length === 1;
+    const single = web.fetches.rules.length === 1;
+    const ids = web.fetches.rules.map((id) => `\`${id}\``).join(", ");
+    const says = single ? `The workspace's rule ${ids} says` : `The workspace's rules ${ids} say`;
+    lines.push({ level: "info", text: `${says} the ${one ? "command" : "commands"} of ${one ? "event" : "events"} ${seqs(web.fetches.seqs)} ${one ? "stays" : "stay"} in the agent's copy. npx can fetch a package that is missing: TaskForce relies on the workspace's ${single ? "rule" : "rules"} here.` });
+  }
+  if (web.before) {
+    lines.push({ level: "info", text: "This record was made before TaskForce counted what commands bring back." });
+  }
+  if (web.unchecked) {
+    lines.push({ level: "warn", text: "Some events from the runner never arrived: TaskForce could not check the commands that left the agent's copy." });
+  }
+  if (web.approvedUnseen.length > 0) {
+    const one = web.approvedUnseen.length === 1;
+    lines.push({ level: "warn", text: one
+      ? `Event ${seqs(web.approvedUnseen)}: this approved command has no result in the record: TaskForce cannot tell whether it ran.`
+      : `Events ${seqs(web.approvedUnseen)}: these approved commands have no result in the record: TaskForce cannot tell whether they ran.` });
   }
   if (web.reads > 0 && web.differ.length === 0 && web.untrusted.length === 0) {
     lines.push({ level: "info", text: `${web.reads === 1 ? "1 reading" : `${web.reads} readings`} of the web ${web.reads === 1 ? "is" : "are"} kept with what left and the fingerprint of what came back: what a page says is not checked.` });

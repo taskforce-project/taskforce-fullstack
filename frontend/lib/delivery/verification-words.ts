@@ -499,6 +499,20 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     const words = web.trusted.rules.length === 1 ? (one ? v.keptByRuleOne : v.keptByRule) : (one ? v.keptByRulesOne : v.keptByRules)
     lines.push({ text: fillText(words, { seq: web.trusted.seqs[0] ?? "?", seqs: web.trusted.seqs.join(", "), rules }), tone: "muted" })
   }
+  // npx, npm exec, npm x : TaskForce sait qu'ils peuvent aller chercher un paquet qui manque, et s'en remet à la règle de l'espace.
+  if (web.fetches.seqs.length > 0) {
+    const rules = web.fetches.rules.join(", ")
+    const one = web.fetches.seqs.length === 1
+    const words = web.fetches.rules.length === 1 ? (one ? v.fetchesOne : v.fetches) : (one ? v.fetchesRulesOne : v.fetchesRules)
+    lines.push({ text: fillText(words, { seq: web.fetches.seqs[0] ?? "?", seqs: web.fetches.seqs.join(", "), rules }), tone: "muted" })
+  }
+  // Ce que le vérificateur ne présume pas : un dossier d'avant la règle, un trou, un accord sans résultat.
+  if (web.before) lines.push({ text: v.madeBefore, tone: "muted" })
+  if (web.unchecked) lines.push({ text: v.commandsUnchecked, tone: "warn" })
+  if (web.approvedUnseen.length > 0) {
+    lines.push({ text: web.approvedUnseen.length === 1 ? fillText(v.approvedUnseenOne, { seq: web.approvedUnseen[0] ?? "?" })
+      : fillText(v.approvedUnseen, { seqs: web.approvedUnseen.join(", ") }), tone: "warn" })
+  }
   if (web.unjudged.length > 0) {
     lines.push({ text: web.unjudged.length === 1 ? fillText(v.webUnjudgedOne, { seq: web.unjudged[0] ?? "?" })
       : fillText(v.webUnjudged, { count: web.unjudged.length, seqs: web.unjudged.join(", ") }), tone: "muted" })
