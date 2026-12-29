@@ -1298,6 +1298,23 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("le résultat d'une commande sortie de la copie entre au seul dossier, avec l'empreinte de son entrée")
+        void a_command_output_keeps_its_input() throws Exception {
+            String input = "sha256:" + "4".repeat(64);
+            boolean kept = service.runnerEvent(run, new RunnerEventsRequest.Event("output", "Bash",
+                "The agent got the output of a command that left the copy.", null, null, 1, null, input, null, null, null, null, null));
+
+            assertThat(kept).isTrue();
+            assertThat(stored.getFirst().getType()).isEqualTo("action.result");
+            assertThat(stored.getFirst().getActorKind()).isEqualTo("agent");
+            JsonNode output = data(0);
+            assertThat(output.get("kind").asText()).isEqualTo("output");
+            assertThat(output.get("tool").asText()).isEqualTo("Bash");
+            assertThat(output.get("input").asText()).isEqualTo(input);
+            assertThat(output.get("text").asText()).isEqualTo("The agent got the output of a command that left the copy.");
+        }
+
+        @Test
         @DisplayName("une recherche garde sa requête et les adresses trouvées")
         void a_search_keeps_its_query_and_what_it_found() throws Exception {
             service.runnerEvent(run, new RunnerEventsRequest.Event("read", "WebSearch", "spring boot 4 jackson", null, null, 1, null,

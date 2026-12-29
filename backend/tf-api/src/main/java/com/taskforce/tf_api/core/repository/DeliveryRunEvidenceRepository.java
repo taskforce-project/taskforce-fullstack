@@ -36,6 +36,14 @@ public interface DeliveryRunEvidenceRepository extends JpaRepository<DeliveryRun
     boolean existsWebReadIn(@Param("runIds") Collection<Long> runIds);
 
     /**
+     * Un de ces dossiers garde-t-il le résultat d'une commande sortie de la copie (ADR-032), un {@code action.result} de genre
+     * {@code output}, reçu par l'agent ou compté comme reçu ? Ce qu'une reprise de leur chaîne a déjà en main du dehors.
+     */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM delivery_run_evidence e WHERE e.run_id IN (:runIds) "
+        + "AND e.type = 'action.result' AND CAST(e.data AS jsonb) ->> 'kind' = 'output')", nativeQuery = true)
+    boolean existsCommandOutputIn(@Param("runIds") Collection<Long> runIds);
+
+    /**
      * Les dossiers d'avant la 1.18 dont la chaîne nomme ce courriel (R159, second tour, N4) : comme acteur, ou comme une
      * valeur de ses données ({@code pattern} : le courriel entre guillemets, échappé pour LIKE). Avant la 1.18, la chaîne
      * nommait les personnes par leur courriel ; son {@code mission.started} n'a pas de {@code accountable}. Sans tenir

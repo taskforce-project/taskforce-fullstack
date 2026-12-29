@@ -130,7 +130,8 @@ public class MissionEvidenceService {
         Map.entry("start", "note"), Map.entry("text", "note"), Map.entry("tool", "action.requested"),
         Map.entry("error", "action.result"), Map.entry("denied", "action.decided"), Map.entry("decision", "action.decided"),
         Map.entry("exit", "exit.result"), Map.entry("limit", "limit.reached"), Map.entry("test", "test.result"),
-        Map.entry("brief", "note"), Map.entry("agent", "note"), Map.entry("read", "action.result"));
+        Map.entry("brief", "note"), Map.entry("agent", "note"), Map.entry("read", "action.result"),
+        Map.entry("output", "action.result"));
 
     private final DeliveryRunEvidenceRepository repository;
     private final DeliveryRunRepository runRepository;
@@ -1020,6 +1021,15 @@ public class MissionEvidenceService {
     @Transactional(readOnly = true)
     public boolean readTheWeb(Collection<Long> runIds) {
         return !runIds.isEmpty() && repository.existsWebReadIn(runIds);
+    }
+
+    /**
+     * Une de ces missions a-t-elle reçu le résultat d'une commande sortie de la copie (ADR-032) ? Son dossier le garde,
+     * réussie ou non : une reprise de leur chaîne part avec ce contenu du dehors en main, comme après une lecture du web.
+     */
+    @Transactional(readOnly = true)
+    public boolean ranCommandsOut(Collection<Long> runIds) {
+        return !runIds.isEmpty() && repository.existsCommandOutputIn(runIds);
     }
 
     /**

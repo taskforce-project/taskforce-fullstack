@@ -31,8 +31,10 @@ public record RunnerEventsRequest(
      *                (une règle, au seul dossier de preuve), {@code exit} (une sortie faite ou non par le runner),
      *                {@code limit} (le plafond d'événements du runner atteint), {@code test} (les tests du projet lancés
      *                par le runner après l'agent, S1), {@code brief} (le texte remis à l'agent, au seul dossier) ou
-     *                {@code agent} (l'agent réellement lancé : sa version, son modèle, sa session), ou {@code read} (une
-     *                lecture du web à son résultat, au seul dossier, ADR-032)
+     *                {@code agent} (l'agent réellement lancé : sa version, son modèle, sa session), {@code read} (une
+     *                lecture du web à son résultat, au seul dossier, ADR-032) ou {@code output} (l'agent a reçu le
+     *                résultat d'une commande sortie de la copie, ou il compte comme reçu ; au seul dossier, ADR-032) :
+     *                {@code input} porte l'empreinte de son entrée, la même que celle de la décision qui l'a jugée
      * @param effect  pour {@code decision}, l'effet de la règle ; pour {@code exit}, ce qui s'est passé : {@code allow}
      *                si la sortie est faite, {@code deny} sinon
      * @param rule    pour {@code decision}, la règle qui l'a donnée ; absente quand aucune ne s'applique
@@ -50,8 +52,8 @@ public record RunnerEventsRequest(
      */
     public record Event(
         @NotBlank
-        @Pattern(regexp = "start|text|tool|error|denied|decision|exit|limit|test|brief|agent|read",
-            message = "kind must be start, text, tool, error, denied, decision, exit, limit, test, brief, agent or read")
+        @Pattern(regexp = "start|text|tool|error|denied|decision|exit|limit|test|brief|agent|read|output",
+            message = "kind must be start, text, tool, error, denied, decision, exit, limit, test, brief, agent, read or output")
         String kind,
 
         @Size(max = 120)
