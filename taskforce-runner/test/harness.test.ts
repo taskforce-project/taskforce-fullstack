@@ -516,6 +516,14 @@ describe("la poussée et la pull request, en un accord", () => {
     }
   });
 
+  it("des commits qui ne tiennent pas sur la carte : la poussée se demande seule et dit combien partent", async () => {
+    const sent: Ruling[] = [];
+    await judgePush(asks, facts, "git push", "summary", async (_tool, _summary, ruling) => { sent.push(ruling); return answer(undefined); }, undefined, 140);
+    // Avec la pull request sur la carte, le nombre ne part pas : la carte montre les commits eux-mêmes.
+    await judgePush(asks, facts, "git push", "summary", async (_tool, _summary, ruling) => { sent.push(ruling); return answer(undefined); }, delivery, 140);
+    assert.deepEqual(sent.map((ruling) => [ruling.unshownCommits, ruling.covers]), [[140, undefined], [undefined, ["pr.open"]]]);
+  });
+
   it("sans pull request qui suive, la demande ne couvre rien", async () => {
     const sent: Ruling[] = [];
     const verdict = await judgePush(asks, facts, "git push", "summary", async (_tool, _summary, ruling) => {

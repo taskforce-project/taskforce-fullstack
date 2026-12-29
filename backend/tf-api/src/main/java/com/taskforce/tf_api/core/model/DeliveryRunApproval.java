@@ -139,19 +139,42 @@ public class DeliveryRunApproval extends AuditableEntity {
     @Column(name = "used_at")
     private LocalDateTime usedAt;
 
+    /**
+     * Pourquoi cette pull request se demande alors que la personne l'avait accordée avec sa poussée, la raison de
+     * {@code DeliveryAgreements} ({@code late}, {@code changed}...) ; et cet accord ({@code notCoveredBy}). Nuls sinon (V145).
+     */
+    @Column(name = "not_covered", length = 16)
+    private String notCovered;
+
+    @Column(name = "not_covered_by")
+    private Long notCoveredBy;
+
+    /**
+     * Une poussée qu'une pull request suivra, dont les commits ne tiennent pas sur la carte : combien partent. La poussée se
+     * demande seule, et la pull request après elle (V145).
+     */
+    @Column(name = "unshown_commits")
+    private Integer unshownCommits;
+
     public static final String PR_OPEN = "pr.open";
     public static final String PUSH_AND_OPEN = "PUSH_AND_OPEN";
     public static final String PUSH_ONLY = "PUSH_ONLY";
 
     /**
      * Une pull request telle qu'elle partira : son titre et son corps, que le runner a rendus inertes et que la personne lit
-     * en entier, puis ce que le runner déclare (le commit, la base, le dépôt et sa visibilité), et ses commits, chacun avec
-     * son message entier ; nuls pour un runner qui ne les dit pas ; {@code facts} : les faits
+     * en entier, puis ce que le runner déclare (le commit, la base, le dépôt et sa visibilité, combien de fichiers elle
+     * change), et ses commits, chacun avec son message entier ; nuls pour un runner qui ne les dit pas ; {@code facts} : les faits
      * de la poussée qui la couvre, que la demande de la pull request doit reprendre ; {@code digest} : l'empreinte que le
      * serveur calcule sur ce qu'il garde ({@code DeliveryAgreements.digest}).
      */
     public record Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
-                           String visibility, Map<String, String> facts, String digest) {
+                           String visibility, Map<String, String> facts, String digest, Integer files) {
+
+        /** Une pull request sans le nombre de ses fichiers, comme la gardait le serveur avant V145. */
+        public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
+                        String visibility, Map<String, String> facts, String digest) {
+            this(title, body, head, base, repo, commits, visibility, facts, digest, null);
+        }
     }
 
     /** Un commit de la pull request : son SHA et son message, tels que la personne les lit sur la carte. */

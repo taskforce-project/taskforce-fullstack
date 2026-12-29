@@ -56,9 +56,11 @@ export interface PushVerdict extends ExitVerdict {
  * La poussée, quand une pull request la suivra (B2) : si les règles la demandent, la personne accorde en une fois la
  * poussée et la pull request telle qu'elle partira (`delivery`), ou la poussée seule, ou rien. Un serveur d'avant ne
  * dit pas ce qu'elle a choisi : l'accord ne vaut que pour la poussée, et la pull request se demande à part, comme avant.
+ * `unshownCommits` : une pull request suivra, mais ses commits ne tiennent pas sur la carte ; la carte dit combien partent.
  */
 export async function judgePush(
   rules: RulesBundle, facts: Facts, tool: string, summary: string, ask: AskApproval, delivery?: Delivery,
+  unshownCommits?: number,
 ): Promise<PushVerdict> {
   const d = decide(rules, facts);
   const rule = d.rule ? { rule: d.rule.id } : {};
@@ -72,6 +74,8 @@ export async function judgePush(
     ...(d.rule ? { rule: d.rule.id, reason: d.rule.text ?? d.rule.reason } : {}),
     facts: [facts],
     ...(delivery ? { covers: ["pr.open"], delivery } : {}),
+    // Sans la pull request, faute de place sur la carte : combien de commits partent, que la carte dit.
+    ...(!delivery && unshownCommits !== undefined && unshownCommits > 0 ? { unshownCommits } : {}),
   });
   const allowed = approval?.status === "ALLOWED";
   return {

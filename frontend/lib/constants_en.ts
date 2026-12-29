@@ -2570,6 +2570,9 @@ export const CONSTANTS_EN = {
     requests: {
       allowedForMission: "{did}: allowed by {who} for this mission",
       allowed: "{did}: allowed by {who}",
+      // A push that could cover its pull request says what the person's choice covered.
+      allowedWithPullRequest: "{did}: allowed by {who}, with its pull request",
+      allowedWithoutPullRequest: "{did}: allowed by {who}, without the pull request",
       refused: "Wanted to {want}: refused by {who}",
       noAnswer: "Wanted to {want}: no answer in time, so refused",
       you: "you",
@@ -3401,8 +3404,41 @@ export const CONSTANTS_EN = {
       title: "Title",
       body: "Description, as GitHub receives it",
       // Commit messages are text from the model too, that the pull request shows (B2).
-      commits: "Commits, as GitHub shows them",
+      commitsOne: "1 commit, as GitHub shows it",
+      commitsMany: "{count} commits, as GitHub shows them",
       commit: "Commit {sha}",
+      // The first line of the card: what leaves, before the text of the pull request.
+      leaves: {
+        commitOne: "1 commit",
+        commits: "{count} commits",
+        fileOne: "1 file",
+        files: "{count} files",
+        into: "to {base} on {repo}",
+        public: "public",
+        private: "private",
+        unknown: "visibility unknown",
+      },
+      // Commits that don't fit on a card: the push is asked alone, and the pull request after it.
+      unshownMany: "{count} commits: too many to show here. TaskForce asks for the pull request on its own after the push.",
+      unshownLong: "{count} commits: too long to show here. TaskForce asks for the pull request on its own after the push.",
+      unshownLongOne: "1 commit: too long to show here. TaskForce asks for the pull request on its own after the push.",
+      // A pull request the person allowed with its push, asked again: why, in one sentence.
+      again: {
+        late: "You allowed this pull request with the push at {time}. It opens more than 15 minutes later, so TaskForce asks again.",
+        changed: "You allowed a pull request with the push at {time}. This one is not the one you read: its text or its commits changed, so TaskForce asks again.",
+        visibility: "You allowed this pull request with the push at {time}, when the repository was {was}. Its visibility changed since, so TaskForce asks again.",
+        public: "public",
+        private: "private",
+        rules: "You allowed this pull request with the push at {time}. The rules now ask more than your approval for it, so TaskForce asks again.",
+        used: "You allowed a pull request with the push at {time}, and that approval was already used, so TaskForce asks for this one.",
+        other: "You allowed this pull request with the push at {time}. It no longer matches what you allowed, so TaskForce asks again.",
+        // The runner reads the visibility again just before it pushes, and before the pull request: changed, it asks again.
+        pushVisibility: "You allowed this push when the repository was {was}. It is {now} now, so TaskForce asks again.",
+        pushVisibilityUnread: "You allowed this push when the repository was {was}. TaskForce cannot read its visibility now, so it asks again.",
+        pullRequestVisibility: "You allowed this pull request with the push when the repository was {was}. It is {now} now, so TaskForce asks again.",
+        pullRequestVisibilityUnread: "You allowed this pull request with the push when the repository was {was}. TaskForce cannot read its visibility now, so it asks again.",
+        unread: "of a visibility TaskForce could not read",
+      },
       lines: "{lines} lines",
       empty: "(empty)",
       runnerSays: "Where it goes",

@@ -40,7 +40,8 @@ function RunnerSays({ delivery }: Readonly<{ delivery: PullRequestDelivery }>) {
 /**
  * Un texte de la pull request, en entier, chaque caractère qui ne se voit pas marqué par son code ; rendu par React. Sur la
  * carte entière, il ne prend pas la molette : la page défile, et les boutons restent en vue (B3 de #609). Sur la carte
- * compacte, une boîte basse (`boxed`), son nombre de lignes à côté de l'intitulé. Un titre, d'une ligne, sans numéro (m1).
+ * compacte, une boîte basse (`boxed`), son nombre de lignes à côté de l'intitulé. Un titre, d'une ligne, sans numéro (m1) ;
+ * un texte d'une ligne non plus (m2 de #614).
  */
 function Source({ label, text, boxed = false, numbered = true }: Readonly<{ label: string; text: string; boxed?: boolean; numbered?: boolean }>) {
   const t = usePreferencesStore((s) => s.t.missions)
@@ -52,7 +53,7 @@ function Source({ label, text, boxed = false, numbered = true }: Readonly<{ labe
         {label}{numbered && lines > 1 && `, ${fillText(t.delivery.lines, { lines: lines.toLocaleString("en-US") })}`}
       </span>
       <pre className={`${SOURCE} ${boxed ? "max-h-48 overflow-auto" : ""} ${FOCUS}`} tabIndex={boxed ? 0 : undefined} aria-label={label}>
-        <code dir="ltr">{text === "" ? <span className="text-muted-foreground">{t.delivery.empty}</span> : <CommandText text={text} numbered={numbered} />}</code>
+        <code dir="ltr">{text === "" ? <span className="text-muted-foreground">{t.delivery.empty}</span> : <CommandText text={text} numbered={numbered && lines > 1} />}</code>
       </pre>
       {codes.length > 0 && <p className="text-ink-yellow">{fillText(t.commandUnseen, { codes: codes.join(", ") })}</p>}
     </div>
@@ -65,9 +66,11 @@ function Source({ label, text, boxed = false, numbered = true }: Readonly<{ labe
  */
 function Commits({ commits, boxed }: Readonly<{ commits: readonly PullRequestCommit[]; boxed: boolean }>) {
   const t = usePreferencesStore((s) => s.t.missions.delivery)
+  // L'intitulé du groupe les compte, au style des autres intitulés de la pull request, pas de ses éléments (m1 de #614).
+  const heading = commits.length === 1 ? t.commitsOne : fillText(t.commitsMany, { count: commits.length.toLocaleString("en-US") })
   return (
-    <div className="flex min-w-0 flex-col gap-1" role="group" aria-label={t.commits}>
-      <span className="font-medium text-muted-foreground">{t.commits}</span>
+    <div className="flex min-w-0 flex-col gap-1" role="group" aria-label={heading}>
+      <span className="font-semibold text-foreground">{heading}</span>
       {commits.map((commit) => (
         <Source key={commit.sha} label={fillText(t.commit, { sha: commit.sha.slice(0, 7) })} text={commit.message} boxed={boxed} />
       ))}

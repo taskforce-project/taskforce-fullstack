@@ -332,6 +332,8 @@ export interface Delivery {
   repo: string;
   /** Les commits de la pull request, du plus ancien au plus récent. */
   commits: DeliveryCommit[];
+  /** Combien de fichiers la branche change : la carte le dit en tête, avec les commits, la base et le dépôt. */
+  files?: number;
 }
 
 /** Un commit de la pull request : son SHA et son message entier. */
@@ -362,6 +364,11 @@ export interface Ruling {
   delivery?: Delivery;
   /** L'accord de la poussée qui couvre cette pull request : le serveur le vérifie et répond sans carte (B2). */
   coveredBy?: number;
+  /**
+   * Une poussée qu'une pull request suivra, dont les commits ne tiennent pas sur une carte : combien partent. La poussée se
+   * demande seule, et la carte dit pourquoi ; un serveur d'avant l'ignore.
+   */
+  unshownCommits?: number;
 }
 
 export class ApiError extends Error {

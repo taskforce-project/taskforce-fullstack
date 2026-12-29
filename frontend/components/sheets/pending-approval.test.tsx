@@ -298,7 +298,8 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     // Le caractère qui ne se voit pas est marqué par son code.
     expect(screen.getByText("U+200B")).toBeInTheDocument();
     // Ses commits, chacun son message entier : la pull request les montre aussi.
-    const commits = screen.getByRole("group", { name: "Commits, as GitHub shows them" });
+    // L'intitulé du groupe les compte (m1 de #614).
+    const commits = screen.getByRole("group", { name: "1 commit, as GitHub shows it" });
     expect(commits).toHaveTextContent("Commit bbbbbbb, 3 lines");
     expect(screen.getByLabelText("Commit bbbbbbb")).toHaveTextContent("The links, for `@boss`.");
     expect(screen.getByText("Where it goes")).toBeInTheDocument();
@@ -325,6 +326,63 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     // L'aide redit les noms des boutons : elle se lit hors de la rangée qui reste en vue ; le sous-titre dit les deux gestes.
     expect(row).not.toHaveTextContent("opens exactly this text");
     expect(screen.getByText("Push the branch and open a pull request")).toBeInTheDocument();
+    // En tête, avant le texte de la pull request, ce qui part (R161 de #614).
+    const leaves = screen.getByText("1 commit, to main on acme/web, private");
+    expect(leaves.compareDocumentPosition(screen.getByText("WEB-12: Fix the footer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // La rangée des boutons est un enfant de la carte même : elle reste en vue dès l'ouverture (m7 de #614).
+    expect(row?.parentElement).toBe(screen.getByRole("group", { name: "TaskForce wants to push the branch and open a pull request" }));
+  });
+
+  it("la ligne de tête compte les commits et les fichiers, et dit la visibilité ; sur la carte compacte aussi", () => {
+    const two = { ...delivery, files: 3, visibility: "public", commits: [...delivery.commits, { sha: "c".repeat(40), message: "WEB-12: Tests" }] };
+    show(push({ delivery: two }), { compact: true });
+    expect(screen.getByText("2 commits, 3 files, to main on acme/web, public")).toBeInTheDocument();
+    cleanup();
+
+    show(push({ delivery: { ...delivery, files: 1, visibility: null } }));
+    expect(screen.getByText("1 commit, 1 file, to main on acme/web, visibility unknown")).toBeInTheDocument();
+  });
+
+  it("une pull request accordée avec sa poussée qui se redemande dit pourquoi, en tête, à l'heure de l'accord", () => {
+    const asked = (reason: string) => approval({ tool: "gh pr create", summary: "Open a pull request", askedBy: "runner", action: "pr.open",
+      delivery, notCovered: { reason, allowedAt: "2026-12-29T09:46:00", allowedVisibility: "private" } });
+    show(asked("late"));
+    const late = screen.getByText(/^You allowed this pull request with the push at \d\d:\d\d\. It opens more than 15 minutes later, so TaskForce asks again\.$/);
+    expect(late.compareDocumentPosition(screen.getByText("WEB-12: Fix the footer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+
+    // Chaque raison du serveur a sa phrase, en tête de la carte.
+    for (const [reason, said] of [["changed", /This one is not the one you read: its text or its commits changed/],
+      ["visibility", /when the repository was private\. Its visibility changed since, so TaskForce asks again\.$/],
+      ["rules", /The rules now ask more than your approval for it/], ["used", /that approval was already used/]] as const) {
+      show(asked(reason));
+      expect(screen.getByText(said)).toBeInTheDocument();
+      cleanup();
+    }
+
+    // Une raison qu'un serveur plus récent nomme se dit en mots, jamais par son code.
+    show(asked("somethingNew"));
+    expect(screen.getByText(/It no longer matches what you allowed, so TaskForce asks again\.$/)).toBeInTheDocument();
+    expect(screen.queryByText(/somethingNew/)).toBeNull();
+    cleanup();
+
+    // The runner read the visibility again before pushing: the push is asked again, and says why first.
+    show(push({ coversPullRequest: false, delivery: null,
+      summary: "Push the branch tf/web-12 to acme/web (public): the repository was private when you approved, it is public now" }));
+    expect(screen.getByText("You allowed this push when the repository was private. It is public now, so TaskForce asks again.")).toBeInTheDocument();
+  });
+
+  it("une poussée dont les commits ne tiennent pas sur la carte dit combien partent, et que la pull request suivra", () => {
+    show(push({ coversPullRequest: false, delivery: null, unshownCommits: 140, summary: "Push the branch tf/web-12 to acme/web (private)" }));
+    expect(screen.getByText("140 commits: too many to show here. TaskForce asks for the pull request on its own after the push.")).toBeInTheDocument();
+    cleanup();
+
+    show(push({ coversPullRequest: false, delivery: null, unshownCommits: 3, summary: "Push the branch tf/web-12 to acme/web (private)" }), { compact: true });
+    expect(screen.getByText("3 commits: too long to show here. TaskForce asks for the pull request on its own after the push.")).toBeInTheDocument();
+    cleanup();
+
+    show(push({ coversPullRequest: false, delivery: null, unshownCommits: 1, summary: "Push the branch tf/web-12 to acme/web (private)" }));
+    expect(screen.getByText("1 commit: too long to show here. TaskForce asks for the pull request on its own after the push.")).toBeInTheDocument();
   });
 
   it("une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée", () => {
@@ -390,6 +448,12 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
 
     const title = screen.getByLabelText("Title");
     expect(title.querySelector("[data-line]")).toBeNull();
+    // Un message d'une ligne non plus (m2 de #614).
+    cleanup();
+    show(push({ delivery: { ...delivery, commits: [{ sha: "b".repeat(40), message: "WEB-12: One line" }] } }));
+    expect(screen.getByLabelText("Commit bbbbbbb").querySelector("[data-line]")).toBeNull();
+    cleanup();
+    show(push());
     expect(screen.getByLabelText("Description, as GitHub receives it").querySelectorAll("[data-line]")).toHaveLength(3);
   });
 

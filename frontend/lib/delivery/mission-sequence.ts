@@ -837,8 +837,12 @@ export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t
   const g = wordsGesture(approval, run)
   const r = t.requests
   const who = joined(decidersOf(approval, r, readerDelegated), t)
+  // Une poussée qui pouvait couvrir sa pull request dit ce que le choix de la personne couvrait (B1 de #614).
+  const allowed = approval.coversPullRequest && approval.choice === "PUSH_AND_OPEN" ? r.allowedWithPullRequest
+    : approval.coversPullRequest && approval.choice === "PUSH_ONLY" ? r.allowedWithoutPullRequest
+      : approval.scope === "MISSION" ? r.allowedForMission : r.allowed
   const sentence = approval.status === "ALLOWED"
-    ? fillText(approval.scope === "MISSION" ? r.allowedForMission : r.allowed, { did: didOf(g, t), who })
+    ? fillText(allowed, { did: didOf(g, t), who })
     : approval.status === "DENIED"
       ? fillText(r.refused, { want: wantOf(g, t), who })
       : approval.status === "EXPIRED"

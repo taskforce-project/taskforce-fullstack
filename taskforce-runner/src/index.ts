@@ -312,6 +312,10 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         const elsewhere = origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
         // Les commits que la pull request montrera, que la personne lit sur la carte : trop longs pour elle, pas d'accord unique.
         const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head, await remoteBase(worktree, repo)) : null;
+        // Une pull request suivra, mais ses commits ne tiennent pas sur la carte : la poussée se demande seule, et dit combien.
+        const unshown = opens && !elsewhere && shownCommits === null && commits > 0 ? commits : undefined;
+        // Combien de fichiers partent, que la carte dit en tête ; seulement là où elle montre la pull request.
+        const files = shownCommits ? (await changedPaths(worktree.path, worktree.baseSha)).length : undefined;
         // La visibilité se lit juste avant la carte, puis de nouveau juste avant de pousser : un dépôt devenu public pendant la
         // mission ne s'y dit pas privé, et un dépôt qui change entre l'accord et la poussée ne reçoit rien ; la carte se
         // redemande à la visibilité du moment.
@@ -332,14 +336,14 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                   facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_AS_SHOWN, testsFact],
                   summary: outcome.text, testOutput,
                 }),
-                head, base: baseBranch, repo: claim.repoFullName, commits: shownCommits,
+                head, base: baseBranch, repo: claim.repoFullName, commits: shownCommits, ...(files !== undefined ? { files } : {}),
               }
               : undefined;
             const verdict: PushVerdict = elsewhere
               ? { go: false, why: `the worktree pushes to ${origin ?? "a repository that is not on GitHub"}, not to ${claim.repoFullName}` }
               : await judgePush(rules, pushFacts, "git push", shownDelivery
                 ? `Push the branch ${branch} to ${where} and open a pull request${again}`
-                : `Push the branch ${branch} to ${where}${again}`, askApproval, shownDelivery);
+                : `Push the branch ${branch} to ${where}${again}`, askApproval, shownDelivery, unshown);
             log.info(`Push: ${verdict.why}`);
             await traceExit(relay, "git push", verdict);
             return { push: verdict, delivery: shownDelivery };

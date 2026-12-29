@@ -253,6 +253,24 @@ class DeliveryAgreementTest {
     }
 
     @Test
+    @DisplayName("une poussée dont les commits ne tiennent pas sur la carte dit combien partent, et le nombre de fichiers se lit")
+    void a_push_says_how_many_commits_the_card_does_not_show() {
+        service.openApproval(run, "git push", "Push the branch", true, new RunnerApprovalRequest("git push", "Push the branch",
+            "runner", "git.push", "ask-push", "We read what leaves.", List.of(facts("git.push", "private")), null, null, null,
+            null, null, 140));
+        assertThat(card(saved.getLast()).unshownCommits()).isEqualTo(140);
+
+        // Une demande d'une autre action ne le garde pas.
+        service.openApproval(run, "Bash", "ls", false, new RunnerApprovalRequest("Bash", "ls", "agent", "shell", null, null,
+            List.of(Map.of("action", "shell", "command", "ls")), null, null, null, null, null, 140));
+        assertThat(card(saved.getLast()).unshownCommits()).isNull();
+
+        service.openApproval(run, "git push", "Push the branch and open a pull request", true,
+            push(new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", COMMITS, 3)));
+        assertThat(card(saved.getLast()).delivery().files()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("d'autres commits que ceux que la personne a lus : la pull request se demande")
     void other_commits_are_not_covered() {
         DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN);
@@ -263,6 +281,7 @@ class DeliveryAgreementTest {
             pullRequest(agreement.getId(), facts("pr.open", "private"), other)).status()).isEqualTo("PENDING");
         assertThat(evidence("action.decided").getLast().get("notCovered").toString())
             .contains("the pull request is not the one the person approved");
+        assertThat(card(saved.getLast()).notCovered().reason()).isEqualTo("changed");
     }
 
     @Test
@@ -282,6 +301,21 @@ class DeliveryAgreementTest {
         assertThat(evidence("action.decided").getLast().get("notCovered").toString())
             .contains("the person approved it more than 15 minutes ago");
         assertThat(agreement.getUsedAt()).isNull();
+
+        // La carte qui se redemande dit pourquoi : la raison, l'heure de l'accord, la visibilité que la personne a vue.
+        DeliveryRunActivityResponse.Approval card = card(saved.getLast());
+        assertThat(card.notCovered()).isEqualTo(new DeliveryRunActivityResponse.NotCovered("late", agreement.getDecidedAt(), "private"));
+        assertThat(card(agreement).notCovered()).isNull();
+    }
+
+    /** La demande telle que la vue de la mission la lit. */
+    private DeliveryRunActivityResponse.Approval card(DeliveryRunApproval approval) {
+        lenient().when(approvalRepository.findByRunIdOrderByCreatedAtAsc(100L)).thenReturn(List.copyOf(saved));
+        for (DeliveryRunApproval one : saved) {
+            lenient().when(approvalRepository.findByIdAndRunId(one.getId(), 100L)).thenReturn(Optional.of(one));
+        }
+        return service.activity("acme", 100L, 0, 7L).approvals().stream().filter(a -> a.id().equals(approval.getId()))
+            .findFirst().orElseThrow();
     }
 
     @Test
@@ -387,6 +421,8 @@ class DeliveryAgreementTest {
             pullRequest(agreement.getId(), facts("pr.open", "public"), "Done.")).status()).isEqualTo("PENDING");
         assertThat(evidence("action.decided").getLast().get("notCovered").toString())
             .contains("the visibility of the repository is not the one the person saw");
+        assertThat(card(saved.getLast()).notCovered()).extracting(DeliveryRunActivityResponse.NotCovered::reason,
+            DeliveryRunActivityResponse.NotCovered::allowedVisibility).containsExactly("visibility", "private");
     }
 
     @Test
@@ -440,6 +476,8 @@ class DeliveryAgreementTest {
             pullRequest(pushOnly.getId(), facts("pr.open", "private"), "Done.")).status()).isEqualTo("PENDING");
         assertThat(evidence("action.decided").getLast().get("notCovered").toString())
             .contains("the person did not approve the pull request with the push");
+        // « Push only » : la personne attend cette carte, elle n'a rien à se faire redire.
+        assertThat(card(saved.getLast()).notCovered()).isNull();
 
         assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
             pullRequest(999L, facts("pr.open", "private"), "Done.")).status()).isEqualTo("PENDING");

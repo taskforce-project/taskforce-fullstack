@@ -41,6 +41,27 @@ final class DeliveryAgreements {
     /** Les messages des commits que la carte montre, en tout : au-delà, la poussée se demande seule, comme le corps. */
     static final int MAX_COMMIT_TEXT = 60_000;
 
+    /**
+     * Pourquoi la carte d'une pull request se redemande quand la personne l'avait accordée avec sa poussée : la carte le dit
+     * en une phrase, jamais par ce code. {@code LATE} : plus de {@link #WINDOW} après l'accord ; {@code CHANGED} : une autre
+     * pull request, son texte ou ses commits ; {@code VISIBILITY} : le dépôt n'a plus la visibilité que la personne a vue ;
+     * {@code RULES} : les règles demandent plus que la personne qui a délégué ; {@code USED} : l'accord a déjà couvert une
+     * pull request ; {@code OTHER} : le reste.
+     */
+    static final String LATE = "late";
+    static final String CHANGED = "changed";
+    static final String VISIBILITY = "visibility";
+    static final String RULES = "rules";
+    static final String USED = "used";
+    static final String OTHER = "other";
+
+    /**
+     * Pourquoi l'accord ne couvre pas une pull request : la phrase du dossier ({@code why}), et la raison que la carte dit
+     * ({@code reason}), nulle quand la personne n'a pas accordé la pull request avec la poussée : rien à lui redire.
+     */
+    record Refusal(String reason, String why) {
+    }
+
     private DeliveryAgreements() {
     }
 
@@ -129,7 +150,7 @@ final class DeliveryAgreements {
         List<DeliveryRunApproval.Commit> commits = commits(delivery);
         return new DeliveryRunApproval.Delivery(title, body, delivery.head(), delivery.base(), delivery.repo(), commits,
             pushed == null ? null : pushed.get("repoVisibility"), pushed,
-            digest(title, body, delivery.head(), delivery.base(), delivery.repo(), commits));
+            digest(title, body, delivery.head(), delivery.base(), delivery.repo(), commits), delivery.files());
     }
 
     /**
@@ -143,56 +164,63 @@ final class DeliveryAgreements {
      */
     static String refused(DeliveryRun run, DeliveryRunApproval agreement, RunnerApprovalRequest ruling,
                           List<Map<String, String>> facts, RulesEngine.Decision judged, LocalDateTime now) {
+        Refusal refusal = refusal(run, agreement, ruling, facts, judged, now);
+        return refusal == null ? null : refusal.why();
+    }
+
+    /** {@link #refused}, avec la raison que la carte dit ; null quand l'accord couvre la pull request. */
+    static Refusal refusal(DeliveryRun run, DeliveryRunApproval agreement, RunnerApprovalRequest ruling,
+                           List<Map<String, String>> facts, RulesEngine.Decision judged, LocalDateTime now) {
         if (agreement == null) {
-            return "no such approval in this mission";
+            return new Refusal(null, "no such approval in this mission");
         }
         if (run.getStatus() != DeliveryRunStatus.RUNNING) {
-            return "the mission has ended";
+            return new Refusal(null, "the mission has ended");
         }
         if (!agreement.coversPullRequest() || !PUSH.equals(agreement.getAction()) || agreement.getDelivery() == null) {
-            return "the approval is not for a push that covers the pull request";
+            return new Refusal(null, "the approval is not for a push that covers the pull request");
         }
         if (agreement.getStatus() != DeliveryApprovalStatus.ALLOWED
             || !DeliveryRunApproval.PUSH_AND_OPEN.equals(agreement.getChoice())) {
-            return "the person did not approve the pull request with the push";
+            return new Refusal(null, "the person did not approve the pull request with the push");
         }
         if (agreement.getUsedAt() != null) {
-            return "the approval already covered a pull request";
+            return new Refusal(USED, "the approval already covered a pull request");
         }
         if (agreement.getDecidedAt() == null || now.isAfter(agreement.getDecidedAt().plus(WINDOW))) {
-            return "the person approved it more than " + WINDOW.toMinutes() + " minutes ago";
+            return new Refusal(LATE, "the person approved it more than " + WINDOW.toMinutes() + " minutes ago");
         }
         if (agreement.obligations() != null) {
-            return "the push needed more than the person who delegated";
+            return new Refusal(RULES, "the push needed more than the person who delegated");
         }
         if (!DeliveryRunApproval.PR_OPEN.equals(ruling.action()) || ruling.delivery() == null || facts == null
             || facts.size() != 1) {
-            return "the request does not open the pull request";
+            return new Refusal(OTHER, "the request does not open the pull request");
         }
         DeliveryRunApproval.Delivery kept = agreement.getDelivery();
         String visibility = facts.getFirst().get("repoVisibility");
         if (!knownVisibility(visibility) || !visibility.equals(kept.visibility())) {
-            return "the visibility of the repository is not the one the person saw";
+            return new Refusal(VISIBILITY, "the visibility of the repository is not the one the person saw");
         }
         if (!ofProject(ruling.delivery().repo(), run) || !ruling.delivery().repo().equals(kept.repo())) {
-            return "the pull request is not on the repository of the project";
+            return new Refusal(OTHER, "the pull request is not on the repository of the project");
         }
         Map<String, String> expected = kept.facts() == null ? null : new LinkedHashMap<>(kept.facts());
         if (expected == null) {
-            return "the approval does not say what the push was judged on";
+            return new Refusal(OTHER, "the approval does not say what the push was judged on");
         }
         expected.put("action", DeliveryRunApproval.PR_OPEN);
         if (!expected.equals(facts.getFirst())) {
-            return "the pull request is not judged on the facts of the push";
+            return new Refusal(OTHER, "the pull request is not judged on the facts of the push");
         }
         RunnerApprovalRequest.Delivery sent = ruling.delivery();
         String digest = digest(EvidenceIntake.text(sent.title()), EvidenceIntake.text(sent.body()), sent.head(), sent.base(),
             sent.repo(), commits(sent));
         if (!digest.equals(kept.digest())) {
-            return "the pull request is not the one the person approved";
+            return new Refusal(CHANGED, "the pull request is not the one the person approved");
         }
         if (judged == null || !RulesEngine.ASK.equals(judged.effect()) || !RuleApprovers.ordinary(judged.require())) {
-            return "the rules ask more than the person who delegated for the pull request";
+            return new Refusal(RULES, "the rules ask more than the person who delegated for the pull request");
         }
         return null;
     }

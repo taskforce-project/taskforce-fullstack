@@ -1,5 +1,7 @@
-import type { DeliveryRunApproval } from "@/lib/api/delivery-service";
+import type { DeliveryRunApproval, NotCovered, PullRequestDelivery } from "@/lib/api/delivery-service";
 import type { CONSTANTS_EN } from "@/lib/constants_en";
+import { fillText } from "@/lib/delivery/result-card";
+import { parseServerDate } from "@/lib/utils/server-date";
 
 // ---------------------------------------------------------------------------
 // La demande d'accord dite en mots (R78, séance n°13 ; R46, R49) : ce que l'agent veut faire, pourquoi on la pose, ce
@@ -52,7 +54,74 @@ export function approvalWords(approval: Asked, t: MissionTexts, want?: string): 
 export function visibilityUnknown(approval: Pick<DeliveryRunApproval, "action" | "askedBy" | "summary" | "delivery">): boolean {
   if (approval.action !== "git.push") return false;
   if (approval.delivery) return approval.delivery.visibility !== "public" && approval.delivery.visibility !== "private";
-  return approval.askedBy === "runner" && / \(visibility unknown\)$/.test(approval.summary.trim());
+  // Une carte redemandée ajoute après la visibilité ce qui a changé depuis l'accord.
+  return approval.askedBy === "runner" && / \(visibility unknown\)(?:$|: )/.test(approval.summary.trim());
+}
+
+/** Au-delà, la poussée se demande seule : la carte ne montrerait pas tout ce qui part (`DeliveryAgreements`). */
+const MAX_COMMITS = 100;
+
+/**
+ * La première ligne d'une carte de livraison, avant le texte de la pull request : ce qui part, en dix secondes. « 1 commit,
+ * 3 files, to main on acme/web, public ». Le nombre de fichiers manque quand le runner ne le dit pas.
+ */
+export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts): string {
+  const w = t.delivery.leaves;
+  const commits = delivery.commits?.length ?? 0;
+  const files = delivery.files;
+  const visibility = delivery.visibility === "public" ? w.public : delivery.visibility === "private" ? w.private : w.unknown;
+  return [
+    commits > 0 ? (commits === 1 ? w.commitOne : fillText(w.commits, { count: commits.toLocaleString("en-US") })) : null,
+    typeof files === "number" ? (files === 1 ? w.fileOne : fillText(w.files, { count: files.toLocaleString("en-US") })) : null,
+    fillText(w.into, { base: delivery.base, repo: delivery.repo }),
+    visibility,
+  ].filter((part): part is string => part !== null).join(", ");
+}
+
+/** Une poussée dont les commits ne tiennent pas sur la carte : combien partent, et que la pull request se demandera après. */
+export function unshownLine(count: number, t: MissionTexts): string {
+  const d = t.delivery;
+  if (count > MAX_COMMITS) return fillText(d.unshownMany, { count: count.toLocaleString("en-US") });
+  return count === 1 ? d.unshownLongOne : fillText(d.unshownLong, { count: count.toLocaleString("en-US") });
+}
+
+/**
+ * Pourquoi une pull request se demande alors que la personne l'avait accordée avec sa poussée, en une phrase, à l'heure de
+ * cet accord. Une raison qu'un serveur plus récent nomme se dit comme le reste : jamais un code brut.
+ */
+export function againLine(notCovered: NotCovered, t: MissionTexts): string {
+  const w = t.delivery.again;
+  const time = notCovered.allowedAt
+    ? parseServerDate(notCovered.allowedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    : "?";
+  const was = notCovered.allowedVisibility === "public" ? w.public : w.private;
+  switch (notCovered.reason) {
+    case "late": return fillText(w.late, { time });
+    case "changed": return fillText(w.changed, { time });
+    case "rules": return fillText(w.rules, { time });
+    case "used": return fillText(w.used, { time });
+    // La visibilité d'alors est connue : l'accord ne couvre qu'un dépôt privé ou public. Celle de maintenant, la carte la montre.
+    case "visibility": return fillText(w.visibility, { time, was });
+    default: return fillText(w.other, { time });
+  }
+}
+
+/**
+ * Une poussée, ou la pull request qui la suit, que le runner redemande parce que la visibilité du dépôt a changé depuis
+ * l'accord : il le relit juste avant de pousser, puis avant la pull request, et l'écrit à la fin de la demande
+ * (« …: the repository was private when you approved, it is public now »). La phrase de tête le dit ; null sinon.
+ */
+export function visibilityAgainLine(approval: Pick<DeliveryRunApproval, "action" | "askedBy" | "summary">, t: MissionTexts): string | null {
+  if (approval.askedBy !== "runner" || (approval.action !== "git.push" && approval.action !== "pr.open")) return null;
+  const said = /: the repository was (public|private|of unknown visibility) when you approved, it is (public|private|of unknown visibility) now$/
+    .exec(approval.summary.trim());
+  if (!said) return null;
+  const w = t.delivery.again;
+  const word = (v: string) => (v === "public" ? w.public : v === "private" ? w.private : w.unread);
+  const push = approval.action === "git.push";
+  const unread = said[2] === "of unknown visibility";
+  const text = push ? (unread ? w.pushVisibilityUnread : w.pushVisibility) : (unread ? w.pullRequestVisibilityUnread : w.pullRequestVisibility);
+  return fillText(text, { was: word(said[1]), now: word(said[2]) });
 }
 
 /** Le délai avant qu'une demande sans réponse vaille refus, en minutes entières. */
