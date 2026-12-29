@@ -450,10 +450,12 @@ class ProjectBundleServiceIntegrationTest extends AbstractIntegrationTest {
             assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_run_id IS NOT NULL" + scope, imported)).isZero();
             assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE written_by_run_id IS NOT NULL" + scope, imported))
                 .isZero();
-            // La mission qui a coché une ligne non plus (V143) : la coche reste, celle d'une personne.
+            // La mission qui a coché une ligne non plus (V143) ; la coche reste celle d'un agent (V144), jamais d'une personne.
             assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE checked_by_run_id IS NOT NULL" + scope, imported))
                 .isZero();
             assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE is_done" + scope, imported)).isPositive();
+            assertThat(count("SELECT count(*) FROM issue_checklist_items WHERE is_done AND NOT checked_by_agent" + scope, imported))
+                .isZero();
             assertThat(count("SELECT count(*) FROM issues WHERE project_id = :p AND written_by_agent", imported)).isEqualTo(1);
             assertThat(count("SELECT count(*) FROM issue_comments WHERE written_by_agent" + scope, imported)).isEqualTo(1);
             assertThat(one(CHECKLIST_ORIGIN, imported)).isEqualTo("TEXT");
