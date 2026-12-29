@@ -1,4 +1,5 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { uptime as osUptime } from "node:os";
 import { dirname, join } from "node:path";
 
 import { log } from "./log";
@@ -17,6 +18,23 @@ export const DATABASE_USER = "taskforce";
 export function postmasterReady(pidFile: string, pid: number | undefined): boolean {
   const lines = pidFile.split(/\r?\n/);
   return pid !== undefined && Number(lines[0]) === pid && lines[7]?.trim() === "ready";
+}
+
+/** Une horloge recalée après le démarrage du poste ne fait pas passer pour ancien le fichier d'un serveur qui tourne. */
+const CLOCK_MARGIN_S = 60;
+
+/**
+ * Le fichier de verrou postmaster.pid date d'avant le démarrage du poste : le serveur qui l'a écrit ne tourne plus, et
+ * le numéro de processus qu'il porte ne désigne plus ce serveur. Un tel fichier ne sert jamais à arrêter un serveur.
+ * L'heure de départ du serveur est en troisième ligne, en secondes. Dans le doute (ligne absente ou illisible), la
+ * réponse est non, et pg_ctl en décide. Sous Windows, le démarrage rapide ne remet pas toujours `os.uptime()` à zéro :
+ * le démarrage paraît alors plus ancien qu'il n'est, et un fichier écrit entre les deux reste lu par pg_ctl.
+ */
+export function lockFromBeforeBoot(pidFile: string, now: number = Date.now(), uptime: number = osUptime()): boolean {
+  const line = pidFile.split(/\r?\n/)[2]?.trim();
+  const started = line ? Number(line) : Number.NaN;
+  if (!Number.isFinite(started) || started <= 0) return false;
+  return started < now / 1000 - uptime - CLOCK_MARGIN_S;
 }
 
 /**
@@ -272,9 +290,22 @@ export class EmbeddedPostgres {
    */
   private async running(): Promise<boolean> {
     if (!existsSync(join(this.cluster, "postmaster.pid"))) return false;
+    if (this.lockBeforeBoot()) {
+      log.info("The database lock file is from before the computer started: no server of this folder to stop");
+      return false;
+    }
     const status = await runCommand(postgresTool("pg_ctl"), ["-D", this.cluster, "status"], { env: this.env(), timeoutMs: 15_000 })
       .catch((error: Error) => ({ code: -1, output: error.message }));
     return status.code === 0;
+  }
+
+  /** Le fichier de verrou de ce cluster date d'avant le démarrage du poste (lockFromBeforeBoot). Illisible : non. */
+  private lockBeforeBoot(): boolean {
+    try {
+      return lockFromBeforeBoot(readFileSync(join(this.cluster, "postmaster.pid"), "utf8"));
+    } catch {
+      return false;
+    }
   }
 
   /**
@@ -313,11 +344,14 @@ export class EmbeddedPostgres {
 
   async stop(): Promise<void> {
     if (!this.initialized) return;
-    const result = await runCommand(postgresTool("pg_ctl"), [
-      "-D", this.cluster, "-m", "fast", "-w", "-t", "30", "stop",
-    ], { env: this.env(), timeoutMs: 45_000 }).catch((error: Error) => ({ code: -1, output: error.message }));
-    if (result.code !== 0 && !/not running|Is server running/i.test(result.output)) {
-      log.warn(`Database stop: ${result.output.trim().slice(-300)}`);
+    // Un fichier de verrou d'avant le démarrage du poste ne désigne aucun serveur de ce cluster : pg_ctl ne signale rien.
+    if (!this.lockBeforeBoot()) {
+      const result = await runCommand(postgresTool("pg_ctl"), [
+        "-D", this.cluster, "-m", "fast", "-w", "-t", "30", "stop",
+      ], { env: this.env(), timeoutMs: 45_000 }).catch((error: Error) => ({ code: -1, output: error.message }));
+      if (result.code !== 0 && !/not running|Is server running/i.test(result.output)) {
+        log.warn(`Database stop: ${result.output.trim().slice(-300)}`);
+      }
     }
     // Version du Store : le serveur, processus de l'app, est sorti avec pg_ctl stop ; s'il tourne encore, on l'arrête.
     const server = this.server;

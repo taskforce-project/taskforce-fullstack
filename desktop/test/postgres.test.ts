@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
-import { postmasterReady, setAsideUnfinished, unfinishedCluster } from "../src/postgres";
+import { lockFromBeforeBoot, postmasterReady, setAsideUnfinished, unfinishedCluster } from "../src/postgres";
 
 /** postmaster.pid tel que PostgreSQL l'écrit : numéro, dossier, début, port, socket, adresse, mémoire, état. */
 const pidFile = (pid: number, status: string) =>
@@ -30,6 +30,33 @@ describe("postmasterReady", () => {
 
   it("is never ready without a process", () => {
     assert.equal(postmasterReady(pidFile(4242, "ready"), undefined), false);
+  });
+});
+
+describe("lockFromBeforeBoot", () => {
+  // Le poste a démarré il y a une heure.
+  const now = 1_800_000_000_000;
+  const uptime = 3600;
+  const boot = now / 1000 - uptime;
+  const lock = (started: string) =>
+    ["4242", "C:/data/postgres", started, "55329", "", "127.0.0.1", "  1234   5678", "ready   ", ""].join("\r\n");
+
+  it("never uses a lock file from before the computer started to stop a server", () => {
+    assert.equal(lockFromBeforeBoot(lock(String(boot - 86_400)), now, uptime), true);
+  });
+
+  it("keeps a lock file written since the computer started", () => {
+    assert.equal(lockFromBeforeBoot(lock(String(boot + 600)), now, uptime), false);
+  });
+
+  it("allows a clock set back by less than a minute", () => {
+    assert.equal(lockFromBeforeBoot(lock(String(boot - 30)), now, uptime), false);
+  });
+
+  it("decides nothing from a start time it cannot read", () => {
+    assert.equal(lockFromBeforeBoot(lock("not a time"), now, uptime), false);
+    assert.equal(lockFromBeforeBoot(lock(""), now, uptime), false);
+    assert.equal(lockFromBeforeBoot("4242\r\nC:/data/postgres", now, uptime), false);
   });
 });
 
