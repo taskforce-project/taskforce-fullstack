@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
 import { Calendar } from "@/components/ui/calendar"
 import {
@@ -496,16 +497,13 @@ export function CreateIssueDialog({
                       key={label.id}
                       type="button"
                       onClick={() => toggleLabel(label.id)}
+                      aria-pressed={isSelected}
                       className={cn(
-                        "flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs border transition-all",
-                        isSelected
-                          ? "border-transparent text-white"
-                          : "border-border bg-muted/30 text-muted-foreground hover:border-border/80"
+                        "flex items-center gap-1.5 rounded-full bg-soft px-2.5 py-1 text-xs transition-colors hover:bg-soft-hover",
+                        isSelected ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground"
                       )}
-                      style={isSelected ? { backgroundColor: label.color, borderColor: label.color } : undefined}
                     >
-                      {/* Pastille blanche une fois sélectionné (sinon invisible sur le fond de même couleur) */}
-                      <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: isSelected ? "#ffffff" : label.color }} />
+                      <span aria-hidden="true" className="size-2 rounded-full shrink-0" style={{ backgroundColor: label.color }} />
                       {label.name}
                     </button>
                   )
@@ -518,18 +516,11 @@ export function CreateIssueDialog({
                     const label = projectLabels.find((l) => l.id === id)
                     if (!label) return null
                     return (
-                      <Badge
-                        key={id}
-                        variant="secondary"
-                        className="text-xs gap-1 border-0"
-                        style={{ backgroundColor: label.color + "33", color: label.color }}
-                      >
-                        <span className="size-1.5 rounded-full" style={{ backgroundColor: label.color }} />
-                        {label.name}
-                        <button type="button" onClick={() => toggleLabel(id)} className="hover:opacity-70 ml-0.5">
-                          <X className="size-2.5" />
+                      <LabelChip key={id} name={label.name} color={label.color} className="h-6 pr-1 text-xs">
+                        <button type="button" onClick={() => toggleLabel(id)} aria-label={`Remove ${label.name}`} className="grid size-4 place-items-center rounded-full text-muted-foreground hover:bg-soft hover:text-foreground">
+                          <X className="size-3" aria-hidden="true" />
                         </button>
-                      </Badge>
+                      </LabelChip>
                     )
                   })}
                 </div>

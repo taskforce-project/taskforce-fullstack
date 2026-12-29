@@ -13,6 +13,7 @@ import { toast } from "sonner"
 
 import { getErrorMessage } from "@/lib/api/client"
 import { Button } from "@/components/ui/button"
+import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
@@ -1765,14 +1766,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                     <div className="flex min-w-0 flex-wrap gap-1">
                       {labels.length > 0
                         ? labels.map((l) => (
-                            <Badge
-                              key={l.id}
-                              variant="secondary"
-                              className="text-2xs px-1.5 h-4 border-0"
-                              style={{ backgroundColor: `${l.color}22`, color: l.color }}
-                            >
-                              {l.name}
-                            </Badge>
+                            <LabelChip key={l.id} name={l.name} color={l.color} />
                           ))
                         : <span className="text-muted-foreground">Add label</span>}
                     </div>

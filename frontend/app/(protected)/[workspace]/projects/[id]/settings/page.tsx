@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
@@ -414,16 +415,7 @@ export default function ProjectSettingsPage() {
             </div>
           ) : (
             <div key={l.id} className="flex items-center gap-3 py-2.5 px-3 rounded-lg border border-border bg-card">
-              <span
-                className="h-3.5 w-3.5 rounded-full shrink-0"
-                style={{ backgroundColor: l.color }}
-              />
-              <span
-                className="text-xs font-medium px-2 py-0.5 rounded-full shrink-0"
-                style={{ backgroundColor: `${l.color}22`, color: l.color }}
-              >
-                {l.name}
-              </span>
+              <LabelChip name={l.name} color={l.color} className="shrink-0 text-xs" />
               <span className="text-xs text-muted-foreground flex-1 truncate">{l.description}</span>
               <Button size="sm" variant="ghost" className="h-7 w-7 p-0 shrink-0" onClick={() => startEditLabel(l)} title="Edit">
                 <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
