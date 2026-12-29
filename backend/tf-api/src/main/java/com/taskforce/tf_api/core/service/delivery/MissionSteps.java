@@ -60,6 +60,8 @@ public final class MissionSteps {
                     last = wrote ? DO : PLAN;
                 }
                 case "tool" -> {
+                    // Relire sa liste de tâches ne fait rien : la mission reste où elle en est.
+                    if (event.tool() != null && QUIET.contains(event.tool())) continue;
                     Nature nature = toolNature(event.tool() == null ? "" : event.tool(), text);
                     last = byNature(nature, wrote);
                     if (nature == Nature.CHANGE) wrote = true;
@@ -161,8 +163,12 @@ public final class MissionSteps {
         Map.entry("LS", Nature.READ), Map.entry("Grep", Nature.READ), Map.entry("WebFetch", Nature.READ),
         Map.entry("WebSearch", Nature.READ), Map.entry("Write", Nature.CHANGE), Map.entry("Edit", Nature.CHANGE),
         Map.entry("MultiEdit", Nature.CHANGE), Map.entry("NotebookEdit", Nature.CHANGE), Map.entry("TodoWrite", Nature.PLAN),
+        Map.entry("TaskCreate", Nature.PLAN), Map.entry("TaskUpdate", Nature.PLAN), Map.entry("EnterPlanMode", Nature.PLAN),
         Map.entry("ExitPlanMode", Nature.PLAN), Map.entry("Task", Nature.NEUTRAL), Map.entry("Agent", Nature.NEUTRAL),
         Map.entry("Skill", Nature.NEUTRAL));
+
+    /** Les outils qui relisent la liste de tâches de l'agent : ils ne disent rien de la mission. */
+    private static final Set<String> QUIET = Set.of("TaskGet", "TaskList");
 
     /** Les outils du serveur MCP de TaskForce ({@code TaskforceMcpTools}). */
     private static final Map<String, Nature> TASKFORCE = Map.ofEntries(

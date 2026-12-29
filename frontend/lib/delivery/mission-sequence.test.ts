@@ -218,6 +218,9 @@ describe("Sentences, never commands", () => {
     ["MultiEdit", "src/footer.tsx", "Edited footer.tsx"],
     ["NotebookEdit", "notes/run.ipynb", "Edited run.ipynb"],
     ["TodoWrite", '{"todos":[]}', "Made a to-do list"],
+    ["TaskCreate", '{"subject":"Fix the links","description":"Point them to the new domain"}', "Made a to-do list"],
+    ["TaskUpdate", '{"taskId":"1","status":"completed"}', "Made a to-do list"],
+    ["EnterPlanMode", "", "Started planning"],
     ["ExitPlanMode", '{"plan":"x"}', "Proposed a plan"],
     ["Task", '{"prompt":"x"}', "Asked a helper to look into it"],
     ["Agent", '{"prompt":"x"}', "Asked a helper to look into it"],
@@ -362,6 +365,15 @@ describe("Understand, Do: where a gesture falls", () => {
     expect(step(RUN, before, "plan").sentence).toBe("Made a to-do list")
     const after = [ev("tool", "Write", "a.ts"), ev("tool", "TodoWrite", "{}")]
     expect(sentences(step(RUN, after, "do").lines)).toEqual(["Wrote a.ts", "Made a to-do list"])
+  })
+
+  it("TaskCreate and TaskUpdate keep the to-do list like TodoWrite; reading the list says nothing", () => {
+    const events = [ev("tool", "Read", "a.ts"), ev("tool", "TaskCreate", "{}"), ev("tool", "TaskList", ""),
+      ev("tool", "TaskGet", '{"taskId":"1"}'), ev("tool", "Write", "a.ts"), ev("tool", "TaskUpdate", "{}")]
+    expect(sentences(step(RUN, events, "understand").lines)).toEqual(["Read a.ts"])
+    expect(sentences(step(RUN, events, "plan").lines)).toEqual(["Made a to-do list"])
+    expect(sentences(step(RUN, events, "do").lines)).toEqual(["Wrote a.ts", "Made a to-do list"])
+    expect(sequence(RUN, [ev("tool", "TaskList", "")]).steps.flatMap((s) => s.lines)).toEqual([])
   })
 
   it("says Plan and Understand were skipped when the agent wrote straight away", () => {

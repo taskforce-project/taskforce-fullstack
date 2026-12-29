@@ -2548,6 +2548,7 @@ export const CONSTANTS_EN = {
       wroteFile: { did: "Wrote {value}", plain: "Wrote a file", want: "write {value}", wantPlain: "write a file", many: "Wrote {count} files" },
       editedFile: { did: "Edited {value}", plain: "Edited a file", want: "edit {value}", wantPlain: "edit a file", many: "Edited {count} files" },
       todo: { did: "Made a to-do list", want: "make a to-do list", many: "Updated its to-do list {count} times" },
+      planning: { did: "Started planning", want: "start planning", many: "Started planning {count} times" },
       proposedPlan: { did: "Proposed a plan", want: "propose a plan", many: "Proposed a plan {count} times" },
       helper: { did: "Asked a helper to look into it", want: "ask a helper to look into it", many: "Asked helpers {count} times" },
       skill: { did: "Used one of its skills", want: "use one of its skills", many: "Used its skills {count} times" },

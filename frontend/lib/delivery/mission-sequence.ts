@@ -167,12 +167,18 @@ const NATIVE: Readonly<Record<string, (text: string) => Gesture>> = {
   MultiEdit: (text) => change("editedFile", fileName(text)),
   NotebookEdit: (text) => change("editedFile", fileName(text)),
   TodoWrite: () => plan("todo"),
+  TaskCreate: () => plan("todo"),
+  TaskUpdate: () => plan("todo"),
+  EnterPlanMode: () => plan("planning"),
   ExitPlanMode: () => plan("proposedPlan"),
   Task: () => neutral("helper"),
   Agent: () => neutral("helper"),
   Skill: () => neutral("skill"),
   Bash: (text) => commandGesture(text),
 }
+
+/** Les outils qui relisent la liste de tâches de l'agent : ils ne disent rien de la mission, et la laissent où elle en est. */
+const QUIET: ReadonlySet<string> = new Set(["TaskGet", "TaskList"])
 
 // ---------------------------------------------------------------------------
 // Une ligne de commande, lue pour savoir ce qu'elle fait : jamais montrée telle quelle
@@ -551,6 +557,7 @@ function readEvents(run: SequencedRun, events: readonly DeliveryRunEvent[], t: S
         }
         break
       case "tool": {
+        if (QUIET.has(event.tool ?? "")) break
         const g = toolGesture(event.tool ?? "", event.text, run)
         place(event, byNature(g.nature, wrote), didOf(g, t), g)
         if (g.nature === "change") wrote = true
