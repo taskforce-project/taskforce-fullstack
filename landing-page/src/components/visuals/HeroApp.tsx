@@ -379,10 +379,12 @@ function MissionBody({ beat, compact, allowRef }: Readonly<{ beat: number; compa
       {beat >= B.PR && <PullRequestCard key="pr" compact={compact} />}
     </AnimatePresence>
   );
+  // un seul halo à l'écran : la roue rend le sien pendant qu'on va toucher « Allow once »
+  const halo = beat !== B.TO_ALLOW && beat !== B.PRESS_ALLOW;
   if (compact) {
     return (
       <div className="flex flex-col gap-3">
-        <Dial active={step} big={big} note={note} className="mx-auto w-[204px]" />
+        <Dial active={step} big={big} note={note} halo={halo} className="mx-auto w-[204px]" />
         <StepRows active={step} lines={lines} rowClassName="h-[34px]" />
         {card}
       </div>
@@ -391,7 +393,7 @@ function MissionBody({ beat, compact, allowRef }: Readonly<{ beat: number; compa
   return (
     <div className="grid grid-cols-[272px_minmax(0,1fr)] items-start gap-8">
       <div>
-        <Dial active={step} big={big} note={note} className="w-[272px]" />
+        <Dial active={step} big={big} note={note} halo={halo} className="w-[272px]" />
         <RecordBlock beat={beat} />
       </div>
       <div className="flex min-w-0 flex-col gap-3">

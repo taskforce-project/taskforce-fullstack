@@ -405,9 +405,7 @@ function PrScene({ playing, reduce, copilot }: Readonly<VProps & { copilot: bool
           {copilot ? "Opened by GitHub Copilot" : "Run by Claude Code, opened by TaskForce"}
         </span>
         <span className="ml-auto inline-flex">
-          <AppButton solid lit={step >= 4}>
-            Review
-          </AppButton>
+          <AppButton solid>Review</AppButton>
         </span>
       </div>
     </motion.div>

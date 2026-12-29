@@ -18,6 +18,8 @@
   --muted: #f4f5f9; /* bloc discret */
   --muted-foreground: #4b5060; /* texte secondaire */
   --subtle: #646a7a; /* texte tertiaire : 4,5:1 au moins jusque sur --block */
+  --on-paint: #1e2028; /* texte sur une peinture : lisible jusque sur ses traits sombres */
+  --on-paint-soft: #3a3e4b; /* seconde moitié d'un grand titre sur une peinture */
   --paper: #f4f5f9;
   --card: #eceef4; /* panneau d'illustration, pied de page */
   --solid: #14161c; /* le noir plein : l'action, l'endroit où l'on est */
@@ -328,7 +330,14 @@
   }
   /* Sur une peinture, un ton plus soutenu. */
   .on-paint .t-word {
-    color: var(--muted-foreground);
+    color: var(--on-paint-soft);
+  }
+  .on-paint .t-lead,
+  .on-paint .t-label {
+    color: var(--on-paint);
+  }
+  .on-paint .t-lead {
+    text-wrap: balance;
   }
 
   /* ─────────────────────────────  Étiquette (tag de section façon Duna)  ───────────────────────────── */
@@ -565,7 +574,7 @@
     inset: 0;
   }
   .backdrop-veil-top {
-    background: radial-gradient(62% 46% at 50% 30%, rgb(255 255 255 / 0.62) 0%, rgb(255 255 255 / 0.28) 48%, rgb(255 255 255 / 0) 78%);
+    background: radial-gradient(64% 56% at 50% 38%, rgb(255 255 255 / 0.66) 0%, rgb(255 255 255 / 0.42) 50%, rgb(255 255 255 / 0) 84%);
   }
   .backdrop-veil-center {
     background: radial-gradient(58% 52% at 50% 46%, rgb(255 255 255 / 0.66) 0%, rgb(255 255 255 / 0.3) 50%, rgb(255 255 255 / 0) 80%);
@@ -573,7 +582,7 @@
   /* Sur téléphone, le texte occupe presque toute la largeur : le voile s'élargit. */
   @media (max-width: 639px) {
     .backdrop-veil-top {
-      background: radial-gradient(120% 50% at 50% 32%, rgb(255 255 255 / 0.66) 0%, rgb(255 255 255 / 0.32) 55%, rgb(255 255 255 / 0) 85%);
+      background: radial-gradient(130% 58% at 50% 40%, rgb(255 255 255 / 0.7) 0%, rgb(255 255 255 / 0.46) 58%, rgb(255 255 255 / 0) 92%);
     }
     .backdrop-veil-center {
       background: radial-gradient(120% 55% at 50% 46%, rgb(255 255 255 / 0.72) 0%, rgb(255 255 255 / 0.36) 55%, rgb(255 255 255 / 0) 88%);

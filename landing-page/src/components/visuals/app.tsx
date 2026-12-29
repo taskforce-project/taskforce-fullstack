@@ -130,15 +130,14 @@ export function CommandRequest({
   );
 }
 
-/** L'avancée d'une mission sur une carte du board : cinq traits, celui de l'étape en cours porte le halo. */
+/** L'avancée d'une mission sur une carte du board : cinq traits, celui de l'étape en cours en couleur (pas de halo : il y en a un seul à l'écran). */
 export function MiniSteps({ active, className }: Readonly<{ active: number; className?: string }>) {
   return (
     <span className={cn("flex gap-[3px]", className)} aria-hidden="true">
       {STEPS.map((s, i) => (
         <span
           key={s.key}
-          className={cn("h-[5px] flex-1 rounded-full", i < active ? "bg-solid" : "bg-block")}
-          style={i === active ? { background: "linear-gradient(90deg, var(--glow-a), var(--glow-b))" } : undefined}
+          className={cn("h-[5px] flex-1 rounded-full", i < active ? "bg-solid" : i === active ? "bg-glow-b" : "bg-block")}
         />
       ))}
     </span>

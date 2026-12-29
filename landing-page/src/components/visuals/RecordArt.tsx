@@ -76,8 +76,8 @@ export default function RecordArt({ lines, changedSeq }: Readonly<{ lines: Recor
               >
                 {line.seq}
               </span>
-              <span className={cn("min-w-0 flex-1 transition-opacity duration-200", broken && after && "opacity-55")}>
-                <span className="block text-[14px] leading-8 font-medium tracking-[-0.01em] break-words">{line.what}</span>
+              <span className="min-w-0 flex-1">
+                <span className={cn("block text-[14px] leading-8 font-medium tracking-[-0.01em] break-words transition-colors duration-200", broken && after && "text-muted-foreground")}>{line.what}</span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                   <AnimatePresence mode="popLayout" initial={false}>
                     <motion.span
@@ -93,7 +93,9 @@ export default function RecordArt({ lines, changedSeq }: Readonly<{ lines: Recor
                           <PencilLine className="size-3" /> Changed to “Refused”
                         </Chip>
                       ) : (
-                        <Chip tone={line.tone}>{line.value}</Chip>
+                        <Chip tone={broken && after ? "plain" : line.tone} className={cn("transition-colors duration-200", broken && after && "text-muted-foreground")}>
+                          {line.value}
+                        </Chip>
                       )}
                     </motion.span>
                   </AnimatePresence>

@@ -106,14 +106,14 @@ const FAQ: FaqItem[] = [
 >
   {/* ───────── Héros : la promesse sur une peinture, l'app au travail posée dessus ───────── */}
   <section class="on-paint relative isolate -mt-16 overflow-hidden pt-16">
-    <Backdrop name="home" class="inset-x-0 top-0 h-[1040px] sm:h-[1240px]" fade veil="top" priority />
+    <Backdrop name="home" class="inset-x-0 top-0 h-[1220px] sm:h-[1240px]" fade veil="top" priority />
     <div class="container-wide relative flex flex-col items-center pt-20 text-center sm:pt-24 lg:pt-28">
       <span class="anim-fade-up"><Pill tone="glass">A free, open source desktop app</Pill></span>
       <h1 class="t-display mt-8" data-words="load" style="--d: 120ms">
         <span class="block">Hand the work to AI.</span>
         <span class="block">Keep the proof.</span>
       </h1>
-      <p class="t-lead anim-fade-up mt-8 max-w-[40rem] text-foreground/75" style="--d: 140ms">
+      <p class="t-lead anim-fade-up mt-8 max-w-[40rem]" style="--d: 140ms">
         Hand work to an AI, then show anyone what it did and what you allowed, with a record they can check.
       </p>
       <HeroDownload class="anim-fade-up mt-10" align="center" secondary={{ label: "Check a record yourself", href: "/proof" }} />
@@ -217,7 +217,7 @@ const FAQ: FaqItem[] = [
   {/* ───────── Bande peinte : tout reste sur l'ordinateur ───────── */}
   <PaintBand bg="band" label="Local first">
     <Fragment slot="title">Your work stays <span class="t-word">on your computer.</span></Fragment>
-    <p class="t-lead mt-6 max-w-2xl text-foreground/80" data-reveal style="--d: 140ms">
+    <p class="t-lead mt-6 max-w-2xl" data-reveal style="--d: 140ms">
       Your projects live in a folder on your disk, not on our servers. The AI can run on your own machine, nothing
       leaves unless you connect it, and the app sends no usage data.
     </p>
