@@ -18,8 +18,8 @@ export function AccountShell({ children }: Readonly<{ children: React.ReactNode 
   const t = usePreferencesStore((s) => s.t.accountShell)
 
   return (
-    <div className="flex min-h-svh flex-col bg-background">
-      <header className="flex items-center justify-between gap-4 border-b border-border px-4 py-3 sm:px-6">
+    <div className="flex min-h-svh flex-col">
+      <header className="flex items-center justify-between gap-4 px-4 py-3 sm:px-6">
         <a href={SITE_URL} className="flex items-center gap-2 whitespace-nowrap text-sm font-semibold text-foreground">
           <Image
             src="/assets/logo/logo_taskforce_tp.png"

@@ -28,10 +28,10 @@ import { boardPath } from "@/lib/window/pane"
 export const DESKTOP_TITLE_BAR_HEIGHT = 52
 
 const ICON_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+  "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-soft hover:text-foreground"
 
 const TEXT_BUTTON =
-  "flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+  "flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-soft hover:text-foreground"
 
 /**
  * La ligne du haut de la fenêtre (R119, séance n°18), 44 px, à la place de la barre du haut. À gauche, le bouton de la
@@ -79,7 +79,7 @@ export function TitleLine() {
 
   return (
     <header
-      className={cn("flex h-11 shrink-0 items-center gap-1 border-b border-border px-2", IS_DESKTOP && "desktop-titlebar")}
+      className={cn("flex h-11 shrink-0 items-center gap-1 px-2", IS_DESKTOP && "desktop-titlebar")}
     >
       <SidebarTrigger aria-label={t.toggleLeftBar} title={t.toggleLeftBar} className="text-muted-foreground" />
       {/* Le titre de la fenêtre, celui de la conversation : le premier titre de la page pour les lecteurs d'écran. */}

@@ -1108,12 +1108,6 @@ textarea:not([disabled]) { cursor: text; }
 .desktop-titlebar {
   padding-right: max(1rem, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
 }
-/* Le contenu, carte arrondie dans le cadre de la barre latérale (les composants gardent leurs angles droits). */
-@media (min-width: 768px) {
-  .desktop-content {
-    border-radius: 0.75rem;
-  }
-}
 /* Un panneau qui s'ouvre à droite (la fiche d'une issue) commence sous la bande des boutons du système : à pleine
    hauteur, ses propres boutons, en haut à droite, passaient sous « Agrandir » et « Fermer » de la fenêtre, qui se
    dessinent par-dessus la page (revue UX du 01/11/2026). Hors couche, cette règle l'emporte sur `inset-y-0` et

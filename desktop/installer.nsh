@@ -92,17 +92,17 @@
 
   ; Les couleurs des deux thèmes (COLORREF, 0x00BBGGRR), celles de shell.css.
   !define TF_BG_LIGHT 0x00FFFFFF
-  !define TF_INK_LIGHT 0x00151719
-  !define TF_MUTED_LIGHT 0x0062676B
-  !define TF_LINE_LIGHT 0x00E0E4E6
-  !define TF_BG_DARK 0x00190E0B
-  !define TF_INK_DARK 0x00F0F2F3
-  !define TF_MUTED_DARK 0x008F979A
-  !define TF_LINE_DARK 0x00402A24
+  !define TF_INK_LIGHT 0x001C1614
+  !define TF_MUTED_LIGHT 0x0060504B
+  !define TF_LINE_LIGHT 0x00EDE4E2
+  !define TF_BG_DARK 0x001D1613
+  !define TF_INK_DARK 0x00F7F3F2
+  !define TF_MUTED_DARK 0x00C8B9B4
+  !define TF_LINE_DARK 0x00362A25
   !define TF_ACCENT 0x00F66B2F
   ; La barre immobile sous « moins d'animations » : l'accent à moitié sur la piste, comme la page.
-  !define TF_STILL_LIGHT 0x00EBA88B
-  !define TF_STILL_DARK 0x009B4B2A
+  !define TF_STILL_LIGHT 0x00F1A788
+  !define TF_STILL_DARK 0x00964A2A
   ; Le panneau si son image manquait : la teinte claire de la peinture.
   !define TF_PANEL_FILL 0x00F1EEEC
 

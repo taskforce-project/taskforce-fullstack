@@ -61,9 +61,9 @@ const TEXTS: Record<CallbackOutcome, { title: string; text: string }> = {
 export function page(outcome: CallbackOutcome): string {
   const { title, text } = TEXTS[outcome];
   return `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>${title}</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#1c1b19;background:#fbfbfc;display:grid;
+<title>${title}</title><style>body{font:15px/1.5 system-ui,sans-serif;color:#14161c;background:#eceef4;display:grid;
 place-items:center;height:100vh;margin:0}main{max-width:420px;text-align:center}h1{font-size:20px;margin:0 0 8px}
-p{color:#5c5a55;margin:0}@media (prefers-color-scheme:dark){body{color:#ecebe8;background:#0e1116}p{color:#9a978f}}</style>
+p{color:#4b5060;margin:0}@media (prefers-color-scheme:dark){body{color:#f2f3f7;background:#0a0c11}p{color:#b4b9c8}}</style>
 </head><body><main><h1>${title}</h1><p>${text}</p></main></body></html>`;
 }
 

@@ -17,7 +17,19 @@ export function integratedTitleBar(platform: NodeJS.Platform): boolean {
 
 /** Boutons du système sur fond transparent, de la couleur du texte du thème de l'interface. */
 export function titleBarOverlay(dark: boolean, height: number): TitleBarOverlayOptions {
-  return { color: "#00000000", symbolColor: dark ? "#f3f2f0" : "#191715", height };
+  return { color: "#00000000", symbolColor: dark ? "#f2f3f7" : "#14161c", height };
+}
+
+/**
+ * Ce que la fenêtre montre avant que la page ne soit peinte, et au bord quand on l'agrandit : le fond de l'interface
+ * (`--canvas` de frontend/app/globals.css) pour la fenêtre principale, le panneau pour les écrans de la coque
+ * (`--bg` de static/shell.css).
+ */
+export function windowBackground(dark: boolean): string {
+  return dark ? "#0a0c11" : "#eceef4";
+}
+export function screenBackground(dark: boolean): string {
+  return dark ? "#13161d" : "#ffffff";
 }
 
 /** Hauteur demandée par la page, bornée ; à défaut celle de la fenêtre principale. */

@@ -8,7 +8,7 @@ const COLOR: Record<WorkState, string> = {
   working: "bg-brand",
   waiting: "bg-shape-yellow",
   failed: "bg-shape-red",
-  done: "bg-muted-foreground/35",
+  done: "bg-current opacity-35",
 }
 
 /** L'état d'un travail en un point (R57) : au travail, en attente de vous, en échec, terminé ; son nom au survol. */

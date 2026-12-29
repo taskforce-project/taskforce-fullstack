@@ -1997,11 +1997,12 @@ export function SettingsNav({
     <button
       key={s.key}
       onClick={() => onSelect(s.key)}
+      aria-current={active === s.key || undefined}
       className={cn(
-        "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-left transition-colors w-full",
+        "flex h-control w-full items-center gap-2.5 rounded-md px-2.5 text-left text-[13px] transition-colors",
         active === s.key
-          ? "bg-muted text-foreground font-medium"
-          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+          ? "bg-primary text-primary-foreground font-medium"
+          : "text-muted-foreground hover:bg-soft hover:text-foreground"
       )}
     >
       {s.icon}
@@ -2014,14 +2015,14 @@ export function SettingsNav({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {/* Recherche dans les réglages */}
-      <div className="relative px-0.5">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search settings…"
           aria-label="Search settings"
-          className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring"
+          className="h-control w-full rounded-md border border-transparent bg-card pl-9 pr-2 text-[13px] text-foreground shadow-card outline-none transition-colors placeholder:text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30"
         />
       </div>
 
@@ -2035,7 +2036,7 @@ export function SettingsNav({
         ) : (
           SECTION_GROUPS.map((group) => (
             <div key={group.label} className="flex flex-col gap-0.5">
-              <p className="px-3 mb-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider">{group.label}</p>
+              <p className="px-2.5 mb-1 text-xs font-medium text-subtle">{group.label}</p>
               {SECTIONS.filter((s) => (group.keys as readonly string[]).includes(s.key)).map(renderBtn)}
             </div>
           ))

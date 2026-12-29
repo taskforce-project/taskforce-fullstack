@@ -16,6 +16,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Kbd } from "@/components/ui/kbd"
 import { ProjectIcon } from "@/components/ui/project-icon"
 import {
+  SIDEBAR_QUIET,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -52,7 +53,7 @@ import { cn } from "@/lib/utils"
 import { groupConversations, leftBarProjects } from "@/lib/window/left-bar"
 import { missionPath } from "@/lib/window/address"
 import { liveRuns, runLabel, runState, type WorkState } from "@/lib/window/missions"
-import { PROGRESS, boardPath } from "@/lib/window/pane"
+import { PROGRESS, boardPath, paneOf } from "@/lib/window/pane"
 import { unreadMentions, waitingCount } from "@/lib/window/waiting"
 
 const LOGO_SRC = "/assets/logo/logo_taskforce_tp.png"
@@ -78,16 +79,19 @@ const MORE: readonly { key: MoreKey; path: string; icon: LucideIcon }[] = [
 ]
 
 /** Le titre d'une conversation, son état en un point, et la corbeille au survol. */
-function ConversationItem({ conversation, state, active, onPick, onDelete, sub }: Readonly<{
+function ConversationItem({ conversation, state, active, here, onPick, onDelete, sub }: Readonly<{
   conversation: ConversationSummary
   state: WorkState
   active: boolean
+  /** La conversation est seule dans la fenêtre : c'est là qu'on est. À côté d'un volet, elle reste en retrait. */
+  here: boolean
   onPick: () => void
   onDelete: () => void
   /** Sous un projet (une ligne de son sous-menu), ou dans la liste des conversations sans projet. */
   sub: boolean
 }>) {
   const label = usePreferencesStore((s) => s.t.window.deleteConversation)
+  const quiet = here ? undefined : SIDEBAR_QUIET
   const inner = (
     <button type="button" onClick={onPick} className="pr-7">
       <WorkDot state={state} />
@@ -101,7 +105,8 @@ function ConversationItem({ conversation, state, active, onPick, onDelete, sub }
       aria-label={label}
       title={label}
       className={cn(
-        "absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground opacity-0 transition-opacity duration-150 hover:text-destructive focus-visible:opacity-100",
+        "absolute right-1 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-sm opacity-0 transition-opacity duration-150 focus-visible:opacity-100",
+        active && here ? "text-sidebar-primary-foreground" : "text-muted-foreground hover:text-destructive",
         sub ? "group-hover/menu-sub-item:opacity-100" : "group-hover/menu-item:opacity-100",
       )}
     >
@@ -110,24 +115,24 @@ function ConversationItem({ conversation, state, active, onPick, onDelete, sub }
   )
   return sub ? (
     <SidebarMenuSubItem>
-      <SidebarMenuSubButton asChild isActive={active} size="sm">{inner}</SidebarMenuSubButton>
+      <SidebarMenuSubButton asChild isActive={active} size="sm" className={quiet}>{inner}</SidebarMenuSubButton>
       {remove}
     </SidebarMenuSubItem>
   ) : (
     <SidebarMenuItem>
-      <SidebarMenuButton asChild isActive={active}>{inner}</SidebarMenuButton>
+      <SidebarMenuButton asChild isActive={active} className={quiet}>{inner}</SidebarMenuButton>
       {remove}
     </SidebarMenuItem>
   )
 }
 
 /** Une mission en cours sous son projet : son état en un point ; un clic ouvre sa vue du travail dans le volet. */
-function MissionItem({ slug, run, onPick }: Readonly<{ slug: string; run: DeliveryRun; onPick: () => void }>) {
+function MissionItem({ slug, run, here, onPick }: Readonly<{ slug: string; run: DeliveryRun; here: boolean; onPick: () => void }>) {
   const { openMission } = usePaneNavigation()
   if (run.projectId === null) return null
   return (
     <SidebarMenuSubItem>
-      <SidebarMenuSubButton asChild size="sm">
+      <SidebarMenuSubButton asChild isActive={here} size="sm">
         <PaneLink href={missionPath(slug, run.id)} open={() => { onPick(); openMission(run.id) }}>
           <WorkDot state={runState(run)} />
           <span>{runLabel(run)}</span>
@@ -192,6 +197,8 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
   const href = (path: string) => `/${slug}${path}`
   const isAt = (path: string) => pathname === href(path) || pathname.startsWith(`${href(path)}/`)
   const inMore = MORE.some((item) => isAt(item.path))
+  // Une seule entrée en noir plein, l'endroit où l'on est : la page du volet, ou la conversation quand elle est seule.
+  const alone = paneOf(pathname) === null
 
   /** Sur un téléphone, la barre est un tiroir : un choix le ferme. */
   const done = () => {
@@ -227,6 +234,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       conversation={conversation}
       state={stateOf(conversation.id)}
       active={conversation.id === conversationId}
+      here={alone}
       onPick={() => pick(conversation.id)}
       onDelete={() => void removeConversation(slug, conversation.id)}
       sub={sub}
@@ -240,7 +248,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
   return (
     <Sidebar
       collapsible="offcanvas"
-      variant={IS_DESKTOP ? "inset" : "sidebar"}
+      variant="inset"
       className="overflow-x-hidden"
       {...props}
     >
@@ -248,27 +256,34 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       <nav aria-label={t.sidebar} className="flex min-h-0 w-full flex-1 flex-col">
         {/* La marque, sur la hauteur de la ligne du haut ; dans l'app desktop, elle déplace la fenêtre. */}
         <SidebarHeader className={cn("h-11 flex-row items-center gap-2 px-4 py-0", IS_DESKTOP && "desktop-drag")}>
-          <Image src={LOGO_SRC} alt="" width={144} height={94} className="h-4 w-auto dark:invert" />
-          <span className="text-[13px] font-semibold tracking-tight text-sidebar-foreground">TaskForce</span>
+          {/* Le dessin n'occupe que le tiers du milieu de son image : elle dépasse sa case, vide autour. */}
+          <span className="flex size-[18px] shrink-0 items-center justify-center">
+            <Image src={LOGO_SRC} alt="" width={612} height={408} className="h-10 w-auto max-w-none dark:invert" />
+          </span>
+          <span className="text-sm font-semibold tracking-tight text-sidebar-foreground">TaskForce</span>
         </SidebarHeader>
 
         <SidebarContent className="overflow-x-hidden">
           <SidebarGroup>
             <SidebarMenu>
-              <SidebarMenuItem>
-                <SidebarMenuButton onClick={startNew}>
-                  <SquarePen />
-                  <span>{t.newConversation}</span>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-              <SidebarMenuItem>
-                <SidebarMenuButton onClick={() => { done(); setSearchOpen(true) }}>
+              {/* La recherche a l'allure du champ qu'elle ouvre : la seule surface blanche de la barre. */}
+              <SidebarMenuItem className="mb-1.5">
+                <SidebarMenuButton
+                  onClick={() => { done(); setSearchOpen(true) }}
+                  className="bg-card text-subtle shadow-card hover:bg-card hover:text-foreground"
+                >
                   <Search />
                   <span>{t.search}</span>
                 </SidebarMenuButton>
-                <Kbd className="pointer-events-none absolute right-1.5 top-1.5 hidden gap-0.5 md:inline-flex">
+                <Kbd className="pointer-events-none absolute right-1.5 top-1.5 hidden md:inline-flex">
                   <span>{modKey}</span><span>K</span>
                 </Kbd>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton onClick={startNew} isActive={alone && conversationId === null}>
+                  <SquarePen />
+                  <span>{t.newConversation}</span>
+                </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton asChild isActive={isAt("/inbox")}>
@@ -281,7 +296,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                     est un point discret (R128). */}
                 {(waiting > 0 || mentions > 0) && (
                   <SidebarMenuBadge className="gap-1.5">
-                    {mentions > 0 && <span role="img" aria-label={mentionsName} className="size-1.5 rounded-full bg-muted-foreground/70" />}
+                    {mentions > 0 && <span role="img" aria-label={mentionsName} className="size-1.5 rounded-full bg-current opacity-70" />}
                     {waiting > 0 && waiting}
                   </SidebarMenuBadge>
                 )}
@@ -312,7 +327,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                     </SidebarMenuButton>
                     {(missions.length > 0 || talks.length > 0) && (
                       <SidebarMenuSub>
-                        {missions.map((run) => <MissionItem key={`run-${run.id}`} slug={slug} run={run} onPick={done} />)}
+                        {missions.map((run) => <MissionItem key={`run-${run.id}`} slug={slug} run={run} here={isAt(`/missions/${run.id}`)} onPick={done} />)}
                         {capped(talks, key, UNDER_PROJECT).map((conversation) => conversationItem(conversation, true))}
                         {!expanded.has(key) && (
                           <MoreItems count={talks.length - UNDER_PROJECT} onShow={() => showAll(key)} sub />
@@ -342,7 +357,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <CollapsibleTrigger asChild>
-                    <SidebarMenuButton className="text-muted-foreground">
+                    <SidebarMenuButton>
                       <ChevronRight className="transition-transform duration-150 ease-out group-data-[state=open]/more:rotate-90 motion-reduce:transition-none" />
                       <span>{t.more}</span>
                     </SidebarMenuButton>

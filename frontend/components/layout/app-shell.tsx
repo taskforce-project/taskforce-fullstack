@@ -31,7 +31,6 @@ import { useAiStatusStore } from "@/lib/store/ai-status-store"
 import { useCortexStore } from "@/lib/store/cortex-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useWindowStore } from "@/lib/store/window-store"
-import { cn } from "@/lib/utils"
 import { issueOf } from "@/lib/window/address"
 import { paneOf } from "@/lib/window/pane"
 import { paneSplit } from "@/lib/window/split"
@@ -163,12 +162,12 @@ export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) 
 
   return (
     <SidebarProvider className="h-full" mobile={!IS_DESKTOP && !wide}>
-      {/* App desktop, façon Claude Desktop : le contenu est une carte arrondie dans le cadre de la barre de gauche. */}
+      {/* App desktop : la marge au-dessus du panneau déplace aussi la fenêtre. */}
       {IS_DESKTOP && <div className="desktop-top-drag" aria-hidden="true" />}
       {/* Mise à jour de l'app : avancement du téléchargement, puis « Restart now », dans un toast qui reste. */}
       {IS_DESKTOP && <DesktopUpdateToast />}
       <AppSidebar />
-      <SidebarInset className={cn("overflow-hidden", IS_DESKTOP && "desktop-content md:border md:border-border/70")}>
+      <SidebarInset className="overflow-hidden">
         <TitleLine />
         {/* Invitations reçues en attente d'approbation : un seul fetch par session, persistante à la navigation. Ni
             l'une ni l'autre dans l'app desktop : pas d'invitations, et le compte se supprime en ligne. */}

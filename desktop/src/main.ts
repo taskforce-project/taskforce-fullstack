@@ -98,8 +98,10 @@ import {
   MAIN_TITLE_BAR_HEIGHT,
   SIGNIN_TITLE_BAR_HEIGHT,
   titleBarHeight,
+  screenBackground,
   titleBarOptions,
   titleBarOverlay,
+  windowBackground,
 } from "./window-chrome";
 
 /**
@@ -509,7 +511,7 @@ function shellWindow(options: { place: Point | null; title: string; preload: str
     minimizable: options.controls,
     show: false,
     title: options.title,
-    backgroundColor: dark ? "#0b0e19" : "#ffffff",
+    backgroundColor: screenBackground(dark),
     // Sans barre de titre, avec le cadre du système : Windows 11 en arrondit les coins.
     ...(options.controls
       ? titleBarOptions(process.platform, dark, SIGNIN_TITLE_BAR_HEIGHT)
@@ -697,6 +699,8 @@ async function openApp(profile: Profile, account: Account | undefined, previous:
     return false;
   }
 
+  // Avant sa page, la fenêtre suit le thème du système : l'interface aussi, tant que la personne n'en a pas choisi un.
+  const dark = nativeTheme.shouldUseDarkColors;
   mainWindow = new BrowserWindow({
     width: 1360,
     height: 860,
@@ -704,9 +708,9 @@ async function openApp(profile: Profile, account: Account | undefined, previous:
     minHeight: 600,
     show: false,
     title: "TaskForce",
-    backgroundColor: "#fbfaf9",
+    backgroundColor: windowBackground(dark),
     // Le thème de l'interface est connu une fois la page chargée : elle l'envoie (desktop:title-bar-theme).
-    ...titleBarOptions(process.platform, false, MAIN_TITLE_BAR_HEIGHT),
+    ...titleBarOptions(process.platform, dark, MAIN_TITLE_BAR_HEIGHT),
     webPreferences: { preload: join(__dirname, "preload.js"), contextIsolation: true, sandbox: true },
   });
   // Le menu reste pour ses raccourcis (copier, zoom, recharger) ; sa barre n'apparaît pas.
@@ -985,9 +989,9 @@ function registerIpc(): void {
   ipcMain.on("desktop:title-bar-theme", (event, input: unknown) => {
     const { dark, height } = (input ?? {}) as { dark?: unknown; height?: unknown };
     const window = BrowserWindow.fromWebContents(event.sender);
-    if (window && typeof dark === "boolean" && integratedTitleBar(process.platform)) {
-      window.setTitleBarOverlay(titleBarOverlay(dark, titleBarHeight(height)));
-    }
+    if (!window || typeof dark !== "boolean") return;
+    window.setBackgroundColor(windowBackground(dark));
+    if (integratedTitleBar(process.platform)) window.setTitleBarOverlay(titleBarOverlay(dark, titleBarHeight(height)));
   });
   // Outils de la personne pour les tâches de Claude Code : Claude Code, git et GitHub CLI, installés et connectés ?
   ipcMain.handle("desktop:tools-status", () => toolsStatus());
