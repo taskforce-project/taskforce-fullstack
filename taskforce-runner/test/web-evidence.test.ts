@@ -94,7 +94,7 @@ describe("un dossier du second format, jugé par le socle 2 (ADR-032)", () => {
     assert.match(verdict.message, /\[--\] 2 readings of the web are kept with what left and the fingerprint of what came back: what a page says is not checked\./);
     const check = await checkDossier(record().file);
     assert.deepEqual({ ...check.web }, { formatMismatch: null, newerFloor: null, differ: [], firstRead: 2, importedFrom: null,
-      writtenByAgent: false, commentByAgent: false, followUp: null, untrusted: [], unjudged: [], reads: 2 });
+      writtenByAgent: false, commentByAgent: false, followUp: null, firstCommand: null, commands: 0, untrusted: [], unjudged: [], reads: 2 });
   });
 
   it("une page trouvée qui se dit fournie : les règles la rejugent pareil, la provenance non", async () => {
@@ -191,5 +191,72 @@ describe("le format et le socle vont ensemble", () => {
 
   it("ce qui n'est pas un dossier se dit comme avant, avec les deux formats", async () => {
     await failsWith(JSON.stringify({ format: "taskforce-evidence/x", events: [] }), /^Not a TaskForce evidence file \(taskforce-evidence\/1 or 2\) with events\.$/);
+  });
+});
+
+/**
+ * Une commande que les règles laissent sortir de la copie : ce qu'elle rapporte est un contenu du dehors dès que l'agent reçoit
+ * son résultat (`output`), qu'une règle ou une personne l'ait laissée partir. Une commande qui reste dans la copie ne compte pas.
+ */
+describe("une commande qui sort de la copie, au dossier du second format", () => {
+  const INSTALL = `sha256:${"4".repeat(64)}`;
+  const STATUS = `sha256:${"5".repeat(64)}`;
+  const at = (minute: number): string => `2026-12-06T10:${String(minute).padStart(2, "0")}:00.000Z`;
+  const shell = (command: string): Json => [{ action: "shell", tool: "Bash", command, ...AGENT }];
+  const rule = (id: string) => ({ kind: "rule" as const, id });
+  /** git status, puis l'installation d'un paquet que la personne accorde, son résultat, puis l'écriture d'un fichier. */
+  const commands = (options: { output?: boolean; tainted?: boolean; inCopyOnly?: boolean } = {}) => (list: EventInput[]): void => {
+    const started = list[0] as EventInput;
+    const ended = list.at(-1) as EventInput;
+    const status: EventInput = { seq: 0, at: at(41), type: "action.decided", actor: rule("run-git-reads"), data: {
+      kind: "decision", tool: "Bash", effect: "allow", input: STATUS, facts: shell("git status") } as Json };
+    const install: EventInput[] = [
+      { seq: 0, at: at(42), type: "action.decided", actor: rule("none"), data: {
+        kind: "decision", tool: "Bash", effect: "ask", input: INSTALL, facts: shell("npm install left-pad") } as Json },
+      { seq: 0, at: at(42), type: "action.decided", actor: { kind: "server", id: "taskforce" }, data: {
+        action: "shell", approval: 7, askedBy: "agent", effect: "ask", input: INSTALL, facts: shell("npm install left-pad"), tool: "Bash" } as Json },
+      { seq: 0, at: at(43), type: "human.decision", actor: { kind: "person", id: "who:7c2e4a6b8d0f1e3a5c7b9d2f4a6c8e0b" }, data: {
+        approval: 7, decision: "ALLOWED", scope: "ONCE", tool: "Bash" } as Json },
+    ];
+    const output: EventInput = { seq: 0, at: at(44), type: "action.result", actor: { kind: "agent", id: "claude-code" }, data: {
+      kind: "output", tool: "Bash", text: "The agent got the output of a command that left the copy.", input: INSTALL } as Json };
+    const write: EventInput = { seq: 0, at: at(45), type: "action.decided", actor: rule("write-sandbox-files"), data: {
+      kind: "decision", tool: "Write", effect: "allow", facts: [{ action: "file.write", tool: "Write", path: "src/a.ts",
+        ...(options.tainted === false ? AGENT : TAINTED) }] } as Json };
+    const middle = options.inCopyOnly ? [status, write] : [status, ...install, ...(options.output === false ? [] : [output]), write];
+    list.splice(0, list.length, started, ...middle, ended);
+    const data = started.data as Record<string, Json>;
+    data.sources = [];
+    list.forEach((e, i) => { e.seq = i + 1; });
+  };
+
+  it("tient : l'action d'après le résultat le porte, et la vérification dit la règle en une ligne", async () => {
+    const built = record({ edit: commands() });
+    const verdict = await verifyEvidence(built.text);
+    assert.equal(verdict.ok, true, verdict.message);
+    assert.match(verdict.message, /\[--\] 1 command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not\./);
+    const check = await checkDossier(built.file);
+    assert.equal(check.web.firstCommand, 6);
+    assert.equal(check.web.commands, 1);
+  });
+
+  it("une action d'après le résultat qui ne le porte pas : le socle n'aurait pas pu demander", async () => {
+    await failsWith(record({ edit: commands({ tainted: false }) }).text,
+      /\[KO\] Event 7: after the agent got the output of a command that left its copy \(event 6\), this action does not carry it as content from outside, so the floor could not ask about it\./);
+  });
+
+  it("sans son résultat au dossier, la commande compte dès l'accord de la personne", async () => {
+    const built = record({ edit: commands({ output: false, tainted: false }) });
+    await failsWith(built.text, /\[KO\] Event 6: after the agent got the output of a command that left its copy \(event 5\)/);
+    assert.equal((await checkDossier(built.file)).web.firstCommand, 5);
+  });
+
+  it("une commande qui reste dans la copie ne compte pas", async () => {
+    const built = record({ edit: commands({ tainted: false, inCopyOnly: true }) });
+    const verdict = await verifyEvidence(built.text);
+    assert.equal(verdict.ok, true, verdict.message);
+    const check = await checkDossier(built.file);
+    assert.equal(check.web.firstCommand, null);
+    assert.equal(check.web.commands, 0);
   });
 });

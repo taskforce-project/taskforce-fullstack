@@ -225,17 +225,27 @@ characters and bytes, `readAt` by the runner's clock), and `input`, the digest o
 too. A reading the gate refused is kept as well, with the error the agent received. The runner sends readings only to a
 server that gives the mission its sources: an older server would refuse the whole batch.
 
+A command leaves the agent's copy when the rule that judges one of its parts classes it neither as a read nor as a
+write in the copy, or when no rule does (`verifier/commands.ts`, the floor's own line). What it brings back is content
+from outside once the agent gets its result, whether it succeeded or not, whether a rule or a person let it run: the
+result is kept as an `action.result` of kind `output`, with `input`, the digest of the call that its decision carries
+too, also when the runner could not see the result in time and counts it as received. The runner sends it only to a
+server that says it keeps it (`keepsCommandOutputs` in the claim); with any other, the command counts from its start.
+
 The verifier reads both formats, and checks what the second adds: the format goes with the bundle's floor (the second
 with floor 2, the first without); each page's `host` is the host of its `url`, and its `source` is the one the
 mission's sources give, recomputed with the same code (`verifier/sources.ts`); after the first reading, the earlier of
 the first decision that allows the agent to read the web and the first reading that returned something, or whose
-request a person allowed, whatever came of it, every action of the agent carries `untrusted`, and from the start when
-the task was imported from a company tool (`mission.started.request.importedFrom`), when an agent wrote its text or one
+request a person allowed, whatever came of it, every action of the agent carries `untrusted`; so it does after the first
+output of a command that left the copy, or, when the record keeps none for a command that its rules let leave, after
+the decision or the approval that let it run; and from the start when the task was imported from a company tool
+(`mission.started.request.importedFrom`), when an agent wrote its text or one
 of its comments through TaskForce (`mission.started.request.writtenByAgent`, `commentByAgent`: the mission reads the
 comments with the task), or when a follow-up starts with
 content from outside in hand (`mission.started.outside`: `session`, the conversation of the earlier mission that it
 resumes; `web`, a reading of the web by a mission of its chain; `taskforce`, a text from outside that a mission of its
-chain read in full through TaskForce). A reading with no decision that judged it is said, a
+chain read in full through TaskForce; `command`, the output of a command of its chain that left the copy). A reading
+with no decision that judged it is said, a
 gap being able to explain it. A value withheld for a secret is compared to nothing. When the task's text was
 drafted from titles from outside (`mission.started.request.textFromTitles`) or the name of its project comes from
 outside (`projectNameMarked`), every action of the agent carries `titles`, or `untrusted`, from the start; a request
