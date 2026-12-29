@@ -1293,8 +1293,10 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
   const fingerprint = (delivery: unknown): string => {
     const d = isObj(delivery) ? delivery : {};
     const sha = (ref: unknown): Json => (isObj(ref) && typeof ref.sha256 === "string" ? ref.sha256 : null);
+    // Le nombre de fichiers que la carte a dit, que l'accord couvre ; un dossier d'avant ne le porte d'aucun côté.
     return canonicalJson({ title: sha(d.title), body: sha(d.body), head: (d.head ?? null) as Json, base: (d.base ?? null) as Json,
-      repo: (d.repo ?? null) as Json, commits: (d.commits ?? null) as Json, messages: sha(d.messages) });
+      repo: (d.repo ?? null) as Json, commits: (d.commits ?? null) as Json, messages: sha(d.messages),
+      files: (typeof d.files === "number" ? d.files : null) as Json });
   };
   const used = new Set<number>();
   const checks: CoverCheck[] = [];
@@ -1756,7 +1758,7 @@ const COVER_WORDS: Readonly<Record<CoverFault, string>> = {
   noAgreement: "no push request of this record covered it",
   notChosen: "no person approved that push with \"Push and open the pull request\" before it opened",
   twice: "that approval had already covered a pull request",
-  late: "the person approved that push more than 15 minutes before it opened",
+  late: "the person's approval of that push was more than 15 minutes old when it opened",
   visibility: "the visibility of the repository is not the one the person saw",
   otherPullRequest: "it is not the pull request the person read",
   otherFacts: "it is not judged on the facts of the push",
