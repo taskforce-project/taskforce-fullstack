@@ -183,7 +183,8 @@ function withoutLfsDownload(): NodeJS.ProcessEnv {
 /**
  * Les fichiers LFS de la branche, envoyés avant elle : les hooks sont coupés, celui de Git LFS aussi. Sans Git LFS, rien de
  * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé. Sans fichier LFS dans les commits de
- * la mission, rien ne part par lui : même sans fichier à envoyer, `git lfs push` appelle son adresse.
+ * la mission, rien ne part par lui : même sans fichier à envoyer, `git lfs push` appelle son adresse. Avec `address`, ils
+ * partent à cette adresse, celle de la branche : par le nom `origin`, Git LFS refait l'adresse à sa façon.
  */
 async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string, address?: string, repoName?: string): Promise<void> {
   // Le fichier `.git` d'un worktree nomme `<.git du clone>/worktrees/<nom>` ; Git LFS range ses fichiers dans `<.git du clone>/lfs`,
@@ -195,7 +196,7 @@ async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string,
   if (await lfsConfigChanged(worktree.path, worktree.baseSha)) throw new LfsConfigChangedError(worktree);
   if (!(await carriesLfsFiles(worktree.path, head ?? worktree.branch, worktree.baseSha))) return;
   if (lfsSentElsewhere(await gitSettings(worktree.path), address, repoName)) throw new LfsConfigChangedError(worktree, "settings");
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", head ?? worktree.branch], {
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", address ?? "origin", head ?? worktree.branch], {
     timeoutMs: 5 * 60_000,
   });
 }
@@ -635,8 +636,8 @@ export async function pullRequestHead(url: string): Promise<string | null> {
  * Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le
  * faire. Avec `head`, c'est ce commit qui part (`<head>:refs/heads/<branche>`), celui que la carte a montré, et non la
  * branche telle qu'elle est au moment de pousser. Avec `address`, la branche part à cette adresse, l'adresse vérifiée
- * d'`origin` ({@link originAddress}), et non par le nom `origin` ; avec `repoName`, ses fichiers LFS ne partent que si aucune
- * règle de réécriture n'envoie leur adresse ailleurs ({@link lfsSentElsewhere}).
+ * d'`origin` ({@link originAddress}), et non par le nom `origin`, ses fichiers LFS aussi ; avec `repoName`, ils ne partent que si
+ * aucune règle de réécriture n'envoie leur adresse ailleurs ({@link lfsSentElsewhere}).
  */
 export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string, address = "origin", repoName?: string): Promise<void> {
   await pushLfsFiles(worktree, repo, head, address === "origin" ? undefined : address, repoName);
