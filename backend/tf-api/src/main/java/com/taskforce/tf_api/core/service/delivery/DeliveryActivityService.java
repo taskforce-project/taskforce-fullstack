@@ -211,9 +211,7 @@ public class DeliveryActivityService {
             .delivery(ruling != null && ruling.delivery() != null ? DeliveryAgreements.of(ruling.delivery(), facts) : null)
             .notCovered(notCovered)
             .notCoveredBy(notCovered == null ? null : ruling.coveredBy())
-            // Une poussée sans la pull request qui la suivra, faute de place sur la carte : combien de commits partent.
-            .unshownCommits(ruling != null && ruling.delivery() == null && DeliveryAgreements.PUSH.equals(ruling.action())
-                ? ruling.unshownCommits() : null)
+            .unshownCommits(unshown(ruling))
             .build());
         Map<String, Object> asked = approvalData(approval);
         if (approval.getDelivery() != null) {
@@ -245,6 +243,18 @@ public class DeliveryActivityService {
         log.info("Run {} : validation {} demandée ({}){}", run.getId(), approval.getId(), approval.getTool(),
             refused ? ", refusée par les règles du serveur" : "");
         return toRunnerResponse(approval);
+    }
+
+    /**
+     * Combien de commits partent sans tenir sur une carte, que la carte dit : une poussée sans la pull request qui la suivra,
+     * faute de place, puis cette pull request, demandée seule sans ses commits. Null pour toute autre demande.
+     */
+    private static Integer unshown(RunnerApprovalRequest ruling) {
+        if (ruling == null || ruling.unshownCommits() == null) return null;
+        boolean push = ruling.delivery() == null && DeliveryAgreements.PUSH.equals(ruling.action());
+        boolean pullRequest = ruling.delivery() != null && DeliveryRunApproval.PR_OPEN.equals(ruling.action())
+            && (ruling.delivery().commits() == null || ruling.delivery().commits().isEmpty());
+        return push || pullRequest ? ruling.unshownCommits() : null;
     }
 
     /** Les faits que le runner a jugés, nettoyés, pour les rejuger ; null quand il ne les a pas envoyés (runner plus ancien). */
@@ -759,6 +769,8 @@ public class DeliveryActivityService {
             data.put("messages", evidenceService.ref(run.getId(), "pr.commits", DeliveryAgreements.commitsText(delivery.commits())));
         }
         if (delivery.visibility() != null) data.put("visibility", delivery.visibility());
+        // Le nombre de fichiers que la carte a dit, que l'accord couvre : le vérificateur le compare comme le reste.
+        if (delivery.files() != null) data.put("files", delivery.files());
         return data;
     }
 
