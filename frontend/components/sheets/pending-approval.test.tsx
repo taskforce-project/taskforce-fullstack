@@ -274,6 +274,7 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
   const delivery = {
     title: "WEB-12: Fix the footer", body: "## WEB-12: Fix\n\nDone for `@boss`.\u200B", head: "a".repeat(40), base: "main",
     repo: "acme/web", visibility: "private",
+    commits: [{ sha: "b".repeat(40), message: "WEB-12: Point the footer links home\n\nThe links, for `@boss`." }],
   };
   const push = (overrides: Partial<DeliveryRunApproval> = {}) => approval({
     tool: "git push", summary: "Push the branch tf/web-12 to acme/web (private) and open a pull request", askedBy: "runner",
@@ -296,6 +297,10 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     expect(screen.getByLabelText("Description, as GitHub receives it")).toHaveTextContent("Done for `@boss`.");
     // Le caractère qui ne se voit pas est marqué par son code.
     expect(screen.getByText("U+200B")).toBeInTheDocument();
+    // Ses commits, chacun son message entier : la pull request les montre aussi.
+    const commits = screen.getByRole("group", { name: "Commits, as GitHub shows them" });
+    expect(commits).toHaveTextContent("Commit bbbbbbb, 3 lines");
+    expect(screen.getByLabelText("Commit bbbbbbb")).toHaveTextContent("The links, for `@boss`.");
     expect(screen.getByText("Where it goes")).toBeInTheDocument();
     expect(screen.getByText("a".repeat(40))).toBeInTheDocument();
     expect(screen.getByText("acme/web")).toBeInTheDocument();

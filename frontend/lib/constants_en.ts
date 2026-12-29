@@ -3365,6 +3365,9 @@ export const CONSTANTS_EN = {
       showFirst: "Show the pull request first.",
       title: "Title",
       body: "Description, as GitHub receives it",
+      // Commit messages are text from the model too, that the pull request shows (B2).
+      commits: "Commits, as GitHub shows them",
+      commit: "Commit {sha}",
       lines: "{lines} lines",
       empty: "(empty)",
       runnerSays: "Where it goes",

@@ -342,7 +342,15 @@ export interface PullRequestDelivery {
   head: string;
   base: string;
   repo: string;
+  /** Its commits, oldest first, each message whole: the pull request shows them too. Null from an older runner. */
+  commits?: readonly PullRequestCommit[] | null;
   visibility: string | null;
+}
+
+/** A commit of the pull request: its SHA and its whole message. */
+export interface PullRequestCommit {
+  sha: string;
+  message: string;
 }
 
 export interface DeliveryRunActivity {

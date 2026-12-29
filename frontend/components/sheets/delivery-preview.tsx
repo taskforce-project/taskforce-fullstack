@@ -1,7 +1,7 @@
 "use client"
 
 import { CommandText } from "@/components/sheets/approval-command"
-import type { PullRequestDelivery } from "@/lib/api/delivery-service"
+import type { PullRequestCommit, PullRequestDelivery } from "@/lib/api/delivery-service"
 import { unseenCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
@@ -60,8 +60,24 @@ function Source({ label, text, boxed = false, numbered = true }: Readonly<{ labe
 }
 
 /**
+ * Les commits de la pull request, du plus ancien au plus récent, chacun son message entier : ce sont aussi des textes du
+ * modèle, que la pull request montre (B2). Chacun se nomme par le début de son SHA ; la tête entière est plus bas.
+ */
+function Commits({ commits, boxed }: Readonly<{ commits: readonly PullRequestCommit[]; boxed: boolean }>) {
+  const t = usePreferencesStore((s) => s.t.missions.delivery)
+  return (
+    <div className="flex min-w-0 flex-col gap-1" role="group" aria-label={t.commits}>
+      <span className="font-medium text-muted-foreground">{t.commits}</span>
+      {commits.map((commit) => (
+        <Source key={commit.sha} label={fillText(t.commit, { sha: commit.sha.slice(0, 7) })} text={commit.message} boxed={boxed} />
+      ))}
+    </div>
+  )
+}
+
+/**
  * La pull request telle qu'elle partira, là où l'on accorde (B2) : son titre et son corps en entier, le texte que GitHub
- * recevra, jamais replié, puis ce que le runner déclare. `folded` : sur la carte compacte, derrière « Show the pull
+ * recevra, jamais replié, ses commits, puis ce que le runner déclare. `folded` : sur la carte compacte, derrière « Show the pull
  * request » ; `onShow` : la personne vient de l'ouvrir (la carte n'accorde la pull request qu'après).
  */
 export function DeliveryPreview({ delivery, folded = false, onShow }: Readonly<{
@@ -74,6 +90,7 @@ export function DeliveryPreview({ delivery, folded = false, onShow }: Readonly<{
     <div className="flex min-w-0 flex-col gap-1.5 text-[11px]">
       <Source label={t.title} text={delivery.title} numbered={false} />
       <Source label={t.body} text={delivery.body} boxed={folded} />
+      {delivery.commits && delivery.commits.length > 0 && <Commits commits={delivery.commits} boxed={folded} />}
       <RunnerSays delivery={delivery} />
     </div>
   )
