@@ -2112,6 +2112,24 @@ export const CONSTANTS_EN = {
     open: "Open",
     ask: "Ask Cortex",
     close: "Close",
+    // The wheel beside the list, as long as nothing is typed: the question, then the place the person points at.
+    wheel: {
+      title: "Where to?",
+      nothingWaiting: "Nothing right now",
+      oneWaiting: "1 item",
+      waiting: "{count} items",
+      oneProject: "1 project",
+      projects: "{count} projects",
+      captions: {
+        "screen-myWork": "Your issues",
+        "screen-dashboard": "The state of the work",
+        "screen-roadmap": "Every project over time",
+        "screen-cycles": "The work, cycle by cycle",
+        "screen-members": "The people here",
+        "screen-progress": "What Cortex learns",
+        settings: "Account, agents, rules",
+      },
+    },
   },
 
   // "Waiting for you" (R141, session 20): three groups of one-sentence rows. A row says what happened in words; its

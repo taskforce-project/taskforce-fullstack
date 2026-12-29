@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { describe, it, expect, vi, beforeEach } from "vitest"
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 
 const { push, setTheme } = vi.hoisted(() => ({ push: vi.fn(), setTheme: vi.fn() }))
@@ -23,6 +23,7 @@ import { searchNotes } from "@/lib/api/note-service"
 import type { Project } from "@/lib/api/project-service"
 import type { WorkspaceMember } from "@/lib/api/workspace-service"
 import { useCortexStore } from "@/lib/store/cortex-store"
+import { useDeliveryStore } from "@/lib/store/delivery-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { searchKey, useSearchStore } from "@/lib/store/search-store"
 import { useSettingsStore } from "@/lib/store/settings-store"
@@ -69,6 +70,7 @@ describe("CommandPalette", () => {
       conversations: [{ id: 12, title: "Summary of OPS-35", updatedAt: null, messageCount: 2, totalTokens: 0 }],
     })
     useSearchStore.setState({ hits: {}, latest: {}, pending: {}, comments: {}, notes: {} })
+    useDeliveryStore.setState({ openApprovals: [], workspaceRuns: [] })
   })
 
   it.each([
@@ -111,10 +113,10 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("dialog", { name: "Search" })).toHaveAccessibleDescription("Search issues, projects, people, notes…")
   })
 
-  it("is 640 px wide with a footer that tells its keys", () => {
+  it("is 720 px wide with a footer that tells its keys", () => {
     render(<CommandPalette open onOpenChange={vi.fn()} />)
 
-    expect(screen.getByRole("dialog").className).toContain("sm:max-w-[640px]")
+    expect(screen.getByRole("dialog").className).toContain("sm:max-w-[min(720px,calc(100%-2rem))]")
     expect(screen.getByText("Open")).toBeInTheDocument()
     expect(screen.getByText("Ask Cortex")).toBeInTheDocument()
     expect(screen.getByText(/Ctrl\s*↵/)).toBeInTheDocument()
@@ -127,6 +129,87 @@ describe("CommandPalette", () => {
     fireEvent.keyDown(field(), { key: "ArrowDown" })
 
     expect(selected()).toHaveTextContent("Summary of OPS-35")
+  })
+
+  describe("the wheel of destinations", () => {
+    const wheel = () => document.querySelector<HTMLElement>("[data-slot=palette-wheel]")
+    const segments = () => [...(wheel()?.querySelectorAll("[data-slot=dial-segment]") ?? [])]
+
+    it("asks « Where to? » beside the list, out of the keyboard, and leaves as soon as the person types", async () => {
+      render(<CommandPalette open onOpenChange={vi.fn()} />)
+
+      await waitFor(() => expect(selected()).toHaveTextContent("Operations"))
+      expect(wheel()).toHaveTextContent(/^Where to\?$/)
+      expect(wheel()?.firstElementChild).toHaveAttribute("aria-hidden", "true")
+      expect(segments()).toHaveLength(8)
+
+      await userEvent.type(field(), "o")
+      expect(wheel()).toBeNull()
+      await userEvent.clear(field())
+      expect(wheel()).not.toBeNull()
+    })
+
+    it("follows the line chosen with the keyboard", async () => {
+      render(<CommandPalette open onOpenChange={vi.fn()} />)
+      await waitFor(() => expect(selected()).toHaveTextContent("Operations"))
+
+      // Le projet, la conversation, puis les écrans : « Waiting for you » est le premier.
+      fireEvent.keyDown(field(), { key: "ArrowDown" })
+      fireEvent.keyDown(field(), { key: "ArrowDown" })
+
+      expect(selected()).toHaveTextContent("Waiting for you")
+      expect(wheel()).toHaveTextContent("Waiting for youNothing right now")
+      expect(segments()[0]).toHaveAttribute("data-active", "true")
+    })
+
+    it("chooses the line of the segment under the mouse: Enter opens it", async () => {
+      const onOpenChange = vi.fn()
+      render(<CommandPalette open onOpenChange={onOpenChange} />)
+
+      fireEvent.pointerEnter(segments()[2])
+      expect(wheel()).toHaveTextContent("Projects1 project")
+      await waitFor(() => expect(selected()).toHaveTextContent(/^Projects$/))
+      // La souris quitte la roue : le choix reste.
+      fireEvent.pointerLeave(wheel()?.firstElementChild as HTMLElement)
+      fireEvent.keyDown(field(), { key: "Enter" })
+
+      expect(push).toHaveBeenCalledWith("/acme/projects?c=12", { scroll: false })
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    })
+
+    it("starts again from the first line when the palette reopens", async () => {
+      const { rerender } = render(<CommandPalette open onOpenChange={vi.fn()} />)
+      fireEvent.pointerEnter(segments()[2])
+      await waitFor(() => expect(selected()).toHaveTextContent(/^Projects$/))
+
+      rerender(<CommandPalette open={false} onOpenChange={vi.fn()} />)
+      rerender(<CommandPalette open onOpenChange={vi.fn()} />)
+
+      await waitFor(() => expect(selected()).toHaveTextContent("Operations"))
+      expect(wheel()).toHaveTextContent(/^Where to\?$/)
+    })
+
+    it("opens the segment that is clicked, the settings in their window", () => {
+      render(<CommandPalette open onOpenChange={vi.fn()} />)
+
+      fireEvent.click(segments()[1])
+      expect(push).toHaveBeenCalledWith("/acme/my-work?c=12", { scroll: false })
+      fireEvent.click(segments()[7])
+      expect(useSettingsStore.getState().open).toBe(true)
+    })
+
+    it("counts what waits and the living projects", () => {
+      useDeliveryStore.setState({ openApprovals: [{ runId: 1, issueId: 2, issueKey: "OPS-2", issueTitle: "Fix", projectId: 3, requests: 1 }], workspaceRuns: [] })
+      render(<CommandPalette open onOpenChange={vi.fn()} />)
+
+      fireEvent.pointerEnter(segments()[0])
+      expect(wheel()).toHaveTextContent("Waiting for you1 item")
+      act(() => useDeliveryStore.setState({ openApprovals: [{ runId: 1, issueId: 2, issueKey: "OPS-2", issueTitle: "Fix", projectId: 3, requests: 3 }] }))
+      expect(wheel()).toHaveTextContent("Waiting for you3 items")
+      act(() => useProjectStore.setState({ projects: [] }))
+      fireEvent.pointerEnter(segments()[2])
+      expect(wheel()).toHaveTextContent("Projects0 projects")
+    })
   })
 
   it("finds an issue by its key, and opens it in the pane over the board of its project", async () => {
