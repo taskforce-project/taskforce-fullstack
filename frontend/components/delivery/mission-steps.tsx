@@ -51,7 +51,7 @@ export function MissionDetailLine({ line, times = 1, showCommands }: Readonly<{ 
   const t = usePreferencesStore((s) => s.t.missionSequence.lines)
   return (
     <li className="flex min-w-0 flex-col gap-0.5 py-0.5 text-xs leading-relaxed">
-      <span className={cn("min-w-0 break-words", line.failed ? "text-destructive" : "text-foreground")}>
+      <span className={cn("min-w-0 break-words", line.failed ? "text-destructive" : line.toCheck ? "font-medium text-ink-yellow" : "text-foreground")}>
         {line.sentence}
         {times > 1 && <span className="tabular-nums text-muted-foreground"> · {fillText(t.times, { count: times })}</span>}
       </span>

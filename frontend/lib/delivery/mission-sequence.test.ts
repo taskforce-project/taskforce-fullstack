@@ -481,6 +481,39 @@ describe("Hand over: the end of the mission", () => {
     expect(stateOf(RUN, events).handover).toBe("in-progress")
   })
 
+  it("a pull request that doesn't show the approved commit is open, and to check before merging: never said refused", () => {
+    const events = [
+      ev("exit", "git push", "allowed by the rule push-feature"),
+      ev("exit", "gh pr create", "allowed in TaskForce (asked)"),
+      ev("exit", "gh pr view", "Not the approved commit: the pull request https://github.com/acme/x/pull/1 has the head that GitHub did not give, not the pushed commit abc: check it before you merge."),
+    ]
+    const lines = step(DONE, events, "handover").lines
+    expect(sentences(lines)).toEqual([
+      "Sent the branch to the repository",
+      "Opened a pull request",
+      "The pull request is open, but GitHub didn't confirm that it has the approved commit: check it before you merge",
+    ])
+    expect(lines.map((line) => Boolean(line.toCheck))).toEqual([false, false, true])
+    expect(lines[2].failed).toBe(false)
+    expect(lines[2].raw).toContain("Not the approved commit: the pull request")
+  })
+
+  it("an exit the rules allowed and TaskForce's last check stopped isn't said refused", () => {
+    const events = [
+      ev("exit", "git push", "the worktree's origin changed while TaskForce read it"),
+      ev("exit", "gh pr create", "the repository has no commit for tf/x, not the pushed commit abc"),
+    ]
+    expect(sentences(step(DONE, events, "handover").lines)).toEqual([
+      "Didn't send the branch: TaskForce's last check stopped it", "Didn't open a pull request: TaskForce's last check stopped it",
+    ])
+  })
+
+  it.each([["gh release create", "Not published: x"], [null, "refused by the rule no-pr: x"]])("an exit it doesn't know gets a neutral sentence: %s", (tool, text) => {
+    const [line] = step(DONE, [ev("exit", tool, text)], "handover").lines
+    expect(line.sentence).toBe("Did something else")
+    expect(line.raw).toContain(text)
+  })
+
   it("says when an exit was refused", () => {
     const events = [ev("exit", "git push", "not allowed in TaskForce (asked)"), ev("exit", "gh pr create", "refused by the rule no-pr: x")]
     expect(sentences(step(DONE, events, "handover").lines)).toEqual(["Didn't send the branch: it wasn't allowed", "Didn't open a pull request: it wasn't allowed"])

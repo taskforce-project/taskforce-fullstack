@@ -66,6 +66,19 @@ describe("approvalWords", () => {
     expect(words.ifRefused).toBe(t.actions.other.ifRefused);
   });
 
+  it("the project's tests say what runs, where, on which code, and what a no does", () => {
+    const asked = { tool: "Run the project's tests", askedBy: "runner" as const, action: null, reason: undefined };
+    const words = approvalWords({ ...asked, summary: "`npm test` in acme/web, on your computer: it runs the code of this branch, the agent's included" }, t, "run the project's tests");
+
+    expect(words.title).toBe("TaskForce wants to run the project's tests");
+    expect(words.will).toMatch(/^Run npm test on this computer, with the code of this branch, the agent's included\./);
+    expect(words.why).toBe("This computer hasn't run this command for this repository yet.");
+    expect(words.ifRefused).toBe("The tests don't run, and the result says so. The mission goes on.");
+    expect(approvalWords({ ...asked, summary: "something else" }, t).will).toMatch(/^Run the project's test command on this computer/);
+    // L'agent qui donnerait ce nom à un outil n'emprunte pas les mots de TaskForce.
+    expect(approvalWords({ ...asked, askedBy: "agent", summary: "x" }, t).will).toBe(t.actions.other.will);
+  });
+
   it.each([
     ["issue.update", "Claude Code wants to change this issue"],
     ["issue.create", "Claude Code wants to create an issue"],

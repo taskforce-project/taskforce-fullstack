@@ -127,6 +127,7 @@ describe("resultLine", () => {
   it.each([
     ["the pull request", run(), "Pull request #212 on acme/website."],
     ["the branch, without a pull request", run({ resultUrl: null }), "2 commits on the branch tf/tf-28, without a pull request."],
+    ["a branch of one commit", run({ resultUrl: null, commits: 1 }), "1 commit on the branch tf/tf-28, without a pull request."],
     ["no change", run({ resultUrl: null, commits: 0 }), "No code change was needed."],
     ["the trial agent's comment (R51)", run({ resultUrl: null, branch: null, commits: null, providerKey: "taskforce-agent" }),
       "Answered in a comment on this issue."],

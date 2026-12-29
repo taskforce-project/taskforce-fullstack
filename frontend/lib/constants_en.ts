@@ -2530,6 +2530,10 @@ export const CONSTANTS_EN = {
       finalWords: "Wrote its account of the work",
       pushRefused: "Didn't send the branch: it wasn't allowed",
       pullRequestRefused: "Didn't open a pull request: it wasn't allowed",
+      // The rules allowed it, then what TaskForce reads just before (the repository, its address, its commit) stopped it.
+      pushStopped: "Didn't send the branch: TaskForce's last check stopped it",
+      pullRequestStopped: "Didn't open a pull request: TaskForce's last check stopped it",
+      pullRequestUnconfirmed: "The pull request is open, but GitHub didn't confirm that it has the approved commit: check it before you merge",
       other: "Did something else",
       times: "{count} times",
     },
@@ -3573,6 +3577,7 @@ export const CONSTANTS_EN = {
       pullRequest: "Pull request #{number} on {repo}.",
       openPullRequest: "Open the pull request",
       branchOnly: "{commits} commits on the branch {branch}, without a pull request.",
+      branchOnlyOne: "1 commit on the branch {branch}, without a pull request.",
       noChange: "No code change was needed.",
       // What a mission without code delivered, in place of "No code change was needed" (s08 of the 1.13 acceptance run).
       deliveredOn: "Delivered {what} on {key}.",
@@ -3698,6 +3703,13 @@ export const CONSTANTS_EN = {
         will: "Use this tool, which the rules of this workspace don't allow by themselves.",
         ifRefused: "It continues without it.",
       },
+    },
+    // The project's tests, which TaskForce runs once the agent is done: no action of the rules names them.
+    projectTests: {
+      will: "Run {command} on this computer, with the code of this branch, the agent's included. Your yes is kept on this computer: the same command won't be asked again for this repository.",
+      command: "the project's test command",
+      why: "This computer hasn't run this command for this repository yet.",
+      ifRefused: "The tests don't run, and the result says so. The mission goes on.",
     },
   },
 

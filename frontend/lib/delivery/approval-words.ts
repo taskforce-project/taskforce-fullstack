@@ -31,11 +31,25 @@ const OUTSIDE = /^(?:[A-Za-z]:[\\/]|[\\/])/;
 const isAction = (action: string | null | undefined, t: MissionTexts): action is ActionKey =>
   Boolean(action) && action !== "other" && Object.prototype.hasOwnProperty.call(t.actions, action as string);
 
+/** La demande que TaskForce fait lui-même pour lancer les tests du projet, après l'agent (`runProjectTests` du runner). */
+const PROJECT_TESTS = "Run the project's tests";
+/** La commande que le runner met en tête de cette demande : « `npm test` in acme/web, on your computer… ». */
+const TEST_COMMAND = /^`([^`]+)` in /;
+
 /** `want` : l'action en mots, pour une action que les règles ne nomment pas ; à défaut, le nom de l'outil. */
 export function approvalWords(approval: Asked, t: MissionTexts, want?: string): ApprovalWords {
   const actor = approval.askedBy === "runner" ? t.taskforce : t.agent;
   const known = isAction(approval.action, t) ? t.actions[approval.action] : null;
   const words = known ?? t.actions.other;
+  if (!known && approval.askedBy === "runner" && approval.tool === PROJECT_TESTS) {
+    const tests = t.projectTests;
+    return {
+      title: `${actor} ${t.wantsTo} ${want ?? `${words.want} ${approval.tool}`}`,
+      will: fillText(tests.will, { command: TEST_COMMAND.exec(approval.summary ?? "")?.[1] ?? tests.command }),
+      why: approval.reason?.trim() || tests.why,
+      ifRefused: tests.ifRefused,
+    };
+  }
   // Un fichier hors de la copie ne se dit jamais « dans la copie » (R159 de #567, M5).
   const outside = "willOutside" in words && OUTSIDE.test(approval.summary ?? "");
   return {

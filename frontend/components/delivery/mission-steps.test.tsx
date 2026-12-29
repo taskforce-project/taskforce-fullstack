@@ -97,6 +97,11 @@ describe("MissionSteps", () => {
     expect(screen.getByText("That didn't work")).toHaveClass("text-destructive")
   })
 
+  it("marks a line the person has to check, apart from a failure", () => {
+    render(<MissionSteps steps={[{ ...STEPS[2], lines: [line(1, "Check it before you merge", { toCheck: true })] }]} showCommands={false} />)
+    expect(screen.getByText("Check it before you merge")).toHaveClass("text-ink-yellow")
+  })
+
   it("keeps a long step short, the latest lines first in view, and shows the rest on a click", () => {
     const lines = Array.from({ length: 11 }, (_, i) => line(i, `Wrote f${i}.md`))
     render(<MissionSteps steps={[{ ...STEPS[2], lines }]} showCommands={false} />)

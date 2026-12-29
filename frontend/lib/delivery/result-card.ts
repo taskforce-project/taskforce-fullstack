@@ -121,7 +121,9 @@ export const TRIAL_AGENT = "taskforce-agent";
 export function resultLine(run: DeliveryRun, t: ResultTexts): string {
   const pr = pullRequestOf(run.resultUrl);
   if (pr) return fill(t.pullRequest, { number: pr.number, repo: pr.repo });
-  if (run.branch && run.commits) return fill(t.branchOnly, { commits: run.commits, branch: run.branch });
+  if (run.branch && run.commits) {
+    return run.commits === 1 ? fill(t.branchOnlyOne, { branch: run.branch }) : fill(t.branchOnly, { commits: run.commits, branch: run.branch });
+  }
   return run.providerKey === TRIAL_AGENT ? t.answeredInComment : t.noChange;
 }
 
