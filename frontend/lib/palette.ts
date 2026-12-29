@@ -10,7 +10,7 @@ import type { IssuePriority } from "@/lib/api/issue-service"
 export const PRIORITY_DOT: Record<IssuePriority, string> = {
   URGENT: "bg-shape-red",
   HIGH:   "bg-shape-yellow",
-  MEDIUM: "bg-primary",
+  MEDIUM: "bg-shape-blue",
   LOW:    "bg-subtle",
   NONE:   "bg-muted-foreground/30",
 }
@@ -41,7 +41,8 @@ export function shapeFill(seed: number): (typeof SHAPE_FILLS)[number] {
   return SHAPE_FILLS[Math.abs(seed) % SHAPE_FILLS.length]
 }
 
-/** Encre lisible sur une forme pleine donnée par sa classe (`bg-shape-*`) ; blanc par défaut. */
+/** Encre lisible sur une forme pleine donnée par sa classe (`bg-shape-*`), ou sur le noir plein ; blanc par défaut. */
 export function inkOnShape(bg: string): string {
+  if (bg === "bg-primary") return "text-primary-foreground"
   return SHAPE_FILLS.find((f) => f.bg === bg)?.fg ?? "text-white"
 }

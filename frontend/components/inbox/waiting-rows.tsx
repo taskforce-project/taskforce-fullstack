@@ -16,8 +16,8 @@ const ROW =
   "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-muted motion-reduce:transition-none"
 
 const ICON: Readonly<Record<WaitingItem["kind"], { icon: LucideIcon; tone: string }>> = {
-  approval: { icon: ShieldQuestion, tone: "text-primary" },
-  result: { icon: CircleCheck, tone: "text-primary" },
+  approval: { icon: ShieldQuestion, tone: "text-ink-yellow" },
+  result: { icon: CircleCheck, tone: "text-ink-green" },
   // Une mention reste une mention (R128) : elle ne bloque aucun agent, elle reste discrète.
   mention: { icon: AtSign, tone: "text-muted-foreground" },
 }

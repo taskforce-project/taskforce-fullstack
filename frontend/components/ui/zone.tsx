@@ -1,5 +1,4 @@
 import * as React from "react"
-import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
@@ -12,28 +11,15 @@ import { cn } from "@/lib/utils"
  * <p>Contraste avec les sections de réglages « card-less » : ici on VEUT une boîte, précisément parce que
  * l'action est sensible et doit se distinguer visuellement du reste du panneau.</p>
  */
-const zoneVariants = cva("overflow-hidden rounded-xl border", {
-  variants: {
-    variant: {
-      neutral: "border-border",
-      info: "border-primary/30",
-      success: "border-shape-green/30",
-      warning: "border-shape-yellow/30",
-      danger: "border-destructive/40",
-    },
-  },
-  defaultVariants: { variant: "neutral" },
-})
+type ZoneVariant = "neutral" | "info" | "success" | "warning" | "danger"
 
-type ZoneVariant = NonNullable<VariantProps<typeof zoneVariants>["variant"]>
-
-/** Teinte de l'en-tête (bordure basse + léger fond) par variante. */
+/** Le fond teinté de l'en-tête, par variante : la zone se reconnaît à lui, sans cadre de couleur. */
 const HEADER_TINT: Record<ZoneVariant, string> = {
-  neutral: "border-border/70",
-  info: "border-primary/20 bg-primary/5",
-  success: "border-shape-green/20 bg-shape-green/5",
-  warning: "border-shape-yellow/20 bg-shape-yellow/5",
-  danger: "border-destructive/25 bg-destructive/5",
+  neutral: "bg-muted",
+  info: "bg-tint-blue",
+  success: "bg-tint-green",
+  warning: "bg-tint-yellow",
+  danger: "bg-tint-red",
 }
 
 /** Couleur du titre par variante. */
@@ -42,12 +28,11 @@ const TITLE_TINT: Record<ZoneVariant, string> = {
   info: "text-ink-blue",
   success: "text-ink-green",
   warning: "text-ink-yellow",
-  danger: "text-destructive",
+  danger: "text-ink-red",
 }
 
-export interface ZoneProps
-  extends React.ComponentProps<"section">,
-    VariantProps<typeof zoneVariants> {
+export interface ZoneProps extends React.ComponentProps<"section"> {
+  readonly variant?: ZoneVariant
   readonly title?: string
   readonly description?: string
   /** Classe du corps (padding par défaut `px-5 py-4`). */
@@ -63,12 +48,11 @@ export function Zone({
   children,
   ...props
 }: ZoneProps) {
-  const v: ZoneVariant = variant ?? "neutral"
   return (
-    <section className={cn(zoneVariants({ variant }), className)} {...props}>
+    <section className={cn("overflow-hidden rounded-xl shadow-card", className)} {...props}>
       {title && (
-        <div className={cn("border-b px-5 py-3.5", HEADER_TINT[v])}>
-          <h3 className={cn("text-sm font-semibold", TITLE_TINT[v])}>{title}</h3>
+        <div className={cn("px-5 py-3.5", HEADER_TINT[variant])}>
+          <h3 className={cn("text-sm font-semibold", TITLE_TINT[variant])}>{title}</h3>
           {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
         </div>
       )}

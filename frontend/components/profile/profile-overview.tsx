@@ -19,11 +19,11 @@ import { useWorkspaceStore } from "@/lib/store/workspace-store"
 
 const HEAT_COLORS = [
   "bg-muted",
-  "bg-primary/20",
-  "bg-primary/40",
-  "bg-primary/60",
-  "bg-primary/80",
-  "bg-primary",
+  "bg-brand/20",
+  "bg-brand/40",
+  "bg-brand/60",
+  "bg-brand/80",
+  "bg-brand",
 ]
 
 function ContributionGraph({ heatmap }: Readonly<{ heatmap: HeatWeek[] }>) {

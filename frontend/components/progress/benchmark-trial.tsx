@@ -203,7 +203,7 @@ function IssuePicker({ slug, onPick }: Readonly<{ slug: string; onPick: (option:
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={current ? optionDomId(listId, current) : undefined}
-        className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary"
+        className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs outline-none placeholder:text-muted-foreground/60 focus-visible:border-ring"
       />
       <PickList id={listId} options={options} active={active} searching={found.searching} onPick={onPick} onActive={setActive} className="max-h-40 shadow-none" />
     </div>

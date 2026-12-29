@@ -388,7 +388,7 @@ function BoardColumn({
             onChange={(e) => setEditName(e.target.value)}
             onKeyDown={onEditKeyDown}
             onBlur={commitEdit}
-            className="min-w-0 flex-1 border-b border-primary bg-transparent text-[13px] font-medium tracking-[-0.005em] text-foreground outline-none"
+            className="min-w-0 flex-1 border-b border-ring bg-transparent text-[13px] font-medium tracking-[-0.005em] text-foreground outline-none"
           />
         ) : (
           <button

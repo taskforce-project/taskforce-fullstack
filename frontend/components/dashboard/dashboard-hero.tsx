@@ -176,7 +176,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
 
       {/* Palette inline : la barre + un dropdown au focus (même contenu que Ctrl+K). */}
       <div className="relative w-full max-w-2xl">
-        <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-sm shadow-sm ring-1 ring-border/60 transition-all focus-within:border-primary/50 focus-within:ring-primary/20 hover:border-primary/40 hover:shadow-md">
+        <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3.5 text-sm shadow-sm ring-1 ring-border/60 transition-all focus-within:border-ring focus-within:ring-ring/40 hover:border-primary/40 hover:shadow-md">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <input
             ref={inputRef}

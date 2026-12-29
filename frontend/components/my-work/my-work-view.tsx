@@ -113,7 +113,7 @@ const STATUS_LABEL: Record<IssueStatus, string> = {
 
 const CYCLE_STATUS: Record<CycleStatus, { label: string; dot: string }> = {
   active:    { label: "Active",    dot: "bg-shape-green" },
-  upcoming:  { label: "Upcoming",  dot: "bg-primary" },
+  upcoming:  { label: "Upcoming",  dot: "bg-brand" },
   completed: { label: "Completed", dot: "bg-muted-foreground" },
 }
 

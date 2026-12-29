@@ -69,7 +69,7 @@ function IssueRow({ issue, onOpen, onToggleDone }: { readonly issue: Issue; read
         {isDone ? <CheckCircle2 className="size-3.5" /> : getCategoryIcon(issue.status.category, issue.status.color)}
       </button>
       <span className="text-xs text-muted-foreground font-mono w-14 shrink-0">{issue.identifier}</span>
-      <span className={cn("flex-1 text-sm truncate transition-colors group-hover:text-primary", isDone ? "text-muted-foreground line-through" : "text-foreground")}>{issue.title}</span>
+      <span className={cn("flex-1 text-sm truncate transition-colors group-hover:text-ink-blue", isDone ? "text-muted-foreground line-through" : "text-foreground")}>{issue.title}</span>
       <div className="hidden md:flex gap-1 w-36 justify-end shrink-0">
         {issue.labels.slice(0, 2).map((l) => (
           <Badge

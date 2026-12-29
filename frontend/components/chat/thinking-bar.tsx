@@ -41,7 +41,7 @@ export function ThinkingBar({
 
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
-      <Loader variant="spin" size="sm" className="text-primary" />
+      <Loader variant="spin" size="sm" className="text-ink-blue" />
       {/* Pas de `key` : la vague CONTINUE quand la phase change (sinon reset visible). `repeatDelay`
           court → animation quasi-continue (le défaut fait une longue pause selon la longueur). */}
       <TextShimmerWave transition={{ repeatDelay: 0.2 }}>{text}</TextShimmerWave>

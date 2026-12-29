@@ -454,7 +454,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="What is this project about?"
-                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all min-h-18"
+                className="w-full rounded-md border border-border bg-background px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all min-h-18"
               />
             </div>
 
@@ -534,7 +534,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                       <select
                         value={linkRepoFullName}
                         onChange={(e) => setLinkRepoFullName(e.target.value)}
-                        className="h-control w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-primary/50"
+                        className="h-control w-full rounded-md border border-border bg-background px-3 text-sm text-foreground outline-none focus:border-ring"
                       >
                         <option value="">Select a repository…</option>
                         {repoChoices.map((r) => (

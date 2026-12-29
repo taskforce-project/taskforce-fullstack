@@ -87,7 +87,7 @@ const ROLE_CONFIG: Record<WorkspaceRole, { label: string; badgeClass: string; ic
   },
   ADMIN: {
     label: "Admin",
-    badgeClass: "bg-primary/15 text-ink-blue border-primary/20",
+    badgeClass: "bg-tint-blue text-ink-blue border-transparent",
     icon: <Shield className="size-3 text-ink-blue" />,
   },
   MEMBER: {

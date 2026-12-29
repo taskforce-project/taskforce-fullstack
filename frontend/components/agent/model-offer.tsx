@@ -28,7 +28,7 @@ export function ModelOffer({ slug, turn }: Readonly<{ slug: string; turn: Cortex
           type="button"
           disabled={waiting}
           onClick={() => void escalate(slug, turn.id)}
-          className="mt-1.5 inline-flex items-center gap-1 border border-primary/40 px-2 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10 disabled:opacity-50"
+          className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-soft px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-soft-hover disabled:opacity-50"
         >
           <ArrowUpRight className="size-3.5" aria-hidden="true" />
           {fillModelText(t.offerAsk, { model: offer.to })}

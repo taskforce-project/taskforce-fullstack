@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 import type { WorkState } from "@/lib/window/missions"
 
 const COLOR: Record<WorkState, string> = {
-  working: "bg-primary",
+  working: "bg-brand",
   waiting: "bg-shape-yellow",
   failed: "bg-shape-red",
   done: "bg-muted-foreground/35",

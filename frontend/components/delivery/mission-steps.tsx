@@ -14,7 +14,7 @@ const SHOWN_LINES = 8
 
 const ICON: Readonly<Record<MissionStepState, { icon: LucideIcon; className: string }>> = {
   "not-started": { icon: Circle, className: "text-muted-foreground/45" },
-  "in-progress": { icon: Loader2, className: "animate-spin text-primary motion-reduce:animate-none" },
+  "in-progress": { icon: Loader2, className: "animate-spin text-ink-blue motion-reduce:animate-none" },
   waiting: { icon: CirclePause, className: "text-ink-yellow" },
   done: { icon: CircleCheck, className: "text-ink-green" },
   skipped: { icon: CircleDashed, className: "text-muted-foreground/60" },

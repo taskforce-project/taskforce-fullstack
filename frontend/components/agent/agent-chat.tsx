@@ -49,9 +49,9 @@ import { WriteTarget } from "./write-target"
  */
 function QuotaNotice() {
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-primary/25 bg-primary/5 p-3">
+    <div className="flex flex-col gap-2 rounded-xl bg-muted p-3">
       <div className="flex items-center gap-2">
-        <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+        <div className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-block text-foreground">
           <Sparkles className="size-4" />
         </div>
         <p className="text-sm font-medium text-foreground">Monthly AI limit reached</p>
@@ -167,7 +167,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
           data-card-actions
           onClick={run}
           disabled={state === "running"}
-          className="flex h-7 w-fit items-center gap-1.5 bg-primary px-2.5 font-medium text-primary-foreground shadow-key transition-colors hover:bg-primary-hover disabled:opacity-60"
+          className="flex h-7 w-fit items-center gap-1.5 rounded-full bg-primary px-3 font-medium text-primary-foreground transition hover:bg-primary-hover hover:shadow-glow disabled:opacity-60"
         >
           <Play className="size-4" /> {state === "running" ? t.approving : t.approve}
         </button>
@@ -492,7 +492,7 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
 
           <div className="ml-auto flex min-w-0 items-center gap-2 pl-2 text-xs text-muted-foreground">
             {thinking ? (
-              <span className="hidden tabular-nums text-primary/80 sm:inline">{t.chatThinking} · {elapsed.toFixed(1)} s</span>
+              <span className="hidden tabular-nums text-ink-blue sm:inline">{t.chatThinking} · {elapsed.toFixed(1)} s</span>
             ) : tokens > 0 ? (
               <span className="hidden items-center gap-1.5 sm:flex">
                 <TokenMeter value={tokens} className="text-muted-foreground/70" />

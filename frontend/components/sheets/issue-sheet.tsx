@@ -520,7 +520,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
             return (
               <div key={`e-${a.id}`} className="flex items-center gap-3">
                 <div className="flex size-7 shrink-0 items-center justify-center rounded-full border border-border bg-muted">
-                  <div className={cn("size-1.5 rounded-full", a.via ? "bg-primary/60" : "bg-muted-foreground/40")} />
+                  <div className={cn("size-1.5 rounded-full", a.via ? "bg-brand/60" : "bg-muted-foreground/40")} />
                 </div>
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">
                   <span className="shrink-0 text-xs font-medium text-foreground">{line.who}</span>
@@ -1567,7 +1567,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                 onChange={(e) => setTitle(e.target.value)}
                 onBlur={onTitleBlur}
                 onKeyDown={onTitleKeyDown}
-                className="w-full text-xl font-semibold text-foreground leading-snug bg-transparent border-b-2 border-primary outline-none pb-0.5"
+                className="w-full text-xl font-semibold text-foreground leading-snug bg-transparent border-b-2 border-ring outline-none pb-0.5"
               />
             ) : (
               <button

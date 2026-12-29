@@ -45,7 +45,7 @@ export function ListRow({ icon: Icon, tone, name, hint, sentence, unread, unread
   const body = (
     <>
       {unread && (
-        <span className="absolute left-0.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary" role="img" aria-label={unreadLabel} />
+        <span className="absolute left-0.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-brand" role="img" aria-label={unreadLabel} />
       )}
       <Icon className={cn("size-4 shrink-0", tone ?? "text-muted-foreground")} aria-hidden="true" />
       <span className={cn("min-w-0 flex-1 truncate", quiet ? "text-muted-foreground" : "text-foreground", unread && "font-medium")}>{sentence}</span>

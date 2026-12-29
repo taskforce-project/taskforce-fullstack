@@ -78,7 +78,7 @@ function Line({ row, plain, t, onComment }: Readonly<{ row: DiffLine; plain: boo
 /** Un commentaire de relecture sous sa ligne, tel qu'il partira. */
 function Comment({ comment, t, onRemove }: Readonly<{ comment: DraftChangeComment; t: Words; onRemove: () => void }>) {
   return (
-    <div className="my-1 ml-[5.25rem] mr-2 flex items-start gap-2 border-l-2 border-primary bg-muted/60 py-1.5 pl-2 pr-1 text-xs">
+    <div className="my-1 ml-[5.25rem] mr-2 flex items-start gap-2 rounded-md bg-tint-blue py-1.5 pl-2 pr-1 text-xs">
       <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-foreground">{comment.text}</span>
       <button type="button" onClick={onRemove} title={t.comments.remove} aria-label={t.comments.remove}
         className={cn("flex size-5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground", FOCUS)}>
@@ -273,7 +273,7 @@ function Correction({ slug, runId, changes, error, t }: Readonly<{ slug: string;
       <div className="flex items-center gap-1.5">
         <input value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} aria-label={t.correction.label} title={t.correction.hint}
           placeholder={t.correction.placeholder}
-          className="h-8 min-w-0 flex-1 border border-border bg-transparent px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary" />
+          className="h-8 min-w-0 flex-1 border border-border bg-transparent px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring" />
         <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs" disabled={busy || !text.trim()} title={t.correction.send} aria-label={busy ? t.correction.sending : t.correction.send}>
           {busy ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Send className="size-3.5" aria-hidden="true" />}
         </Button>

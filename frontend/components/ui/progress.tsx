@@ -16,12 +16,12 @@ function Progress({
       data-slot="progress"
       value={value}
       className={cn(
-        "bg-muted relative h-2 w-full overflow-hidden rounded-full",
+        "bg-block relative h-2 w-full overflow-hidden rounded-full",
         className
       )}
       {...props}
     >
-      {/* Aplat bleu, comme la jauge de consommation IA (cortex-usage / réglages). */}
+      {/* Un aplat plein, comme la jauge de consommation IA (cortex-usage / réglages). */}
       <ProgressPrimitive.Indicator
         data-slot="progress-indicator"
         className="h-full w-full flex-1 rounded-full transition-all bg-primary"

@@ -214,7 +214,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-semibold text-foreground">{team.name}</p>
                       {isLinked && (
-                        <Badge variant="secondary" className="shrink-0 gap-1 border-primary/20 bg-primary/10 text-[10px] text-primary">
+                        <Badge variant="secondary" className="shrink-0 gap-1 text-[10px]">
                           <span className="size-1.5 rounded-full bg-primary" /> Linked
                         </Badge>
                       )}

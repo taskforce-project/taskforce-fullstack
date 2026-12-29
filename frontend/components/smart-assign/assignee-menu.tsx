@@ -207,7 +207,7 @@ export function AssigneeMenu({
                   className="gap-2"
                 >
                   {suggesting
-                    ? <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
+                    ? <Loader2 className="size-4 shrink-0 animate-spin text-ink-blue" />
                     : <Sparkles className="size-4 shrink-0 text-primary" />}
                   <span className={cn(!assignee && "font-medium text-foreground")}>
                     {suggesting ? "Finding the best match…" : "Suggest best assignee"}

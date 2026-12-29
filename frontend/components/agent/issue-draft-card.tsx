@@ -178,7 +178,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
             ) : (
               <span className="flex flex-wrap items-baseline gap-2">
                 {project.name} ({project.identifier})
-                <button type="button" onClick={() => setEditing(true)} className="font-medium text-primary hover:underline">
+                <button type="button" onClick={() => setEditing(true)} className="font-medium text-ink-blue hover:underline">
                   {t.issueChange}
                 </button>
               </span>
@@ -421,7 +421,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
               type="button"
               onClick={create}
               disabled={problem !== null || state === "creating"}
-              className="flex h-7 items-center bg-primary px-2.5 font-medium text-primary-foreground shadow-key transition-colors hover:bg-primary-hover disabled:opacity-60"
+              className="flex h-7 items-center rounded-full bg-primary px-3 font-medium text-primary-foreground transition hover:bg-primary-hover hover:shadow-glow disabled:opacity-60"
             >
               {state === "creating" ? t.issueCreating : t.issueCreate}
             </button>

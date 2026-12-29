@@ -218,7 +218,7 @@ function SpecChart({
                   key={s.prompt}
                   type="button"
                   onClick={() => onSuggestion(s.prompt)}
-                  className="flex items-center gap-1 rounded-full border border-primary/30 bg-primary/[0.06] px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                  className="flex items-center gap-1 rounded-full bg-soft px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-soft-hover"
                 >
                   <Sparkles className="size-3" /> {s.label}
                 </button>
@@ -676,7 +676,7 @@ function ChartExplorerModal({
                   onChange={(e) => setPrompt(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); runGenerate() } }}
                   placeholder="e.g. workload per member"
-                  className="h-control min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm outline-none focus:border-primary/50"
+                  className="h-control min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm outline-none focus:border-ring"
                 />
                 <Button size="sm" className="h-control shrink-0 px-2.5" onClick={() => runGenerate()} disabled={!prompt.trim() || generating}>
                   {generating ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}

@@ -52,7 +52,7 @@ interface RoadmapItem {
 
 const TYPE_COLORS: Record<RoadmapItem["type"], string> = {
   project:   "border-border/40 text-muted-foreground",
-  cycle:     "border-primary/30 bg-primary/10 text-ink-blue",
+  cycle:     "border-transparent bg-tint-blue text-ink-blue",
   milestone: "border-shape-yellow/30 bg-shape-yellow/10 text-ink-yellow",
 }
 

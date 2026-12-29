@@ -50,8 +50,8 @@ const SIGNAL_ICON: Partial<Record<string, IconCfg>> = {
 const FALLBACK_ICON: IconCfg = { icon: Radio, tone: "text-muted-foreground" }
 
 const WAITING_ICON: Readonly<Record<WaitingItem["kind"], IconCfg>> = {
-  approval: { icon: ShieldQuestion, tone: "text-primary" },
-  result:   { icon: CircleCheck,    tone: "text-primary" },
+  approval: { icon: ShieldQuestion, tone: "text-ink-yellow" },
+  result:   { icon: CircleCheck,    tone: "text-ink-green" },
   mention:  { icon: AtSign,         tone: "text-ink-pink" },
 }
 

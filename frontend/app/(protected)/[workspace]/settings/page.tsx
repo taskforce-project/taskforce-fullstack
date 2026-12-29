@@ -204,7 +204,7 @@ function StyledInput(props: Readonly<React.InputHTMLAttributes<HTMLInputElement>
     <input
       {...props}
       className={cn(
-        "h-control w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all",
+        "h-control w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all",
         props.readOnly && "bg-muted/40 text-muted-foreground cursor-default",
         props.className
       )}
@@ -1379,7 +1379,7 @@ function WorkspacePanel() {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe your workspace…"
               rows={3}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all resize-none"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all resize-none"
             />
           </FormField>
           <FormField label="Activity" hint="What does your company / team do? It gives the AI your context." htmlFor={`${fieldId}-activity`}>
@@ -1390,7 +1390,7 @@ function WorkspacePanel() {
               placeholder="e.g. We build a CRM for independent craftspeople"
               rows={2}
               maxLength={500}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all resize-none"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all resize-none"
             />
           </FormField>
           <FormField label="Slug" htmlFor={`${fieldId}-slug`}>
@@ -1842,7 +1842,7 @@ function PrivacyPanel() {
         </ul>
         <p className="text-xs text-muted-foreground mt-3">
           Read our full{" "}
-          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-foreground hover:text-primary">
+          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-foreground hover:text-ink-blue">
             Privacy Policy
           </a>
           .
@@ -2021,7 +2021,7 @@ export function SettingsNav({
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search settings…"
           aria-label="Search settings"
-          className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50"
+          className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-ring"
         />
       </div>
 

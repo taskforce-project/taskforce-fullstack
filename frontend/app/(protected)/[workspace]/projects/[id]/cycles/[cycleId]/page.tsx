@@ -56,7 +56,7 @@ import type { Issue, IssuePriority, IssueStatusCategory } from "@/lib/api/issue-
 
 const CYCLE_STATUS_CONFIG: Record<CycleStatus, { label: string; badgeClass: string; icon: React.ReactNode }> = {
   ACTIVE:    { label: "Active",    badgeClass: "bg-shape-green/15 text-ink-green border-shape-green/20", icon: <RefreshCw className="h-3.5 w-3.5 text-ink-green" /> },
-  DRAFT:     { label: "Draft",     badgeClass: "bg-primary/15 text-ink-blue border-primary/20",         icon: <Clock className="h-3.5 w-3.5 text-ink-blue" /> },
+  DRAFT:     { label: "Draft",     badgeClass: "bg-tint-blue text-ink-blue border-transparent",         icon: <Clock className="h-3.5 w-3.5 text-ink-blue" /> },
   COMPLETED: { label: "Completed", badgeClass: "bg-muted text-muted-foreground border-border",             icon: <CheckCircle2 className="h-3.5 w-3.5 text-ink-green" /> },
 }
 
@@ -136,7 +136,7 @@ function IssueRow({
         className="flex items-center gap-3 flex-1 min-w-0 group/link"
       >
         <span className="text-xs text-muted-foreground font-mono shrink-0 w-16">{issue.identifier}</span>
-        <span className="text-sm text-foreground flex-1 min-w-0 truncate group-hover/link:text-primary transition-colors">{issue.title}</span>
+        <span className="text-sm text-foreground flex-1 min-w-0 truncate group-hover/link:text-ink-blue transition-colors">{issue.title}</span>
       </Link>
       {issue.assignee ? (
         <UserAvatar

@@ -1213,7 +1213,7 @@ function McpServerForm({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex gap-2 rounded-md border border-primary/25 bg-primary/5 p-3 text-xs leading-relaxed text-muted-foreground">
+      <div className="flex gap-2 rounded-md bg-muted p-3 text-xs leading-relaxed text-muted-foreground">
         <Server className="mt-0.5 size-3.5 shrink-0 text-primary" />
         <span>
           {isNew ? "Any tool with an MCP server" : <><span className="font-medium text-foreground">{tool.name}</span>&apos;s MCP server</>}

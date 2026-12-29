@@ -29,7 +29,7 @@ const ALL_PROJECTS = "all"
 const SEVERITY_META: Record<"critical" | "warning" | "info", { wrap: string; icon: React.ElementType; iconColor: string }> = {
   critical: { wrap: "border-destructive/30 bg-destructive/[0.07]",  icon: Flame,         iconColor: "text-destructive" },
   warning:  { wrap: "border-shape-yellow/30 bg-shape-yellow/[0.07]", icon: AlertTriangle, iconColor: "text-ink-yellow" },
-  info:     { wrap: "border-primary/30 bg-primary/[0.07]",   icon: Brain,         iconColor: "text-ink-blue" },
+  info:     { wrap: "border-transparent bg-tint-blue",   icon: Brain,         iconColor: "text-ink-blue" },
 }
 
 const URGENCY_SEVERITY: Record<AiInsight["urgency"], "critical" | "warning" | "info"> = {

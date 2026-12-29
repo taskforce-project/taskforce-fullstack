@@ -20,7 +20,7 @@ import { useAvailabilityStore } from "@/lib/store/availability-store"
 import type { LeaveType } from "@/lib/api/availability-service"
 
 const LEAVE_META: Record<LeaveType, { label: string; className: string }> = {
-  VACATION: { label: "Vacation",   className: "bg-primary/15 text-ink-blue border-primary/20" },
+  VACATION: { label: "Vacation",   className: "bg-tint-blue text-ink-blue border-transparent" },
   SICK:     { label: "Sick",       className: "bg-destructive/15 text-destructive border-destructive/20" },
   REMOTE:   { label: "Remote",     className: "bg-shape-green/15 text-ink-green border-shape-green/20" },
   OTHER:    { label: "Other",      className: "bg-muted text-muted-foreground border-border" },

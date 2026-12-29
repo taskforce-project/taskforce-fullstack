@@ -159,7 +159,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
   if (generating) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-        <Loader2 className="size-6 animate-spin text-primary" />
+        <Loader2 className="size-6 animate-spin text-ink-blue" />
         <ShimmerLoader phrases={SPEC_PHASES} className="text-sm font-medium" />
         <p className="text-xs text-muted-foreground">
           Search in your knowledge, then local generation: this may take a few seconds.
@@ -243,7 +243,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           rows={8}
-          className="resize-y border-primary/30 bg-primary/[0.03] font-mono text-xs leading-relaxed"
+          className="resize-y font-mono text-xs leading-relaxed"
         />
       </div>
 

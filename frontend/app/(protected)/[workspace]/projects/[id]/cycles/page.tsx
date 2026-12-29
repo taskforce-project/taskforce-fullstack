@@ -27,7 +27,7 @@ import type { Cycle, CycleStatus } from "@/lib/api/cycle-service"
 
 const CYCLE_STATUS_CONFIG: Record<CycleStatus, { badgeClass: string; label: string; icon: React.ReactNode }> = {
   ACTIVE:    { badgeClass: "bg-shape-green/15 text-ink-green border-shape-green/20", label: "Active",    icon: <RefreshCw className="h-3.5 w-3.5 text-ink-green" /> },
-  DRAFT:     { badgeClass: "bg-primary/15 text-ink-blue border-primary/20",         label: "Draft",     icon: <Clock className="h-3.5 w-3.5 text-ink-blue" /> },
+  DRAFT:     { badgeClass: "bg-tint-blue text-ink-blue border-transparent",         label: "Draft",     icon: <Clock className="h-3.5 w-3.5 text-ink-blue" /> },
   COMPLETED: { badgeClass: "bg-muted text-muted-foreground border-border",             label: "Completed", icon: <CheckCircle2 className="h-3.5 w-3.5 text-ink-green" /> },
 }
 
@@ -63,7 +63,7 @@ function CycleCard({ cycle, href }: { readonly cycle: Cycle; readonly href: stri
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-medium text-sm text-foreground group-hover:text-primary transition-colors">
+          <span className="font-medium text-sm text-foreground group-hover:text-ink-blue transition-colors">
             {cycle.name}
           </span>
           <Badge variant="outline" className={cn("text-xs border px-1.5 py-0", cfg.badgeClass)}>

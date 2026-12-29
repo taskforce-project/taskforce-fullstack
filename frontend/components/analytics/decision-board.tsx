@@ -23,7 +23,7 @@ import type { DecisionSnapshot } from "@/lib/api/analytics-service"
 const LEVEL: Record<StoredPriority["level"], { label: string; cls: string }> = {
   HIGH:   { label: "High",   cls: "text-destructive border-destructive/30 bg-destructive/10" },
   MEDIUM: { label: "Medium", cls: "text-ink-yellow border-shape-yellow/30 bg-shape-yellow/10" },
-  LOW:    { label: "Low",    cls: "text-ink-blue border-primary/30 bg-primary/10" },
+  LOW:    { label: "Low",    cls: "text-ink-blue border-transparent bg-tint-blue" },
 }
 
 function Chip({ label, value, alert = false }: Readonly<{ label: string; value: number; alert?: boolean }>) {
@@ -71,13 +71,13 @@ function PriorityEditor({
       <input
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm font-medium outline-none focus:border-primary/50"
+        className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm font-medium outline-none focus:border-ring"
       />
       <textarea
         value={rationale}
         onChange={(e) => setRationale(e.target.value)}
         rows={2}
-        className="mt-1.5 w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary/50"
+        className="mt-1.5 w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-ring"
       />
       <div className="mt-1.5 flex gap-1.5">
         <Button size="sm" className="h-7 gap-1 text-xs" onClick={save} disabled={!title.trim() || saving}>
@@ -251,7 +251,7 @@ export function DecisionBoard({
   const busy = launching || runningJob !== null
 
   return (
-    <section className="rounded-xl border border-primary/20 bg-primary/[0.03] p-4">
+    <section className="rounded-xl bg-muted p-4">
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
@@ -310,7 +310,7 @@ export function DecisionBoard({
         <button
           type="button"
           onClick={followInMissions}
-          className="mt-3 flex w-full items-center gap-2 rounded-lg border border-primary/30 bg-primary/[0.06] px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-primary/[0.1]"
+          className="mt-3 flex w-full items-center gap-2 rounded-md bg-soft px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-soft-hover"
         >
           <Loader2 className="size-3.5 shrink-0 animate-spin text-ink-blue" />
           {t.analysisFollow}

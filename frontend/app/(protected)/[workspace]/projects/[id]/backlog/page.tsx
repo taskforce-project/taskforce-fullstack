@@ -136,7 +136,7 @@ export default function ProjectBacklogPage() {
               <CircleDot className="h-3.5 w-3.5" />
             </button>
             <span className="text-xs text-muted-foreground font-mono w-14 shrink-0">{issue.identifier}</span>
-            <span className="flex-1 text-sm text-foreground truncate group-hover:text-primary transition-colors">{issue.title}</span>
+            <span className="flex-1 text-sm text-foreground truncate group-hover:text-ink-blue transition-colors">{issue.title}</span>
 
             <div className="hidden md:flex w-36 shrink-0 justify-end gap-1 overflow-hidden">
               {issue.labels.slice(0, 2).map((l) => (

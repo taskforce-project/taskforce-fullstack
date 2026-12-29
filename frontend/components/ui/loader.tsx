@@ -16,7 +16,7 @@ const loaderStyles = cva("relative", {
   variants: {
     intent: {
       current: "text-current",
-      primary: "text-primary",
+      primary: "text-ink-blue",
       secondary: "text-muted-foreground",
       success: "text-ink-green",
       warning: "text-ink-yellow",

@@ -160,7 +160,7 @@ function CycleCard({ cycle, slug, reload }: Readonly<{ cycle: Cycle; slug: strin
           <div className={cn(
             "mt-0.5 h-8 w-8 rounded-lg flex items-center justify-center shrink-0",
             cycle.status === "active"    && "bg-shape-green/10",
-            cycle.status === "upcoming"  && "bg-primary/10",
+            cycle.status === "upcoming"  && "bg-tint-blue",
             cycle.status === "completed" && "bg-muted",
           )}>
             {cycle.status === "active"    && <Play        className="h-4 w-4 text-ink-green" />}
@@ -176,7 +176,7 @@ function CycleCard({ cycle, slug, reload }: Readonly<{ cycle: Cycle; slug: strin
                 className={cn(
                   "text-[10px] px-1.5 py-0 h-4 border font-medium",
                   cycle.status === "active"    && "border-shape-green/30 bg-shape-green/10 text-ink-green",
-                  cycle.status === "upcoming"  && "border-primary/30 bg-primary/10 text-ink-blue",
+                  cycle.status === "upcoming"  && "border-transparent bg-tint-blue text-ink-blue",
                   cycle.status === "completed" && "border-border bg-muted/50 text-muted-foreground",
                 )}
               >

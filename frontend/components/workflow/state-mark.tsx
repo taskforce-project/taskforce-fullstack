@@ -15,11 +15,11 @@ import type { WorkflowState } from "@/lib/workflow/states"
  * mission au travail tourne.
  */
 const MARKS: Readonly<Record<WorkflowState, { icon: LucideIcon; tone: string }>> = {
-  needsYou: { icon: CircleDot, tone: "text-primary" },
+  needsYou: { icon: CircleDot, tone: "text-ink-yellow" },
   failed: { icon: CircleAlert, tone: "text-destructive" },
   missing: { icon: FileQuestion, tone: "text-ink-yellow" },
   blocked: { icon: CircleSlash, tone: "text-ink-yellow" },
-  working: { icon: LoaderCircle, tone: "text-primary" },
+  working: { icon: LoaderCircle, tone: "text-ink-blue" },
   waiting: { icon: Clock, tone: "text-muted-foreground" },
   notStarted: { icon: Circle, tone: "text-subtle" },
   done: { icon: CircleCheck, tone: "text-ink-green" },
@@ -32,7 +32,7 @@ const SPIN = "animate-spin [animation-duration:1.2s] motion-reduce:animate-none"
 
 /** La barre de gauche (3 px), seulement pour ce qui demande l'attention (§4.1). */
 export const STATE_BAR: Readonly<Partial<Record<WorkflowState, string>>> = {
-  needsYou: "bg-primary",
+  needsYou: "bg-shape-yellow",
   failed: "bg-destructive",
   missing: "bg-shape-yellow",
 }

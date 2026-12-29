@@ -139,7 +139,7 @@ export function MiniBars({
         values.map((v, i) => (
           <div
             key={i}
-            className="flex-1 rounded-sm bg-primary/50"
+            className="flex-1 rounded-xs bg-chart-1/60"
             style={{ height: `${Math.max(8, (v / max) * 100)}%` }}
           />
         ))

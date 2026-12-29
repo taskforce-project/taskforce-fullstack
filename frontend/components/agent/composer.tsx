@@ -319,7 +319,7 @@ export function Composer({ variant, inputRef, onToggle }: Readonly<{
               className="relative flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
             >
               {open ? <ChevronDown className="size-4" /> : <MessageSquare className="size-4" />}
-              {unread && !open && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary" aria-hidden="true" />}
+              {unread && !open && <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-brand" aria-hidden="true" />}
             </button>
           )}
           <AttachMenu slug={slug} onDone={() => ref.current?.focus()} onFiles={(list) => void takeFiles(list)} />
@@ -331,7 +331,7 @@ export function Composer({ variant, inputRef, onToggle }: Readonly<{
               disabled={!stoppable && (!draft.trim() || busy)}
               aria-label={stoppable ? texts.stop : t.barSend}
               title={stoppable ? texts.stopHint : busy ? t.barAnswering : t.barSend}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-key transition-colors duration-150 hover:bg-primary-hover disabled:opacity-40 motion-reduce:transition-none"
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition hover:bg-primary-hover hover:shadow-glow disabled:opacity-40 motion-reduce:transition-none"
             >
               {stoppable ? (
                 <Square className="size-3 fill-current" />

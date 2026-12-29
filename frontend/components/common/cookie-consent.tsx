@@ -66,7 +66,7 @@ export function CookieConsent() {
           analytics to understand usage and improve the product.{" "}
           <Link
             href="/privacy-policy"
-            className="text-foreground underline underline-offset-4 hover:text-primary"
+            className="text-foreground underline underline-offset-4 hover:text-ink-blue"
           >
             Privacy policy
           </Link>

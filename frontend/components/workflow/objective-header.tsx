@@ -24,8 +24,8 @@ export function todayMark(start: string | null | undefined, target: string | nul
 }
 
 const COUNTERS: readonly { filter: WorkflowFilter; key: keyof WorkflowCounts; ink: string; dot?: boolean }[] = [
-  // L'encre bleue lisible (AA sur le fond de l'en-tête, en clair comme en sombre) ; le point garde --primary.
-  { filter: "needs-you", key: "needsYou", ink: "text-ink-blue", dot: true },
+  // Ce qui attend la personne est orange ; le point le dit à qui ne lit que les formes.
+  { filter: "needs-you", key: "needsYou", ink: "text-ink-yellow", dot: true },
   { filter: "blocked", key: "blocked", ink: "text-ink-yellow" },
   { filter: "missing", key: "missing", ink: "text-ink-yellow" },
   { filter: "failed", key: "failed", ink: "text-destructive" },
@@ -184,7 +184,7 @@ export function ObjectiveHeader({
                   on && "bg-muted ring-1 ring-inset ring-border",
                 )}
               >
-                {dot && <span aria-hidden="true" className="size-2 rounded-full bg-primary" />}
+                {dot && <span aria-hidden="true" className="size-2 rounded-full bg-shape-yellow" />}
                 <span className="tabular-nums">{label}</span>
               </button>
             )

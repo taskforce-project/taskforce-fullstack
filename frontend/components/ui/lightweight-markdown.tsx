@@ -108,7 +108,7 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
         // des boutons (`primary`) : lisible sur les fonds de la page dans les deux thèmes.
         opts.onWikiLink ? (
           <button key={key} type="button" onClick={() => opts.onWikiLink!(title)}
-            className="text-ink-blue underline decoration-dotted underline-offset-2 hover:bg-primary/10 rounded px-0.5">
+            className="text-ink-blue underline decoration-dotted underline-offset-2 hover:bg-tint-blue rounded px-0.5">
             {title}
           </button>
         ) : <span key={key} className="text-ink-blue">{title}</span>,
@@ -124,10 +124,10 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
       out.push(
         opts.onTag ? (
           <button key={key} type="button" onClick={() => opts.onTag!(tag)}
-            className="inline-flex items-center rounded-full bg-primary/10 px-1.5 text-[0.8em] font-medium text-ink-blue hover:bg-primary/20">
+            className="inline-flex items-center rounded-full bg-tint-blue px-1.5 text-[0.8em] font-medium text-ink-blue hover:bg-accent">
             #{tag}
           </button>
-        ) : <span key={key} className="inline-flex items-center rounded-full bg-primary/10 px-1.5 text-[0.8em] font-medium text-ink-blue">#{tag}</span>,
+        ) : <span key={key} className="inline-flex items-center rounded-full bg-tint-blue px-1.5 text-[0.8em] font-medium text-ink-blue">#{tag}</span>,
       )
     } else {
       const mm = /\[([^\]]+)\]\(([^)]+)\)/.exec(token)
@@ -146,8 +146,8 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
 // ─── Callouts (façon Obsidian) ────────────────────────────────────────────────
 
 const CALLOUTS: Record<string, { icon: typeof Info; cls: string; accent: string; label: string }> = {
-  note:    { icon: Info, cls: "border-primary/30 bg-primary/5", accent: "text-ink-blue", label: "Note" },
-  info:    { icon: Info, cls: "border-primary/30 bg-primary/5", accent: "text-ink-blue", label: "Info" },
+  note:    { icon: Info, cls: "border-transparent bg-tint-blue", accent: "text-ink-blue", label: "Note" },
+  info:    { icon: Info, cls: "border-transparent bg-tint-blue", accent: "text-ink-blue", label: "Info" },
   tip:     { icon: Lightbulb, cls: "border-shape-green/30 bg-shape-green/5", accent: "text-ink-green", label: "Tip" },
   success: { icon: CheckCircle2, cls: "border-shape-green/30 bg-shape-green/5", accent: "text-ink-green", label: "Success" },
   warning: { icon: AlertTriangle, cls: "border-shape-yellow/30 bg-shape-yellow/5", accent: "text-ink-yellow", label: "Warning" },

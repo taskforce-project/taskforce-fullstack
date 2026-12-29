@@ -39,7 +39,7 @@ import { parseServerDate } from "@/lib/utils/server-date"
 
 const ROLE_CONFIG: Record<WorkspaceRole, { label: string; badgeClass: string; icon: React.ReactNode }> = {
   OWNER:  { label: "Owner",  badgeClass: "bg-shape-yellow/15 text-ink-yellow border-shape-yellow/20",   icon: <Crown  className="h-3 w-3 text-ink-yellow" /> },
-  ADMIN:  { label: "Admin",  badgeClass: "bg-primary/15 text-ink-blue border-primary/20", icon: <Shield className="h-3 w-3 text-ink-blue" /> },
+  ADMIN:  { label: "Admin",  badgeClass: "bg-tint-blue text-ink-blue border-transparent", icon: <Shield className="h-3 w-3 text-ink-blue" /> },
   MEMBER: { label: "Member", badgeClass: "bg-muted text-muted-foreground border-border",           icon: <User   className="h-3 w-3 text-muted-foreground" /> },
 }
 

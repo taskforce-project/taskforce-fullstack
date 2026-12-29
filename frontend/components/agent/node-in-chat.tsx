@@ -134,7 +134,7 @@ function ChatButton({ onClick, children }: Readonly<{ onClick: () => void; child
     <button
       type="button"
       onClick={onClick}
-      className={cn("flex h-7 items-center bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover motion-reduce:transition-none")}
+      className={cn("flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover motion-reduce:transition-none")}
     >
       {children}
     </button>

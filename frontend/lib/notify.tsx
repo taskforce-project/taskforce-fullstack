@@ -140,7 +140,7 @@ function toneClasses(tone: RichToastOptions["tone"]): string {
     case "muted":
       return "bg-muted text-muted-foreground";
     default:
-      return "bg-primary/10 text-primary";
+      return "bg-block text-foreground";
   }
 }
 

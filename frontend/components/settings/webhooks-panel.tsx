@@ -36,7 +36,7 @@ function lastDelivery(w: Webhook): string {
 /** Secret de signature montré une seule fois, après création ou renouvellement. */
 function SecretCallout({ secret, onDismiss }: Readonly<{ secret: string; onDismiss: () => void }>) {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-primary/25 bg-primary/5 p-3">
+    <div className="flex flex-col gap-2 rounded-md bg-muted p-3">
       <div className="flex items-start justify-between gap-2">
         <p className="text-xs text-foreground">
           Copy the signing secret now: it won&apos;t be shown again. Use it to check the

@@ -96,8 +96,8 @@ export function PaneHandle({ width, max, onDrag, onCommit, onReset }: Readonly<{
         "group relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize touch-none select-none outline-none",
         "before:absolute before:inset-y-0 before:left-1/2 before:w-px before:-translate-x-1/2 before:bg-border",
         "before:transition-colors before:duration-150 motion-reduce:before:transition-none",
-        "hover:before:w-0.5 hover:before:bg-primary/50 focus-visible:before:w-0.5 focus-visible:before:bg-primary",
-        dragging && "before:w-0.5 before:bg-primary",
+        "hover:before:w-0.5 hover:before:bg-brand/50 focus-visible:before:w-0.5 focus-visible:before:bg-brand",
+        dragging && "before:w-0.5 before:bg-brand",
       )}
     />
   )

@@ -273,7 +273,7 @@ export function CreateIssueDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Add description, acceptance criteria, or context…"
-              className="w-full rounded-lg border border-border bg-muted/20 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all min-h-[100px]"
+              className="w-full rounded-lg border border-border bg-muted/20 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all min-h-[100px]"
             />
           </div>
 
@@ -401,7 +401,7 @@ export function CreateIssueDialog({
             </Button>
 
             {suggestion?.recommended && (
-              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 flex flex-col gap-2.5">
+              <div className="rounded-lg bg-muted p-3 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wide text-primary">
                     Best match

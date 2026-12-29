@@ -153,7 +153,7 @@ export function LoginIntro({
             par le masque radial qui grandit. */}
         <div className="pointer-events-none absolute inset-0" style={{ filter: "url(#tf-liquid)" }}>
           <m.div
-            className="absolute inset-0 bg-primary"
+            className="absolute inset-0 bg-shape-blue"
             style={{
               WebkitMaskImage: maskImage,
               maskImage,

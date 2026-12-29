@@ -202,9 +202,9 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
               type="button"
               onClick={(event) => { event.stopPropagation(); handlers.onAction(node.key, action) }}
               className={cn(
-                "pointer-events-auto ml-auto flex h-7 shrink-0 items-center px-2.5 text-xs font-medium transition-colors duration-150 motion-reduce:transition-none",
+                "pointer-events-auto ml-auto flex h-7 shrink-0 items-center rounded-full px-3 text-xs font-medium transition-colors duration-150 motion-reduce:transition-none",
                 action === "seeWhy"
-                  ? "border border-border bg-background text-foreground hover:bg-muted"
+                  ? "bg-soft text-foreground hover:bg-soft-hover"
                   : "bg-primary text-primary-foreground hover:bg-primary-hover",
               )}
             >
