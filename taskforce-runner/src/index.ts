@@ -32,8 +32,8 @@ import {
 import { failureMessage } from "./failure.js";
 import {
   commitsOf, finalizeCommits, gitIdentity, headSha, inertCommits, missionCommits, openPullRequest, originAddress, originReadsWhereItPushes, originRefusal,
-  REWRITES_CHANGED, sameRewrites, urlRewrites,
-  originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteBase, remoteHead,
+  addressHeld, addressSentElsewhere, addressSettings, pushChecked, urlRewrites,
+  originRepo, prepareWorktree, pullRequestHead, pullRequestText, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
@@ -313,12 +313,17 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2), et le runner relit la base
         // et la branche là où elle part : `origin` lit et pousse sur ce seul dépôt, et le runner lit, pousse et relit à son
         // adresse même, vérifiée ici, jamais par le nom `origin`. Les règles de réécriture d'adresse de git sont lues d'abord :
-        // si elles changent ensuite, rien ne part ni ne se relit.
+        // si elles changent ensuite, rien ne part ni ne se relit. Et la branche ne part que si aucun réglage de git n'envoie
+        // l'adresse vérifiée ailleurs : lu ici, avant la carte, puis de nouveau juste avant de pousser, de relire la branche et
+        // d'ouvrir la pull request.
         const rewrites = await urlRewrites(worktree.path);
-        const address = await originAddress(worktree.path, claim.repoFullName);
+        const repoName = claim.repoFullName ?? "";
+        const checked = await originAddress(worktree.path, claim.repoFullName);
+        const sent = checked !== null ? addressSentElsewhere(await addressSettings(worktree.path), checked, repoName) : null;
+        const address = sent === null ? checked : null;
         const elsewhere = address === null;
         const refusal = elsewhere
-          ? originRefusal(await originRepo(worktree.path), await originReadsWhereItPushes(worktree.path), claim.repoFullName ?? "the task's repository")
+          ? sent ?? originRefusal(await originRepo(worktree.path), await originReadsWhereItPushes(worktree.path), claim.repoFullName ?? "the task's repository")
             ?? "the worktree's origin changed while TaskForce read it"
           : null;
         // La base telle que le dépôt la donne, lue une fois pour toute la carte : ses commits et ses fichiers se comptent sur elle.
@@ -373,29 +378,30 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
             await traceExit(relay, "git push", { go: false, why });
           },
         );
-        const moved = push.go && address !== null && !(await sameRewrites(worktree.path, rewrites));
-        if (moved) {
-          log.warn(`Push refused: ${REWRITES_CHANGED}.`);
-          await traceExit(relay, "git push", { go: false, why: REWRITES_CHANGED });
+        // Le commit que la carte a montré, pas la branche telle qu'elle serait au moment de pousser ; et seulement si aucun réglage
+        // de git n'envoie l'adresse vérifiée ailleurs, relu juste avant.
+        const held = !push.go ? null : address === null ? "the worktree's origin changed while TaskForce read it"
+          : await pushChecked(worktree, repo, head, address, rewrites, repoName);
+        if (held !== null) {
+          log.warn(`Push refused: ${held}.`);
+          await traceExit(relay, "git push", { go: false, why: held });
         }
-        if (!push.go || moved) {
+        if (!push.go || held !== null) {
           result = {
             status: "DONE",
-            summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${push.go ? REWRITES_CHANGED : push.why}.`, 7900),
+            summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${held ?? push.why}.`, 7900),
           };
         } else {
-          // Le commit que la carte a montré, pas la branche telle qu'elle serait au moment de pousser.
-          await pushBranch(worktree, repo, head, address ?? undefined);
           const pushed = pushedLine(branch, commits, push.why);
           let note = "";
           if (opens && !("pushOnly" in push && push.pushOnly)) {
             // Relus après la poussée : la visibilité du dépôt, et le commit que le dépôt a pour la branche (B2).
             const now = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
-            const unchanged = address === null || await sameRewrites(worktree.path, rewrites);
-            const landed = unchanged ? await remoteHead(worktree, repo, address ?? undefined) : null;
-            if (!unchanged) {
-              await traceExit(relay, "gh pr create", { go: false, why: REWRITES_CHANGED });
-              note = `\n\nBranch ${branch} pushed, no pull request: ${REWRITES_CHANGED}.`;
+            const stopped = address === null ? null : await addressHeld(worktree.path, rewrites, address, repoName);
+            const landed = stopped === null ? await remoteHead(worktree, repo, address ?? undefined) : null;
+            if (stopped !== null) {
+              await traceExit(relay, "gh pr create", { go: false, why: stopped });
+              note = `\n\nBranch ${branch} pushed, no pull request: ${stopped}.`;
             } else if (landed !== head) {
               const why = `the repository has ${landed ?? "no commit"} for ${branch}, not the pushed commit ${head}`;
               await traceExit(relay, "gh pr create", { go: false, why });
@@ -405,7 +411,6 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
               // l'ouvrir (judgeOpening). Une pull request qui se demande seule (l'accord de la poussée ne la couvre pas, ou ses
               // commits ne tenaient pas sur la carte) montre son titre et son corps tels qu'ils partiront ; ses commits, quand la
               // carte les tenait, sinon combien partent.
-              const repoName = claim.repoFullName ?? "";
               const { pr, covered, alone } = await judgeOpening(rules, {
                 branch, repo: repoName, push, delivery, shown, now, session: exposure.facts(), unshown, ask,
                 visibility: async () => (claim.repoFullName ? repoVisibility(claim.repoFullName) : null),
@@ -420,7 +425,13 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                 },
                 warn: (line) => log.warn(line),
               });
-              if (pr.go) {
+              // Juste avant de l'ouvrir, après un accord qui a pu attendre : aucun réglage de git n'envoie l'adresse ailleurs.
+              const late = pr.go && address !== null ? await addressHeld(worktree.path, rewrites, address, repoName) : null;
+              if (late !== null) {
+                log.warn(`Pull request refused: ${late}.`);
+                await traceExit(relay, "gh pr create", { go: false, why: late });
+                note = `\n\nBranch ${branch} pushed, no pull request: ${late}.`;
+              } else if (pr.go) {
                 // La pull request telle que la carte l'a montrée ; sans carte, une règle l'a permise, et le corps le dit.
                 const text = covered && delivery ? delivery : alone ?? pullRequestText(claim, {
                   facts: [pushed, `Opened this pull request: ${pr.why}.`, testsFact], summary: outcome.text, testOutput,

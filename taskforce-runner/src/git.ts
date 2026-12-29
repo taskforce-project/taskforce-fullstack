@@ -447,6 +447,60 @@ export async function sameRewrites(dir: string, checked: string | null): Promise
   return checked !== null && (await urlRewrites(dir)) === checked;
 }
 
+/** Ce que git lit pour ce dossier, includes compris, et qui touche une adresse écrite en entier. */
+export interface AddressSettings {
+  /** Chaque règle `url.<base>.insteadOf` ou `url.<base>.pushInsteadOf` : la base, et le début d'adresse qu'elle remplace. */
+  rewrites: ReadonlyArray<{ base: string; value: string }>;
+  /** Le nom de chaque réglage, tel que git le donne (`remote.origin.url`). */
+  names: readonly string[];
+}
+
+/** Les réglages de git qui touchent une adresse ({@link AddressSettings}) ; null quand git ne les donne pas. */
+export async function addressSettings(dir: string): Promise<AddressSettings | null> {
+  const rules = await run("git", ["-C", dir, "config", "--null", "--get-regexp", "^url\\..*\\.(insteadof|pushinsteadof)$"], { timeoutMs: 60_000 });
+  const names = await run("git", ["-C", dir, "config", "--null", "--name-only", "--list"], { timeoutMs: 60_000 });
+  // 1 : aucune règle.
+  if (!(rules.code === 0 || (rules.code === 1 && rules.stdout === "")) || names.code !== 0) return null;
+  const rewrites = rules.stdout.split("\0").filter((entry) => entry !== "").flatMap((entry) => {
+    const cut = entry.indexOf("\n");
+    const key = cut < 0 ? entry : entry.slice(0, cut);
+    const found = /^url\.(.*)\.(?:insteadof|pushinsteadof)$/is.exec(key);
+    // Une règle sans valeur vise toute adresse.
+    return found ? [{ base: found[1] ?? "", value: cut < 0 ? "" : entry.slice(cut + 1) }] : [];
+  });
+  return { rewrites, names: names.stdout.split("\0").filter((name) => name !== "") };
+}
+
+/** Ce que dit le runner quand il ne lit pas les réglages de git pour l'adresse vérifiée. */
+export const ADDRESS_SETTINGS_UNREAD = "TaskForce could not read git's settings for the address it checked";
+
+/**
+ * La branche ne part que si aucun réglage de git n'envoie l'adresse vérifiée ailleurs. Volontairement plus simple que la
+ * lecture de git, et plus stricte ; la règle courante (`url.git@github.com:.insteadOf = https://github.com/`) passe. Null
+ * quand rien ne l'envoie ailleurs ; sinon, pourquoi, dans le ton d'{@link originRefusal}.
+ */
+export function addressSentElsewhere(settings: AddressSettings | null, address: string, repoName: string): string | null {
+  if (settings === null) return ADDRESS_SETTINGS_UNREAD;
+  const repo = repoName.toLowerCase();
+  const rewritten = settings.rewrites.filter((rule) => address.startsWith(rule.value))
+    .map((rule) => rule.base + address.slice(rule.value.length));
+  const own = `remote.${address}.`;
+  const named = settings.names.some((name) => name.startsWith(own) && !name.slice(own.length).includes("."));
+  return named || rewritten.some((url) => repoOfRemote(url)?.toLowerCase() !== repo)
+    ? `git's settings on this computer could send the address TaskForce checked elsewhere than ${repoName}`
+    : null;
+}
+
+/**
+ * Pourquoi la branche ne part pas, ou ne se relit pas, à l'adresse vérifiée, au moment même : les règles de réécriture ont
+ * changé depuis la vérification ({@link sameRewrites}), ou un réglage de git l'envoie ailleurs ({@link addressSentElsewhere}).
+ * Null quand rien ne l'en empêche.
+ */
+export async function addressHeld(dir: string, checked: string | null, address: string, repoName: string): Promise<string | null> {
+  if (!(await sameRewrites(dir, checked))) return REWRITES_CHANGED;
+  return addressSentElsewhere(await addressSettings(dir), address, repoName);
+}
+
 /**
  * Pourquoi la branche ne part pas vers le dépôt de la tâche, d'après ce qu'`origin` donne : d'abord l'adresse où il pousse,
  * puis celles où il lit. Null quand `origin` lit et pousse sur ce seul dépôt.
@@ -519,6 +573,19 @@ export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: st
   await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", address, what], {
     timeoutMs: 5 * 60_000,
   });
+}
+
+/**
+ * Pousse la branche à l'adresse vérifiée ({@link pushBranch}), seulement si rien ne l'en empêche au moment même
+ * ({@link addressHeld}) : sinon rien ne part, et dit pourquoi. Null quand elle est partie.
+ */
+export async function pushChecked(
+  worktree: Worktree, repo: RepoConfig, head: string, address: string, checked: string | null, repoName: string,
+): Promise<string | null> {
+  const held = await addressHeld(worktree.path, checked, address, repoName);
+  if (held !== null) return held;
+  await pushBranch(worktree, repo, head, address);
+  return null;
 }
 
 /** `gh repo view --json visibility` -> la visibilité que les règles connaissent ; `INTERNAL` ou illisible : null. */

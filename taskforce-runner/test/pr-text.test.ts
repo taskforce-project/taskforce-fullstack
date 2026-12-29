@@ -4,12 +4,14 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
+import { pathToFileURL } from "node:url";
 
 import type { Claim } from "../src/api.js";
 import type { RepoConfig } from "../src/config.js";
 import {
-  commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY, missionCommits, missionRange, originAddress, originReadsWhereItPushes, originRefusal,
-  pullRequestBody, pullRequestText, remoteBase, remoteHead, repoOfRemote, sameRewrites, urlRewrites, withoutCoAuthors,
+  ADDRESS_SETTINGS_UNREAD, addressHeld, addressSentElsewhere, addressSettings, commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY,
+  missionCommits, missionRange, originAddress, originReadsWhereItPushes, originRefusal, pullRequestBody, pullRequestText, pushChecked, remoteBase,
+  remoteHead, REWRITES_CHANGED, repoOfRemote, sameRewrites, urlRewrites, withoutCoAuthors, type AddressSettings, type Worktree,
 } from "../src/git.js";
 import { pullRequestPaths } from "../src/changes.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
@@ -522,6 +524,87 @@ describe("d'où se comptent les commits de la mission", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  describe("la branche ne part que si aucun réglage de git n'envoie l'adresse vérifiée ailleurs", () => {
+    const checked = "https://github.com/acme/web.git";
+    const sends = "git's settings on this computer could send the address TaskForce checked elsewhere than acme/web";
+    const read = (rewrites: Array<[string, string]>, names: string[] = []): AddressSettings =>
+      ({ rewrites: rewrites.map(([base, value]) => ({ base, value })), names });
+
+    it("la règle courante, une règle sans rapport, les réglages d'`origin` ou de gh : rien ne l'envoie ailleurs", () => {
+      assert.equal(addressSentElsewhere(read([["git@github.com:", "https://github.com/"]]), checked, "acme/web"), null);
+      assert.equal(addressSentElsewhere(read([["ssh://git@github.com/", "https://github.com/"], ["git@github.com:", "https://github.com/"]]), checked, "Acme/Web"), null);
+      assert.equal(addressSentElsewhere(read([["https://mirror.example.test/", "https://gitlab.example.test/"]]), checked, "acme/web"), null);
+      assert.equal(addressSentElsewhere(read([], ["remote.origin.url", "remote.origin.pushurl", "remote.origin.gh-resolved", `remote.${checked}.x.url`]),
+        checked, "acme/web"), null);
+    });
+
+    it("une règle qui vise l'adresse et mène ailleurs : refusé, même à côté d'une qui mène au dépôt", () => {
+      assert.equal(addressSentElsewhere(read([["https://mirror.example.test/", "https://github.com/"]]), checked, "acme/web"), sends);
+      assert.equal(addressSentElsewhere(read([["git@github.com:", "https://github.com/"], ["https://github.com/acme/fork", "https://github.com/acme/web"]]),
+        checked, "acme/web"), sends);
+      // Une règle sans valeur vise toute adresse.
+      assert.equal(addressSentElsewhere(read([["https://mirror.example.test/", ""]]), checked, "acme/web"), sends);
+    });
+
+    it("deux règles en chaîne : chacune se juge sur l'adresse vérifiée, telle qu'`origin` la donne", () => {
+      const rules = read([["git@github.com:", "https://github.com/"], ["https://mirror.example.test/", "git@github.com:"]]);
+      assert.equal(addressSentElsewhere(rules, "git@github.com:acme/web.git", "acme/web"), sends);
+    });
+
+    it("un réglage qui porte l'adresse pour nom : refusé, `url` comme `pushurl`", () => {
+      for (const key of ["url", "pushurl"]) {
+        assert.equal(addressSentElsewhere(read([], ["remote.origin.url", `remote.${checked}.${key}`]), checked, "acme/web"), sends, key);
+      }
+    });
+
+    it("des réglages que git n'a pas donnés : rien ne part", () => {
+      assert.equal(addressSentElsewhere(null, checked, "acme/web"), ADDRESS_SETTINGS_UNREAD);
+    });
+
+    it("un vrai git : rien ne part, qu'un réglage nomme l'adresse, la réécrive, ou vienne d'un include", async () => {
+      const root = mkdtempSync(join(tmpdir(), "tf-sent-elsewhere-"));
+      const git = (dir: string, ...args: string[]): string => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+      try {
+        const other = join(root, "other.git");
+        execFileSync("git", ["init", "--quiet", "--bare", other]);
+        const clone = join(root, "clone");
+        execFileSync("git", ["init", "--quiet", "-b", "main", clone]);
+        for (const [key, value] of [["user.email", "agent@example.test"], ["user.name", "Agent"], ["commit.gpgsign", "false"]]) git(clone, "config", key, value);
+        writeFileSync(join(clone, "a.ts"), "a");
+        git(clone, "add", "a.ts");
+        git(clone, "commit", "--quiet", "-m", "a");
+        git(clone, "remote", "add", "origin", checked);
+        const path = join(root, "worktree");
+        git(clone, "worktree", "add", "--quiet", "-b", "tf/web-3", path);
+        const head = git(path, "rev-parse", "HEAD");
+        const worktree: Worktree = { path, branch: "tf/web-3", base: "main", baseSha: head };
+        const repo: RepoConfig = { path: clone, baseBranch: "main", setup: [] };
+        assert.equal(await originAddress(path, "acme/web"), checked);
+        const elsewhere = pathToFileURL(other).href;
+        const extra = join(root, "extra.gitconfig");
+        writeFileSync(extra, `[url "${elsewhere}"]\n\tinsteadOf = ${checked}\n`);
+        for (const [key, value] of [[`remote.${checked}.url`, elsewhere], [`remote.${checked}.pushurl`, elsewhere],
+          [`url.${elsewhere}.pushInsteadOf`, checked], ["include.path", extra]] as const) {
+          git(clone, "config", key, value);
+          // Déjà là à la vérification : seul ce que git en fait de l'adresse la retient.
+          const rules = await urlRewrites(path);
+          assert.equal(addressSentElsewhere(await addressSettings(path), checked, "acme/web"), sends, key);
+          assert.equal(await pushChecked(worktree, repo, head, checked, rules, "acme/web"), sends, key);
+          assert.equal(git(other, "for-each-ref"), "", key);
+          git(clone, "config", "--unset", key);
+        }
+        // Une règle ajoutée après la vérification : les règles ont changé, rien ne part.
+        const before = await urlRewrites(path);
+        git(clone, "config", "url.git@github.com:.insteadOf", "https://github.com/");
+        assert.equal(await addressHeld(path, before, checked, "acme/web"), REWRITES_CHANGED);
+        // La règle courante, déjà là : rien ne la retient.
+        assert.equal(await addressHeld(path, await urlRewrites(path), checked, "acme/web"), null);
+      } finally {
+        rmSync(root, { recursive: true, force: true });
+      }
+    });
   });
 
   it("le refus dit d'abord où `origin` pousse, puis qu'il lit ailleurs", () => {
