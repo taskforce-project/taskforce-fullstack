@@ -100,9 +100,9 @@ describe("StoragePanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: t.change }))
     fireEvent.click(screen.getByRole("radio", { name: new RegExp(t.places["google-drive"]) }))
-    expect(screen.getByText("Reconnect Google Drive so TaskForce can save there.")).toBeTruthy()
+    expect(screen.getByText("Reconnect Google Drive so TaskForce can save there: Settings, Integrations.")).toBeTruthy()
     fireEvent.click(screen.getByRole("radio", { name: new RegExp(t.places.onedrive) }))
-    expect(screen.getByText("Reconnect Microsoft 365 and allow changes, so TaskForce can save there.")).toBeTruthy()
+    expect(screen.getByText("Reconnect Microsoft 365 and allow changes, so TaskForce can save there: Settings, Integrations.")).toBeTruthy()
   })
 
   it("a project shows the workspace's choice, and a member only reads it", () => {
