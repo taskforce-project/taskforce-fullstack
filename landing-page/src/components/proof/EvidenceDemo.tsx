@@ -260,7 +260,7 @@ export default function EvidenceDemo() {
         </div>
       </div>
 
-      <div className="rounded-xl bg-white p-6 shadow-md">
+      <div className="rounded-xl bg-white p-6 shadow-md lg:sticky lg:top-24 lg:self-start">
         <p className="t-label text-muted-foreground">The check, in your browser</p>
         <div aria-live="polite">
           {!verdict || !result ? (
