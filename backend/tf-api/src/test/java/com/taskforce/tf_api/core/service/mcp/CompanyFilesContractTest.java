@@ -471,6 +471,51 @@ class CompanyFilesContractTest {
         assertThat(connections.of(conn).grants("Files.ReadWrite.All")).isFalse();
     }
 
+    @Test
+    @DisplayName("OneDrive : un renouvellement garde ce que la personne a choisi, même quand Microsoft redit les portées déjà accordées")
+    void aRenewalKeepsWhatThePersonChose() {
+        microsoft.cumulativeConsent = true;
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
+        connectMicrosoft(ada, true);
+        connectMicrosoft(ada, false);
+        ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
+
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(microsoft.tokenRequests).anySatisfy(f -> assertThat(f).containsEntry("grant_type", "refresh_token"));
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("allow-changes");
+        assertThat(connections.of(conn).grants("Files.Read.All")).isTrue();
+        assertThat(connections.of(conn).grants("Files.ReadWrite.All")).isFalse();
+    }
+
+    @Test
+    @DisplayName("OneDrive : l'écriture choisie reste après un renouvellement")
+    void aRenewalKeepsTheChosenWrites() {
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
+        connectMicrosoft(ada, true);
+        ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
+
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("ready");
+        assertThat(connections.of(conn).grants("Files.ReadWrite.All")).isTrue();
+    }
+
+    @Test
+    @DisplayName("Google Drive : un renouvellement ne garde que les portées demandées, même quand Google en dit davantage")
+    void aGoogleRenewalKeepsOnlyTheAskedScopes() {
+        connectGoogle(ada);
+        ConnectorConnection conn = rows.stream().filter(c -> "google-drive".equals(c.getConnectorKey())).findFirst().orElseThrow();
+        google.renewScope = "openid email https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive";
+
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(google.tokenRequests).anySatisfy(f -> assertThat(f).containsEntry("grant_type", "refresh_token"));
+        assertThat(tokens.grantedScope(conn)).isEqualTo("openid email https://www.googleapis.com/auth/drive.file");
+    }
+
     // ── La preuve de R156 : le même compte rendu, trois endroits ─────────────
 
     @Test

@@ -1,7 +1,10 @@
 package com.taskforce.tf_api.core.service.mcp;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.stereotype.Service;
@@ -60,7 +63,10 @@ public class McpTokenService {
     static final String K_API          = "apiKind";
     /** L'écriture choisie à la connexion ({@code true}, {@code false}) : une reconnexion la propose sans la cocher. */
     static final String K_WRITES       = "mcpWrites";
+    /** Les portées que l'éditeur a accordées, parmi celles que la personne a demandées (K_ASKED). */
     static final String K_GRANTED      = "apiScope";
+    /** Les portées que la personne a demandées à sa dernière connexion : rien d'autre ne se garde. */
+    static final String K_ASKED        = "apiAsked";
     // Clés de WorkspaceMcpService : nom d'un serveur personnalisé, jeton collé et son en-tête.
     static final String K_MCP_NAME      = WorkspaceMcpService.CONFIG_NAME;
     static final String K_PASTED_TOKEN  = WorkspaceMcpService.CONFIG_TOKEN;
@@ -202,6 +208,9 @@ public class McpTokenService {
         config.remove(K_PASTED_HEADER);
         config.remove(K_REFRESH);
         config.remove(K_EXPIRES);
+        // Les portées d'une connexion précédente ne passent pas à celle-ci : markApi pose les siennes.
+        config.remove(K_GRANTED);
+        config.remove(K_ASKED);
         config.put(K_OAUTH_ISSUER, grant.issuer());
         config.put(K_CLIENT_ID, grant.clientId());
         if (grant.clientSecret() != null && !grant.clientSecret().isBlank()) config.put(K_CLIENT_SECRET, grant.clientSecret());
@@ -219,14 +228,16 @@ public class McpTokenService {
     }
 
     /**
-     * Marque une connexion servie par l'API de son éditeur ({@code kind}), avec les portées qu'il a vraiment accordées :
-     * l'écriture chez Microsoft dépend de ce que la personne, ou son administrateur, a accepté.
+     * Marque une connexion servie par l'API de son éditeur ({@code kind}), avec les portées que la personne a demandées
+     * ({@code asked}) et, parmi elles, celles que l'éditeur a vraiment accordées ({@code granted}) : l'écriture chez
+     * Microsoft dépend de ce que la personne, ou son administrateur, a accepté.
      */
     @Transactional
-    public void markApi(ConnectorConnection conn, String kind, String grantedScope) {
+    public void markApi(ConnectorConnection conn, String kind, String asked, String granted) {
         Map<String, String> config = read(conn.getConfig());
         config.put(K_API, kind);
-        putOrRemove(config, K_GRANTED, grantedScope);
+        putOrRemove(config, K_ASKED, asked);
+        putOrRemove(config, K_GRANTED, keptScopes(granted, asked));
         conn.setConfig(write(config));
         repository.save(conn);
         if (conn.getId() != null) fresh.remove(conn.getId());
@@ -240,6 +251,29 @@ public class McpTokenService {
     /** Les portées que l'éditeur a accordées à cette connexion, séparées par des espaces ; vide s'il ne l'a pas dit. */
     public String grantedScope(ConnectorConnection conn) {
         return read(conn.getConfig()).getOrDefault(K_GRANTED, "");
+    }
+
+    /**
+     * Les portées que l'éditeur dit accordées, parmi celles demandées ; nul s'il n'en reste aucune. Une reconnexion garde
+     * ce que la personne a choisi : un éditeur dont l'accord s'additionne (Microsoft Entra) redit aussi, à la connexion
+     * comme à chaque renouvellement, des portées qu'elle n'a pas demandées cette fois. Une portée se compare sans casse,
+     * et sans l'adresse qui la précède.
+     */
+    static String keptScopes(String granted, String asked) {
+        if (granted == null || granted.isBlank()) return null;
+        Set<String> wanted = new HashSet<>();
+        for (String s : (asked == null ? "" : asked).split("\\s+")) if (!s.isBlank()) wanted.add(scopeName(s));
+        StringBuilder kept = new StringBuilder();
+        for (String s : granted.split("\\s+")) {
+            if (s.isBlank() || !wanted.contains(scopeName(s))) continue;
+            if (!kept.isEmpty()) kept.append(' ');
+            kept.append(s);
+        }
+        return kept.isEmpty() ? null : kept.toString();
+    }
+
+    private static String scopeName(String scope) {
+        return scope.substring(scope.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
     }
 
     /** Ce que le retour du navigateur a obtenu, à garder avec les jetons. */
@@ -329,9 +363,14 @@ public class McpTokenService {
         String refresh = tok.path("refresh_token").asText(null);
         if (refresh != null && !refresh.isBlank()) config.put(K_REFRESH, refresh);
         else if (fallbackRefresh != null) config.put(K_REFRESH, fallbackRefresh);
-        // Les portées accordées, que l'éditeur redit au renouvellement (Microsoft) : seulement pour une API d'éditeur.
+        // Les portées accordées, que l'éditeur redit au renouvellement (Microsoft) : seulement pour une API d'éditeur, et
+        // seulement parmi celles que la personne a demandées. Une connexion qui ne les a pas gardées ne va pas au-delà de
+        // ce qu'elle tenait déjà : sa lecture reste, et aucune écriture ne s'ajoute.
         String granted = tok.path("scope").asText(null);
-        if (config.containsKey(K_API) && granted != null && !granted.isBlank()) config.put(K_GRANTED, granted);
+        if (config.containsKey(K_API) && granted != null && !granted.isBlank()) {
+            String asked = config.containsKey(K_ASKED) ? config.get(K_ASKED) : config.get(K_GRANTED);
+            putOrRemove(config, K_GRANTED, keptScopes(granted, asked));
+        }
         long expiresIn = tok.path("expires_in").asLong(0);
         if (expiresIn > 0) {
             config.put(K_EXPIRES, String.valueOf(System.currentTimeMillis() + expiresIn * 1000));

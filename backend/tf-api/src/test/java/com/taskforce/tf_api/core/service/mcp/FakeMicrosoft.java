@@ -40,6 +40,8 @@ public class FakeMicrosoft implements AutoCloseable {
     private final HttpServer server;
     private final ObjectMapper om = new ObjectMapper();
     private final Map<String, String[]> codes = new ConcurrentHashMap<>();
+    /** Les jetons de renouvellement donnés, et les portées accordées avec. */
+    private final Map<String, String> refreshes = new ConcurrentHashMap<>();
     private final Map<String, ObjectNode> items = new ConcurrentHashMap<>();
     private final Map<String, String> contents = new ConcurrentHashMap<>();
     private final AtomicInteger ids = new AtomicInteger(1);
@@ -284,14 +286,29 @@ public class FakeMicrosoft implements AutoCloseable {
                 + "parameter is not supported.\"}");
             return;
         }
+        if ("refresh_token".equals(f.get("grant_type"))) {
+            String scope = refreshes.get(f.getOrDefault("refresh_token", ""));
+            if (scope == null) {
+                send(ex, 400, "{\"error\":\"invalid_grant\"}");
+                return;
+            }
+            // Comme Entra : le jeton renouvelé porte ce qui est accordé à ce moment, et quand l'accord s'additionne,
+            // toutes les portées déjà accordées pour Graph.
+            String now = cumulativeConsent ? String.join(" ", consented) : scope;
+            send(ex, 200, "{\"access_token\":\"" + ACCESS + "\",\"refresh_token\":\"" + f.get("refresh_token")
+                + "\",\"expires_in\":3600,\"scope\":\"" + now + "\"}");
+            return;
+        }
         String[] grant = codes.remove(f.get("code"));
         if (grant == null || !grant[0].equals(s256(f.get("code_verifier"))) || !CLIENT_SECRET.equals(f.get("client_secret"))) {
             send(ex, 400, "{\"error\":\"invalid_grant\"}");
             return;
         }
+        String refresh = "ms-refresh-" + ids.getAndIncrement();
+        refreshes.put(refresh, grant[1]);
         String claims = Base64.getUrlEncoder().withoutPadding()
             .encodeToString("{\"preferred_username\":\"ada@contoso.example\"}".getBytes(StandardCharsets.UTF_8));
-        send(ex, 200, "{\"access_token\":\"" + ACCESS + "\",\"refresh_token\":\"ms-refresh\",\"expires_in\":3600,"
+        send(ex, 200, "{\"access_token\":\"" + ACCESS + "\",\"refresh_token\":\"" + refresh + "\",\"expires_in\":3600,"
             + "\"scope\":\"" + grant[1] + "\",\"id_token\":\"h." + claims + ".s\"}");
     }
 

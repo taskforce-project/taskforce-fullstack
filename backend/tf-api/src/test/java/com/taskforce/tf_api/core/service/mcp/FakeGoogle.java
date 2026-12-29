@@ -43,6 +43,8 @@ public class FakeGoogle implements AutoCloseable {
     /** Ce que l'échange du code a reçu, pour vérifier PKCE et l'absence de resource. */
     public final List<Map<String, String>> tokenRequests = new ArrayList<>();
     public final List<String> revoked = new ArrayList<>();
+    /** Les portées que le renouvellement dit accordées ; nul : il ne les dit pas. */
+    public volatile String renewScope = null;
 
     public FakeGoogle() throws IOException {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -140,7 +142,8 @@ public class FakeGoogle implements AutoCloseable {
             return;
         }
         if ("refresh_token".equals(f.get("grant_type"))) {
-            send(ex, 200, "{\"access_token\":\"" + ACCESS + "\",\"expires_in\":3600}");
+            send(ex, 200, "{\"access_token\":\"" + ACCESS + "\",\"expires_in\":3600"
+                + (renewScope == null ? "" : ",\"scope\":\"" + renewScope + "\"") + "}");
             return;
         }
         String[] grant = codes.remove(f.get("code"));

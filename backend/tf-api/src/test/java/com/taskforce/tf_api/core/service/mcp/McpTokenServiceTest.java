@@ -1,5 +1,6 @@
 package com.taskforce.tf_api.core.service.mcp;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -151,6 +152,44 @@ class McpTokenServiceTest {
         assertThat(service.renew(c)).isEqualTo(McpTokenService.Renewal.reconnect());
         assertThat(c.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
         verify(repository).save(c);
+    }
+
+    @Test
+    @DisplayName("renew : une API d'éditeur ne garde que les portées demandées ; une connexion qui ne les a pas gardées ne va pas au-delà de ce qu'elle tenait")
+    void aRenewalKeepsOnlyTheAskedScopes() throws Exception {
+        when(client.postForm(eq("https://as.ex/token"), any())).thenReturn(om.readTree("{\"access_token\":\"NEW\","
+            + "\"expires_in\":3600,\"scope\":\"offline_access Files.Read.All Files.ReadWrite.All\"}"));
+        String api = EXPIRED.substring(0, EXPIRED.length() - 1) + ",\"apiKind\":\"microsoft-graph\"";
+
+        ConnectorConnection read = graph(11L, api + ",\"apiAsked\":\"offline_access Files.Read.All\",\"apiScope\":\"Files.Read.All\"}");
+        ConnectorConnection writes = graph(12L, api + ",\"apiAsked\":\"offline_access https://graph.microsoft.com/Files.ReadWrite.All\"}");
+        ConnectorConnection earlier = graph(13L, api + ",\"apiScope\":\"offline_access Files.Read.All\"}");
+        ConnectorConnection unknown = graph(14L, api + "}");
+        for (ConnectorConnection c : List.of(read, writes, earlier, unknown)) {
+            assertThat(service.renew(c).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+        }
+
+        assertThat(service.grantedScope(read)).isEqualTo("offline_access Files.Read.All");
+        assertThat(service.grantedScope(writes)).isEqualTo("offline_access Files.ReadWrite.All");
+        assertThat(service.grantedScope(earlier)).isEqualTo("offline_access Files.Read.All");
+        assertThat(service.grantedScope(unknown)).isEmpty();
+    }
+
+    private static ConnectorConnection graph(Long id, String config) {
+        return ConnectorConnection.builder().id(id).connectorKey("microsoft-365").config(config).build();
+    }
+
+    @Test
+    @DisplayName("markApi : les portées demandées se gardent, et parmi celles accordées, seulement elles")
+    void markApiKeepsTheAskedScopes() throws Exception {
+        ConnectorConnection c = conn("{}");
+
+        service.markApi(c, "microsoft-graph", "offline_access Files.Read.All",
+            "offline_access Files.Read.All https://graph.microsoft.com/Files.ReadWrite.All");
+
+        Map<String, String> config = om.readValue(c.getConfig(), new com.fasterxml.jackson.core.type.TypeReference<>() {});
+        assertThat(config).containsEntry("apiKind", "microsoft-graph").containsEntry("apiAsked", "offline_access Files.Read.All")
+            .containsEntry("apiScope", "offline_access Files.Read.All");
     }
 
     @Test

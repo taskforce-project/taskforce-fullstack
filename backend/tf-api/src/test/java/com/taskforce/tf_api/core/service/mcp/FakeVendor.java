@@ -50,6 +50,8 @@ public class FakeVendor implements AutoCloseable {
     public volatile boolean refusesTokens = false;
     /** Le renouvellement réussit mais rend ce jeton d'accès au lieu d'un neuf ; nul : un neuf. */
     public volatile String renewsWith = null;
+    /** Les portées que le renouvellement dit accordées ; nul : il ne les dit pas. */
+    public volatile String renewScope = null;
     /** Les clients enregistrés d'avance chez l'éditeur : identifiant et secret. */
     public final Map<String, String> preRegistered = new ConcurrentHashMap<>();
 
@@ -242,6 +244,7 @@ public class FakeVendor implements AutoCloseable {
             }
             ObjectNode tokens = issue(clientId);
             if (renewsWith != null) tokens.put("access_token", renewsWith);
+            if (renewScope != null) tokens.put("scope", renewScope);
             send(ex, 200, tokens);
         } else {
             send(ex, 400, error("unsupported_grant_type"));

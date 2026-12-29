@@ -463,6 +463,23 @@ class McpConnectContractTest {
     }
 
     @Test
+    @DisplayName("un outil MCP reconnecté sans écriture le reste après un renouvellement, même quand l'éditeur dit l'écriture accordée")
+    void aRenewalKeepsWhatThePersonChose() {
+        McpOAuthService oauth = services(server());
+        connect(oauth, ada, false, true);
+        connect(oauth, ada, false, false);
+        vendor.renewScope = "read write";
+
+        assertThat(tokens.renew(only(KEY, ada)).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(vendor.tokenRequests).anySatisfy(f -> assertThat(f).containsEntry("grant_type", "refresh_token"));
+        assertThat(config(only(KEY, ada))).containsEntry(McpTokenService.K_WRITES, "false")
+            .doesNotContainKey(McpTokenService.K_GRANTED);
+        assertThat(workspaceMcp.connectedServers(WS, ada.getId())).singleElement()
+            .satisfies(s -> assertThat(s.writes()).isFalse());
+    }
+
+    @Test
     @DisplayName("un renouvellement réussi qui rend le jeton refusé : la connexion est à refaire")
     void renewalWithTheRefusedToken() {
         McpOAuthService oauth = services(server());
