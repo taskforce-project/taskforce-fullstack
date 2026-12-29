@@ -26,7 +26,7 @@ import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
 import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
 import { EventRelay } from "./events.js";
 import {
-  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered, visibilityAgain,
+  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgeOpening, judgePush, OPENED_AS_SHOWN, pushedLine, visibilityAgain,
   type ExitVerdict, type PushVerdict,
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
@@ -36,7 +36,6 @@ import {
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
-import { decide } from "./harness/engine/rules-engine.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
 import { startHeartbeat } from "./heartbeat.js";
@@ -382,7 +381,6 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           const pushed = pushedLine(branch, commits, push.why);
           let note = "";
           if (opens && !("pushOnly" in push && push.pushOnly)) {
-            const agreement = "agreement" in push ? push.agreement : undefined;
             // Relus après la poussée : la visibilité du dépôt, et le commit que le dépôt a pour la branche (B2).
             const now = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
             const landed = await remoteHead(worktree, repo, address ?? undefined);
@@ -391,31 +389,28 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
               await traceExit(relay, "gh pr create", { go: false, why });
               note = `\n\nBranch ${branch} pushed, no pull request: ${why}.`;
             } else {
-              const covered = delivery !== undefined && stillCovered(push, shown, now);
-              // La visibilité a changé depuis l'accord : la pull request se redemande, et la carte dit pourquoi.
-              const changed = agreement !== undefined && !covered
-                ? `: the repository was ${shown ?? "of unknown visibility"} when you approved, it is ${now ?? "of unknown visibility"} now`
-                : "";
-              if (changed) log.warn(`Pull request asked again${changed}.`);
-              const prFacts = { ...exitFacts("pr.open", branch, now), ...exposure.facts() };
-              // Une pull request qui se demande seule (l'accord de la poussée ne la couvre pas, ou ses commits ne tenaient pas
-              // sur la carte) montre son titre et son corps tels qu'ils partiront ; ses commits, quand la carte les tenait.
-              const alone: Delivery | undefined = !covered && claim.repoFullName && decide(rules, prFacts).effect === "ask"
-                ? {
+              // La pull request se juge à la visibilité relue après la poussée, puis de nouveau après son accord, juste avant de
+              // l'ouvrir (judgeOpening). Une pull request qui se demande seule (l'accord de la poussée ne la couvre pas, ou ses
+              // commits ne tenaient pas sur la carte) montre son titre et son corps tels qu'ils partiront ; ses commits, quand la
+              // carte les tenait, sinon combien partent.
+              const repoName = claim.repoFullName ?? "";
+              const { pr, covered, alone } = await judgeOpening(rules, {
+                branch, repo: repoName, push, delivery, shown, now, session: exposure.facts(), unshown, ask,
+                visibility: async () => (claim.repoFullName ? repoVisibility(claim.repoFullName) : null),
+                alone: () => ({
                   ...pullRequestText(claim, { facts: [pushed, OPENED_AS_SHOWN, testsFact], summary: outcome.text, testOutput }),
-                  head, base: baseBranch, repo: claim.repoFullName, commits: delivery?.commits ?? [],
+                  head, base: baseBranch, repo: repoName, commits: delivery?.commits ?? [],
                   ...(delivery?.files !== undefined ? { files: delivery.files } : {}),
-                }
-                : undefined;
-              const pr = await judgeExit(rules, prFacts, "gh pr create",
-                `Open a pull request from ${branch} on ${claim.repoFullName} (${now ?? "visibility unknown"})${changed}`,
-                covered ? (tool, summary, ruling) => ask(tool, summary, { ...ruling, coveredBy: agreement, delivery })
-                  : alone ? (tool, summary, ruling) => ask(tool, summary, { ...ruling, delivery: alone }) : ask);
-              log.info(`Pull request: ${pr.why}`);
-              await traceExit(relay, "gh pr create", pr);
+                }),
+                trace: async (verdict) => {
+                  log.info(`Pull request: ${verdict.why}`);
+                  await traceExit(relay, "gh pr create", verdict);
+                },
+                warn: (line) => log.warn(line),
+              });
               if (pr.go) {
                 // La pull request telle que la carte l'a montrée ; sans carte, une règle l'a permise, et le corps le dit.
-                const text = covered ? delivery : alone ?? pullRequestText(claim, {
+                const text = covered && delivery ? delivery : alone ?? pullRequestText(claim, {
                   facts: [pushed, `Opened this pull request: ${pr.why}.`, testsFact], summary: outcome.text, testOutput,
                 });
                 url = await openPullRequest(worktree, repo, claim, text, config.home);

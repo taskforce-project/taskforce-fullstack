@@ -6,7 +6,8 @@ import { after, describe, it } from "node:test";
 
 import type { Approval, Delivery, Ruling } from "../src/api.js";
 import {
-  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, PUSH_ROUNDS, pushedLine, stillCovered, visibilityAgain,
+  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgeOpening, judgePush, OPENED_AS_SHOWN, PUSH_ROUNDS, pushedLine, stillCovered,
+  visibilityAgain,
   type Visibility,
 } from "../src/exits.js";
 import { visibilityOf } from "../src/git.js";
@@ -609,5 +610,91 @@ describe("la poussée et la pull request, en un accord", () => {
     assert.equal(stillCovered(agreed, "public", "private"), false);
     assert.equal(stillCovered(agreed, "private", null), false);
     assert.equal(stillCovered({ go: true, why: "w" }, "private", "private"), false);
+  });
+});
+
+// La pull request qui suit une poussée partie : relue après son accord, juste avant de l'ouvrir.
+describe("la pull request, jugée à la visibilité du moment où elle s'ouvre", () => {
+  const branch = "tf/web-12-fix-r42";
+  const askOpen: RulesBundle = { ...defaults, rules: [{ id: "ask-open", when: { action: "pr.open" }, class: "reversible-exit", effect: "ask",
+    inverse: "close", owner: "x", reason: "Opening asks.", review: "2027-01-01" }] };
+  const text: Delivery = { title: "WEB-12: Fix", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/web", commits: [] };
+  const opening = (o: { rules?: RulesBundle; seen: Visibility[]; now?: Visibility; push?: { go: boolean; why: string; agreement?: number };
+    delivery?: Delivery; shown?: Visibility; unshown?: number; alone?: Delivery }) => {
+    const asked: Array<{ summary: string; ruling: Ruling | undefined }> = [];
+    const traced: string[] = [];
+    const run = judgeOpening(o.rules ?? askOpen, {
+      branch, repo: "acme/web", push: o.push ?? { go: true, why: "allowed" }, ...(o.delivery ? { delivery: o.delivery } : {}),
+      shown: o.shown ?? "private", now: o.now ?? "private", visibility: async () => o.seen.shift() ?? null, session: {},
+      alone: () => o.alone ?? text, ...(o.unshown !== undefined ? { unshown: o.unshown } : {}),
+      ask: async (_tool, summary, ruling) => {
+        asked.push({ summary, ruling });
+        return true;
+      },
+      trace: async (verdict) => {
+        traced.push(verdict.why);
+      },
+      warn: () => {},
+    });
+    return { run, asked, traced };
+  };
+
+  it("demandée seule, accordée en privé, le dépôt devenu public : elle se redemande avec son texte, à la visibilité du moment", async () => {
+    const { run, asked, traced } = opening({ seen: ["public", "public"] });
+    const { pr, covered, alone } = await run;
+    assert.deepEqual([pr.go, covered, alone?.title], [true, false, "WEB-12: Fix"]);
+    assert.deepEqual(asked.map((a) => a.summary), [
+      "Open a pull request from tf/web-12-fix-r42 on acme/web (private)",
+      "Open a pull request from tf/web-12-fix-r42 on acme/web (public): the repository was private when you approved, it is public now",
+    ]);
+    assert.deepEqual(asked.map((a) => a.ruling?.delivery?.title), ["WEB-12: Fix", "WEB-12: Fix"]);
+    assert.deepEqual(asked.map((a) => a.ruling?.facts?.[0]?.repoVisibility), ["private", "public"]);
+    assert.equal(traced[1], "the repository was private when it was allowed, it is public now: no pull request was opened");
+  });
+
+  it("la visibilité ne bouge pas : une seule demande ; elle ne tient pas : rien ne s'ouvre", async () => {
+    const steady = opening({ seen: ["private"] });
+    assert.equal((await steady.run).pr.go, true);
+    assert.equal(steady.asked.length, 1);
+    let flips = 0;
+    const flipping = await judgeOpening(askOpen, {
+      branch, repo: "acme/web", push: { go: true, why: "allowed" }, shown: "private", now: "private", session: {},
+      visibility: async () => (flips++ % 2 === 0 ? "public" : "private"), alone: () => text, ask: async () => true,
+      trace: async () => {}, warn: () => {},
+    });
+    assert.deepEqual([flipping.pr.go, flipping.pr.why],
+      [false, `the repository's visibility changed ${PUSH_ROUNDS} times between the approval and the opening`]);
+  });
+
+  it("couverte par l'accord de la poussée : elle cite l'accord ; la visibilité change avant l'ouverture : elle se demande seule", async () => {
+    const delivery: Delivery = { ...text, commits: [{ sha: "a".repeat(40), message: "WEB-12: Fix" }] };
+    const agreed = { go: true, why: "allowed in TaskForce", agreement: 31 };
+    const kept = opening({ push: agreed, delivery, seen: ["private"] });
+    assert.deepEqual([(await kept.run).covered, kept.asked[0]?.ruling?.coveredBy, kept.asked.length], [true, 31, 1]);
+    const moved = opening({ push: agreed, delivery, seen: ["public", "public"] });
+    const { pr, covered } = await moved.run;
+    assert.deepEqual([pr.go, covered], [true, false]);
+    assert.deepEqual(moved.asked.map((a) => a.ruling?.coveredBy), [31, undefined]);
+    assert.equal(moved.asked[1]?.summary,
+      "Open a pull request from tf/web-12-fix-r42 on acme/web (public): the repository was private when you approved, it is public now");
+  });
+
+  it("une règle la laisse s'ouvrir : rien ne se demande, et elle se relit de même ; redemandée, la demande dit que les règles l'avaient permise", async () => {
+    const allowsPrivate: RulesBundle = { ...askOpen, rules: [
+      { id: "open-private", when: { action: "pr.open", repoVisibility: "private" }, class: "reversible-exit", effect: "allow", inverse: "close", owner: "x", reason: "Private goes.", review: "2027-01-01" },
+      { id: "ask-public", when: { action: "pr.open", repoVisibility: "public" }, class: "reversible-exit", effect: "ask", inverse: "close", owner: "x", reason: "Public asks.", review: "2027-01-01" }] };
+    const { run, asked } = opening({ rules: allowsPrivate, seen: ["public", "public"] });
+    assert.equal((await run).pr.go, true);
+    assert.deepEqual(asked.map((a) => a.summary),
+      ["Open a pull request from tf/web-12-fix-r42 on acme/web (public): the repository was private when the rules allowed it, it is public now"]);
+  });
+
+  it("après une poussée dont les commits ne tenaient pas sur la carte, la carte de la pull request dit combien partent", async () => {
+    const long = opening({ seen: ["private"], unshown: 140 });
+    await long.run;
+    assert.equal(long.asked[0]?.ruling?.unshownCommits, 140);
+    const listed = opening({ seen: ["private"], unshown: 140, alone: { ...text, commits: [{ sha: "a".repeat(40), message: "WEB-12: Fix" }] } });
+    await listed.run;
+    assert.equal(listed.asked[0]?.ruling?.unshownCommits, undefined);
   });
 });
