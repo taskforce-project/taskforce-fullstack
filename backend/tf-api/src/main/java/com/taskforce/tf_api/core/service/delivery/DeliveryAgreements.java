@@ -67,10 +67,12 @@ final class DeliveryAgreements {
 
     /**
      * L'empreinte d'une pull request, que le serveur calcule sur ce qu'il garde : le SHA-256 du JSON canonique de son titre,
-     * de son corps, de sa tête, de sa base, de son dépôt et de ses commits, chacun son SHA et son message. Elle reste sur la
-     * demande, jamais dans la chaîne, qui ne porte des textes que leur empreinte salée.
+     * de son corps, de sa tête, de sa base, de son dépôt, de ses commits, chacun son SHA et son message, et du nombre de ses
+     * fichiers, que la carte dit en tête : rien de ce que la personne lit en haut de la carte ne change sans que l'accord
+     * cesse de couvrir. Elle reste sur la demande, jamais dans la chaîne, qui ne porte des textes que leur empreinte salée.
      */
-    static String digest(String title, String body, String head, String base, String repo, List<DeliveryRunApproval.Commit> commits) {
+    static String digest(String title, String body, String head, String base, String repo, List<DeliveryRunApproval.Commit> commits,
+                         Integer files) {
         ObjectNode node = JsonNodeFactory.instance.objectNode();
         node.put("base", base);
         node.put("body", body);
@@ -78,6 +80,7 @@ final class DeliveryAgreements {
             ArrayNode listed = node.putArray("commits");
             commits.forEach(c -> listed.addObject().put("message", c.message()).put("sha", c.sha()));
         }
+        if (files != null) node.put("files", files);
         node.put("head", head);
         node.put("repo", repo);
         node.put("title", title);
@@ -150,7 +153,7 @@ final class DeliveryAgreements {
         List<DeliveryRunApproval.Commit> commits = commits(delivery);
         return new DeliveryRunApproval.Delivery(title, body, delivery.head(), delivery.base(), delivery.repo(), commits,
             pushed == null ? null : pushed.get("repoVisibility"), pushed,
-            digest(title, body, delivery.head(), delivery.base(), delivery.repo(), commits), delivery.files());
+            digest(title, body, delivery.head(), delivery.base(), delivery.repo(), commits, delivery.files()), delivery.files());
     }
 
     /**
@@ -215,7 +218,7 @@ final class DeliveryAgreements {
         }
         RunnerApprovalRequest.Delivery sent = ruling.delivery();
         String digest = digest(EvidenceIntake.text(sent.title()), EvidenceIntake.text(sent.body()), sent.head(), sent.base(),
-            sent.repo(), commits(sent));
+            sent.repo(), commits(sent), sent.files());
         if (!digest.equals(kept.digest())) {
             return new Refusal(CHANGED, "the pull request is not the one the person approved");
         }

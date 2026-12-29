@@ -216,8 +216,9 @@ class DeliveryAgreementTest {
         assertThat(kept.visibility()).isEqualTo("private");
         assertThat(kept.facts()).containsEntry("action", "git.push").containsEntry("actor", "agent");
         assertThat(kept.commits()).extracting(DeliveryRunApproval.Commit::sha).containsExactly("b".repeat(40), HEAD);
-        assertThat(kept.digest()).isEqualTo(DeliveryAgreements.digest(kept.title(), kept.body(), HEAD, "main", "acme/web", kept.commits()))
-            .startsWith("sha256:").isNotEqualTo(DeliveryAgreements.digest(kept.title(), kept.body(), HEAD, "main", "acme/web", null));
+        assertThat(kept.digest()).isEqualTo(DeliveryAgreements.digest(kept.title(), kept.body(), HEAD, "main", "acme/web", kept.commits(), null))
+            .startsWith("sha256:").isNotEqualTo(DeliveryAgreements.digest(kept.title(), kept.body(), HEAD, "main", "acme/web", null, null))
+            .isNotEqualTo(DeliveryAgreements.digest(kept.title(), kept.body(), HEAD, "main", "acme/web", kept.commits(), 3));
         Map<String, Object> asked = evidence("action.decided").getLast();
         assertThat(asked).containsEntry("covers", List.of("pr.open"));
         assertThat((Map<String, Object>) asked.get("delivery")).containsEntry("head", HEAD).containsEntry("base", "main")
@@ -236,6 +237,40 @@ class DeliveryAgreementTest {
         assertThat(view.delivery().head()).isEqualTo(HEAD);
         assertThat(view.delivery().commits()).extracting(DeliveryRunActivityResponse.Commit::message)
             .containsExactly("WEB-12: Fix\n\nThe footer links.", "WEB-12: Fix\n\nThe footer links.");
+        // La branche que la poussée envoie, telle que ses faits la disent : la carte dit d'où vers où.
+        assertThat(view.delivery().branch()).isEqualTo(BRANCH);
+    }
+
+    @Test
+    @DisplayName("le nombre de fichiers que la carte dit en tête est couvert : un autre, et la pull request se demande")
+    void the_number_of_files_is_covered() {
+        RunnerApprovalRequest.Delivery three = new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", COMMITS, 3);
+        service.openApproval(run, "git push", "Push the branch and open a pull request", true, push(three));
+        DeliveryRunApproval agreement = saved.getLast();
+        when(approvalRepository.findByIdAndRunIdForUpdate(agreement.getId(), 100L)).thenReturn(Optional.of(agreement));
+        service.decide("acme", 100L, agreement.getId(), true, true, null, DeliveryRunApproval.PUSH_AND_OPEN, 7L);
+
+        RunnerApprovalRequest.Delivery four = new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", COMMITS, 4);
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "private"), four)).status()).isEqualTo("PENDING");
+        assertThat(card(saved.getLast()).notCovered().reason()).isEqualTo("changed");
+        assertThat(agreement.getUsedAt()).isNull();
+
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "private"), three)).status()).isEqualTo("ALLOWED");
+    }
+
+    @Test
+    @DisplayName("une pull request qui se demande seule garde le titre et le corps qu'elle montre, sans commits")
+    void a_pull_request_asked_alone_shows_its_text() {
+        RunnerApprovalRequest.Delivery alone = new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", List.of());
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(null, facts("pr.open", "private"), alone)).status()).isEqualTo("PENDING");
+        DeliveryRunActivityResponse.Approval view = card(saved.getLast());
+        assertThat(view.delivery().title()).isEqualTo("WEB-12: Fix");
+        assertThat(view.delivery().body()).isEqualTo("Done.");
+        assertThat(view.delivery().commits()).isEmpty();
+        assertThat(view.coversPullRequest()).isFalse();
     }
 
     @Test

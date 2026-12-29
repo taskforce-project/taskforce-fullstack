@@ -14,14 +14,15 @@ public record DeliveryRunActivityResponse(List<Event> events, List<Approval> app
     /**
      * Une pull request telle qu'elle partira (B2) : le titre et le corps que la personne lit en entier, puis ce que le runner
      * déclare, le commit qu'elle aura pour tête, sa base, le dépôt et sa visibilité ; et ses commits, chacun avec son message
-     * entier, que la pull request montre aussi ; nuls pour un runner qui ne les dit pas.
+     * entier, que la pull request montre aussi ; nuls pour un runner qui ne les dit pas. {@code branch} : la branche de la
+     * mission, celle que la poussée envoie, telle que les faits de la poussée la disent ; nulle quand ils ne la disent pas.
      */
     public record Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
-                           String visibility, Integer files) {
+                           String visibility, Integer files, String branch) {
 
-        /** Sans le nombre de ses fichiers (un runner d'avant V145, un test). */
+        /** Sans le nombre de ses fichiers ni sa branche (un runner d'avant V145, un test). */
         public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits, String visibility) {
-            this(title, body, head, base, repo, commits, visibility, null);
+            this(title, body, head, base, repo, commits, visibility, null, null);
         }
     }
 

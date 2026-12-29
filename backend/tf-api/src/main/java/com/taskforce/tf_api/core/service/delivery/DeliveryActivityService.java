@@ -485,7 +485,8 @@ public class DeliveryActivityService {
                 a.getDelivery().body(), a.getDelivery().head(), a.getDelivery().base(), a.getDelivery().repo(),
                 a.getDelivery().commits() == null ? null : a.getDelivery().commits().stream()
                     .map(c -> new DeliveryRunActivityResponse.Commit(c.sha(), c.message())).toList(),
-                a.getDelivery().visibility(), a.getDelivery().files()),
+                a.getDelivery().visibility(), a.getDelivery().files(),
+                a.getDelivery().facts() == null ? null : a.getDelivery().facts().get("branch")),
             a.getCoveredBy(), notCovered(run, a), a.getUnshownCommits());
     }
 
