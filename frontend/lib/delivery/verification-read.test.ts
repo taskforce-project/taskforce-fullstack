@@ -361,7 +361,7 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(alertLines(verdictLines(verificationPage(two, await checkRecord(two, null)), t)).map((l) => l.text)).toContain(
       "The task was imported from notion, written there by anyone, and 2 events (2, 3) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
     expect(alertLines(verdictLines(verificationPage(written, await checkRecord(written, null)), t)).map((l) => l.text).join(" "))
-      .not.toMatch(/content from outside/)
+      .not.toMatch(/TaskForce could not ask/)
   })
 
   it("a task an agent wrote through TaskForce: every action of the agent carries it as content from outside (ADR-032)", async () => {
@@ -377,8 +377,8 @@ describe("what the page says of a record whose reading of the web does not hold"
       "An agent wrote the task through TaskForce, and event 2 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(true), decision(1), decision(2)])).toContain(
       "An agent wrote the task through TaskForce, and 2 events (2, 3) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
-    expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/content from outside/)
-    expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
+    expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
     // La page le dit avec la demande, en sa ligne (R159 de #595).
     const file = chained([started(true), decision(1)], { format: "taskforce-evidence/2" })
     const page = verificationPage(file, await checkRecord(file, null))
@@ -421,8 +421,8 @@ describe("what the page says of a record whose reading of the web does not hold"
       "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and event 2 does not say the agent had that comment in hand: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started({ commentByAgent: true }), decision(1), decision(2)])).toContain(
       "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and 2 events (2, 3) do not say the agent had that comment in hand: TaskForce could not ask before the agent acted on them.")
-    expect((await alerts([started({ commentByAgent: false }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
-    expect((await alerts([started({ commentByAgent: "true" }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started({ commentByAgent: false }), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
+    expect((await alerts([started({ commentByAgent: "true" }), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
     // Le texte de la tâche et un commentaire : la ligne nomme le texte, la demande dit les deux.
     const both = await page([started({ writtenByAgent: true, commentByAgent: true }), decision(1)])
     const bothAlerts = alertLines(verdictLines(both, t)).map((l) => l.text)
@@ -451,7 +451,7 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(alertLines(await lines([output(7), output(8), write(1, false), write(2, false)])).map((l) => l.text)).toContain(
       "After the agent got the output of a command that left its copy (event 2), 2 events (4, 5) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
     const held = await lines([output(7), write(1, true)])
-    expect(alertLines(held).map((l) => l.text).join(" ")).not.toMatch(/content from outside/)
+    expect(alertLines(held).map((l) => l.text).join(" ")).not.toMatch(/TaskForce could not ask/)
     expect(held.map((l) => l.text)).toContain(
       "A command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not.")
     expect((await lines([output(7), output(8), write(1, true)])).map((l) => l.text)).toContain(
@@ -472,7 +472,7 @@ describe("what the page says of a record whose reading of the web does not hold"
 
     expect(await alerts("ALLOWED")).toContain(
       "After the agent read the web (event 5), event 6 does not say the agent had what it read in hand: TaskForce could not ask before the agent acted on it.")
-    expect((await alerts("DENIED")).join(" ")).not.toMatch(/does not say the agent had/)
+    expect((await alerts("DENIED")).join(" ")).not.toMatch(/TaskForce could not ask/)
   })
 
   it("a follow-up that starts with content from outside: every action of the agent carries it (R159 of #570, B3)", async () => {
@@ -495,7 +495,7 @@ describe("what the page says of a record whose reading of the web does not hold"
       "The mission continues mission 41 with what a command of its chain brought from outside its copy in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(["web"], null), decision(1)])).toContain(
       "The mission continues an earlier mission with what its chain read on the web in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
-    expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)
+    expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/TaskForce could not ask/)
     // Une raison que l'app ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object.
     const unknown = await alerts([started(["mail", "constructor"]), decision(1)])
     expect(unknown).toContain(
