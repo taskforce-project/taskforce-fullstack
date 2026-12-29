@@ -334,7 +334,7 @@ describe("the license of the desktop app on screen", () => {
     }
   })
 
-  it("shows a free plan for a person on her own", async () => {
+  it("shows a free plan, with no other offer while online accounts are off", async () => {
     const { DesktopPlanCard, getLicenseStatus } = await load()
     getLicenseStatus.mockResolvedValue({ state: "FREE", plan: null, organization: null, role: null, seats: null,
       expiresAt: null, endsAt: null, graceUntil: null, renewsAt: null, paymentFailed: false })
@@ -342,6 +342,6 @@ describe("the license of the desktop app on screen", () => {
     render(<DesktopPlanCard />)
 
     expect(await screen.findByText("Free")).toBeInTheDocument()
-    expect(screen.getByText("Everything you do on your own is free.")).toBeInTheDocument()
+    expect(screen.getByText("TaskForce is free.")).toBeInTheDocument()
   })
 })

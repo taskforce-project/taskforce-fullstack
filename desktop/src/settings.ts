@@ -15,6 +15,7 @@ import {
   signInProfile,
   touched,
   withoutAccount,
+  type LinkedAccount,
   type Profile,
   type ProfileSettings,
   type SignInAnswer,
@@ -175,6 +176,47 @@ export const settings = {
     if (!profile || profile.account || current.account) return undefined;
     write({ ...current, current: profileId });
     return profile;
+  },
+
+  /**
+   * Comptes en ligne éteints (online-accounts.ts) : ouvre au prochain lancement un autre profil du poste, relié à un
+   * compte ou non, sans connexion. La personne l'a confirmé dans l'interface, qui nomme le compte. Le travail ne
+   * s'efface pas, ni les liens : le profil ouvert garde son lien au compte, celui qu'on quitte le sien. Le compte
+   * connecté du poste se détache, et la session du profil quitté s'oublie, comme à une déconnexion : comptes éteints,
+   * elle ne sert à rien et n'a pas à rester sur le disque ; comptes rallumés, la personne se reconnecte.
+   */
+  switchProfile(profileId: string): Profile | undefined {
+    const current = read();
+    const profiles = current.profiles ?? {};
+    if (!Object.hasOwn(profiles, profileId) || profileId === current.current) return undefined;
+    const secrets = { ...(current.secrets ?? {}) };
+    const left = current.current;
+    const entry = left && Object.hasOwn(secrets, left) ? secrets[left] : undefined;
+    if (left && entry) secrets[left] = { ...entry, sessionToken: undefined, refreshToken: undefined };
+    write({ ...current, current: profileId, account: undefined, secrets });
+    return profiles[profileId];
+  },
+
+  /**
+   * Comptes éteints : le travail d'une version d'avant, que la personne a confirmé, devient un profil du poste, sous
+   * l'identifiant du compte lu dans sa base (earlier-work.ts) : son dossier, ses réglages et ses secrets y sont déjà. Le
+   * compte n'est qu'un lien : ni compte connecté, ni session. `undefined` si un profil porte déjà cet identifiant.
+   */
+  addEarlierWork(account: LinkedAccount): Profile | undefined {
+    const current = read();
+    const profiles = current.profiles ?? {};
+    if (Object.hasOwn(profiles, account.subject)) return undefined;
+    const profile: Profile = { id: account.subject, account };
+    const secrets = { ...(current.secrets ?? {}) };
+    const entry = Object.hasOwn(secrets, account.subject) ? secrets[account.subject] : undefined;
+    if (entry) secrets[account.subject] = { ...entry, sessionToken: undefined, refreshToken: undefined };
+    write({ ...current, profiles: { ...profiles, [profile.id]: profile }, secrets });
+    return profile;
+  },
+
+  /** Les identifiants dont le poste garde, lisible, le mot de passe d'une base (cf. `addEarlierWork`). */
+  idsWithDatabaseKey(): string[] {
+    return Object.keys(read().secrets ?? {}).filter((id) => this.secret(id, "databasePassword") !== undefined);
   },
 
   /**

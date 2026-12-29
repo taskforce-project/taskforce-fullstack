@@ -42,6 +42,7 @@ import { analyticsConfigured, openConsentPreferences } from "@/lib/analytics/con
 import { appVersion } from "@/lib/app-version"
 import { useAuth } from "@/lib/contexts/auth-context"
 import { desktopBridge, IS_DESKTOP, isLocalAddress } from "@/lib/desktop"
+import { desktopAccountsOn } from "@/lib/desktop-accounts"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useSettingsStore } from "@/lib/store/settings-store"
@@ -74,6 +75,8 @@ export function NavUser() {
   const account = useDesktopAccountStore((s) => s.account)
   const loadAccount = useDesktopAccountStore((s) => s.load)
   const withoutAccount = IS_DESKTOP && (account ? !account.signedIn : desktopBridge()?.signedIn === false)
+  // Comptes en ligne éteints (lib/desktop-accounts.ts) : ni connexion ni déconnexion, le menu n'en propose pas.
+  const accountItem = !IS_DESKTOP || desktopAccountsOn()
   const avatar = user ? getAvatarUrl(user) : ""
 
   // logout() fait déjà un rechargement complet vers /auth/login (vide les stores en mémoire : pas de mélange de comptes
@@ -153,13 +156,14 @@ export function NavUser() {
                   </a>
                 </DropdownMenuItem>
               </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              {withoutAccount ? (
+              {accountItem && <DropdownMenuSeparator />}
+              {accountItem && withoutAccount && (
                 <DropdownMenuItem onClick={() => openSettings("account")}>
                   <LogIn />
                   {t.desktopAccount.signIn}
                 </DropdownMenuItem>
-              ) : (
+              )}
+              {accountItem && !withoutAccount && (
                 <DropdownMenuItem onClick={handleLogout}>
                   <LogOut />
                   {t.common.logout}

@@ -41,7 +41,9 @@ import { createRepo, DEVICE_PAGE, findRepo, GitHubSignIn, isNewRepoName, isRepoF
 import { licenseFile, licenseKeys, refreshWithLicense, removeLicense, renewLicense, type LicenseOutcome } from "./license";
 import { initLog, log } from "./log";
 import { APP_ID, readNotice } from "./notify";
-import { appLogDir, earlierAccountWork, fromStore, profileDataDir, storeDataDir } from "./paths";
+import { earlierFolders, findEarlierWork, USERS_QUERY, type EarlierWork } from "./earlier-work";
+import { accountsDir, appLogDir, earlierAccountWork, fromStore, profileDataDir, storeDataDir } from "./paths";
+import { EmbeddedPostgres } from "./postgres";
 import { applyPermissions } from "./permissions";
 import {
   linkedAccount,
@@ -54,6 +56,7 @@ import {
   type Profile,
   type SignInAnswer,
 } from "./profiles";
+import { ACCOUNTS_OFF, accountsOn } from "./online-accounts";
 import { LicenseRenewal, type RenewalOutcome } from "./renewal";
 import { runnerScript } from "./runner";
 import { acceptRunnerSettings, gateHome, registerRunnerGate, runnerHome } from "./runner-gate";
@@ -119,6 +122,9 @@ const githubSignIn = new GitHubSignIn();
 let pendingSignIn: { account: Account; sessionToken: string } | null = null;
 
 const staticPage = (name: string): string => join(__dirname, "..", "static", name);
+
+/** Les comptes en ligne (cf. online-accounts.ts) : éteints, la coque n'appelle jamais notre service. */
+const ACCOUNTS = accountsOn(process.env, app.isPackaged);
 
 // Développement : `TF_DESKTOP_USER_DATA` isole les réglages et les données d'essai de ceux de l'app installée.
 if (!app.isPackaged && process.env.TF_DESKTOP_USER_DATA) app.setPath("userData", process.env.TF_DESKTOP_USER_DATA);
@@ -211,7 +217,11 @@ async function main(): Promise<void> {
   // comme après chacun, l'interface relit ce que vaut la licence, et voit par exemple l'horloge remise d'accord par la
   // licence neuve.
   let refreshed: Promise<void> = Promise.resolve();
-  if (!profile) {
+  if (!ACCOUNTS) {
+    // Comptes éteints : le profil s'ouvre avec le compte qu'il garde, comme hors ligne, sans rien demander au service.
+    if (!profile) ({ profile, account, window: welcome } = await welcomeWindow(place));
+    log.info("Online accounts are off: the account service is never called");
+  } else if (!profile) {
     ({ profile, account, window: welcome } = await welcomeWindow(place));
     // Connecté à l'accueil : la licence de son équipe se demande tout de suite, pendant que l'app démarre.
     if (account) refreshed = startRenewal(profile);
@@ -367,6 +377,46 @@ function sessionEnded(): void {
 }
 
 /**
+ * Comptes éteints : le travail des versions d'avant, sans profil (earlier-work.ts), lu une fois par lancement, et relu
+ * quand l'un d'eux est devenu un profil. Comptes allumés, une connexion le retrouve : rien à lire.
+ */
+let earlier: Promise<EarlierWork[]> | null = null;
+
+function earlierWork(): Promise<EarlierWork[]> {
+  if (ACCOUNTS) return Promise.resolve([]);
+  earlier ??= findEarlierWork(earlierFolders(accountsDir(), settings.profiles().map((profile) => profile.id)), {
+    openableIds: settings.idsWithDatabaseKey(),
+    query: (folder, subject) =>
+      new EmbeddedPostgres(join(accountsDir(), folder), settings.secret(subject, "databasePassword") ?? "")
+        .readOnce(USERS_QUERY)
+        .catch((error: Error) => {
+          log.warn(`Work from an earlier version could not be read: ${error.message}`);
+          throw error;
+        }),
+    issuer: ACCOUNT_SERVER,
+  }).then((found) => {
+    const readable = found.filter((work) => work.account !== undefined).length;
+    if (found.length > 0) log.info(`Work from an earlier version on this computer: ${readable} of ${found.length} can open`);
+    return found;
+  });
+  return earlier;
+}
+
+/**
+ * Le travail d'avant que la personne a confirmé devient un profil du poste, ouvert au prochain lancement : relié au
+ * compte lu, sans compte connecté, sans session ni licence (settings.ts, `addEarlierWork`). `undefined` s'il n'est
+ * plus là, ou si sa lecture n'a pas trouvé de compte sûr.
+ */
+async function openEarlierWork(chosen: (work: EarlierWork) => boolean): Promise<Profile | undefined> {
+  const work = (await earlierWork()).find((candidate) => candidate.account !== undefined && chosen(candidate));
+  if (!work?.account || !settings.addEarlierWork(work.account)) return undefined;
+  earlier = null;
+  forgetLicense(work.account.subject);
+  log.info("Work from an earlier version is now a profile of this computer, linked to its account");
+  return settings.switchProfile(work.account.subject);
+}
+
+/**
  * L'accueil, au premier lancement sur un poste : commencer sans compte, un nom suffit (le CEO, 06/12/2026 : compte
  * facultatif), ou se connecter. Se résout une fois le profil ouvert, la fenêtre encore ouverte (cf. `openApp`).
  */
@@ -374,8 +424,30 @@ function welcomeWindow(place: Point | null): Promise<{ profile: Profile; account
   return new Promise((resolve) => {
     // Comme la page de connexion de la webapp : la peinture et l'app à gauche, l'accueil à droite.
     const window = shellWindow({ place, title: "Welcome to TaskForce", preload: "signin-preload.js", controls: true });
-    // Un dossier d'avant le compte facultatif, sans profil : la personne l'avait avec un compte (R159, M2 de la PR 1).
-    void window.loadFile(staticPage("signin.html"), earlierAccountWork() ? { query: { earlier: "1" } } : undefined);
+    // Un dossier d'avant le compte facultatif, sans profil : la personne l'avait avec un compte. Comptes allumés, une
+    // connexion le retrouve. Éteints, l'accueil propose, au-dessus du nom, d'ouvrir celui dont la base nomme le compte,
+    // ou dit où écrire (`signin:earlier`).
+    const query: Record<string, string> = {};
+    if (ACCOUNTS && earlierAccountWork()) query.earlier = "1";
+    if (ACCOUNTS) query.accounts = "1";
+    void earlierWork();
+    void window.loadFile(staticPage("signin.html"), { query });
+
+    ipcMain.removeHandler("signin:earlier");
+    ipcMain.handle("signin:earlier", async () => {
+      const found = await earlierWork();
+      return {
+        offers: found.flatMap((work) => (work.account ? [{ folder: work.folder, email: work.account.email }] : [])),
+        unreadable: found.some((work) => work.account === undefined),
+      };
+    });
+    ipcMain.removeHandler("signin:open-earlier");
+    ipcMain.handle("signin:open-earlier", async (_event, folder: unknown) => {
+      const profile = typeof folder === "string" ? await openEarlierWork((work) => work.folder === folder) : undefined;
+      if (!profile) return { ok: false, error: "This work is no longer on this computer." };
+      resolve({ profile, account: undefined, window });
+      return { ok: true };
+    });
 
     ipcMain.removeHandler("signin:local");
     ipcMain.handle("signin:local", (_event, input: unknown) => {
@@ -388,6 +460,7 @@ function welcomeWindow(place: Point | null): Promise<{ profile: Profile; account
     });
     ipcMain.removeHandler("signin:start");
     ipcMain.handle("signin:start", async (_event, signUp: unknown) => {
+      if (!ACCOUNTS) return { ok: false, error: ACCOUNTS_OFF };
       try {
         const result = await signIn(openBrowser, signUp === true);
         const profile = settings.signedIn(result.account, result.sessionToken);
@@ -614,7 +687,7 @@ async function openApp(profile: Profile, account: Account | undefined, previous:
   if (previous) closeWhenShown(splash, previous);
   try {
     // Le retour d'une connexion à un outil ramène la fenêtre de l'app, sur la page où elle finit la connexion.
-    stack = await startStack(profile, account, (text) => showScreen(splash, withNote(first, text)), returnFromTool);
+    stack = await startStack(profile, account, (text) => showScreen(splash, withNote(first, text)), returnFromTool, ACCOUNTS);
   } catch (error) {
     log.error(`Start failed: ${(error as Error).stack ?? error}`);
     // L'échec se dit dans l'écran, à la place des étapes : essayer encore, ouvrir les journaux, quitter. L'adresse du
@@ -697,20 +770,24 @@ function registerIpc(): void {
       updates: fromStore() ? "store" : "app",
       // La voix transcrite sur la machine, là où le moteur est embarqué (cf. voice.ts).
       voice: voiceAvailable(),
+      // Les comptes en ligne : éteints, l'interface ne propose ni connexion ni paiement (cf. online-accounts.ts).
+      accounts: ACCOUNTS,
     };
   });
-  ipcMain.handle("desktop:account-page", () => shell.openExternal(accountPageUrl()));
+  ipcMain.handle("desktop:account-page", () => (ACCOUNTS ? shell.openExternal(accountPageUrl()) : undefined));
   // Payer l'équipe du compte : la page de paiement de Stripe, ou son portail client, dans le navigateur (conception §3.4).
   // La licence ne vient pas de la page : le service la rend une fois que Stripe lui a dit le paiement, et l'interface
   // demande à la coque de la relire (`desktop:license-refresh`) pendant qu'elle attend.
   ipcMain.handle("desktop:billing-checkout", async (_event, input: unknown) => {
+    if (!ACCOUNTS) return { ok: false, error: ACCOUNTS_OFF };
     const choice = readCheckoutChoice(input);
     if (!choice) return { ok: false, error: "Choose monthly or yearly, and 2 seats or more." };
     return openBillingPage("Checkout", "checkout", (sessionToken, back) => checkout(sessionToken, choice, back));
   });
-  ipcMain.handle("desktop:billing-portal", () => openBillingPage("Billing portal", "portal", billingPortal));
+  ipcMain.handle("desktop:billing-portal", () =>
+    (ACCOUNTS ? openBillingPage("Billing portal", "portal", billingPortal) : { ok: false, error: ACCOUNTS_OFF }));
   // Ce que coûte un siège, tel que Stripe le facture : le dialogue du paiement le montre, ou dit que Stripe le montrera.
-  ipcMain.handle("desktop:billing-prices", () => billingPrices());
+  ipcMain.handle("desktop:billing-prices", () => (ACCOUNTS ? billingPrices() : null));
   // Relire la licence tout de suite, comme au réveil du poste : l'interface attend celle du paiement, ou la personne a
   // demandé si son offre a changé. Rend ce que la relecture a donné, que la carte de l'offre dit.
   ipcMain.handle("desktop:license-refresh", async () => (renewal ? renewal.wake() : "offline"));
@@ -723,6 +800,7 @@ function registerIpc(): void {
   // `signInMatch`), puis l'app se relance pour que le backend reçoive son identité. Le travail d'une autre personne, ou
   // fait sans compte, ne se relie qu'avec l'accord de la personne : la question part à l'interface, qui répond.
   ipcMain.handle("desktop:sign-in", async (_event, signUp: unknown) => {
+    if (!ACCOUNTS) return { ok: false, error: ACCOUNTS_OFF };
     if (settings.account()) return { ok: false, error: "You're already signed in." };
     try {
       const result = await signIn(openBrowser, signUp === true);
@@ -746,6 +824,7 @@ function registerIpc(): void {
   ipcMain.handle("desktop:sign-in-answer", async (_event, answer: unknown) => {
     const pending = pendingSignIn;
     pendingSignIn = null;
+    if (!ACCOUNTS) return { ok: false, error: ACCOUNTS_OFF };
     if (!pending) return { ok: false, error: "The sign-in expired. Try again." };
     if (answer !== "link" && answer !== "separate") {
       await revoke(pending.sessionToken).catch((error: Error) => log.warn(`Revoke failed: ${error.message}`));
@@ -758,23 +837,46 @@ function registerIpc(): void {
     return { ok: true };
   });
   // Les profils du poste : le travail ouvert, et celui des autres personnes ou comptes, à rouvrir depuis les réglages.
-  ipcMain.handle("desktop:profiles", () => {
+  // Comptes éteints, le travail d'une version d'avant s'y ajoute quand sa base nomme son compte : il s'ouvre comme les
+  // autres, après la confirmation qui nomme le compte. Celui qui ne se lit pas est signalé, pour dire où écrire.
+  ipcMain.handle("desktop:profiles", async () => {
     const currentId = stack?.profile.id ?? settings.profile()?.id;
     const all = settings.profiles();
     const current = all.find((profile) => profile.id === currentId);
+    const found = await earlierWork();
+    const earlierOthers = found.flatMap((work) =>
+      (work.account ? [profileSummary({ id: work.account.subject, account: work.account })] : []));
     return {
       current: current ? profileSummary(current) : null,
-      others: all.filter((profile) => profile.id !== currentId).map(profileSummary)
+      others: [...all.filter((profile) => profile.id !== currentId).map(profileSummary), ...earlierOthers]
         .sort((a, b) => b.lastOpened.localeCompare(a.lastOpened)),
+      earlierUnreadable: found.some((work) => work.account === undefined),
     };
   });
   // Rouvrir le travail d'un autre profil du poste (R159, second tour) : un travail relié à un compte ne s'ouvre qu'en se
   // connectant à ce compte, jamais sous son identité sans elle ; un travail sans compte s'ouvre sous son identité locale.
   // Le compte connecté se détache d'abord (il appartient au profil ouvert), puis l'app se relance sur l'autre profil.
+  // Comptes éteints, personne ne doit perdre son travail faute de service : un travail relié à un compte s'ouvre après
+  // la confirmation de l'interface, qui nomme le compte, sans connexion ; le travail et les liens restent, la session du
+  // profil quitté s'oublie (settings.ts, `switchProfile`).
   ipcMain.handle("desktop:open-profile", async (_event, profileId: unknown) => {
     const currentId = stack?.profile.id ?? settings.profile()?.id;
     const target = settings.profiles().find((profile) => profile.id === profileId);
+    if (!ACCOUNTS && !target) {
+      if (!(await openEarlierWork((work) => work.account?.subject === profileId))) {
+        return { ok: false, error: "This work is no longer on this computer." };
+      }
+      log.info("Opening the work of an earlier version, accounts off");
+      setImmediate(() => void restartApp(switching));
+      return { ok: true };
+    }
     if (!target || target.id === currentId) return { ok: false, error: "This work is no longer on this computer." };
+    if (!ACCOUNTS) {
+      if (!settings.switchProfile(target.id)) return { ok: false, error: "This work is no longer on this computer." };
+      log.info(`Opening another profile of this computer, accounts off (${target.account ? "linked to an account" : "local"})`);
+      setImmediate(() => void restartApp(switching));
+      return { ok: true };
+    }
     const opening = listOpening(target);
     let signedIn: Awaited<ReturnType<typeof signIn>> | undefined;
     if (opening.kind === "sign-in") {
@@ -926,7 +1028,9 @@ function registerIpc(): void {
     if (!isWorkspaceSlug(slug)) return { ok: false, error: "Unknown workspace" };
     return settle(disconnectMcp(slug));
   });
-  ipcMain.handle("desktop:sign-out", () => signOut());
+  // Comptes éteints, la déconnexion effacerait une session qu'aucune connexion ne pourrait refaire : l'interface ne la
+  // propose pas, et la coque ne la fait pas.
+  ipcMain.handle("desktop:sign-out", () => (ACCOUNTS ? signOut() : undefined));
 }
 
 /** Notifications du système encore affichées. */
