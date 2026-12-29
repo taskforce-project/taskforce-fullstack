@@ -2697,6 +2697,11 @@ export const CONSTANTS_EN = {
       title: "This record was changed after it was written",
       says: "What the changed record says:",
     },
+    // A record whose chain holds, that shows a rule was not followed: no one is accused of changing it.
+    ruleNotFollowed: {
+      title: "This record shows a rule that was not followed",
+      says: "What the record says:",
+    },
     // The first lines: what the page checked, where and when.
     verdict: {
       holds: "Checked in this app on {date}: every digest of the chain holds ({events} events), the header comes from the chain, and the {texts} texts kept beside it match their digests.",
@@ -2707,6 +2712,8 @@ export const CONSTANTS_EN = {
       holdsChainOnly: "Checked in this app on {date}: every digest of the chain holds ({events} events).",
       // Under an alert: the chain of a rewritten record holds together, and the line says it was rewritten too (R161 O1).
       butChanged: "{line}, but it was changed after it was written: see above.",
+      // Under an alert that only says a rule was not followed: the record itself may be whole.
+      butRule: "{line}, but it shows a rule that was not followed: see above.",
       holdsOlder: "Checked in this app on {date}: every digest of the chain holds ({events} events). The chain does not cover the header: the mission started before TaskForce 1.18.",
       legacy: "Its chain names people by their email, as records did before TaskForce 1.18: this page hides each of them.",
       link: "Checked in this app on {date}: its chain breaks at event {event}, so nothing below can be trusted.",
@@ -2743,10 +2750,10 @@ export const CONSTANTS_EN = {
       webUnjudgedOne: "A reading of the web has no decision in this record that judged it (event {seq}): a gap in the record can explain it.",
       webUnjudged: "{count} readings of the web have no decision in this record that judged them (events {seqs}): a gap in the record can explain it.",
       // A mission that starts in the light state carries titles in each action of the agent (V142).
-      lightOne: "{why}, and an action does not carry it (event {seq}): the floor could not have asked before a page no person gave, so the record does not hold.",
-      light: "{why}, and {count} actions do not carry it (events {seqs}): the floor could not have asked before a page no person gave, so the record does not hold.",
-      lightDrafted: "The task's text was drafted from titles from outside",
-      lightProject: "The name of its project comes from outside",
+      lightOne: "{why}, and an action does not carry it (event {seq}): TaskForce could not ask you before the agent opened a page no one in your team gave, so the record does not hold.",
+      light: "{why}, and {count} actions do not carry it (events {seqs}): TaskForce could not ask you before the agent opened a page no one in your team gave, so the record does not hold.",
+      lightDrafted: "The task's text was drafted from titles written outside your team",
+      lightProject: "The name of its project was written outside your team",
       // A pull request opened under the approval of its push, judged again on what the person approved (B2).
       covered: "The pull request opened without a card under the approval of its push (event {decision}): it is the one the person read, at the visibility they saw ({visibility}).",
       coverFails: "The pull request opened without a card (event {seq}), and {why}: the record does not hold.",
@@ -2888,6 +2895,13 @@ export const CONSTANTS_EN = {
       fromGiven: "{count} from the sources people gave",
       fromFound: "{count} it found",
       nothing: "{agent} read nothing from the web.",
+      // The head counts the texts written outside the team that the agent had through TaskForce, before the web.
+      outsideHead: "{agent} read {texts} written outside your team.",
+      outsideHeadSeen: "{agent} read {texts} written outside your team, and saw {count} more by their titles or names only.",
+      outsideHeadSeenOnly: "{agent} saw {texts} written outside your team, by their titles or names only.",
+      textOne: "1 text",
+      texts: "{count} texts",
+      it: "It",
       // What the agent tried and did not read, counted too: a failed reading left, a refused one did not (R161 of #570, F6).
       nothingDone: "{agent} tried to read the web, and read nothing: {tried}.",
       triedMore: "It tried {count} more: {tried}.",
@@ -2937,9 +2951,11 @@ export const CONSTANTS_EN = {
       showWholeQuery: "Show the whole query",
       about: "The fingerprint is of the text the agent received from its reading tool, not of the page: a page changes, and the same address can give other text tomorrow. Addresses are shown as text, never as links.",
       // What the mission had from outside through TaskForce's MCP server, from the server's note at the end (V142).
-      taskforceRead: "Read through TaskForce ({tool}): {texts}.",
-      taskforceTitles: "Seen by its title or name only, through TaskForce ({tool}): {texts}.",
-      taskforceNone: "Nothing it had through TaskForce came from outside.",
+      taskforceRead: "Read in full, written outside your team: {texts}.",
+      taskforceTitles: "Seen by their titles or names only, written outside your team: {texts}.",
+      taskforceNone: "Nothing it had through TaskForce was written outside your team.",
+      // An origin a newer server names, that this app has no words for.
+      fromNew: "of an origin this app does not know yet",
       outsideText: "{key} ({from})",
       outsideMore: "{texts} and {count} more",
       from: {
@@ -2953,7 +2969,7 @@ export const CONSTANTS_EN = {
         cortexAnswer: "an answer of Cortex",
         unknown: "of an unknown origin",
       },
-      unsaid: "This server did not say where the texts came from.",
+      unsaid: "This server did not say where its texts came from, so this page cannot tell whether the agent had text written outside your team.",
     },
     request: {
       issue: "Issue {issue}",
