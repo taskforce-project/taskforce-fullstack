@@ -83,7 +83,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Can an agent break things on my computer?",
-    a: "Each run works in its own copy, on its own branch, under your rules. What they don't allow, like a web search or an unknown command, waits for you to allow or deny it, and is denied if you don't answer. The agent never runs the project's scripts: TaskForce runs the tests. Agents never delete anything in TaskForce, and nothing is merged without you.",
+    a: "Each run works in its own copy, on its own branch, under your rules. What they don't allow, like a command they don't know, waits for you to allow or refuse it, and is refused if you don't answer. The agent never runs the project's scripts: TaskForce runs the tests. Agents never delete anything in TaskForce, and nothing is merged without you.",
     link: { label: "How agents work", href: "/agents" },
   },
   {
@@ -235,8 +235,8 @@ const FAQ: FaqItem[] = [
       </div>
       <div class="mt-14 grid gap-x-6 gap-y-12 sm:mt-16 md:grid-cols-3">
         <BentoCard
-          title="Approve or deny"
-          text="What your rules don't allow, like a web search, waits for your answer. No answer in 10 minutes means no."
+          title="Allow or refuse"
+          text="What your rules don't allow, like a command they don't know, waits for your answer. No answer in 10 minutes means no."
           art="approve"
           tone="yellow"
         />
@@ -249,7 +249,7 @@ const FAQ: FaqItem[] = [
         />
         <BentoCard
           title="You merge"
-          text="TaskForce never merges anything. The final call is always yours."
+          text="TaskForce merges nothing on its own. The final call is always yours."
           art="merge"
           tone="green"
           delay={180}

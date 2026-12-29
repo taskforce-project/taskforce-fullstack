@@ -107,10 +107,10 @@ const EVERYDAY: RuleItem[] = [
           title="Answer when it asks"
           text="Agents ask before anything outside their limits. You answer on the issue, and the run goes on or stops there."
           points={[
-            "What your rules don't allow, like a web search, waits for your Allow or Deny",
+            "What your rules don't allow, like a command they don't know, waits for your answer",
             "No answer in 10 minutes means no",
             "The agent never pushes: TaskForce runs your tests and opens the pull request",
-            "TaskForce never merges: the final call is yours",
+            "TaskForce merges nothing on its own: the final call is yours",
           ]}
           art="approve"
           delay={100}

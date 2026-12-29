@@ -514,7 +514,7 @@ export function MergeArt({ playing, reduce }: Readonly<VProps>) {
       <AnimatePresence>
         {merged && (
           <motion.div {...rise} className="absolute top-[316px] left-[40px] flex items-center gap-2 rounded-lg bg-white px-3.5 py-2.5 text-[12px] shadow-float">
-            <GitCommitHorizontal className="size-3.5 text-subtle" /> Merged by you. TaskForce never merges.
+            <GitCommitHorizontal className="size-3.5 text-subtle" /> Merged by you. Nothing merges on its own.
           </motion.div>
         )}
       </AnimatePresence>
