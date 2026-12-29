@@ -1,5 +1,30 @@
 # TaskForce on the Microsoft Store
 
+## On release day: the fields that change
+
+The version without online accounts changes these fields, in Partner Center:
+
+- **Store listings**, English and French (`listing.en.md`, `listing.fr.md`):
+  - **Description**: the opening sentence, the "Hand over" and "Show" lines, the license line (without its link), and
+    the first line of "Good to know".
+  - **What's new in this version**: the whole text. The Store served 1.2.3 until this version, so the text says what
+    changed since 1.2.3, not only since the last desktop release.
+  - **Product features**: three new lines (the approval of the pull request, the record, the read-only connections).
+  - **Short description**: it opens with the same sentence as the description.
+- **Submission options**: **Notes for certification** (below): the app has no sign-in.
+
+Properties, pricing, age ratings and the keywords stay as they are.
+
+The four screenshots date from October 2026 and no longer show the app as it is: a sidebar that is gone (Command,
+Signals, My Queue, Operations, Intelligence), the "Ask AI" button, and an account's email at the bottom of each
+screen, where the app now has no account. They are to capture again, with their captions:
+
+- `1-dashboard.png`: the same sidebar and account, and a usage card whose reset date, 11/1/2026, has passed.
+- `2-board.png`: the same sidebar and account, and a demo card titled "Login broken in production".
+- `3-delegate.png`, `4-brain-note.png`: the same sidebar and account.
+- Nothing shows what this version adds: a mission's steps, the card that pushes and opens the pull request, the
+  verification page of a mission, the choice of changes when connecting a tool.
+
 The Microsoft Store version of the desktop app, next to the installer of the website. Microsoft signs the package when
 it publishes it: neither SmartScreen nor Smart App Control stops it, which the unsigned installer cannot promise. The
 installer of the website stays, with its own updates.
@@ -39,7 +64,7 @@ The product is reserved as "TaskForce" (MSIX or PWA app). Each section of the su
 **Properties**
 - Category: Productivity.
 - Privacy policy URL: `https://taskforce-project.fr/legal/privacy` (it covers the desktop app: local data, no
-  telemetry, the account as the only data held).
+  telemetry, no account).
 - Website: `https://taskforce-project.fr`. Support contact info: `contact@taskforce-project.fr`.
 - Product declarations: untick "Windows can include this app's data in automatic backups to OneDrive" (the local
   database is large and changes all the time). Leave the others unticked except installing on another drive.
@@ -56,6 +81,10 @@ The product is reserved as "TaskForce" (MSIX or PWA app). Each section of the su
 - Upload `TaskForce-<version>-store.appx`. Device family: Windows 10/11 Desktop only.
 
 **Store listings**
+- Lengths allowed by Partner Center: description 10,000 characters, plain text and no URL (Microsoft's guidance);
+  what's new 1,500; up to 20 product features of 200 each; screenshot captions 200; short description 1,000 (only the
+  first 270 always show); up to 7 keywords of 40 characters, 21 words in all; copyright 200; additional license terms
+  10,000; developed by 255.
 - English (United States), from the package: `listing.en.md`.
 - French (France), with "Add/remove languages": `listing.fr.md`.
 - Screenshots: the four files of `screenshots/`, in order, with their captions.
@@ -66,17 +95,13 @@ The product is reserved as "TaskForce" (MSIX or PWA app). Each section of the su
 
 **Submission options**
 - Publishing: as soon as it passes certification, or by hand.
-- Notes for certification, to adapt; the account is optional since 06/12/2026, the reviewer can test everything
-  without one; a test account, if given, is created by the publisher and its password written only in Partner Center,
-  never here:
+- Notes for certification. The app has no online account and no sign-in, so the reviewer needs no test account:
 
 > TaskForce is a desktop app (Electron). It runs its own database (PostgreSQL), API (Java) and interface (Node.js)
-> inside the package, on 127.0.0.1 only. No account is needed: type a name on the first screen and select "Get
-> started". Signing in with a free TaskForce account is optional, from Settings: the app opens the sign-in page in the
-> default browser, which then sends the reviewer back to the app on 127.0.0.1. The first start prepares the local
-> database and takes a moment. runFullTrust: the app is a packaged
-> Win32 desktop app that starts its bundled runtimes as child processes. Updates come from the Store; this version does
-> not update itself.
+> inside the package, on 127.0.0.1 only. There is no account and no sign-in: type a name on the first screen and
+> select "Get started". The first start prepares the local database and takes a moment. runFullTrust: the app is a
+> packaged Win32 desktop app that starts its bundled runtimes as child processes. Updates come from the Store; this
+> version does not update itself.
 
 ## After certification
 
