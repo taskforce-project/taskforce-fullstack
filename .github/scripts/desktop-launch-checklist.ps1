@@ -195,9 +195,9 @@ function Get-Shortcuts {
   )
 }
 
-# The version inside app.asar's package.json, the one the app itself reports (asar format: two size fields, a JSON index,
-# then the files).
-function Read-AsarVersion {
+# A file inside app.asar, as text; empty when the archive has none (asar format: two size fields, a JSON index, then the
+# files). The path is the one in the app's folder, such as 'dist/mcp-callback.js'.
+function Read-AsarFile([string] $Path) {
   $stream = [IO.File]::OpenRead((Join-Path $Resources 'app.asar'))
   try {
     $reader = [IO.BinaryReader]::new($stream)
@@ -205,13 +205,31 @@ function Read-AsarVersion {
     $headerSize = $reader.ReadUInt32()
     $null = $reader.ReadUInt32()
     $indexSize = $reader.ReadInt32()
-    $index = [Text.Encoding]::UTF8.GetString($reader.ReadBytes($indexSize)) | ConvertFrom-Json
-    $entry = $index.files.'package.json'
+    $entry = [Text.Encoding]::UTF8.GetString($reader.ReadBytes($indexSize)) | ConvertFrom-Json
+    foreach ($part in $Path -split '/') {
+      $entry = $entry.files.$part
+      if (-not $entry) { return '' }
+    }
     $stream.Position = 8 + [long] $headerSize + [long] $entry.offset
-    ([Text.Encoding]::UTF8.GetString($reader.ReadBytes([int] $entry.size)) | ConvertFrom-Json).version
+    [Text.Encoding]::UTF8.GetString($reader.ReadBytes([int] $entry.size))
   } finally {
     $stream.Dispose()
   }
+}
+
+# The version inside app.asar's package.json, the one the app itself reports.
+function Read-AsarVersion {
+  (Read-AsarFile 'package.json' | ConvertFrom-Json).version
+}
+
+# The return addresses the installed app listens on when a tool's sign-in finishes, from its shell.
+function Get-ConnectorReturnAddresses {
+  $shell = Read-AsarFile 'dist/mcp-callback.js'
+  if ($shell -notmatch 'MCP_CALLBACK_PORTS\s*=\s*\[([\d,\s]+)\]') { return @() }
+  $ports = @($Matches[1] -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+  if ($shell -notmatch 'MCP_CALLBACK_PATH\s*=\s*"(/[^"]+)"') { return @() }
+  $path = $Matches[1]
+  @($ports | ForEach-Object { "http://127.0.0.1:$_$path" })
 }
 
 # The files say which version is installed: the executable, the app's own package.json, the list of programs.
@@ -809,7 +827,15 @@ switch ($Step) {
       if ($document.client_id -ne $url) {
         throw "The client document at ${url} names '$($document.client_id)' as its client_id, not its own address"
       }
-      "The client document that TaskForce $To presents to the tools it connects, $url, answers 200 with no redirect, as JSON, and names its own address as its client_id."
+      # A tool's sign-in returns only to an address the document lists: each one the app listens on must be there.
+      $returns = @(Get-ConnectorReturnAddresses)
+      if ($returns.Count -eq 0) { throw "TaskForce $To names a client document but its shell names no return address for a tool's sign-in" }
+      $listed = @($document.redirect_uris)
+      $missing = @($returns | Where-Object { $listed -cnotcontains $_ })
+      if ($missing) {
+        throw "The client document at ${url} lists $($listed -join ', ') as return addresses, without $($missing -join ', '), where TaskForce $To listens: a tool's sign-in would refuse to come back"
+      }
+      "The client document that TaskForce $To presents to the tools it connects, $url, answers 200 with no redirect, as JSON, names its own address as its client_id, and lists the $($returns.Count) return addresses the app listens on ($($returns -join ', '))."
     }
   }
 
