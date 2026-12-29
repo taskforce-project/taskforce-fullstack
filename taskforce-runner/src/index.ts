@@ -31,8 +31,8 @@ import {
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
-  commitsOf, finalizeCommits, gitIdentity, headSha, openPullRequest, originReadsWhereItPushes, originRepo, prepareWorktree, pullRequestHead, pullRequestText,
-  pushBranch, remoteBase, remoteHead,
+  commitsOf, finalizeCommits, gitIdentity, headSha, inertCommits, missionCommits, openPullRequest, originAddress, originReadsWhereItPushes, originRefusal,
+  originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
@@ -289,12 +289,13 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           }
           // Arrêtée pendant ses tests : rien ne sort du poste.
           signal.throwIfAborted();
-          return { repo, open, outcome, commits, report, testsFact, testOutput, testFacts };
+          return { repo, open, outcome, commits, report, testsFact, testOutput, testFacts, identity };
         },
       });
       repo = mission.repo;
       worktree = mission.open;
-      const { outcome, commits, report, testsFact, testOutput, testFacts } = mission;
+      const { outcome, report, testsFact, testOutput, testFacts, identity } = mission;
+      let commits = mission.commits;
       if (commits === 0) {
         result = { status: "DONE", summary: cut(`No code change was needed.\n\n${outcome.text}`, 7900) };
       } else if (!config.push) {
@@ -308,14 +309,23 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // Une reprise pousse sur la branche de la pull request déjà ouverte : elle se met à jour, il n'y en a pas d'autre.
         let url: string | undefined = followUp?.pullRequestUrl ?? undefined;
         const opens = config.openPullRequest && !url;
-        const head = await headSha(worktree.path);
+        let head = await headSha(worktree.path);
         // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2), et le runner relit la base
-        // et la branche là où elle part : `origin` lit et pousse sur ce seul dépôt.
-        const origin = await originRepo(worktree.path);
-        const split = !(await originReadsWhereItPushes(worktree.path));
-        const elsewhere = split || origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
+        // et la branche là où elle part : `origin` lit et pousse sur ce seul dépôt, et le runner lit, pousse et relit à son
+        // adresse même, vérifiée ici, jamais par le nom `origin`.
+        const address = await originAddress(worktree.path, claim.repoFullName);
+        const elsewhere = address === null;
+        const refusal = elsewhere
+          ? originRefusal(await originRepo(worktree.path), await originReadsWhereItPushes(worktree.path), claim.repoFullName ?? "the task's repository")
+            ?? "the worktree's origin changed while TaskForce read it"
+          : null;
         // La base telle que le dépôt la donne, lue une fois pour toute la carte : ses commits et ses fichiers se comptent sur elle.
-        const remote = opens && !elsewhere ? await remoteBase(worktree, repo) : null;
+        const remote = address ? await remoteBase(worktree, repo, address) : null;
+        // Les commits qui partent, rendus inertes de nouveau sur cette base : ce que la carte montre et ce qui part l'est, quelle
+        // que soit la base qu'`origin` donnait à la fin de la mission. Rien ne change d'ordinaire.
+        // Et ils se comptent sur elle : la carte, le corps de la pull request et le résultat disent combien partent.
+        if (address && await inertCommits(worktree, config.agent.attribution, identity, remote) > 0) head = await headSha(worktree.path);
+        if (address) commits = await missionCommits(worktree, remote);
         // Les commits que la pull request montrera, que la personne lit sur la carte : trop longs pour elle, pas d'accord unique.
         const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head, remote) : null;
         // Une pull request suivra, mais ses commits ne tiennent pas sur la carte : la poussée se demande seule, et dit combien.
@@ -346,10 +356,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                 head, base: baseBranch, repo: claim.repoFullName, commits: shownCommits, ...(files !== undefined ? { files } : {}),
               }
               : undefined;
-            const verdict: PushVerdict = split
-              ? { go: false, why: `the worktree reads its repository at another address than the one it pushes to, so TaskForce cannot read what ${claim.repoFullName} already has` }
-              : elsewhere
-              ? { go: false, why: `the worktree pushes to ${origin ?? "a repository that is not on GitHub"}, not to ${claim.repoFullName}` }
+            const verdict: PushVerdict = refusal !== null
+              ? { go: false, why: refusal }
               : await judgePush(rules, pushFacts, "git push", shownDelivery
                 ? `Push the branch ${branch} to ${where} and open a pull request${again}`
                 : `Push the branch ${branch} to ${where}${again}`, askApproval, shownDelivery, unshown);
@@ -370,14 +378,14 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           };
         } else {
           // Le commit que la carte a montré, pas la branche telle qu'elle serait au moment de pousser.
-          await pushBranch(worktree, repo, head);
+          await pushBranch(worktree, repo, head, address ?? undefined);
           const pushed = pushedLine(branch, commits, push.why);
           let note = "";
           if (opens && !("pushOnly" in push && push.pushOnly)) {
             const agreement = "agreement" in push ? push.agreement : undefined;
             // Relus après la poussée : la visibilité du dépôt, et le commit que le dépôt a pour la branche (B2).
             const now = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
-            const landed = await remoteHead(worktree, repo);
+            const landed = await remoteHead(worktree, repo, address ?? undefined);
             if (landed !== head) {
               const why = `the repository has ${landed ?? "no commit"} for ${branch}, not the pushed commit ${head}`;
               await traceExit(relay, "gh pr create", { go: false, why });

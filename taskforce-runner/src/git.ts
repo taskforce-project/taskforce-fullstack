@@ -283,6 +283,11 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim, attribut
     await runOrThrow("git", ["-C", worktree.path, "commit", "-m", pullRequestTitle(claim.issueKey, claim.title)]);
   }
   await inertCommits(worktree, attribution, identity, remote);
+  return missionCommits(worktree, remote);
+}
+
+/** Combien de commits de la mission partent : depuis son départ, sans ce que `remote`, la base du dépôt, a déjà. */
+export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha">, remote: string | null = null): Promise<number> {
   const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, "HEAD", remote)]);
   return Number.parseInt(count, 10) || 0;
 }
@@ -410,11 +415,36 @@ export async function originReadsWhereItPushes(dir: string): Promise<boolean> {
 }
 
 /**
+ * L'adresse où `origin` pousse, telle que git la lit, quand elle et chacune des autres adresses d'`origin` nomment le dépôt de
+ * la tâche ({@link originReadsWhereItPushes}) : le runner relit la base, pousse et relit la branche à cette adresse même, et
+ * non par le nom `origin`, qu'un processus pourrait faire pointer ailleurs entre le contrôle et l'envoi. Null sinon : rien
+ * ne se relit sur le dépôt, et rien ne part.
+ */
+export async function originAddress(dir: string, repoName: string | null | undefined): Promise<string | null> {
+  if (!repoName || !(await originReadsWhereItPushes(dir))) return null;
+  const url = (await runOrThrow("git", ["-C", dir, "remote", "get-url", "--push", "origin"]).catch(() => "")).trim();
+  return url !== "" && repoOfRemote(url)?.toLowerCase() === repoName.toLowerCase() ? url : null;
+}
+
+/**
+ * Pourquoi la branche ne part pas vers le dépôt de la tâche, d'après ce qu'`origin` donne : d'abord l'adresse où il pousse,
+ * puis celles où il lit. Null quand `origin` lit et pousse sur ce seul dépôt.
+ */
+export function originRefusal(pushesTo: string | null, readsWherePushes: boolean, repoName: string): string | null {
+  if (pushesTo === null) return `the worktree pushes to an address that TaskForce does not read as a repository on GitHub, not to ${repoName}`;
+  if (pushesTo.toLowerCase() !== repoName.toLowerCase()) return `the worktree pushes to ${pushesTo}, not to ${repoName}`;
+  if (!readsWherePushes) {
+    return `the worktree reads its repository at another address than the one it pushes to, so TaskForce cannot read what ${repoName} already has`;
+  }
+  return null;
+}
+
+/**
  * Le commit qu'`origin` a pour une référence, sur la ligne de cette référence exactement : `ls-remote` prend une référence par
  * sa fin, et `refs/heads/a/refs/heads/main` répond aussi à `refs/heads/main`. Null quand le dépôt ne répond pas ou ne l'a pas.
  */
-async function originRef(dir: string, repo: RepoConfig, ref: string): Promise<string | null> {
-  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", dir, "ls-remote", "origin", ref], { timeoutMs: 2 * 60_000 })
+async function originRef(dir: string, repo: RepoConfig, ref: string, address: string): Promise<string | null> {
+  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", dir, "ls-remote", address, ref], { timeoutMs: 2 * 60_000 })
     .catch(() => "");
   const line = out.split(/\r?\n/).map((row) => row.trim().split(/\s+/)).find((row) => row[1] === ref);
   const sha = line?.[0] ?? "";
@@ -433,18 +463,18 @@ export function missionRange(worktree: Pick<Worktree, "baseSha">, head: string, 
 /**
  * La tête de la branche de base telle que le dépôt la donne au moment de partir, quand ce poste a ce commit : ce qu'elle
  * couvre est déjà sur le dépôt et ne part pas. Null quand le dépôt ne répond pas ou que ce poste ne l'a pas : les commits
- * se comptent alors depuis `baseSha` seul.
+ * se comptent alors depuis `baseSha` seul. `address` : où lire, l'adresse vérifiée d'`origin` ({@link originAddress}).
  */
-export async function remoteBase(worktree: Pick<Worktree, "path">, repo: RepoConfig): Promise<string | null> {
-  const sha = await originRef(worktree.path, repo, `refs/heads/${repo.baseBranch}`);
+export async function remoteBase(worktree: Pick<Worktree, "path">, repo: RepoConfig, address = "origin"): Promise<string | null> {
+  const sha = await originRef(worktree.path, repo, `refs/heads/${repo.baseBranch}`, address);
   if (sha === null) return null;
   const here = await run("git", ["-C", worktree.path, "cat-file", "-e", `${sha}^{commit}`]);
   return here.code === 0 ? sha : null;
 }
 
 /** Le commit de la branche sur le dépôt, relu après la poussée ; null quand le dépôt ne l'a pas. */
-export async function remoteHead(worktree: Pick<Worktree, "path" | "branch">, repo: RepoConfig): Promise<string | null> {
-  return originRef(worktree.path, repo, `refs/heads/${worktree.branch}`);
+export async function remoteHead(worktree: Pick<Worktree, "path" | "branch">, repo: RepoConfig, address = "origin"): Promise<string | null> {
+  return originRef(worktree.path, repo, `refs/heads/${worktree.branch}`, address);
 }
 
 /** La tête d'une pull request, relue sur GitHub après son ouverture ; null quand elle ne se lit pas. */
@@ -457,14 +487,15 @@ export async function pullRequestHead(url: string): Promise<string | null> {
 /**
  * Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le
  * faire. Avec `head`, c'est ce commit qui part (`<head>:refs/heads/<branche>`), celui que la carte a montré, et non la
- * branche telle qu'elle est au moment de pousser.
+ * branche telle qu'elle est au moment de pousser. Avec `address`, la branche part à cette adresse, l'adresse vérifiée
+ * d'`origin` ({@link originAddress}), et non par le nom `origin`.
  */
-export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string): Promise<void> {
+export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string, address = "origin"): Promise<void> {
   await pushLfsFiles(worktree, repo, head);
   const what = head ? `${head}:refs/heads/${worktree.branch}` : worktree.branch;
   // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter. Elle seule part : pas celle d'un
   // dépôt imbriqué, même si la personne a réglé `push.recurseSubmodules` ou `submodule.recurse`.
-  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", "origin", what], {
+  await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "push", "--no-recurse-submodules", "-u", address, what], {
     timeoutMs: 5 * 60_000,
   });
 }

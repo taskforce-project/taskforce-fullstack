@@ -8,8 +8,8 @@ import { after, describe, it } from "node:test";
 import type { Claim } from "../src/api.js";
 import type { RepoConfig } from "../src/config.js";
 import {
-  commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY, missionRange, originReadsWhereItPushes, pullRequestBody, pullRequestText, remoteBase,
-  remoteHead, repoOfRemote, withoutCoAuthors,
+  commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY, missionCommits, missionRange, originAddress, originReadsWhereItPushes, originRefusal,
+  pullRequestBody, pullRequestText, remoteBase, remoteHead, repoOfRemote, withoutCoAuthors,
 } from "../src/git.js";
 import { pullRequestPaths } from "../src/changes.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
@@ -486,6 +486,70 @@ describe("d'où se comptent les commits de la mission", () => {
       assert.equal(await originReadsWhereItPushes(dir), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("l'adresse où `origin` pousse, vérifiée : celle du dépôt de la tâche, et seulement quand chacune de ses adresses le nomme", async () => {
+    const { dir, git } = repo("tf-origin-address-");
+    try {
+      git("remote", "add", "origin", "https://github.com/acme/web.git");
+      git("remote", "set-url", "--push", "origin", "git@github.com:Acme/web.git");
+      assert.equal(await originAddress(dir, "acme/web"), "git@github.com:Acme/web.git");
+      assert.equal(await originAddress(dir, "acme/other"), null);
+      assert.equal(await originAddress(dir, null), null);
+      git("remote", "set-url", "origin", join(dir, "other.git"));
+      assert.equal(await originAddress(dir, "acme/web"), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("le refus dit d'abord où `origin` pousse, puis qu'il lit ailleurs", () => {
+    // Un alias d'hôte ssh, lu et poussé à la même adresse : il ne lit pas ailleurs, TaskForce ne le lit pas comme GitHub.
+    assert.equal(originRefusal(null, false, "acme/web"),
+      "the worktree pushes to an address that TaskForce does not read as a repository on GitHub, not to acme/web");
+    assert.equal(originRefusal("acme/fork", false, "acme/web"), "the worktree pushes to acme/fork, not to acme/web");
+    assert.equal(originRefusal("Acme/Web", false, "acme/web"),
+      "the worktree reads its repository at another address than the one it pushes to, so TaskForce cannot read what acme/web already has");
+    assert.equal(originRefusal("Acme/Web", true, "acme/web"), null);
+  });
+
+  it("une base lue ailleurs pendant la mission ne garde pas un commit hors de la réécriture : la carte la refait sur sa base", async () => {
+    const real = mkdtempSync(join(tmpdir(), "tf-real-"));
+    const fake = mkdtempSync(join(tmpdir(), "tf-fake-"));
+    const { dir, git, commit } = repo("tf-card-inert-");
+    try {
+      for (const bare of [real, fake]) execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", bare]);
+      const base = commit("a.txt", "base");
+      git("push", "--quiet", real, "main");
+      const raw = "Fixes #12, thanks @someone\n\nCo-authored-by: Mallory <mallory@example.test>";
+      const m1 = commit("m1.txt", raw);
+      commit("m2.txt", "Add m2");
+      // Pendant la mission, `origin` lit un dépôt où la base est m1 : la réécriture de la fin de mission ne le voit pas.
+      git("push", "--quiet", fake, `${m1}:refs/heads/main`);
+      git("remote", "add", "origin", fake);
+      const config: RepoConfig = { path: dir, baseBranch: "main", setup: [], managed: false };
+      const identity = await gitIdentity(dir);
+      const seenThen = await remoteBase({ path: dir }, config);
+      assert.equal(seenThen, m1);
+      assert.equal(await inertCommits({ path: dir, baseSha: base }, false, identity, seenThen), 0);
+      assert.equal(git("log", "-1", "--format=%B", "HEAD~1"), raw);
+      assert.equal(await missionCommits({ path: dir, baseSha: base }, seenThen), 1);
+      // La carte lit la base à l'adresse vérifiée, et refait la réécriture sur elle : ce qu'elle montre, et ce qui part, est inerte.
+      const card = await remoteBase({ path: dir }, config, real);
+      assert.equal(card, base);
+      assert.equal(await inertCommits({ path: dir, baseSha: base }, false, identity, card), 1);
+      const shown = await commitsOf({ path: dir, baseSha: base }, git("rev-parse", "HEAD"), card);
+      assert.equal(shown?.length, 2);
+      // Et ce qui part se compte sur elle : deux commits, pas le seul que la base lue ailleurs laissait.
+      assert.equal(await missionCommits({ path: dir, baseSha: base }, card), 2);
+      assert.doesNotMatch(shown?.[0]?.message ?? "", /#12|@someone|Co-authored-by/);
+      // D'ordinaire, rien ne change : la même réécriture, refaite, ne touche à rien.
+      assert.equal(await inertCommits({ path: dir, baseSha: base }, false, identity, card), 0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(real, { recursive: true, force: true });
+      rmSync(fake, { recursive: true, force: true });
     }
   });
 });
