@@ -427,60 +427,72 @@ export async function originAddress(dir: string, repoName: string | null | undef
 }
 
 /**
- * Les règles par lesquelles git réécrit une adresse (`url.<base>.insteadOf`, `url.<base>.pushInsteadOf`), telles qu'il les lit
- * pour ce dossier, includes compris : elles s'appliquent aussi à une adresse écrite en entier. Lues avant de vérifier
- * l'adresse d'`origin` ({@link originAddress}), puis de nouveau juste avant de pousser et avant de relire la branche : rien ne
- * part, ni ne se relit, quand elles ont changé. Null quand git ne les donne pas.
+ * Les réglages que git, l'outil de GitHub, ou la préparation d'une autre mission du même clone écrivent d'eux-mêmes pendant
+ * une mission, sans effet sur l'envoi : le runner pousse vers une adresse et une référence écrites en entier, et ouvre la pull
+ * request en nommant le dépôt et la branche.
  */
-export async function urlRewrites(dir: string): Promise<string | null> {
-  const out = await run("git", ["-C", dir, "config", "--get-regexp", "^url\\..*\\.(insteadof|pushinsteadof)$"], { timeoutMs: 60_000 });
-  // 1 : aucune règle.
-  if (out.code === 1 && out.stdout.trim() === "") return "";
-  return out.code === 0 ? out.stdout.replace(/\r\n/g, "\n").trim() : null;
-}
+const WRITTEN_ALONE: readonly RegExp[] = [/^branch\./s, /^remote\..*\.gh-resolved$/s, /^lfs\..*\.access$/s, /^lfs\.repositoryformatversion$/s];
 
-/** Ce que dit le runner quand les règles de réécriture d'adresse de git ont changé depuis la vérification. */
-export const REWRITES_CHANGED = "git's rules that rewrite an address changed after TaskForce checked where the branch goes";
-
-/** Les règles de réécriture d'adresse sont encore celles de la vérification ({@link urlRewrites}). */
-export async function sameRewrites(dir: string, checked: string | null): Promise<boolean> {
-  return checked !== null && (await urlRewrites(dir)) === checked;
-}
-
-/** Ce que git lit pour ce dossier, includes compris, et qui touche une adresse écrite en entier. */
-export interface AddressSettings {
+/** Ce que git lit pour ce dossier, includes compris. */
+export interface GitSettings {
+  /** Chaque réglage, tel que `git config --null --list` le donne (`remote.origin.url\n<valeur>`), dans son ordre. */
+  entries: readonly string[];
   /** Chaque règle `url.<base>.insteadOf` ou `url.<base>.pushInsteadOf` : la base, et le début d'adresse qu'elle remplace. */
   rewrites: ReadonlyArray<{ base: string; value: string }>;
   /** Le nom de chaque réglage, tel que git le donne (`remote.origin.url`). */
   names: readonly string[];
 }
 
-/** Les réglages de git qui touchent une adresse ({@link AddressSettings}) ; null quand git ne les donne pas. */
-export async function addressSettings(dir: string): Promise<AddressSettings | null> {
-  const rules = await run("git", ["-C", dir, "config", "--null", "--get-regexp", "^url\\..*\\.(insteadof|pushinsteadof)$"], { timeoutMs: 60_000 });
-  const names = await run("git", ["-C", dir, "config", "--null", "--name-only", "--list"], { timeoutMs: 60_000 });
-  // 1 : aucune règle.
-  if (!(rules.code === 0 || (rules.code === 1 && rules.stdout === "")) || names.code !== 0) return null;
-  const rewrites = rules.stdout.split("\0").filter((entry) => entry !== "").flatMap((entry) => {
+/** Les réglages tels que `git config --null --list` les donne : un par entrée, jamais coupés aux lignes. */
+export function readSettings(listed: string): GitSettings {
+  const entries = listed.split("\0").filter((entry) => entry !== "");
+  const names = entries.map((entry) => entry.split("\n", 1)[0] ?? "");
+  const rewrites = entries.flatMap((entry) => {
     const cut = entry.indexOf("\n");
-    const key = cut < 0 ? entry : entry.slice(0, cut);
-    const found = /^url\.(.*)\.(?:insteadof|pushinsteadof)$/is.exec(key);
+    const found = /^url\.(.*)\.(?:insteadof|pushinsteadof)$/is.exec(cut < 0 ? entry : entry.slice(0, cut));
     // Une règle sans valeur vise toute adresse.
     return found ? [{ base: found[1] ?? "", value: cut < 0 ? "" : entry.slice(cut + 1) }] : [];
   });
-  return { rewrites, names: names.stdout.split("\0").filter((name) => name !== "") };
+  return { entries, rewrites, names };
 }
 
-/** Ce que dit le runner quand il ne lit pas les réglages de git pour l'adresse vérifiée. */
-export const ADDRESS_SETTINGS_UNREAD = "TaskForce could not read git's settings for the address it checked";
+/**
+ * Les réglages de git pour ce dossier ({@link GitSettings}) ; null quand git ne les donne pas. Relevés à la préparation, avant
+ * l'agent, puis comparés avant la carte, avant la poussée, avant la relecture et avant l'ouverture de la pull request.
+ */
+export async function gitSettings(dir: string): Promise<GitSettings | null> {
+  const list = await run("git", ["-C", dir, "config", "--null", "--list"], { timeoutMs: 60_000 });
+  return list.code === 0 ? readSettings(list.stdout) : null;
+}
+
+/**
+ * Les réglages sont ceux du début de la mission, entrée par entrée, sauf ceux qui s'écrivent d'eux-mêmes
+ * ({@link WRITTEN_ALONE}). Une commande de préparation d'une autre mission du même clone qui écrit un autre réglage pendant
+ * celle-ci la retient : rien ne part, dans le sens sûr.
+ */
+export function sameSettings(before: GitSettings, now: GitSettings): boolean {
+  const kept = (settings: GitSettings): string[] => settings.entries.filter((entry) => {
+    const name = entry.split("\n", 1)[0] ?? "";
+    return !WRITTEN_ALONE.some((alone) => alone.test(name));
+  });
+  const was = kept(before);
+  const is = kept(now);
+  return was.length === is.length && was.every((entry, i) => entry === is[i]);
+}
+
+/** Ce que dit le runner quand les réglages de git ont changé depuis le début de la mission. */
+export const GIT_SETTINGS_CHANGED = "git's settings for this repository changed during the mission";
+
+/** Ce que dit le runner quand il ne lit pas les réglages de git. */
+export const GIT_SETTINGS_UNREAD = "TaskForce could not read git's settings for this repository";
 
 /**
  * La branche ne part que si aucun réglage de git n'envoie l'adresse vérifiée ailleurs. Volontairement plus simple que la
  * lecture de git, et plus stricte ; la règle courante (`url.git@github.com:.insteadOf = https://github.com/`) passe. Null
  * quand rien ne l'envoie ailleurs ; sinon, pourquoi, dans le ton d'{@link originRefusal}.
  */
-export function addressSentElsewhere(settings: AddressSettings | null, address: string, repoName: string): string | null {
-  if (settings === null) return ADDRESS_SETTINGS_UNREAD;
+export function addressSentElsewhere(settings: GitSettings | null, address: string, repoName: string): string | null {
+  if (settings === null) return GIT_SETTINGS_UNREAD;
   const repo = repoName.toLowerCase();
   const rewritten = settings.rewrites.filter((rule) => address.startsWith(rule.value))
     .map((rule) => rule.base + address.slice(rule.value.length));
@@ -492,13 +504,17 @@ export function addressSentElsewhere(settings: AddressSettings | null, address: 
 }
 
 /**
- * Pourquoi la branche ne part pas, ou ne se relit pas, à l'adresse vérifiée, au moment même : les règles de réécriture ont
- * changé depuis la vérification ({@link sameRewrites}), ou un réglage de git l'envoie ailleurs ({@link addressSentElsewhere}).
- * Null quand rien ne l'en empêche.
+ * Pourquoi la branche ne part pas, ou ne se relit pas, à l'adresse vérifiée, au moment même : les réglages de git ont changé
+ * depuis le début de la mission ({@link sameSettings}), ou l'un d'eux l'envoie ailleurs ({@link addressSentElsewhere}). Sans
+ * `since`, seulement le second : un geste hors d'une mission n'a pas de début à comparer. Null quand rien ne l'en empêche.
  */
-export async function addressHeld(dir: string, checked: string | null, address: string, repoName: string): Promise<string | null> {
-  if (!(await sameRewrites(dir, checked))) return REWRITES_CHANGED;
-  return addressSentElsewhere(await addressSettings(dir), address, repoName);
+export async function addressHeld(
+  dir: string, address: string, repoName: string, since?: GitSettings | null,
+): Promise<string | null> {
+  const now = await gitSettings(dir);
+  if (now === null || since === null) return GIT_SETTINGS_UNREAD;
+  if (since !== undefined && !sameSettings(since, now)) return GIT_SETTINGS_CHANGED;
+  return addressSentElsewhere(now, address, repoName);
 }
 
 /**
@@ -580,9 +596,9 @@ export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: st
  * ({@link addressHeld}) : sinon rien ne part, et dit pourquoi. Null quand elle est partie.
  */
 export async function pushChecked(
-  worktree: Worktree, repo: RepoConfig, head: string, address: string, checked: string | null, repoName: string,
+  worktree: Worktree, repo: RepoConfig, head: string, address: string, repoName: string, since?: GitSettings | null,
 ): Promise<string | null> {
-  const held = await addressHeld(worktree.path, checked, address, repoName);
+  const held = await addressHeld(worktree.path, address, repoName, since);
   if (held !== null) return held;
   await pushBranch(worktree, repo, head, address);
   return null;

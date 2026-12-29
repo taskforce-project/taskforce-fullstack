@@ -9,9 +9,10 @@ import { pathToFileURL } from "node:url";
 import type { Claim } from "../src/api.js";
 import type { RepoConfig } from "../src/config.js";
 import {
-  ADDRESS_SETTINGS_UNREAD, addressHeld, addressSentElsewhere, addressSettings, commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY,
-  missionCommits, missionRange, originAddress, originReadsWhereItPushes, originRefusal, pullRequestBody, pullRequestText, pushChecked, remoteBase,
-  remoteHead, REWRITES_CHANGED, repoOfRemote, sameRewrites, urlRewrites, withoutCoAuthors, type AddressSettings, type Worktree,
+  addressHeld, addressSentElsewhere, commitsOf, gitIdentity, gitSettings, inertCommits, MAX_COMMIT_TEXT,
+  MAX_PR_BODY, missionCommits, missionRange, originAddress, originReadsWhereItPushes, originRefusal, prepareWorktree, pullRequestBody,
+  pullRequestText, pushBranch, pushChecked, readSettings, remoteBase, remoteHead, repoOfRemote, sameSettings, GIT_SETTINGS_CHANGED, GIT_SETTINGS_UNREAD,
+  withoutCoAuthors, type GitSettings, type Worktree,
 } from "../src/git.js";
 import { pullRequestPaths } from "../src/changes.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
@@ -506,31 +507,85 @@ describe("d'où se comptent les commits de la mission", () => {
     }
   });
 
-  it("les règles de réécriture d'adresse de git : lues à la vérification, toute différence ensuite se voit", async () => {
-    const { dir, git } = repo("tf-rewrites-");
+  it("les réglages de git : relevés au début de la mission, comparés entrée par entrée, sauf ceux qui s'écrivent d'eux-mêmes", async () => {
+    const { dir, git } = repo("tf-settings-");
     try {
       git("remote", "add", "origin", "https://github.com/acme/web.git");
-      const none = await urlRewrites(dir);
-      assert.notEqual(none, null);
-      assert.equal(await sameRewrites(dir, none), true);
-      git("config", "url.https://mirror.example.test/.pushInsteadOf", "https://github.com/");
-      assert.equal(await sameRewrites(dir, none), false);
-      const one = await urlRewrites(dir);
-      assert.match(one ?? "", /^url\.https:\/\/mirror\.example\.test\/\.pushinsteadof https:\/\/github\.com\/$/m);
-      git("config", "url.https://other.example.test/.insteadOf", "git@github.com:");
-      assert.equal(await sameRewrites(dir, one), false);
-      // Une vérification que git n'a pas pu lire ne laisse rien partir.
-      assert.equal(await sameRewrites(dir, null), false);
+      const start = await gitSettings(dir);
+      assert.ok(start);
+      for (const [key, value] of [["branch.tf/web-4.remote", "origin"], ["branch.tf/web-4.merge", "refs/heads/tf/web-4"],
+        ["remote.origin.gh-resolved", "base"], ["lfs.https://github.com/acme/web.git/info/lfs.access", "basic"], ["lfs.repositoryformatversion", "0"]]) {
+        git("config", key, value);
+      }
+      const alone = await gitSettings(dir);
+      assert.ok(alone && sameSettings(start, alone));
+      // Tout autre réglage compte.
+      for (const [key, value] of [["gc.auto", "0"], ["maintenance.auto", "false"], ["core.autocrlf", "input"],
+        ["url.https://mirror.example.test/.pushInsteadOf", "https://github.com/"], ["remote.origin.lfsurl", "https://lfs.example.test/web"]]) {
+        git("config", key, value);
+        const now = await gitSettings(dir);
+        assert.ok(now && !sameSettings(start, now), key);
+        git("config", "--unset", key);
+      }
+      git("config", "core.autocrlf", "false");
+      const back = await gitSettings(dir);
+      assert.ok(back && sameSettings(start, back));
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("une valeur sur plusieurs lignes reste une entrée, un réglage sans valeur n'a pas la valeur vide, et l'ordre compte", () => {
+    const one = readSettings("a.b\nx\nc.d\ny\0");
+    const two = readSettings("a.b\nx\0c.d\ny\0");
+    assert.deepEqual([one.entries.length, two.entries.length], [1, 2]);
+    assert.equal(sameSettings(one, two), false);
+    assert.equal(sameSettings(readSettings("core.bare\0"), readSettings("core.bare\n\0")), false);
+    assert.equal(sameSettings(readSettings("a.b\n1\0a.b\n2\0"), readSettings("a.b\n2\0a.b\n1\0")), false);
+    assert.equal(sameSettings(readSettings("a.b\n1\0branch.x.merge\nm\0"), readSettings("a.b\n1\0")), true);
+  });
+
+  it("deux missions du même clone : la préparation et la poussée de l'une ne retiennent pas l'autre", async () => {
+    const root = mkdtempSync(join(tmpdir(), "tf-two-missions-"));
+    const git = (dir: string, ...args: string[]): string => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+    try {
+      const origin = join(root, "origin.git");
+      execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", origin]);
+      const clone = join(root, "clone");
+      execFileSync("git", ["init", "--quiet", "-b", "main", clone]);
+      for (const [key, value] of [["user.email", "agent@example.test"], ["user.name", "Agent"], ["commit.gpgsign", "false"]]) git(clone, "config", key, value);
+      git(clone, "remote", "add", "origin", origin);
+      writeFileSync(join(clone, "a.ts"), "a");
+      git(clone, "add", "a.ts");
+      git(clone, "commit", "--quiet", "-m", "a");
+      git(clone, "push", "--quiet", "-u", "origin", "main");
+      const repo: RepoConfig = { path: clone, baseBranch: "main", setup: [] };
+      const claim: Claim = {
+        runId: 1, issueId: 1, issueKey: "WEB-1", title: "One", description: null, projectId: 1, projectName: "Web",
+        workspaceSlug: "acme", repoFullName: "acme/web", model: null, sessionExpiresAt: "",
+      };
+      const home = join(root, "home");
+      const first = await prepareWorktree(repo, claim, home);
+      const since = await gitSettings(first.path);
+      const second = await prepareWorktree(repo, { ...claim, runId: 2, issueKey: "WEB-2", title: "Two" }, home);
+      writeFileSync(join(second.path, "b.ts"), "b");
+      git(second.path, "add", "b.ts");
+      git(second.path, "commit", "--quiet", "-m", "b");
+      await pushBranch(second, repo);
+      const now = await gitSettings(first.path);
+      assert.ok(since && now);
+      assert.notDeepEqual(since.entries, now.entries);
+      assert.ok(sameSettings(since, now));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 
   describe("la branche ne part que si aucun réglage de git n'envoie l'adresse vérifiée ailleurs", () => {
     const checked = "https://github.com/acme/web.git";
     const sends = "git's settings on this computer could send the address TaskForce checked elsewhere than acme/web";
-    const read = (rewrites: Array<[string, string]>, names: string[] = []): AddressSettings =>
-      ({ rewrites: rewrites.map(([base, value]) => ({ base, value })), names });
+    const read = (rewrites: Array<[string, string]>, names: string[] = []): GitSettings =>
+      ({ entries: [], rewrites: rewrites.map(([base, value]) => ({ base, value })), names });
 
     it("la règle courante, une règle sans rapport, les réglages d'`origin` ou de gh : rien ne l'envoie ailleurs", () => {
       assert.equal(addressSentElsewhere(read([["git@github.com:", "https://github.com/"]]), checked, "acme/web"), null);
@@ -560,7 +615,7 @@ describe("d'où se comptent les commits de la mission", () => {
     });
 
     it("des réglages que git n'a pas donnés : rien ne part", () => {
-      assert.equal(addressSentElsewhere(null, checked, "acme/web"), ADDRESS_SETTINGS_UNREAD);
+      assert.equal(addressSentElsewhere(null, checked, "acme/web"), GIT_SETTINGS_UNREAD);
     });
 
     it("un vrai git : rien ne part, qu'un réglage nomme l'adresse, la réécrive, ou vienne d'un include", async () => {
@@ -588,19 +643,24 @@ describe("d'où se comptent les commits de la mission", () => {
         for (const [key, value] of [[`remote.${checked}.url`, elsewhere], [`remote.${checked}.pushurl`, elsewhere],
           [`url.${elsewhere}.pushInsteadOf`, checked], ["include.path", extra]] as const) {
           git(clone, "config", key, value);
-          // Déjà là à la vérification : seul ce que git en fait de l'adresse la retient.
-          const rules = await urlRewrites(path);
-          assert.equal(addressSentElsewhere(await addressSettings(path), checked, "acme/web"), sends, key);
-          assert.equal(await pushChecked(worktree, repo, head, checked, rules, "acme/web"), sends, key);
+          // Déjà là au début de la mission : seul ce que git fait de l'adresse la retient.
+          const since = await gitSettings(path);
+          assert.equal(addressSentElsewhere(since, checked, "acme/web"), sends, key);
+          assert.equal(await pushChecked(worktree, repo, head, checked, "acme/web", since), sends, key);
           assert.equal(git(other, "for-each-ref"), "", key);
           git(clone, "config", "--unset", key);
         }
-        // Une règle ajoutée après la vérification : les règles ont changé, rien ne part.
-        const before = await urlRewrites(path);
+        // Un réglage posé pendant la mission : rien ne part.
+        const before = await gitSettings(path);
+        git(clone, "config", `remote.${checked}.url`, elsewhere);
+        assert.equal(await pushChecked(worktree, repo, head, checked, "acme/web", before), GIT_SETTINGS_CHANGED);
+        assert.equal(git(other, "for-each-ref"), "");
+        git(clone, "config", "--unset", `remote.${checked}.url`);
         git(clone, "config", "url.git@github.com:.insteadOf", "https://github.com/");
-        assert.equal(await addressHeld(path, before, checked, "acme/web"), REWRITES_CHANGED);
-        // La règle courante, déjà là : rien ne la retient.
-        assert.equal(await addressHeld(path, await urlRewrites(path), checked, "acme/web"), null);
+        assert.equal(await addressHeld(path, checked, "acme/web", before), GIT_SETTINGS_CHANGED);
+        // La règle courante, déjà là au début : rien ne la retient. Sans relevé du début, rien ne part.
+        assert.equal(await addressHeld(path, checked, "acme/web", await gitSettings(path)), null);
+        assert.equal(await addressHeld(path, checked, "acme/web", null), GIT_SETTINGS_UNREAD);
       } finally {
         rmSync(root, { recursive: true, force: true });
       }

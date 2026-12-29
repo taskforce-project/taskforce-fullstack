@@ -32,7 +32,7 @@ import {
 import { failureMessage } from "./failure.js";
 import {
   commitsOf, finalizeCommits, gitIdentity, headSha, inertCommits, missionCommits, openPullRequest, originAddress, originReadsWhereItPushes, originRefusal,
-  addressHeld, addressSentElsewhere, addressSettings, pushChecked, urlRewrites,
+  addressHeld, gitSettings, pushChecked,
   originRepo, prepareWorktree, pullRequestHead, pullRequestText, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
@@ -142,6 +142,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
   let worktree: Worktree | null = null;
   let repo: RepoConfig | null = null;
   let scratch: string | null = null;
+  // Rien n'est parti parce qu'un réglage de git l'aurait envoyé ailleurs : le dossier de travail reste, la personne part de là.
+  let held = false;
   const liveIndex = liveIndexPath(config.home, claim.runId);
   // La chronologie de la mission, numérotée d'un bout à l'autre du run : un lot perdu laisse un trou que le dossier marque.
   const relay = new EventRelay(api, claim.runId, {
@@ -210,11 +212,13 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           // L'identité git de la personne, relue avant que l'agent travaille : les commits partent sous elle, quoi qu'il
           // règle ou écrive. Sans identité, elle se relit à la fin, et git dit ce qui manque.
           const identity = await gitIdentity(open.path).catch(() => undefined);
+          // Les réglages de git, relevés après la préparation et avant l'agent : rien ne part s'ils changent ensuite.
+          const settings = await gitSettings(open.path);
           // Les changements sous les yeux (R139) : ce que porte le dossier de travail contre le commit d'où part la mission.
           const changes = new ChangeTracker(api, claim.runId, () => repoChanges(open.path, open.baseSha, liveIndex));
           // Un premier relevé tout de suite : ce que la branche porte déjà sur une reprise, et TaskForce sait qu'il peut suivre.
           await changes.publish();
-          return { repo, open, changes, identity };
+          return { repo, open, changes, identity, settings };
         },
         agent: async ({ open, changes }) => {
           const { agentConfig, token } = await startAgentSession(config, api);
@@ -229,7 +233,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         },
         // Même en échec, ce que l'agent a écrit se voit : le dossier de travail est gardé.
         stopped: ({ changes }) => changes.finish(),
-        then: async (outcome, { repo, open, changes, identity }) => {
+        then: async (outcome, { repo, open, changes, identity, settings }) => {
           // Les commits de la mission se comptent depuis son départ, sans ce que le dépôt a déjà sur sa branche de base.
           const commits = await finalizeCommits(open, claim, config.agent.attribution, identity, await remoteBase(open, repo));
           if (commits > 0) head = await headOf(open.path);
@@ -289,12 +293,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           }
           // Arrêtée pendant ses tests : rien ne sort du poste.
           signal.throwIfAborted();
-          return { repo, open, outcome, commits, report, testsFact, testOutput, testFacts, identity };
+          return { repo, open, outcome, commits, report, testsFact, testOutput, testFacts, identity, settings };
         },
       });
       repo = mission.repo;
       worktree = mission.open;
-      const { outcome, report, testsFact, testOutput, testFacts, identity } = mission;
+      const { outcome, report, testsFact, testOutput, testFacts, identity, settings } = mission;
       let commits = mission.commits;
       if (commits === 0) {
         result = { status: "DONE", summary: cut(`No code change was needed.\n\n${outcome.text}`, 7900) };
@@ -312,14 +316,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         let head = await headSha(worktree.path);
         // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2), et le runner relit la base
         // et la branche là où elle part : `origin` lit et pousse sur ce seul dépôt, et le runner lit, pousse et relit à son
-        // adresse même, vérifiée ici, jamais par le nom `origin`. Les règles de réécriture d'adresse de git sont lues d'abord :
-        // si elles changent ensuite, rien ne part ni ne se relit. Et la branche ne part que si aucun réglage de git n'envoie
-        // l'adresse vérifiée ailleurs : lu ici, avant la carte, puis de nouveau juste avant de pousser, de relire la branche et
-        // d'ouvrir la pull request.
-        const rewrites = await urlRewrites(worktree.path);
+        // adresse même, vérifiée ici, jamais par le nom `origin`. Et la branche ne part que si les réglages de git sont ceux du
+        // début de la mission, et qu'aucun n'envoie l'adresse vérifiée ailleurs : lu ici, avant la carte, puis de nouveau juste
+        // avant de pousser, de relire la branche et d'ouvrir la pull request.
         const repoName = claim.repoFullName ?? "";
         const checked = await originAddress(worktree.path, claim.repoFullName);
-        const sent = checked !== null ? addressSentElsewhere(await addressSettings(worktree.path), checked, repoName) : null;
+        const sent = checked !== null ? await addressHeld(worktree.path, checked, repoName, settings) : null;
         const address = sent === null ? checked : null;
         const elsewhere = address === null;
         const refusal = elsewhere
@@ -380,16 +382,18 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         );
         // Le commit que la carte a montré, pas la branche telle qu'elle serait au moment de pousser ; et seulement si aucun réglage
         // de git n'envoie l'adresse vérifiée ailleurs, relu juste avant.
-        const held = !push.go ? null : address === null ? "the worktree's origin changed while TaskForce read it"
-          : await pushChecked(worktree, repo, head, address, rewrites, repoName);
-        if (held !== null) {
-          log.warn(`Push refused: ${held}.`);
-          await traceExit(relay, "git push", { go: false, why: held });
+        const stop = !push.go ? null : address === null ? "the worktree's origin changed while TaskForce read it"
+          : await pushChecked(worktree, repo, head, address, repoName, settings);
+        if (stop !== null) {
+          log.warn(`Push refused: ${stop}.`);
+          await traceExit(relay, "git push", { go: false, why: stop });
         }
-        if (!push.go || held !== null) {
+        if (!push.go || stop !== null) {
+          held = refusal !== null || stop !== null;
+          const what = held ? ` ${settingsHint(worktree.path, "push the branch")}` : "";
           result = {
             status: "DONE",
-            summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${held ?? push.why}.`, 7900),
+            summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${stop ?? push.why}.${what}`, 7900),
           };
         } else {
           const pushed = pushedLine(branch, commits, push.why);
@@ -397,11 +401,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           if (opens && !("pushOnly" in push && push.pushOnly)) {
             // Relus après la poussée : la visibilité du dépôt, et le commit que le dépôt a pour la branche (B2).
             const now = claim.repoFullName ? await repoVisibility(claim.repoFullName) : null;
-            const stopped = address === null ? null : await addressHeld(worktree.path, rewrites, address, repoName);
+            const stopped = address === null ? null : await addressHeld(worktree.path, address, repoName, settings);
             const landed = stopped === null ? await remoteHead(worktree, repo, address ?? undefined) : null;
             if (stopped !== null) {
+              held = true;
               await traceExit(relay, "gh pr create", { go: false, why: stopped });
-              note = `\n\nBranch ${branch} pushed, no pull request: ${stopped}.`;
+              note = `\n\nBranch ${branch} pushed, no pull request: ${stopped}. ${settingsHint(worktree.path, "open the pull request")}`;
             } else if (landed !== head) {
               const why = `the repository has ${landed ?? "no commit"} for ${branch}, not the pushed commit ${head}`;
               await traceExit(relay, "gh pr create", { go: false, why });
@@ -426,11 +431,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                 warn: (line) => log.warn(line),
               });
               // Juste avant de l'ouvrir, après un accord qui a pu attendre : aucun réglage de git n'envoie l'adresse ailleurs.
-              const late = pr.go && address !== null ? await addressHeld(worktree.path, rewrites, address, repoName) : null;
+              const late = pr.go && address !== null ? await addressHeld(worktree.path, address, repoName, settings) : null;
               if (late !== null) {
+                held = true;
                 log.warn(`Pull request refused: ${late}.`);
                 await traceExit(relay, "gh pr create", { go: false, why: late });
-                note = `\n\nBranch ${branch} pushed, no pull request: ${late}.`;
+                note = `\n\nBranch ${branch} pushed, no pull request: ${late}. ${settingsHint(worktree.path, "open the pull request")}`;
               } else if (pr.go) {
                 // La pull request telle que la carte l'a montrée ; sans carte, une règle l'a permise, et le corps le dit.
                 const text = covered && delivery ? delivery : alone ?? pullRequestText(claim, {
@@ -531,10 +537,15 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
   }
 
   // Un dossier de travail en échec est gardé : c'est la seule trace locale de ce que l'agent a fait.
-  if (result.status === "DONE" && !config.keepWorktree) {
+  if (result.status === "DONE" && !config.keepWorktree && !held) {
     if (worktree && repo) await removeWorktree(repo, worktree);
     if (scratch) rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+/** Ce que fait la personne quand un réglage de git a retenu la branche : le travail reste commité dans le dossier de la mission. */
+function settingsHint(dir: string, then: string): string {
+  return `The work stays committed in ${dir}: check git's settings there (git config --list --show-origin), then ${then} yourself.`;
 }
 
 /** `--check` : vérifie chaque maillon sans rien réclamer. Rend false si un maillon bloquant manque. */
