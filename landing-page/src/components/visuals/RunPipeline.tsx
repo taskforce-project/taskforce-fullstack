@@ -1,9 +1,10 @@
-import { useMotionValueEvent, useReducedMotion, useScroll } from "motion/react";
+import { useMotionValueEvent, useScroll } from "motion/react";
 import { FileText, GitBranch, GitPullRequest, ListChecks, ShieldCheck } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 
 import { AppButton, Chip, StepIcon } from "./app";
 import { Dial, STEP_ICONS, STEPS } from "./Dial";
+import { useReduced } from "@/lib/use-reduced";
 import { cn } from "@/lib/utils";
 
 /**
@@ -79,7 +80,7 @@ const STAGES: Stage[] = [
 ];
 
 export default function RunPipeline() {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReduced();
   const list = useRef<HTMLOListElement>(null);
   const [read, setRead] = useState(0); // l'étape atteinte par le défilement
   const [hover, setHover] = useState<number | null>(null);

@@ -1,4 +1,4 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import {
   CalendarRange,
   GitBranch,
@@ -19,6 +19,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { toneWash, type Tone } from "./shapes";
 import { Fit } from "./vignettes/parts";
 import { VIGNETTES, type VignetteKey } from "./vignettes";
+import { useReduced } from "@/lib/use-reduced";
 import { cn } from "@/lib/utils";
 
 /**
@@ -52,7 +53,7 @@ export default function FeatureTabs({
   reverse = false,
   interval = 6500,
 }: Readonly<{ items: TabItem[]; tone?: Tone; reverse?: boolean; interval?: number }>) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReduced();
   const [active, setActive] = useState(0);
   const [hold, setHold] = useState(false); // survol ou focus : pause
   const [manual, setManual] = useState(false); // la personne a choisi : plus d'avance automatique

@@ -1,10 +1,11 @@
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, ArrowUpRight, ChevronDown, Download, Menu as MenuIcon, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { BrandMark } from "@/components/visuals/brand";
 import { toneFill, toneWash } from "@/components/visuals/shapes";
 import { LINKS, MENUS, type Menu, type MenuItem } from "@/lib/site";
+import { useReduced } from "@/lib/use-reduced";
 import { cn } from "@/lib/utils";
 import { LogoMark } from "./LogoMark";
 import { MenuArt } from "./MenuArt";
@@ -181,7 +182,7 @@ function MobileMenu({ path, onNavigate }: Readonly<{ path: string; onNavigate: (
 }
 
 export default function SiteNav() {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReduced();
   const [path, setPath] = useState<string>("/");
   const [open, setOpen] = useState<string | null>(null);
   const [mobile, setMobile] = useState(false);

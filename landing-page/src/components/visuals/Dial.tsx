@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef } from "react";
-import { useReducedMotion } from "motion/react";
+import { useReduced } from "@/lib/use-reduced";
 
 import { cn } from "@/lib/utils";
 
@@ -71,7 +71,7 @@ export function Dial({
   halo = true,
   className,
 }: Readonly<{ active: number | null; big: string; note: string; halo?: boolean; className?: string }>) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReduced();
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   const svg = useRef<SVGSVGElement>(null);
   // La première image vient du rendu ; ensuite, seul l'effet écrit les tracés.

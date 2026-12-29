@@ -1,4 +1,4 @@
-import { useReducedMotion } from "motion/react";
+import { useReduced } from "@/lib/use-reduced";
 import { useEffect, useRef, useState } from "react";
 
 import { toneWash, type Tone } from "./shapes";
@@ -16,7 +16,7 @@ export default function Vignette({
   bare = false,
   className,
 }: Readonly<{ art: VignetteKey; tone?: Tone; bare?: boolean; className?: string }>) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReduced();
   const host = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { ArrowRight, Check, ChevronDown, CircleCheck, Clock, Columns2, FileText, Folder, GitPullRequest, MousePointer2, Plus, Search, ShieldCheck } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
@@ -6,6 +6,7 @@ import { AppButton, Chip, CommandRequest, MiniSteps, StepRows, type ChipTone } f
 import { BrandMark } from "./brand";
 import { Dial } from "./Dial";
 import { LogoMark } from "@/components/nav/LogoMark";
+import { useReduced } from "@/lib/use-reduced";
 import { cn } from "@/lib/utils";
 
 /**
@@ -508,7 +509,7 @@ function Badge({ show, className, delay = "0s", children }: Readonly<{ show: boo
 /* ───────────────────────────── la scène ───────────────────────────── */
 
 export default function HeroApp({ className }: Readonly<{ className?: string }>) {
-  const reduce = useReducedMotion() ?? false;
+  const reduce = useReduced();
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const playing = usePlaying(host);
