@@ -1,7 +1,9 @@
 ---
 /**
  * Bouton de téléchargement principal + ligne de plateformes. Lit la release desktop au build : avec des fichiers
- * publiés, le bouton télécharge directement celui du système du visiteur ; sinon il mène à /download.
+ * publiés, le bouton télécharge directement celui du système du visiteur ; sinon il mène à /download. Le numéro est
+ * celui de la dernière version publiée, pas celui du Microsoft Store, qui peut l'avoir quelques heures plus tard. Le
+ * slot remplace cette ligne.
  */
 import { ArrowRight } from "lucide-react";
 import DownloadButton from "./DownloadButton";
@@ -38,8 +40,10 @@ const center = align === "center";
       )
     }
   </div>
-  <p class="t-label">
-    {release ? `Version ${release.version} · ` : ""}Windows · Linux · macOS soon ·{" "}
-    <a href="/download" class="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-foreground">all downloads</a>
-  </p>
+  <slot>
+    <p class="t-label text-balance">
+      {release ? `Latest version: ${release.version} · ` : ""}Windows · Linux · macOS soon ·{" "}
+      <a href="/download" class="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-foreground">all downloads</a>
+    </p>
+  </slot>
 </div>

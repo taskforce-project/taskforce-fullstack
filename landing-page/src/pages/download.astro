@@ -57,10 +57,12 @@ const AI_TIERS = [
     {
       release ? (
         <div class="anim-fade-up mt-10" style="--d: 200ms">
-          <HeroDownload align="center" />
-          <p class="t-label mt-4">
-            Version {release.version} · released {formatDate(release.date)}
-          </p>
+          <HeroDownload align="center">
+            <p class="t-label text-balance">
+              Latest version: {release.version}, released {formatDate(release.date)}. The Microsoft Store can take a
+              little longer to offer it.
+            </p>
+          </HeroDownload>
         </div>
       ) : (
         <div class="anim-fade-up mt-10 flex max-w-2xl flex-col items-center gap-4 rounded-xl bg-white/85 px-6 py-6 shadow-md backdrop-blur sm:px-8" style="--d: 200ms">
@@ -84,7 +86,8 @@ const AI_TIERS = [
     <div class="container-site">
       <div class="grid gap-5 lg:grid-cols-3">
         {
-          FAMILIES.map((f, i) => {
+          // un système sans fichier à prendre passe après les autres
+          [...FAMILIES].sort((a, b) => (hasMac ? 0 : Number(a.os === "mac") - Number(b.os === "mac"))).map((f, i) => {
             const files = PLATFORMS.filter((p) => p.os === f.os);
             return (
               <article class="card-white flex flex-col overflow-hidden" data-reveal style={`--d: ${i * 90}ms`}>
