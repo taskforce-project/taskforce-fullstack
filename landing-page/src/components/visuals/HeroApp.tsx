@@ -612,55 +612,61 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
   return (
     <div
       ref={host}
-      className={cn("relative w-full", className)}
-      style={{ aspectRatio: `${size.w} / ${size.h}` }}
+      className={cn("w-full", className)}
       role="img"
       aria-label="The TaskForce desktop app at work: you hand a task to Claude Code, a wheel of five steps follows it, it asks before running a command, you allow it once, TaskForce runs the tests, and a pull request comes back for your review with the record of the mission."
     >
+      {/* La place de la scène, juste dès le premier rendu (classes), puis à la mesure. Le format du téléphone se centre :
+          en tablette, la page est plus large que lui. */}
       <div
-        ref={stage}
-        className="absolute top-0 left-0 origin-top-left transition-opacity duration-500"
-        style={{ width: size.w, height: size.h, transform: `scale(${k ?? 1})`, opacity: k === null ? 0 : 1 }}
-        aria-hidden="true"
+        className={cn("relative mx-auto", fitWide === null && "aspect-[460/704] max-w-[460px] min-[792px]:aspect-[1320/706] min-[792px]:max-w-none")}
+        style={fitWide === null ? undefined : { aspectRatio: `${size.w} / ${size.h}`, maxWidth: compact ? COMPACT.w : undefined }}
       >
-        {window_}
-
-        {!compact && (
-          <>
-            <Badge show={running} className="top-[500px] left-0" delay="-1.2s">
-              <BrandMark brand="claude-code" className="size-5" />
-              <span className="font-medium">Claude Code</span>
-              <Chip tone="sky">Working</Chip>
-            </Badge>
-            <Badge show={waiting} className="top-[392px] right-0" delay="-3s">
-              <span className="relative flex size-2.5">
-                <span className="anim-pulse-ring absolute inline-flex size-full rounded-full bg-shape-yellow" />
-                <span className="relative inline-flex size-2.5 rounded-full bg-shape-yellow" />
-              </span>
-              <span className="font-medium">It asks you first</span>
-            </Badge>
-            <Badge show={beat >= B.REVIEW && beat < B.BACK} className="top-[560px] right-[10px]" delay="-2.2s">
-              <CircleCheck className="size-[18px] text-ink-green" />
-              <span className="font-medium">Tests passed</span>
-              <span className="text-muted-foreground">run by TaskForce</span>
-            </Badge>
-          </>
-        )}
-
-        {/* le curseur */}
-        <motion.div
-          className="pointer-events-none absolute top-0 left-0 z-40"
-          initial={false}
-          animate={{ x: cursor.x, y: cursor.y, opacity: cursorShown ? 1 : 0, scale: pressing ? 0.86 : 1 }}
-          transition={{
-            x: { duration: 0.75, ease: EASE },
-            y: { duration: 0.75, ease: EASE },
-            opacity: { duration: 0.3 },
-            scale: { duration: 0.12 },
-          }}
+        <div
+          ref={stage}
+          className="absolute top-0 left-0 origin-top-left transition-opacity duration-500"
+          style={{ width: size.w, height: size.h, transform: `scale(${k ?? 1})`, opacity: k === null ? 0 : 1 }}
+          aria-hidden="true"
         >
-          <MousePointer2 className="size-6 -translate-x-1 -translate-y-1 fill-foreground text-white drop-shadow-md" strokeWidth={1.4} />
-        </motion.div>
+          {window_}
+
+          {!compact && (
+            <>
+              <Badge show={running} className="top-[500px] left-0" delay="-1.2s">
+                <BrandMark brand="claude-code" className="size-5" />
+                <span className="font-medium">Claude Code</span>
+                <Chip tone="sky">Working</Chip>
+              </Badge>
+              <Badge show={waiting} className="top-[392px] right-0" delay="-3s">
+                <span className="relative flex size-2.5">
+                  <span className="anim-pulse-ring absolute inline-flex size-full rounded-full bg-shape-yellow" />
+                  <span className="relative inline-flex size-2.5 rounded-full bg-shape-yellow" />
+                </span>
+                <span className="font-medium">It asks you first</span>
+              </Badge>
+              <Badge show={beat >= B.REVIEW && beat < B.BACK} className="top-[560px] right-[10px]" delay="-2.2s">
+                <CircleCheck className="size-[18px] text-ink-green" />
+                <span className="font-medium">Tests passed</span>
+                <span className="text-muted-foreground">run by TaskForce</span>
+              </Badge>
+            </>
+          )}
+
+          {/* le curseur */}
+          <motion.div
+            className="pointer-events-none absolute top-0 left-0 z-40"
+            initial={false}
+            animate={{ x: cursor.x, y: cursor.y, opacity: cursorShown ? 1 : 0, scale: pressing ? 0.86 : 1 }}
+            transition={{
+              x: { duration: 0.75, ease: EASE },
+              y: { duration: 0.75, ease: EASE },
+              opacity: { duration: 0.3 },
+              scale: { duration: 0.12 },
+            }}
+          >
+            <MousePointer2 className="size-6 -translate-x-1 -translate-y-1 fill-foreground text-white drop-shadow-md" strokeWidth={1.4} />
+          </motion.div>
+        </div>
       </div>
     </div>
   );

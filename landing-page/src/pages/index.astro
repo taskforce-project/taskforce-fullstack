@@ -105,8 +105,8 @@ const FAQ: FaqItem[] = [
   softwareVersion={release?.version}
 >
   {/* ───────── Héros : la promesse sur une peinture, l'app au travail posée dessus ───────── */}
-  <section class="on-paint relative isolate -mt-16 overflow-hidden pt-16">
-    <Backdrop name="home" class="inset-x-0 top-0 h-[1220px] sm:h-[1240px]" fade veil="top" priority />
+  <section class="on-paint relative isolate -mt-16 overflow-hidden pt-16 pb-20 sm:pb-24">
+    <Backdrop name="home" class="inset-x-0 top-0 h-[1220px] max-h-full sm:h-[1240px]" fade veil="top" priority />
     <div class="container-wide relative flex flex-col items-center pt-20 text-center sm:pt-24 lg:pt-28">
       <span class="anim-fade-up"><Pill tone="glass">A free, open source desktop app</Pill></span>
       <h1 class="t-display mt-8" data-words="load" style="--d: 120ms">
@@ -126,7 +126,7 @@ const FAQ: FaqItem[] = [
   </section>
 
   {/* ───────── Les outils, avec leurs vrais logos ───────── */}
-  <section class="pt-20 sm:pt-24">
+  <section>
     <div class="container-site">
       <p class="text-center text-[15px] text-muted-foreground" data-reveal>Works with the agents and tools you already use</p>
       <div class="marquee mt-9" data-reveal style="--d: 80ms">
