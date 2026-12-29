@@ -173,7 +173,9 @@ export function agentArgs(config: RunnerConfig, claim: Claim, mcpConfigPath: str
  * Environnement de l'agent. Par défaut (`auth: "subscription"`) la clé API ambiante est RETIRÉE : sinon
  * Claude Code la préfère au login de l'abonnement, et la facture part sur le compte API sans prévenir.
  */
-export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string): NodeJS.ProcessEnv {
+export function agentEnv(
+  config: RunnerConfig, base: NodeJS.ProcessEnv = process.env, hookToken?: string, hooksOff?: string, taskList?: string,
+): NodeJS.ProcessEnv {
   // Rien du runner ne descend dans le processus de l'agent : ni ses identifiants machine, ni son dossier, ni son adresse,
   // ni le dossier de l'alerte de la porte (R159, L9). Son git ne lance pas les hooks du dépôt (README, « Git hooks »), et
   // ses `cd` partent du dossier où il est.
@@ -186,7 +188,17 @@ export function agentEnv(config: RunnerConfig, base: NodeJS.ProcessEnv = process
   }
   if (hookToken) env[HOOK_TOKEN_ENV] = hookToken;
   else delete env[HOOK_TOKEN_ENV];
+  // La liste de tâches de l'agent est celle de la mission ({@link taskListId}) : jamais celle que la personne partage entre
+  // ses sessions, ni celle d'une équipe d'agents.
+  delete env.CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS;
+  if (taskList) env.CLAUDE_CODE_TASK_LIST_ID = taskList;
+  else delete env.CLAUDE_CODE_TASK_LIST_ID;
   return env;
+}
+
+/** La liste de tâches d'une mission : une par run, et par dossier du runner, deux runners d'un même poste comptant chacun. */
+export function taskListId(home: string, runId: number): string {
+  return `taskforce-${createHash("sha256").update(home).digest("hex").slice(0, 12)}-run-${runId}`;
 }
 
 /** Serveur MCP de l'instance pour ce run : HTTP, jeton de session déléguée, en-tête du run. */
@@ -595,7 +607,7 @@ export async function runAgent(
     try {
       const result = await run(config.agent.command, agentArgs(config, claim, mcpConfigPath, settingsPath, resume), {
         cwd: workDir,
-        env: agentEnv(config, process.env, approvals.token, await gitHooks.update()),
+        env: agentEnv(config, process.env, approvals.token, await gitHooks.update(), taskListId(config.home, claim.runId)),
         timeoutMs: config.agent.timeoutMinutes * 60_000,
         signal,
         onStdin: (stdin) => {
