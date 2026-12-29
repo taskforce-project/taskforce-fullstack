@@ -271,7 +271,9 @@ describe("les fichiers LFS d'une mission", { skip: NO_LFS }, () => {
       commandId: 1, runId: 7, kind: "REVERT_FILE", path: "a.txt", branch: open.branch, base: open.baseSha, worktreeRun: 7,
       repoFullName: "acme/website", rules: { ...RULES, digest: bundleDigest(RULES) },
     };
-    const result = await executeRevert({ home, repos: {}, autoClone: false, keepWorktree: false }, order, { repoFor: async () => repo, visibilityOf: async () => "private" });
+    const result = await executeRevert({ home, repos: {}, autoClone: false, keepWorktree: false }, order, {
+      repoFor: async () => repo, visibilityOf: async () => "private", addressOf: async () => origin,
+    });
     assert.equal(result.ok, false);
     assert.match(result.message, /^Nothing was pushed: this task changes \.lfsconfig/);
     assert.equal(await person(open.path, "log", "-1", "--format=%s"), "Put a.txt back as it was before the mission");

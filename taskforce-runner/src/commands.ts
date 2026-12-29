@@ -8,8 +8,9 @@ import { commitsSince, repoChanges } from "./changes.js";
 import type { RepoConfig, RunnerConfig } from "./config.js";
 import { exitFacts } from "./exits.js";
 import {
-  BranchGoneError, branchIsPushed, isCommitSha, isMissionBranch, isSafeRepoPath, LfsConfigChangedError, pushBranch, reopenWorktree,
-  repoVisibility, resolveRepo, revertFile, removeWorktree, worktreeDir,
+  addressHeld, BranchGoneError, branchIsPushed, isCommitSha, isMissionBranch, isSafeRepoPath, LfsConfigChangedError, originAddress,
+  originReadsWhereItPushes, originRefusal, originRepo, pushChecked, reopenWorktree, repoVisibility, resolveRepo, revertFile,
+  removeWorktree, worktreeDir,
 } from "./git.js";
 import { decide, type Facts, type RulesBundle } from "./harness/engine/rules-engine.js";
 import { verifiedBundle } from "./harness/verify.js";
@@ -65,6 +66,8 @@ export interface RevertDependencies {
   /** Injectables pour les tests, qui travaillent sur un vrai dépôt git local. */
   repoFor?: (command: RunnerCommand) => Promise<RepoConfig>;
   visibilityOf?: (fullName: string) => Promise<"public" | "private" | null>;
+  /** L'adresse vérifiée d'`origin` ({@link originAddress}) : un dépôt local de test n'est pas sur GitHub. */
+  addressOf?: (dir: string, repoName: string) => Promise<string | null>;
 }
 
 /** Remet un fichier comme avant la mission, sur sa branche, poussée si elle l'était déjà ; ne lève jamais. */
@@ -92,13 +95,23 @@ export async function executeRevert(config: Pick<RunnerConfig, "home" | "repos" 
 
     // La sortie se juge avant le retour en arrière : il a lieu partout (poste et GitHub) ou nulle part.
     const pushed = await branchIsPushed(open, repo);
+    // La branche ne part qu'à l'adresse vérifiée d'`origin`, si aucun réglage de git ne l'envoie ailleurs : jugé avant le retour
+    // en arrière, puis juste avant de pousser. Hors d'une mission, il n'y a pas de début à comparer.
+    const address = pushed ? await (deps.addressOf ?? originAddress)(open.path, repoFullName) : null;
     if (pushed) {
-      const no = judged(rules, exitFacts("git.push", branch, visibility), trace);
+      const no = judged(rules, exitFacts("git.push", branch, visibility), trace) ?? (address === null
+        ? originRefusal(await originRepo(open.path), await originReadsWhereItPushes(open.path), repoFullName) ?? "its origin changed while TaskForce read it"
+        : await addressHeld(open.path, address, repoFullName));
       if (no) return { ok: false, message: REFUSED(`its pull request couldn't be updated: ${no}`), trace };
     }
 
     const { commit } = await revertFile(open.path, base, path);
-    if (commit && pushed) await pushBranch(open, repo);
+    const stop = commit && address !== null ? await pushChecked(open, repo, commit, address, repoFullName) : null;
+    if (stop !== null) {
+      // Le fichier est remis sur ce poste, pas sur GitHub : le dossier reste, la personne pousse de là.
+      opened = false;
+      return { ok: false, message: `Put ${path} back on this computer, not on GitHub: ${stop}. Check git's settings in ${open.path} (git config --list --show-origin), then push the branch yourself.`, trace };
+    }
     const snapshot: ChangeSnapshot = await repoChanges(open.path, base);
     const commits = await commitsSince(open.path, base);
     return {
