@@ -21,6 +21,8 @@
     <div class="earlier" id="earlier-work" hidden>
       <p class="note">Work from an earlier version is on this computer.</p>
       <div class="actions" id="earlier-offers"></div>
+      <!-- Une offre et un dossier illisible : la note parle de l'autre travail, avant le « or » qui précède le nom. -->
+      <p class="note" id="earlier-other" hidden>Other work from an earlier version is on this computer, under an account, and this version can't open it by itself. Write to us at <span class="selectable">contact@taskforce-project.fr</span> and we'll help you open it. Nothing has been deleted.</p>
       <p class="or" aria-hidden="true">or</p>
     </div>
     <p class="note" id="earlier-off" hidden>Work from an earlier version is on this computer, under an account, and this version can't open it by itself. Write to us at <span class="selectable">contact@taskforce-project.fr</span> and we'll help you open it. Nothing has been deleted.</p>
@@ -125,8 +127,10 @@
         button.addEventListener("click", () => ask(offer, button));
         list.append(button);
       }
+      const both = found.offers.length > 0 && found.unreadable;
       document.getElementById("earlier-work").hidden = found.offers.length === 0;
-      document.getElementById("earlier-off").hidden = !found.unreadable;
+      document.getElementById("earlier-other").hidden = !both;
+      document.getElementById("earlier-off").hidden = !found.unreadable || both;
       const first = list.querySelector("button");
       if (first && document.activeElement === name && !name.value) first.focus();
     }
