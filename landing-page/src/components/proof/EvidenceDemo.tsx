@@ -213,7 +213,7 @@ export default function EvidenceDemo() {
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div>
         <p className="t-label text-muted-foreground">The record</p>
-        <ul className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
+        <ul className="mt-4 divide-y divide-border rounded-xl bg-white px-1 shadow-md">
           {rows.map((row) => (
             <li key={row.by} className="flex flex-col items-start gap-3 p-5">
               <div>
@@ -260,7 +260,7 @@ export default function EvidenceDemo() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-6">
+      <div className="rounded-xl bg-white p-6 shadow-md">
         <p className="t-label text-muted-foreground">The check, in your browser</p>
         <div aria-live="polite">
           {!verdict || !result ? (

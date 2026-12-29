@@ -63,7 +63,7 @@ function Panel({
                       {on && (
                         <motion.span
                           layoutId={`nav-item-${menu.id}`}
-                          className="absolute inset-0 rounded-lg bg-card"
+                          className="absolute inset-0 rounded-lg bg-muted"
                           transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 42 }}
                         />
                       )}
@@ -264,7 +264,7 @@ export default function SiteNav() {
       }}
       className={cn(
         "fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color,backdrop-filter] duration-300",
-        solid ? "border-black/[0.06] bg-white/80 backdrop-blur-xl backdrop-saturate-150" : "border-transparent bg-transparent",
+        solid ? "border-border/70 bg-canvas/85 backdrop-blur-xl backdrop-saturate-150" : "border-transparent bg-transparent",
       )}
     >
       <div className="container-wide flex h-16 items-center gap-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
@@ -286,7 +286,7 @@ export default function SiteNav() {
                   }}
                   className={cn(
                     "relative rounded-full px-3.5 py-2 text-[15px] transition-colors hover:text-foreground",
-                    active ? "text-foreground" : "text-foreground/70",
+                    active ? "bg-foreground/[0.07] text-foreground" : "text-foreground/75",
                   )}
                 >
                   {menu.label}
@@ -319,13 +319,13 @@ export default function SiteNav() {
                 }}
                 className={cn(
                   "relative inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-[15px] transition-colors",
-                  isOpen ? "text-white" : active ? "text-foreground hover:text-foreground" : "text-foreground/70 hover:text-foreground",
+                  isOpen ? "text-solid-foreground" : active ? "bg-foreground/[0.07] text-foreground" : "text-foreground/75 hover:text-foreground",
                 )}
               >
                 {isOpen && (
                   <motion.span
                     layoutId="nav-trigger"
-                    className="absolute inset-0 rounded-full bg-foreground"
+                    className="absolute inset-0 rounded-full bg-solid"
                     transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 40 }}
                   />
                 )}
@@ -340,7 +340,7 @@ export default function SiteNav() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:justify-self-end">
-          <a href={LINKS.github} target="_blank" rel="noopener" className="btn btn-secondary btn-sm hidden sm:inline-flex">
+          <a href={LINKS.github} target="_blank" rel="noopener" className="btn btn-outline btn-sm hidden sm:inline-flex">
             <BrandMark brand="github" className="size-4" />
             GitHub
           </a>
@@ -368,7 +368,7 @@ export default function SiteNav() {
             <motion.div
               key="panel"
               id={`menu-${openMenu.id}`}
-              className="pointer-events-auto mt-2 overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-black/[0.05]"
+              className="pointer-events-auto mt-2 overflow-hidden rounded-2xl bg-white shadow-xl"
               initial={reduce ? false : { opacity: 0, y: -6, width: PANEL_WIDTH[openMenu.id] }}
               animate={{ opacity: 1, y: 0, width: PANEL_WIDTH[openMenu.id] }}
               exit={reduce ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -6, transition: { duration: 0.14 } }}
@@ -398,7 +398,7 @@ export default function SiteNav() {
       {mobile && (
         <motion.div
           id="mobile-menu"
-          className="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto border-t border-border bg-white lg:hidden"
+          className="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto border-t border-border bg-canvas lg:hidden"
           initial={reduce ? false : { opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.15 } }}

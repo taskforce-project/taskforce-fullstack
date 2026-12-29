@@ -101,7 +101,7 @@ const umami = import.meta.env.PUBLIC_UMAMI_SRC && import.meta.env.PUBLIC_UMAMI_W
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={imageURL} />
 
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#f7f8fc" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.json" />
 
@@ -112,7 +112,7 @@ const umami = import.meta.env.PUBLIC_UMAMI_SRC && import.meta.env.PUBLIC_UMAMI_W
     {structuredData.map((node) => <script type="application/ld+json" is:inline set:html={JSON.stringify(node)} />)}
   </head>
 
-  <body class="min-h-screen bg-background text-foreground antialiased">
+  <body class="min-h-screen bg-canvas text-foreground antialiased">
     <a href="#main" class="skip-link">Skip to content</a>
     <Header />
     <main id="main" class="pt-16" transition:animate={pageTransition}>

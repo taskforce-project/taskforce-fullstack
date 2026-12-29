@@ -15,7 +15,7 @@
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Enveloppe chaque mot d'un élément (en gardant ses sous-éléments, comme l'accent bleu) pour l'animer seul. Les mots
+ * Enveloppe chaque mot d'un élément (en gardant ses sous-éléments, comme la moitié plus douce) pour l'animer seul. Les mots
  * découpés sont cachés aux lecteurs d'écran, qui lisent à la place une copie du texte entier masquée à l'écran : un
  * aria-label ne vaudrait pas pour un paragraphe ([data-fill]).
  */

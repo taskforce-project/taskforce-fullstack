@@ -88,7 +88,7 @@ const FAQ: FaqItem[] = [
   softwareVersion={release?.version}
 >
   {/* ───────── Héros : la promesse sur une peinture, l'app au travail posée dessus ───────── */}
-  <section class="relative isolate -mt-16 overflow-hidden pt-16">
+  <section class="on-paint relative isolate -mt-16 overflow-hidden pt-16">
     <Backdrop name="home" class="inset-x-0 top-0 h-[1040px] sm:h-[1240px]" fade veil="top" priority />
     <div class="container-wide relative flex flex-col items-center pt-20 text-center sm:pt-24 lg:pt-28">
       <span class="anim-fade-up"><Pill tone="glass">Free and open source · Windows, Linux · macOS soon</Pill></span>
@@ -157,7 +157,7 @@ const FAQ: FaqItem[] = [
       </div>
       <div class="mt-12 grid gap-5 lg:grid-cols-2">
         <DuoCard
-          accent
+          paint="home"
           title="You write the issue"
           text="Plan it on the board or in a cycle, the way you deliver. Its description and comments go to the agent with it."
           art="board"
@@ -179,7 +179,7 @@ const FAQ: FaqItem[] = [
       Your projects live in a folder on your disk, not on our servers. The AI can run on your own machine, nothing
       leaves unless you connect it, and the app sends no usage data.
     </p>
-    <a href="/security" class="btn btn-secondary mt-9" data-reveal style="--d: 200ms">
+    <a href="/security" class="btn btn-outline mt-9" data-reveal style="--d: 200ms">
       How TaskForce protects your work <ArrowRight aria-hidden="true" />
     </a>
   </PaintBand>
@@ -224,14 +224,14 @@ const FAQ: FaqItem[] = [
   {/* ───────── Confiance : le code est ouvert (bandeau gris, sceaux à droite, façon Duna) ───────── */}
   <section class="pb-24 sm:pb-32">
     <div class="container-site">
-      <div class="card grid items-center gap-10 p-8 sm:p-12 lg:grid-cols-[1fr_auto] lg:gap-16 lg:p-14">
+      <div class="card grid items-center gap-10 rounded-2xl p-8 sm:p-12 lg:grid-cols-[1fr_auto] lg:gap-16 lg:p-14">
         <div data-reveal>
           <h2 class="t-h2" data-words>Open source, <span class="t-word">from the first line.</span></h2>
           <p class="t-lead mt-5 max-w-xl">
             Every part of TaskForce is published under the AGPL-3.0 license. Read how it handles your data, build it
             yourself, or adapt it for your company.
           </p>
-          <a href={LINKS.github} target="_blank" rel="noopener" class="btn btn-secondary btn-lg mt-8">
+          <a href={LINKS.github} target="_blank" rel="noopener" class="btn btn-outline btn-lg mt-8">
             <BrandMark brand="github" className="size-[18px]" />
             Read the code on GitHub
           </a>
@@ -239,16 +239,15 @@ const FAQ: FaqItem[] = [
         <ul class="flex flex-wrap justify-start gap-4 lg:justify-end">
           {
             [
-              { t: "AGPL-3.0", d: "Open source", dot: "bg-shape-blue" },
-              { t: "Free", d: "No subscription", dot: "bg-shape-green" },
-              { t: "No telemetry", d: "No usage data sent", dot: "bg-shape-pink" },
+              { t: "AGPL-3.0", d: "Open source" },
+              { t: "Free", d: "No subscription" },
+              { t: "No telemetry", d: "No usage data sent" },
             ].map((s, i) => (
               <li
-                class="flex size-32 flex-col items-center justify-center rounded-full bg-white text-center shadow-sm ring-1 ring-black/5"
+                class="flex size-32 flex-col items-center justify-center rounded-full bg-white text-center shadow-md"
                 data-reveal
                 style={`--d: ${150 + i * 120}ms`}
               >
-                <span class={`mb-2 size-2.5 rounded-full ${s.dot}`} />
                 <span class="text-[17px] font-medium tracking-[-0.02em]">{s.t}</span>
                 <span class="mt-1 text-[12.5px] text-muted-foreground">{s.d}</span>
               </li>

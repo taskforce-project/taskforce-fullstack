@@ -63,7 +63,7 @@ const AI_TIERS = [
           </p>
         </div>
       ) : (
-        <div class="anim-fade-up mt-10 flex max-w-2xl flex-col items-center gap-4 rounded-xl bg-white/80 px-6 py-6 shadow-sm ring-1 ring-black/5 backdrop-blur sm:px-8" style="--d: 200ms">
+        <div class="anim-fade-up mt-10 flex max-w-2xl flex-col items-center gap-4 rounded-xl bg-white/85 px-6 py-6 shadow-md backdrop-blur sm:px-8" style="--d: 200ms">
           <p class="flex items-center gap-2 font-medium text-ink-yellow">
             <Bell className="size-4" aria-hidden="true" /> The first desktop release is not published yet
           </p>
@@ -134,7 +134,7 @@ const AI_TIERS = [
                             )}
                           </div>
                           {asset ? (
-                            <a href={asset.url} class:list={["btn btn-sm", f.os === "windows" ? "btn-secondary" : "btn-primary"]} aria-label={`Download for ${f.name}, ${p.detail}`}>
+                            <a href={asset.url} class="btn btn-secondary btn-sm" aria-label={`Download for ${f.name}, ${p.detail}`}>
                               <Download aria-hidden="true" />
                             </a>
                           ) : (
@@ -192,7 +192,7 @@ const AI_TIERS = [
           <tbody>
             {
               AI_TIERS.map((t, i) => (
-                <tr class="transition-colors hover:bg-paper">
+                <tr class="transition-colors hover:bg-muted">
                   <td class:list={["px-6 py-4 font-medium", i < AI_TIERS.length - 1 && "border-b border-border"]}>{t.pc}</td>
                   <td class:list={["px-6 py-4 text-muted-foreground", i < AI_TIERS.length - 1 && "border-b border-border"]}>{t.model}</td>
                   <td class:list={["px-6 py-4 text-muted-foreground", i < AI_TIERS.length - 1 && "border-b border-border"]}>{t.good}</td>
@@ -373,8 +373,8 @@ const AI_TIERS = [
     margin: 0.45rem 0;
     padding: 0.5rem 0.75rem;
     overflow-x: auto;
-    border-radius: 8px;
-    background: var(--muted);
+    border-radius: var(--radius-lg);
+    background: var(--background);
     color: var(--foreground);
     font-size: 12.5px !important;
     white-space: nowrap;

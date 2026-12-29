@@ -132,10 +132,10 @@ const FAQ: FaqItem[] = [
   {/* la fiche « en un coup d'œil » */}
   <section class="pt-10">
     <div class="container-site">
-      <dl class="grid gap-px overflow-hidden rounded-2xl bg-border shadow-sm ring-1 ring-border sm:grid-cols-2 lg:grid-cols-3" data-reveal>
+      <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-reveal>
         {
           FACTS.map((f) => (
-            <div class="flex flex-col gap-2 bg-white p-6 sm:p-7">
+            <div class="card-white flex flex-col gap-1.5 p-6">
               <dt class="t-label">{f.k}</dt>
               <dd class="text-[19px] font-medium tracking-[-0.02em]">{f.v}</dd>
             </div>
@@ -198,7 +198,7 @@ const FAQ: FaqItem[] = [
           >
             <Fragment slot="title">Nothing leaves <span class="t-word">without your say.</span></Fragment>
           </SectionHead>
-          <dl class="divide-y divide-black/[0.06] rounded-xl bg-white px-6 shadow-sm" data-reveal style="--d: 100ms">
+          <dl class="divide-y divide-border rounded-xl bg-white px-6 shadow-md" data-reveal style="--d: 100ms">
             {
               OUTBOUND.map((r) => (
                 <div class="grid gap-1 py-4 sm:grid-cols-[11rem_1fr] sm:gap-6">
@@ -228,7 +228,7 @@ const FAQ: FaqItem[] = [
           {
             AGENT_LIMITS.map((t) => (
               <li class="flex items-start gap-3 py-4 text-[16px] leading-relaxed">
-                <Check className="mt-1 size-4 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />
+                <Check className="mt-1 size-4 shrink-0 text-ink-green" strokeWidth={2.5} aria-hidden="true" />
                 {t}
               </li>
             ))

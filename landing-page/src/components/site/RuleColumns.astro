@@ -1,7 +1,7 @@
 ---
 /**
- * Colonnes séparées par des filets (façon Duna) : une pastille d'icône, un titre, un texte, un lien en option. Pas de
- * cartes : de l'air et des filets. Trois ou quatre colonnes.
+ * Colonnes : une pastille d'icône, un titre, un texte, un lien en option, chacune sur sa surface douce plutôt
+ * qu'entre des filets. Trois ou quatre colonnes.
  */
 import { ArrowRight, ArrowUpRight, type LucideIcon } from "lucide-react";
 
@@ -25,23 +25,23 @@ const four = cols === 4;
 
 <ul
   class:list={[
-    "grid gap-y-10 border-t border-border pt-10 md:pt-12",
-    four ? "sm:grid-cols-2 sm:gap-x-10 lg:grid-cols-4 lg:gap-x-0 lg:divide-x lg:divide-border" : "md:grid-cols-3 md:divide-x md:divide-border",
+    "grid gap-3",
+    four ? "sm:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3",
     cls,
   ]}
 >
   {
     items.map((it, i) => (
       <li
-        class:list={["flex flex-col gap-4", four ? "lg:px-7 lg:first:pl-0 lg:last:pr-0" : "md:px-8 md:first:pl-0 md:last:pr-0"]}
+        class:list={["card-white flex flex-col gap-3 p-6", !four && "lg:p-7"]}
         data-reveal
         style={`--d: ${i * 80}ms`}
       >
-        <span class={`flex size-10 items-center justify-center rounded-lg ${it.tint}`}>
-          <it.icon className="size-5" strokeWidth={1.8} aria-hidden="true" />
+        <span class={`flex size-9 items-center justify-center rounded-lg ${it.tint}`}>
+          <it.icon className="size-[18px]" strokeWidth={1.8} aria-hidden="true" />
         </span>
-        <p class="t-h4 mt-2">{it.title}</p>
-        <p class="t-body">{it.text}</p>
+        <p class="t-h4 mt-3">{it.title}</p>
+        <p class="t-small">{it.text}</p>
         {it.link && (
           <a
             href={it.link.href}

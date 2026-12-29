@@ -16,7 +16,7 @@ interface Props {
 const { bg, label, id } = Astro.props;
 ---
 
-<section id={id} class="relative isolate overflow-hidden scroll-mt-16">
+<section id={id} class="on-paint relative isolate overflow-hidden scroll-mt-16">
   <Backdrop name={bg} class="inset-0" veil="center" />
   <div class="container-site relative flex min-h-[540px] flex-col items-center justify-center py-24 text-center sm:min-h-[600px]">
     <span data-reveal><Pill tone="glass">{label}</Pill></span>
