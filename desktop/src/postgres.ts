@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import { log } from "./log";
@@ -17,6 +17,49 @@ export const DATABASE_USER = "taskforce";
 export function postmasterReady(pidFile: string, pid: number | undefined): boolean {
   const lines = pidFile.split(/\r?\n/);
   return pid !== undefined && Number(lines[0]) === pid && lines[7]?.trim() === "ready";
+}
+
+/**
+ * Ce que PostgreSQL crée lui-même dans `base/` : template1 (1), template0 (4) et postgres (5), à OID fixe, et le
+ * dossier de ses fichiers temporaires. Toute base créée ensuite, dont celle de l'app, a un OID d'au moins 16384.
+ */
+const SYSTEM_ENTRIES = new Set(["1", "4", "5", "pgsql_tmp"]);
+
+/**
+ * Cluster dont la création s'est arrêtée en route, au premier lancement hors Store (délai dépassé, panne, poste
+ * éteint) : PG_VERSION est là, mais `base/` ne contient que ce que PostgreSQL crée lui-même. La base de l'app n'y a donc
+ * jamais été créée, et rien de la personne ne peut s'y trouver. initdb crée `base/` avant PG_VERSION : un `base/` absent
+ * ou illisible ne vient pas d'une création coupée, et la réponse est non.
+ */
+export function unfinishedCluster(cluster: string): boolean {
+  if (!existsSync(join(cluster, "PG_VERSION"))) return false;
+  let entries: string[];
+  try {
+    entries = readdirSync(join(cluster, "base"));
+  } catch {
+    return false;
+  }
+  return entries.every((entry) => SYSTEM_ENTRIES.has(entry));
+}
+
+/**
+ * Met de côté un cluster dont la création s'est arrêtée en route, sous un autre nom, sans rien effacer. Rend le nouveau
+ * nom, ou null si le renommage est refusé : le cluster reste alors en place, et le démarrage dit ce qui bloque.
+ */
+export async function setAsideUnfinished(
+  cluster: string,
+  now: Date = new Date(),
+  rename: (from: string, to: string) => Promise<void> = renameDir,
+): Promise<string | null> {
+  const aside = `${cluster}.unfinished-${now.toISOString().slice(0, 19).replace(/:/g, "-")}`;
+  try {
+    await rename(cluster, aside);
+  } catch (error) {
+    log.warn(`The unfinished database could not be set aside: ${(error as Error).message}`);
+    return null;
+  }
+  log.warn(`A first start stopped before the database was ready: it is kept, untouched, in ${aside}`);
+  return aside;
 }
 
 /** Erreur de démarrage lisible, la sortie de PostgreSQL en fin de message. */
@@ -72,9 +115,20 @@ export class EmbeddedPostgres {
     return existsSync(join(this.cluster, "PG_VERSION"));
   }
 
-  /** Crée le cluster au premier lancement du compte (quelques secondes, une seule fois). */
+  /** Un premier lancement coupé a laissé un cluster où la base de l'app n'a jamais été créée (unfinishedCluster). */
+  get unfinished(): boolean {
+    return unfinishedCluster(this.cluster);
+  }
+
+  /**
+   * Crée le cluster au premier lancement du compte (quelques secondes, une seule fois). Un cluster resté inachevé est
+   * mis de côté, puis refait ; s'il ne peut pas l'être, il reste tel quel.
+   */
   async init(): Promise<void> {
-    if (this.initialized) return;
+    if (this.initialized) {
+      // Un cluster qui a servi, ou qui n'a pas pu être mis de côté, reste tel quel.
+      if (!this.unfinished || !(await this.setAside())) return;
+    }
     mkdirSync(join(this.cluster, ".."), { recursive: true });
     rmSync(this.cluster, { recursive: true, force: true });
     if (this.packaged) await this.copyEmptyCluster();
@@ -96,7 +150,9 @@ export class EmbeddedPostgres {
         // Locale intégrée : même tri et mêmes majuscules sur Windows, macOS et Linux, sans ICU.
         "--locale-provider=builtin",
         "--builtin-locale=C.UTF-8",
-      ], { env: this.env(), timeoutMs: 120_000 });
+      // Un poste lent, ou un antivirus qui lit chaque fichier écrit, peut y passer plusieurs minutes. Coupé, initdb
+      // laisse un cluster inachevé (cf. unfinishedCluster).
+      ], { env: this.env(), timeoutMs: 5 * 60_000 });
       if (result.code !== 0) throw new Error(`initdb failed: ${result.output.trim().slice(-500)}`);
     } finally {
       rmSync(pwfile, { force: true });
@@ -194,17 +250,40 @@ export class EmbeddedPostgres {
   }
 
   /**
+   * Met de côté le cluster inachevé, arrêté d'abord : un serveur resté dessus d'un essai précédent le garde verrouillé.
+   * Ce cluster ne contient que les bases du système, donc l'arrêt immédiat, si l'arrêt normal n'en vient pas à bout,
+   * n'y perd rien. Rend vrai quand le cluster a été mis de côté.
+   */
+  private async setAside(): Promise<boolean> {
+    await this.stopLeftover();
+    if (await this.running()) {
+      log.warn("The database left by an interrupted first start did not stop: stopping it at once");
+      await runCommand(postgresTool("pg_ctl"), ["-D", this.cluster, "-m", "immediate", "-w", "-t", "30", "stop"], {
+        env: this.env(),
+        timeoutMs: 45_000,
+      }).catch((error: Error) => ({ code: -1, output: error.message }));
+    }
+    return (await setAsideUnfinished(this.cluster)) !== null;
+  }
+
+  /**
+   * Un serveur tourne sur ce cluster. pg_ctl status : 0 quand le serveur tourne, 3 quand il ne tourne pas (fichier de
+   * verrou périmé, que PostgreSQL remplace lui-même).
+   */
+  private async running(): Promise<boolean> {
+    if (!existsSync(join(this.cluster, "postmaster.pid"))) return false;
+    const status = await runCommand(postgresTool("pg_ctl"), ["-D", this.cluster, "status"], { env: this.env(), timeoutMs: 15_000 })
+      .catch((error: Error) => ({ code: -1, output: error.message }));
+    return status.code === 0;
+  }
+
+  /**
    * Base restée ouverte par une session arrêtée de force (plantage, fin de tâche) : pg_ctl la lance hors du groupe de
    * processus de l'app, elle survit donc à l'app et garde le cluster verrouillé, et le démarrage échouerait. Personne
    * d'autre ne se sert de ce cluster : on l'arrête avant de démarrer.
    */
   private async stopLeftover(): Promise<void> {
-    if (!existsSync(join(this.cluster, "postmaster.pid"))) return;
-    const status = await runCommand(postgresTool("pg_ctl"), ["-D", this.cluster, "status"], { env: this.env(), timeoutMs: 15_000 })
-      .catch((error: Error) => ({ code: -1, output: error.message }));
-    // pg_ctl status : 0 quand le serveur tourne, 3 quand il ne tourne pas (fichier de verrou périmé, que PostgreSQL
-    // remplace lui-même).
-    if (status.code !== 0) return;
+    if (!(await this.running())) return;
     log.warn("The database was still running from a previous session: stopping it");
     await this.stop();
   }

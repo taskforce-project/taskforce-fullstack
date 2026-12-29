@@ -94,7 +94,8 @@ export async function startStack(profile: Profile, account: Account | undefined,
   const avatar = downloadAccountAvatar(online ? account?.avatarUrl : undefined, dataDir);
 
   try {
-    const fresh = !database.initialized;
+    // Un cluster resté inachevé par un premier lancement coupé est refait : rien à copier avant une mise à jour.
+    const fresh = !database.initialized || database.unfinished;
     if (fresh) onStep("Preparing your workspace for the first time");
     await database.init();
     onStep("Starting the database");
