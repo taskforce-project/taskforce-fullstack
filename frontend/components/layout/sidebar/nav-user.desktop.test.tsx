@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   bridge: { signedIn: false } as { signedIn?: boolean; account?: () => Promise<{ signedIn: boolean; email: string }> },
   email: "local-1f0c@local.invalid",
   logout: vi.fn().mockResolvedValue(undefined),
+  accounts: true,
 }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }), usePathname: () => "/acme", useParams: () => ({ workspace: "acme" }) }))
 vi.mock("next-themes", () => ({ useTheme: () => ({ theme: "system", setTheme: vi.fn() }) }))
@@ -22,6 +23,8 @@ vi.mock("@/lib/desktop", async (importOriginal) => ({
   IS_DESKTOP: true,
   desktopBridge: () => state.bridge,
 }))
+// Les comptes en ligne, allumés sauf mention (lib/desktop-accounts.ts a ses propres essais).
+vi.mock("@/lib/desktop-accounts", () => ({ desktopAccountsOn: () => state.accounts }))
 
 import { NavUser } from "./nav-user"
 import { SidebarProvider } from "@/components/ui/sidebar"
@@ -44,6 +47,7 @@ describe("NavUser in the desktop app", () => {
     vi.clearAllMocks()
     state.bridge = { signedIn: false }
     state.email = "local-1f0c@local.invalid"
+    state.accounts = true
     useSettingsStore.setState({ openSettings })
     useWorkspaceStore.setState({ workspaces: [], activeWorkspace: null, workspacesLoaded: true })
     useDesktopAccountStore.setState({ account: null, signingIn: false, error: null })
@@ -89,5 +93,21 @@ describe("NavUser in the desktop app", () => {
     await openMenu()
 
     expect(screen.getByRole("menuitem", { name: "Log out" })).toBeInTheDocument()
+  })
+
+  it("offers neither Sign in nor Log out while online accounts are off, with or without an account", async () => {
+    state.accounts = false
+    for (const signedIn of [false, true]) {
+      state.bridge = { signedIn }
+      state.email = signedIn ? "grace@example.com" : "local-1f0c@local.invalid"
+      const user = userEvent.setup()
+      const view = render(<SidebarProvider><NavUser /></SidebarProvider>)
+      await user.click(screen.getByRole("button", { name: /Grace Hopper/ }))
+
+      expect(screen.getByRole("menuitem", { name: "Settings" })).toBeInTheDocument()
+      expect(screen.queryByRole("menuitem", { name: "Sign in" })).not.toBeInTheDocument()
+      expect(screen.queryByRole("menuitem", { name: "Log out" })).not.toBeInTheDocument()
+      view.unmount()
+    }
   })
 })

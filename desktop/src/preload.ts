@@ -13,6 +13,7 @@ interface Bootstrap {
   onboardedOnline: boolean;
   updates: "app" | "store";
   voice: boolean;
+  accounts: boolean;
 }
 
 const bootstrap = ipcRenderer.sendSync("desktop:bootstrap") as Bootstrap;
@@ -26,6 +27,8 @@ contextBridge.exposeInMainWorld("taskforceDesktop", {
   signedIn: bootstrap.signedIn === true,
   onboardedOnline: bootstrap.onboardedOnline === true,
   updates: bootstrap.updates === "store" ? "store" : "app",
+  // Les comptes en ligne de la coque (online-accounts.ts) ; l'interface ne les montre que si sa construction les allume.
+  accounts: bootstrap.accounts === true,
   signOut: (): Promise<void> => ipcRenderer.invoke("desktop:sign-out"),
   // Sans compte jusque-là : la connexion dans le navigateur relie un compte au travail de ce poste, puis l'app se relance.
   // Le travail fait sans compte, ou d'un autre compte, ne se relie qu'avec l'accord de la personne : la connexion rend

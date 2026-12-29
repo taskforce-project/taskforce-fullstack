@@ -93,6 +93,8 @@ jobs:
         working-directory: frontend
         env:
           NEXT_PUBLIC_DESKTOP: 'true'
+          # Online accounts: the same as PRODUCTION_ACCOUNTS in desktop/src/online-accounts.ts (a test compares them).
+          NEXT_PUBLIC_ACCOUNTS: 'false'
           NEXT_TELEMETRY_DISABLED: '1'
         run: |
           npm ci --no-audit --no-fund

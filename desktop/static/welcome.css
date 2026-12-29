@@ -1,0 +1,16 @@
+/* Ce que seul l'accueil (signin.html) ajoute à l'écran de la coque (shell.css) : le travail d'une version d'avant,
+   comptes éteints, et sa confirmation. À part de shell.css, dont les images du panneau de l'installeur sont tirées : ces
+   règles ne touchent pas au panneau. */
+
+/* Au-dessus du nom : une adresse longue passe à la ligne. L'adresse où écrire se sélectionne, pour la copier. */
+.earlier { display: grid; gap: 10px; }
+.actions button.wrap { height: auto; min-height: 40px; padding: 9px 12px; white-space: normal; overflow-wrap: anywhere; }
+.selectable { user-select: text; -webkit-app-region: no-drag; cursor: text; color: var(--ink); }
+
+/* La confirmation, par-dessus l'accueil. */
+dialog { -webkit-app-region: no-drag; box-sizing: border-box; width: min(400px, calc(100% - 48px)); padding: 24px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); }
+dialog[open] { display: grid; gap: 16px; }
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+dialog p { margin: 0; color: var(--muted); }

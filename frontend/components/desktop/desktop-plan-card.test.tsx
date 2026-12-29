@@ -12,13 +12,13 @@ const PAID: LicenseStatus = { state: "ACTIVE", plan: "TEAM", organization: "Anal
   expiresAt: "2027-01-06T10:00:00", endsAt: null, graceUntil: null, renewsAt: "2027-01-31T00:00:00", paymentFailed: false }
 const TRIAL: LicenseStatus = { ...PAID, plan: "TRIAL", endsAt: "2027-01-20T00:00:00", renewsAt: null }
 
-function installBridge() {
+function installBridge(accounts = true) {
   const billing = {
     checkout: vi.fn().mockResolvedValue({ ok: true }),
     portal: vi.fn().mockResolvedValue({ ok: true }),
     refreshLicense: vi.fn().mockResolvedValue(undefined),
   }
-  ;(window as Window & { taskforceDesktop?: unknown }).taskforceDesktop = { billing }
+  ;(window as Window & { taskforceDesktop?: unknown }).taskforceDesktop = { billing, accounts }
   return billing
 }
 
@@ -26,9 +26,10 @@ function installBridge() {
  * La carte, sa licence lue du backend local (simulé) et le compte du moment, connecté ou non ; l'équipe en vente, comme
  * dans le kit d'essai du paiement, sauf si le cas dit le contraire.
  */
-async function load(status: LicenseStatus, signedIn = true, onSale = true) {
+async function load(status: LicenseStatus, signedIn = true, onSale = true, accounts = true) {
   vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
   if (onSale) vi.stubEnv("NEXT_PUBLIC_TEAM_ON_SALE", "true")
+  if (accounts) vi.stubEnv("NEXT_PUBLIC_ACCOUNTS", "true")
   vi.resetModules()
   const service = await import("@/lib/api/license-service")
   vi.mocked(service.getLicenseStatus).mockResolvedValue(status)
@@ -156,6 +157,34 @@ describe("DesktopPlanCard: paying for the team, and managing what it pays", () =
 
     expect(await screen.findByText("Free")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+  })
+
+  it("acts as without an account while online accounts are off: nothing to check online, pay or manage", async () => {
+    const billing = installBridge(false)
+    const { DesktopPlanCard } = await load(PAID, true, true, false)
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Renews on 31 January 2027.")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Check for changes" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Manage subscription" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Upgrade to Team" })).not.toBeInTheDocument()
+    expect(billing.portal).not.toHaveBeenCalled()
+    expect(billing.refreshLicense).not.toHaveBeenCalled()
+  })
+
+  it("announces no team plan while online accounts are off", async () => {
+    installBridge(false)
+    const { DesktopPlanCard } = await load(FREE, false, false, false)
+
+    render(<DesktopPlanCard />)
+
+    expect(await screen.findByText("Free")).toBeInTheDocument()
+    expect(screen.queryByText(/Team/)).not.toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: "contact@taskforce-project.fr" })).not.toBeInTheDocument()
+    // Free, with no other offer to compare it with.
+    expect(screen.getByText("TaskForce is free.")).toBeInTheDocument()
+    expect(screen.queryByText(/on your own/)).not.toBeInTheDocument()
   })
 
   it("lets the owner of a paid team open the customer portal, says the renewal, and says why the portal did not open", async () => {

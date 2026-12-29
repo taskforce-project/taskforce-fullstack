@@ -7,6 +7,7 @@ import { Check, Copy, Loader2 } from "lucide-react"
 import { DesktopUpgradeDialog } from "@/components/desktop/desktop-upgrade-dialog"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { desktopAccountsOn } from "@/lib/desktop-accounts"
 import { billingAction, ownerManagesLine, TEAM_CONTACT, teamContactHref } from "@/lib/desktop-billing"
 import { cardLines, planName } from "@/lib/desktop-license"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
@@ -43,6 +44,10 @@ export const SHOW_READING_MS = 600
  * avec ou sans compte, elle dit ce que l'équipe apportera et l'adresse où dire son intérêt, lisible et sélectionnable,
  * en lien vers un e-mail dont l'objet est rempli, avec un bouton qui la copie. À la propriétaire d'un essai qui court,
  * qui a déjà ce que l'équipe apporte, seulement l'adresse.
+ *
+ * Comptes en ligne éteints (lib/desktop-accounts.ts), la carte fait comme sans compte connecté : ni relecture en ligne,
+ * ni paiement, ni portail ; l'offre gardée sur l'ordinateur se lit. Elle n'annonce pas d'offre d'équipe : le panneau du
+ * compte, au-dessus, dit où nous écrire.
  */
 export function DesktopPlanCard() {
   const t = usePreferencesStore((s) => s.t.desktopLicense)
@@ -56,7 +61,9 @@ export function DesktopPlanCard() {
   const checkPlan = useLicenseStore((s) => s.checkPlan)
   // La relecture demandée par « Check for changes » : en cours, puis ce qu'elle a donné.
   const [check, setCheck] = useState<"checking" | PlanCheck | null>(null)
-  const signedIn = useDesktopAccountStore((s) => s.account?.signedIn === true)
+  const connected = useDesktopAccountStore((s) => s.account?.signedIn === true)
+  const online = desktopAccountsOn()
+  const signedIn = connected && online
   const loadAccount = useDesktopAccountStore((s) => s.load)
   // La session fermée en ligne : la carte le dit, avec de quoi se reconnecter, comme le bloc du compte sans session.
   const signIn = useDesktopAccountStore((s) => s.signIn)
@@ -153,7 +160,7 @@ export function DesktopPlanCard() {
   }
   // Payer ou gérer demande un compte ; dire son intérêt, non.
   const offer = billingAction(status)
-  const action = signedIn || offer === "contact" ? offer : null
+  const action = signedIn || (online && offer === "contact") ? offer : null
   const ownerManages = ownerManagesLine(t, status)
   // Le paiement arrivé remplace le bouton du dialogue par « Manage subscription » : fermé, le dialogue rend le focus à
   // l'offre, qui dit la nouvelle.
@@ -169,7 +176,7 @@ export function DesktopPlanCard() {
         className="flex scroll-m-1 flex-col gap-1 rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
         <p className="text-sm text-foreground">{planName(t, status)}</p>
-        {cardLines(t, status).map((line) => (
+        {cardLines(t, status).map((line) => (!online && line === t.freeHint ? t.freeHintOff : line)).map((line) => (
           <p key={line} className="text-sm text-muted-foreground">{line}</p>
         ))}
         {ownerManages && <p className="text-sm text-muted-foreground">{ownerManages}</p>}
