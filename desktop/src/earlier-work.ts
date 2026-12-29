@@ -95,14 +95,14 @@ export interface EarlierWork {
  */
 export async function findEarlierWork(folders: readonly string[], options: {
   /** Les identifiants pour lesquels le poste garde le mot de passe d'une base. */
-  withPassword: readonly string[];
+  openableIds: readonly string[];
   /** La sortie de `USERS_QUERY` sur la base du dossier, avec le mot de passe de l'identifiant donné. */
   query: (folder: string, subject: string) => Promise<string>;
   issuer: string;
 }): Promise<EarlierWork[]> {
   const found: EarlierWork[] = [];
   for (const folder of folders) {
-    const subject = options.withPassword.find((id) => folderName(id) === folder);
+    const subject = options.openableIds.find((id) => folderName(id) === folder);
     const output = subject === undefined ? "" : await options.query(folder, subject).catch(() => "");
     const account = accountOfFolder(folder, readUsers(output), options.issuer);
     found.push(account && account.subject === subject ? { folder, account } : { folder });

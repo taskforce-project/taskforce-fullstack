@@ -385,7 +385,7 @@ let earlier: Promise<EarlierWork[]> | null = null;
 function earlierWork(): Promise<EarlierWork[]> {
   if (ACCOUNTS) return Promise.resolve([]);
   earlier ??= findEarlierWork(earlierFolders(accountsDir(), settings.profiles().map((profile) => profile.id)), {
-    withPassword: settings.withDatabasePassword(),
+    openableIds: settings.idsWithDatabaseKey(),
     query: (folder, subject) =>
       new EmbeddedPostgres(join(accountsDir(), folder), settings.secret(subject, "databasePassword") ?? "")
         .readOnce(USERS_QUERY)

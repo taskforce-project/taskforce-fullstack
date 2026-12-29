@@ -111,7 +111,7 @@ describe("settings: the work of an earlier version, accounts off", () => {
       "kc-bob": { encryptionKey: sealed("key-bob") },
       "kc-eve": { databasePassword: "not sealed by this computer" },
     });
-    assert.deepEqual(settings.withDatabasePassword(), ["kc-ada"]);
+    assert.deepEqual(settings.idsWithDatabaseKey(), ["kc-ada"]);
   });
 
   it("becomes a profile linked to the account read, with no account connected and no session", () => {

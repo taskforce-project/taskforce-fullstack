@@ -215,7 +215,7 @@ export const settings = {
   },
 
   /** Les identifiants dont le poste garde, lisible, le mot de passe d'une base (cf. `addEarlierWork`). */
-  withDatabasePassword(): string[] {
+  idsWithDatabaseKey(): string[] {
     return Object.keys(read().secrets ?? {}).filter((id) => this.secret(id, "databasePassword") !== undefined);
   },
 

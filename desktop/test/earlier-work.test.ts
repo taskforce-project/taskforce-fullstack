@@ -104,7 +104,7 @@ describe("earlier work: what the app finds on this computer", () => {
   it("opens a folder only with the password of its database and the account its database names", async () => {
     const asked: [string, string][] = [];
     const found = await findEarlierWork(folders, {
-      withPassword: [ADA],
+      openableIds: [ADA],
       query: async (folder, subject) => {
         asked.push([folder, subject]);
         return singleUserOutput([[GRACE, "grace@example.com", "Grace"], [ADA, "ada@example.com", "Ada"]]);
@@ -119,14 +119,14 @@ describe("earlier work: what the app finds on this computer", () => {
 
   it("keeps a folder closed when its database can't be read, or names another account", async () => {
     const failing = await findEarlierWork([folderName(ADA)], {
-      withPassword: [ADA],
+      openableIds: [ADA],
       query: () => Promise.reject(new Error("The database could not be read")),
       issuer: ISSUER,
     });
     assert.deepEqual(failing, [{ folder: folderName(ADA) }]);
 
     const other = await findEarlierWork([folderName(ADA)], {
-      withPassword: [ADA],
+      openableIds: [ADA],
       query: async () => singleUserOutput([[GRACE, "grace@example.com", "Grace"]]),
       issuer: ISSUER,
     });
@@ -137,7 +137,7 @@ describe("earlier work: what the app finds on this computer", () => {
     let reading = 0;
     let most = 0;
     await findEarlierWork(folders, {
-      withPassword: [ADA, GRACE],
+      openableIds: [ADA, GRACE],
       query: async () => {
         reading += 1;
         most = Math.max(most, reading);
