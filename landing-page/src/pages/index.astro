@@ -100,7 +100,7 @@ const FAQ: FaqItem[] = [
 
 <BaseLayout
   title="TaskForce: hand the work to AI, keep the proof"
-  description="Hand work to an AI, then show anyone what it did and what you allowed, with a record they can check. A free, open source desktop app."
+  description="Show anyone what the AI did and what you allowed, with a record they can check. A free, open source desktop app for Windows and Linux."
   software
   softwareVersion={release?.version}
 >
@@ -114,7 +114,7 @@ const FAQ: FaqItem[] = [
         <span class="block">Keep the proof.</span>
       </h1>
       <p class="t-lead anim-fade-up mt-8 max-w-[40rem]" style="--d: 140ms">
-        Hand work to an AI, then show anyone what it did and what you allowed, with a record they can check.
+        Show anyone what it did and what you allowed, with a record they can check.
       </p>
       <HeroDownload class="anim-fade-up mt-10" align="center" secondary={{ label: "Check a record yourself", href: "/proof" }} />
     </div>
@@ -164,7 +164,10 @@ const FAQ: FaqItem[] = [
           <a href="/proof" class="btn btn-primary btn-lg mt-9">
             Try to change a record <ArrowRight aria-hidden="true" />
           </a>
-          <p class="t-small mt-4">In your browser, on an example. Nothing is sent.</p>
+          <p class="t-small mt-4">
+            In your browser, on an example. Nothing is sent. Read also{" "}
+            <a href="/proof#limits" class="link-inline">what a record does not show</a>.
+          </p>
         </div>
         <div class="duo-stage flex items-center justify-center px-3 py-8 sm:px-10 sm:py-14">
           <Backdrop name="end" class="inset-0" parallax={0} />
