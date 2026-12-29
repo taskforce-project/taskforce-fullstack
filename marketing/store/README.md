@@ -9,7 +9,7 @@ The version without online accounts changes these fields, in Partner Center:
     the first line of "Good to know".
   - **What's new in this version**: the whole text. The Store served 1.2.3 until this version, so the text says what
     changed since 1.2.3, not only since the last desktop release.
-  - **Product features**: three new lines (the approval of the pull request, the record, the tools read only).
+  - **Product features**: three new lines (the approval of the pull request, the record, the read-only connections).
   - **Short description**: it opens with the same sentence as the description.
 - **Submission options**: **Notes for certification** (below): the app has no sign-in.
 

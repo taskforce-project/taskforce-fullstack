@@ -48,7 +48,7 @@ Plus de compte à créer : tapez votre nom et commencez. Votre travail d'une ver
 Les missions confiées à Claude Code avancent étape par étape : Understand, Plan, Do, Check, Hand over. Vous voyez chaque fichier modifié, commentez une ligne pour demander un changement, lui écrivez pendant qu'il travaille, ou l'arrêtez.
 Quand le travail est prêt, une validation peut le pousser et ouvrir sa pull request : la carte montre la branche, les commits, le nombre de fichiers modifiés et la pull request telle qu'elle sera ouverte. Vous choisissez Push and open the pull request, Push only ou Don't push.
 Chaque mission garde un dossier de ce que l'agent a fait et de ce que vous avez autorisé. Toute personne à qui vous le confiez peut le vérifier hors de l'app, avec le vérificateur open source.
-Les outils que vous connectez, comme Notion, Linear ou Google Drive, sont en lecture seule par défaut : les changements sont une option à cocher en les connectant.
+Un outil qui permet de ne demander que la lecture, comme Microsoft 365 ou Linear, se connecte en lecture seule : les changements sont une option à cocher en le connectant.
 
 ## Product features
 
@@ -56,7 +56,7 @@ Les outils que vous connectez, comme Notion, Linear ou Google Drive, sont en lec
 - Des tâches confiées à Claude Code, qui travaille sur votre ordinateur
 - Une validation pour pousser et ouvrir la pull request, montrée telle qu'elle sera ouverte
 - Un dossier de chaque mission, que toute personne à qui vous le confiez peut vérifier
-- Les outils connectés en lecture seule par défaut
+- Des connexions en lecture seule pour les outils qui le permettent, comme Microsoft 365 et Linear
 - Brain OS : des notes reliées entre elles et à vos projets
 - Vos données sur votre ordinateur, aucune donnée d'usage envoyée
 - Marche sans internet, sans compte

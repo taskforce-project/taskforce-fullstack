@@ -44,7 +44,7 @@ No account to create: type your name and start. Your work from an earlier versio
 Missions handed to Claude Code go step by step: Understand, Plan, Do, Check, Hand over. You see each file it changed, comment on a line to ask for changes, tell it something while it works, or stop it.
 When the work is ready, one approval can push it and open its pull request: the card shows the branch, the commits, how many files change and the pull request as it will be opened. You choose Push and open the pull request, Push only or Don't push.
 Each mission keeps a record of what the agent did and what you allowed. Anyone you share it with can check it outside the app, with the open source verifier.
-Tools you connect, such as Notion, Linear or Google Drive, read only by default: changes are an option you tick when you connect them.
+A tool that lets TaskForce ask for reading alone, such as Microsoft 365 or Linear, connects read only: changes are an option you tick when you connect it.
 
 ## Product features
 
@@ -52,7 +52,7 @@ Tools you connect, such as Notion, Linear or Google Drive, read only by default:
 - Hand tasks to Claude Code, which works on your computer
 - One approval to push and open the pull request, shown as it will be opened
 - A record of each mission, which anyone you share it with can check
-- Connected tools read only by default
+- Read-only connections for the tools that allow it, such as Microsoft 365 and Linear
 - Brain OS: notes linked to each other and to your projects
 - Your data on your computer, no usage data sent
 - Works offline, without an account
