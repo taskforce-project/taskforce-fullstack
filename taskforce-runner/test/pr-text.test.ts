@@ -8,9 +8,10 @@ import { after, describe, it } from "node:test";
 import type { Claim } from "../src/api.js";
 import type { RepoConfig } from "../src/config.js";
 import {
-  commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY, missionRange, pullRequestBody, pullRequestText, remoteBase, repoOfRemote,
-  withoutCoAuthors,
+  commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY, missionRange, originReadsWhereItPushes, pullRequestBody, pullRequestText, remoteBase,
+  remoteHead, repoOfRemote, withoutCoAuthors,
 } from "../src/git.js";
+import { pullRequestPaths } from "../src/changes.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
 
 // Ce que le runner écrit sur GitHub, rendu inerte (B2) : rien du texte d'un modèle ou d'une issue importée n'y agit.
@@ -396,6 +397,95 @@ describe("d'où se comptent les commits de la mission", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
       rmSync(remote, { recursive: true, force: true });
+    }
+  });
+
+  it("la base et la branche se lisent sur la ligne de leur référence exacte, jamais sur une autre qui finit de même", async () => {
+    const remote = mkdtempSync(join(tmpdir(), "tf-remote-ref-"));
+    const { dir, git, commit } = repo("tf-exact-ref-");
+    try {
+      execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", remote]);
+      commit("a.txt", "base");
+      const other = commit("o.txt", "Other");
+      const upstream = commit("u.txt", "Upstream work");
+      git("remote", "add", "origin", remote);
+      git("push", "--quiet", "origin", "main");
+      // Une référence qui finit comme la base, et qui sort avant elle dans `ls-remote`.
+      git("push", "--quiet", "origin", `${other}:refs/heads/a/refs/heads/main`, `${other}:refs/heads/a/refs/heads/tf/web-12`);
+      git("push", "--quiet", "origin", `${upstream}:refs/heads/tf/web-12`);
+      const config: RepoConfig = { path: dir, baseBranch: "main", setup: [], managed: false };
+      assert.match(execFileSync("git", ["-C", dir, "ls-remote", "origin", "refs/heads/main"], { encoding: "utf8" }).split("\n")[0] ?? "", /a\/refs\/heads\/main$/);
+      assert.equal(await remoteBase({ path: dir }, config), upstream);
+      assert.equal(await remoteHead({ path: dir, branch: "tf/web-12" }, config), upstream);
+      assert.equal(await remoteHead({ path: dir, branch: "web-12" }, config), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(remote, { recursive: true, force: true });
+    }
+  });
+
+  it("les fichiers de la carte se comptent comme GitHub : une base fusionnée n'y entre pas, un changement défait de la base y entre", async () => {
+    const remote = mkdtempSync(join(tmpdir(), "tf-remote-files-"));
+    const { dir, git, commit } = repo("tf-pr-files-");
+    const seed = mkdtempSync(join(tmpdir(), "tf-seed-"));
+    try {
+      execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", remote]);
+      for (const file of ["b.txt", "c.txt", "d.txt"]) writeFileSync(join(dir, file), `${file}0\n`);
+      git("add", "-A");
+      git("commit", "--quiet", "-m", "c0");
+      const base = git("rev-parse", "HEAD");
+      git("remote", "add", "origin", remote);
+      git("push", "--quiet", "origin", "main");
+      git("checkout", "--quiet", "-b", "tf/web-12");
+      // La base avance ailleurs : b, c et d changent.
+      execFileSync("git", ["clone", "--quiet", remote, seed]);
+      const other = (...args: string[]): string => execFileSync("git", ["-C", seed, ...args], { encoding: "utf8" }).trim();
+      for (const [key, value] of [["user.email", "person@example.com"], ["user.name", "Person"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"]]) other("config", key, value);
+      for (const file of ["b.txt", "c.txt", "d.txt"]) writeFileSync(join(seed, file), `${file}1\n`);
+      other("commit", "--quiet", "-am", "c1 on main");
+      other("push", "--quiet", "origin", "main");
+      // La mission ajoute x, fusionne la base, puis remet b comme au départ.
+      commit("x.txt", "m1 mission");
+      git("fetch", "--quiet", "origin");
+      git("merge", "--quiet", "--no-edit", "origin/main");
+      writeFileSync(join(dir, "b.txt"), "b.txt0\n");
+      git("commit", "--quiet", "-am", "m2 puts b back");
+      const head = git("rev-parse", "HEAD");
+      const config: RepoConfig = { path: dir, baseBranch: "main", setup: [], managed: false };
+      const upstream = await remoteBase({ path: dir }, config);
+      assert.equal(upstream, other("rev-parse", "HEAD"));
+      assert.deepEqual((await pullRequestPaths(dir, upstream ?? base, head))?.sort(), ["b.txt", "x.txt"]);
+      assert.deepEqual((await commitsOf({ path: dir, baseSha: base }, head, upstream))?.map((c) => c.message.split("\n")[0]),
+        ["m1 mission", "Merge remote-tracking branch 'origin/main' into tf/web-12", "m2 puts b back"]);
+      assert.equal(await pullRequestPaths(dir, "0".repeat(40), head), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(remote, { recursive: true, force: true });
+      rmSync(seed, { recursive: true, force: true });
+    }
+  });
+
+  it("le runner ne relit la base que là où `origin` pousse : une autre adresse, ou une de plus, et rien ne part", async () => {
+    const { dir, git } = repo("tf-origin-urls-");
+    try {
+      git("remote", "add", "origin", "https://github.com/acme/web.git");
+      assert.equal(await originReadsWhereItPushes(dir), true);
+      // La même, écrite autrement pour pousser.
+      git("remote", "set-url", "--push", "origin", "git@github.com:Acme/web.git");
+      assert.equal(await originReadsWhereItPushes(dir), true);
+      // Lire ailleurs que là où l'on pousse.
+      git("remote", "set-url", "origin", "https://github.com/acme/elsewhere.git");
+      assert.equal(await originReadsWhereItPushes(dir), false);
+      git("remote", "set-url", "origin", join(dir, "other.git"));
+      assert.equal(await originReadsWhereItPushes(dir), false);
+      // Pousser sur deux dépôts à la fois.
+      git("remote", "set-url", "origin", "https://github.com/acme/web.git");
+      git("remote", "set-url", "--add", "--push", "origin", "https://github.com/acme/copy.git");
+      assert.equal(await originReadsWhereItPushes(dir), false);
+      git("remote", "remove", "origin");
+      assert.equal(await originReadsWhereItPushes(dir), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

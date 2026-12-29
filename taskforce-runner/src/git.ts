@@ -397,6 +397,31 @@ export async function originRepo(dir: string): Promise<string | null> {
 }
 
 /**
+ * `origin` lit et pousse sur un seul et même dépôt GitHub, chacune de ses adresses comprise (`url`, `pushurl`, `insteadOf`) :
+ * la base et la branche se relisent là où la branche part. Faux sinon, et rien ne part.
+ */
+export async function originReadsWhereItPushes(dir: string): Promise<boolean> {
+  const urls = async (...flags: string[]): Promise<string[]> =>
+    (await runOrThrow("git", ["-C", dir, "remote", "get-url", ...flags, "--all", "origin"]).catch(() => ""))
+      .split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  const all = [...await urls(), ...await urls("--push")];
+  const repos = new Set(all.map((url) => repoOfRemote(url)?.toLowerCase() ?? null));
+  return all.length > 0 && repos.size === 1 && !repos.has(null);
+}
+
+/**
+ * Le commit qu'`origin` a pour une référence, sur la ligne de cette référence exactement : `ls-remote` prend une référence par
+ * sa fin, et `refs/heads/a/refs/heads/main` répond aussi à `refs/heads/main`. Null quand le dépôt ne répond pas ou ne l'a pas.
+ */
+async function originRef(dir: string, repo: RepoConfig, ref: string): Promise<string | null> {
+  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", dir, "ls-remote", "origin", ref], { timeoutMs: 2 * 60_000 })
+    .catch(() => "");
+  const line = out.split(/\r?\n/).map((row) => row.trim().split(/\s+/)).find((row) => row[1] === ref);
+  const sha = line?.[0] ?? "";
+  return isCommitSha(sha) ? sha : null;
+}
+
+/**
  * Les commits d'une mission jusqu'à `head` : depuis le commit d'où elle part, retenu au départ (`baseSha`), sans ce que le
  * dépôt a déjà sur sa branche de base ({@link remoteBase}). Jamais depuis `origin/<base>` : tout git du dépôt peut déplacer
  * cette référence, et un commit qu'elle couvrirait sortirait de la liste et de la réécriture, puis partirait quand même.
@@ -411,20 +436,15 @@ export function missionRange(worktree: Pick<Worktree, "baseSha">, head: string, 
  * se comptent alors depuis `baseSha` seul.
  */
 export async function remoteBase(worktree: Pick<Worktree, "path">, repo: RepoConfig): Promise<string | null> {
-  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "ls-remote", "origin", `refs/heads/${repo.baseBranch}`],
-    { timeoutMs: 2 * 60_000 }).catch(() => "");
-  const sha = out.split(/\s+/)[0] ?? "";
-  if (!isCommitSha(sha)) return null;
+  const sha = await originRef(worktree.path, repo, `refs/heads/${repo.baseBranch}`);
+  if (sha === null) return null;
   const here = await run("git", ["-C", worktree.path, "cat-file", "-e", `${sha}^{commit}`]);
   return here.code === 0 ? sha : null;
 }
 
 /** Le commit de la branche sur le dépôt, relu après la poussée ; null quand le dépôt ne l'a pas. */
 export async function remoteHead(worktree: Pick<Worktree, "path" | "branch">, repo: RepoConfig): Promise<string | null> {
-  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "ls-remote", "origin", `refs/heads/${worktree.branch}`],
-    { timeoutMs: 2 * 60_000 }).catch(() => "");
-  const sha = out.split(/\s+/)[0] ?? "";
-  return isCommitSha(sha) ? sha : null;
+  return originRef(worktree.path, repo, `refs/heads/${worktree.branch}`);
 }
 
 /** La tête d'une pull request, relue sur GitHub après son ouverture ; null quand elle ne se lit pas. */

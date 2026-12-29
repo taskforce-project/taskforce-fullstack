@@ -20,7 +20,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { runAgent, type AgentOutcome } from "./agent.js";
 import { ApiError, TaskforceApi, type Claim, type Delivery, type Ruling, type RunResult } from "./api.js";
 import { askInTaskForce, requestDecision } from "./approvals.js";
-import { ChangeTracker, changedPaths, liveIndexPath, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
+import { ChangeTracker, changedPaths, liveIndexPath, pullRequestPaths, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
 import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
 import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
@@ -31,7 +31,8 @@ import {
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
-  commitsOf, finalizeCommits, gitIdentity, headSha, openPullRequest, originRepo, prepareWorktree, pullRequestHead, pullRequestText, pushBranch, remoteBase, remoteHead,
+  commitsOf, finalizeCommits, gitIdentity, headSha, openPullRequest, originReadsWhereItPushes, originRepo, prepareWorktree, pullRequestHead, pullRequestText,
+  pushBranch, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
 import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
@@ -307,15 +308,21 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         let url: string | undefined = followUp?.pullRequestUrl ?? undefined;
         const opens = config.openPullRequest && !url;
         const head = await headSha(worktree.path);
-        // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2).
+        // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2), et le runner relit la base
+        // et la branche là où elle part : `origin` lit et pousse sur ce seul dépôt.
         const origin = await originRepo(worktree.path);
-        const elsewhere = origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
+        const split = !(await originReadsWhereItPushes(worktree.path));
+        const elsewhere = split || origin === null || origin.toLowerCase() !== (claim.repoFullName ?? "").toLowerCase();
+        // La base telle que le dépôt la donne, lue une fois pour toute la carte : ses commits et ses fichiers se comptent sur elle.
+        const remote = opens && !elsewhere ? await remoteBase(worktree, repo) : null;
         // Les commits que la pull request montrera, que la personne lit sur la carte : trop longs pour elle, pas d'accord unique.
-        const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head, await remoteBase(worktree, repo)) : null;
+        const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head, remote) : null;
         // Une pull request suivra, mais ses commits ne tiennent pas sur la carte : la poussée se demande seule, et dit combien.
         const unshown = opens && !elsewhere && shownCommits === null && commits > 0 ? commits : undefined;
-        // Combien de fichiers partent, que la carte dit en tête ; seulement là où elle montre la pull request.
-        const files = shownCommits ? (await changedPaths(worktree.path, worktree.baseSha)).length : undefined;
+        // Combien de fichiers la pull request changera, comptés comme GitHub les compte, que la carte dit en tête ; seulement là
+        // où elle montre la pull request. L'accord le couvre avec le reste.
+        const paths = shownCommits ? await pullRequestPaths(worktree.path, remote ?? worktree.baseSha, head) : null;
+        const files = paths ? paths.length : undefined;
         // La visibilité se lit juste avant la carte, puis de nouveau juste avant de pousser : un dépôt devenu public pendant la
         // mission ne s'y dit pas privé, et un dépôt qui change entre l'accord et la poussée ne reçoit rien ; la carte se
         // redemande à la visibilité du moment.
@@ -339,7 +346,9 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                 head, base: baseBranch, repo: claim.repoFullName, commits: shownCommits, ...(files !== undefined ? { files } : {}),
               }
               : undefined;
-            const verdict: PushVerdict = elsewhere
+            const verdict: PushVerdict = split
+              ? { go: false, why: `the worktree reads its repository at another address than the one it pushes to, so TaskForce cannot read what ${claim.repoFullName} already has` }
+              : elsewhere
               ? { go: false, why: `the worktree pushes to ${origin ?? "a repository that is not on GitHub"}, not to ${claim.repoFullName}` }
               : await judgePush(rules, pushFacts, "git push", shownDelivery
                 ? `Push the branch ${branch} to ${where} and open a pull request${again}`
