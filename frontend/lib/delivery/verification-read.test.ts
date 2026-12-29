@@ -294,7 +294,7 @@ describe("2. What the agent read (ADR-032)", () => {
     { format: "taskforce-evidence/2" })
     const texts = sectionLines(file, "read").map((l) => l.text)
 
-    expect(texts[0]).toBe("Cortex tried to read the web, and read nothing: 1 refused, 1 with no answer in the record.")
+    expect(texts[0]).toBe("TaskForce's assistant tried to read the web, and read nothing: 1 refused, 1 with no answer in the record.")
     expect(texts).toContain("Asked before reading https://a.example/, at 2026-12-06 10:42 UTC: the record holds no answer, so it was not read.")
     expect(texts).toContain("Asked before reading https://b.example/, at 2026-12-06 10:42 UTC: no one answered in time, so it was not read.")
   })
@@ -342,7 +342,7 @@ describe("what the page says of a record whose reading of the web does not hold"
 
     expect(alertLines(verdict).map((l) => l.text)).toEqual(expect.arrayContaining([
       "Event 2 says a page is on b.example, and its address gives a.example: the record does not hold.",
-      "After the agent read the web (event 2), an action does not carry what it read (event 5): the floor could not have asked about it, so the record does not hold.",
+      "After the agent read the web (event 2), event 5 does not say the agent had what it read in hand: TaskForce could not ask before the agent acted on it.",
     ]))
     expect(verdict.map((l) => l.text)).toContain(
       "A reading of the web has no decision in this record that judged it (event 4): a gap in the record can explain it.")
@@ -357,9 +357,9 @@ describe("what the page says of a record whose reading of the web does not hold"
     const written = chained([started(null), decision(1)], { format: "taskforce-evidence/2" })
 
     expect(alertLines(verdictLines(verificationPage(one, await checkRecord(one, null)), t)).map((l) => l.text)).toContain(
-      "The task was imported from notion, written there by anyone, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The task was imported from notion, written there by anyone, and event 2 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
     expect(alertLines(verdictLines(verificationPage(two, await checkRecord(two, null)), t)).map((l) => l.text)).toContain(
-      "The task was imported from notion, written there by anyone, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+      "The task was imported from notion, written there by anyone, and 2 events (2, 3) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
     expect(alertLines(verdictLines(verificationPage(written, await checkRecord(written, null)), t)).map((l) => l.text).join(" "))
       .not.toMatch(/content from outside/)
   })
@@ -374,9 +374,9 @@ describe("what the page says of a record whose reading of the web does not hold"
     }
 
     expect(await alerts([started(true), decision(1)])).toContain(
-      "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "An agent wrote the task through TaskForce, and event 2 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(true), decision(1), decision(2)])).toContain(
-      "An agent wrote the task through TaskForce, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+      "An agent wrote the task through TaskForce, and 2 events (2, 3) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
     expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     // La page le dit avec la demande, en sa ligne (R159 de #595).
@@ -418,16 +418,16 @@ describe("what the page says of a record whose reading of the web does not hold"
     const alerts = async (events: Array<Record<string, unknown>>) => alertLines(verdictLines(await page(events), t)).map((l) => l.text)
 
     expect(await alerts([started({ commentByAgent: true }), decision(1)])).toContain(
-      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and event 2 does not say the agent had that comment in hand: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started({ commentByAgent: true }), decision(1), decision(2)])).toContain(
-      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and 2 events (2, 3) do not say the agent had that comment in hand: TaskForce could not ask before the agent acted on them.")
     expect((await alerts([started({ commentByAgent: false }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     expect((await alerts([started({ commentByAgent: "true" }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     // Le texte de la tâche et un commentaire : la ligne nomme le texte, la demande dit les deux.
     const both = await page([started({ writtenByAgent: true, commentByAgent: true }), decision(1)])
     const bothAlerts = alertLines(verdictLines(both, t)).map((l) => l.text)
     expect(bothAlerts).toContain(
-      "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "An agent wrote the task through TaskForce, and event 2 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
     expect(bothAlerts.join(" ")).not.toMatch(/wrote a comment/)
     expect(both.request.commentByAgent).toBe(true)
     expect((verificationSections(both, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text))
@@ -447,8 +447,8 @@ describe("what the page says of a record whose reading of the web does not hold"
     }
 
     expect(await alerts("ALLOWED")).toContain(
-      "After the agent read the web (event 5), an action does not carry what it read (event 6): the floor could not have asked about it, so the record does not hold.")
-    expect((await alerts("DENIED")).join(" ")).not.toMatch(/does not carry/)
+      "After the agent read the web (event 5), event 6 does not say the agent had what it read in hand: TaskForce could not ask before the agent acted on it.")
+    expect((await alerts("DENIED")).join(" ")).not.toMatch(/does not say the agent had/)
   })
 
   it("a follow-up that starts with content from outside: every action of the agent carries it (R159 of #570, B3)", async () => {
@@ -462,18 +462,18 @@ describe("what the page says of a record whose reading of the web does not hold"
     }
 
     expect(await alerts([started(["session"]), decision(1)])).toContain(
-      "The mission continues mission 41 with the conversation it resumes in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The mission continues mission 41 with the conversation it resumes in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(["session", "web"]), decision(1), decision(2)])).toContain(
-      "The mission continues mission 41 with the conversation it resumes and what its chain read on the web in hand from its start, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+      "The mission continues mission 41 with the conversation it resumes and what its chain read on the web in hand from its start, and 2 events (2, 3) do not say so: TaskForce could not ask before the agent acted on them.")
     expect(await alerts([started(["taskforce"]), decision(1)])).toContain(
-      "The mission continues mission 41 with what its chain read in full through TaskForce in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The mission continues mission 41 with what its chain read in full through TaskForce in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(["web"], null), decision(1)])).toContain(
-      "The mission continues an earlier mission with what its chain read on the web in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The mission continues an earlier mission with what its chain read on the web in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     // Une raison que l'app ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object.
     const unknown = await alerts([started(["mail", "constructor"]), decision(1)])
     expect(unknown).toContain(
-      "The mission continues mission 41 with mail and constructor in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The mission continues mission 41 with mail and constructor in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(unknown.join(" ")).not.toMatch(/native code/)
   })
 
@@ -574,15 +574,15 @@ describe("what the mission had through TaskForce, and where it came from (V142)"
 
     const lightAlert = alertLines(verdictLines(verificationPage(light, await checkRecord(light, null)), t))
     expect(lightAlert.map((l) => l.text)).toContain(
-      "The name of its project was written outside your team, and an action does not carry it (event 2): TaskForce could not ask you before the agent opened a page no one in your team gave, so the record does not hold.")
+      "The name of its project was written outside your team, and event 2 does not say so: TaskForce could not ask you before the agent opened a page no one in your team gave.")
     // A rule was not followed: the line says so, and alone it does not say the record was changed (m9 of #614).
     const rule = lightAlert.filter((l) => l.rule === true)
     expect(rule.map((l) => l.text)).toEqual([lightAlert.find((l) => l.text.startsWith("The name of its project"))?.text])
     expect(alertTitle(rule, t).title).toBe("This record shows a rule that was not followed")
     expect(alertLines(verdictLines(verificationPage(drafted, await checkRecord(drafted, null)), t)).map((l) => l.text)).toContain(
-      "The task's text was drafted from titles written outside your team, and 2 actions do not carry it (events 2, 3): TaskForce could not ask you before the agent opened a page no one in your team gave, so the record does not hold.")
+      "The task's text was drafted from titles written outside your team, and 2 events (2, 3) do not say so: TaskForce could not ask you before the agent opened a page no one in your team gave.")
     expect(alertLines(verdictLines(verificationPage(carried, await checkRecord(carried, null)), t)).map((l) => l.text).join(" "))
-      .not.toMatch(/does not carry it|do not carry it/)
+      .not.toMatch(/does not say so|do not say so/)
   })
 })
 
@@ -610,11 +610,11 @@ describe("a pull request opened under the approval of its push (B2)", () => {
   it("a repository made public since, a push approved alone: an alert", async () => {
     const pub = mission({ delivery: { ...delivery, visibility: "public" }, facts: [{ ...push, action: "pr.open", repoVisibility: "public" }] })
     expect(alertLines(verdictLines(verificationPage(pub, await checkRecord(pub, null)), t)).map((l) => l.text)).toContain(
-      "The pull request opened without a card (event 4), and the visibility of the repository is not the one the person saw: the record does not hold.")
+      "The pull request opened without a card (event 4), and the visibility of the repository is not the one the person saw: it opened without a person's approval.")
     const alone = mission({}, "PUSH_ONLY")
     const verdict = verdictLines(verificationPage(alone, await checkRecord(alone, null)), t)
     expect(alertLines(verdict).map((l) => l.text)).toContain(
-      "The pull request opened without a card (event 4), and no person approved that push with \"Push and open the pull request\" before it opened: the record does not hold.")
+      "The pull request opened without a card (event 4), and no person approved that push with \"Push and open the pull request\" before it opened: it opened without a person's approval.")
     // A rule was not followed: the line says so, and alone it does not say the record was changed (m9 of #614).
     const rule = alertLines(verdict).filter((l) => l.rule === true)
     expect(rule.map((l) => l.text).join(" ")).toMatch(/^The pull request opened without a card \(event 4\)/)
