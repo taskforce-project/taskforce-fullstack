@@ -17,6 +17,7 @@ import {
   type Facts, type Json, type Rule, type RulesBundle,
 } from "../src/harness/engine/rules-engine.js";
 import { changesTaskForce, INTERNAL_TOOLS, TASKFORCE_CHANGES, TASKFORCE_TOOLS, toolFacts } from "../src/harness/facts.js";
+import { STAYS_IN_COPY } from "../src/harness/verifier/commands.js";
 import { verifiedBundle, verifyEvidence } from "../src/harness/verify.js";
 import { headerOf } from "../src/harness/verifier/dossier.js";
 
@@ -312,6 +313,18 @@ describe("faits d'une action de Claude Code, jugés par la table par défaut", (
 
   it("un outil interne n'a aucun fait", () => {
     for (const tool of INTERNAL_TOOLS) assert.deepEqual(toolFacts(tool, {}, work), []);
+  });
+
+  it("la tenue de la session et la sortie d'une tâche de fond passent sans carte : la liste de ce qui reste dans la copie les dit", () => {
+    assert.deepEqual([...INTERNAL_TOOLS].sort(), [...STAYS_IN_COPY.session, ...STAYS_IN_COPY.background].sort());
+    // La liste de tâches des Claude Code récents, ligne par ligne, et le plan.
+    for (const [tool, input] of [["TodoWrite", { todos: [] }], ["TaskCreate", { subject: "Fix the footer" }], ["TaskUpdate", { taskId: "1", status: "completed" }],
+      ["TaskList", {}], ["TaskGet", { taskId: "1" }], ["ToolSearch", { query: "select:Read" }], ["EnterPlanMode", {}], ["ExitPlanMode", { plan: "a" }],
+      ["TaskOutput", { task_id: "b1" }], ["BashOutput", { bash_id: "b1" }], ["TaskStop", { task_id: "b1" }], ["KillShell", { shell_id: "b1" }]] as const) {
+      assert.deepEqual(decideAll(defaults, toolFacts(tool, input, work)), { effect: "allow", rule: null, require: null }, tool);
+    }
+    // Un outil qui n'y est pas garde ses faits, et se demande.
+    for (const tool of ["Monitor", "Skill", "CronCreate"]) assert.equal(decideAll(defaults, toolFacts(tool, {}, work)).effect, "ask", tool);
   });
 });
 

@@ -102,8 +102,10 @@ a token that is random for each run (`taskforce-runner/src/approvals.ts`):
     asked sees the whole address. Each reading is kept at its result, subagents included, read from the agent's
     stream: what left, what the tool says of it, and the fingerprint of what the agent received (contracts/README.md,
     Format 2);
-  - internal tools of the agent (`TodoWrite`, `ToolSearch`...) and a subagent of the session (`Agent`, `Task`): no
-    facts, allowed. The actions of a subagent go through the hook themselves. With `isolation`, a subagent works in
+  - the session's own housekeeping and what a background task returns, as the list of what stays in the copy names them
+    (`STAYS_IN_COPY.session` and `.background`: `TodoWrite`, `TaskCreate`, `TaskUpdate`, `TaskList`, `ToolSearch`, the
+    plan mode, `TaskOutput`...), and a subagent of the session (`Agent`, `Task`): no facts, allowed, so no card.
+    The actions of a subagent go through the hook themselves. With `isolation`, a subagent works in
     another folder or on another computer: the call is asked, and an approval for the mission covers that isolation
     only;
   - a call that carries a secret of a recognized form, in what it would send or in a text of its facts (a path
