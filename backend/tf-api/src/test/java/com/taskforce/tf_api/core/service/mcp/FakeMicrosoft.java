@@ -10,6 +10,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -43,6 +44,12 @@ public class FakeMicrosoft implements AutoCloseable {
     private final Map<String, String> contents = new ConcurrentHashMap<>();
     private final AtomicInteger ids = new AtomicInteger(1);
     public final List<Map<String, String>> tokenRequests = new ArrayList<>();
+    /**
+     * Comme Entra : l'accord s'additionne, et le jeton porte toutes les portées déjà accordées pour Graph, pas seulement
+     * celles demandées cette fois. Faux : seulement celles demandées.
+     */
+    public volatile boolean cumulativeConsent = false;
+    private final Set<String> consented = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
     /** Les messages postés dans Teams : le canal ou la conversation, puis le texte. */
     public final List<String> posted = new ArrayList<>();
 
@@ -105,7 +112,12 @@ public class FakeMicrosoft implements AutoCloseable {
             return back;
         }
         String code = "code-" + ids.getAndIncrement();
-        codes.put(code, new String[] { q.get("code_challenge"), q.get("scope") });
+        String scope = q.get("scope");
+        if (cumulativeConsent) {
+            consented.addAll(List.of(scope.split(" ")));
+            scope = String.join(" ", consented);
+        }
+        codes.put(code, new String[] { q.get("code_challenge"), scope });
         back.put("code", code);
         return back;
     }

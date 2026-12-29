@@ -454,6 +454,23 @@ class CompanyFilesContractTest {
         assertThat(microsoft.uploadedIn("drive-sp", "reports")).containsEntry("Weekly report.md", "# Week 46\n");
     }
 
+    @Test
+    @DisplayName("OneDrive : une reconnexion sans l'écriture ne la garde pas, même quand Microsoft rend les portées déjà accordées")
+    void reconnectingWithoutWritesKeepsNoOneDriveWrites() {
+        microsoft.cumulativeConsent = true;
+        CompanyStorageAccess access = new CompanyStorageAccess(connections, authorization);
+        OneDriveDocumentWriter writer = new OneDriveDocumentWriter(access, connections, graph);
+        connectMicrosoft(ada, true);
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("ready");
+
+        connectMicrosoft(ada, false);
+
+        assertThat(writer.readiness(WS, ada.getId())).isEqualTo("allow-changes");
+        ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
+        assertThat(connections.of(conn).grants("Files.Read.All")).isTrue();
+        assertThat(connections.of(conn).grants("Files.ReadWrite.All")).isFalse();
+    }
+
     // ── La preuve de R156 : le même compte rendu, trois endroits ─────────────
 
     @Test

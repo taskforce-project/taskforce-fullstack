@@ -6,8 +6,10 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -434,7 +436,7 @@ public class McpOAuthService {
                 row.getIssuer(), row.getClientId(), row.getClientSecret(), row.getTokenEndpoint(),
                 row.getRevocationEndpoint(), row.getClientSource(), row.getResource()));
             ConnectorPreset.Api api = apiOf(row.getConnectorKey());
-            if (api != null) tokenService.markApi(conn, api.kind(), tok.path("scope").asText(null));
+            if (api != null) tokenService.markApi(conn, api.kind(), askedOf(tok.path("scope").asText(null), row.getScope()));
             // La liste des outils, figée à la connexion (R158).
             conn.setToolsPin(null);
             workspaceMcp.pinQuietly(conn);
@@ -466,6 +468,28 @@ public class McpOAuthService {
     }
 
     // -------------------------------------------------------------------------
+
+    /**
+     * Les portées que l'éditeur dit accordées, parmi celles que ce flux a demandées ; nul s'il n'en reste aucune. Un
+     * éditeur dont l'accord s'additionne (Microsoft Entra) rend aussi celles d'une connexion précédente : une
+     * reconnexion sans l'écriture ne la garde pas. Une portée se compare sans casse, et sans l'adresse qui la précède.
+     */
+    static String askedOf(String granted, String asked) {
+        if (granted == null || granted.isBlank()) return null;
+        Set<String> wanted = new HashSet<>();
+        for (String s : (asked == null ? "" : asked).split("\\s+")) if (!s.isBlank()) wanted.add(scopeName(s));
+        StringBuilder kept = new StringBuilder();
+        for (String s : granted.split("\\s+")) {
+            if (s.isBlank() || !wanted.contains(scopeName(s))) continue;
+            if (!kept.isEmpty()) kept.append(' ');
+            kept.append(s);
+        }
+        return kept.isEmpty() ? null : kept.toString();
+    }
+
+    private static String scopeName(String scope) {
+        return scope.substring(scope.lastIndexOf('/') + 1).toLowerCase(Locale.ROOT);
+    }
 
     /** La connexion que le retour remplit : celle de la personne qui a lancé le flux, ou celle de l'espace. */
     private ConnectorConnection connectionFor(McpOAuthState row) {
