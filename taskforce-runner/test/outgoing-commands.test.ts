@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
-import { DENIED_TOOLS } from "../src/agent.js";
+import { agentEvent, DENIED_TOOLS, OUTSIDE_RULE } from "../src/agent.js";
 import type { Approval } from "../src/api.js";
 import { ApprovalServer, type ApprovalApi } from "../src/approvals.js";
 import type { RulesBundle } from "../src/harness/engine/rules-engine.js";
@@ -492,5 +492,10 @@ describe("ce que la session de l'agent n'a jamais le droit de faire", () => {
     for (const tool of ["EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "RemoteTrigger", "PushNotification", "SendFeedback",
       "SendMessage", "Artifact", "ClaudeDesign", "Projects", "Workflow"]) assert.ok(DENIED_TOOLS.includes(tool), tool);
     assert.ok(DENIED_TOOLS.includes("Bash(git push *)"));
+  });
+
+  it("la note du runner sur l'agent porte, dès le début du dossier, la règle qu'il suit pour ce que les outils rapportent", () => {
+    assert.equal(OUTSIDE_RULE, 1);
+    assert.equal(agentEvent({ version: "2.1.312" }, [], "anthropic").agent?.outsideRule, OUTSIDE_RULE);
   });
 });

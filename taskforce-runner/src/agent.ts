@@ -51,6 +51,12 @@ export const DENIED_TOOLS = ["Bash(git push)", "Bash(git push *)", "Bash(gh)", "
   "Artifact", "ClaudeDesign", "Projects", "Workflow"];
 
 /**
+ * La version de la règle par laquelle ce runner compte ce que les outils de l'agent rapportent du dehors (`STAYS_IN_COPY`) :
+ * le dossier la porte dès le début, et le vérificateur ne présume une action sortie que dans un dossier qui la porte.
+ */
+export const OUTSIDE_RULE = 1;
+
+/**
  * Nom de modèle sûr à poser sur une ligne de commande, ou null. Le modèle choisi à la délégation vient du
  * serveur : on n'accepte que la forme d'un identifiant (`claude-sonnet-5`, `opus`, `sonnet[1m]`).
  */
@@ -418,6 +424,7 @@ export function agentEvent(info: { version?: string; model?: string; session?: s
     kind: "agent",
     text: `Claude Code ${info.version ?? ""} with ${model ?? "its default model"}`.replace(/\s+/g, " "),
     agent: {
+      outsideRule: OUTSIDE_RULE,
       ...(info.version ? { version: info.version } : {}),
       ...(model ? { model } : {}),
       ...(info.model ? { configured: info.model } : {}),

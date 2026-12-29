@@ -281,6 +281,8 @@ export interface RunnerEvent {
     providerFrom?: string;
     /** Ce que le runner ne lit pas pour `provider` : le registre ou le profil géré du système, les réglages du serveur (c-a). */
     providerUnread?: string[];
+    /** La version de la règle par laquelle le runner compte ce que les outils de l'agent rapportent du dehors (`OUTSIDE_RULE`). */
+    outsideRule?: number;
   };
   /** `test` : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière gardée sur ce poste. */
   test?: {
