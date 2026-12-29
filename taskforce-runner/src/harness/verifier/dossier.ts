@@ -1292,8 +1292,10 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
   const fingerprint = (delivery: unknown): string => {
     const d = isObj(delivery) ? delivery : {};
     const sha = (ref: unknown): Json => (isObj(ref) && typeof ref.sha256 === "string" ? ref.sha256 : null);
+    // Le nombre de fichiers que la carte a dit, que l'accord couvre ; un dossier d'avant ne le porte d'aucun côté.
     return canonicalJson({ title: sha(d.title), body: sha(d.body), head: (d.head ?? null) as Json, base: (d.base ?? null) as Json,
-      repo: (d.repo ?? null) as Json, commits: (d.commits ?? null) as Json, messages: sha(d.messages) });
+      repo: (d.repo ?? null) as Json, commits: (d.commits ?? null) as Json, messages: sha(d.messages),
+      files: (typeof d.files === "number" ? d.files : null) as Json });
   };
   const used = new Set<number>();
   const checks: CoverCheck[] = [];
