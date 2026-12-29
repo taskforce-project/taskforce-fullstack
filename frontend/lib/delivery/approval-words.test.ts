@@ -108,11 +108,14 @@ describe("the first lines of a delivery card (R161 of #614)", () => {
   const delivery = { title: "X", body: "", head: "a".repeat(40), base: "main", repo: "acme/web", visibility: "private" };
   it("says what leaves: the commits, the files when the runner says them, where, and who can read it", () => {
     const commit = { sha: "b".repeat(40), message: "X" };
-    expect(leavesLine({ ...delivery, commits: [commit], files: 3 }, t)).toBe("1 commit, 3 files, to main on acme/web, private");
+    expect(leavesLine({ ...delivery, commits: [commit], files: 3 }, t)).toBe("1 commit, 3 files, into main on acme/web, private");
     expect(leavesLine({ ...delivery, commits: Array.from({ length: 1200 }, () => commit), files: 1, visibility: "public" }, t))
-      .toBe("1,200 commits, 1 file, to main on acme/web, public");
+      .toBe("1,200 commits, 1 file, into main on acme/web, public");
     // A runner that says neither its commits nor its files.
-    expect(leavesLine({ ...delivery, visibility: null }, t)).toBe("to main on acme/web, visibility unknown");
+    expect(leavesLine({ ...delivery, visibility: null }, t)).toBe("into main on acme/web, visibility unknown");
+    // The branch the push sends, when the server says it: the pull request asks to merge it into the base.
+    expect(leavesLine({ ...delivery, repo: "acme/website", branch: "tf/web-28", files: 5, commits: Array.from({ length: 7 }, () => commit) }, t))
+      .toBe("7 commits, 5 files, from tf/web-28 into main on acme/website, private");
   });
 
   it("commits that don't fit: too many past 100, too long below", () => {
@@ -128,8 +131,8 @@ describe("the first lines of a delivery card (R161 of #614)", () => {
     expect(again("changed")).toBe("You allowed a pull request with the push at HH:MM. This one is not the one you read: its text or its commits changed, so TaskForce asks again.");
     expect(again("visibility")).toBe("You allowed this pull request with the push at HH:MM, when the repository was private. Its visibility changed since, so TaskForce asks again.");
     expect(again("visibility", "public")).toContain("when the repository was public.");
-    expect(again("rules")).toBe("You allowed this pull request with the push at HH:MM. The rules now ask more than your approval for it, so TaskForce asks again.");
-    expect(again("used")).toBe("You allowed a pull request with the push at HH:MM, and that approval was already used, so TaskForce asks for this one.");
+    expect(again("rules")).toBe("You allowed this pull request with the push at HH:MM. The rules changed since: they now ask more than your approval for it, so TaskForce asks again.");
+    expect(again("used")).toBe("You allowed a pull request with the push at HH:MM, and you already used that approval for another pull request, so TaskForce asks for this one.");
     expect(again("other")).toBe("You allowed this pull request with the push at HH:MM. It no longer matches what you allowed, so TaskForce asks again.");
     expect(again("constructor")).toBe(again("other"));
     expect(againLine({ reason: "late", allowedAt: null, allowedVisibility: null }, t)).toContain("with the push at ?.");
@@ -145,6 +148,12 @@ describe("the first lines of a delivery card (R161 of #614)", () => {
       .toBe("You allowed this pull request with the push when the repository was private. It is public now, so TaskForce asks again.");
     expect(asked("pr.open", "Open a pull request from tf/X on acme/web (visibility unknown): the repository was of unknown visibility when you approved, it is of unknown visibility now"))
       .toBe("You allowed this pull request with the push when the repository was of a visibility TaskForce could not read. TaskForce cannot read its visibility now, so it asks again.");
+    // A push a rule let go without asking, asked again: no one approved it, and the line does not say so.
+    expect(asked("git.push", "Push the branch tf/X to acme/web (public): the repository was private when the rules allowed it, it is public now"))
+      .toBe("The rules let this push go when the repository was private. It is public now, so TaskForce asks you.");
+    expect(asked("git.push", "Push the branch tf/X to acme/web (visibility unknown): the repository was private when the rules allowed it, it is of unknown visibility now"))
+      .toBe("The rules let this push go when the repository was private. TaskForce cannot read its visibility now, so it asks you.");
+    expect(asked("pr.open", "Open a pull request from tf/X on acme/web (public): the repository was private when the rules allowed it, it is public now")).toBeNull();
     // A first request, what an agent writes, or another action: nothing.
     expect(asked("git.push", "Push the branch tf/X to acme/web (private)")).toBeNull();
     expect(asked("git.push", "x: the repository was private when you approved, it is public now", "agent")).toBeNull();

@@ -360,8 +360,10 @@ export interface PullRequestDelivery {
   /** Its commits, oldest first, each message whole: the pull request shows them too. Null from an older runner. */
   commits?: readonly PullRequestCommit[] | null;
   visibility: string | null;
-  /** How many files the branch changes, as the runner says; absent from an older runner. */
+  /** How many files the pull request changes, as the runner counts them; absent from an older runner. */
   files?: number | null;
+  /** The branch the push sends, as the facts of the push say it; absent from an older server. */
+  branch?: string | null;
 }
 
 /** A commit of the pull request: its SHA and its whole message. */

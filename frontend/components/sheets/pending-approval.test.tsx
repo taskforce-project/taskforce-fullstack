@@ -325,9 +325,10 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     expect(screen.getByText(/opens exactly this text, once/)).toBeInTheDocument();
     // L'aide redit les noms des boutons : elle se lit hors de la rangée qui reste en vue ; le sous-titre dit les deux gestes.
     expect(row).not.toHaveTextContent("opens exactly this text");
-    expect(screen.getByText("Push the branch and open a pull request")).toBeInTheDocument();
+    // La demande en gris ne redit pas le titre (n4 de #614).
+    expect(screen.queryByText("Push the branch and open a pull request")).toBeNull();
     // En tête, avant le texte de la pull request, ce qui part (R161 de #614).
-    const leaves = screen.getByText("1 commit, to main on acme/web, private");
+    const leaves = screen.getByText("1 commit, into main on acme/web, private");
     expect(leaves.compareDocumentPosition(screen.getByText("WEB-12: Fix the footer")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // La rangée des boutons est un enfant de la carte même : elle reste en vue dès l'ouverture (m7 de #614).
     expect(row?.parentElement).toBe(screen.getByRole("group", { name: "TaskForce wants to push the branch and open a pull request" }));
@@ -336,11 +337,16 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
   it("la ligne de tête compte les commits et les fichiers, et dit la visibilité ; sur la carte compacte aussi", () => {
     const two = { ...delivery, files: 3, visibility: "public", commits: [...delivery.commits, { sha: "c".repeat(40), message: "WEB-12: Tests" }] };
     show(push({ delivery: two }), { compact: true });
-    expect(screen.getByText("2 commits, 3 files, to main on acme/web, public")).toBeInTheDocument();
+    expect(screen.getByText("2 commits, 3 files, into main on acme/web, public")).toBeInTheDocument();
     cleanup();
 
     show(push({ delivery: { ...delivery, files: 1, visibility: null } }));
-    expect(screen.getByText("1 commit, 1 file, to main on acme/web, visibility unknown")).toBeInTheDocument();
+    expect(screen.getByText("1 commit, 1 file, into main on acme/web, visibility unknown")).toBeInTheDocument();
+    cleanup();
+
+    // La branche que la poussée envoie, quand le serveur la dit : rien ne part sur la base.
+    show(push({ delivery: { ...delivery, files: 1, branch: "tf/web-12" } }));
+    expect(screen.getByText("1 commit, 1 file, from tf/web-12 into main on acme/web, private")).toBeInTheDocument();
   });
 
   it("une pull request accordée avec sa poussée qui se redemande dit pourquoi, en tête, à l'heure de l'accord", () => {
@@ -354,7 +360,7 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     // Chaque raison du serveur a sa phrase, en tête de la carte.
     for (const [reason, said] of [["changed", /This one is not the one you read: its text or its commits changed/],
       ["visibility", /when the repository was private\. Its visibility changed since, so TaskForce asks again\.$/],
-      ["rules", /The rules now ask more than your approval for it/], ["used", /that approval was already used/]] as const) {
+      ["rules", /The rules changed since: they now ask more than your approval for it/], ["used", /you already used that approval for another pull request/]] as const) {
       show(asked(reason));
       expect(screen.getByText(said)).toBeInTheDocument();
       cleanup();

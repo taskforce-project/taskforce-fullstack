@@ -3413,7 +3413,9 @@ export const CONSTANTS_EN = {
         commits: "{count} commits",
         fileOne: "1 file",
         files: "{count} files",
-        into: "to {base} on {repo}",
+        into: "into {base} on {repo}",
+        // The branch the push sends, and the base the pull request asks to merge it into: nothing goes onto the base.
+        fromInto: "from {branch} into {base} on {repo}",
         public: "public",
         private: "private",
         unknown: "visibility unknown",
@@ -3429,12 +3431,15 @@ export const CONSTANTS_EN = {
         visibility: "You allowed this pull request with the push at {time}, when the repository was {was}. Its visibility changed since, so TaskForce asks again.",
         public: "public",
         private: "private",
-        rules: "You allowed this pull request with the push at {time}. The rules now ask more than your approval for it, so TaskForce asks again.",
-        used: "You allowed a pull request with the push at {time}, and that approval was already used, so TaskForce asks for this one.",
+        rules: "You allowed this pull request with the push at {time}. The rules changed since: they now ask more than your approval for it, so TaskForce asks again.",
+        used: "You allowed a pull request with the push at {time}, and you already used that approval for another pull request, so TaskForce asks for this one.",
         other: "You allowed this pull request with the push at {time}. It no longer matches what you allowed, so TaskForce asks again.",
         // The runner reads the visibility again just before it pushes, and before the pull request: changed, it asks again.
         pushVisibility: "You allowed this push when the repository was {was}. It is {now} now, so TaskForce asks again.",
         pushVisibilityUnread: "You allowed this push when the repository was {was}. TaskForce cannot read its visibility now, so it asks again.",
+        // A rule let the push go at the visibility of the time, without asking anyone: no one approved it.
+        pushVisibilityRules: "The rules let this push go when the repository was {was}. It is {now} now, so TaskForce asks you.",
+        pushVisibilityRulesUnread: "The rules let this push go when the repository was {was}. TaskForce cannot read its visibility now, so it asks you.",
         pullRequestVisibility: "You allowed this pull request with the push when the repository was {was}. It is {now} now, so TaskForce asks again.",
         pullRequestVisibilityUnread: "You allowed this pull request with the push when the repository was {was}. TaskForce cannot read its visibility now, so it asks again.",
         unread: "of a visibility TaskForce could not read",

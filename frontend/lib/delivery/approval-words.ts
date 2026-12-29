@@ -63,7 +63,8 @@ const MAX_COMMITS = 100;
 
 /**
  * La première ligne d'une carte de livraison, avant le texte de la pull request : ce qui part, en dix secondes. « 1 commit,
- * 3 files, to main on acme/web, public ». Le nombre de fichiers manque quand le runner ne le dit pas.
+ * 3 files, from tf/web-12 into main on acme/web, public » : la branche part sous son nom, et la pull request propose de la
+ * fusionner dans la base. Le nombre de fichiers manque quand le runner ne le dit pas, la branche quand le serveur ne la dit pas.
  */
 export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts): string {
   const w = t.delivery.leaves;
@@ -73,7 +74,8 @@ export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts): stri
   return [
     commits > 0 ? (commits === 1 ? w.commitOne : fillText(w.commits, { count: commits.toLocaleString("en-US") })) : null,
     typeof files === "number" ? (files === 1 ? w.fileOne : fillText(w.files, { count: files.toLocaleString("en-US") })) : null,
-    fillText(w.into, { base: delivery.base, repo: delivery.repo }),
+    delivery.branch ? fillText(w.fromInto, { branch: delivery.branch, base: delivery.base, repo: delivery.repo })
+      : fillText(w.into, { base: delivery.base, repo: delivery.repo }),
     visibility,
   ].filter((part): part is string => part !== null).join(", ");
 }
@@ -109,19 +111,25 @@ export function againLine(notCovered: NotCovered, t: MissionTexts): string {
 /**
  * Une poussée, ou la pull request qui la suit, que le runner redemande parce que la visibilité du dépôt a changé depuis
  * l'accord : il le relit juste avant de pousser, puis avant la pull request, et l'écrit à la fin de la demande
- * (« …: the repository was private when you approved, it is public now »). La phrase de tête le dit ; null sinon.
+ * (« …: the repository was private when you approved, it is public now »). Une poussée qu'une règle avait laissée partir
+ * sans demander le dit autrement (« when the rules allowed it ») : personne ne l'avait accordée. La phrase de tête le dit ;
+ * null sinon.
  */
 export function visibilityAgainLine(approval: Pick<DeliveryRunApproval, "action" | "askedBy" | "summary">, t: MissionTexts): string | null {
   if (approval.askedBy !== "runner" || (approval.action !== "git.push" && approval.action !== "pr.open")) return null;
-  const said = /: the repository was (public|private|of unknown visibility) when you approved, it is (public|private|of unknown visibility) now$/
+  const said = /: the repository was (public|private|of unknown visibility) when (you approved|the rules allowed it), it is (public|private|of unknown visibility) now$/
     .exec(approval.summary.trim());
   if (!said) return null;
   const w = t.delivery.again;
   const word = (v: string) => (v === "public" ? w.public : v === "private" ? w.private : w.unread);
   const push = approval.action === "git.push";
-  const unread = said[2] === "of unknown visibility";
-  const text = push ? (unread ? w.pushVisibilityUnread : w.pushVisibility) : (unread ? w.pullRequestVisibilityUnread : w.pullRequestVisibility);
-  return fillText(text, { was: word(said[1]), now: word(said[2]) });
+  const byRules = said[2] === "the rules allowed it";
+  // Une règle ne laisse partir qu'une poussée : une pull request que l'accord de la poussée couvrait, une personne l'a accordée.
+  if (byRules && !push) return null;
+  const unread = said[3] === "of unknown visibility";
+  const text = byRules ? (unread ? w.pushVisibilityRulesUnread : w.pushVisibilityRules)
+    : push ? (unread ? w.pushVisibilityUnread : w.pushVisibility) : (unread ? w.pullRequestVisibilityUnread : w.pullRequestVisibility);
+  return fillText(text, { was: word(said[1]), now: word(said[3]) });
 }
 
 /** Le délai avant qu'une demande sans réponse vaille refus, en minutes entières. */

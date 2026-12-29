@@ -102,6 +102,9 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const again = approval.notCovered ? againLine(approval.notCovered, t) : visibilityAgainLine(approval, t)
   const unshown = !delivery && approval.unshownCommits ? unshownLine(approval.unshownCommits, t) : null
   const first = [again, leaves, unshown].filter((line): line is string => line !== null)
+  // La demande en gris, sous le titre ; pas quand le titre la dit déjà mot pour mot (n4 de #614).
+  const request = requestWords(approval, run, sequence)
+  const repeats = words.title.toLowerCase().includes(request.toLowerCase())
 
   async function onDecide(allow: boolean) {
     setBusy(allow ? "allow" : "deny")
@@ -194,7 +197,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           {words.title}
         </span>
         {first.map((line) => <span key={line} className="break-words font-medium text-foreground">{line}</span>)}
-        <span className="break-words text-muted-foreground">{requestWords(approval, run, sequence)}</span>
+        {!repeats && <span className="break-words text-muted-foreground">{request}</span>}
       </div>
       <dl className="flex flex-col gap-1.5 px-2.5 py-2">
         <Said label={t.willDo}>{words.will}</Said>
