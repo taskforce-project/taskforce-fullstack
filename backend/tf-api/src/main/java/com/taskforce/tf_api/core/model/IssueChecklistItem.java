@@ -91,6 +91,16 @@ public class IssueChecklistItem {
     private Long checkedByRunId;
 
     /**
+     * Un agent a coché la ligne, tant qu'elle reste cochée (V144) : celui d'une mission, ou un agent hors d'une mission, par
+     * le serveur MCP de TaskForce (le plugin, un jeton personnel). Sa coche reste une déclaration, jamais celle d'une
+     * personne. Seul le serveur la pose, par {@link #toggled}.
+     */
+    @Column(name = "checked_by_agent", nullable = false)
+    @Builder.Default
+    @Setter(AccessLevel.NONE)
+    private boolean checkedByAgent = false;
+
+    /**
      * Une personne a décoché la ligne, et personne ne l'a recochée depuis (V143) : la session d'une mission ne la recoche
      * pas. Seul le serveur le pose, par {@link #toggled}.
      */
@@ -100,12 +110,13 @@ public class IssueChecklistItem {
     private boolean uncheckedByPerson = false;
 
     /**
-     * La ligne vient d'être cochée ({@code done}) ou décochée. Par une personne ({@code person}) : la mission qui l'avait
-     * cochée s'efface, et une ligne qu'elle décoche le reste pour les missions. Par un agent : celui de la mission
-     * {@code run} quand il y en a une, que la ligne garde tant qu'elle reste cochée.
+     * La ligne vient d'être cochée ({@code done}) ou décochée. Par une personne ({@code person}) : l'agent qui l'avait
+     * cochée s'efface, et une ligne qu'elle décoche le reste pour les missions. Par un agent : la ligne le garde tant
+     * qu'elle reste cochée, et la mission {@code run} quand il y en a une ; hors d'une mission, la marque reste.
      */
     public void toggled(boolean done, boolean person, Long run) {
         this.done = done;
+        checkedByAgent = done && !person;
         checkedByRunId = done && !person ? run : null;
         if (person) uncheckedByPerson = !done;
         else if (done) uncheckedByPerson = false;

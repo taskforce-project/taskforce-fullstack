@@ -50,15 +50,19 @@ export interface PushVerdict extends ExitVerdict {
   agreement?: number;
   /** La personne a choisi « Push only » : aucune pull request ne s'ouvre, et rien ne se demande pour elle. */
   pushOnly?: boolean;
+  /** Une personne l'a accordée dans TaskForce ; absent quand une règle l'a laissée partir sans demander. */
+  approved?: boolean;
 }
 
 /**
  * La poussée, quand une pull request la suivra (B2) : si les règles la demandent, la personne accorde en une fois la
  * poussée et la pull request telle qu'elle partira (`delivery`), ou la poussée seule, ou rien. Un serveur d'avant ne
  * dit pas ce qu'elle a choisi : l'accord ne vaut que pour la poussée, et la pull request se demande à part, comme avant.
+ * `unshownCommits` : une pull request suivra, mais ses commits ne tiennent pas sur la carte ; la carte dit combien partent.
  */
 export async function judgePush(
   rules: RulesBundle, facts: Facts, tool: string, summary: string, ask: AskApproval, delivery?: Delivery,
+  unshownCommits?: number,
 ): Promise<PushVerdict> {
   const d = decide(rules, facts);
   const rule = d.rule ? { rule: d.rule.id } : {};
@@ -72,10 +76,13 @@ export async function judgePush(
     ...(d.rule ? { rule: d.rule.id, reason: d.rule.text ?? d.rule.reason } : {}),
     facts: [facts],
     ...(delivery ? { covers: ["pr.open"], delivery } : {}),
+    // Sans la pull request, faute de place sur la carte : combien de commits partent, que la carte dit.
+    ...(!delivery && unshownCommits !== undefined && unshownCommits > 0 ? { unshownCommits } : {}),
   });
   const allowed = approval?.status === "ALLOWED";
   return {
     go: allowed, why: allowed ? allowedWhy(rules, facts) : `not allowed in TaskForce (${askedBy(d.rule?.id)})`, ...rule,
+    ...(allowed ? { approved: true } : {}),
     ...(allowed && delivery && approval?.choice === "PUSH_AND_OPEN" ? { agreement: approval.approvalId } : {}),
     ...(allowed && delivery && approval?.choice === "PUSH_ONLY" ? { pushOnly: true } : {}),
   };
@@ -104,12 +111,66 @@ export const OPENED_AS_SHOWN = "Opened this pull request: allowed in TaskForce, 
 /**
  * La poussée peut porter aussi sa pull request (B2), le même calcul que le serveur (`DeliveryAgreements.canCover`) : une
  * visibilité connue, privée ou publique, une poussée que les règles demandent, et une pull request qu'elles ne refusent
- * pas sur les faits de la poussée. Sinon la carte ne propose pas « Push and open », et la pull request se demande à part.
+ * pas sur les faits de la poussée. L'une et l'autre ne demandent que la personne qui a délégué : une règle qui nomme
+ * d'autres personnes, ou plus d'une signature, garde la pull request à part. Sinon la carte ne propose pas « Push and
+ * open », et la pull request se demande à part.
  */
 export function canCover(rules: RulesBundle, pushFacts: Facts): boolean {
   const visibility = pushFacts.repoVisibility;
   if (visibility !== "public" && visibility !== "private") return false;
-  return decide(rules, pushFacts).effect === "ask" && decide(rules, { ...pushFacts, action: "pr.open" }).effect !== "deny";
+  const push = decide(rules, pushFacts);
+  const opening = decide(rules, { ...pushFacts, action: "pr.open" });
+  return push.effect === "ask" && !push.require && opening.effect !== "deny" && !(opening.effect === "ask" && opening.require);
+}
+
+/** La visibilité du dépôt telle que GitHub la donne ; null quand elle ne se lit pas. */
+export type Visibility = "public" | "private" | null;
+
+/** Combien de fois une poussée se juge de nouveau quand la visibilité du dépôt change entre l'accord et la poussée. */
+export const PUSH_ROUNDS = 3;
+
+/**
+ * La poussée jugée à la visibilité que la carte dit, puis relue juste avant de pousser : changée depuis, rien ne part, et la
+ * poussée se juge de nouveau à la visibilité du moment (la carte se redemande, et dit pourquoi). Après {@link PUSH_ROUNDS}
+ * changements, rien ne part. `judge` rend le verdict et ce qui l'accompagne (la livraison montrée), avec le tour d'avant quand
+ * il y en a un : la visibilité qu'il disait et son verdict ; `changed` est appelé pour chaque accord que la visibilité a rendu caduc.
+ */
+export async function judgeAtVisibility<T extends { push: PushVerdict }>(
+  visibility: () => Promise<Visibility>,
+  judge: (shown: Visibility, before: Before | undefined) => Promise<T>,
+  changed: (judged: T, shown: Visibility, now: Visibility) => Promise<void>,
+): Promise<T & { shown: Visibility }> {
+  let shown = await visibility();
+  let before: Before | undefined;
+  for (let round = 1; ; round++) {
+    const judged = await judge(shown, before);
+    if (!judged.push.go) return { ...judged, shown };
+    const now = await visibility();
+    if (now === shown) return { ...judged, shown };
+    await changed(judged, shown, now);
+    if (round >= PUSH_ROUNDS) {
+      return { ...judged, push: { go: false, why: `the repository's visibility changed ${round} times between the approval and the push` }, shown: now };
+    }
+    before = { visibility: shown, push: judged.push };
+    shown = now;
+  }
+}
+
+/** Le tour d'avant d'une poussée que la visibilité a rendue caduque : ce qu'il disait du dépôt, et son verdict. */
+export interface Before {
+  visibility: Visibility;
+  push: PushVerdict;
+}
+
+/**
+ * La fin de la demande d'une poussée redemandée parce que la visibilité a changé depuis le tour d'avant : « when you approved »
+ * quand une personne l'avait accordée, « when the rules allowed it » quand une règle l'avait laissée partir sans demander. La
+ * carte la lit pour dire pourquoi elle se redemande. Vide au premier tour.
+ */
+export function visibilityAgain(before: Before | undefined, now: Visibility): string {
+  if (!before) return "";
+  const word = (visibility: Visibility): string => visibility ?? "of unknown visibility";
+  return `: the repository was ${word(before.visibility)} when ${before.push.approved ? "you approved" : "the rules allowed it"}, it is ${word(now)} now`;
 }
 
 /**

@@ -65,7 +65,11 @@ final class ImportedLevels {
             }
             case "issue_checklist_items" -> {
                 row.putNull("written_by_run_id");
-                // La mission qui a coché la ligne non plus (V143) ; ce qu'une personne a décoché reste, s'il se lit.
+                // La mission qui a coché la ligne non plus (V143), mais la marque d'un agent reste (V144) : un fichier d'avant
+                // la dit par la mission. Ce qu'une personne a décoché reste, s'il se lit.
+                boolean byAgent = row.path("is_done").asBoolean(false) && (row.path("checked_by_agent").asBoolean(false)
+                    || row.path("checked_by_run_id").canConvertToLong());
+                row.put("checked_by_agent", byAgent);
                 row.putNull("checked_by_run_id");
                 if (!row.path("unchecked_by_person").isBoolean()) row.remove("unchecked_by_person");
                 level(row, "origin");

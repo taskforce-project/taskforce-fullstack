@@ -238,7 +238,7 @@ class DeliveryRunApprovalRepositoryIntegrationTest extends AbstractIntegrationTe
     void a_push_keeps_the_pull_request_it_covers() {
         DeliveryRun run = persistRun(persistIssue(web, "Fix the footer"), DeliveryRunStatus.RUNNING, pierre, LocalDateTime.now());
         DeliveryRunApproval.Delivery delivery = new DeliveryRunApproval.Delivery("WEB-12: Fix", "Done.\n\n- Pushed.", "a".repeat(40),
-            "main", "acme/web", "private", java.util.Map.of("action", "git.push", "repoVisibility", "private"), "sha256:" + "d".repeat(64));
+            "main", "acme/web", java.util.List.of(new DeliveryRunApproval.Commit("a".repeat(40), "WEB-12: Fix")), "private", java.util.Map.of("action", "git.push", "repoVisibility", "private"), "sha256:" + "d".repeat(64));
         DeliveryRunApproval saved = approvalRepository.saveAndFlush(DeliveryRunApproval.builder()
             .run(run).tool("git push").summary("Push").status(DeliveryApprovalStatus.ALLOWED).action("git.push")
             .covers(DeliveryRunApproval.PR_OPEN).choice(DeliveryRunApproval.PUSH_AND_OPEN).delivery(delivery)

@@ -137,6 +137,17 @@ class DeliveryRunRepositoryIntegrationTest extends AbstractIntegrationTest {
         assertThat(reads.get(1).getOrigins().split("WEB-1", -1)).hasSize(2);
         assertThat(reads.get(0).getOrigins()).contains("note-4").contains("titles");
         assertThat(runRepository.findReads(apiIssue.getId() + 1000)).isEmpty();
+
+        // Un texte lu en entier compte pour une reprise de la chaîne ; des titres seuls, non ; un niveau inconnu, oui.
+        DeliveryRun titles = persistRun(webIssue, PROVIDER, DeliveryRunStatus.DONE, pierre, 2);
+        runRepository.recordRead(titles.getId(), "list_issues", "[{\"key\":\"WEB-2\",\"from\":\"imported\",\"level\":\"titles\"}]", at);
+        DeliveryRun odd = persistRun(webIssue, PROVIDER, DeliveryRunStatus.DONE, pierre, 3);
+        runRepository.recordRead(odd.getId(), "get_issue", "[{\"key\":\"WEB-3\",\"from\":\"imported\",\"level\":\"whole\"}]", at);
+        em.clear();
+        assertThat(runRepository.readWholeTextIn(List.of(run.getId()))).isTrue();
+        assertThat(runRepository.readWholeTextIn(List.of(titles.getId()))).isFalse();
+        assertThat(runRepository.readWholeTextIn(List.of(titles.getId(), odd.getId()))).isTrue();
+        assertThat(runRepository.readWholeTextIn(List.of(titles.getId() + 1000))).isFalse();
     }
 
     @Test

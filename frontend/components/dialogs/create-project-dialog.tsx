@@ -20,6 +20,8 @@ import { DesktopGitHubConnect } from "@/components/desktop/desktop-github-connec
 import { ProjectIconPicker } from "@/components/ui/project-icon-picker"
 import { ColorPalettePicker, PROJECT_COLORS } from "@/components/ui/color-palette-picker"
 import { ProjectVisibilityPicker } from "@/components/ui/project-visibility-picker"
+import { BundleOrigin } from "@/components/transfer/bundle-origin"
+import type { BundleFrom } from "@/lib/api/project-service"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useCreateProjectStore } from "@/lib/store/create-project-store"
@@ -132,6 +134,8 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
   // -- Mode « fichier » : un projet entier, exporté de la webapp ou de l'app desktop --
   const [projectFile, setProjectFile] = useState<File | null>(null)
   const [fileProgress, setFileProgress] = useState<number | null>(null)
+  // D'où vient le fichier : rien n'est choisi d'avance, l'import attend la réponse (V142).
+  const [fileFrom, setFileFrom] = useState<BundleFrom | null>(null)
   const importProjectFile = useProjectStore((s) => s.importProject)
 
   // Charge les outils MCP-ready de gestion de projet (logos + état connecté) quand on passe en import.
@@ -237,6 +241,8 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
     setImportSource("")
     setImportName("")
     setConnectingKey(null)
+    setProjectFile(null)
+    setFileFrom(null)
   }
 
   /** Point de passage unique : prévient l'appelant (store) et réinitialise le formulaire à la fermeture. */
@@ -337,10 +343,10 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
   }
 
   async function handleFileImport() {
-    if (!projectFile || !slug) return
+    if (!projectFile || !fileFrom || !slug) return
     setImporting(true)
     setFileProgress(0)
-    const project = await importProjectFile(slug, projectFile, setFileProgress)
+    const project = await importProjectFile(slug, projectFile, fileFrom, setFileProgress)
     setImporting(false)
     setFileProgress(null)
     if (!project) {
@@ -547,7 +553,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
           <div className="flex flex-col gap-3 py-2">
             <label
               htmlFor="project-file"
-              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-center transition-colors hover:bg-accent"
+              className="flex cursor-pointer flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-center transition-colors hover:bg-accent has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
             >
               <FileArchive className="size-6 text-muted-foreground" />
               <span className="text-sm font-medium text-foreground">
@@ -556,14 +562,16 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
               <span className="text-xs text-muted-foreground">
                 {projectFile ? `${(projectFile.size / (1024 * 1024)).toFixed(1)} MB` : "A .zip file, from a project's Export menu"}
               </span>
+              {/* Dans l'étiquette : son focus au clavier se voit sur elle. */}
+              <input
+                id="project-file"
+                type="file"
+                accept=".zip,application/zip"
+                className="sr-only"
+                onChange={(e) => setProjectFile(e.target.files?.[0] ?? null)}
+              />
             </label>
-            <input
-              id="project-file"
-              type="file"
-              accept=".zip,application/zip"
-              className="sr-only"
-              onChange={(e) => setProjectFile(e.target.files?.[0] ?? null)}
-            />
+            <BundleOrigin value={fileFrom} onChange={setFileFrom} disabled={importing} />
             {fileProgress !== null && (
               <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
                 <div className="h-full bg-primary transition-[width]" style={{ width: `${fileProgress}%` }} />
@@ -658,7 +666,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
               Create project
             </Button>
           ) : mode === "file" ? (
-            <Button size="sm" onClick={handleFileImport} disabled={!projectFile || busy} className="gap-2">
+            <Button size="sm" onClick={handleFileImport} disabled={!projectFile || !fileFrom || busy} className="gap-2">
               {importing ? <Loader2 className="size-4 animate-spin" /> : <DownloadCloud className="size-4" />}
               Import project
             </Button>

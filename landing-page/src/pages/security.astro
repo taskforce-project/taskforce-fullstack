@@ -15,7 +15,7 @@ import RuleColumns, { type RuleItem } from "@/components/site/RuleColumns.astro"
 import { LINKS } from "@/lib/site";
 
 const FACTS = [
-  { k: "Account", v: "A free TaskForce account, to sign in" },
+  { k: "Account", v: "None needed" },
   { k: "Your data", v: "In one folder on your computer" },
   { k: "Your keys", v: "In your system's keychain" },
   { k: "Telemetry", v: "None" },
@@ -31,26 +31,26 @@ const FOLDERS = [
 
 const OUTBOUND = [
   {
-    what: "Your TaskForce account",
-    when: "When you sign in. Our account server keeps your name and email address, never the work on your computer. When you ask, it sends your web app work to your computer, or receives a copy of a workspace or a project for the web app.",
-  },
-  {
     what: "Your AI provider",
     when: "Only if you add an API key. Your question and the context it needs go to that provider. With a local model, nothing leaves.",
   },
   {
     what: "Claude Code",
-    when: "It talks to Anthropic with your own account, exactly as when you use it yourself.",
+    when: "It talks to Anthropic with your own account, exactly as when you use it yourself, and reaches the web only as your rules or your answers allow.",
   },
   {
     what: "GitHub",
     when: "Only if you connect it: the repositories, issues and pull requests you work with, and the tasks you give to Copilot.",
   },
   {
-    what: "MCP servers and Plane",
-    when: "Only the ones you connect, when the assistant or a sync uses them.",
+    what: "Tools you connect",
+    when: "MCP servers, Plane, Google Drive, OneDrive or SharePoint: only the ones you connect, when the assistant or a sync uses them.",
   },
   { what: "Webhooks", when: "Only to the addresses you add, while the app is open." },
+  {
+    what: "Voice",
+    when: "Once, a few minutes after the first start: the speech model, from Hugging Face. What you say stays on your computer.",
+  },
   { what: "Updates", when: "The app checks the project's GitHub releases for a new version." },
 ];
 
@@ -91,8 +91,8 @@ const OPEN: RuleItem[] = [
 
 const FAQ: FaqItem[] = [
   {
-    q: "Why do I need an account?",
-    a: "Your account lets you copy your work between the web app and your computer, and lets us tell you about updates and changes. It holds your name and email address, never the work on your computer, unless you copy it to the web app. You sign in once: after that, the app also works offline.",
+    q: "Do I need an account?",
+    a: "No. The app opens with your name and keeps your work on your computer. It works offline.",
   },
   {
     q: "Can I use TaskForce for confidential projects?",
@@ -104,7 +104,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Does TaskForce see my code?",
-    a: "No. Our server only knows your account. Your code stays in your repository: the agents you start read it, and send what they need to their own provider, Anthropic for Claude Code and GitHub for Copilot.",
+    a: "No. Your code stays in your repository: the agents you start read it, and send what they need to their own provider, Anthropic for Claude Code and GitHub for Copilot.",
   },
   {
     q: "Can other apps on my computer talk to TaskForce?",
@@ -194,7 +194,7 @@ const FAQ: FaqItem[] = [
           <SectionHead
             label="What can leave"
             tone="glass"
-            lead="Our own server only holds your account, and the app sends no usage data. These are the only connections TaskForce makes, and apart from signing in, each one is something you set up."
+            lead="The app sends no usage data. These are the only connections TaskForce makes, and apart from the check for updates and the speech model, each one is something you set up."
           >
             <Fragment slot="title">Nothing leaves <span class="t-word">without your say.</span></Fragment>
           </SectionHead>

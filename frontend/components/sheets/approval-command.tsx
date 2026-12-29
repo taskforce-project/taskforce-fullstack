@@ -29,7 +29,7 @@ const PLAIN = "block [unicode-bidi:bidi-override]"
 export function CommandText({ text, web = false, numbered = true }: Readonly<{ text: string; web?: boolean; numbered?: boolean }>) {
   const lines = text.split("\n")
   // La colonne des numéros a la largeur du plus grand, en chiffres : « 69 » ou « 1 024 » ne débordent pas sur le texte, au
-  // téléphone non plus (a256b2e sur #609).
+  // téléphone non plus.
   const gutter = { "--gutter": `${Math.max(2, String(lines.length).length)}ch` } as CSSProperties
   return (
     <>

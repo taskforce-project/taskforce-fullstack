@@ -69,7 +69,7 @@ export function DecisionPanel({ slug, projectId, run, approval, now, agent = nul
   const unread = foldedRequest(approval) && unfoldedId !== approval.id
   // La pull request qui suivrait la poussée ne se lit pas ici : l'accord vaut la poussée seule, et le panneau le dit (B2).
   const pushOnly = approval.coversPullRequest === true && Boolean(approval.delivery)
-  // La carte de la tâche, où la pull request se lit en entier : un lien, dans la phrase même (a256b2e sur #609).
+  // La carte de la tâche, où la pull request se lit en entier : un lien, dans la phrase même.
   const [beforeCard, afterCard] = t.pushOnlyHere.split("{card}")
 
   if (expired && approval.expiresAt) {

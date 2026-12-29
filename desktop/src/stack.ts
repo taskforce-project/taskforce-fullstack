@@ -59,7 +59,8 @@ function profileSecret(profileId: string, name: "databasePassword" | "encryption
  * Claude Code.
  */
 export async function startStack(profile: Profile, account: Account | undefined, onStep: (step: string) => void,
-                                 onConnected: (path: string | null) => void = () => undefined): Promise<Stack> {
+                                 onConnected: (path: string | null) => void = () => undefined,
+                                 online = true): Promise<Stack> {
   const dataDir = profileDataDir(profile.id);
   const sessionToken = account ? settings.secret(profile.id, "sessionToken") : undefined;
   const launchToken = randomToken("tfd_");
@@ -89,7 +90,8 @@ export async function startStack(profile: Profile, account: Account | undefined,
   };
 
   // La photo du compte en ligne se télécharge pendant que la base démarre ; le backend la reprend à son démarrage.
-  const avatar = downloadAccountAvatar(account?.avatarUrl, dataDir);
+  // Comptes éteints (`online` faux, cf. online-accounts.ts), rien ne se demande au service.
+  const avatar = downloadAccountAvatar(online ? account?.avatarUrl : undefined, dataDir);
 
   try {
     const fresh = !database.initialized;

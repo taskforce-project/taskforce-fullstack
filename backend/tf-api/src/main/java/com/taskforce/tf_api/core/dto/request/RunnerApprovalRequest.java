@@ -4,10 +4,12 @@ import java.util.List;
 import java.util.Map;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 /**
@@ -53,12 +55,26 @@ public record RunnerApprovalRequest(
     @Valid
     Delivery delivery,
     @Positive
-    Long coveredBy
+    Long coveredBy,
+    /**
+     * Une poussée qu'une pull request suivra, dont les commits ne tiennent pas sur une carte : combien partent. La poussée
+     * se demande seule, et la carte le dit.
+     */
+    @Positive @Max(1_000_000)
+    Integer unshownCommits
 ) {
+
+    /** Une demande sans les commits qu'une carte ne montre pas, comme les envoie un runner d'avant V145. */
+    public RunnerApprovalRequest(String tool, String summary, String askedBy, String action, String rule, String reason,
+                                 List<Map<String, String>> facts, String input, RunnerEventsRequest.Written written,
+                                 List<String> covers, Delivery delivery, Long coveredBy) {
+        this(tool, summary, askedBy, action, rule, reason, facts, input, written, covers, delivery, coveredBy, null);
+    }
 
     /**
      * Une pull request telle qu'elle partira (B2) : son titre et son corps, que le runner a rendus inertes, puis ce qu'il
-     * déclare, le commit qu'elle aura pour tête, sa base et le dépôt.
+     * déclare, le commit qu'elle aura pour tête, sa base et le dépôt ; et ses commits, du plus ancien au plus récent, chacun
+     * avec son message entier, que la pull request montre aussi. Sans eux, un runner d'avant : pas d'accord unique.
      */
     public record Delivery(
         @NotBlank @Size(max = 256)
@@ -70,7 +86,34 @@ public record RunnerApprovalRequest(
         @NotBlank @Size(max = 255)
         String base,
         @NotBlank @Size(max = 140) @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", message = "repo must be owner/name")
-        String repo
+        String repo,
+        @Valid @Size(max = Delivery.MAX_COMMITS)
+        List<@Valid @NotNull Commit> commits,
+        /** Combien de fichiers la branche change, ce que le runner déclare : la carte le dit en tête. */
+        @PositiveOrZero @Max(1_000_000)
+        Integer files
+    ) {
+
+        /** Au-delà, la poussée se demande seule : la carte ne montrerait pas tout ce qui part. */
+        public static final int MAX_COMMITS = 100;
+
+        /** Une pull request d'un runner qui ne dit pas ses commits. */
+        public Delivery(String title, String body, String head, String base, String repo) {
+            this(title, body, head, base, repo, null);
+        }
+
+        /** Une pull request sans le nombre de ses fichiers, comme l'envoie un runner d'avant V145. */
+        public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits) {
+            this(title, body, head, base, repo, commits, null);
+        }
+    }
+
+    /** Un commit de la pull request : son SHA et son message entier, tel que le runner l'a rendu inerte. */
+    public record Commit(
+        @NotBlank @Pattern(regexp = "[0-9a-f]{40}|[0-9a-f]{64}", message = "sha must be a commit sha")
+        String sha,
+        @NotNull @Size(max = 60_000)
+        String message
     ) {
     }
 

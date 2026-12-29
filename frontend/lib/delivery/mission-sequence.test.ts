@@ -683,6 +683,11 @@ describe("Approvals say what was allowed, in sentences", () => {
     ["refused", approval({ status: "DENIED", scope: null }), true, "Wanted to run a script: refused by you"],
     ["no answer", approval({ status: "EXPIRED", scope: null }), true, "Wanted to run a script: no answer in time, so refused"],
     ["still waiting", approval({ status: "PENDING" }), true, "Wants to run a script"],
+    // A push that could cover its pull request says what the choice covered (B1 of #614).
+    ["a push with its pull request", approval({ tool: "git push", summary: "Push the branch", askedBy: "runner", action: "git.push", scope: "ONCE",
+      coversPullRequest: true, choice: "PUSH_AND_OPEN" }), true, "Sent the branch to the repository: allowed by you, with its pull request"],
+    ["a push alone", approval({ tool: "git push", summary: "Push the branch", askedBy: "runner", action: "git.push", scope: "ONCE",
+      coversPullRequest: true, choice: "PUSH_ONLY" }), true, "Sent the branch to the repository: allowed by you, without the pull request"],
   ])("%s", (_label, asked, you, sentence) => {
     expect(approvalLine(asked, RUN, t, you).sentence).toBe(sentence)
   })

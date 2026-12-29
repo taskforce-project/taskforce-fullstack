@@ -68,9 +68,13 @@ import { notifyProgress } from "@/lib/notify"
 import { downloadWorkspaceBundle } from "@/lib/api/workspace-service"
 import { ACCOUNT_ONLY } from "@/lib/account-only"
 import { desktopBridge, IS_DESKTOP } from "@/lib/desktop"
+import { desktopAccountsOn } from "@/lib/desktop-accounts"
+import { TEAM_CONTACT } from "@/lib/desktop-billing"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { useSettingsFocus } from "@/lib/hooks/use-settings-focus"
 import { parseServerDate } from "@/lib/utils/server-date"
+import { BundleOrigin } from "@/components/transfer/bundle-origin"
+import type { BundleFrom } from "@/lib/api/project-service"
 
 export type SettingsSection =
   | "profile"
@@ -412,6 +416,10 @@ function ProfilePanel() {
  * relie un compte au travail de cet ordinateur ; avec lui, le compte vit en ligne (adresse, mot de passe, double
  * authentification, suppression) et l'app ne garde que la session de cet ordinateur. Le travail ouvert porte un nom, et
  * celui des autres personnes du poste se rouvre d'ici (R159, B1 de la PR 1).
+ *
+ * Comptes en ligne éteints (lib/desktop-accounts.ts) : ni connexion, ni compte en ligne, ni déconnexion. Le panneau dit
+ * que l'app marche sans compte et où nous écrire, sans annoncer d'offre ; un travail relié à un compte montre son adresse,
+ * et que rien ne part en ligne.
  */
 function DesktopAccountPanel() {
   const { user, logout } = useAuth()
@@ -425,6 +433,11 @@ function DesktopAccountPanel() {
   const planTitle = useRef<HTMLHeadingElement>(null)
   // Le compte et les profils lus : les cartes au-dessus de l'offre ont leur taille, l'offre ne bouge plus.
   const [settled, setSettled] = useState(false)
+  const online = desktopAccountsOn()
+  // Le compte auquel le travail ouvert est relié, connecté ou non : comptes éteints, il se montre sans session.
+  const linkedEmail = profiles?.current?.email || (account?.signedIn ? account.email : "")
+  const [contactBefore, contactAfter = ""] = t.accountsOff.split("{email}")
+  const [earlierBefore, earlierAfter = ""] = t.earlierOff.split("{email}")
 
   useEffect(() => {
     let current = true
@@ -446,7 +459,32 @@ function DesktopAccountPanel() {
 
   return (
     <div className="flex flex-col gap-4">
-      {account?.signedIn === false && (
+      {!online && account !== null && (
+        <SectionCard title={linkedEmail ? t.title : t.thisComputer} description={linkedEmail ? t.linkedOffline : undefined}>
+          <div className="flex flex-col gap-5">
+            {linkedEmail && (
+              <FormField label={t.email} hint={t.linkedOfflineHint}>
+                {/* Lue, pas à remplir : l'adresse est du texte, qui se sélectionne. */}
+                <p className="select-text break-all text-sm text-foreground sm:pt-2">{linkedEmail}</p>
+              </FormField>
+            )}
+            {workName}
+            {profiles?.earlierUnreadable === true && (
+              <p className="text-sm text-muted-foreground">
+                {earlierBefore}
+                <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+                {earlierAfter}
+              </p>
+            )}
+            <p className="text-sm text-muted-foreground">
+              {contactBefore}
+              <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+              {contactAfter}
+            </p>
+          </div>
+        </SectionCard>
+      )}
+      {online && account?.signedIn === false && (
         <SectionCard title={t.title} description={t.withoutAccount}>
           <div className="flex flex-col gap-5">
             {workName}
@@ -454,7 +492,7 @@ function DesktopAccountPanel() {
           </div>
         </SectionCard>
       )}
-      {account?.signedIn === true && (
+      {online && account?.signedIn === true && (
         <SectionCard title={t.infoTitle} description={t.infoDescription}>
           <div className="flex flex-col gap-5">
             <FormField label={t.email} hint={t.emailHint}>
@@ -473,12 +511,12 @@ function DesktopAccountPanel() {
         </SectionCard>
       )}
       {profiles && profiles.others.length > 0 && (
-        <SectionCard title={t.otherWorkTitle} description={t.otherWorkDescription}>
+        <SectionCard title={t.otherWorkTitle} description={online ? t.otherWorkDescription : t.otherWorkDescriptionOff}>
           <DesktopOtherWork others={profiles.others} />
         </SectionCard>
       )}
       {/* L'offre du poste : gratuite pour une personne seule, l'équipe sinon (le CEO, 06/12/2026). */}
-      <SectionCard title={plan.title} description={plan.description} target={{ section: planCard, heading: planTitle }}>
+      <SectionCard title={plan.title} description={online ? plan.description : plan.descriptionOff} target={{ section: planCard, heading: planTitle }}>
         <DesktopPlanCard />
       </SectionCard>
       <DesktopAppSection />
@@ -1183,6 +1221,8 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
   const router = useRouter()
   const importWorkspace = useWorkspaceStore((s) => s.importWorkspace)
   const [importing, setImporting] = useState(false)
+  // D'où vient le fichier : rien n'est choisi d'avance, le fichier ne se choisit qu'après la réponse (V142).
+  const [from, setFrom] = useState<BundleFrom | null>(null)
 
   async function handleDownload() {
     const progress = notifyProgress("Exporting the workspace", { description: "Packing its notes and projects…" })
@@ -1195,9 +1235,9 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
   }
 
   async function handleImport(file: File | undefined) {
-    if (!file) return
+    if (!file || !from) return
     setImporting(true)
-    const workspace = await importWorkspace(file)
+    const workspace = await importWorkspace(file, from)
     setImporting(false)
     if (!workspace) {
       toast.error(useWorkspaceStore.getState().importError ?? "Import failed. Please try again.")
@@ -1224,18 +1264,23 @@ function WorkspaceMoveCard({ slug }: Readonly<{ slug: string }>) {
             Download
           </Button>
         </div>
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-foreground">Import a workspace file</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">Creates a new workspace from a TaskForce workspace file.</p>
+        {/* La question vient avant le bouton qu'elle débloque, à l'écran et au clavier ; le focus du champ se voit sur le bouton. */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex min-w-0 flex-col gap-2">
+            <div>
+              <p className="text-sm font-medium text-foreground">Import a workspace file</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Creates a new workspace from a TaskForce workspace file.</p>
+            </div>
+            <BundleOrigin value={from} onChange={setFrom} disabled={importing} />
           </div>
-          <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 shrink-0 cursor-pointer text-xs")}>
+          <label className={cn(buttonVariants({ variant: "outline", size: "sm" }), "h-8 shrink-0 text-xs has-[:focus-visible]:border-ring has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50", from ? "cursor-pointer" : "pointer-events-none opacity-50")}
+            aria-disabled={!from || importing}>
             {importing ? "Importing…" : "Choose a file"}
             <input
               type="file"
               accept=".zip,application/zip"
               className="sr-only"
-              disabled={importing}
+              disabled={importing || !from}
               onChange={(e) => void handleImport(e.target.files?.[0])}
             />
           </label>
@@ -1754,16 +1799,30 @@ function IntegrationsPanel() {
 // Privacy & Data Panel (RGPD)
 // ---------------------------------------------------------------------------
 
+/**
+ * Dans l'app desktop, rien ne se garde dans le navigateur : la fenêtre reçoit à chaque lancement la clé qui ouvre le
+ * travail (lib/session-token.ts), et la session d'un compte connecté reste chiffrée par le système. Comptes en ligne
+ * éteints, il n'y a pas de compte à supprimer : les comptes en ligne des versions d'avant sont fermés, sans copie, et le
+ * panneau dit où écrire.
+ */
 function PrivacyPanel() {
   const setSection = useSettingsStore((s) => s.setSection)
+  const online = !IS_DESKTOP || desktopAccountsOn()
 
   return (
     <div className="flex flex-col gap-4">
       <SectionCard title="Your data" description="Understand what personal data TaskForce stores about you.">
         <ul className="text-sm text-muted-foreground space-y-1.5">
-          <li>• <strong className="text-foreground">Account</strong>: name, email, profile picture</li>
+          <li>• <strong className="text-foreground">{online ? "Account" : "Profile"}</strong>: name, email, profile picture</li>
           <li>• <strong className="text-foreground">Workspace activity</strong>: issues, projects, comments</li>
-          <li>• <strong className="text-foreground">Authentication tokens</strong>: stored in your browser&apos;s local storage (never shared)</li>
+          {IS_DESKTOP ? (
+            <li>
+              • <strong className="text-foreground">Access</strong>: a key made on this computer each time TaskForce
+              starts{online ? ", and the session of your account, encrypted by the system" : ""} (never shared)
+            </li>
+          ) : (
+            <li>• <strong className="text-foreground">Authentication tokens</strong>: stored in your browser&apos;s local storage (never shared)</li>
+          )}
         </ul>
         <p className="text-xs text-muted-foreground mt-3">
           Read our full{" "}
@@ -1800,19 +1859,29 @@ function PrivacyPanel() {
         </SectionCard>
       )}
 
-      <SectionCard title="Delete your data" description="Erasing your personal data is done by deleting your account.">
-        <p className="text-xs text-muted-foreground">
-          Your personal data is erased when you delete your account (GDPR Art. 17 - right to erasure). Manage this from{" "}
-          <button
-            type="button"
-            onClick={() => setSection("account")}
-            className="underline underline-offset-2 transition-colors hover:text-foreground"
-          >
-            Account
-          </button>
-          .
-        </p>
-      </SectionCard>
+      {online ? (
+        <SectionCard title="Delete your data" description="Erasing your personal data is done by deleting your account.">
+          <p className="text-xs text-muted-foreground">
+            Your personal data is erased when you delete your account (GDPR Art. 17 - right to erasure). Manage this from{" "}
+            <button
+              type="button"
+              onClick={() => setSection("account")}
+              className="underline underline-offset-2 transition-colors hover:text-foreground"
+            >
+              Account
+            </button>
+            .
+          </p>
+        </SectionCard>
+      ) : (
+        <SectionCard title="Accounts">
+          <p className="text-sm text-muted-foreground">
+            TaskForce needs no account. The online accounts of earlier versions are closed, and we have no copy of them.
+            A question about your data? Write to us at{" "}
+            <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>.
+          </p>
+        </SectionCard>
+      )}
     </div>
   )
 }

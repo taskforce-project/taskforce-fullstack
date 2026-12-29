@@ -57,6 +57,9 @@ jobs:
       - name: 📝 Run TypeScript compiler check
         run: npm run typecheck
 
+      - name: 🔒 Check the evidence the site shows
+        run: npm run check:evidence
+
       - name: 🏗️ Build Astro site
         run: npm run build
         env:

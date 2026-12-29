@@ -163,6 +163,31 @@ class IssueServiceActivityViaTest {
         assertThat(response.getCheckedByRunId()).isEqualTo(100L);
         assertThat(response.isUncheckedByPerson()).isFalse();
         assertThat(response.box()).isEqualTo("[x, checked by an agent]");
+        assertThat(response.isCheckedByAgent()).isTrue();
+    }
+
+    @Test
+    @DisplayName("un agent hors d'une mission, par le serveur MCP (le plugin, un jeton personnel), coche : la marque reste (V144)")
+    void an_agent_outside_a_mission_keeps_its_mark() {
+        IssueChecklistItem item = aChecklistItem(IssueChecklistItem.builder().id(9L).issueId(55L).content("Update the README").build());
+        when(checklistRepository.save(item)).thenReturn(item);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(pierre));
+
+        var response = com.taskforce.tf_api.core.security.DelegatedAgent.throughMcp(
+            () -> service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(true)));
+
+        assertThat(item.isCheckedByAgent()).isTrue();
+        assertThat(item.getCheckedByRunId()).isNull();
+        assertThat(response.isCheckedByAgent()).isTrue();
+        assertThat(response.box()).isEqualTo("[x, checked by an agent]");
+        // Aucune mission : rien n'entre au dossier d'une mission.
+        verify(events, never()).publishEvent(any());
+
+        // Une personne qui la décoche puis la recoche la fait sienne.
+        service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(false));
+        service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(true));
+        assertThat(item.isCheckedByAgent()).isFalse();
+        assertThat(ChecklistItemResponse.from(item).box()).isEqualTo("[x]");
     }
 
     @Test
@@ -192,6 +217,7 @@ class IssueServiceActivityViaTest {
         service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(false));
         assertThat(item.isDone()).isFalse();
         assertThat(item.getCheckedByRunId()).isNull();
+        assertThat(item.isCheckedByAgent()).isFalse();
         assertThat(item.isUncheckedByPerson()).isTrue();
 
         service.updateChecklistItem("acme", 3L, 55L, 9L, 7L, done(true));

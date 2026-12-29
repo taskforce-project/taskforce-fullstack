@@ -140,11 +140,11 @@ describe('workspace-store', () => {
 
     let result: Workspace | null = null;
     await act(async () => {
-      result = await useWorkspaceStore.getState().importWorkspace(file);
+      result = await useWorkspaceStore.getState().importWorkspace(file, 'someone-else');
     });
 
     expect(result).toEqual(imported);
-    expect(svc.importWorkspaceBundle).toHaveBeenCalledWith(file, undefined);
+    expect(svc.importWorkspaceBundle).toHaveBeenCalledWith(file, 'someone-else', undefined);
     expect(useWorkspaceStore.getState().workspaces.map((w) => w.id)).toEqual([1, 3]);
     expect(useWorkspaceStore.getState().importError).toBeNull();
   });
@@ -154,7 +154,7 @@ describe('workspace-store', () => {
 
     let result: Workspace | null = makeWorkspace();
     await act(async () => {
-      result = await useWorkspaceStore.getState().importWorkspace(new Blob(['x']));
+      result = await useWorkspaceStore.getState().importWorkspace(new Blob(['x']), 'mine');
     });
 
     expect(result).toBeNull();

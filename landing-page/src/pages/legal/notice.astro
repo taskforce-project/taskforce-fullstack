@@ -2,7 +2,7 @@
 /**
  * Mentions légales : éditeur, hébergeurs (site, téléchargements, comptes, domaine), propriété intellectuelle, crédits
  * des peintures (lib/backgrounds.ts).
- * Repris de l'ancienne page, sans l'hébergement de la webapp.
+ * Repris de l'ancienne page, sans l'hébergement de la webapp, qui n'est plus en ligne.
  */
 import LegalDoc from "@/layouts/LegalDoc.astro";
 import { BACKGROUNDS, type BackgroundName } from "@/lib/backgrounds";
@@ -14,7 +14,7 @@ const WHERE: Record<BackgroundName, string> = {
   agents: "Agents",
   security: "Security",
   download: "Download",
-  migrate: "Moving from the web app",
+  migrate: "The web app",
   band: "Home page, local first",
   end: "Closing panel",
 };
@@ -39,10 +39,6 @@ const CREDITS = (Object.keys(BACKGROUNDS) as BackgroundName[]).map((k) => ({ whe
     <div>
       <dt>Downloads</dt>
       <dd>GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, USA, through the project's releases</dd>
-    </div>
-    <div>
-      <dt>Accounts and web app</dt>
-      <dd>Metz Numeric School, Metz, France, on machines lent for the project until the move to OVH</dd>
     </div>
     <div><dt>Domain and DNS</dt><dd>OVH SAS (registrar), Cloudflare, Inc. (DNS)</dd></div>
   </dl>

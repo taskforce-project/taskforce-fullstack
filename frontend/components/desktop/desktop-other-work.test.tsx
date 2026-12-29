@@ -4,16 +4,17 @@ import userEvent from "@testing-library/user-event"
 
 import type { DesktopProfileSummary } from "@/lib/desktop"
 
-/** Pont de la coque réduit à l'ouverture d'un profil, comme `desktop/src/preload.ts`. */
-function installBridge() {
-  const bridge = { email: "", signedIn: true, openProfile: vi.fn() }
+/** Pont de la coque réduit à l'ouverture d'un profil, comme `desktop/src/preload.ts` ; comptes allumés sauf mention. */
+function installBridge(accounts = true) {
+  const bridge = { email: "", signedIn: true, accounts, openProfile: vi.fn() }
   ;(window as Window & { taskforceDesktop?: unknown }).taskforceDesktop = bridge
   return bridge
 }
 
 /** Build desktop : le drapeau est figé au chargement, le composant et son store sont rechargés avec lui. */
-async function load() {
+async function load(accounts = true) {
   vi.stubEnv("NEXT_PUBLIC_DESKTOP", "true")
+  if (accounts) vi.stubEnv("NEXT_PUBLIC_ACCOUNTS", "true")
   vi.resetModules()
   const { DesktopOtherWork } = await import("./desktop-other-work")
   return { DesktopOtherWork }
@@ -95,5 +96,81 @@ describe("the other work kept on this computer (R159, B1)", () => {
     await user.click(screen.getByRole("button", { name: "Sign in to open Unnamed work (ada@example.com)" }))
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This work is linked to ada@example.com.")
+  })
+})
+
+describe("the other work kept on this computer, while online accounts are off", () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    delete (window as Window & { taskforceDesktop?: unknown }).taskforceDesktop
+  })
+
+  it("opens work linked to an account without signing in, once the person confirms, naming the account", async () => {
+    const bridge = installBridge(false)
+    bridge.openProfile.mockReturnValue(new Promise(() => undefined))
+    const { DesktopOtherWork } = await load(false)
+    const user = userEvent.setup()
+
+    render(<DesktopOtherWork others={OTHERS} />)
+    expect(screen.queryByRole("button", { name: /^Sign in/ })).not.toBeInTheDocument()
+    const button = screen.getByRole("button", { name: "Open as Unnamed work (ada@example.com)" })
+    expect(button).toHaveTextContent("Open as Unnamed work")
+    await user.click(button)
+
+    const dialog = await screen.findByRole("alertdialog")
+    expect(dialog).toHaveTextContent("Open the work linked to ada@example.com?")
+    expect(dialog).toHaveTextContent("The work stays on this computer, keeps its link to the account, and nothing is deleted.")
+    expect(bridge.openProfile).not.toHaveBeenCalled()
+    await user.click(screen.getByRole("button", { name: "Open it" }))
+
+    expect(bridge.openProfile).toHaveBeenCalledWith("kc-ada")
+    expect(await screen.findByRole("status")).toHaveTextContent("Opening that work")
+  })
+
+  it("opens nothing when the person cancels, and gives the focus back to the button", async () => {
+    const bridge = installBridge(false)
+    const { DesktopOtherWork } = await load(false)
+    const user = userEvent.setup()
+
+    render(<DesktopOtherWork others={OTHERS} />)
+    const button = screen.getByRole("button", { name: "Open as Unnamed work (ada@example.com)" })
+    await user.click(button)
+    await user.click(await screen.findByRole("button", { name: "Cancel" }))
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(bridge.openProfile).not.toHaveBeenCalled()
+    expect(button).toHaveFocus()
+
+    // Escape closes it the same way.
+    await user.click(button)
+    await screen.findByRole("alertdialog")
+    await user.keyboard("{Escape}")
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
+    expect(bridge.openProfile).not.toHaveBeenCalled()
+  })
+
+  it("opens work without an account at once, as before", async () => {
+    const bridge = installBridge(false)
+    bridge.openProfile.mockReturnValue(new Promise(() => undefined))
+    const { DesktopOtherWork } = await load(false)
+    const user = userEvent.setup()
+
+    render(<DesktopOtherWork others={OTHERS} />)
+    await user.click(screen.getByRole("button", { name: "Open as Alice" }))
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    expect(bridge.openProfile).toHaveBeenCalledWith("local-1")
+  })
+
+  it("stays off when only the shell turns accounts on", async () => {
+    installBridge(true)
+    const { DesktopOtherWork } = await load(false)
+
+    render(<DesktopOtherWork others={OTHERS} />)
+
+    expect(screen.getByRole("button", { name: "Open as Unnamed work (ada@example.com)" })).toBeInTheDocument()
   })
 })

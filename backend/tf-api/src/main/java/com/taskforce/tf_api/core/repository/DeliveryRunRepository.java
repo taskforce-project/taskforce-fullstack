@@ -190,4 +190,15 @@ public interface DeliveryRunRepository extends JpaRepository<DeliveryRun, Long> 
         FROM delivery_run_reads WHERE run_id = :runId ORDER BY tool
         """)
     List<RunRead> findReads(@Param("runId") Long runId);
+
+    /**
+     * Une de ces missions a-t-elle lu un texte du dehors en entier par le serveur MCP (V142) ? Un niveau que ce serveur ne
+     * connaît pas compte comme un texte entier. Ce qu'une reprise de leur chaîne a déjà en main du dehors, sans sa session.
+     */
+    @Query(nativeQuery = true, value = """
+        SELECT EXISTS (SELECT 1 FROM delivery_run_reads r CROSS JOIN LATERAL jsonb_array_elements(
+            CASE WHEN jsonb_typeof(r.origins) = 'array' THEN r.origins ELSE CAST('[]' AS jsonb) END) AS o
+        WHERE r.run_id IN (:runIds) AND COALESCE(o ->> 'level', '') <> 'titles')
+        """)
+    boolean readWholeTextIn(@Param("runIds") Collection<Long> runIds);
 }
