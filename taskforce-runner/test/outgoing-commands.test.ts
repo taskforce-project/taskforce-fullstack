@@ -256,6 +256,8 @@ describe("les outils connus pour rester dans la copie, et tous les autres", () =
   const out = (tool: string, input: Record<string, unknown> = {}) => leavesCopy(DEFAULT_RULES, facts(tool, input));
   const inside = process.platform === "win32" ? "C:\\work\\run-42\\src\\a.ts" : "/work/run-42/src/a.ts";
   const outside = process.platform === "win32" ? "C:\\Users\\someone\\.ssh\\config" : "/home/someone/.ssh/config";
+  // Un partage réseau, écrit comme chaque système le lit.
+  const shared = process.platform === "win32" ? "\\\\server.example.test\\share\\a.ts" : "//server.example.test/share/a.ts";
 
   it("la liste est celle que TaskForce tient, une seule, pour la porte et le vérificateur", () => {
     assert.deepEqual(STAYS_IN_COPY, {
@@ -273,7 +275,12 @@ describe("les outils connus pour rester dans la copie, et tous les autres", () =
     assert.equal(out("Write", { file_path: inside, content: "x" }), false);
     assert.equal(out("Grep", { pattern: "x", path: inside }), false);
     assert.equal(out("Read", { file_path: outside }), true);
-    assert.equal(out("Edit", { file_path: "\\\\server.example.test\\share\\a.ts", old_string: "a", new_string: "b" }), true);
+    assert.equal(out("Edit", { file_path: shared, old_string: "a", new_string: "b" }), true);
+  });
+
+  it("hors de Windows, une barre inverse est un caractère du nom : la forme d'un partage de Windows est un fichier de la copie",
+    { skip: process.platform === "win32" && "sous Windows, c'est un partage réseau" }, () => {
+    assert.equal(out("Edit", { file_path: "\\\\server.example.test\\share\\a.ts", old_string: "a", new_string: "b" }), false);
   });
 
   it("la tenue de la session, ce qu'une tâche a rendu, et un sous-agent sans isolation restent", () => {
