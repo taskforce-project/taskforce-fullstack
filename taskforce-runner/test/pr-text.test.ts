@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url";
 import type { Claim } from "../src/api.js";
 import type { RepoConfig } from "../src/config.js";
 import {
-  addressHeld, addressSentElsewhere, commitsOf, gitIdentity, gitSettings, inertCommits, MAX_COMMIT_TEXT,
+  addressHeld, addressSentElsewhere, carriesLfsFiles, commitsOf, gitIdentity, gitSettings, inertCommits, lfsSentElsewhere, MAX_COMMIT_TEXT,
   MAX_PR_BODY, missionCommits, missionRange, originAddress, originReadsWhereItPushes, originRefusal, prepareWorktree, pullRequestBody,
   pullRequestText, pushBranch, pushChecked, readSettings, remoteBase, remoteHead, repoOfRemote, sameSettings, GIT_SETTINGS_CHANGED, GIT_SETTINGS_UNREAD,
   withoutCoAuthors, type GitSettings, type Worktree,
@@ -579,6 +579,43 @@ describe("d'où se comptent les commits de la mission", () => {
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  it("les fichiers LFS d'une mission se lisent sur ce poste ; une lecture qui échoue répond qu'il y en a", async () => {
+    const { dir, git, commit } = repo("tf-lfs-pointers-");
+    try {
+      const base = commit("a.ts", "a");
+      const plain = commit("b.ts", "b");
+      assert.equal(await carriesLfsFiles(dir, plain, base), false);
+      assert.equal(await carriesLfsFiles(dir, base, base), false);
+      writeFileSync(join(dir, "c.bin"), `version https://git-lfs.github.com/spec/v1\noid sha256:${"0".repeat(64)}\nsize 3\n`);
+      git("add", "c.bin");
+      git("commit", "--quiet", "-m", "c");
+      git("rm", "--quiet", "c.bin");
+      git("commit", "--quiet", "-m", "no c");
+      // Ajouté puis retiré par la mission : il partirait quand même.
+      assert.equal(await carriesLfsFiles(dir, git("rev-parse", "HEAD"), base), true);
+      assert.equal(await carriesLfsFiles(dir, plain, "f".repeat(40)), true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("les fichiers LFS ne partent que si aucun réglage de git ne leur donne une autre adresse", () => {
+    const address = "https://github.com/acme/web.git";
+    const read = (entries: string[]): GitSettings => readSettings(`${entries.join("\0")}\0`);
+    assert.equal(lfsSentElsewhere(read(["core.bare\nfalse"]), address, "acme/web"), false);
+    assert.equal(lfsSentElsewhere(read(["url.git@github.com:.insteadof\nhttps://github.com/"]), address, "acme/web"), false);
+    assert.equal(lfsSentElsewhere(read(["url.https://mirror.example.test/.insteadof\nhttps://gitlab.example.test/"]), address, "acme/web"), false);
+    for (const key of ["lfs.url", "lfs.pushurl", "remote.origin.lfsurl", "remote.origin.lfspushurl", "remote.other.lfsurl"]) {
+      assert.equal(lfsSentElsewhere(read([`${key}\nhttps://github.com/acme/web.git/info/lfs`]), address, "acme/web"), true, key);
+      assert.equal(lfsSentElsewhere(read([`${key}\nhttps://lfs.example.test/web`])), true, key);
+    }
+    assert.equal(lfsSentElsewhere(read([`url.https://lfs.example.test/.insteadof\n${address}/info/lfs`]), address, "acme/web"), true);
+    assert.equal(lfsSentElsewhere(read(["url.https://lfs.example.test/.pushinsteadof\nhttps://github.com/acme/web.git/info"]), address, "acme/web"), true);
+    assert.equal(lfsSentElsewhere(read(["url.https://lfs.example.test/.insteadof\nhttps://github.com/acme/web.git/info/lfs"]),
+      "https://github.com/acme/web", "acme/web"), true);
+    assert.equal(lfsSentElsewhere(null, address, "acme/web"), true);
   });
 
   describe("la branche ne part que si aucun réglage de git n'envoie l'adresse vérifiée ailleurs", () => {

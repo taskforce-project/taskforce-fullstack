@@ -198,6 +198,34 @@ describe("les fichiers LFS d'une mission", { skip: NO_LFS }, () => {
     assert.match(`${await person(here.origin, "show", `${open.branch}:a.bin`)}\n`, POINTER);
   }));
 
+  it("sans fichier LFS dans les commits de la mission : rien ne part par Git LFS, rien ne l'appelle, et la branche part", () => scene(() => lfsFile("one\n"), async (here) => {
+    const open = await mission(here, { "a.txt": "two\n" });
+    here.server.asked();
+    await person(here.repo.path, "config", "lfs.url", here.server.url);
+    const sent = await gitCommands(here, () => pushBranch(open, here.repo));
+    assert.deepEqual(sent.filter((args) => nameOf(args) === "lfs" && args.includes("push")), []);
+    assert.deepEqual(here.server.asked(), []);
+    assert.ok(pushed(here.origin, open.branch));
+  }));
+
+  it("un fichier LFS, et un réglage qui donne à Git LFS une autre adresse : rien ne part, et la phrase dit quoi faire", () => scene(() => ({}), async (here) => {
+    const open = await mission(here, lfsFile("two\n"));
+    for (const key of ["lfs.url", "lfs.pushurl", "remote.origin.lfsurl", "remote.origin.lfspushurl"]) {
+      await person(here.repo.path, "config", key, here.server.url);
+      await assert.rejects(pushBranch(open, here.repo), (error: Error) => {
+        assert.ok(error instanceof LfsConfigChangedError, key);
+        assert.ok(error.message.startsWith("Nothing was pushed: git's settings on this computer could send this task's Git LFS files"), error.message);
+        assert.ok(error.message.includes(open.path) && error.message.includes(`git lfs push origin ${open.branch}, then git push -u origin ${open.branch}`), error.message);
+        return true;
+      });
+      await person(here.repo.path, "config", "--unset", key);
+    }
+    assert.deepEqual(here.server.asked(), []);
+    assert.ok(!arrived(here.origin, "two\n") && !pushed(here.origin, open.branch));
+    await pushBranch(open, here.repo);
+    assert.ok(arrived(here.origin, "two\n") && pushed(here.origin, open.branch));
+  }));
+
   it("des fichiers LFS rangés ailleurs que dans `.git/lfs` (`lfs.storage`) : ils partent aussi", () => scene(() => ({}), async (here) => {
     await person(here.repo.path, "config", "lfs.storage", join(here.root, "storage"));
     const open = await mission(here, lfsFile("two\n"));

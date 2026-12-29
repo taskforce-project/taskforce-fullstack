@@ -94,13 +94,66 @@ export function ghCredentialArgs(repo: RepoConfig): string[] {
 
 /**
  * `.lfsconfig`, à la racine du dépôt, donne l'adresse où Git LFS envoie les fichiers et celle d'où il les prend. Quand la
- * mission l'a changé, le runner ne la suit pas : la personne relit ce fichier et pousse la branche elle-même.
+ * mission l'a changé, le runner ne la suit pas : la personne relit ce fichier et pousse la branche elle-même. De même quand un
+ * réglage de git pourrait envoyer les fichiers LFS de la branche ailleurs que dans le dépôt de la tâche ({@link lfsSentElsewhere}).
  */
 export class LfsConfigChangedError extends Error {
-  constructor({ path, branch }: Pick<Worktree, "path" | "branch">) {
-    super("Nothing was pushed: this task changes .lfsconfig, the file that says where Git LFS sends your files. "
-      + `Read it in ${path}, then push the branch yourself from that folder: git lfs push origin ${branch}, then git push -u origin ${branch}.`);
+  constructor({ path, branch }: Pick<Worktree, "path" | "branch">, cause: "file" | "settings" = "file") {
+    super((cause === "file"
+      ? "Nothing was pushed: this task changes .lfsconfig, the file that says where Git LFS sends your files. "
+        + `Read it in ${path}, then push the branch yourself from that folder: `
+      : "Nothing was pushed: git's settings on this computer could send this task's Git LFS files elsewhere than its "
+        + `repository. Check them in ${path} (git config --list --show-origin), then push the branch yourself from that folder: `)
+      + `git lfs push origin ${branch}, then git push -u origin ${branch}.`);
   }
+}
+
+/** Les réglages qui donnent à Git LFS une adresse à lui, pour lire ou pour envoyer. */
+const LFS_ADDRESS: readonly RegExp[] = [/^lfs\.(?:url|pushurl)$/s, /^remote\..*\.(?:lfsurl|lfspushurl)$/s];
+
+/**
+ * Un réglage de git pourrait envoyer les fichiers LFS ailleurs que dans le dépôt de la tâche : une adresse LFS à part, ou,
+ * avec l'adresse vérifiée de la branche, une règle de réécriture qui vise son adresse LFS et mène ailleurs. Strict, comme
+ * {@link addressSentElsewhere} ; sans réglages lus, oui.
+ */
+export function lfsSentElsewhere(settings: GitSettings | null, address?: string, repoName?: string): boolean {
+  if (settings === null) return true;
+  if (settings.names.some((name) => LFS_ADDRESS.some((lfs) => lfs.test(name)))) return true;
+  if (address === undefined || !repoName) return false;
+  const repo = repoName.toLowerCase();
+  // Git LFS ajoute `.git` à une adresse qui ne l'a pas.
+  const ends = ["/info/lfs", ...(address.endsWith(".git") ? [] : [".git/info/lfs"])];
+  return ends.some((end) => {
+    const lfs = address + end;
+    return settings.rewrites.filter((rule) => lfs.startsWith(rule.value)).some((rule) => {
+      const url = rule.base + lfs.slice(rule.value.length);
+      return !url.endsWith(end) || repoOfRemote(url.slice(0, -end.length))?.toLowerCase() !== repo;
+    });
+  });
+}
+
+/** Le début d'un fichier que Git LFS remplace par un pointeur ; un pointeur tient en moins de 1024 octets. */
+const LFS_POINTER = /(?:^|\n)version https:\/\/(?:git-lfs|hawser)\.github\.com\/spec\/v1/;
+
+/**
+ * Les commits de `head` qui ne sont pas dans `base` portent-ils un fichier LFS, un pointeur dans l'un de leurs fichiers ? Lu
+ * sur ce poste, sans rien appeler. Une lecture qui échoue répond oui.
+ */
+export async function carriesLfsFiles(dir: string, head: string, base: string): Promise<boolean> {
+  const listed = await run("git", ["-C", dir, "rev-list", "--objects", "--no-object-names", head, "--not", base], { timeoutMs: 5 * 60_000 });
+  if (listed.code !== 0) return true;
+  const ids = listed.stdout.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  if (ids.length === 0) return false;
+  const sized = await run("git", ["-C", dir, "cat-file", "--batch-check=%(objecttype) %(objectsize) %(objectname)"],
+    { input: `${ids.join("\n")}\n`, timeoutMs: 5 * 60_000 });
+  if (sized.code !== 0) return true;
+  const small = sized.stdout.split("\n").flatMap((line) => {
+    const [type, size, id] = line.trim().split(" ");
+    return type === "blob" && Number(size) <= 1024 && id ? [id] : [];
+  });
+  if (small.length === 0) return false;
+  const read = await run("git", ["-C", dir, "cat-file", "--batch"], { input: `${small.join("\n")}\n`, timeoutMs: 5 * 60_000 });
+  return read.code !== 0 || LFS_POINTER.test(read.stdout);
 }
 
 /** Le `.lfsconfig` d'un commit, tel que `git ls-tree` le rend : vide s'il n'y est pas, null si le commit n'existe pas. */
@@ -129,9 +182,10 @@ function withoutLfsDownload(): NodeJS.ProcessEnv {
 
 /**
  * Les fichiers LFS de la branche, envoyés avant elle : les hooks sont coupés, celui de Git LFS aussi. Sans Git LFS, rien de
- * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé.
+ * plus ne part ni n'échoue : il n'a rien rangé dans ce clone, ou il n'est plus installé. Sans fichier LFS dans les commits de
+ * la mission, rien ne part par lui : même sans fichier à envoyer, `git lfs push` appelle son adresse.
  */
-async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string): Promise<void> {
+async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string, address?: string, repoName?: string): Promise<void> {
   // Le fichier `.git` d'un worktree nomme `<.git du clone>/worktrees/<nom>` ; Git LFS range ses fichiers dans `<.git du clone>/lfs`,
   // ou dans le dossier que `lfs.storage` nomme.
   const gitDir = readFileSync(join(worktree.path, ".git"), "utf8").replace(/^gitdir:/, "").trim();
@@ -139,6 +193,8 @@ async function pushLfsFiles(worktree: Worktree, repo: RepoConfig, head?: string)
     && (await run("git", ["-C", worktree.path, "config", "--get", "lfs.storage"])).code !== 0) return;
   if ((await run("git", ["lfs", "version"])).code !== 0) return;
   if (await lfsConfigChanged(worktree.path, worktree.baseSha)) throw new LfsConfigChangedError(worktree);
+  if (!(await carriesLfsFiles(worktree.path, head ?? worktree.branch, worktree.baseSha))) return;
+  if (lfsSentElsewhere(await gitSettings(worktree.path), address, repoName)) throw new LfsConfigChangedError(worktree, "settings");
   await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "lfs", "push", "origin", head ?? worktree.branch], {
     timeoutMs: 5 * 60_000,
   });
@@ -579,10 +635,11 @@ export async function pullRequestHead(url: string): Promise<string | null> {
  * Pousse la branche d'une mission, ses fichiers LFS d'abord. Lève {@link LfsConfigChangedError} si c'est à la personne de le
  * faire. Avec `head`, c'est ce commit qui part (`<head>:refs/heads/<branche>`), celui que la carte a montré, et non la
  * branche telle qu'elle est au moment de pousser. Avec `address`, la branche part à cette adresse, l'adresse vérifiée
- * d'`origin` ({@link originAddress}), et non par le nom `origin`.
+ * d'`origin` ({@link originAddress}), et non par le nom `origin` ; avec `repoName`, ses fichiers LFS ne partent que si aucune
+ * règle de réécriture n'envoie leur adresse ailleurs ({@link lfsSentElsewhere}).
  */
-export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string, address = "origin"): Promise<void> {
-  await pushLfsFiles(worktree, repo, head);
+export async function pushBranch(worktree: Worktree, repo: RepoConfig, head?: string, address = "origin", repoName?: string): Promise<void> {
+  await pushLfsFiles(worktree, repo, head, address === "origin" ? undefined : address, repoName);
   const what = head ? `${head}:refs/heads/${worktree.branch}` : worktree.branch;
   // Jamais de --force : la branche est neuve, un refus ici est un vrai problème à remonter. Elle seule part : pas celle d'un
   // dépôt imbriqué, même si la personne a réglé `push.recurseSubmodules` ou `submodule.recurse`.
@@ -600,7 +657,7 @@ export async function pushChecked(
 ): Promise<string | null> {
   const held = await addressHeld(worktree.path, address, repoName, since);
   if (held !== null) return held;
-  await pushBranch(worktree, repo, head, address);
+  await pushBranch(worktree, repo, head, address, repoName);
   return null;
 }
 
