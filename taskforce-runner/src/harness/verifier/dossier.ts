@@ -822,9 +822,11 @@ export type CoverFault =
   | "notChosen"
   /** L'accord avait déjà couvert une pull request. */
   | "twice"
+  /** La personne avait accordé la poussée plus de quinze minutes avant l'ouverture. */
+  | "late"
   /** La visibilité du dépôt n'est pas celle que la personne a vue, ou n'est pas connue. */
   | "visibility"
-  /** Le titre, le corps, la tête, la base ou le dépôt ne sont pas ceux que la personne a lus. */
+  /** Le titre, le corps, les commits, la tête, la base ou le dépôt ne sont pas ceux que la personne a lus. */
   | "otherPullRequest"
   /** La pull request n'est pas jugée sur les faits de la poussée. */
   | "otherFacts"
@@ -1196,6 +1198,13 @@ export function originCheck(format: string, kept: readonly (EventLike & { readon
   return { unsaid, light, titles, reads };
 }
 
+/**
+ * Le temps qu'un accord couvre sa pull request après la décision de la personne (`DeliveryAgreements.WINDOW`), et la marge
+ * entre l'heure où le serveur juge et celles que la chaîne écrit, prises un peu après.
+ */
+export const COVER_WINDOW_MS = 15 * 60_000;
+const COVER_MARGIN_MS = 60_000;
+
 /** Les obligations n'ajoutent rien à l'accord ordinaire : la personne qui a délégué décide seule (`RuleApprovers.ordinary`). */
 function ordinary(require: { approvers: unknown[]; signatures: number; separate: boolean } | null | undefined): boolean {
   return !require || (require.approvers.length === 0 && require.signatures <= 1 && !require.separate);
@@ -1204,9 +1213,9 @@ function ordinary(require: { approvers: unknown[]; signatures: number; separate:
 /**
  * Chaque pull request ouverte sous l'accord de sa poussée (B2), rejugée comme le serveur l'a jugée
  * (`DeliveryAgreements.refused`) : une demande de poussée qui couvre la pull request, qu'une personne a accordée avec
- * « Push and open the pull request » avant l'ouverture ; un accord qui n'a couvert qu'elle ; la visibilité, privée ou
- * publique, que la personne a vue ; la pull request qu'elle a lue (le titre et le corps par leur empreinte, la tête, la
- * base, le dépôt) ; les faits de la poussée ; et, avec un paquet dont l'empreinte tient, des règles qui ne la refusent
+ * « Push and open the pull request » avant l'ouverture, depuis moins de quinze minutes ; un accord qui n'a couvert qu'elle ;
+ * la visibilité, privée ou publique, que la personne a vue ; la pull request qu'elle a lue (le titre, le corps et les
+ * messages des commits par leur empreinte, les commits, la tête, la base, le dépôt) ; les faits de la poussée ; et, avec un paquet dont l'empreinte tient, des règles qui ne la refusent
  * pas et ne la demandent qu'à la personne qui a délégué.
  */
 function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): CoverCheck[] {
@@ -1227,7 +1236,7 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
     const d = isObj(delivery) ? delivery : {};
     const sha = (ref: unknown): Json => (isObj(ref) && typeof ref.sha256 === "string" ? ref.sha256 : null);
     return canonicalJson({ title: sha(d.title), body: sha(d.body), head: (d.head ?? null) as Json, base: (d.base ?? null) as Json,
-      repo: (d.repo ?? null) as Json });
+      repo: (d.repo ?? null) as Json, commits: (d.commits ?? null) as Json, messages: sha(d.messages) });
   };
   const used = new Set<number>();
   const checks: CoverCheck[] = [];
@@ -1248,6 +1257,7 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
       if (!decided || !decision || decision.decision !== "ALLOWED" || decision.choice !== "PUSH_AND_OPEN" || decided.seq > event.seq) {
         return "notChosen";
       }
+      if (Date.parse(event.at) - Date.parse(decided.at) > COVER_WINDOW_MS + COVER_MARGIN_MS) return "late";
       if (used.has(by)) return "twice";
       used.add(by);
       const now = isObj(data.delivery) ? data.delivery.visibility : undefined;
@@ -1687,6 +1697,7 @@ const COVER_WORDS: Readonly<Record<CoverFault, string>> = {
   noAgreement: "no push request of this record covered it",
   notChosen: "no person approved that push with \"Push and open the pull request\" before it opened",
   twice: "that approval had already covered a pull request",
+  late: "the person approved that push more than 15 minutes before it opened",
   visibility: "the visibility of the repository is not the one the person saw",
   otherPullRequest: "it is not the pull request the person read",
   otherFacts: "it is not judged on the facts of the push",

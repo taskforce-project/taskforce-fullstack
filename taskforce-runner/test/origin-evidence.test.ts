@@ -21,7 +21,8 @@ const TAINTED = { actor: "agent", sensitive: "true", untrusted: "true" };
 const PUSH = { action: "git.push", branch: "tf/web-48-fix", repoVisibility: "private", ...TAINTED };
 const OPEN = { ...PUSH, action: "pr.open" };
 const DELIVERY = { title: { sha256: `sha256:${"4".repeat(64)}`, chars: 18 }, body: { sha256: `sha256:${"5".repeat(64)}`, chars: 240 },
-  head: "a".repeat(40), base: "main", repo: "acme/website", visibility: "private" };
+  head: "a".repeat(40), base: "main", repo: "acme/website", commits: ["a".repeat(40)],
+  messages: { sha256: `sha256:${"6".repeat(64)}`, chars: 52 }, visibility: "private" };
 type Data = Record<string, Json>;
 
 /** Une mission partie d'une tâche lue par TaskForce, qui écrit, pousse sous un accord qui couvre sa pull request, puis l'ouvre. */
@@ -156,6 +157,11 @@ describe("une pull request ouverte sous l'accord de sa poussée (B2)", () => {
     ["une visibilité inconnue à l'accord", (list) => { data(list, 3).delivery = { ...DELIVERY, visibility: null }; }, /the visibility of the repository is not the one the person saw/],
     ["un autre titre", (list) => { data(list, 5).delivery = { ...DELIVERY, title: { sha256: `sha256:${"6".repeat(64)}`, chars: 18 } }; }, /it is not the pull request the person read/],
     ["une autre base", (list) => { data(list, 5).delivery = { ...DELIVERY, base: "release" }; }, /it is not the pull request the person read/],
+    ["d'autres commits", (list) => { data(list, 5).delivery = { ...DELIVERY, commits: ["b".repeat(40)] }; }, /it is not the pull request the person read/],
+    ["d'autres messages de commit", (list) => { data(list, 5).delivery = { ...DELIVERY, messages: { sha256: `sha256:${"7".repeat(64)}`, chars: 9 } }; },
+      /it is not the pull request the person read/],
+    ["ouverte plus de quinze minutes après l'accord", (list) => { (list[4] as { at: string }).at = "2026-12-28T11:03:00.000Z"; },
+      /the person approved that push more than 15 minutes before it opened/],
     ["d'autres faits", (list) => { data(list, 5).facts = [{ ...OPEN, branch: "tf/other" }]; }, /it is not judged on the facts of the push/],
   ];
   for (const [what, edit, pattern] of faults) {

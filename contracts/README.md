@@ -242,8 +242,8 @@ of the second format without `projectNameMarked` comes from a server that did no
 one line. It lists what the server's `reads` note says the mission had through TaskForce's MCP server, each text read
 whole or seen by its title only, and only a note the server wrote. A pull request opened under the approval of its push
 (`coveredBy`) holds when that push request covered `pr.open`, a person approved it with `PUSH_AND_OPEN` before the
-opening, the approval covered no other pull request, the repository has the visibility the person saw, private or
-public, the pull request is the one they read (title, body, head, base, repository), its facts are those of the push,
+opening and at most 15 minutes before it, the approval covered no other pull request, the repository has the visibility the person saw, private or
+public, the pull request is the one they read (title, body, its commits with their messages, head, base, repository), its facts are those of the push,
 and the rules, when their digest holds, neither refuse it nor ask it of more than the person who delegated. Faced with a
 newer format, it says one
 line, `This record is in a newer format (taskforce-evidence/3): use a newer verifier.`, and nothing else. A verifier
