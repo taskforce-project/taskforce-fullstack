@@ -13,7 +13,7 @@ import { binding, bindingCall } from "./harness/verifier/binding.js";
 import type { ProvidedSource } from "./harness/verifier/sources.js";
 import { inputHash, sensitivePath, sha256, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
-import { approvalText, MAX_APPROVAL_TEXT, toolLabel } from "./stream.js";
+import { approvalText, MAX_APPROVAL_TEXT, toolLabel, toolParts } from "./stream.js";
 
 /**
  * La porte locale de Claude Code (spécification de la v2, §7.1), deux hooks HTTP servis par ce serveur local :
@@ -30,6 +30,11 @@ import { approvalText, MAX_APPROVAL_TEXT, toolLabel } from "./stream.js";
  *
  * Chaque appel `PreToolUse` reçu est noté par son `tool_use_id` : le runner vérifie dans la sortie de Claude Code que
  * chaque action est bien passée par ici (`passedGate`, stream.ts).
+ *
+ * - `PostToolUse` et `PostToolUseFailure`, après chaque outil du serveur MCP de TaskForce : la réponse dit ce qu'elle
+ *   rend du dehors, et Claude Code attend ce hook avant de la rendre à l'agent. Un hook qui échoue ou expire laisse
+ *   passer la réponse sans qu'elle soit lue : la sortie de Claude Code le montre (`streamed`), et elle compte alors comme
+ *   un texte du dehors entier.
  *
  * Refus par défaut, à chaque maillon : TaskForce injoignable, demande expirée, réponse illisible, ou délai du hook
  * dépassé (Claude Code refuse alors de lui-même, vérifié sur la CLI 2.1.293).
@@ -78,6 +83,11 @@ export interface ApprovalServerOptions {
    * rapporte un contenu de dehors, une fois partie, s'y ajoute. Absent : aucun de ces faits.
    */
   exposure?: Exposure;
+  /**
+   * Combien de temps un appel jugé pendant qu'un appel à TaskForce n'est pas lu attend que la sortie de Claude Code le
+   * montre (`streamed`). Par défaut, {@link STREAM_WAIT_MS}.
+   */
+  streamWaitMs?: number;
   /**
    * La mission s'arrête (R159 de #551, troisième tour, c-c) : dès que ce signal tombe, le hook refuse toute action, avant
    * même que Claude Code ne soit arrêté ; rien ne tourne après le plafond sans être dit.
@@ -381,6 +391,13 @@ const MAX_BODY = 1_000_000;
 
 /** Le nom d'un outil que l'appel ne dit pas, ou que le runner n'a pas pu lire. */
 const UNKNOWN_TOOL = "unknown tool";
+/** Les outils du serveur MCP de TaskForce, tels que Claude Code les nomme. */
+const TASKFORCE_TOOL = "mcp__taskforce__";
+/**
+ * L'attente d'une décision derrière la sortie de Claude Code. Sur la CLI 2.1.312, la ligne d'un appel arrive avant son
+ * hook `PreToolUse` : l'attente ne dure que lorsque la sortie a pris du retard.
+ */
+export const STREAM_WAIT_MS = 2_000;
 
 export class ApprovalServer {
   private server: Server | null = null;
@@ -393,6 +410,10 @@ export class ApprovalServer {
   private changes = 0;
   /** Les appels d'outils passés par `PreToolUse`, par leur `tool_use_id`. */
   private readonly gated = new Set<string>();
+  /** Les appels que la sortie de Claude Code a déjà montrés, et leur outil ; null tant qu'aucune ligne n'est lue. */
+  private shown: Map<string, string> | null = null;
+  /** Les décisions qui attendent que la sortie montre leur appel. */
+  private readonly behind = new Map<string, () => void>();
 
   constructor(
     private readonly api: ApprovalApi,
@@ -438,6 +459,47 @@ export class ApprovalServer {
     return `${this.baseUrl}/config-change`;
   }
 
+  /**
+   * Une ligne de la sortie de Claude Code, lue dans l'ordre : les appels qu'elle montre, et les résultats que l'agent
+   * reçoit. Le résultat d'un outil de TaskForce que le hook `PostToolUse` n'a pas lu compte comme un texte du dehors.
+   */
+  streamed(message: unknown): void {
+    const shown = (this.shown ??= new Map());
+    const { calls, results } = toolParts(message);
+    for (const id of results) {
+      const tool = shown.get(id);
+      if (tool?.startsWith(TASKFORCE_TOOL) && this.options.exposure?.rendered(id)) {
+        log.warn(`${tool}: Claude Code gave the answer to the agent before the runner read it. It counts as text from outside.`);
+      }
+    }
+    for (const { id, tool } of calls) {
+      shown.set(id, tool);
+      this.behind.get(id)?.();
+    }
+  }
+
+  /**
+   * Avant de juger un appel pendant qu'un appel à TaskForce n'est pas lu : la sortie de Claude Code, écrite dans l'ordre,
+   * montre cet appel après chaque résultat que l'agent a reçu avant de l'écrire. L'attendre, c'est savoir si l'un d'eux
+   * a échappé au hook. Borné : passé ce délai, un appel à TaskForce encore non lu compte comme un texte du dehors entier.
+   */
+  private async caughtUp(id: unknown): Promise<void> {
+    if (this.shown === null || typeof id !== "string" || this.shown.has(id) || !this.options.exposure?.waiting) return;
+    const shown = await new Promise<boolean>((resolve) => {
+      const done = (seen: boolean): void => {
+        clearTimeout(timer);
+        this.behind.delete(id);
+        resolve(seen);
+      };
+      const timer = setTimeout(() => done(false), this.options.streamWaitMs ?? STREAM_WAIT_MS);
+      this.behind.set(id, () => done(true));
+    });
+    if (!shown && this.options.exposure.waiting) {
+      this.options.exposure.unseen();
+      log.warn("Claude Code's output did not catch up while a TaskForce answer was unread. It counts as text from outside.");
+    }
+  }
+
   /** Vrai si l'appel d'outil `id` est passé par `PreToolUse` (le fil de détente de la porte, stream.ts). */
   passedGate(id: string): boolean {
     return this.gated.has(id);
@@ -451,7 +513,8 @@ export class ApprovalServer {
 
   /** Répond à un hook ; `call` garde l'outil dès qu'il est lu, pour la trace d'une erreur. */
   private async handle(req: IncomingMessage, res: ServerResponse, call: { tool: string }): Promise<void> {
-    const route = req.url === "/permission" || req.url === "/pre-tool-use" || req.url === "/config-change" ? req.url : null;
+    const route = req.url === "/permission" || req.url === "/pre-tool-use" || req.url === "/config-change"
+      || req.url === "/post-tool-use" ? req.url : null;
     if (req.method !== "POST" || !route) {
       this.reply(res, 404, { error: "not found" });
       return;
@@ -473,6 +536,16 @@ export class ApprovalServer {
     }
     const tool = typeof input.tool_name === "string" ? input.tool_name : UNKNOWN_TOOL;
     call.tool = tool;
+    if (route === "/post-tool-use") {
+      // La réponse d'un outil du serveur MCP de TaskForce, avant que l'agent la lise : ce qu'elle dit avoir rendu du dehors.
+      if (tool.startsWith(TASKFORCE_TOOL)) {
+        const id = typeof input.tool_use_id === "string" ? input.tool_use_id : null;
+        const level = this.options.exposure?.answered(id, input.tool_response, input.hook_event_name === "PostToolUseFailure");
+        if (level) log.info(`${tool} returned ${level === "text" ? "text" : "only titles or names"} from outside`);
+      }
+      this.reply(res, 200, {});
+      return;
+    }
     const cwd = this.folderOf(input);
     // La mission s'arrête : plus rien ne passe, le temps que Claude Code s'arrête (c-c).
     if (this.options.stopped?.aborted) {
@@ -485,21 +558,22 @@ export class ApprovalServer {
     if (route === "/pre-tool-use") {
       // Noté avant tout jugement : l'outil ne part qu'après la réponse de ce hook, quelle qu'elle soit.
       if (typeof input.tool_use_id === "string") this.gated.add(input.tool_use_id);
+      await this.caughtUp(input.tool_use_id);
       const decision = this.judge(input);
       if (decision.effect !== "ask") {
-        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd);
+        if (decision.effect === "allow") this.took(tool, input.tool_input, cwd, input.tool_use_id);
         this.reply(res, 200, preToolUseDecision({ effect: decision.effect, rule: decision.rule }));
       } else if (this.inAdvance(tool)
         && !bindingCall(this.options.rules, this.factsOf(tool, input.tool_input, cwd), decision)) {
         // Autorisé d'avance sur le poste, et aucun morceau de l'appel ne relève d'une décision qui lie.
         this.passed(decision);
-        this.took(tool, input.tool_input, cwd);
+        this.took(tool, input.tool_input, cwd, input.tool_use_id);
         this.reply(res, 200, {}); // aux permissions de Claude Code : autorisé d'avance, ou le hook PermissionRequest
       } else {
         const answer = await this.askPerson(tool, input.tool_input, cwd, decision);
         if (answer === "allowed") {
           this.passed(decision);
-          this.took(tool, input.tool_input, cwd);
+          this.took(tool, input.tool_input, cwd, input.tool_use_id);
         }
         this.reply(res, 200, answer === "too-long" ? tooLongAnswer() : preToolUseAnswer(answer === "allowed"));
       }
@@ -516,9 +590,13 @@ export class ApprovalServer {
     return typeof input.cwd === "string" && isAbsolute(input.cwd) ? input.cwd : this.workDir;
   }
 
-  /** Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). */
-  private took(tool: string, toolInput: unknown, cwd: string): void {
+  /**
+   * Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). La réponse d'un appel au
+   * serveur MCP de TaskForce se lit ensuite, au hook `PostToolUse` (`/post-tool-use`), ou manque au hook (`streamed`).
+   */
+  private took(tool: string, toolInput: unknown, cwd: string, id?: unknown): void {
     this.options.exposure?.took(toolFacts(tool, toolInput, this.workDir, cwd));
+    if (typeof id === "string" && tool.startsWith(TASKFORCE_TOOL)) this.options.exposure?.asked(id);
   }
 
   /**

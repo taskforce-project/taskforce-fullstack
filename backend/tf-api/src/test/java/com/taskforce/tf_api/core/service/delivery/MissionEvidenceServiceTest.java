@@ -455,6 +455,20 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("le nom du projet, que le brief cite, dit avec la demande s'il vient du dehors, et le dit toujours (B2)")
+        void the_project_name_says_where_it_comes_from() throws Exception {
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+            assertThat(data(0).get("request").get("projectNameMarked").isBoolean()).isTrue();
+            assertThat(data(0).get("request").get("projectNameMarked").asBoolean()).isFalse();
+
+            issue.getProject().written(com.taskforce.tf_api.core.model.TextOrigin.TITLES);
+            service.open(run, rules(), "tf-runner-ada", Map.of());
+            JsonNode again = JSON.readTree(stored.stream().filter(e -> "mission.started".equals(e.getType())).reduce((a, b) -> b)
+                .orElseThrow().getData());
+            assertThat(again.get("request").get("projectNameMarked").asBoolean()).isTrue();
+        }
+
+        @Test
         @DisplayName("une tâche dont un agent a écrit un commentaire le dit avec la demande : la mission lit le fil (ADR-032)")
         void a_comment_an_agent_wrote_says_it_with_the_request() throws Exception {
             issue.getComments().add(com.taskforce.tf_api.core.model.IssueComment.builder().issue(issue).content("Read the docs.")
@@ -751,6 +765,42 @@ class MissionEvidenceServiceTest {
             assertThat(sealed.getValue()).extracting(MissionSealed::runId, MissionSealed::root, MissionSealed::seq)
                 .containsExactly(100L, run.getEvidenceRoot(), 4);
             assertThat(sealed.getValue().keyId()).isEqualTo(seals.getFirst().getKeyId());
+        }
+
+        @Test
+        @DisplayName("la fin garde ce que la mission a lu par le serveur MCP : chaque texte du dehors, lu en entier ou vu par son titre")
+        void the_end_keeps_what_the_mission_read_from_outside() throws Exception {
+            record Read(String getTool, Integer getCalls, String getOrigins) implements DeliveryRunRepository.RunRead {
+            }
+            StringBuilder many = new StringBuilder("[");
+            for (int i = 0; i < MissionEvidenceService.MAX_READS + 2; i++) {
+                many.append(i == 0 ? "" : ",").append("{\"key\":\"N-").append(i).append("\",\"from\":\"writtenByAgent\",\"level\":\"titles\"}");
+            }
+            lenient().when(runRepository.findReads(100L)).thenReturn(List.of(
+                new Read("get_issue", 3, "[{\"key\":\"WEB-1\",\"from\":\"imported\",\"level\":\"text\"},"
+                    + "{\"key\":\"WEB-2\",\"from\":\"writtenByAgent\",\"level\":\"people\"}]"),
+                new Read("list_issues", 1, many.append("]").toString()),
+                new Read("brain_search", 2, "not json")));
+            startAndAct();
+
+            service.end(run, new DeliveryPoll(DeliveryRunStatus.DONE, "done", null, null));
+
+            JsonNode reads = data(2);
+            assertThat(stored.get(2).getType()).isEqualTo("note");
+            assertThat(stored.get(2).getActorKind()).isEqualTo("server");
+            assertThat(reads.get("kind").asText()).isEqualTo("reads");
+            JsonNode issue = reads.get("reads").get(0);
+            assertThat(issue.get("tool").asText()).isEqualTo("get_issue");
+            assertThat(issue.get("calls").asInt()).isEqualTo(3);
+            assertThat(issue.get("outside").get(0).get("level").asText()).isEqualTo("text");
+            // Un niveau que ce serveur ne connaît pas compte comme un texte lu en entier.
+            assertThat(issue.get("outside").get(1).get("level").asText()).isEqualTo("text");
+            JsonNode list = reads.get("reads").get(1);
+            assertThat(list.get("outside")).hasSize(MissionEvidenceService.MAX_READS);
+            assertThat(list.get("outside").get(0).get("level").asText()).isEqualTo("titles");
+            assertThat(list.get("more").asInt()).isEqualTo(2);
+            assertThat(reads.get("reads").get(2).get("outside")).isEmpty();
+            assertThat(stored.getLast().getType()).isEqualTo("mission.ended");
         }
 
         @Test

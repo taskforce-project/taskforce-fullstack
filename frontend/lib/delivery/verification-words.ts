@@ -1,7 +1,9 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
 import { webCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
-import { MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt } from "@/lib/evidence/verifier/dossier"
+import {
+  MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt, type OutsideText,
+} from "@/lib/evidence/verifier/dossier"
 import { parseServerDate } from "@/lib/utils/server-date"
 import { asciiHostOf } from "@/lib/utils/site-name"
 
@@ -64,6 +66,11 @@ export interface Line {
    * vont dans une alerte à part, distincte des réserves que porte tout dossier sain (R161 N1, R159 V1 de #552).
    */
   readonly alert?: boolean
+  /**
+   * Une alerte qui dit seulement qu'une règle n'a pas été suivie (une action sans la marque qu'elle devait porter, une pull
+   * request ouverte hors de son accord) : le dossier peut être entier, et l'alerte ne dit pas qu'il a changé (m9 de #614).
+   */
+  readonly rule?: boolean
   /** Une consigne qui ne vaut qu'à l'écran (le bouton de téléchargement) : la page exportée a la sienne (R161 N5, v-e). */
   readonly screenOnly?: boolean
 }
@@ -431,19 +438,19 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     lines.push({ text: web.untrusted.length === 1
       ? fillText(v.webUntrustedImportedOne, { tool: web.importedFrom, seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedImported, { tool: web.importedFrom, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
-      tone: "warn", alert: true })
+      tone: "warn", alert: true, rule: true })
   } else if (web.untrusted.length > 0 && web.writtenByAgent) {
     // Une tâche dont un agent a écrit le texte par TaskForce : un contenu du dehors dès le début aussi (ADR-032).
     lines.push({ text: web.untrusted.length === 1
       ? fillText(v.webUntrustedAgentOne, { seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedAgent, { count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
-      tone: "warn", alert: true })
+      tone: "warn", alert: true, rule: true })
   } else if (web.untrusted.length > 0 && web.commentByAgent) {
     // Un commentaire de la tâche qu'un agent a écrit par TaskForce : la mission lit le fil avec elle (ADR-032).
     lines.push({ text: web.untrusted.length === 1
       ? fillText(v.webUntrustedCommentOne, { seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedComment, { count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
-      tone: "warn", alert: true })
+      tone: "warn", alert: true, rule: true })
   } else if (web.untrusted.length > 0 && web.followUp !== null) {
     // Une reprise qui continue un contenu du dehors : la conversation qu'elle reprend, ce que sa chaîne a lu du web (B3).
     const reasons = v.webOutside as Record<string, string>
@@ -453,10 +460,28 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
     lines.push({ text: web.untrusted.length === 1
       ? fillText(v.webUntrustedFollowUpOne, { mission, outside, seq: web.untrusted[0] ?? "?" })
       : fillText(v.webUntrustedFollowUp, { mission, outside, count: web.untrusted.length, seqs: web.untrusted.join(", ") }),
-      tone: "warn", alert: true })
+      tone: "warn", alert: true, rule: true })
   } else if (web.untrusted.length > 0) {
     lines.push({ text: web.untrusted.length === 1 ? fillText(v.webUntrustedOne, { first: web.firstRead ?? "?", seq: web.untrusted[0] ?? "?" })
-      : fillText(v.webUntrusted, { first: web.firstRead ?? "?", count: web.untrusted.length, seqs: web.untrusted.join(", ") }), tone: "warn", alert: true })
+      : fillText(v.webUntrusted, { first: web.firstRead ?? "?", count: web.untrusted.length, seqs: web.untrusted.join(", ") }), tone: "warn", alert: true, rule: true })
+  }
+  // Partie dans l'état léger, chaque action de l'agent porte `titles` : sans, le socle n'aurait rien demandé avant une page que
+  // personne n'a donnée (V142). Le vérificateur échoue, la page le met dans l'alerte.
+  const origin = d.origin
+  if (origin.titles.length > 0) {
+    const why = origin.light.includes("textFromTitles") ? v.lightDrafted : v.lightProject
+    lines.push({ text: origin.titles.length === 1 ? fillText(v.lightOne, { why, seq: origin.titles[0] ?? "?" })
+      : fillText(v.light, { why, count: origin.titles.length, seqs: origin.titles.join(", ") }), tone: "warn", alert: true, rule: true })
+  }
+  // Une pull request ouverte sous l'accord de sa poussée, rejugée sur ce que la personne a accordé, à la visibilité qu'elle a
+  // vue (B2) : ce qui ne tient pas va dans l'alerte, comme le vérificateur échoue.
+  const coverWhy = v.coverWhy as Record<string, string>
+  const visibilities = v.visibility as Record<string, string>
+  for (const cover of d.covers) {
+    lines.push(cover.why === null
+      ? { text: fillText(v.covered, { seq: cover.seq, decision: cover.decision ?? "?",
+        visibility: cover.visibility !== null && Object.hasOwn(visibilities, cover.visibility) ? visibilities[cover.visibility] : "?" }) }
+      : { text: fillText(v.coverFails, { seq: cover.seq, why: coverWhy[cover.why] ?? cover.why }), tone: "warn", alert: true, rule: true })
   }
   if (web.unjudged.length > 0) {
     lines.push({ text: web.unjudged.length === 1 ? fillText(v.webUnjudgedOne, { seq: web.unjudged[0] ?? "?" })
@@ -567,9 +592,11 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
   // Sous une alerte, aucun vert : la chaîne d'un dossier changé peut se tenir, et sa ligne le dit, mais renvoie aussi à
   // l'alerte ; le lecteur ne reçoit pas deux signaux contraires (R161 O1 du troisième tour).
   if (!lines.some((line) => line.alert)) return lines
+  // Une alerte qui ne dit qu'une règle non suivie n'accuse personne d'avoir changé le dossier (m9 de #614).
+  const onlyRules = lines.every((line) => !line.alert || line.rule === true)
   return lines.map((line, i) => {
     // Les mots du titre de l'alerte : un sceau abîmé, un texte ajouté, un paquet changé n'ont rien réécrit (y-a du quatrième tour).
-    const text = i === 0 ? fillText(v.butChanged, { line: line.text.replace(/\.$/, "") }) : line.text
+    const text = i === 0 ? fillText(onlyRules ? v.butRule : v.butChanged, { line: line.text.replace(/\.$/, "") }) : line.text
     return line.tone === "ok" ? { ...line, text, tone: undefined } : { ...line, text }
   })
 }
@@ -577,6 +604,14 @@ function verdictOf(page: VerificationPage, t: Texts, desktop: boolean): Line[] {
 /** Les lignes de l'alerte d'un dossier changé après coup, à part du reste du verdict ; vide pour un dossier qui tient. */
 export function alertLines(verdict: readonly Line[]): Line[] {
   return verdict.filter((line) => line.alert === true)
+}
+
+/**
+ * Le titre de l'alerte et ce qui précède la phrase de la mission : un dossier changé après coup, ou, quand chaque ligne de
+ * l'alerte ne dit qu'une règle non suivie, un dossier qui le montre (m9 de #614).
+ */
+export function alertTitle(alert: readonly Line[], t: Texts): { readonly title: string; readonly says: string } {
+  return alert.length > 0 && alert.every((line) => line.rule === true) ? t.ruleNotFollowed : t.changedRecord
 }
 
 /**
@@ -777,11 +812,103 @@ function readLines(r: PageRead, t: Texts): Line[] {
 }
 
 /** 2. Ce que l'agent a lu sur le web (ADR-032) : combien, d'où, puis chaque lecture ; jamais un lien. */
-function reading(page: VerificationPage, t: Texts): Line[] {
+/** Au-delà, les textes du dehors d'un outil se comptent. */
+const OUTSIDE_SHOWN = 10
+
+/**
+ * Des textes du dehors, par leur clé et leur origine ; une origine qu'un serveur plus récent nomme, que cette app ne sait
+ * pas dire, se dit comme telle, jamais par son nom brut (m5 de #614).
+ */
+function outsideList(texts: readonly OutsideText[], more: number, t: Texts): string {
+  const w = t.read
+  const from = w.from as Record<string, string>
+  const named = texts.slice(0, OUTSIDE_SHOWN).map((text) => {
+    const where = Object.hasOwn(from, text.from) ? from[text.from] : w.fromNew
+    return text.key === null ? where : fillText(w.outsideText, { key: text.key, from: where })
+  }).join(", ")
+  const rest = texts.length - Math.min(texts.length, OUTSIDE_SHOWN) + more
+  return rest > 0 ? fillText(w.outsideMore, { texts: named, count: rest }) : named
+}
+
+/**
+ * Ce que la mission a eu du dehors par le serveur MCP de TaskForce, d'après la note du serveur à la fin (V142) : chaque
+ * texte lu en entier, ou vu par son titre seul. Un serveur qui ne disait pas d'où viennent ses textes le dit d'une ligne.
+ */
+function throughTaskForce(page: VerificationPage, t: Texts): Line[] {
   const w = t.read
   const r = page.reading
+  const lines: Line[] = []
+  // Une ligne par niveau, tous outils ensemble, sans leur nom : le lecteur lit ce qui a été lu, pas par quel outil (M1 de #614).
+  const outside = outsideOf(page)
+  if (outside.whole.length + outside.moreWhole > 0) lines.push({ text: fillText(w.taskforceRead, { texts: outsideList(outside.whole, outside.moreWhole, t) }) })
+  if (outside.titles.length + outside.moreTitles > 0) lines.push({ text: fillText(w.taskforceTitles, { texts: outsideList(outside.titles, outside.moreTitles, t) }) })
+  if (r.taskforce !== null && lines.length === 0) lines.push({ text: w.taskforceNone, tone: "muted" })
+  if (r.unsaid) lines.push({ text: w.unsaid, tone: "muted" })
+  return lines
+}
+
+/**
+ * Les textes du dehors que la mission a eus par TaskForce, chacun une fois, tous outils ensemble : lus en entier, puis vus
+ * par leur titre seul quand ils n'ont pas aussi été lus. Ce qu'une note ne nomme pas se compte avec le dernier niveau
+ * qu'elle montre.
+ */
+function outsideOf(page: VerificationPage): { whole: OutsideText[]; titles: OutsideText[]; moreWhole: number; moreTitles: number } {
+  const whole: OutsideText[] = []
+  const titles: OutsideText[] = []
+  const seen = new Set<string>()
+  let moreWhole = 0
+  let moreTitles = 0
+  const add = (list: OutsideText[], text: OutsideText) => {
+    const key = text.key === null ? null : `${text.key}\u0000${text.from}`
+    if (key !== null && seen.has(key)) return
+    if (key !== null) seen.add(key)
+    list.push(text)
+  }
+  const reads = page.reading.taskforce ?? []
+  for (const read of reads) for (const text of read.outside) if (text.level === "text") add(whole, text)
+  for (const read of reads) for (const text of read.outside) if (text.level === "titles") add(titles, text)
+  for (const read of reads) {
+    if (read.outside.some((text) => text.level === "titles")) moreTitles += read.more
+    else moreWhole += read.more
+  }
+  return { whole, titles, moreWhole, moreTitles }
+}
+
+/**
+ * La phrase de tête de ce que l'agent a lu, quand il a eu par TaskForce des textes écrits hors de l'équipe : combien, sans
+ * nom d'outil, avant le web (M1 de #614). Null sinon.
+ */
+function outsideHead(page: VerificationPage, agent: string, t: Texts): string | null {
+  const w = t.read
+  const o = outsideOf(page)
+  const read = o.whole.length + o.moreWhole
+  const seen = o.titles.length + o.moreTitles
+  const texts = (count: number) => count === 1 ? w.textOne : fillText(w.texts, { count: count.toLocaleString("en-US") })
+  if (read > 0 && seen > 0) return fillText(w.outsideHeadSeen, { agent, texts: texts(read), count: seen.toLocaleString("en-US") })
+  if (read > 0) return fillText(w.outsideHead, { agent, texts: texts(read) })
+  if (seen > 0) return fillText(w.outsideHeadSeenOnly, { agent, texts: texts(seen) })
+  return null
+}
+
+function agentOf(page: VerificationPage, t: Texts): string {
   const agents = t.agents as Record<string, string>
-  const agent = page.model.agent ? (agents[page.model.agent] ?? page.model.agent) : w.theAgent
+  return page.model.agent ? (agents[page.model.agent] ?? page.model.agent) : t.read.theAgent
+}
+
+function reading(page: VerificationPage, t: Texts): Line[] {
+  const outside = outsideHead(page, agentOf(page, t), t)
+  if (outside === null) return [...webReading(page, t), ...throughTaskForce(page, t)]
+  // La phrase de tête dit d'abord les textes du dehors, puis le web, sous le même sujet (« It read nothing from the web »).
+  const [first, ...rest] = webReading(page, t, t.read.it)
+  const head: Line[] = first && first.tone === undefined && !first.list ? [{ ...first, text: `${outside} ${first.text}` }]
+    : [{ text: outside }, ...(first ? [first] : [])]
+  return [...head, ...rest, ...throughTaskForce(page, t)]
+}
+
+function webReading(page: VerificationPage, t: Texts, subject?: string): Line[] {
+  const w = t.read
+  const r = page.reading
+  const agent = subject ?? agentOf(page, t)
   if (!r.kept) return [{ text: w.older, tone: "muted" }]
   if (r.reads.length === 0) {
     return [r.decidedOnly > 0

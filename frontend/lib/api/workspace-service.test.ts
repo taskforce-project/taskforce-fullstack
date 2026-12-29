@@ -94,8 +94,9 @@ describe('workspace-service', () => {
       });
       const progress = vi.fn();
 
-      expect(await importWorkspaceBundle(file, progress)).toEqual(workspace);
+      expect(await importWorkspaceBundle(file, 'mine', progress)).toEqual(workspace);
       expect(apiClient.post).toHaveBeenCalledWith(WORKSPACE_ROUTES.IMPORT, file, expect.objectContaining({
+        params: { from: 'mine' },
         headers: { 'Content-Type': 'application/zip' },
         timeout: 0,
       }));

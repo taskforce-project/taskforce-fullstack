@@ -550,6 +550,11 @@ export interface ChecklistItem {
   position: number;
   /** The mission whose agent checked the item, while it stays checked: what the agent says it did. Null when a person did. */
   checkedByRunId: number | null;
+  /**
+   * An agent checked the item, while it stays checked: a mission's, or an agent outside a mission through TaskForce's MCP
+   * server (the plugin, a personal token). What it says it did, that no person verified.
+   */
+  checkedByAgent: boolean;
   /** A person unchecked the item: only a person checks it again. */
   uncheckedByPerson: boolean;
 }

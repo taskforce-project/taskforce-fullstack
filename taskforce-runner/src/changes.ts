@@ -334,6 +334,15 @@ export async function changedPaths(dir: string, base: string): Promise<string[]>
   return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : [];
 }
 
+/**
+ * Les chemins que la pull request changera, comptés comme GitHub les compte : depuis l'ancêtre commun de la base et de la tête
+ * (`<base>...<head>`), sur les commits seuls ; null s'ils ne se lisent pas.
+ */
+export async function pullRequestPaths(dir: string, base: string, head: string): Promise<string[] | null> {
+  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "diff", "--name-only", "-z", ...DIFF, `${base}...${head}`]).catch(() => null);
+  return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : null;
+}
+
 /** Les fichiers que la branche porte, à sa tête ; vide s'ils ne se lisent pas. */
 export async function trackedFiles(dir: string): Promise<string[]> {
   const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "ls-files", "-z"]).catch(() => null);

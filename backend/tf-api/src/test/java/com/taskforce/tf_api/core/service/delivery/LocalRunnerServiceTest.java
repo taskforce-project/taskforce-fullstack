@@ -358,6 +358,11 @@ class LocalRunnerServiceTest {
     /** Une reprise de 60, qui reprend 50 : la session de 60 donnée ou non, la chaîne des deux lue ou non. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     private java.util.Map.Entry<RunnerClaimResponse.FollowUp, java.util.Map<String, Object>> followUpClaim(String session, boolean read) {
+        return followUpClaim(session, read, false);
+    }
+
+    private java.util.Map.Entry<RunnerClaimResponse.FollowUp, java.util.Map<String, Object>> followUpClaim(String session, boolean read,
+                                                                                                         boolean wholeText) {
         DeliveryRun first = run(50L, DeliveryRunStatus.DONE, "tf-runner-pierre", owner, LocalDateTime.now());
         DeliveryRun second = run(60L, DeliveryRunStatus.DONE, "tf-runner-pierre", owner, LocalDateTime.now());
         second.setParentRun(first);
@@ -372,6 +377,7 @@ class LocalRunnerServiceTest {
         when(rulesService.bundleFor(any(), any())).thenReturn(RULES);
         when(runRepository.findById(100L)).thenReturn(Optional.of(queued));
         when(evidenceService.readTheWeb(List.of(60L, 50L))).thenReturn(read);
+        when(runRepository.readWholeTextIn(List.of(60L, 50L))).thenReturn(wholeText);
 
         RunnerClaimResponse.FollowUp followUp = service.claim(RUNNER).orElseThrow().followUp();
         ArgumentCaptor<java.util.Map<String, Object>> data = (ArgumentCaptor) ArgumentCaptor.forClass(java.util.Map.class);
@@ -404,6 +410,15 @@ class LocalRunnerServiceTest {
 
         assertThat(claimed.getKey().outside()).containsExactly("session", "web");
         assertThat(claimed.getValue()).containsEntry("outside", List.of("session", "web"));
+    }
+
+    @Test
+    @DisplayName("claim : une reprise sans session dont une mission de la chaîne a lu un texte entier par TaskForce l'a en main")
+    void claim_of_a_follow_up_whose_chain_read_a_whole_text_through_taskforce() {
+        var claimed = followUpClaim(null, false, true);
+
+        assertThat(claimed.getKey().outside()).containsExactly("taskforce");
+        assertThat(claimed.getValue()).containsEntry("outside", List.of("taskforce"));
     }
 
     @Test

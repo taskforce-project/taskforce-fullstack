@@ -2577,6 +2577,9 @@ export const CONSTANTS_EN = {
     requests: {
       allowedForMission: "{did}: allowed by {who} for this mission",
       allowed: "{did}: allowed by {who}",
+      // A push that could cover its pull request says what the person's choice covered.
+      allowedWithPullRequest: "{did}: allowed by {who}, with its pull request",
+      allowedWithoutPullRequest: "{did}: allowed by {who}, without the pull request",
       refused: "Wanted to {want}: refused by {who}",
       noAnswer: "Wanted to {want}: no answer in time, so refused",
       you: "you",
@@ -2675,8 +2678,8 @@ export const CONSTANTS_EN = {
     markdownDownloadFailed: "Couldn't download the record. Try again in a moment.",
     agents: {
       "claude-code": "Claude Code",
-      "taskforce-agent": "Cortex",
-      internal: "Cortex",
+      "taskforce-agent": "TaskForce's assistant",
+      internal: "TaskForce's assistant",
       codex: "Codex",
       cursor: "Cursor",
       gemini: "Gemini",
@@ -2704,6 +2707,11 @@ export const CONSTANTS_EN = {
       title: "This record was changed after it was written",
       says: "What the changed record says:",
     },
+    // A record whose chain holds, that shows a rule was not followed: no one is accused of changing it.
+    ruleNotFollowed: {
+      title: "This record shows a rule that was not followed",
+      says: "What the record says:",
+    },
     // The first lines: what the page checked, where and when.
     verdict: {
       holds: "Checked in this app on {date}: every digest of the chain holds ({events} events), the header comes from the chain, and the {texts} texts kept beside it match their digests.",
@@ -2714,6 +2722,8 @@ export const CONSTANTS_EN = {
       holdsChainOnly: "Checked in this app on {date}: every digest of the chain holds ({events} events).",
       // Under an alert: the chain of a rewritten record holds together, and the line says it was rewritten too (R161 O1).
       butChanged: "{line}, but it was changed after it was written: see above.",
+      // Under an alert that only says a rule was not followed: the record itself may be whole.
+      butRule: "{line}, but it shows a rule that was not followed: see above.",
       holdsOlder: "Checked in this app on {date}: every digest of the chain holds ({events} events). The chain does not cover the header: the mission started before TaskForce 1.18.",
       legacy: "Its chain names people by their email, as records did before TaskForce 1.18: this page hides each of them.",
       link: "Checked in this app on {date}: its chain breaks at event {event}, so nothing below can be trusted.",
@@ -2729,25 +2739,45 @@ export const CONSTANTS_EN = {
         found: "found by the agent",
         none: "neither, as TaskForce gave the mission no sources",
       },
-      webUntrustedOne: "After the agent read the web (event {first}), an action does not carry what it read (event {seq}): the floor could not have asked about it, so the record does not hold.",
-      webUntrusted: "After the agent read the web (event {first}), {count} actions do not carry what it read (events {seqs}): the floor could not have asked about them, so the record does not hold.",
-      webUntrustedImportedOne: "The task was imported from {tool}, written there by anyone, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
-      webUntrustedImported: "The task was imported from {tool}, written there by anyone, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
-      webUntrustedAgentOne: "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
-      webUntrustedAgent: "An agent wrote the task through TaskForce, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
-      webUntrustedCommentOne: "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
-      webUntrustedComment: "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
-      webUntrustedFollowUpOne: "The mission continues {mission} with {outside} in hand from its start, and an action does not carry it as content from outside (event {seq}): the floor could not have asked about it, so the record does not hold.",
-      webUntrustedFollowUp: "The mission continues {mission} with {outside} in hand from its start, and {count} actions do not carry it as content from outside (events {seqs}): the floor could not have asked about them, so the record does not hold.",
+      webUntrustedOne: "After the agent read the web (event {first}), event {seq} does not say the agent had what it read in hand: TaskForce could not ask before the agent acted on it.",
+      webUntrusted: "After the agent read the web (event {first}), {count} events ({seqs}) do not say the agent had what it read in hand: TaskForce could not ask before the agent acted on them.",
+      webUntrustedImportedOne: "The task was imported from {tool}, written there by anyone, and event {seq} does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.",
+      webUntrustedImported: "The task was imported from {tool}, written there by anyone, and {count} events ({seqs}) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.",
+      webUntrustedAgentOne: "An agent wrote the task through TaskForce, and event {seq} does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.",
+      webUntrustedAgent: "An agent wrote the task through TaskForce, and {count} events ({seqs}) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.",
+      webUntrustedCommentOne: "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and event {seq} does not say the agent had that comment in hand: TaskForce could not ask before the agent acted on it.",
+      webUntrustedComment: "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and {count} events ({seqs}) do not say the agent had that comment in hand: TaskForce could not ask before the agent acted on them.",
+      webUntrustedFollowUpOne: "The mission continues {mission} with {outside} in hand from its start, and event {seq} does not say so: TaskForce could not ask before the agent acted on it.",
+      webUntrustedFollowUp: "The mission continues {mission} with {outside} in hand from its start, and {count} events ({seqs}) do not say so: TaskForce could not ask before the agent acted on them.",
       webFollowUpMission: "mission {run}",
       webFollowUpEarlier: "an earlier mission",
       webOutside: {
         session: "the conversation it resumes",
         web: "what its chain read on the web",
+        taskforce: "what its chain read in full through TaskForce",
       },
       webOutsideAnd: " and ",
       webUnjudgedOne: "A reading of the web has no decision in this record that judged it (event {seq}): a gap in the record can explain it.",
       webUnjudged: "{count} readings of the web have no decision in this record that judged them (events {seqs}): a gap in the record can explain it.",
+      // A mission that starts in the light state carries titles in each action of the agent (V142).
+      lightOne: "{why}, and event {seq} does not say so: TaskForce could not ask you before the agent opened a page no one in your team gave.",
+      light: "{why}, and {count} events ({seqs}) do not say so: TaskForce could not ask you before the agent opened a page no one in your team gave.",
+      lightDrafted: "The task's text was drafted from titles written outside your team",
+      lightProject: "The name of its project was written outside your team",
+      // A pull request opened under the approval of its push, judged again on what the person approved (B2).
+      covered: "The pull request opened without a card under the approval of its push (event {decision}): it is the one the person read, at the visibility they saw ({visibility}).",
+      coverFails: "The pull request opened without a card (event {seq}), and {why}: it opened without a person's approval.",
+      coverWhy: {
+        noAgreement: "no push request of this record covered it",
+        notChosen: "no person approved that push with \"Push and open the pull request\" before it opened",
+        twice: "that approval had already covered a pull request",
+        late: "the person approved that push more than 15 minutes before it opened",
+        visibility: "the visibility of the repository is not the one the person saw",
+        otherPullRequest: "it is not the pull request the person read",
+        otherFacts: "it is not judged on the facts of the push",
+        rules: "the rules of this record refuse it, or ask more than the person who delegated",
+      },
+      visibility: { private: "private", public: "public" },
       header: "Its header was changed after it was written: {fields}.",
       texts: "{count} texts kept beside the chain were changed after it was written; each says so where it shows.",
       textsOne: "1 text kept beside the chain was changed after it was written; it says so where it shows.",
@@ -2875,6 +2905,13 @@ export const CONSTANTS_EN = {
       fromGiven: "{count} from the sources people gave",
       fromFound: "{count} it found",
       nothing: "{agent} read nothing from the web.",
+      // The head counts the texts written outside the team that the agent had through TaskForce, before the web.
+      outsideHead: "{agent} read {texts} written outside your team.",
+      outsideHeadSeen: "{agent} read {texts} written outside your team, and saw {count} more by their titles or names only.",
+      outsideHeadSeenOnly: "{agent} saw {texts} written outside your team, by their titles or names only.",
+      textOne: "1 text",
+      texts: "{count} texts",
+      it: "It",
       // What the agent tried and did not read, counted too: a failed reading left, a refused one did not (R161 of #570, F6).
       nothingDone: "{agent} tried to read the web, and read nothing: {tried}.",
       triedMore: "It tried {count} more: {tried}.",
@@ -2923,6 +2960,26 @@ export const CONSTANTS_EN = {
       // A search sends a query, not an address (R161 of #570, F7).
       showWholeQuery: "Show the whole query",
       about: "The fingerprint is of the text the agent received from its reading tool, not of the page: a page changes, and the same address can give other text tomorrow. Addresses are shown as text, never as links.",
+      // What the mission had from outside through TaskForce's MCP server, from the server's note at the end (V142).
+      taskforceRead: "Read in full, written outside your team: {texts}.",
+      taskforceTitles: "Seen by their titles or names only, written outside your team: {texts}.",
+      taskforceNone: "Nothing it had through TaskForce was written outside your team.",
+      // An origin a newer server names, that this app has no words for.
+      fromNew: "of an origin this app does not know yet",
+      outsideText: "{key} ({from})",
+      outsideMore: "{texts} and {count} more",
+      from: {
+        imported: "imported",
+        writtenByAgent: "written by an agent",
+        commentByAgent: "commented by an agent",
+        checklistByAgent: "a checklist line by an agent",
+        noteFromOutside: "a note from outside",
+        projectByAgent: "a project written by an agent",
+        missionByAgent: "what a mission's agent wrote",
+        cortexAnswer: "an answer of TaskForce's assistant",
+        unknown: "of an unknown origin",
+      },
+      unsaid: "This server did not say where its texts came from, so this page cannot tell whether the agent had text written outside your team.",
     },
     request: {
       issue: "Issue {issue}",
@@ -2934,7 +2991,7 @@ export const CONSTANTS_EN = {
       accountable: "Answers for this mission: {who}. Only this person can apply, discard or retry its result.",
       origin: {
         app: "Asked from the TaskForce app.",
-        conversation: "Asked in the conversation with Cortex.",
+        conversation: "Asked in the conversation with TaskForce's assistant.",
         mcp: "Asked by an agent connected to TaskForce, such as Claude Code.",
         retry: "Tried again from mission {run}.",
         "follow-up": "A follow-up of mission {run}, after comments on its changes.",
@@ -3353,6 +3410,47 @@ export const CONSTANTS_EN = {
       showFirst: "Show the pull request first.",
       title: "Title",
       body: "Description, as GitHub receives it",
+      // Commit messages are text from the model too, that the pull request shows (B2).
+      commitsOne: "1 commit, as GitHub shows it",
+      commitsMany: "{count} commits, as GitHub shows them",
+      commit: "Commit {sha}",
+      // The first line of the card: what leaves, before the text of the pull request.
+      leaves: {
+        commitOne: "1 commit",
+        commits: "{count} commits",
+        fileOne: "1 file",
+        files: "{count} files",
+        into: "into {base} on {repo}",
+        // The branch the push sends, and the base the pull request asks to merge it into: nothing goes onto the base.
+        fromInto: "from {branch} into {base} on {repo}",
+        public: "public",
+        private: "private",
+        unknown: "visibility unknown",
+      },
+      // Commits that don't fit on a card: the push is asked alone, and the pull request after it.
+      unshownMany: "{count} commits: too many to show here. TaskForce asks for the pull request on its own after the push.",
+      unshownLong: "{count} commits: too long to show here. TaskForce asks for the pull request on its own after the push.",
+      unshownLongOne: "1 commit: too long to show here. TaskForce asks for the pull request on its own after the push.",
+      // A pull request the person allowed with its push, asked again: why, in one sentence.
+      again: {
+        late: "You allowed this pull request with the push at {time}. It opens more than 15 minutes later, so TaskForce asks again.",
+        changed: "You allowed a pull request with the push at {time}. This one is not the one you read: its text or its commits changed, so TaskForce asks again.",
+        visibility: "You allowed this pull request with the push at {time}, when the repository was {was}. Its visibility changed since, so TaskForce asks again.",
+        public: "public",
+        private: "private",
+        rules: "You allowed this pull request with the push at {time}. The rules changed since: they now ask more than your approval for it, so TaskForce asks again.",
+        used: "You allowed a pull request with the push at {time}, and you already used that approval for another pull request, so TaskForce asks for this one.",
+        other: "You allowed this pull request with the push at {time}. It no longer matches what you allowed, so TaskForce asks again.",
+        // The runner reads the visibility again just before it pushes, and before the pull request: changed, it asks again.
+        pushVisibility: "You allowed this push when the repository was {was}. It is {now} now, so TaskForce asks again.",
+        pushVisibilityUnread: "You allowed this push when the repository was {was}. TaskForce cannot read its visibility now, so it asks again.",
+        // A rule let the push go at the visibility of the time, without asking anyone: no one approved it.
+        pushVisibilityRules: "The rules let this push go when the repository was {was}. It is {now} now, so TaskForce asks you.",
+        pushVisibilityRulesUnread: "The rules let this push go when the repository was {was}. TaskForce cannot read its visibility now, so it asks you.",
+        pullRequestVisibility: "You allowed this pull request with the push when the repository was {was}. It is {now} now, so TaskForce asks again.",
+        pullRequestVisibilityUnread: "You allowed this pull request with the push when the repository was {was}. TaskForce cannot read its visibility now, so it asks again.",
+        unread: "of a visibility TaskForce could not read",
+      },
       lines: "{lines} lines",
       empty: "(empty)",
       runnerSays: "Where it goes",
@@ -3541,12 +3639,21 @@ export const CONSTANTS_EN = {
     },
   },
 
+  // Where a project or workspace file comes from, asked before it is imported (V142, ADR-032): nothing chosen in advance.
+  bundleOrigin: {
+    question: "Where does this file come from?",
+    mine: "From my own TaskForce",
+    someoneElse: "From someone else",
+    hint: "From someone else, its texts count as written outside: agents that read them ask you more often.",
+    answerFirst: "Say where the file comes from to import it.",
+  },
+
   // An issue's activity: who did what, and through which agent.
   issueActivity: {
     system: "System",
     // A checklist item an agent checked: what it says it did, not checked by a person (V143).
-    checkedByAgent: "checked by the agent, not verified by a person yet",
-    checkedByAgentHint: "The agent of a mission checked this item: it says the work is done. Nobody has verified it yet.",
+    checkedByAgent: "checked by an agent, not verified by a person yet",
+    checkedByAgentHint: "An agent checked this item: it says the work is done. Nobody has verified it yet.",
     created: "created",
     createdVia: "created, prepared by {via}",
     commented: "commented",

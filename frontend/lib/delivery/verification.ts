@@ -1,7 +1,7 @@
 import type { MissionEvidence, MissionEvidenceEvent } from "@/lib/api/delivery-service"
 import {
-  EMAIL as SHARED_EMAIL, endMissing, endUnder, FORMAT_2, leadsTo, legacyForm, legacyPerson, pullRequestOf, sealedPart, witnessHead, witnessHeadless,
-  witnessHeads, type HeadAt,
+  EMAIL as SHARED_EMAIL, endMissing, endUnder, FORMAT_2, leadsTo, legacyForm, legacyPerson, originCheck, pullRequestOf, sealedPart, witnessHead,
+  witnessHeadless, witnessHeads, type HeadAt, type OutsideRead,
 } from "@/lib/evidence/verifier/dossier"
 import { providedBy, type ProvidedSource } from "@/lib/evidence/verifier/sources"
 import { parseServerDate } from "@/lib/utils/server-date"
@@ -236,13 +236,20 @@ export interface PageRead {
   readonly decision: PageReadDecision | null
 }
 
-/** 2. Ce que l'agent a lu sur le web (ADR-032). */
+/** 2. Ce que l'agent a lu : sur le web (ADR-032), et par le serveur MCP de TaskForce (V142). */
 export interface PageReading {
   /** Le dossier garde ce que l'agent lit : un dossier du second format, celui d'une mission jugée par le socle 2. */
   readonly kept: boolean
   /** Des décisions sur des lectures du web dont le dossier ne garde pas la lecture : son runner ne la gardait pas. */
   readonly decidedOnly: number
   readonly reads: readonly PageRead[]
+  /**
+   * Ce que la mission a eu du dehors par le serveur MCP de TaskForce, outil par outil : chaque texte lu en entier, ou vu par
+   * son titre, son nom seul. La note du serveur à la fin le dit, et elle seule ; null sans elle.
+   */
+  readonly taskforce: readonly OutsideRead[] | null
+  /** Le serveur qui a écrit le début ne disait pas d'où viennent les textes qu'il donne. */
+  readonly unsaid: boolean
 }
 
 /** Une décision d'une personne, ou de ce qui en tient lieu (une demande échue, la fusion sur GitHub). */
@@ -782,7 +789,9 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       decision: readDecision(e.seq, d, withheld),
     }
   })
-  const reading: PageReading = { kept: file.format === FORMAT_2, decidedOnly: reads.length === 0 ? webDecisions : 0, reads }
+  const fromTaskForce = originCheck(String(file.format), events)
+  const reading: PageReading = { kept: file.format === FORMAT_2, decidedOnly: reads.length === 0 ? webDecisions : 0, reads,
+    taskforce: fromTaskForce.reads?.tools ?? null, unsaid: fromTaskForce.unsaid }
 
   // 4. Les vérifications, et 5. ce qui ne l'a pas été.
   // Une décision sur le résultat sans la fin de la mission : la mission n'est pas en cours, son dossier a perdu sa fin, et le

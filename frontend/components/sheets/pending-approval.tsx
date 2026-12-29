@@ -9,7 +9,7 @@ import { DeliveryPreview } from "@/components/sheets/delivery-preview"
 import { Button } from "@/components/ui/button"
 import type { DeliveryChoice, DeliveryRunApproval } from "@/lib/api/delivery-service"
 import { foldedRequest, readsTheWeb } from "@/lib/delivery/approval-command"
-import { approvalWords, visibilityUnknown, deadlineText } from "@/lib/delivery/approval-words"
+import { againLine, approvalWords, deadlineText, leavesLine, unshownLine, visibilityAgainLine, visibilityUnknown } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
 import { obligationWords } from "@/lib/rules/rule-words"
 import { requestWant, requestWords, type SequencedRun } from "@/lib/delivery/mission-sequence"
@@ -49,6 +49,9 @@ function decisionFailed(fallback: string): void {
  * partira, en entier, et offre trois choix : la poussée et la pull request, la poussée seule, ou rien ; sur la carte
  * compacte, la pull request ne s'accorde qu'une fois montrée. Elle dit alors les deux gestes, la poussée et la pull request,
  * et, à côté des boutons qui restent en vue (B2, B3 de #609), qui pourra lire la pull request et ce qu'elle déclenche.
+ * En tête, avant le texte de la pull request, une ligne dit ce qui part ; une pull request que la personne avait accordée
+ * avec sa poussée dit pourquoi elle se redemande ; une poussée dont les commits ne tiennent pas sur la carte dit combien
+ * partent, et que la pull request se demandera après elle.
  */
 export function PendingApproval({ slug, runId, approval, goal, run, compact = false, showCommand = false }: Readonly<{
   slug: string
@@ -81,7 +84,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const dt = t.delivery
   const asked = approvalWords(approval, t, requestWant(approval, run, sequence))
   // La poussée qui couvre sa pull request le dit dès le titre, avec le verbe de ses boutons (B2, m6 de #609).
-  // Une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée (a256b2e sur #609).
+  // Une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée.
   const unsure = visibilityUnknown(approval)
   const words = covers && delivery
     ? { ...asked, title: `${t.taskforce} ${t.wantsTo} ${dt.want}`, will: fillText(dt.will, { repo: delivery.repo }), ifRefused: dt.ifRefused }
@@ -94,6 +97,14 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   // Une règle de l'entreprise désigne qui accorde (R98) : la carte dit qui, et combien de personnes.
   const obligations = obligationWords(approval, rulesText)
   const waiting = obligations.length > 0 ? obligations.join(" ") : t.waitingFor
+  // Ce qui se lit avant tout le reste : ce qui part, pourquoi la carte se redemande, ce qu'elle ne peut pas montrer.
+  const leaves = delivery ? leavesLine(delivery, t) : null
+  const again = approval.notCovered ? againLine(approval.notCovered, t) : visibilityAgainLine(approval, t)
+  const unshown = !delivery && approval.unshownCommits ? unshownLine(approval.unshownCommits, t) : null
+  const first = [again, leaves, unshown].filter((line): line is string => line !== null)
+  // La demande en gris, sous le titre ; pas quand le titre la dit déjà mot pour mot (n4 de #614).
+  const request = requestWords(approval, run, sequence)
+  const repeats = words.title.toLowerCase().includes(request.toLowerCase())
 
   async function onDecide(allow: boolean) {
     setBusy(allow ? "allow" : "deny")
@@ -147,8 +158,8 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
     </div>
   )
 
-  // Qui pourra lire la pull request, et ce qu'elle déclenche, à côté des boutons : sur un dépôt public, plus que le code part
-  // (af13 sur #609). Une visibilité inconnue ne s'accorde pas avec la poussée : le serveur ne propose pas les trois choix.
+  // Qui pourra lire la pull request, et ce qu'elle déclenche, à côté des boutons : sur un dépôt public, plus que le code part.
+  // Une visibilité inconnue ne s'accorde pas avec la poussée : le serveur ne propose pas les trois choix.
   const reach = delivery && approval.canDecide ? (
     <div className="flex flex-col gap-0.5 text-[11px]">
       {delivery.visibility === "public"
@@ -165,6 +176,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           <ShieldQuestion className="size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
           <span className="min-w-0 break-words">{words.title}</span>
         </span>
+        {first.map((line) => <span key={line} className="break-words text-foreground">{line}</span>)}
         {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} whole={web} onUnfold={() => setUnfolded(true)} />}
         {approval.canDecide && delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
         {approval.canDecide ? (
@@ -184,7 +196,8 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
           <ShieldQuestion className="size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
           {words.title}
         </span>
-        <span className="break-words text-muted-foreground">{requestWords(approval, run, sequence)}</span>
+        {first.map((line) => <span key={line} className="break-words font-medium text-foreground">{line}</span>)}
+        {!repeats && <span className="break-words text-muted-foreground">{request}</span>}
       </div>
       <dl className="flex flex-col gap-1.5 px-2.5 py-2">
         <Said label={t.willDo}>{words.will}</Said>
@@ -192,17 +205,22 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         {goal && <Said label={t.understood}>{goal}</Said>}
         <Said label={t.ifRefused}>{words.ifRefused}</Said>
       </dl>
-      <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
+      <div className="flex flex-col gap-1.5 px-2.5 pb-2">
         {delivery && <DeliveryPreview delivery={delivery} />}
         <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} whole={web} onUnfold={() => setUnfolded(true)} />
+      </div>
+      {/* La rangée des boutons, avec ce qu'il faut savoir pour choisir, reste en vue pendant qu'on lit (B2, B3 de #609). Enfant
+          de la carte elle-même : elle se voit dès l'ouverture, même quand le haut de la carte prend tout l'écran (m7 de #614). */}
+      {approval.canDecide && (
+        <div className="sticky bottom-0 z-10 flex flex-col gap-1 border-t border-shape-yellow/40 bg-background px-2.5 py-1.5">
+          {reach}
+          {buttons}
+        </div>
+      )}
+      <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
         {approval.canDecide ? (
           <>
-            {/* La rangée des boutons, avec ce qu'il faut savoir pour choisir, reste en vue pendant qu'on lit (B2, B3 de #609). */}
-            <div className="sticky bottom-0 -mx-2.5 flex flex-col gap-1 border-t border-shape-yellow/40 bg-background px-2.5 py-1.5">
-              {reach}
-              {buttons}
-            </div>
-            {/* L'aide redit les noms des boutons : elle se lit une fois, hors de la rangée qui reste en vue (a256b2e sur #609). */}
+            {/* L'aide redit les noms des boutons : elle se lit une fois, hors de la rangée qui reste en vue. */}
             {covers && <span className="text-[11px] text-muted-foreground">{dt.hint}</span>}
             {obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
             <span className="text-[11px] text-muted-foreground">{deadline}</span>

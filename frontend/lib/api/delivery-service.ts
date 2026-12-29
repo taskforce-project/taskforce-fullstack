@@ -327,6 +327,21 @@ export interface DeliveryRunApproval {
   delivery?: PullRequestDelivery | null;
   /** L'accord de la poussée qui a couvert cette pull request : elle est passée sans carte. */
   coveredBy?: number | null;
+  /** Pourquoi cette pull request se demande alors que la personne l'avait accordée avec sa poussée ; absent sinon. */
+  notCovered?: NotCovered | null;
+  /** Une poussée dont les commits ne tiennent pas sur la carte : combien partent ; absent sinon. */
+  unshownCommits?: number | null;
+}
+
+/**
+ * Why a pull request is asked although the person allowed it with its push: the reason (`late`, `changed`, `visibility`,
+ * `rules`, `used`, `other`; a newer server may name another), when that approval was given (UTC without a time zone, read
+ * with `parseServerDate`), and the visibility the person saw then.
+ */
+export interface NotCovered {
+  reason: string;
+  allowedAt: string | null;
+  allowedVisibility: string | null;
 }
 
 /** Ce que la personne accorde d'une livraison : la poussée et la pull request, ou la poussée seule (B2). */
@@ -342,7 +357,19 @@ export interface PullRequestDelivery {
   head: string;
   base: string;
   repo: string;
+  /** Its commits, oldest first, each message whole: the pull request shows them too. Null from an older runner. */
+  commits?: readonly PullRequestCommit[] | null;
   visibility: string | null;
+  /** How many files the pull request changes, as the runner counts them; absent from an older runner. */
+  files?: number | null;
+  /** The branch the push sends, as the facts of the push say it; absent from an older server. */
+  branch?: string | null;
+}
+
+/** A commit of the pull request: its SHA and its whole message. */
+export interface PullRequestCommit {
+  sha: string;
+  message: string;
 }
 
 export interface DeliveryRunActivity {
