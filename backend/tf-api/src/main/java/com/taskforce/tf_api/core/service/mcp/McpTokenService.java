@@ -80,6 +80,39 @@ public class McpTokenService {
 
     private record Fresh(String config, long expiresAt) {}
 
+    /**
+     * L'issue d'un renouvellement. Après un refus du serveur (401), c'est elle qui décide de la suite, pas le jeton
+     * rendu : un éditeur peut renouveler en rendant le même jeton, et une panne rend aussi le jeton courant.
+     *
+     * @param token le jeton à présenter : le nouveau ({@link Outcome#RENEWED}), le courant ({@link Outcome#KEPT},
+     *              {@link Outcome#OUTAGE}), nul ({@link Outcome#RECONNECT})
+     */
+    public record Renewal(Outcome outcome, String token) {
+
+        public enum Outcome {
+            /** Rien à renouveler : le jeton gardé est encore bon. {@link #renew} ne le rend jamais. */
+            KEPT,
+            /** L'éditeur a rendu des jetons : l'appel refusé se refait une fois avec celui-ci. */
+            RENEWED,
+            /** L'éditeur n'a pas répondu (5xx, 408, 429, réseau coupé) : la connexion reste branchée. */
+            OUTAGE,
+            /** Renouvellement refusé ou impossible : la connexion est à refaire. */
+            RECONNECT
+        }
+
+        public static Renewal renewed(String token) {
+            return new Renewal(Outcome.RENEWED, token);
+        }
+
+        public static Renewal outage(String current) {
+            return new Renewal(Outcome.OUTAGE, current);
+        }
+
+        public static Renewal reconnect() {
+            return new Renewal(Outcome.RECONNECT, null);
+        }
+    }
+
     /** La connexion est-elle branchee via OAuth (access token gere) ? */
     public boolean isOAuth(Map<String, String> config) {
         return config != null && config.get(K_OAUTH_ISSUER) != null && config.get(K_ACCESS) != null;
@@ -92,29 +125,23 @@ public class McpTokenService {
      */
     @Transactional
     public String validAccessToken(ConnectorConnection conn) {
-        return token(conn, false);
+        return token(conn, false).token();
     }
 
     /**
-     * Renouvelle tout de suite, quel que soit l'âge du jeton : le serveur vient de le refuser (401). Renvoie le nouveau
-     * jeton, ou {@code null} quand la connexion est à refaire (pas de renouvellement possible, ou refusé).
+     * Renouvelle tout de suite, quel que soit l'âge du jeton : le serveur vient de le refuser (401). Sans
+     * renouvellement possible (ni jeton de renouvellement, ni point de jeton gardé), ou sur un refus de l'éditeur, la
+     * connexion passe à « Needs reconnecting ». Jamais {@link Renewal.Outcome#KEPT}.
      */
     @Transactional
-    public String refreshNow(ConnectorConnection conn) {
-        String token = token(conn, true);
-        Map<String, String> config = read(conn.getConfig());
-        if (token != null && token.equals(config.get(K_ACCESS)) && config.get(K_REFRESH) == null) {
-            conn.setState(ConnectionState.NEEDS_RECONNECT);
-            repository.save(conn);
-            return null;
-        }
-        return token;
+    public Renewal renew(ConnectorConnection conn) {
+        return token(conn, true);
     }
 
-    private String token(ConnectorConnection conn, boolean force) {
+    private Renewal token(ConnectorConnection conn, boolean force) {
         Map<String, String> config = read(conn.getConfig());
-        if (!isOAuth(config)) return null;
-        if (!force && stillValid(config)) return config.get(K_ACCESS);
+        if (!isOAuth(config)) return Renewal.reconnect();
+        if (!force && stillValid(config)) return new Renewal(Renewal.Outcome.KEPT, config.get(K_ACCESS));
         Object lock = conn.getId() == null ? new Object() : locks.computeIfAbsent(conn.getId(), id -> new Object());
         synchronized (lock) {
             // Un autre appel vient peut-être de renouveler : on reprend son résultat plutôt que de re-présenter
@@ -122,12 +149,16 @@ public class McpTokenService {
             Fresh latest = conn.getId() == null ? null : fresh.get(conn.getId());
             if (!force && latest != null && latest.expiresAt() - System.currentTimeMillis() > REFRESH_SKEW_MS) {
                 conn.setConfig(latest.config());
-                return read(latest.config()).get(K_ACCESS);
+                return new Renewal(Renewal.Outcome.KEPT, read(latest.config()).get(K_ACCESS));
             }
             if (latest != null) config = read(latest.config());
             String refresh = config.get(K_REFRESH);
-            if (refresh == null || refresh.isBlank() || config.get(K_TOKEN_EP) == null) {
-                return config.get(K_ACCESS); // pas de refresh possible : on tente le token courant
+            if (refresh == null || refresh.isBlank() || config.get(K_TOKEN_EP) == null || config.get(K_TOKEN_EP).isBlank()) {
+                // Pas de renouvellement possible : on tente le jeton courant, sauf s'il vient d'être refusé.
+                if (!force) return new Renewal(Renewal.Outcome.KEPT, config.get(K_ACCESS));
+                conn.setState(ConnectionState.NEEDS_RECONNECT);
+                repository.save(conn);
+                return Renewal.reconnect();
             }
             try {
                 JsonNode tok = client.postForm(config.get(K_TOKEN_EP), refreshForm(conn, config, refresh));
@@ -137,20 +168,20 @@ public class McpTokenService {
                 conn.setState(ConnectionState.CONNECTED);
                 repository.save(conn);
                 if (conn.getId() != null) fresh.put(conn.getId(), new Fresh(written, parseLong(config.get(K_EXPIRES))));
-                return config.get(K_ACCESS);
+                return Renewal.renewed(config.get(K_ACCESS));
             } catch (McpOAuthClient.OAuthError e) {
                 if (!e.needsReconnect()) {
                     log.warn("Refresh token MCP '{}' echoue : {}", LogSafe.of(conn.getConnectorKey()), LogSafe.of(e.getMessage()));
-                    return config.get(K_ACCESS);
+                    return Renewal.outage(config.get(K_ACCESS));
                 }
                 log.warn("Refresh token MCP '{}' refuse : connexion a refaire ({})", LogSafe.of(conn.getConnectorKey()),
                     LogSafe.of(e.error()));
                 conn.setState(ConnectionState.NEEDS_RECONNECT);
                 repository.save(conn);
-                return null;
+                return Renewal.reconnect();
             } catch (Exception e) {
                 log.warn("Refresh token MCP '{}' echoue : {}", LogSafe.of(conn.getConnectorKey()), LogSafe.of(e.getMessage()));
-                return config.get(K_ACCESS);
+                return Renewal.outage(config.get(K_ACCESS));
             }
         }
     }

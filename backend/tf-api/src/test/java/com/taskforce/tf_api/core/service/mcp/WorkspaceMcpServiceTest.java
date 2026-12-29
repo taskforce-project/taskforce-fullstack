@@ -316,7 +316,7 @@ class WorkspaceMcpServiceTest {
         when(tokenService.validAccessToken(oauth)).thenReturn("OLD");
         when(client.initialize(new McpClient.ServerRef("linear", "http://x/mcp", "OLD", null)))
             .thenThrow(new McpClient.Unauthorized("linear"));
-        when(tokenService.refreshNow(oauth)).thenReturn(null);
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.reconnect());
 
         assertThat(service.toolsFor(ctx)).isEmpty();
         assertThat(oauth.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
@@ -329,7 +329,7 @@ class WorkspaceMcpServiceTest {
         ConnectorConnection oauth = oauthConnection();
         when(client.initialize(new McpClient.ServerRef("linear", "http://x/mcp", "OLD", null)))
             .thenThrow(new McpClient.Unauthorized("linear"));
-        when(tokenService.refreshNow(oauth)).thenReturn("NEW");
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.renewed("NEW"));
         when(client.initialize(new McpClient.ServerRef("linear", "http://x/mcp", "NEW", null))).thenReturn(session);
         when(client.listTools(session)).thenReturn(List.of(def("list_issues")));
 
@@ -342,7 +342,7 @@ class WorkspaceMcpServiceTest {
     void unauthorized_after_renewal_needs_reconnect() throws Exception {
         ConnectorConnection oauth = oauthConnection();
         when(client.initialize(any())).thenThrow(new McpClient.Unauthorized("linear"));
-        when(tokenService.refreshNow(oauth)).thenReturn("NEW");
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.renewed("NEW"));
 
         assertThat(service.toolsFor(ctx)).isEmpty();
         assertThat(oauth.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
@@ -353,12 +353,23 @@ class WorkspaceMcpServiceTest {
     }
 
     @Test
+    @DisplayName("un renouvellement réussi qui rend le jeton refusé : l'appel se refait une fois, puis la connexion est à refaire")
+    void unauthorized_renewed_with_the_refused_token_needs_reconnect() throws Exception {
+        ConnectorConnection oauth = oauthConnection();
+        when(client.initialize(any())).thenThrow(new McpClient.Unauthorized("linear"));
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.renewed("OLD"));
+
+        assertThat(service.toolsFor(ctx)).isEmpty();
+        assertThat(oauth.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        verify(client, times(2)).initialize(new McpClient.ServerRef("linear", "http://x/mcp", "OLD", null));
+    }
+
+    @Test
     @DisplayName("un 401 pendant une panne passagère du renouvellement : la connexion reste branchée, sans second appel")
     void unauthorized_during_a_transient_failure_keeps_the_connection() throws Exception {
         ConnectorConnection oauth = oauthConnection();
         when(client.initialize(any())).thenThrow(new McpClient.Unauthorized("linear"));
-        // Le renouvellement n'a pas abouti : le jeton courant, celui que le serveur vient de refuser.
-        when(tokenService.refreshNow(oauth)).thenReturn("OLD");
+        when(tokenService.renew(oauth)).thenReturn(McpTokenService.Renewal.outage("OLD"));
 
         assertThat(service.toolsFor(ctx)).isEmpty();
         assertThat(oauth.getState()).isEqualTo(ConnectionState.CONNECTED);

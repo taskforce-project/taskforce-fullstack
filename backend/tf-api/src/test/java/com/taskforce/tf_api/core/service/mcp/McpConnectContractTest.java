@@ -437,6 +437,19 @@ class McpConnectContractTest {
     }
 
     @Test
+    @DisplayName("un renouvellement réussi qui rend le jeton refusé : la connexion est à refaire")
+    void renewalWithTheRefusedToken() {
+        McpOAuthService oauth = services(server());
+        connect(oauth, ada, false);
+        vendor.renewsWith = config(only(KEY, ada)).get(McpTokenService.K_ACCESS);
+        vendor.expireAccessTokens();
+
+        assertThat(workspaceMcp.toolsFor(new AgentContext("acme", WS, ada.getId()))).isEmpty();
+        assertThat(vendor.tokenRequests).anySatisfy(f -> assertThat(f).containsEntry("grant_type", "refresh_token"));
+        assertThat(only(KEY, ada).getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+    }
+
+    @Test
     @DisplayName("une panne passagère du renouvellement : la connexion reste branchée, et repart quand l'éditeur répond")
     void refreshOutageKeepsTheConnection() {
         McpOAuthService oauth = services(server());

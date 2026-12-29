@@ -48,6 +48,8 @@ public class FakeVendor implements AutoCloseable {
     public volatile int refreshOutage = 0;
     /** Le serveur MCP refuse tout jeton, même neuf. */
     public volatile boolean refusesTokens = false;
+    /** Le renouvellement réussit mais rend ce jeton d'accès au lieu d'un neuf ; nul : un neuf. */
+    public volatile String renewsWith = null;
     /** Les clients enregistrés d'avance chez l'éditeur : identifiant et secret. */
     public final Map<String, String> preRegistered = new ConcurrentHashMap<>();
 
@@ -238,7 +240,9 @@ public class FakeVendor implements AutoCloseable {
                 send(ex, 400, error("invalid_grant"));
                 return;
             }
-            send(ex, 200, issue(clientId));
+            ObjectNode tokens = issue(clientId);
+            if (renewsWith != null) tokens.put("access_token", renewsWith);
+            send(ex, 200, tokens);
         } else {
             send(ex, 400, error("unsupported_grant_type"));
         }

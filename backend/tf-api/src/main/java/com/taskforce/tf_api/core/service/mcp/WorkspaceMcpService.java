@@ -528,22 +528,25 @@ public class WorkspaceMcpService {
     }
 
     /**
-     * {@code initialize}+{@code tools/list}. Un 401 : le jeton est renouvelé une fois et l'appel refait ; un second
-     * refus passe la connexion à « Needs reconnecting ». Une panne passagère du renouvellement, qui rend le jeton
-     * refusé, laisse la connexion branchée, sans second appel. Une connexion jamais figée l'est à sa première liste.
+     * {@code initialize}+{@code tools/list}. Un 401 : le jeton est renouvelé une fois et l'appel refait avec ce que
+     * l'éditeur a rendu ; un second refus, un renouvellement refusé ou impossible passent la connexion à « Needs
+     * reconnecting ». Une panne passagère du renouvellement laisse la connexion branchée, sans second appel. C'est
+     * l'issue du renouvellement qui décide ({@link McpTokenService.Renewal}). Une connexion jamais figée l'est à sa
+     * première liste.
      */
     private List<McpClient.ToolDef> listTools(ConnectorConnection conn, McpClient.ServerRef ref) {
         McpClient.Session session;
         try {
             session = client.initialize(ref);
         } catch (McpClient.Unauthorized unauthorized) {
-            String renewed = tokenService.isOAuth(readConfig(conn.getConfig())) ? tokenService.refreshNow(conn) : null;
-            if (renewed == null) {
+            McpTokenService.Renewal renewal = tokenService.isOAuth(readConfig(conn.getConfig()))
+                ? tokenService.renew(conn) : McpTokenService.Renewal.reconnect();
+            if (renewal.outcome() == McpTokenService.Renewal.Outcome.OUTAGE) throw unauthorized;
+            if (renewal.outcome() != McpTokenService.Renewal.Outcome.RENEWED) {
                 markNeedsReconnect(conn);
                 throw unauthorized;
             }
-            if (renewed.equals(ref.token())) throw unauthorized;
-            ref = new McpClient.ServerRef(ref.connectorKey(), ref.serverUrl(), renewed, ref.authHeader());
+            ref = new McpClient.ServerRef(ref.connectorKey(), ref.serverUrl(), renewal.token(), ref.authHeader());
             try {
                 session = client.initialize(ref);
             } catch (McpClient.Unauthorized again) {

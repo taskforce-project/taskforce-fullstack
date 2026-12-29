@@ -148,9 +148,33 @@ class McpTokenServiceTest {
         when(client.postForm(eq("https://as.ex/token"), any()))
             .thenThrow(new McpOAuthClient.OAuthError("refused", "invalid_request", 400));
 
-        assertThat(service.refreshNow(c)).isNull();
+        assertThat(service.renew(c)).isEqualTo(McpTokenService.Renewal.reconnect());
         assertThat(c.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
         verify(repository).save(c);
+    }
+
+    @Test
+    @DisplayName("renew : l'éditeur rend le même jeton d'accès -> renouvelé quand même, c'est l'appel refait qui tranche")
+    void renewedWithTheSameAccessToken() throws Exception {
+        ConnectorConnection c = conn(EXPIRED);
+        when(client.postForm(eq("https://as.ex/token"), any()))
+            .thenReturn(om.readTree("{\"access_token\":\"OLD\",\"refresh_token\":\"RT2\",\"expires_in\":3600}"));
+
+        assertThat(service.renew(c)).isEqualTo(McpTokenService.Renewal.renewed("OLD"));
+        assertThat(c.getState()).isEqualTo(ConnectionState.CONNECTED);
+    }
+
+    @Test
+    @DisplayName("renew : un jeton de renouvellement sans point de jeton gardé, ou vide -> à refaire, sans appel à l'éditeur")
+    void noTokenEndpointOrBlankRefreshNeedsReconnect() {
+        ConnectorConnection noEndpoint = conn("{\"mcpOAuthIssuer\":\"i\",\"mcpAccessToken\":\"OLD\",\"mcpRefreshToken\":\"RT\"}");
+        ConnectorConnection blank = conn(EXPIRED.replace("\"RT\"", "\"\""));
+
+        assertThat(service.renew(noEndpoint)).isEqualTo(McpTokenService.Renewal.reconnect());
+        assertThat(noEndpoint.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        assertThat(service.renew(blank)).isEqualTo(McpTokenService.Renewal.reconnect());
+        assertThat(blank.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
+        verifyNoInteractions(client);
     }
 
     @Test
@@ -161,21 +185,21 @@ class McpTokenServiceTest {
             .thenThrow(new McpOAuthClient.OAuthError("slow down", null, 429))
             .thenThrow(ConnectFailure.of(ConnectFailure.SIGN_IN_UNREACHABLE, "OAuth token https://as.ex/token failed"));
 
-        assertThat(service.refreshNow(busy)).isEqualTo("OLD");
+        assertThat(service.renew(busy)).isEqualTo(McpTokenService.Renewal.outage("OLD"));
         assertThat(busy.getState()).isEqualTo(ConnectionState.CONNECTED);
         ConnectorConnection offline = conn(EXPIRED);
-        assertThat(service.refreshNow(offline)).isEqualTo("OLD");
+        assertThat(service.renew(offline)).isEqualTo(McpTokenService.Renewal.outage("OLD"));
         assertThat(offline.getState()).isEqualTo(ConnectionState.CONNECTED);
         verify(repository, never()).save(any());
     }
 
     @Test
-    @DisplayName("validAccessToken : expire sans refresh token -> token courant (best-effort) ; refreshNow -> à refaire")
+    @DisplayName("validAccessToken : expire sans refresh token -> token courant (best-effort) ; renew -> à refaire")
     void expiredNoRefresh() {
         String cfg = "{\"mcpOAuthIssuer\":\"i\",\"mcpAccessToken\":\"AT\",\"mcpExpiresAt\":\"1000\"}";
         assertThat(service.validAccessToken(conn(cfg))).isEqualTo("AT");
         ConnectorConnection c = conn(cfg);
-        assertThat(service.refreshNow(c)).isNull();
+        assertThat(service.renew(c)).isEqualTo(McpTokenService.Renewal.reconnect());
         assertThat(c.getState()).isEqualTo(ConnectionState.NEEDS_RECONNECT);
         verifyNoInteractions(client);
     }

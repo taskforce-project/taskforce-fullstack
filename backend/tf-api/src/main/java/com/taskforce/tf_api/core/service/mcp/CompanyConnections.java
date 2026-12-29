@@ -34,6 +34,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CompanyConnections {
 
     static final String RECONNECT = "This tool no longer accepts the connection: reconnect it in Settings, Integrations.";
+    static final String RENEWAL_DOWN = "TaskForce can't renew this tool's connection right now. Try again in a moment.";
 
     private final ConnectorConnectionRepository repository;
     private final McpTokenService tokens;
@@ -81,8 +82,10 @@ public class CompanyConnections {
     }
 
     /**
-     * Un appel avec le jeton de la connexion. Un refus le renouvelle une fois et refait l'appel ; un second refus, ou un
-     * renouvellement impossible, passe la connexion à « Needs reconnecting », et la personne lit quoi faire.
+     * Un appel avec le jeton de la connexion. Un refus le renouvelle une fois et refait l'appel avec ce que l'éditeur a
+     * rendu ; un second refus, un renouvellement refusé ou impossible passent la connexion à « Needs reconnecting », et
+     * la personne lit quoi faire. Une panne passagère du renouvellement laisse la connexion branchée, sans second appel :
+     * la personne lit de réessayer. C'est l'issue du renouvellement qui décide ({@link McpTokenService.Renewal}).
      */
     public <T> T call(Usable usable, Function<String, T> call) {
         ConnectorConnection conn = usable.connection();
@@ -91,10 +94,14 @@ public class CompanyConnections {
         try {
             return call.apply(token);
         } catch (CompanyApiHttp.Unauthorized first) {
-            String renewed = tokens.refreshNow(conn);
-            if (renewed == null) throw new BusinessException(RECONNECT);
+            McpTokenService.Renewal renewal = tokens.renew(conn);
+            if (renewal.outcome() == McpTokenService.Renewal.Outcome.OUTAGE) throw new BusinessException(RENEWAL_DOWN);
+            if (renewal.outcome() != McpTokenService.Renewal.Outcome.RENEWED) {
+                needsReconnect(conn);
+                throw new BusinessException(RECONNECT);
+            }
             try {
-                return call.apply(renewed);
+                return call.apply(renewal.token());
             } catch (CompanyApiHttp.Unauthorized again) {
                 needsReconnect(conn);
                 throw new BusinessException(RECONNECT);
