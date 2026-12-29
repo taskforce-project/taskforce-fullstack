@@ -8,7 +8,7 @@
 param(
   [Parameter(Mandatory)]
   [ValidateSet('versions', 'download', 'clean-install', 'first-start', 'first-database', 'update', 'updated-database',
-    'without-account', 'no-visual-cpp', 'runtime-fix', 'uninstall', 'verdict')]
+    'without-account', 'connector-document', 'no-visual-cpp', 'runtime-fix', 'uninstall', 'verdict')]
   [string] $Step
 )
 
@@ -443,6 +443,23 @@ function Export-Migrations([string] $Version) {
   if ($count -lt 1) { throw "No migration found in the backend of $Version" }
 }
 
+# The address of the client document that the backend of the installed version presents to the tools a person connects
+# (integrations.mcp.oauth.cimd-url in its desktop profile), when it is a fixed HTTPS address; empty otherwise.
+function Get-ConnectorDocumentUrl {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $jar = [IO.Compression.ZipFile]::OpenRead((Join-Path $Resources 'backend\tf-api.jar'))
+  try {
+    $entry = $jar.GetEntry('BOOT-INF/classes/application-desktop.yml')
+    if (-not $entry) { throw 'The backend has no desktop profile' }
+    $reader = [IO.StreamReader]::new($entry.Open())
+    try { $desktopProfile = $reader.ReadToEnd() } finally { $reader.Dispose() }
+  } finally {
+    $jar.Dispose()
+  }
+  if ($desktopProfile -match '(?m)^\s+cimd-url:\s*(https://\S+)\s*$') { return $Matches[1] }
+  ''
+}
+
 function Get-MigrationFiles([string] $Version) {
   @(Get-ChildItem -LiteralPath (Join-Path $Work "migrations\$Version") -Filter 'V*.sql' |
     Sort-Object { [int] ($_.Name -replace '^V(\d+)__.*$', '$1') })
@@ -770,6 +787,29 @@ switch ($Step) {
       $interface = Test-Interface
       $why = if ([version] $To -ge $WelcomeFrom) { 'it types no name, so no profile opens and the backend is not started' } else { 'the backend serves a signed-in person, and this run has none, so it is not started' }
       "The installed Java runs ($($javaSays[0])) and $interface. That is as far as this run goes: $why."
+    }
+  }
+
+  'connector-document' {
+    Invoke-Check 'Client document of the connectors' {
+      $url = Get-ConnectorDocumentUrl
+      if (-not $url) { return "TaskForce $To names no fixed address for the client document of its connectors: nothing to check." }
+      if (([uri] $url).Host -like 'www.*') { throw "The client document is at ${url}, an address that starts with www" }
+      try {
+        $response = Invoke-WebRequest -Uri $url -MaximumRedirection 0 -SkipHttpErrorCheck -TimeoutSec 20
+      } catch {
+        throw "The client document at ${url} did not answer: $($_.Exception.Message)"
+      }
+      if ($response.StatusCode -ne 200) {
+        throw "The client document at ${url} answered $($response.StatusCode), not 200: a tool's sign-in would refuse it"
+      }
+      $type = "$($response.Headers['Content-Type'])"
+      if ($type -notmatch '^application/json') { throw "The client document at ${url} is served as '$type', not as JSON" }
+      $document = $response.Content | ConvertFrom-Json
+      if ($document.client_id -ne $url) {
+        throw "The client document at ${url} names '$($document.client_id)' as its client_id, not its own address"
+      }
+      "The client document that TaskForce $To presents to the tools it connects, $url, answers 200 with no redirect, as JSON, and names its own address as its client_id."
     }
   }
 
