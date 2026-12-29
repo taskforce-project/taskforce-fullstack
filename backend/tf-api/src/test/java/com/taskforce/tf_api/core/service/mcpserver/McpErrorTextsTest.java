@@ -22,6 +22,10 @@ import org.junit.jupiter.api.Test;
  * {@code BusinessException} tel quel (McpServerService) : une de ces erreurs, partout dans le code, qui se met à porter le
  * titre, la description, le contenu ou le texte d'une chose fait échouer cet essai. Il faut alors compter l'erreur comme un
  * texte du dehors, ou dire ici pourquoi elle n'arrive jamais à un agent.
+ *
+ * <p>Un garde-fou, pas une preuve : l'essai lit le code qui suit un {@code new} de ces cinq classes. Il ne voit ni leurs
+ * sous-classes ({@code QuestionNeeded}, {@code VendorError}...), ni un texte passé par une variable dont le nom ne le dit pas.
+ * Une erreur qui rend un texte à l'agent se relit avec le code qui la lève.
  */
 @DisplayName("Le texte d'une erreur du serveur MCP ne porte pas de texte du dehors (V142)")
 class McpErrorTextsTest {
