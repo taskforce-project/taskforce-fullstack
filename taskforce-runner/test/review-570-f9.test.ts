@@ -61,6 +61,6 @@ describe("F9 : une lecture accordée par une personne compte dès son résultat"
 
   it("la personne l'a refusée : rien n'est parti, rien ne se cherche", async () => {
     const { message } = await verifyEvidence(pageFirst(FAILED, "DENIED"));
-    assert.doesNotMatch(message, /does not carry/);
+    assert.doesNotMatch(message, /does not carry|do not carry/);
   });
 });
