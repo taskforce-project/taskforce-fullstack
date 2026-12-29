@@ -16,7 +16,7 @@ export default function LegalNoticesPage() {
   // Instance auto-hébergée : son administrateur en répond, pas l'éditeur du service hébergé.
   if (isSelfHosted()) return <SelfHostedLegal kind="legal" />
   return (
-    <div className="min-h-screen bg-background">
+    <main className="min-h-screen bg-background">
       <div className="max-w-3xl mx-auto px-6 py-12">
         <Link
           href="/"
@@ -126,6 +126,6 @@ export default function LegalNoticesPage() {
 
         </div>
       </div>
-    </div>
+    </main>
   )
 }

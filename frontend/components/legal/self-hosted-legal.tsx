@@ -15,7 +15,7 @@ const SOURCE_URL = "https://github.com/taskforce-project/taskforce-fullstack"
  */
 export function SelfHostedLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }>) {
   return (
-    <div className="min-h-screen bg-background">
+    <main className="min-h-screen bg-background">
       <div className="mx-auto max-w-3xl px-6 py-12">
         <Link
           href="/"
@@ -65,6 +65,6 @@ export function SelfHostedLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }
           )}
         </div>
       </div>
-    </div>
+    </main>
   )
 }

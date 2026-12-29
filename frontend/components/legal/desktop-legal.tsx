@@ -28,7 +28,7 @@ export function DesktopLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }>) 
     </a>
   )
   return (
-    <div className="min-h-screen bg-background">
+    <main className="min-h-screen bg-background">
       <div className="mx-auto max-w-3xl px-6 py-12">
         <Link
           href="/"
@@ -106,6 +106,6 @@ export function DesktopLegal({ kind }: Readonly<{ kind: "legal" | "privacy" }>) 
           )}
         </div>
       </div>
-    </div>
+    </main>
   )
 }

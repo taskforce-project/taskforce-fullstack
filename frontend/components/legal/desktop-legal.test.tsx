@@ -36,6 +36,16 @@ describe("DesktopLegal", () => {
     expect(screen.getByText(/You can export your data in Settings,\s+Privacy & Data\.$/)).toBeInTheDocument()
     expect(document.body.textContent).not.toMatch(/sign in|delete your account|web app/i)
   })
+
+  it("met chaque page dans un main, le titre et le retour compris", () => {
+    for (const kind of ["legal", "privacy"] as const) {
+      const { unmount } = render(<DesktopLegal kind={kind} />)
+      const main = screen.getByRole("main")
+      expect(main).toContainElement(screen.getByRole("heading", { level: 1 }))
+      expect(main).toContainElement(screen.getByRole("link", { name: "Back" }))
+      unmount()
+    }
+  })
 })
 
 describe("DesktopLegal, comptes allumés", () => {

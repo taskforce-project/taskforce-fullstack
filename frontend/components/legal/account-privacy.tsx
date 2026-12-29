@@ -59,7 +59,7 @@ export function AccountPrivacy() {
   const measured = analyticsConfigured()
 
   return (
-    <div className="min-h-screen bg-background">
+    <main className="min-h-screen bg-background">
       <div className="mx-auto max-w-3xl px-6 py-12">
         <Link
           href="/"
@@ -122,6 +122,6 @@ export function AccountPrivacy() {
           </Section>
         </div>
       </div>
-    </div>
+    </main>
   )
 }
