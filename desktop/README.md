@@ -64,6 +64,14 @@ This folder holds the Electron shell. The app itself is the rest of the reposito
   variables a server reads, and again when the person changes it, through a local call protected by a secret drawn at
   each start: the backend uses it right away, without restarting. The API key stays in the keychain; the backend keeps
   it in memory only.
+- **Connecting a tool.** A tool's sign-in opens in the system browser and comes back to the shell on
+  `http://127.0.0.1:<port>/mcp/callback`, ports 47816 to 47819 (`src/mcp-callback.ts`), which hands the code to the
+  local backend. To a tool whose sign-in reads client documents, the backend presents the site's,
+  `https://taskforce-project.fr/mcp/desktop-client.json` (`landing-page/public/mcp/desktop-client.json`), without
+  reading it: connecting a tool calls no server of TaskForce. There is no fallback: if the site does not serve that
+  file, the sign-in of such a tool fails in the browser. The site ships first and the app after, and the launch
+  checklist checks the file online: 200 with no redirect, JSON, its own address as `client_id`, and the four return
+  addresses.
 - **Claude Code.** The shell starts the runner with a secret drawn at each start. Claude Code must be installed and
   signed in on the computer. When the runner stops a mission because Claude Code's settings changed, and holds the next
   ones, the app shows it where the mission stopped: which settings changed, during which mission, and "Accept my
