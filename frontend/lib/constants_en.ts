@@ -1369,6 +1369,7 @@ export const CONSTANTS_EN = {
     cancel: "Cancel",
     connectFirst: "Connect {name} first: Settings, Integrations.",
     allowChanges: "Reconnect {name} and allow changes, so TaskForce can save there.",
+    reconnect: "Reconnect {name} so TaskForce can save there.",
     saved: "Documents will be saved here from now on.",
     failed: "Couldn't change where documents are saved.",
     loadFailed: "Couldn't load where documents are saved.",
