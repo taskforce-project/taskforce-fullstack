@@ -520,6 +520,13 @@ export async function runAgent(
       }]);
     },
     onUnjudged: (tool) => relay.push([unjudgedEvent(tool)]),
+    // Ce qu'une commande sortie de la copie rapporte compte dès que l'agent le reçoit ; le dossier dit quand (`output`).
+    keepsOutputs: claim.keepsCommandOutputs === true,
+    onOutput: (tool, input, seen) => relay.push([{
+      kind: "output", tool: toolLabel(tool),
+      text: seen ? "The agent got the output of a command that left the copy." : "The output of a command that left the copy was not seen in time: it counts as received.",
+      ...exactAction(tool, input, workDir),
+    }]),
     beforeAsk: () => relay.flush(),
     // Déjà autorisée pour toute la mission (R46) : la décision de la personne s'applique encore, et le dossier le garde.
     onMissionAllowed: (tool, scope, input, cwd) => {
@@ -639,6 +646,8 @@ export async function runAgent(
     }
     return { ...outcome, session: { ...(outcome.sessionId ? { id: outcome.sessionId } : {}), ...session.digest() } };
   } finally {
+    // Ce que l'agent a reçu sans que la sortie le montre compte avant les sorties de la mission.
+    approvals.settle();
     // La chronologie du runner continue après l'agent (les sorties, les tests) : il la ferme lui-même.
     const done = opts.relay ? relay.flush() : relay.close();
     await done.catch((e: unknown) => log.warn(`Live timeline: ${(e as Error).message}`));

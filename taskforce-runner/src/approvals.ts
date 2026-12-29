@@ -10,6 +10,7 @@ import { decide, decideAll, type Decision, type Facts, type Rule, type RulesBund
 import type { Exposure } from "./harness/exposure.js";
 import { carriesSecret, changesTaskForce, inputCarriesSecret, toolFacts, withhold } from "./harness/facts.js";
 import { binding, bindingCall } from "./harness/verifier/binding.js";
+import { leavesCopy } from "./harness/verifier/commands.js";
 import type { ProvidedSource } from "./harness/verifier/sources.js";
 import { inputHash, sensitivePath, sha256, written, type Written } from "./harness/written.js";
 import { log } from "./log.js";
@@ -88,6 +89,13 @@ export interface ApprovalServerOptions {
    * montre (`streamed`). Par défaut, {@link STREAM_WAIT_MS}.
    */
   streamWaitMs?: number;
+  /**
+   * Le serveur garde le résultat d'une commande sortie de la copie (`output`) : la mission compte ce qu'elle rapporte dès que
+   * l'agent le reçoit, et le dossier dit quand. Sinon, dès que la commande part : le dossier n'aurait pas de quoi le dire.
+   */
+  keepsOutputs?: boolean;
+  /** L'agent a reçu le résultat d'une commande sortie de la copie (`seen`), ou il compte comme reçu : au dossier. */
+  onOutput?: (tool: string, input: unknown, seen: boolean) => void;
   /**
    * La mission s'arrête (R159 de #551, troisième tour, c-c) : dès que ce signal tombe, le hook refuse toute action, avant
    * même que Claude Code ne soit arrêté ; rien ne tourne après le plafond sans être dit.
@@ -414,6 +422,8 @@ export class ApprovalServer {
   private shown: Map<string, string> | null = null;
   /** Les décisions qui attendent que la sortie montre leur appel. */
   private readonly behind = new Map<string, () => void>();
+  /** Les commandes sorties de la copie dont l'agent n'a pas encore reçu le résultat, pour le dossier. */
+  private readonly outgoing = new Map<string, { tool: string; input: unknown }>();
 
   constructor(
     private readonly api: ApprovalApi,
@@ -461,7 +471,8 @@ export class ApprovalServer {
 
   /**
    * Une ligne de la sortie de Claude Code, lue dans l'ordre : les appels qu'elle montre, et les résultats que l'agent
-   * reçoit. Le résultat d'un outil de TaskForce que le hook `PostToolUse` n'a pas lu compte comme un texte du dehors.
+   * reçoit. Le résultat d'un outil de TaskForce que le hook `PostToolUse` n'a pas lu compte comme un texte du dehors, comme
+   * celui d'une commande sortie de la copie, réussie ou non.
    */
   streamed(message: unknown): void {
     const shown = (this.shown ??= new Map());
@@ -471,6 +482,7 @@ export class ApprovalServer {
       if (tool?.startsWith(TASKFORCE_TOOL) && this.options.exposure?.rendered(id)) {
         log.warn(`${tool}: Claude Code gave the answer to the agent before the runner read it. It counts as text from outside.`);
       }
+      if (this.options.exposure?.delivered(id)) this.output(id, true);
     }
     for (const { id, tool } of calls) {
       shown.set(id, tool);
@@ -495,9 +507,25 @@ export class ApprovalServer {
       this.behind.set(id, () => done(true));
     });
     if (!shown && this.options.exposure.waiting) {
-      this.options.exposure.unseen();
-      log.warn("Claude Code's output did not catch up while a TaskForce answer was unread. It counts as text from outside.");
+      for (const presumed of this.options.exposure.unseen()) this.output(presumed, false);
+      log.warn("Claude Code's output did not catch up while a TaskForce answer or a command's output was unread. It counts as text from outside.");
     }
+  }
+
+  /**
+   * La session de l'agent est finie : une réponse de TaskForce non lue, ou une commande sortie de la copie dont la sortie
+   * n'a pas montré le résultat, compte comme un texte du dehors reçu, avant les sorties de la mission.
+   */
+  settle(): void {
+    for (const presumed of this.options.exposure?.unseen() ?? []) this.output(presumed, false);
+  }
+
+  /** Le résultat d'une commande sortie de la copie, au dossier, une fois. */
+  private output(id: string, seen: boolean): void {
+    const call = this.outgoing.get(id);
+    if (!call) return;
+    this.outgoing.delete(id);
+    this.options.onOutput?.(call.tool, call.input, seen);
   }
 
   /** Vrai si l'appel d'outil `id` est passé par `PreToolUse` (le fil de détente de la porte, stream.ts). */
@@ -592,11 +620,28 @@ export class ApprovalServer {
 
   /**
    * Une action part : ce qu'elle rapporte de dehors entre dans ce que la mission a en main (R158). La réponse d'un appel au
-   * serveur MCP de TaskForce se lit ensuite, au hook `PostToolUse` (`/post-tool-use`), ou manque au hook (`streamed`).
+   * serveur MCP de TaskForce se lit ensuite, au hook `PostToolUse` (`/post-tool-use`), ou manque au hook (`streamed`) ;
+   * le résultat d'une commande qui sort de la copie compte quand l'agent le reçoit (`streamed`).
    */
   private took(tool: string, toolInput: unknown, cwd: string, id?: unknown): void {
-    this.options.exposure?.took(toolFacts(tool, toolInput, this.workDir, cwd));
-    if (typeof id === "string" && tool.startsWith(TASKFORCE_TOOL)) this.options.exposure?.asked(id);
+    const exposure = this.options.exposure;
+    if (!exposure) return;
+    // Classée sur les faits que la décision a jugés, avant que ce départ ne change ce que la mission a en main.
+    const out = leavesCopy(this.options.rules, this.factsOf(tool, toolInput, cwd));
+    exposure.took(toolFacts(tool, toolInput, this.workDir, cwd));
+    if (typeof id === "string" && tool.startsWith(TASKFORCE_TOOL)) exposure.asked(id);
+    if (!out) return;
+    if (typeof id === "string" && this.options.keepsOutputs === true) {
+      exposure.sent(id);
+      this.outgoing.set(id, { tool, input: toolInput });
+      return;
+    }
+    // Sans identifiant (le hook `PermissionRequest`), on ne saura pas quand l'agent reçoit le résultat : tout de suite. Sauf
+    // pour la même commande déjà en attente de son résultat (autorisée d'avance, puis demandée) : elle compte à son résultat.
+    const same = JSON.stringify(toolInput);
+    if ([...this.outgoing.values()].some((call) => call.tool === tool && JSON.stringify(call.input) === same)) return;
+    exposure.sent(null);
+    if (this.options.keepsOutputs === true) this.options.onOutput?.(tool, toolInput, false);
   }
 
   /**

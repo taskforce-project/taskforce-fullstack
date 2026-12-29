@@ -70,6 +70,11 @@ export interface Claim {
    * mission part avec l'état léger. Un serveur plus ancien ne le dit pas, ni rien de l'origine des textes qu'il rend.
    */
   projectNameMarked?: boolean;
+  /**
+   * Le serveur garde le résultat d'une commande sortie de la copie (`output`) : le runner le lui envoie. Un serveur plus
+   * ancien ne le dit pas, et refuserait le lot : la mission compte alors la commande dès qu'elle part.
+   */
+  keepsCommandOutputs?: boolean;
 }
 
 /**
