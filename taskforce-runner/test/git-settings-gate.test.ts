@@ -35,6 +35,8 @@ describe("une commande qui lance git config", () => {
     ["Bash", "git -c a.b=c config user.name Ada"],
     ["Bash", "git --git-dir=.git config user.name Ada"],
     ["Bash", "git --git-dir .git --work-tree . config user.name Ada"],
+    ["Bash", "git --attr-source HEAD config user.name Ada"],
+    ["Bash", "git --attr-source=HEAD config user.name Ada"],
     ["Bash", "echo one && git -C . config user.name Ada"],
     ["Bash", "ls; git -C web config user.name Ada"],
     ["Bash", "git status || git -C . config user.name Ada"],

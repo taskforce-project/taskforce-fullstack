@@ -132,8 +132,8 @@ export function lfsSentElsewhere(settings: GitSettings | null, address?: string,
   });
 }
 
-/** Le début d'un fichier que Git LFS remplace par un pointeur ; un pointeur tient en moins de 1024 octets. */
-const LFS_POINTER = /(?:^|\n)version https:\/\/(?:git-lfs|hawser)\.github\.com\/spec\/v1/;
+/** Le début d'un pointeur, sous chacune des formes que Git LFS lit encore ; un pointeur tient en moins de 1024 octets. */
+const LFS_POINTER = /(?:^|\n)version (?:https:\/\/(?:git-lfs|hawser)\.github\.com\/spec\/v1|http:\/\/git-media\.io\/v\/2)/;
 
 /**
  * Les commits de `head` qui ne sont pas dans `base` portent-ils un fichier LFS, un pointeur dans l'un de leurs fichiers ? Lu

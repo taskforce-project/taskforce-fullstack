@@ -44,9 +44,8 @@ export type AgentMode = "repo" | "repoless";
  * Jamais permis, même validé dans l'app : le runner pousse et ouvre la pull request lui-même, après l'agent. Puis les outils
  * de Claude Code qui ne servent à rien en mission et font sortir de la copie, ou agissent sur le compte en ligne de la
  * personne. Une règle de refus passe avant le hook de validation ; un nom qu'une version de Claude Code ne connaît pas est
- * une règle qui ne vise rien. Un agent ne change pas les réglages de git : vérifié sur la CLI 2.1.312, `Bash(git config *)`
- * refuse aussi une commande composée et une lecture, même quand le hook permet ; la porte du runner lit chaque forme
- * (approvals.ts, `GIT_SETTINGS`).
+ * une règle qui ne vise rien. Un agent ne change pas les réglages de git : Claude Code refuse `git config`, et la porte du
+ * runner aussi (approvals.ts, `GIT_SETTINGS`).
  */
 export const DENIED_TOOLS = ["Bash(git push)", "Bash(git push *)", "Bash(gh)", "Bash(gh *)",
   "Bash(git config)", "Bash(git config *)", "PowerShell(git config)", "PowerShell(git config *)",

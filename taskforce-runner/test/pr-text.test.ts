@@ -596,6 +596,12 @@ describe("d'où se comptent les commits de la mission", () => {
       // Ajouté puis retiré par la mission : il partirait quand même.
       assert.equal(await carriesLfsFiles(dir, git("rev-parse", "HEAD"), base), true);
       assert.equal(await carriesLfsFiles(dir, plain, "f".repeat(40)), true);
+      // L'ancienne forme d'un pointeur, que Git LFS lit encore.
+      const old = git("rev-parse", "HEAD");
+      writeFileSync(join(dir, "d.bin"), `version http://git-media.io/v/2\noid sha256:${"1".repeat(64)}\nsize 3\n`);
+      git("add", "d.bin");
+      git("commit", "--quiet", "-m", "d");
+      assert.equal(await carriesLfsFiles(dir, git("rev-parse", "HEAD"), old), true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

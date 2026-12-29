@@ -86,7 +86,7 @@ export const CAN_LEAVE: ReadonlyArray<readonly [string, ReadonlyArray<string> | 
 /** Ce qui précède le programme sans le changer : une variable (`A=1`), un lanceur et ses options. */
 const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "env", "command", "exec", "nohup", "time", "nice", "timeout", "xargs"]);
 /** Les options de Git qui prennent la valeur suivante, avant sa sous-commande. */
-const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path"]);
+const GIT_VALUE_OPTIONS: ReadonlySet<string> = new Set(["-C", "-c", "--git-dir", "--work-tree", "--namespace", "--exec-path", "--attr-source"]);
 
 function programOf(word: string): string {
   const name = word.replace(/^["']|["']$/g, "").split(/[\\/]/).pop() ?? "";
