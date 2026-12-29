@@ -96,7 +96,8 @@ export async function startStack(profile: Profile, account: Account | undefined,
   try {
     // Un cluster resté inachevé par un premier lancement coupé est refait : rien à copier avant une mise à jour.
     const fresh = !database.initialized || database.unfinished;
-    if (fresh) onStep("Preparing your workspace for the first time");
+    // initdb peut prendre plusieurs minutes sur un poste lent (postgres.ts) : l'écran le dit, pour qu'on n'y voie pas un blocage.
+    if (fresh) onStep("Preparing your workspace for the first time. This can take a few minutes.");
     await database.init();
     onStep("Starting the database");
     await database.start();
