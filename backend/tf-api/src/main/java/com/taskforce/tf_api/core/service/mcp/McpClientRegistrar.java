@@ -33,7 +33,8 @@ import lombok.extern.slf4j.Slf4j;
  *       dans les variables d'environnement {@code TF_MCP_<CLÉ>_CLIENT_ID} et {@code TF_MCP_<CLÉ>_CLIENT_SECRET}
  *       (chemin B ; jamais dans le dépôt) ;</li>
  *   <li><b>notre document de métadonnées</b> (CIMD) : son adresse HTTPS sert d'identifiant, quand le serveur
- *       l'annonce et que le document répond ;</li>
+ *       l'annonce et que le document répond ; sur l'app desktop, quand l'adresse de retour est l'une de celles que liste
+ *       son document, un fichier du site que le backend ne lit pas ;</li>
  *   <li><b>l'inscription dynamique</b> (DCR), dépréciée par la norme mais encore la plus répandue : une seule par
  *       émetteur et adresse de retour, gardée en base, avec {@code application_type} ;</li>
  *   <li>sinon {@link NoClient} : l'appelant dit à la personne l'étape de l'administrateur, ou la clé guidée.</li>
@@ -229,9 +230,13 @@ public class McpClientRegistrar {
 
     /**
      * Notre document CIMD répond-il, avec son adresse pour identifiant et cette adresse de retour ? Sinon le serveur
-     * d'autorisation le refuserait au retour du navigateur : mieux vaut passer à l'inscription dynamique.
+     * d'autorisation le refuserait au retour du navigateur : mieux vaut passer à l'inscription dynamique. Sur l'app
+     * desktop, le document est un fichier du site, qu'un essai garde égal à ce que le serveur publierait
+     * (DesktopClientDocumentTest) : le backend ne le lit pas, et l'app ne joint aucun serveur de TaskForce. Seule
+     * l'adresse de retour doit être l'une de celles qu'il liste.
      */
     private boolean cimdServes(String cimdUrl, String redirectUri) {
+        if (settings.desktop()) return McpOAuthSettings.desktopRedirectUris().contains(redirectUri);
         String key = cimdUrl + " " + redirectUri;
         Long at = cimdChecked.get(key);
         if (at != null && System.currentTimeMillis() - at < CIMD_CHECK_TTL_MS) return true;

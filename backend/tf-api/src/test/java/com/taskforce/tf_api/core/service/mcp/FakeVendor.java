@@ -53,6 +53,8 @@ public class FakeVendor implements AutoCloseable {
     public final List<Map<String, String>> revoked = new CopyOnWriteArrayList<>();
     public final List<String> calls = new CopyOnWriteArrayList<>();
     public final List<String> authorizedTokens = new CopyOnWriteArrayList<>();
+    /** Les lectures du document CIMD que ce faux sert, quel qu'en soit le lecteur. */
+    public final java.util.concurrent.atomic.AtomicInteger cimdReads = new java.util.concurrent.atomic.AtomicInteger();
     /** Les jetons qui ont fait chaque appel d'outil, dans l'ordre. */
     public final List<String> callTokens = new CopyOnWriteArrayList<>();
 
@@ -154,7 +156,10 @@ public class FakeVendor implements AutoCloseable {
                 case "/register" -> register(ex);
                 case "/token" -> token(ex);
                 case "/revoke" -> revoke(ex);
-                case "/taskforce-client.json" -> send(ex, 200, cimdDocument());
+                case "/taskforce-client.json" -> {
+                    cimdReads.incrementAndGet();
+                    send(ex, 200, cimdDocument());
+                }
                 default -> send(ex, 404, json.createObjectNode());
             }
         } catch (RuntimeException e) {

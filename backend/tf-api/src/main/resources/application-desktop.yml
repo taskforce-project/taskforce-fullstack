@@ -152,13 +152,14 @@ integrations:
     allow-private-network: true
     # OAuth sur l'app desktop (RFC 8252) : le navigateur du système revient sur 127.0.0.1, sur le premier port libre
     # de 47816 à 47819, servi par la coque (desktop/src/mcp-callback.ts), qui remet le code au backend local. Le
-    # jeton ne passe jamais par notre serveur. Notre document de métadonnées client est celui de l'app desktop,
-    # publié par le serveur hébergé, qui liste ces quatre adresses.
+    # jeton ne passe jamais par notre serveur. Notre document de métadonnées client est celui de l'app desktop, un
+    # fichier du site (landing-page/public/mcp/desktop-client.json) qui liste ces quatre adresses : le backend ne le lit
+    # pas (McpClientRegistrar), un essai le garde égal à ce que le serveur publierait (DesktopClientDocumentTest).
     oauth:
       redirect-uri: ${TF_DESKTOP_MCP_REDIRECT_URI:http://127.0.0.1:47816/mcp/callback}
       app-base: ${TF_DESKTOP_UI_URL:http://127.0.0.1}
       application-type: native
-      cimd-url: ${TF_DESKTOP_HOSTED_API_URL:https://api.taskforce-project.fr}/api/mcp/oauth/desktop-client.json
+      cimd-url: https://taskforce-project.fr/mcp/desktop-client.json
 
 taskforce:
   signup:

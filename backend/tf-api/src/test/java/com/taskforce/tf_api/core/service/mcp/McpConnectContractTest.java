@@ -157,12 +157,20 @@ class McpConnectContractTest {
     }
 
     private static McpOAuthSettings server() {
-        return new McpOAuthSettings("http://127.0.0.1:8080", "", "http://app.test", "TaskForce", "web", "");
+        return server("");
+    }
+
+    private static McpOAuthSettings server(String cimd) {
+        return new McpOAuthSettings("http://127.0.0.1:8080", "", "http://app.test", "TaskForce", "web", cimd);
     }
 
     private static McpOAuthSettings desktop(String cimd) {
-        return new McpOAuthSettings("http://127.0.0.1:8080", "http://127.0.0.1:47816/mcp/callback",
-            "http://127.0.0.1:47900", "TaskForce", "native", cimd);
+        return desktop(cimd, "http://127.0.0.1:47816/mcp/callback");
+    }
+
+    private static McpOAuthSettings desktop(String cimd, String redirectUri) {
+        return new McpOAuthSettings("http://127.0.0.1:8080", redirectUri, "http://127.0.0.1:47900", "TaskForce", "native",
+            cimd);
     }
 
     /** Un geste « Connect » complet : le début du flux, le navigateur qui accepte, le retour, la fin dans l'app. */
@@ -287,8 +295,33 @@ class McpConnectContractTest {
     }
 
     @Test
-    @DisplayName("CIMD : l'adresse HTTPS de notre document sert d'identifiant quand le serveur l'accepte, sans DCR")
+    @DisplayName("CIMD (serveur) : l'adresse HTTPS de notre document sert d'identifiant quand le serveur l'accepte et que le document répond, sans DCR")
     void clientIdMetadataDocument() {
+        vendor.cimd = true;
+        McpOAuthService oauth = services(server(vendor.cimdDocumentUrl()));
+
+        String url = oauth.start(ws, ada.getId(), new McpOAuthService.ConnectRequest(KEY, null, vendor.mcpUrl(), null,
+            null, false, false, false, null), vendor.mcpUrl());
+
+        assertThat(FakeVendor.query(java.net.URI.create(url).getRawQuery()).get("client_id")).isEqualTo(vendor.cimdDocumentUrl());
+        assertThat(vendor.registrations).isEmpty();
+        assertThat(vendor.cimdReads).hasValue(1);
+    }
+
+    @Test
+    @DisplayName("CIMD indisponible (serveur : le document ne répond pas comme il faut) : l'inscription dynamique prend le relais")
+    void cimdUnavailableFallsBackToDcr() {
+        vendor.cimd = true;
+        McpOAuthService oauth = services(server(vendor.issuer() + "/missing.json"));
+
+        connect(oauth, ada, false);
+
+        assertThat(vendor.registrations).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("CIMD (app desktop) : l'adresse du document du site sert d'identifiant, sans DCR, et le backend ne le lit pas")
+    void desktopPresentsTheSiteDocumentWithoutReadingIt() {
         vendor.cimd = true;
         McpOAuthService oauth = services(desktop(vendor.cimdDocumentUrl()));
 
@@ -297,17 +330,32 @@ class McpConnectContractTest {
 
         assertThat(FakeVendor.query(java.net.URI.create(url).getRawQuery()).get("client_id")).isEqualTo(vendor.cimdDocumentUrl());
         assertThat(vendor.registrations).isEmpty();
+        assertThat(vendor.cimdReads).hasValue(0);
     }
 
     @Test
-    @DisplayName("CIMD indisponible (le document ne répond pas comme il faut) : l'inscription dynamique prend le relais")
-    void cimdUnavailableFallsBackToDcr() {
+    @DisplayName("CIMD (app desktop) : une adresse de retour que le document ne liste pas passe par l'inscription dynamique, sans lire le document")
+    void desktopReturnAddressOutsideTheDocumentUsesDcr() {
         vendor.cimd = true;
-        McpOAuthService oauth = services(desktop(vendor.issuer() + "/missing.json"));
+        McpOAuthService oauth = services(desktop(vendor.cimdDocumentUrl(), "http://127.0.0.1:47900/mcp/callback"));
 
-        connect(oauth, ada, false);
+        oauth.start(ws, ada.getId(), new McpOAuthService.ConnectRequest(KEY, null, vendor.mcpUrl(), null,
+            null, false, false, false, null), vendor.mcpUrl());
 
         assertThat(vendor.registrations).hasSize(1);
+        assertThat(vendor.cimdReads).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("app desktop, serveur qui ne prend que l'inscription dynamique : la connexion aboutit par DCR, le document du site n'est pas lu")
+    void desktopDcrOnlyServerConnects() {
+        McpOAuthService oauth = services(desktop(vendor.cimdDocumentUrl()));
+
+        assertThat(connect(oauth, ada, false)).isEqualTo("mcp=connected");
+        assertThat(vendor.registrations).hasSize(1);
+        assertThat(vendor.registrations.get(0).path("application_type").asText()).isEqualTo("native");
+        assertThat(vendor.cimdReads).hasValue(0);
+        assertThat(only(KEY, ada).getState()).isEqualTo(ConnectionState.CONNECTED);
     }
 
     @Test
