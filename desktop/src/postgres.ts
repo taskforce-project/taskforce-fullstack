@@ -126,6 +126,22 @@ export class EmbeddedPostgres {
     await renameDir(staging, this.cluster);
   }
 
+  /**
+   * Lit la base sans la démarrer, le temps d'une requête : `postgres --single`, sans port ni connexion, en lecture
+   * seule. Pour le travail d'une version d'avant (earlier-work.ts), que l'app n'a pas encore ouvert. Une base restée
+   * ouverte est arrêtée d'abord ; sans base, ou si elle ne répond pas, une erreur.
+   */
+  async readOnce(sql: string): Promise<string> {
+    if (!this.initialized) throw new Error("There is no database in this folder");
+    await this.stopLeftover();
+    const result = await runCommand(postgresTool("postgres"), [
+      "--single", "-D", this.cluster, "-c", "exit_on_error=true", "-c", "default_transaction_read_only=on",
+      "-c", "log_min_error_statement=panic", DATABASE,
+    ], { env: this.env(), input: sql, timeoutMs: 60_000 });
+    if (result.code !== 0) throw startError("The database could not be read", result.output);
+    return result.output;
+  }
+
   async start(): Promise<void> {
     await this.stopLeftover();
     this.port = await freePort();

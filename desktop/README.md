@@ -1,7 +1,21 @@
 # TaskForce Desktop
 
 The desktop app runs TaskForce for one person on their computer: projects, Brain OS, AI and coding agents, with the
-data on the disk. It needs a free TaskForce account, used to sign in once; after that it also works offline.
+data on the disk. It needs no account: the person types a name and starts, and nothing is sent to our service.
+
+- **Online accounts, off for now.** Until our account service is online, the app never calls it: no sign-in, no
+  license renewal, no account photo, no payment (`src/online-accounts.ts`). Two switches go together: `PRODUCTION_ACCOUNTS` in the shell, or `TF_DESKTOP_ACCOUNTS=1` in a development build only,
+  and `NEXT_PUBLIC_ACCOUNTS=true` when the interface is built (`frontend/lib/desktop-accounts.ts`). The interface
+  shows accounts only with both; what the shell asks the service follows the shell's switch alone, so the release
+  keeps the two equal, and a test compares the shell's with the release workflow's. With accounts off, a profile already linked to an account opens as it does offline,
+  with no question; from Settings > Account, other work linked to an account opens after a confirmation that names the
+  account, without signing in. The link is kept and nothing is deleted. Work that an earlier version left in a folder
+  under an account, with nobody signed in, opens the same way (`src/earlier-work.ts`): the shell reads the account in
+  the folder's own database (`postgres --single`, read-only, no port), only where the computer keeps that database's
+  password under an identifier that gives the folder's name, and only when the database names that one account. The
+  welcome offers it above the name, and Settings > Account lists it with the other work; it becomes a profile linked to
+  that account, with no session. A folder that can't be read doesn't open, and the app says where to write. The rest
+  of this page describes the app with accounts on.
 
 This folder holds the Electron shell. The app itself is the rest of the repository, packed as resources:
 
@@ -112,6 +126,7 @@ the Store version. Variables read by a development build:
 | `TF_DESKTOP_WEB_URL` | web app whose sign-in page the app opens, for example `http://localhost:3000` |
 | `TF_DESKTOP_API_URL` | API of that web app, for example `http://localhost:8080` |
 | `TF_DESKTOP_USER_DATA` | settings and data folder, to keep test accounts apart from the installed app |
+| `TF_DESKTOP_ACCOUNTS=1` | turns online accounts on in the shell; the interface also needs `NEXT_PUBLIC_ACCOUNTS=true` at its build |
 | `TF_DESKTOP_LICENSE_KEYS` | public keys of the licenses the app opens, separated by commas, in place of the production ones |
 | `TF_DESKTOP_SIGNIN_IN_LOG=1` | writes the sign-in page to the log instead of opening the default browser |
 | `TF_DESKTOP_RESOURCES` | resources folder, when not `desktop/resources` |

@@ -495,6 +495,20 @@ export const CONSTANTS_EN = {
     emailHint: "Your password and two-step verification are in your online account.",
     manageOnline: "Manage account online",
     signOut: "Sign out of this computer",
+    // While online accounts are off (lib/desktop-accounts.ts): no sign-in, and work linked to an account still opens.
+    // {email} is the address, shown as it is and linked.
+    accountsOff: "TaskForce works on this computer without an account. Using it with a team, or have a question? Write to us at {email}.",
+    // The title of the card for work that no account was ever linked to.
+    thisComputer: "Your work on this computer",
+    linkedOffline: "This work is linked to a TaskForce account.",
+    // Work from an earlier version that the shell couldn't read: it stays on this computer, and we help open it.
+    earlierOff: "Work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it. Nothing has been deleted.",
+    linkedOfflineHint: "This version doesn't connect to accounts: the work keeps its link, and nothing goes to TaskForce's servers.",
+    otherWorkDescriptionOff: "Each person, or each account, keeps their own work here. Opening another work restarts TaskForce on it.",
+    openAsLabel: "Open as {name} ({email})",
+    openLinkedTitle: "Open the work linked to {email}?",
+    openLinked: "It opens without signing in, since this version doesn't connect to accounts. The work stays on this computer, keeps its link to the account, and nothing is deleted.",
+    openIt: "Open it",
   },
 
   // The license of a team on this computer (the CEO, 06/12/2026: TaskForce is free for one person, a team pays). The
@@ -514,6 +528,9 @@ export const CONSTANTS_EN = {
     signInAgain: "Sign in again",
     free: "Free",
     freeHint: "Everything you do on your own is free.",
+    // While online accounts are off: no offer to compare it with.
+    freeHintOff: "TaskForce is free.",
+    descriptionOff: "What TaskForce gives you on this computer.",
     trial: "Team trial",
     granted: "Team (complimentary)",
     team: "Team",
