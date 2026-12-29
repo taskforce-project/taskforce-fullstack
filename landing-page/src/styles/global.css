@@ -1642,11 +1642,18 @@
   user-select: none;
 }
 /* La peinture ne se charge qu'à l'approche du pied de page ([data-reveal] → .is-in), pas en même temps que l'image
-   principale de la page ; un voile d'encre tient sa place le temps qu'elle arrive. */
+   principale de la page ; un voile d'encre tient sa place le temps qu'elle arrive. Les lettres n'en montrent qu'une
+   bande : c'est elle seule qui est servie (mark-band-*, tirée de bg-band-2880). */
 .footer-mark.is-in,
 :root:not(.js) .footer-mark {
-  background-image: url("/images/bg-band-1280.webp");
-  background-image: image-set(url("/images/bg-band-1280.webp") 1x, url("/images/bg-band-1920.webp") 2x);
+  background-image: url("/images/mark-band-1280.webp");
+  background-image: image-set(url("/images/mark-band-1280.webp") 1x, url("/images/mark-band-1920.webp") 2x);
+}
+@media (max-width: 639px) {
+  .footer-mark.is-in,
+  :root:not(.js) .footer-mark {
+    background-image: url("/images/mark-band-640.webp");
+  }
 }
 
 /* ─────────────────────────────  Transitions de page (ClientRouter)  ───────────────────────────── */
