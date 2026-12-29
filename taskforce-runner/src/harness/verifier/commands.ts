@@ -3,8 +3,38 @@ import { decide, type Facts, type Rule, type RulesBundle } from "../engine/rules
 /** Les classes qui gardent une commande dans la copie de l'agent : une lecture, une écriture dans la copie. */
 const IN_COPY: ReadonlySet<string> = new Set(["read", "sandbox-write"]);
 
+/**
+ * Les outils de Claude Code connus pour rester dans la copie de l'agent, chacun à sa condition. Tout autre outil sort : ce
+ * qu'il rend compte comme un contenu du dehors dès que l'agent le reçoit, comme partout ailleurs chez TaskForce dans le doute.
+ * Un outil qui part en arrière-plan sort dès l'accusé de son lancement : ce que ses sorties rendent ensuite a été jugé là.
+ * Une seule liste, que la porte du runner et le vérificateur lisent ici, dans le runner comme dans les copies de l'app et du
+ * site.
+ */
+export const STAYS_IN_COPY = {
+  // Les fichiers, seulement quand leurs faits sont bornés dans la copie : jamais sur le nom seul, un chemin réseau sort.
+  files: ["Read", "Glob", "Grep", "Write", "Edit", "MultiEdit", "NotebookEdit"],
+  // Les commandes, morceau par morceau ({@link partLeavesCopy}).
+  commands: ["Bash", "PowerShell"],
+  // La tenue de la session, sur ce poste.
+  session: ["TodoWrite", "TaskCreate", "TaskGet", "TaskUpdate", "TaskList", "TaskStop", "KillShell", "EnterPlanMode", "ExitPlanMode",
+    "ToolSearch"],
+  // Ce qu'une tâche en arrière-plan a rendu : son lancement a été jugé.
+  background: ["TaskOutput", "BashOutput"],
+  // Un sous-agent sans isolation : chacune de ses actions passe par la porte. Isolé, il travaille ailleurs : il sort.
+  agents: ["Agent", "Task"],
+  // Le web et TaskForce ont leur propre chemin : une lecture du web compte dès qu'elle part, une réponse de TaskForce par
+  // l'origine que son serveur écrit.
+  own: ["WebFetch", "WebSearch", "mcp__taskforce__*"],
+} as const satisfies Record<string, readonly string[]>;
+
 /** Les outils par lesquels l'agent lance une commande. */
-const COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "PowerShell"]);
+const COMMAND_TOOLS: ReadonlySet<string> = new Set(STAYS_IN_COPY.commands);
+const FILE_TOOLS: ReadonlySet<string> = new Set(STAYS_IN_COPY.files);
+const LOCAL_TOOLS: ReadonlySet<string> = new Set([...STAYS_IN_COPY.session, ...STAYS_IN_COPY.background]);
+/** Un outil qui a son propre chemin ; `mcp__taskforce__*` : tous les outils du serveur de TaskForce. */
+function ownPath(tool: string): boolean {
+  return STAYS_IN_COPY.own.some((name) => (name.endsWith("*") ? tool.startsWith(name.slice(0, -1)) : name === tool));
+}
 
 /**
  * Les programmes dont TaskForce sait qu'ils sortent de la copie, par famille : ce qu'ils rapportent vient du dehors, quelle
@@ -20,22 +50,37 @@ export const KNOWN_TO_LEAVE: Readonly<Record<string, ReadonlyArray<readonly [str
   // Un autre ordinateur.
   remote: [["ssh", null], ["scp", null], ["sftp", null]],
   // Un dépôt distant, par Git.
-  git: [["git", ["fetch", "pull", "clone", "ls-remote"]]],
+  git: [["git", ["fetch", "pull", "clone", "ls-remote", "submodule", "lfs", "push"]]],
   // Les installations de paquets : ce que le registre rend, et les scripts que le paquet lance.
   packages: [
-    ["npm", ["install", "i", "ci", "add", "update", "up", "upgrade"]],
-    ["pnpm", ["install", "i", "add", "update", "up", "dlx"]],
-    ["yarn", ["", "install", "add", "upgrade", "up", "dlx"]],
+    ["npm", ["install", "i", "ci", "add", "update", "up", "upgrade", "create"]],
+    ["pnpm", ["install", "i", "add", "update", "up", "dlx", "create"]],
+    ["yarn", ["", "install", "add", "upgrade", "up", "dlx", "create"]],
+    ["bun", ["add", "install", "i", "update", "x"]], ["bunx", null],
     ["pip", ["install", "download"]], ["pip3", ["install", "download"]],
-    ["uv", ["add", "sync", "pip"]],
+    ["uv", ["add", "sync", "pip"]], ["uvx", null], ["pipx", ["install", "run"]],
     ["cargo", ["install", "add", "fetch", "update"]],
     ["go", ["get", "install", "mod"]],
     ["gem", ["install"]], ["bundle", ["install", "update"]],
     ["composer", ["install", "require", "update"]],
     ["apt", ["install", "update"]], ["apt-get", ["install", "update"]],
-    ["brew", ["install"]], ["winget", ["install"]], ["choco", ["install"]],
+    ["brew", ["install"]], ["winget", ["install"]], ["choco", ["install"]], ["scoop", ["install"]],
   ],
+  // Les clients d'un service distant : ce qu'ils lisent est écrit par d'autres, même quand ils ne changent rien.
+  services: [
+    ["kubectl", null], ["aws", null], ["az", null], ["gcloud", null], ["glab", null],
+    ["psql", null], ["mysql", null], ["sqlcmd", null], ["mongosh", null], ["redis-cli", null],
+  ],
+  // Une image, tirée d'un registre ou lancée depuis lui.
+  containers: [["docker", ["pull", "run"]], ["podman", ["pull", "run"]]],
 };
+
+/**
+ * Les programmes qui peuvent sortir de la copie : `npx` (et `npm exec`, `npm x`, le même programme) va chercher un paquet
+ * qui manque au projet. Ils sortent quand aucune règle ne les garde dans la copie ; une règle de l'espace qui les y garde est
+ * crue, et la page dit ce qu'elle couvre.
+ */
+export const CAN_LEAVE: ReadonlyArray<readonly [string, ReadonlyArray<string> | null]> = [["npx", null], ["npm", ["exec", "x"]]];
 
 /** Ce qui précède le programme sans le changer : une variable (`A=1`), un lanceur et ses options. */
 const WRAPPERS: ReadonlySet<string> = new Set(["sudo", "env", "command", "exec", "nohup", "time", "nice", "timeout", "xargs"]);
@@ -62,6 +107,32 @@ export function knownToLeave(command: string): string | null {
     // Les options du lanceur, et la durée de `timeout` ou la priorité de `nice`.
     while (i < words.length && (/^-/.test(words[i] ?? "") || /^\d+[smhd]?$/.test(words[i] ?? ""))) i++;
   }
+  const named = programAndSub(command);
+  if (named === null) return null;
+  for (const [family, programs] of Object.entries(KNOWN_TO_LEAVE)) {
+    if (programs.some(([name, subs]) => name === named.program && (subs === null || subs.includes(named.sub)))) return family;
+  }
+  return null;
+}
+
+/** Un programme qui peut sortir de la copie ({@link CAN_LEAVE}) : `npx tsc`, `npm exec vitest`. */
+export function canLeave(command: string): boolean {
+  const named = programAndSub(command);
+  return named !== null && CAN_LEAVE.some(([name, subs]) => name === named.program && (subs === null || subs.includes(named.sub)));
+}
+
+/** Le programme d'un morceau de commande, après ses variables et ses lanceurs, et sa sous-commande ; null sans programme. */
+function programAndSub(command: string): { program: string; sub: string } | null {
+  const words = command.trim().split(/\s+/).filter((w) => w !== "");
+  let i = 0;
+  for (;;) {
+    while (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i] ?? "")) i++;
+    const word = words[i];
+    if (word === undefined || !WRAPPERS.has(programOf(word))) break;
+    i++;
+    // Les options du lanceur, et la durée de `timeout` ou la priorité de `nice`.
+    while (i < words.length && (/^-/.test(words[i] ?? "") || /^\d+[smhd]?$/.test(words[i] ?? ""))) i++;
+  }
   const program = programOf(words[i] ?? "");
   if (program === "") return null;
   let rest = words.slice(i + 1);
@@ -71,14 +142,8 @@ export function knownToLeave(command: string): string | null {
     rest = rest.slice(j);
   }
   // `python -m pip install …` : le module dit le programme.
-  if (/^(python|python3|py)$/.test(program) && rest[0] === "-m" && /^(pip|pip3)$/.test(rest[1] ?? "")) return knownToLeave(rest.slice(1).join(" "));
-  const sub = (rest.find((w) => !w.startsWith("-")) ?? "").toLowerCase();
-  for (const [family, programs] of Object.entries(KNOWN_TO_LEAVE)) {
-    for (const [name, subs] of programs) {
-      if (name === program && (subs === null || subs.includes(sub))) return family;
-    }
-  }
-  return null;
+  if (/^(python|python3|py)$/.test(program) && rest[0] === "-m" && /^(pip|pip3)$/.test(rest[1] ?? "")) return programAndSub(rest.slice(1).join(" "));
+  return { program, sub: (rest.find((w) => !w.startsWith("-")) ?? "").toLowerCase() };
 }
 
 function isCommand(part: Facts): boolean {
@@ -86,22 +151,34 @@ function isCommand(part: Facts): boolean {
 }
 
 /**
- * Un morceau d'une commande sort de la copie : c'est un programme que TaskForce sait sortir ({@link knownToLeave}), quelle
- * que soit sa règle ; ou la règle qui le juge ne le classe ni en lecture ni en écriture dans la copie ; ou aucune règle ne le
- * classe. Le socle de l'état léger (`RulesFloor.goesOut`) ne lit que la classe : il décide si la commande passe ; la liste dit
- * seulement qu'elle est sortie. Une règle du socle, qui ne juge une commande que quand elle sort, a la classe d'une porte
- * qui ne se referme pas. `git commit`, que TaskForce classe lui-même dans la copie, n'en est pas un.
+ * Un morceau d'une action sort de la copie. Pour une commande : c'est un programme que TaskForce sait sortir
+ * ({@link knownToLeave}), quelle que soit sa règle ; ou la règle qui le juge ne le classe ni en lecture ni en écriture dans la
+ * copie ; ou aucune règle ne le classe. Le socle de l'état léger (`RulesFloor.goesOut`) ne lit que la classe : il décide si
+ * la commande passe ; la liste dit seulement qu'elle est sortie. Une règle du socle, qui ne juge une commande que quand elle
+ * sort, a la classe d'une porte qui ne se referme pas. `git commit`, que TaskForce classe lui-même dans la copie, n'en est
+ * pas un. Pour un fichier : son chemin n'est pas borné dans la copie (le morceau sans action). Pour tout autre outil : il
+ * n'est pas connu pour rester dans la copie ({@link STAYS_IN_COPY}). Un morceau sans outil est une action de TaskForce pour
+ * l'agent (pousser, ouvrir la pull request), jugée ailleurs.
  */
 export function partLeavesCopy(rules: RulesBundle | undefined, part: Facts): boolean {
-  if (!isCommand(part)) return false;
-  if (knownToLeave(String(part.command ?? "")) !== null) return true;
-  if (!rules) return true;
-  const rule = decide(rules, part).rule;
-  return !rule || !IN_COPY.has(String(rule.class));
+  const tool = typeof part.tool === "string" ? part.tool : null;
+  if (tool === null) return false;
+  if (COMMAND_TOOLS.has(tool)) {
+    if (!isCommand(part)) return false;
+    if (knownToLeave(String(part.command ?? "")) !== null) return true;
+    if (!rules) return true;
+    const rule = decide(rules, part).rule;
+    return !rule || !IN_COPY.has(String(rule.class));
+  }
+  if (FILE_TOOLS.has(tool)) return part.action === undefined;
+  if (ownPath(tool) || LOCAL_TOOLS.has(tool)) return false;
+  // Tout autre outil sort, et un sous-agent isolé (`agents`) : il n'a de faits que s'il l'est (facts.ts), et travaille alors
+  // dans un autre dossier ou sur un autre ordinateur.
+  return true;
 }
 
 /**
- * Une commande sort de la copie quand l'un de ses morceaux en sort (une commande composée se juge morceau par morceau) : ce
+ * Une action sort de la copie quand l'un de ses morceaux en sort (une commande composée se juge morceau par morceau) : ce
  * qu'elle rapporte est un contenu du dehors, que son résultat dise la réussite ou l'échec, qu'une règle ou une personne l'ait
  * laissée partir. Une seule définition : la porte du runner l'applique (approvals.ts), et le vérificateur la rejuge
  * (dossier.ts), dans le runner comme dans les copies de l'app et du site.
@@ -139,4 +216,9 @@ export function keptByTheirRules(rules: RulesBundle | undefined, parts: readonly
     if (rule && !taskForceKeeps(rule)) ids.add(rule.id);
   }
   return [...ids];
+}
+
+/** Une commande qu'une règle de l'espace garde dans la copie, pour un programme qui peut en sortir ({@link CAN_LEAVE}). */
+export function mayFetch(parts: readonly Facts[]): boolean {
+  return parts.some((part) => isCommand(part) && canLeave(String(part.command ?? "")));
 }

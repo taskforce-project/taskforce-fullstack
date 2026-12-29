@@ -12,8 +12,10 @@ import type { Facts } from "./engine/rules-engine.js";
  *   outil (R158 ; R159 de #570, B2), pour une tâche dont un agent a écrit le texte ou un commentaire par TaskForce
  *   (ADR-032), et pour une reprise qui continue la conversation de la mission d'avant, ou dont la chaîne a lu le web (B3) ;
  *   aussi quand une réponse du serveur MCP de TaskForce dit avoir rendu un texte entier du dehors, ou quand l'agent en
- *   reçoit une que le runner n'a pas lue, et quand l'agent reçoit le résultat d'une commande qui sort de la copie
- *   (`leavesCopy`), réussie ou non. Ensuite, ça ne s'efface pas ;
+ *   reçoit une que le runner n'a pas lue, quand l'agent reçoit le résultat d'une action qui sort de la copie
+ *   (`leavesCopy` : une commande, un fichier hors de la copie, un outil que TaskForce ne sait pas rester dans la copie),
+ *   réussie ou non, ou dès son départ pour un sous-agent, et quand quelqu'un d'autre que le runner parle à l'agent. Ensuite,
+ *   ça ne s'efface pas ;
  * - `titles` : l'état léger, des titres ou des noms seuls du dehors (ADR-032) : le nom du projet, le texte d'une tâche
  *   rédigé depuis des titres, ou une réponse du serveur MCP qui n'en rend pas plus. Le socle n'y demande que ce qui part
  *   vers une adresse que l'agent compose : la page qu'aucune personne n'a fournie, la commande que sa règle laisse sortir.
@@ -112,6 +114,11 @@ export class Exposure {
     if (this.open.size > 0 || this.out.size > 0) this.outside = true;
     this.out.clear();
     return presumed;
+  }
+
+  /** Quelqu'un d'autre que le runner parle à l'agent, dans la sortie de Claude Code : ce qu'il dit vient du dehors. */
+  heard(): void {
+    this.outside = true;
   }
 
   /** Une action vient de partir : si elle rapporte un contenu de dehors (le web), la mission l'a désormais en main. */

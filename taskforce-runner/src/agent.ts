@@ -41,10 +41,14 @@ const HOOK_TOKEN_ENV = "TF_HOOK_TOKEN";
 export type AgentMode = "repo" | "repoless";
 
 /**
- * Jamais permis, même validé dans l'app : le runner pousse et ouvre la pull request lui-même, après l'agent. Une
- * règle de refus passe avant le hook de validation.
+ * Jamais permis, même validé dans l'app : le runner pousse et ouvre la pull request lui-même, après l'agent. Puis les outils
+ * de Claude Code qui ne servent à rien en mission et font sortir de la copie, ou agissent sur le compte en ligne de la
+ * personne. Une règle de refus passe avant le hook de validation ; un nom qu'une version de Claude Code ne connaît pas est
+ * une règle qui ne vise rien.
  */
-export const DENIED_TOOLS = ["Bash(git push)", "Bash(git push *)", "Bash(gh)", "Bash(gh *)"];
+export const DENIED_TOOLS = ["Bash(git push)", "Bash(git push *)", "Bash(gh)", "Bash(gh *)",
+  "EnterWorktree", "ExitWorktree", "CronCreate", "CronDelete", "RemoteTrigger", "PushNotification", "SendFeedback", "SendMessage",
+  "Artifact", "ClaudeDesign", "Projects", "Workflow"];
 
 /**
  * Nom de modèle sûr à poser sur une ligne de commande, ou null. Le modèle choisi à la délégation vient du
