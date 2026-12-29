@@ -13,9 +13,14 @@ public record DeliveryRunActivityResponse(List<Event> events, List<Approval> app
 
     /**
      * Une pull request telle qu'elle partira (B2) : le titre et le corps que la personne lit en entier, puis ce que le runner
-     * déclare, le commit qu'elle aura pour tête, sa base, le dépôt et sa visibilité.
+     * déclare, le commit qu'elle aura pour tête, sa base, le dépôt et sa visibilité ; et ses commits, chacun avec son message
+     * entier, que la pull request montre aussi ; nuls pour un runner qui ne les dit pas.
      */
-    public record Delivery(String title, String body, String head, String base, String repo, String visibility) {}
+    public record Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
+                           String visibility) {}
+
+    /** Un commit de la pull request : son SHA et son message entier. */
+    public record Commit(String sha, String message) {}
 
     /**
      * @param canDecide la personne qui lit est celle qui a délégué, et la demande attend encore sa réponse

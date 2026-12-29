@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.taskforce.tf_api.core.dto.request.RunnerApprovalRequest;
@@ -37,22 +38,54 @@ final class DeliveryAgreements {
      */
     static final Duration WINDOW = Duration.ofMinutes(15);
 
+    /** Les messages des commits que la carte montre, en tout : au-delà, la poussée se demande seule, comme le corps. */
+    static final int MAX_COMMIT_TEXT = 60_000;
+
     private DeliveryAgreements() {
     }
 
     /**
      * L'empreinte d'une pull request, que le serveur calcule sur ce qu'il garde : le SHA-256 du JSON canonique de son titre,
-     * de son corps, de sa tête, de sa base et de son dépôt. Elle reste sur la demande, jamais dans la chaîne, qui ne porte
-     * du titre et du corps que leur empreinte salée.
+     * de son corps, de sa tête, de sa base, de son dépôt et de ses commits, chacun son SHA et son message. Elle reste sur la
+     * demande, jamais dans la chaîne, qui ne porte des textes que leur empreinte salée.
      */
-    static String digest(String title, String body, String head, String base, String repo) {
+    static String digest(String title, String body, String head, String base, String repo, List<DeliveryRunApproval.Commit> commits) {
         ObjectNode node = JsonNodeFactory.instance.objectNode();
         node.put("base", base);
         node.put("body", body);
+        if (commits != null) {
+            ArrayNode listed = node.putArray("commits");
+            commits.forEach(c -> listed.addObject().put("message", c.message()).put("sha", c.sha()));
+        }
         node.put("head", head);
         node.put("repo", repo);
         node.put("title", title);
         return EvidenceChain.sha256(CanonicalJson.of(node));
+    }
+
+    /** Les commits que le runner déclare, chaque message comme le serveur garde un texte ; nuls quand il ne les dit pas. */
+    static List<DeliveryRunApproval.Commit> commits(RunnerApprovalRequest.Delivery delivery) {
+        return delivery.commits() == null ? null : delivery.commits().stream()
+            .map(c -> new DeliveryRunApproval.Commit(c.sha(), EvidenceIntake.text(c.message()))).toList();
+    }
+
+    /** Les commits tiennent sur la carte : dits, et leurs messages dans la borne. */
+    static boolean shown(List<DeliveryRunApproval.Commit> commits) {
+        return commits != null && !commits.isEmpty()
+            && commits.stream().mapToLong(c -> c.message().codePointCount(0, c.message().length())).sum() <= MAX_COMMIT_TEXT;
+    }
+
+    /**
+     * Les commits tels que le dossier les garde, un seul texte à côté de la chaîne : chacun son SHA puis son message, comme
+     * {@code git log} les montre. Un seul texte, pour que deux commits au même message gardent chacun le leur.
+     */
+    static String commitsText(List<DeliveryRunApproval.Commit> commits) {
+        StringBuilder text = new StringBuilder();
+        for (DeliveryRunApproval.Commit commit : commits) {
+            if (!text.isEmpty()) text.append("\n\n");
+            text.append("commit ").append(commit.sha()).append("\n\n").append(commit.message());
+        }
+        return text.toString();
     }
 
     /**
@@ -65,14 +98,14 @@ final class DeliveryAgreements {
 
     /**
      * La poussée peut couvrir sa pull request : jugée sur un fait, une visibilité connue, la pull request sur le dépôt du
-     * projet, et des règles qui ne refusent pas de l'ouvrir sur les faits de la poussée, ni ne la demandent à d'autres
+     * projet, ses commits dits et dans la borne, et des règles qui ne refusent pas de l'ouvrir sur les faits de la poussée, ni ne la demandent à d'autres
      * personnes ou à plus d'une signature : {@link #refused} la renverrait sinon à une seconde demande. Le runner fait le même calcul avant
      * de composer la pull request : la carte ne propose « Push and open » que là où l'accord la couvrira.
      */
     static boolean canCover(RulesBundle bundle, List<Map<String, String>> facts, RunnerApprovalRequest.Delivery delivery,
                             DeliveryRun run) {
         if (facts == null || facts.size() != 1 || delivery == null || !knownVisibility(facts.getFirst().get("repoVisibility"))
-            || !ofProject(delivery.repo(), run)) {
+            || !ofProject(delivery.repo(), run) || !shown(commits(delivery))) {
             return false;
         }
         Map<String, String> opening = new LinkedHashMap<>(facts.getFirst());
@@ -93,9 +126,10 @@ final class DeliveryAgreements {
         String title = EvidenceIntake.text(delivery.title());
         String body = EvidenceIntake.text(delivery.body());
         Map<String, String> pushed = facts != null && facts.size() == 1 ? facts.getFirst() : null;
-        return new DeliveryRunApproval.Delivery(title, body, delivery.head(), delivery.base(), delivery.repo(),
+        List<DeliveryRunApproval.Commit> commits = commits(delivery);
+        return new DeliveryRunApproval.Delivery(title, body, delivery.head(), delivery.base(), delivery.repo(), commits,
             pushed == null ? null : pushed.get("repoVisibility"), pushed,
-            digest(title, body, delivery.head(), delivery.base(), delivery.repo()));
+            digest(title, body, delivery.head(), delivery.base(), delivery.repo(), commits));
     }
 
     /**
@@ -104,8 +138,8 @@ final class DeliveryAgreements {
      * request », sans obligation de plus, qu'il n'a encore rien couvert, et que la personne l'a donné il y a moins de
      * {@link #WINDOW} ; que la demande ouvre la pull request avec les
      * faits de la poussée, sur le dépôt du projet, dont la visibilité, privée ou publique, est celle que la personne a vue ;
-     * que la pull request est celle que la personne a lue, à l'empreinte près ; et que les règles la demandent à la seule
-     * personne qui a délégué.
+     * que la pull request est celle que la personne a lue, ses commits compris, à l'empreinte près ; et que les règles la
+     * demandent à la seule personne qui a délégué.
      */
     static String refused(DeliveryRun run, DeliveryRunApproval agreement, RunnerApprovalRequest ruling,
                           List<Map<String, String>> facts, RulesEngine.Decision judged, LocalDateTime now) {
@@ -153,7 +187,7 @@ final class DeliveryAgreements {
         }
         RunnerApprovalRequest.Delivery sent = ruling.delivery();
         String digest = digest(EvidenceIntake.text(sent.title()), EvidenceIntake.text(sent.body()), sent.head(), sent.base(),
-            sent.repo());
+            sent.repo(), commits(sent));
         if (!digest.equals(kept.digest())) {
             return "the pull request is not the one the person approved";
         }

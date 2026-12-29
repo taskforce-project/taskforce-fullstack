@@ -58,7 +58,8 @@ public record RunnerApprovalRequest(
 
     /**
      * Une pull request telle qu'elle partira (B2) : son titre et son corps, que le runner a rendus inertes, puis ce qu'il
-     * déclare, le commit qu'elle aura pour tête, sa base et le dépôt.
+     * déclare, le commit qu'elle aura pour tête, sa base et le dépôt ; et ses commits, du plus ancien au plus récent, chacun
+     * avec son message entier, que la pull request montre aussi. Sans eux, un runner d'avant : pas d'accord unique.
      */
     public record Delivery(
         @NotBlank @Size(max = 256)
@@ -70,7 +71,26 @@ public record RunnerApprovalRequest(
         @NotBlank @Size(max = 255)
         String base,
         @NotBlank @Size(max = 140) @Pattern(regexp = "[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", message = "repo must be owner/name")
-        String repo
+        String repo,
+        @Valid @Size(max = Delivery.MAX_COMMITS)
+        List<@Valid @NotNull Commit> commits
+    ) {
+
+        /** Au-delà, la poussée se demande seule : la carte ne montrerait pas tout ce qui part. */
+        public static final int MAX_COMMITS = 100;
+
+        /** Une pull request d'un runner qui ne dit pas ses commits. */
+        public Delivery(String title, String body, String head, String base, String repo) {
+            this(title, body, head, base, repo, null);
+        }
+    }
+
+    /** Un commit de la pull request : son SHA et son message entier, tel que le runner l'a rendu inerte. */
+    public record Commit(
+        @NotBlank @Pattern(regexp = "[0-9a-f]{40}|[0-9a-f]{64}", message = "sha must be a commit sha")
+        String sha,
+        @NotNull @Size(max = 60_000)
+        String message
     ) {
     }
 

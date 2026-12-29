@@ -155,8 +155,12 @@ class DeliveryAgreementTest {
         return delivery(body, "acme/web");
     }
 
+    /** Les commits de la pull request : celui de l'agent, puis celui de TaskForce au même message. */
+    static final List<RunnerApprovalRequest.Commit> COMMITS = List.of(new RunnerApprovalRequest.Commit("b".repeat(40), "WEB-12: Fix\n\nThe footer links."),
+        new RunnerApprovalRequest.Commit(HEAD, "WEB-12: Fix\n\nThe footer links."));
+
     private static RunnerApprovalRequest.Delivery delivery(String body, String repo) {
-        return new RunnerApprovalRequest.Delivery("WEB-12: Fix", body, HEAD, "main", repo);
+        return new RunnerApprovalRequest.Delivery("WEB-12: Fix", body, HEAD, "main", repo, COMMITS);
     }
 
     private RunnerApprovalRequest push(RunnerApprovalRequest.Delivery delivery) {
@@ -211,13 +215,18 @@ class DeliveryAgreementTest {
         assertThat(kept.title()).isEqualTo("WEB-12: Fix");
         assertThat(kept.visibility()).isEqualTo("private");
         assertThat(kept.facts()).containsEntry("action", "git.push").containsEntry("actor", "agent");
-        assertThat(kept.digest()).isEqualTo(DeliveryAgreements.digest(kept.title(), kept.body(), HEAD, "main", "acme/web"))
-            .startsWith("sha256:");
+        assertThat(kept.commits()).extracting(DeliveryRunApproval.Commit::sha).containsExactly("b".repeat(40), HEAD);
+        assertThat(kept.digest()).isEqualTo(DeliveryAgreements.digest(kept.title(), kept.body(), HEAD, "main", "acme/web", kept.commits()))
+            .startsWith("sha256:").isNotEqualTo(DeliveryAgreements.digest(kept.title(), kept.body(), HEAD, "main", "acme/web", null));
         Map<String, Object> asked = evidence("action.decided").getLast();
         assertThat(asked).containsEntry("covers", List.of("pr.open"));
         assertThat((Map<String, Object>) asked.get("delivery")).containsEntry("head", HEAD).containsEntry("base", "main")
             .containsEntry("repo", "acme/web").containsEntry("visibility", "private")
-            .containsEntry("title", Map.of("ref", "pr.title")).containsEntry("body", Map.of("ref", "pr.body"));
+            .containsEntry("title", Map.of("ref", "pr.title")).containsEntry("body", Map.of("ref", "pr.body"))
+            .containsEntry("commits", List.of("b".repeat(40), HEAD)).containsEntry("messages", Map.of("ref", "pr.commits"));
+        // Un seul texte pour les messages : deux commits au même message gardent chacun le sien.
+        verify(evidenceService).ref(100L, "pr.commits", "commit " + "b".repeat(40) + "\n\nWEB-12: Fix\n\nThe footer links.\n\ncommit " + HEAD
+            + "\n\nWEB-12: Fix\n\nThe footer links.");
         verify(notificationService).notifyAgentApproval(run.getIssue(), delegator, "git push", "Push the branch and open a pull request", true);
 
         when(approvalRepository.findByRunIdOrderByCreatedAtAsc(100L)).thenReturn(List.copyOf(saved));
@@ -225,6 +234,35 @@ class DeliveryAgreementTest {
         assertThat(view.coversPullRequest()).isTrue();
         assertThat(view.delivery().body()).isEqualTo(kept.body());
         assertThat(view.delivery().head()).isEqualTo(HEAD);
+        assertThat(view.delivery().commits()).extracting(DeliveryRunActivityResponse.Commit::message)
+            .containsExactly("WEB-12: Fix\n\nThe footer links.", "WEB-12: Fix\n\nThe footer links.");
+    }
+
+    @Test
+    @DisplayName("une poussée qui ne dit pas ses commits, ou trop long à lire, ne donne pas d'accord unique")
+    void a_push_without_its_commits_offers_no_agreement() {
+        service.openApproval(run, "git push", "Push the branch and open a pull request", true,
+            push(new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web")));
+        assertThat(saved.getLast().coversPullRequest()).isFalse();
+
+        String long1 = "x".repeat(DeliveryAgreements.MAX_COMMIT_TEXT / 2);
+        service.openApproval(run, "git push", "Push the branch and open a pull request", true,
+            push(new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web", List.of(
+                new RunnerApprovalRequest.Commit("b".repeat(40), long1), new RunnerApprovalRequest.Commit(HEAD, long1 + "y")))));
+        assertThat(saved.getLast().coversPullRequest()).isFalse();
+    }
+
+    @Test
+    @DisplayName("d'autres commits que ceux que la personne a lus : la pull request se demande")
+    void other_commits_are_not_covered() {
+        DeliveryRunApproval agreement = agreed(DeliveryRunApproval.PUSH_AND_OPEN);
+
+        RunnerApprovalRequest.Delivery other = new RunnerApprovalRequest.Delivery("WEB-12: Fix", "Done.", HEAD, "main", "acme/web",
+            List.of(new RunnerApprovalRequest.Commit(HEAD, "WEB-12: Fix\n\nFixes #3")));
+        assertThat(service.openApproval(run, "gh pr create", "Open a pull request", true,
+            pullRequest(agreement.getId(), facts("pr.open", "private"), other)).status()).isEqualTo("PENDING");
+        assertThat(evidence("action.decided").getLast().get("notCovered").toString())
+            .contains("the pull request is not the one the person approved");
     }
 
     @Test

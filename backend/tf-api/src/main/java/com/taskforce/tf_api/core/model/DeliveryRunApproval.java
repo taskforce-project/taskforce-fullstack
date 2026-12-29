@@ -145,12 +145,17 @@ public class DeliveryRunApproval extends AuditableEntity {
 
     /**
      * Une pull request telle qu'elle partira : son titre et son corps, que le runner a rendus inertes et que la personne lit
-     * en entier, puis ce que le runner déclare (le commit, la base, le dépôt et sa visibilité) ; {@code facts} : les faits
+     * en entier, puis ce que le runner déclare (le commit, la base, le dépôt et sa visibilité), et ses commits, chacun avec
+     * son message entier ; nuls pour un runner qui ne les dit pas ; {@code facts} : les faits
      * de la poussée qui la couvre, que la demande de la pull request doit reprendre ; {@code digest} : l'empreinte que le
      * serveur calcule sur ce qu'il garde ({@code DeliveryAgreements.digest}).
      */
-    public record Delivery(String title, String body, String head, String base, String repo, String visibility,
-                           Map<String, String> facts, String digest) {
+    public record Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
+                           String visibility, Map<String, String> facts, String digest) {
+    }
+
+    /** Un commit de la pull request : son SHA et son message, tels que la personne les lit sur la carte. */
+    public record Commit(String sha, String message) {
     }
 
     /** Une poussée qui couvre la pull request, quand la personne choisit « Push and open the pull request ». */

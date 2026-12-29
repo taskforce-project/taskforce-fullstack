@@ -474,6 +474,8 @@ public class DeliveryActivityService {
             require != null && require.separate(), signedBy, a.isBinding(), signedAt, a.coversPullRequest(), a.getChoice(),
             a.getDelivery() == null ? null : new DeliveryRunActivityResponse.Delivery(a.getDelivery().title(),
                 a.getDelivery().body(), a.getDelivery().head(), a.getDelivery().base(), a.getDelivery().repo(),
+                a.getDelivery().commits() == null ? null : a.getDelivery().commits().stream()
+                    .map(c -> new DeliveryRunActivityResponse.Commit(c.sha(), c.message())).toList(),
                 a.getDelivery().visibility()),
             a.getCoveredBy());
     }
@@ -718,7 +720,8 @@ public class DeliveryActivityService {
 
     /**
      * La pull request d'une demande au dossier : son titre et son corps gardés à côté de la chaîne (leur empreinte salée),
-     * puis ce que le runner déclare, le commit, la base, le dépôt et sa visibilité.
+     * puis ce que le runner déclare, le commit, la base, le dépôt et sa visibilité ; et ses commits, leurs SHA, et leurs
+     * messages en un texte gardé de même ({@link DeliveryAgreements#commitsText}).
      */
     private Map<String, Object> deliveryData(DeliveryRun run, DeliveryRunApproval.Delivery delivery) {
         Map<String, Object> data = new LinkedHashMap<>();
@@ -727,6 +730,10 @@ public class DeliveryActivityService {
         data.put("head", delivery.head());
         data.put("base", delivery.base());
         data.put("repo", delivery.repo());
+        if (delivery.commits() != null) {
+            data.put("commits", delivery.commits().stream().map(DeliveryRunApproval.Commit::sha).toList());
+            data.put("messages", evidenceService.ref(run.getId(), "pr.commits", DeliveryAgreements.commitsText(delivery.commits())));
+        }
         if (delivery.visibility() != null) data.put("visibility", delivery.visibility());
         return data;
     }
