@@ -1,11 +1,11 @@
 <p align="center">
   <a href="https://taskforce-project.fr">
-    <img src=".github/assets/hero.jpg" alt="TaskForce: delegate to AI agents, keep the final say. The desktop app, open on an issue being delegated to Claude Code." width="100%" />
+    <img src=".github/assets/hero.jpg" alt="TaskForce: hand the work to AI, keep the proof. The record of a mission, checked: what the agent did, what you allowed and the tests." width="100%" />
   </a>
 </p>
 
 <p align="center">
-  <b>TaskForce is a free, open source desktop app to plan your work and hand it to Claude Code or GitHub Copilot.</b><br />
+  <b>TaskForce is a free, open source desktop app to hand work to an AI, then show anyone what it did and what you allowed, with a record they can check.</b><br />
   Agents work on their own branch, ask before anything risky, and never merge without you.
 </p>
 
