@@ -236,7 +236,7 @@ describe("une commande qui sort de la copie, au dossier du second format", () =>
     const built = record({ edit: commands() });
     const verdict = await verifyEvidence(built.text);
     assert.equal(verdict.ok, true, verdict.message);
-    assert.match(verdict.message, /\[--\] 1 command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not\./);
+    assert.match(verdict.message, /\[--\] 1 command left the agent's copy: what it brought back counts as content from outside once the agent got it, whether it succeeded or not\. From then on, every action of the agent was judged knowing that\./);
     const check = await checkDossier(built.file);
     assert.equal(check.web.firstCommand, 6);
     assert.equal(check.web.commands, 1);
@@ -294,7 +294,7 @@ describe("une commande que la règle de l'espace classe dans la copie", () => {
     const built = record({ rules: [inCopy("build-local", "make build")], edit: ran("build-local", "make build", false) });
     const verdict = await verifyEvidence(built.text);
     assert.equal(verdict.ok, true, verdict.message);
-    assert.match(verdict.message, /\[--\] Event 2: a command stayed in the agent's copy by the class the workspace's rule gives it \(`build-local`\)\. TaskForce does not know this program to leave, so it takes the rule at its word\./);
+    assert.match(verdict.message, /\[--\] The workspace's rule `build-local` says the command of event 2 stays in the agent's copy\. TaskForce cannot tell where this program goes, so it relies on that rule: if the rule is wrong, what the command brought back did not count as content from outside\./);
     const check = await checkDossier(built.file);
     assert.deepEqual(check.web.trusted, { seqs: [2], rules: ["build-local"] });
     assert.equal(check.web.firstCommand, null);

@@ -1801,14 +1801,17 @@ function webLines(web: WebCheck): Line[] {
     lines.push({ level: "warn", text: `${web.unjudged.length === 1 ? "Event" : "Events"} ${seqs(web.unjudged)}: the agent read the web with no decision in this record that judged ${web.unjudged.length === 1 ? "it" : "them"} (a gap in the record can explain it).` });
   }
   if (web.commands > 0 && web.untrusted.length === 0) {
-    lines.push({ level: "info", text: `${web.commands === 1 ? "1 command" : `${web.commands} commands`} left the agent's copy: what ${web.commands === 1 ? "it" : "each"} brought back counts as content from outside once the agent got it, whether it succeeded or not.` });
+    lines.push({ level: "info", text: `${web.commands === 1 ? "1 command" : `${web.commands} commands`} left the agent's copy: what ${web.commands === 1 ? "it" : "each"} brought back counts as content from outside once the agent got it, whether it succeeded or not. ${web.commands === 1 ? "From then on" : "From the first one on"}, every action of the agent was judged knowing that.` });
   }
   if (web.trusted.seqs.length > 0) {
+    // TaskForce ne sait pas où va le programme : il s'en remet à la règle de l'espace, et dit ce qu'il en coûte si elle se trompe.
     const one = web.trusted.seqs.length === 1;
+    const single = web.trusted.rules.length === 1;
     const ids = web.trusted.rules.map((id) => `\`${id}\``).join(", ");
+    const says = single ? `The workspace's rule ${ids} says` : `The workspace's rules ${ids} say`;
     lines.push({ level: "info", text: one
-      ? `Event ${seqs(web.trusted.seqs)}: a command stayed in the agent's copy by the class the workspace's rule gives it (${ids}). TaskForce does not know this program to leave, so it takes the rule at its word.`
-      : `Events ${seqs(web.trusted.seqs)}: commands stayed in the agent's copy by the class the workspace's rules give them (${ids}). TaskForce does not know these programs to leave, so it takes the rules at their word.` });
+      ? `${says} the command of event ${seqs(web.trusted.seqs)} stays in the agent's copy. TaskForce cannot tell where this program goes, so it relies on ${single ? "that rule: if the rule is" : "those rules: if they are"} wrong, what the command brought back did not count as content from outside.`
+      : `${says} the commands of events ${seqs(web.trusted.seqs)} stay in the agent's copy. TaskForce cannot tell where these programs go, so it relies on ${single ? "that rule: if the rule is wrong, what the commands" : "those rules: if a rule is wrong, what its commands"} brought back did not count as content from outside.` });
   }
   if (web.reads > 0 && web.differ.length === 0 && web.untrusted.length === 0) {
     lines.push({ level: "info", text: `${web.reads === 1 ? "1 reading" : `${web.reads} readings`} of the web ${web.reads === 1 ? "is" : "are"} kept with what left and the fingerprint of what came back: what a page says is not checked.` });
