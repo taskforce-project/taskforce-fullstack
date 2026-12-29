@@ -127,8 +127,9 @@ export interface FollowUp {
   comments: FollowUpComment[];
   /**
    * Le contenu du dehors que la reprise a déjà en main, comme son dossier le dit (`mission.started.outside`) : `session`,
-   * la conversation de la mission d'avant, qu'elle reprend ; `web`, une lecture du web d'une mission de sa chaîne. Un
-   * serveur d'avant ne le donne pas (R159 de #570, B3).
+   * la conversation de la mission d'avant, qu'elle reprend ; `web`, une lecture du web d'une mission de sa chaîne ;
+   * `taskforce`, un texte du dehors qu'une mission de sa chaîne a lu en entier par TaskForce. Toute raison compte. Un serveur
+   * d'avant ne le donne pas (R159 de #570, B3).
    */
   outside?: string[] | null;
 }

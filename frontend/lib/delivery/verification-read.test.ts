@@ -465,6 +465,8 @@ describe("what the page says of a record whose reading of the web does not hold"
       "The mission continues mission 41 with the conversation it resumes in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
     expect(await alerts([started(["session", "web"]), decision(1), decision(2)])).toContain(
       "The mission continues mission 41 with the conversation it resumes and what its chain read on the web in hand from its start, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+    expect(await alerts([started(["taskforce"]), decision(1)])).toContain(
+      "The mission continues mission 41 with what its chain read in full through TaskForce in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
     expect(await alerts([started(["web"], null), decision(1)])).toContain(
       "The mission continues an earlier mission with what its chain read on the web in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
     expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)

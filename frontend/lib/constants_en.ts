@@ -2737,6 +2737,7 @@ export const CONSTANTS_EN = {
       webOutside: {
         session: "the conversation it resumes",
         web: "what its chain read on the web",
+        taskforce: "what its chain read in full through TaskForce",
       },
       webOutsideAnd: " and ",
       webUnjudgedOne: "A reading of the web has no decision in this record that judged it (event {seq}): a gap in the record can explain it.",

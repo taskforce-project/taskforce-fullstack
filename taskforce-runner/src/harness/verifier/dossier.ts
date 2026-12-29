@@ -734,7 +734,8 @@ export interface WebCheck {
   /**
    * Une reprise qui part avec un contenu du dehors en main, dans un dossier du second format, comme son début le dit
    * (`mission.started.outside`) : la mission qu'elle continue (`of`, null si le début ne la nomme pas) et ce qu'elle a en
-   * main (`session`, la conversation qu'elle reprend ; `web`, une lecture du web de sa chaîne) (R159 de #570, B3). Null sinon.
+   * main (`session`, la conversation qu'elle reprend ; `web`, une lecture du web de sa chaîne ; `taskforce`, un texte du dehors
+   * que sa chaîne a lu en entier par TaskForce) (R159 de #570, B3). Null sinon.
    */
   readonly followUp: { readonly of: number | null; readonly outside: readonly string[] } | null;
   /**
@@ -1639,7 +1640,8 @@ function seqs(list: readonly number[]): string {
  * du web ; une raison d'un serveur plus récent, telle quelle, même un nom que tout objet porte (« constructor »).
  */
 function outsideWords(outside: readonly string[]): string {
-  const words: Record<string, string> = { session: "the conversation it resumes", web: "what its chain read on the web" };
+  const words: Record<string, string> = { session: "the conversation it resumes", web: "what its chain read on the web",
+    taskforce: "what its chain read in full through TaskForce" };
   return outside.map((reason) => Object.hasOwn(words, reason) ? words[reason] : reason).join(" and ");
 }
 

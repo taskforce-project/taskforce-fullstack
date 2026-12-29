@@ -234,7 +234,8 @@ the task was imported from a company tool (`mission.started.request.importedFrom
 of its comments through TaskForce (`mission.started.request.writtenByAgent`, `commentByAgent`: the mission reads the
 comments with the task), or when a follow-up starts with
 content from outside in hand (`mission.started.outside`: `session`, the conversation of the earlier mission that it
-resumes; `web`, a reading of the web by a mission of its chain). A reading with no decision that judged it is said, a
+resumes; `web`, a reading of the web by a mission of its chain; `taskforce`, a text from outside that a mission of its
+chain read in full through TaskForce). A reading with no decision that judged it is said, a
 gap being able to explain it. A value withheld for a secret is compared to nothing. When the task's text was
 drafted from titles from outside (`mission.started.request.textFromTitles`) or the name of its project comes from
 outside (`projectNameMarked`), every action of the agent carries `titles`, or `untrusted`, from the start; a request
