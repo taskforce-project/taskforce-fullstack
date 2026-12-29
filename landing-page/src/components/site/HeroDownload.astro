@@ -42,7 +42,7 @@ const center = align === "center";
   </div>
   <slot>
     <p class="t-label text-balance">
-      {release ? `Latest version: ${release.version} · ` : ""}Windows · Linux · macOS soon ·{" "}
+      {release && <span class="max-sm:block">Latest version: {release.version}<span class="max-sm:hidden"> · </span></span>}Windows · Linux · macOS soon ·{" "}
       <a href="/download" class="whitespace-nowrap underline decoration-rule underline-offset-2 hover:text-foreground">all downloads</a>
     </p>
   </slot>

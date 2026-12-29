@@ -31,6 +31,8 @@ const FOLDERS = [
   { os: "macOS", path: "~/Library/Application Support/TaskForce" },
   { os: "Linux", path: "~/.config/TaskForce" },
 ];
+/** Un chemin trop long pour sa colonne passe à la ligne après un séparateur, pas au milieu d'un nom. */
+const pathParts = (path: string) => path.match(/[^\\/_]+[\\/_]?/g) ?? [path];
 
 const OUTBOUND = [
   {
@@ -164,7 +166,9 @@ const FAQ: FaqItem[] = [
             FOLDERS.map((f) => (
               <div class="grid gap-1 py-4 sm:grid-cols-[11rem_1fr] sm:gap-6">
                 <dt class="text-[15px] font-medium">{f.os}</dt>
-                <dd class="font-mono text-[13px] break-all text-muted-foreground">{f.path}</dd>
+                <dd class="font-mono text-[13px] wrap-anywhere text-muted-foreground">
+                  {pathParts(f.path).map((part) => <Fragment>{part}<wbr /></Fragment>)}
+                </dd>
               </div>
             ))
           }
