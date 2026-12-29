@@ -173,9 +173,13 @@ public class DeliveryActivityService {
         // Une pull request que l'accord de sa poussée couvre (B2) : elle passe sans carte si tout ce que la personne a accordé
         // tient ; sinon elle s'ouvre comme une autre demande, et la carte montre la pull request qui partira.
         String uncovered = null;
+        // Pourquoi la personne, qui l'avait accordée avec la poussée, la voit se redemander : la carte le dit (V145).
+        String notCovered = null;
         if (ruling != null && ruling.coveredBy() != null) {
             DeliveryRunApproval agreement = approvalRepository.findByIdAndRunIdForUpdate(ruling.coveredBy(), run.getId()).orElse(null);
-            uncovered = DeliveryAgreements.refused(run, agreement, ruling, facts, judged);
+            DeliveryAgreements.Refusal refusal = DeliveryAgreements.refusal(run, agreement, ruling, facts, judged, LocalDateTime.now());
+            uncovered = refusal == null ? null : refusal.why();
+            notCovered = refusal == null ? null : refusal.reason();
             if (uncovered == null) {
                 return covered(run, tool, summary, agreement, facts, judged);
             }
@@ -205,6 +209,11 @@ public class DeliveryActivityService {
             .expiresAt(LocalDateTime.now().plus(settings.approvalTimeout()))
             .covers(covers ? DeliveryRunApproval.PR_OPEN : null)
             .delivery(ruling != null && ruling.delivery() != null ? DeliveryAgreements.of(ruling.delivery(), facts) : null)
+            .notCovered(notCovered)
+            .notCoveredBy(notCovered == null ? null : ruling.coveredBy())
+            // Une poussée sans la pull request qui la suivra, faute de place sur la carte : combien de commits partent.
+            .unshownCommits(ruling != null && ruling.delivery() == null && DeliveryAgreements.PUSH.equals(ruling.action())
+                ? ruling.unshownCommits() : null)
             .build());
         Map<String, Object> asked = approvalData(approval);
         if (approval.getDelivery() != null) {
@@ -474,8 +483,25 @@ public class DeliveryActivityService {
             require != null && require.separate(), signedBy, a.isBinding(), signedAt, a.coversPullRequest(), a.getChoice(),
             a.getDelivery() == null ? null : new DeliveryRunActivityResponse.Delivery(a.getDelivery().title(),
                 a.getDelivery().body(), a.getDelivery().head(), a.getDelivery().base(), a.getDelivery().repo(),
-                a.getDelivery().visibility()),
-            a.getCoveredBy());
+                a.getDelivery().commits() == null ? null : a.getDelivery().commits().stream()
+                    .map(c -> new DeliveryRunActivityResponse.Commit(c.sha(), c.message())).toList(),
+                a.getDelivery().visibility(), a.getDelivery().files(),
+                a.getDelivery().facts() == null ? null : a.getDelivery().facts().get("branch")),
+            a.getCoveredBy(), notCovered(run, a), a.getUnshownCommits());
+    }
+
+    /**
+     * Pourquoi une pull request se demande quand la personne l'avait accordée avec sa poussée : la raison, l'heure de cet
+     * accord et la visibilité qu'elle avait vue ; null pour une autre demande, ou quand l'accord n'est plus de ce run.
+     */
+    private DeliveryRunActivityResponse.NotCovered notCovered(DeliveryRun run, DeliveryRunApproval a) {
+        if (a.getNotCovered() == null || a.getNotCoveredBy() == null) {
+            return null;
+        }
+        return approvalRepository.findByIdAndRunId(a.getNotCoveredBy(), run.getId())
+            .map(agreement -> new DeliveryRunActivityResponse.NotCovered(a.getNotCovered(), agreement.getDecidedAt(),
+                agreement.getDelivery() == null ? null : agreement.getDelivery().visibility()))
+            .orElse(null);
     }
 
     /**
@@ -718,7 +744,8 @@ public class DeliveryActivityService {
 
     /**
      * La pull request d'une demande au dossier : son titre et son corps gardés à côté de la chaîne (leur empreinte salée),
-     * puis ce que le runner déclare, le commit, la base, le dépôt et sa visibilité.
+     * puis ce que le runner déclare, le commit, la base, le dépôt et sa visibilité ; et ses commits, leurs SHA, et leurs
+     * messages en un texte gardé de même ({@link DeliveryAgreements#commitsText}).
      */
     private Map<String, Object> deliveryData(DeliveryRun run, DeliveryRunApproval.Delivery delivery) {
         Map<String, Object> data = new LinkedHashMap<>();
@@ -727,6 +754,10 @@ public class DeliveryActivityService {
         data.put("head", delivery.head());
         data.put("base", delivery.base());
         data.put("repo", delivery.repo());
+        if (delivery.commits() != null) {
+            data.put("commits", delivery.commits().stream().map(DeliveryRunApproval.Commit::sha).toList());
+            data.put("messages", evidenceService.ref(run.getId(), "pr.commits", DeliveryAgreements.commitsText(delivery.commits())));
+        }
         if (delivery.visibility() != null) data.put("visibility", delivery.visibility());
         return data;
     }

@@ -60,6 +60,16 @@ export interface Claim {
    * le dit pas.
    */
   commentByAgent?: boolean;
+  /**
+   * Un modèle a rédigé le texte de la tâche depuis des titres seuls dont l'un venait du dehors, et une personne l'a
+   * approuvé (ADR-032) : la mission part avec l'état léger. Un serveur plus ancien ne le dit pas.
+   */
+  textFromTitles?: boolean;
+  /**
+   * Le nom du projet vient du dehors : un agent l'a écrit, ou un import l'a apporté (ADR-032). Le brief le cite, et la
+   * mission part avec l'état léger. Un serveur plus ancien ne le dit pas, ni rien de l'origine des textes qu'il rend.
+   */
+  projectNameMarked?: boolean;
 }
 
 /**
@@ -117,8 +127,9 @@ export interface FollowUp {
   comments: FollowUpComment[];
   /**
    * Le contenu du dehors que la reprise a déjà en main, comme son dossier le dit (`mission.started.outside`) : `session`,
-   * la conversation de la mission d'avant, qu'elle reprend ; `web`, une lecture du web d'une mission de sa chaîne. Un
-   * serveur d'avant ne le donne pas (R159 de #570, B3).
+   * la conversation de la mission d'avant, qu'elle reprend ; `web`, une lecture du web d'une mission de sa chaîne ;
+   * `taskforce`, un texte du dehors qu'une mission de sa chaîne a lu en entier par TaskForce. Toute raison compte. Un serveur
+   * d'avant ne le donne pas (R159 de #570, B3).
    */
   outside?: string[] | null;
 }
@@ -309,7 +320,8 @@ export interface Approval {
 
 /**
  * La pull request qu'une poussée couvre (B2), telle qu'elle partira : la personne l'accorde avec la poussée. Le titre et
- * le corps sont inertes (pr-text.ts) ; le commit, la base et le dépôt sont ce que le runner déclare.
+ * le corps sont inertes (pr-text.ts) ; le commit, la base et le dépôt sont ce que le runner déclare ; ses commits, chacun
+ * avec son message entier, inerte aussi, que la pull request montre.
  */
 export interface Delivery {
   title: string;
@@ -318,6 +330,16 @@ export interface Delivery {
   head: string;
   base: string;
   repo: string;
+  /** Les commits de la pull request, du plus ancien au plus récent. */
+  commits: DeliveryCommit[];
+  /** Combien de fichiers la branche change : la carte le dit en tête, avec les commits, la base et le dépôt. */
+  files?: number;
+}
+
+/** Un commit de la pull request : son SHA et son message entier. */
+export interface DeliveryCommit {
+  sha: string;
+  message: string;
 }
 
 /** Ce que les règles ont jugé d'une action demandée, pour que TaskForce la dise en mots (R78, séance n°13). */
@@ -342,6 +364,11 @@ export interface Ruling {
   delivery?: Delivery;
   /** L'accord de la poussée qui couvre cette pull request : le serveur le vérifie et répond sans carte (B2). */
   coveredBy?: number;
+  /**
+   * Une poussée qu'une pull request suivra, dont les commits ne tiennent pas sur une carte : combien partent. La poussée se
+   * demande seule, et la carte dit pourquoi ; un serveur d'avant l'ignore.
+   */
+  unshownCommits?: number;
 }
 
 export class ApiError extends Error {

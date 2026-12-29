@@ -17,7 +17,7 @@ import { verificationPage, type DossierFile } from "@/lib/delivery/verification"
 import { checkRecord, type RecordCheck } from "@/lib/delivery/verification-check"
 import { verificationHtml } from "@/lib/delivery/verification-html"
 import {
-  alertLines, exportHowTo, linkable, pageTitle, summarySentence, verdictLines, verificationSections, when, type Block, type Line, type Section,
+  alertLines, alertTitle, exportHowTo, linkable, pageTitle, summarySentence, verdictLines, verificationSections, when, type Block, type Line, type Section,
 } from "@/lib/delivery/verification-words"
 import { IS_DESKTOP } from "@/lib/desktop"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
@@ -279,6 +279,8 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
   const verdict = verdictLines(page, t, context)
   // Un dossier changé après coup se voit d'un coup d'œil, à part des réserves de tout dossier sain (R161 N1, R159 V1).
   const alert = alertLines(verdict)
+  // Un dossier changé, ou un dossier qui montre une règle non suivie : le titre dit lequel (m9 de #614).
+  const alertWords = alertTitle(alert, t)
   const sentence = summarySentence(page, t)
 
   function downloadPage() {
@@ -295,7 +297,7 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
           workspace: page.mission.workspace ?? slug,
         }),
         verdict: verdict.filter((line) => !line.alert),
-        alert: alert.length > 0 ? { title: t.changedRecord.title, lines: alert, says: t.changedRecord.says } : null,
+        alert: alert.length > 0 ? { title: alertWords.title, lines: alert, says: alertWords.says } : null,
         proves: t.export.proves,
         sentence,
         notes: [t.audience, t.assembled, t.scope],
@@ -321,7 +323,7 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
         <h2 id="verification-title" className="text-base font-semibold text-foreground">{heading}</h2>
         {alert.length > 0 && (
           <div role="alert" className="flex flex-col gap-1 border-l-4 border-red-700 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-500 dark:bg-red-950/40 dark:text-red-300">
-            <p className="font-semibold">{t.changedRecord.title}</p>
+            <p className="font-semibold">{alertWords.title}</p>
             <ul className="flex flex-col gap-1">
               {alert.map((line, i) => <li key={i}>{line.text}</li>)}
             </ul>
@@ -342,7 +344,7 @@ export function VerificationView({ runId }: Readonly<{ runId: number }>) {
             </button>
           </div>
         )}
-        {alert.length > 0 && <p className="text-sm font-semibold text-foreground">{t.changedRecord.says}</p>}
+        {alert.length > 0 && <p className="text-sm font-semibold text-foreground">{alertWords.says}</p>}
         <p className="text-sm text-foreground">{sentence}</p>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={downloadPage}

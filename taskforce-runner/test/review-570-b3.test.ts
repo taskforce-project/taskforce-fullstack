@@ -54,6 +54,7 @@ describe("B3 : une reprise part avec le contenu du dehors de ce qu'elle continue
   it("une reprise qui reprend une session part avec untrusted, comme celle dont la chaîne a lu le web ; une autre, non", () => {
     assert.equal(resumed({ sessionId: SESSION, outside: ["session"] }), "true");
     assert.equal(resumed({ sessionId: null, outside: ["web"] }), "true");
+    assert.equal(resumed({ sessionId: null, outside: ["taskforce"] }), "true");
     // Un serveur d'avant ne donne pas `outside` : la session suffit.
     assert.equal(resumed({ sessionId: SESSION }), "true");
     assert.equal(resumed({ sessionId: null, outside: [] }), undefined);
@@ -73,9 +74,12 @@ describe("B3 : une reprise part avec le contenu du dehors de ce qu'elle continue
     assert.match(session.message, /\[KO\] Events 7, 9, 12: the mission continues mission 60 with the conversation it resumes in hand from its start, and these actions do not carry it as content from outside, so the floor could not ask about them\./);
     const both = await verifyEvidence(startedWith({ followUpOf: 60, comments: 1, outside: ["session", "web"] }));
     assert.match(both.message, /\[KO\] Events 7, 9, 12: the mission continues mission 60 with the conversation it resumes and what its chain read on the web in hand from its start/);
+    // Sans session, un texte du dehors que la chaîne a lu en entier par TaskForce.
+    const read = await verifyEvidence(startedWith({ followUpOf: 60, comments: 1, outside: ["taskforce"] }));
+    assert.match(read.message, /\[KO\] Events 7, 9, 12: the mission continues mission 60 with what its chain read in full through TaskForce in hand from its start/);
   });
 
-  it("une raison que ce runner ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object (survivant d'af13)", async () => {
+  it("une raison que ce runner ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object", async () => {
     // Un serveur plus récent peut donner une autre raison : la reprise part avec untrusted quand même.
     assert.equal(continuesOutside({ sessionId: null, outside: ["mail"] }), true);
     assert.equal(continuesOutside({ sessionId: null, outside: ["constructor"] }), true);

@@ -120,10 +120,10 @@ describe('project-store', () => {
 
     let result: Project | null = null;
     await act(async () => {
-      result = await useProjectStore.getState().importProject('acme', file, progress);
+      result = await useProjectStore.getState().importProject('acme', file, 'mine', progress);
     });
 
-    expect(svc.importProjectBundle).toHaveBeenCalledWith('acme', file, progress);
+    expect(svc.importProjectBundle).toHaveBeenCalledWith('acme', file, 'mine', progress);
     expect(result).toEqual(imported);
     expect(useProjectStore.getState().projects.map((p) => p.id)).toEqual([3, 1]);
     expect(useProjectStore.getState().error).toBeNull();
@@ -134,7 +134,7 @@ describe('project-store', () => {
 
     let result: Project | null = makeProject();
     await act(async () => {
-      result = await useProjectStore.getState().importProject('acme', new Blob(['x']));
+      result = await useProjectStore.getState().importProject('acme', new Blob(['x']), 'someone-else');
     });
 
     expect(result).toBeNull();

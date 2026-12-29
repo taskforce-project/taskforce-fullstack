@@ -8,6 +8,7 @@ import type {
   ProjectObjectivePayload,
   ProjectRepoLinkPayload,
   ProjectRepoResult,
+  BundleFrom,
 } from "../api/project-service";
 import {
   getProjectObjective,
@@ -48,7 +49,7 @@ interface ProjectState {
    * Crée un projet depuis un fichier de projet TaskForce et l'ajoute au store. `null` si l'import échoue : le message
    * du serveur (fichier refusé, trop gros) est dans `error`.
    */
-  importProject: (slug: string, file: Blob, onProgress?: (pct: number) => void) => Promise<Project | null>;
+  importProject: (slug: string, file: Blob, from: BundleFrom, onProgress?: (pct: number) => void) => Promise<Project | null>;
 
   /** Met à jour un projet dans le store */
   updateProject: (slug: string, id: number, payload: UpdateProjectPayload) => Promise<Project | null>;
@@ -172,9 +173,9 @@ export const useProjectStore = create<ProjectState>((set) => ({
     }
   },
 
-  importProject: async (slug, file, onProgress) => {
+  importProject: async (slug, file, from, onProgress) => {
     try {
-      const project = await importProjectBundleApi(slug, file, onProgress);
+      const project = await importProjectBundleApi(slug, file, from, onProgress);
       set((state) => ({ projects: [project, ...state.projects], error: null }));
       return project;
     } catch (err) {

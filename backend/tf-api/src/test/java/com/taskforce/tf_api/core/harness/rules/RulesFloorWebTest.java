@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
@@ -72,6 +74,31 @@ class RulesFloorWebTest {
         RulesEngine.Decision decision = RulesEngine.decide(atFloor(2), page("docs.spring.io"));
         assertThat(decision.effect()).isEqualTo(RulesEngine.ALLOW);
         assertThat(decision.rule().id()).isEqualTo("fetch-web");
+    }
+
+    @Test
+    @DisplayName("à l'état léger, une commande que sa règle laisse sortir se demande ; une commande qui reste dans la copie passe")
+    void theLightStateAsksBeforeACommandThatGoesOut() throws IOException {
+        RulesBundle table = defaults();
+        RulesBundle.Rule fetch = JSON.readValue("""
+            { "id": "ws-curl", "when": { "action": "shell", "command": "curl **" }, "class": "reversible-exit",
+              "effect": "allow", "inverse": "remove-file", "owner": "workspace-owner", "reason": "Fetching a file is allowed.",
+              "review": "2027-01-31" }
+            """, RulesBundle.Rule.class);
+        List<RulesBundle.Rule> rules = new ArrayList<>(table.rules());
+        rules.add(fetch);
+        RulesBundle bundle = new RulesBundle(table.format(), table.workspace(), null, 1, null, null, rules, null, null, 2);
+        Map<String, String> curl = new HashMap<>(Map.of("action", "shell", "tool", "Bash", "command", "curl https://example.com/a",
+            "actor", "agent", "sensitive", "true"));
+        assertThat(RulesEngine.decide(bundle, curl).effect()).isEqualTo(RulesEngine.ALLOW);
+
+        curl.put("titles", "true");
+        RulesEngine.Decision asked = RulesEngine.decide(bundle, curl);
+        assertThat(asked.effect()).isEqualTo(RulesEngine.ASK);
+        assertThat(asked.rule().id()).isEqualTo("floor-three-at-once");
+        Map<String, String> status = Map.of("action", "shell", "tool", "Bash", "command", "git status", "actor", "agent",
+            "sensitive", "true", "titles", "true");
+        assertThat(RulesEngine.decide(bundle, status).effect()).isEqualTo(RulesEngine.ALLOW);
     }
 
     @Test

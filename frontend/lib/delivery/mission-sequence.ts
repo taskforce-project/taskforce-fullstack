@@ -441,7 +441,7 @@ type Requested = Pick<DeliveryRunApproval, "tool" | "summary"> & Partial<Pick<De
 
 /**
  * Ce que la demande veut faire, sur la carte et dans l'étape où elle attend : la poussée qui couvre sa pull request le dit
- * avec elle, dans les mots de sa carte (a256b2e sur #609). Le panneau du workflow, qui n'y accorde que la poussée, garde
+ * avec elle, dans les mots de sa carte. Le panneau du workflow, qui n'y accorde que la poussée, garde
  * {@link requestWant}.
  */
 function askedWant(approval: Requested, run: SequencedRun, t: SequenceTexts): string {
@@ -837,8 +837,12 @@ export function approvalLine(approval: DeliveryRunApproval, run: SequencedRun, t
   const g = wordsGesture(approval, run)
   const r = t.requests
   const who = joined(decidersOf(approval, r, readerDelegated), t)
+  // Une poussée qui pouvait couvrir sa pull request dit ce que le choix de la personne couvrait (B1 de #614).
+  const allowed = approval.coversPullRequest && approval.choice === "PUSH_AND_OPEN" ? r.allowedWithPullRequest
+    : approval.coversPullRequest && approval.choice === "PUSH_ONLY" ? r.allowedWithoutPullRequest
+      : approval.scope === "MISSION" ? r.allowedForMission : r.allowed
   const sentence = approval.status === "ALLOWED"
-    ? fillText(approval.scope === "MISSION" ? r.allowedForMission : r.allowed, { did: didOf(g, t), who })
+    ? fillText(allowed, { did: didOf(g, t), who })
     : approval.status === "DENIED"
       ? fillText(r.refused, { want: wantOf(g, t), who })
       : approval.status === "EXPIRED"

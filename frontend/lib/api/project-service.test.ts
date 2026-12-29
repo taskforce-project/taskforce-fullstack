@@ -345,9 +345,11 @@ describe('project-service', () => {
       });
       const progress = vi.fn();
 
-      const result = await importProjectBundle(SLUG, file, progress);
+      const result = await importProjectBundle(SLUG, file, 'someone-else', progress);
 
       expect(apiClient.post).toHaveBeenCalledWith(PROJECT_ROUTES.IMPORT(SLUG), file, expect.objectContaining({
+        // D'où la personne dit qu'il vient part avec le fichier.
+        params: { from: 'someone-else' },
         headers: { 'Content-Type': 'application/zip' },
         timeout: 0,
       }));

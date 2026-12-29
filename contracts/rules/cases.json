@@ -448,6 +448,52 @@
       }
     },
     {
+      "name": "after reading only titles or names from outside, with the company's data at hand, a page no person gave asks a person",
+      "facts": {
+        "action": "web.fetch",
+        "tool": "WebFetch",
+        "url": "https://docs.spring.io/spring-boot/reference/",
+        "host": "docs.spring.io",
+        "source": "found",
+        "actor": "agent",
+        "sensitive": "true",
+        "titles": "true"
+      },
+      "expect": {
+        "effect": "ask",
+        "rule": "floor-three-at-once"
+      }
+    },
+    {
+      "name": "after reading only titles or names from outside, a search is read",
+      "facts": {
+        "action": "web.search",
+        "tool": "WebSearch",
+        "query": "spring boot 4 jackson 3 migration",
+        "actor": "agent",
+        "sensitive": "true",
+        "titles": "true"
+      },
+      "expect": {
+        "effect": "allow",
+        "rule": "search-web"
+      }
+    },
+    {
+      "name": "after reading only titles or names from outside, an exit the rules allow still goes",
+      "facts": {
+        "action": "issue.create",
+        "tool": "mcp__taskforce__create_issue",
+        "actor": "agent",
+        "sensitive": "true",
+        "titles": "true"
+      },
+      "expect": {
+        "effect": "allow",
+        "rule": "create-issue"
+      }
+    },
+    {
       "name": "after reading from outside, a page a person gave is read",
       "facts": {
         "action": "web.fetch",

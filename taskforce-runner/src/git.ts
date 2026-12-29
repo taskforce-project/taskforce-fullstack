@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import type { Claim } from "./api.js";
+import type { Claim, DeliveryCommit } from "./api.js";
 import { withoutTaskforce } from "./child-env.js";
 import type { RepoConfig } from "./config.js";
 import { run, runOrThrow } from "./proc.js";
@@ -243,7 +243,7 @@ export async function revertFile(dir: string, baseSha: string, path: string): Pr
   if (unchanged.code === 0) return { commit: null };
   await runOrThrow("git", ["-C", dir, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
   // La garantie du geste, vérifiée sur ce qui vient d'être écrit : ce commit ne touche que ce fichier (R139).
-  const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--name-only", "--no-renames", "--format=", "HEAD"])).split(/\r?\n/).filter(Boolean);
+  const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--no-show-signature", "--name-only", "--no-renames", "--format=", "HEAD"])).split(/\r?\n/).filter(Boolean);
   if (touched.length !== 1 || touched[0] !== path) {
     await runOrThrow("git", ["-C", dir, "reset", "--soft", "HEAD~1"]);
     throw new Error("The revert would have touched other files: it was undone.");
@@ -275,14 +275,15 @@ export async function runSetup(worktree: Worktree, commands: string[][]): Promis
  * Valide ce que l'agent aurait laissé non commité, puis compte les commits de la branche. Un agent qui
  * oublie de commiter ne doit pas faire perdre son travail, ni produire une PR vide.
  */
-export async function finalizeCommits(worktree: Worktree, claim: Claim, attribution = false): Promise<number> {
+export async function finalizeCommits(worktree: Worktree, claim: Claim, attribution = false, identity?: GitIdentity,
+  remote: string | null = null): Promise<number> {
   const status = await runOrThrow("git", ["-C", worktree.path, "status", "--porcelain"]);
   if (status) {
     await runOrThrow("git", ["-C", worktree.path, "add", "-A"]);
     await runOrThrow("git", ["-C", worktree.path, "commit", "-m", pullRequestTitle(claim.issueKey, claim.title)]);
   }
-  await inertCommits(worktree, attribution);
-  const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", `${worktree.base}..HEAD`]);
+  await inertCommits(worktree, attribution, identity, remote);
+  const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, "HEAD", remote)]);
   return Number.parseInt(count, 10) || 0;
 }
 
@@ -290,39 +291,45 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim, attribut
  * Les messages des commits de la mission, que l'agent écrit, rendus inertes avant de quitter le poste (pr-text.ts,
  * {@link inertPlain}) : à la fusion, aucun ne ferme une issue, et aucun ne cite une issue d'un commit qu'une personne n'a
  * pas écrit. Une ligne `Co-authored-by:` que l'agent écrit tombe : elle attribuerait le commit à quelqu'un qui n'y est
- * pour rien ; seule reste celle de Claude Code quand la personne l'a réglé (`agent.attribution`). Rien n'est réécrit quand
- * aucun message ne change ; sinon chaque commit est refait sur le même arbre, avec son auteur, son committeur et leurs
- * dates, et la branche avance sur le dernier. Rend le nombre de messages changés.
+ * pour rien ; seule reste celle de Claude Code quand la personne l'a réglé (`agent.attribution`). L'auteur et le
+ * committeur sont l'identité git de la personne, et rien d'autre : un auteur que l'agent a écrit (`--author`) attribuerait
+ * le commit de même. `identity` est celle relue avant que l'agent travaille ({@link gitIdentity}) : un réglage qu'il
+ * changerait dans le dépôt ne compte pas ; sans elle, elle se relit ici. Rien n'est réécrit quand aucun commit ne change ;
+ * sinon chaque commit est refait sur le même arbre, avec les dates qu'il avait, et la branche avance sur le dernier. Rend
+ * le nombre de commits changés.
  */
-export async function inertCommits(worktree: Pick<Worktree, "path" | "base">, attribution = false): Promise<number> {
+export async function inertCommits(worktree: Pick<Worktree, "path" | "baseSha">, attribution = false, identity?: GitIdentity,
+  remote: string | null = null): Promise<number> {
   const dir = worktree.path;
-  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", `${worktree.base}..HEAD`]);
+  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", ...missionRange(worktree, "HEAD", remote)]);
   const commits = listed.split(/\r?\n/).filter(Boolean).map((line) => line.trim().split(/\s+/));
-  const messages = new Map<string, string>();
+  const { author, committer } = identity ?? await gitIdentity(dir);
+  const kept = new Map<string, { message: string; authorDate: string; committerDate: string; tree: string }>();
   let changed = 0;
   for (const [sha] of commits) {
     if (!sha) continue;
-    const message = await runOrThrow("git", ["-C", dir, "log", "-1", "--format=%B", sha], { raw: true });
+    const message = await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%B", sha], { raw: true });
+    const [an, ae, ad, cn, ce, cd, tree] = (await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%T", sha]))
+      .split("\0");
     const inert = inertPlain(withoutCoAuthors(message, attribution));
-    if (inert !== message) changed++;
-    messages.set(sha, inert);
+    const someoneElse = an !== author.name || ae !== author.email || cn !== committer.name || ce !== committer.email;
+    if (inert !== message || someoneElse) changed++;
+    kept.set(sha, { message: inert, authorDate: ad ?? "", committerDate: cd ?? "", tree: tree ?? "" });
   }
   if (changed === 0) return 0;
   const head = await runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]);
   const remade = new Map<string, string>();
   for (const [sha, ...parents] of commits) {
-    if (!sha) continue;
-    const who = (await runOrThrow("git", ["-C", dir, "log", "-1", "--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%T", sha]))
-      .split("\0");
-    const [an, ae, ad, cn, ce, cd, tree] = who;
+    const commit = sha ? kept.get(sha) : undefined;
+    if (!sha || !commit) continue;
     const env = {
       ...withoutTaskforce(process.env),
-      GIT_AUTHOR_NAME: an ?? "", GIT_AUTHOR_EMAIL: ae ?? "", GIT_AUTHOR_DATE: ad ?? "",
-      GIT_COMMITTER_NAME: cn ?? "", GIT_COMMITTER_EMAIL: ce ?? "", GIT_COMMITTER_DATE: cd ?? "",
+      GIT_AUTHOR_NAME: author.name, GIT_AUTHOR_EMAIL: author.email, GIT_AUTHOR_DATE: commit.authorDate,
+      GIT_COMMITTER_NAME: committer.name, GIT_COMMITTER_EMAIL: committer.email, GIT_COMMITTER_DATE: commit.committerDate,
     };
     const parentArgs = parents.flatMap((p) => ["-p", remade.get(p) ?? p]);
     // Le message passe sur stdin, jamais sur la ligne de commande : il y tient entier, quelle que soit sa longueur.
-    const made = await runOrThrow("git", ["-C", dir, "commit-tree", tree ?? "", ...parentArgs, "-F", "-"], { env, input: messages.get(sha) ?? "" });
+    const made = await runOrThrow("git", ["-C", dir, "commit-tree", commit.tree, ...parentArgs, "-F", "-"], { env, input: commit.message });
     remade.set(sha, made);
   }
   const last = commits.at(-1)?.[0];
@@ -330,6 +337,27 @@ export async function inertCommits(worktree: Pick<Worktree, "path" | "base">, at
   if (!newHead) return 0;
   await runOrThrow("git", ["-C", dir, "update-ref", "-m", "TaskForce: inert commit messages", "HEAD", newHead, head]);
   return changed;
+}
+
+/** Qui signe un commit : l'auteur et le committeur, chacun un nom et une adresse. */
+export interface GitIdentity {
+  author: { name: string; email: string };
+  committer: { name: string; email: string };
+}
+
+/**
+ * L'identité git de la personne, comme git la prendrait pour un commit d'elle dans ce dépôt : ses réglages et son
+ * environnement, sans ce que TaskForce y ajoute. Sans identité, git refuse, et le runner avec lui.
+ */
+export async function gitIdentity(dir: string): Promise<GitIdentity> {
+  return { author: await identOf(dir, "GIT_AUTHOR_IDENT"), committer: await identOf(dir, "GIT_COMMITTER_IDENT") };
+}
+
+async function identOf(dir: string, which: "GIT_AUTHOR_IDENT" | "GIT_COMMITTER_IDENT"): Promise<{ name: string; email: string }> {
+  const ident = await runOrThrow("git", ["-C", dir, "var", which], { env: withoutTaskforce(process.env) });
+  const found = /^(.*) <([^<>]*)> \d+ [+-]\d{4}$/.exec(ident.trim());
+  if (!found) throw new Error("Git did not give your identity for this repository: set user.name and user.email, then try again");
+  return { name: found[1] ?? "", email: found[2] ?? "" };
 }
 
 /** Une ligne qui attribue le commit sur GitHub, quelle que soit sa casse. */
@@ -368,12 +396,55 @@ export async function originRepo(dir: string): Promise<string | null> {
   return repoOfRemote(url);
 }
 
+/**
+ * `origin` lit et pousse sur un seul et même dépôt GitHub, chacune de ses adresses comprise (`url`, `pushurl`, `insteadOf`) :
+ * la base et la branche se relisent là où la branche part. Faux sinon, et rien ne part.
+ */
+export async function originReadsWhereItPushes(dir: string): Promise<boolean> {
+  const urls = async (...flags: string[]): Promise<string[]> =>
+    (await runOrThrow("git", ["-C", dir, "remote", "get-url", ...flags, "--all", "origin"]).catch(() => ""))
+      .split(/\r?\n/).map((url) => url.trim()).filter(Boolean);
+  const all = [...await urls(), ...await urls("--push")];
+  const repos = new Set(all.map((url) => repoOfRemote(url)?.toLowerCase() ?? null));
+  return all.length > 0 && repos.size === 1 && !repos.has(null);
+}
+
+/**
+ * Le commit qu'`origin` a pour une référence, sur la ligne de cette référence exactement : `ls-remote` prend une référence par
+ * sa fin, et `refs/heads/a/refs/heads/main` répond aussi à `refs/heads/main`. Null quand le dépôt ne répond pas ou ne l'a pas.
+ */
+async function originRef(dir: string, repo: RepoConfig, ref: string): Promise<string | null> {
+  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", dir, "ls-remote", "origin", ref], { timeoutMs: 2 * 60_000 })
+    .catch(() => "");
+  const line = out.split(/\r?\n/).map((row) => row.trim().split(/\s+/)).find((row) => row[1] === ref);
+  const sha = line?.[0] ?? "";
+  return isCommitSha(sha) ? sha : null;
+}
+
+/**
+ * Les commits d'une mission jusqu'à `head` : depuis le commit d'où elle part, retenu au départ (`baseSha`), sans ce que le
+ * dépôt a déjà sur sa branche de base ({@link remoteBase}). Jamais depuis `origin/<base>` : tout git du dépôt peut déplacer
+ * cette référence, et un commit qu'elle couvrirait sortirait de la liste et de la réécriture, puis partirait quand même.
+ */
+export function missionRange(worktree: Pick<Worktree, "baseSha">, head: string, remote: string | null = null): string[] {
+  return [head, "--not", worktree.baseSha, ...(remote && remote !== worktree.baseSha ? [remote] : [])];
+}
+
+/**
+ * La tête de la branche de base telle que le dépôt la donne au moment de partir, quand ce poste a ce commit : ce qu'elle
+ * couvre est déjà sur le dépôt et ne part pas. Null quand le dépôt ne répond pas ou que ce poste ne l'a pas : les commits
+ * se comptent alors depuis `baseSha` seul.
+ */
+export async function remoteBase(worktree: Pick<Worktree, "path">, repo: RepoConfig): Promise<string | null> {
+  const sha = await originRef(worktree.path, repo, `refs/heads/${repo.baseBranch}`);
+  if (sha === null) return null;
+  const here = await run("git", ["-C", worktree.path, "cat-file", "-e", `${sha}^{commit}`]);
+  return here.code === 0 ? sha : null;
+}
+
 /** Le commit de la branche sur le dépôt, relu après la poussée ; null quand le dépôt ne l'a pas. */
 export async function remoteHead(worktree: Pick<Worktree, "path" | "branch">, repo: RepoConfig): Promise<string | null> {
-  const out = await runOrThrow("git", [...ghCredentialArgs(repo), "-C", worktree.path, "ls-remote", "origin", `refs/heads/${worktree.branch}`],
-    { timeoutMs: 2 * 60_000 }).catch(() => "");
-  const sha = out.split(/\s+/)[0] ?? "";
-  return isCommitSha(sha) ? sha : null;
+  return originRef(worktree.path, repo, `refs/heads/${worktree.branch}`);
 }
 
 /** La tête d'une pull request, relue sur GitHub après son ouverture ; null quand elle ne se lit pas. */
@@ -426,6 +497,28 @@ export interface PullRequestReport {
   summary: string;
   /** La fin de la sortie des tests, quand ils ont tourné. */
   testOutput?: string;
+}
+
+/** Au-delà, la carte ne montrerait pas tout ce qui part : la poussée se demande seule (`DeliveryAgreements`). */
+export const MAX_COMMITS = 100;
+export const MAX_COMMIT_TEXT = 60_000;
+
+/**
+ * Les commits que la pull request portera, du plus ancien au plus récent, chacun son SHA et son message entier, déjà
+ * inerte ({@link inertCommits}) : la personne les lit sur la carte, car la pull request les montre (B2). Null quand ils
+ * dépassent ce qu'une carte montre : la poussée se demande alors seule.
+ */
+export async function commitsOf(worktree: Pick<Worktree, "path" | "baseSha">, head: string, remote: string | null = null): Promise<DeliveryCommit[] | null> {
+  const listed = await runOrThrow("git", ["-C", worktree.path, "log", "--no-show-signature", "--reverse", "--format=%H%x00%B%x1e",
+    ...missionRange(worktree, head, remote)],
+    { raw: true });
+  const commits = listed.split("\x1e").map((entry) => entry.replace(/^\r?\n/, "")).filter((entry) => entry.includes("\0"))
+    .map((entry) => {
+      const at = entry.indexOf("\0");
+      return { sha: entry.slice(0, at).trim(), message: entry.slice(at + 1).replace(/\s+$/, "") };
+    });
+  const chars = commits.reduce((sum, c) => sum + [...c.message].length, 0);
+  return commits.length === 0 || commits.length > MAX_COMMITS || chars > MAX_COMMIT_TEXT ? null : commits;
 }
 
 /** Le titre et le corps d'une pull request, composés avant de demander : la personne accorde ce texte-là (B2). */

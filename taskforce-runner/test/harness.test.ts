@@ -5,7 +5,10 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { Approval, Delivery, Ruling } from "../src/api.js";
-import { allowedWhy, canCover, exitFacts, judgeExit, judgePush, OPENED_AS_SHOWN, pushedLine, stillCovered } from "../src/exits.js";
+import {
+  allowedWhy, canCover, exitFacts, judgeAtVisibility, judgeExit, judgePush, OPENED_AS_SHOWN, PUSH_ROUNDS, pushedLine, stillCovered, visibilityAgain,
+  type Visibility,
+} from "../src/exits.js";
 import { visibilityOf } from "../src/git.js";
 import { readCommand } from "../src/harness/command-line.js";
 import {
@@ -445,7 +448,8 @@ describe("dossier exporté, vérifié sans TaskForce", () => {
 describe("la poussée et la pull request, en un accord", () => {
   const branch = "tf/web-12-fix-r42";
   const asks: RulesBundle = { ...defaults, rules: [{ id: "ask-push", when: { action: "git.push" }, class: "irreversible", effect: "ask", owner: "x", reason: "Pushing asks.", review: "2027-01-01" }] };
-  const delivery: Delivery = { title: "WEB-12: Fix", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/web" };
+  const delivery: Delivery = { title: "WEB-12: Fix", body: "Done.", head: "a".repeat(40), base: "main", repo: "acme/web",
+    commits: [{ sha: "a".repeat(40), message: "WEB-12: Fix" }] };
   const facts = exitFacts("git.push", branch, "private");
   const answer = (choice: Approval["choice"], status: Approval["status"] = "ALLOWED"): Approval =>
     ({ approvalId: 31, status, expiresAt: "", scope: "ONCE", choice });
@@ -465,6 +469,70 @@ describe("la poussée et la pull request, en un accord", () => {
     assert.equal(pushedLine(branch, 2, verdict.why), `Pushed the branch \`${branch}\` (2 commits): allowed in TaskForce (the rule ask-push asks).`);
   });
 
+  it("la visibilité change entre l'accord et la poussée : rien ne part, et la carte se redemande à la visibilité du moment", async () => {
+    const seen: Visibility[] = ["private", "public", "public"];
+    const cards: Array<{ shown: Visibility; before: Visibility | undefined; again: string }> = [];
+    const dropped: Array<[Visibility, Visibility]> = [];
+    const result = await judgeAtVisibility(async () => seen.shift() ?? null, async (shown, before) => {
+      cards.push({ shown, before: before?.visibility, again: visibilityAgain(before, shown) });
+      return { push: await judgePush(asks, exitFacts("git.push", branch, shown), "git push", "summary", async () => answer("PUSH_AND_OPEN"), delivery) };
+    }, async (_judged, was, now) => {
+      dropped.push([was, now]);
+    });
+    assert.deepEqual(cards, [{ shown: "private", before: undefined, again: "" },
+      { shown: "public", before: "private", again: ": the repository was private when you approved, it is public now" }]);
+    assert.deepEqual(dropped, [["private", "public"]]);
+    assert.deepEqual([result.push.go, result.shown], [true, "public"]);
+  });
+
+  it("une visibilité illisible au moment de pousser : rien ne part, et la carte se redemande en le disant", async () => {
+    const seen: Visibility[] = ["private", null, null];
+    const cards: Array<{ shown: Visibility; again: string }> = [];
+    const dropped: Array<[Visibility, Visibility]> = [];
+    const result = await judgeAtVisibility(async () => seen.shift() ?? null, async (shown, before) => {
+      cards.push({ shown, again: visibilityAgain(before, shown) });
+      // Comme le runner : la pull request ne se montre avec la poussée qu'à une visibilité connue.
+      const facts = exitFacts("git.push", branch, shown);
+      return { push: await judgePush(asks, facts, "git push", "summary", async () => answer("PUSH_AND_OPEN"), canCover(asks, facts) ? delivery : undefined) };
+    }, async (_judged, was, now) => {
+      dropped.push([was, now]);
+    });
+    assert.deepEqual(cards, [{ shown: "private", again: "" },
+      { shown: null, again: ": the repository was private when you approved, it is of unknown visibility now" }]);
+    assert.deepEqual(dropped, [["private", null]]);
+    // La personne l'accorde de nouveau, à une visibilité qu'elle sait inconnue : la poussée part, sans accord pour la pull request.
+    assert.deepEqual([result.push.go, result.shown, result.push.agreement], [true, null, undefined]);
+  });
+
+  it("une poussée qu'une règle a laissée partir, redemandée : personne ne l'avait accordée, la demande ne le dit pas", async () => {
+    const allowsPrivate: RulesBundle = { ...asks, rules: [
+      { id: "push-private", when: { action: "git.push", repoVisibility: "private" }, class: "reversible", effect: "allow", owner: "x", reason: "Private pushes go.", review: "2027-01-01" },
+      { id: "ask-public", when: { action: "git.push", repoVisibility: "public" }, class: "irreversible", effect: "ask", owner: "x", reason: "Public pushes ask.", review: "2027-01-01" }] };
+    const seen: Visibility[] = ["private", "public", "public"];
+    const again: string[] = [];
+    const result = await judgeAtVisibility(async () => seen.shift() ?? null, async (shown, before) => {
+      again.push(visibilityAgain(before, shown));
+      return { push: await judgePush(allowsPrivate, exitFacts("git.push", branch, shown), "git push", "summary", async () => answer("PUSH_AND_OPEN"), delivery) };
+    }, async () => {});
+    assert.deepEqual(again, ["", ": the repository was private when the rules allowed it, it is public now"]);
+    assert.deepEqual([result.push.go, result.push.approved], [true, true]);
+    assert.equal((await judgePush(allowsPrivate, exitFacts("git.push", branch, "private"), "git push", "summary", async () => answer(null))).approved, undefined);
+  });
+
+  it("une visibilité qui ne tient pas : rien ne part ; inchangée ou refusée, la poussée ne se relit qu'une fois", async () => {
+    let flips = 0;
+    const flipping = await judgeAtVisibility(async () => (flips++ % 2 === 0 ? "private" : "public"),
+      async () => ({ push: { go: true, why: "allowed" } }), async () => {});
+    assert.equal(flipping.push.go, false);
+    assert.equal(flipping.push.why, `the repository's visibility changed ${PUSH_ROUNDS} times between the approval and the push`);
+    let reads = 0;
+    const steady = await judgeAtVisibility(async () => { reads++; return "private"; }, async () => ({ push: { go: true, why: "allowed" } }), async () => {});
+    assert.deepEqual([steady.push.go, reads], [true, 2]);
+    reads = 0;
+    const refused = await judgeAtVisibility(async () => { reads++; return "public"; }, async () => ({ push: { go: false, why: "no" } }), async () => {});
+    assert.deepEqual([refused.push.go, reads], [false, 1]);
+  });
+
   it("« Push only » : la poussée part, aucune pull request ne s'ouvre", async () => {
     const verdict = await judgePush(asks, facts, "git push", "summary", async () => answer("PUSH_ONLY"), delivery);
     assert.deepEqual([verdict.go, verdict.agreement, verdict.pushOnly], [true, undefined, true]);
@@ -481,6 +549,14 @@ describe("la poussée et la pull request, en un accord", () => {
       assert.deepEqual([verdict.go, verdict.agreement], [false, undefined]);
       assert.equal(verdict.why, "not allowed in TaskForce (the rule ask-push asks)");
     }
+  });
+
+  it("des commits qui ne tiennent pas sur la carte : la poussée se demande seule et dit combien partent", async () => {
+    const sent: Ruling[] = [];
+    await judgePush(asks, facts, "git push", "summary", async (_tool, _summary, ruling) => { sent.push(ruling); return answer(undefined); }, undefined, 140);
+    // Avec la pull request sur la carte, le nombre ne part pas : la carte montre les commits eux-mêmes.
+    await judgePush(asks, facts, "git push", "summary", async (_tool, _summary, ruling) => { sent.push(ruling); return answer(undefined); }, delivery, 140);
+    assert.deepEqual(sent.map((ruling) => [ruling.unshownCommits, ruling.covers]), [[140, undefined], [undefined, ["pr.open"]]]);
   });
 
   it("sans pull request qui suive, la demande ne couvre rien", async () => {
@@ -514,6 +590,15 @@ describe("la poussée et la pull request, en un accord", () => {
     assert.equal(canCover(noPullRequest, facts), false);
     const allows: RulesBundle = { ...asks, rules: [{ ...asks.rules[0]!, id: "push-ok", effect: "allow", class: "reversible" }] };
     assert.equal(canCover(allows, facts), false);
+    // Une pull request, ou une poussée, que les règles demandent à d'autres personnes ou à plus d'une signature : la
+    // pull request reste à part, sans quoi la carte offrirait « Push and open » puis une seconde demande.
+    const signed = { ...asks.rules[0]!, id: "pr-signed", when: { action: "pr.open" }, require: { signatures: 2 } };
+    assert.equal(canCover({ ...asks, rules: [...asks.rules, signed] }, facts), false);
+    const named = { ...asks.rules[0]!, id: "pr-admin", when: { action: "pr.open" }, require: { approvers: ["role:admin"] } };
+    assert.equal(canCover({ ...asks, rules: [...asks.rules, named] }, facts), false);
+    const plain = { ...asks.rules[0]!, id: "pr-asks", when: { action: "pr.open" } };
+    assert.equal(canCover({ ...asks, rules: [...asks.rules, plain] }, facts), true);
+    assert.equal(canCover({ ...asks, rules: [{ ...asks.rules[0]!, require: { approvers: ["role:admin"] } }] }, facts), false);
   });
 
   it("la visibilité relue avant d'ouvrir doit être celle que la carte a montrée", () => {

@@ -9,7 +9,7 @@ import { bundleDigest, type RulesBundle } from "@/lib/evidence/engine/rules-engi
 import { chained, salted } from "./__tests__/records"
 import { verificationPage } from "./verification"
 import { checkRecord } from "./verification-check"
-import { alertLines, verdictLines, verificationSections, type Line } from "./verification-words"
+import { alertLines, alertTitle, verdictLines, verificationSections, type Line } from "./verification-words"
 
 /**
  * La rubrique « 2. What the agent read » (ADR-032) : chaque lecture du web à son résultat, d'où vient la page (recalculé
@@ -294,7 +294,7 @@ describe("2. What the agent read (ADR-032)", () => {
     { format: "taskforce-evidence/2" })
     const texts = sectionLines(file, "read").map((l) => l.text)
 
-    expect(texts[0]).toBe("Cortex tried to read the web, and read nothing: 1 refused, 1 with no answer in the record.")
+    expect(texts[0]).toBe("TaskForce's assistant tried to read the web, and read nothing: 1 refused, 1 with no answer in the record.")
     expect(texts).toContain("Asked before reading https://a.example/, at 2026-12-06 10:42 UTC: the record holds no answer, so it was not read.")
     expect(texts).toContain("Asked before reading https://b.example/, at 2026-12-06 10:42 UTC: no one answered in time, so it was not read.")
   })
@@ -342,7 +342,7 @@ describe("what the page says of a record whose reading of the web does not hold"
 
     expect(alertLines(verdict).map((l) => l.text)).toEqual(expect.arrayContaining([
       "Event 2 says a page is on b.example, and its address gives a.example: the record does not hold.",
-      "After the agent read the web (event 2), an action does not carry what it read (event 5): the floor could not have asked about it, so the record does not hold.",
+      "After the agent read the web (event 2), event 5 does not say the agent had what it read in hand: TaskForce could not ask before the agent acted on it.",
     ]))
     expect(verdict.map((l) => l.text)).toContain(
       "A reading of the web has no decision in this record that judged it (event 4): a gap in the record can explain it.")
@@ -357,9 +357,9 @@ describe("what the page says of a record whose reading of the web does not hold"
     const written = chained([started(null), decision(1)], { format: "taskforce-evidence/2" })
 
     expect(alertLines(verdictLines(verificationPage(one, await checkRecord(one, null)), t)).map((l) => l.text)).toContain(
-      "The task was imported from notion, written there by anyone, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The task was imported from notion, written there by anyone, and event 2 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
     expect(alertLines(verdictLines(verificationPage(two, await checkRecord(two, null)), t)).map((l) => l.text)).toContain(
-      "The task was imported from notion, written there by anyone, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+      "The task was imported from notion, written there by anyone, and 2 events (2, 3) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
     expect(alertLines(verdictLines(verificationPage(written, await checkRecord(written, null)), t)).map((l) => l.text).join(" "))
       .not.toMatch(/content from outside/)
   })
@@ -374,9 +374,9 @@ describe("what the page says of a record whose reading of the web does not hold"
     }
 
     expect(await alerts([started(true), decision(1)])).toContain(
-      "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "An agent wrote the task through TaskForce, and event 2 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(true), decision(1), decision(2)])).toContain(
-      "An agent wrote the task through TaskForce, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+      "An agent wrote the task through TaskForce, and 2 events (2, 3) do not say the agent had it in hand: TaskForce could not ask before the agent acted on them.")
     expect((await alerts([started(false), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     expect((await alerts([started("true"), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     // La page le dit avec la demande, en sa ligne (R159 de #595).
@@ -418,16 +418,16 @@ describe("what the page says of a record whose reading of the web does not hold"
     const alerts = async (events: Array<Record<string, unknown>>) => alertLines(verdictLines(await page(events), t)).map((l) => l.text)
 
     expect(await alerts([started({ commentByAgent: true }), decision(1)])).toContain(
-      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and event 2 does not say the agent had that comment in hand: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started({ commentByAgent: true }), decision(1), decision(2)])).toContain(
-      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+      "An agent wrote a comment on the task through TaskForce, which the mission reads with it, and 2 events (2, 3) do not say the agent had that comment in hand: TaskForce could not ask before the agent acted on them.")
     expect((await alerts([started({ commentByAgent: false }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     expect((await alerts([started({ commentByAgent: "true" }), decision(1)])).join(" ")).not.toMatch(/content from outside/)
     // Le texte de la tâche et un commentaire : la ligne nomme le texte, la demande dit les deux.
     const both = await page([started({ writtenByAgent: true, commentByAgent: true }), decision(1)])
     const bothAlerts = alertLines(verdictLines(both, t)).map((l) => l.text)
     expect(bothAlerts).toContain(
-      "An agent wrote the task through TaskForce, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "An agent wrote the task through TaskForce, and event 2 does not say the agent had it in hand: TaskForce could not ask before the agent acted on it.")
     expect(bothAlerts.join(" ")).not.toMatch(/wrote a comment/)
     expect(both.request.commentByAgent).toBe(true)
     expect((verificationSections(both, t, context).find((s) => s.id === "request")?.lines ?? []).map((l) => l.text))
@@ -447,8 +447,8 @@ describe("what the page says of a record whose reading of the web does not hold"
     }
 
     expect(await alerts("ALLOWED")).toContain(
-      "After the agent read the web (event 5), an action does not carry what it read (event 6): the floor could not have asked about it, so the record does not hold.")
-    expect((await alerts("DENIED")).join(" ")).not.toMatch(/does not carry/)
+      "After the agent read the web (event 5), event 6 does not say the agent had what it read in hand: TaskForce could not ask before the agent acted on it.")
+    expect((await alerts("DENIED")).join(" ")).not.toMatch(/does not say the agent had/)
   })
 
   it("a follow-up that starts with content from outside: every action of the agent carries it (R159 of #570, B3)", async () => {
@@ -462,16 +462,18 @@ describe("what the page says of a record whose reading of the web does not hold"
     }
 
     expect(await alerts([started(["session"]), decision(1)])).toContain(
-      "The mission continues mission 41 with the conversation it resumes in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The mission continues mission 41 with the conversation it resumes in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(["session", "web"]), decision(1), decision(2)])).toContain(
-      "The mission continues mission 41 with the conversation it resumes and what its chain read on the web in hand from its start, and 2 actions do not carry it as content from outside (events 2, 3): the floor could not have asked about them, so the record does not hold.")
+      "The mission continues mission 41 with the conversation it resumes and what its chain read on the web in hand from its start, and 2 events (2, 3) do not say so: TaskForce could not ask before the agent acted on them.")
+    expect(await alerts([started(["taskforce"]), decision(1)])).toContain(
+      "The mission continues mission 41 with what its chain read in full through TaskForce in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(await alerts([started(["web"], null), decision(1)])).toContain(
-      "The mission continues an earlier mission with what its chain read on the web in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The mission continues an earlier mission with what its chain read on the web in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect((await alerts([started([]), decision(1)])).join(" ")).not.toMatch(/content from outside/)
-    // Une raison que l'app ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object (survivant d'af13).
+    // Une raison que l'app ne connaît pas compte autant, et se lit telle quelle, même un nom d'Object.
     const unknown = await alerts([started(["mail", "constructor"]), decision(1)])
     expect(unknown).toContain(
-      "The mission continues mission 41 with mail and constructor in hand from its start, and an action does not carry it as content from outside (event 2): the floor could not have asked about it, so the record does not hold.")
+      "The mission continues mission 41 with mail and constructor in hand from its start, and event 2 does not say so: TaskForce could not ask before the agent acted on it.")
     expect(unknown.join(" ")).not.toMatch(/native code/)
   })
 
@@ -502,5 +504,130 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect(verdict).toHaveLength(1)
     expect(verdict[0]?.text).toMatch(/^Checked in this app on .+: this record is in a newer format than this app reads, so nothing below was checked\. Open it with a newer TaskForce\.$/)
     expect(alertLines(verdict)).toEqual([])
+  })
+})
+
+describe("what the mission had through TaskForce, and where it came from (V142)", () => {
+  const started = (request: Record<string, unknown>) => ({ type: "mission.started",
+    data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, importedFrom: null, ...request } } })
+  const reads = (actor: { kind: string; id: string } = { kind: "server", id: "taskforce" }): Ev => ({ type: "note", actor, data: { kind: "reads", reads: [
+    { tool: "get_issue", calls: 2, outside: [{ key: "WEB-41", from: "imported", level: "text" }] },
+    { tool: "list_issues", calls: 1, outside: [
+      ...Array.from({ length: 11 }, (_, n) => ({ key: `WEB-${n + 1}`, from: "writtenByAgent", level: "titles" })),
+      { key: "WEB-99", from: "somethingNew", level: "titles" }], more: 3 },
+    { tool: "brain_search", calls: 1, outside: [{ key: null, from: "noteFromOutside", level: "people" }] },
+    { tool: "whoami", calls: 1, outside: [] },
+  ] } })
+  const decision = (titles: boolean) => rule("write-sandbox-files", "allow", 1,
+    { action: "file.write", tool: "Write", path: "a.ts", actor: "agent", ...(titles ? { titles: "true" } : {}) })
+
+  it("each text from outside, read whole or seen by its title only, by its key and where it came from", () => {
+    const file = chained([started({ projectNameMarked: false }), reads()], { format: "taskforce-evidence/2" })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+
+    // The head counts them before the web, with no tool's name: a reader who goes no further does not read "nothing".
+    expect(texts[0]).toBe("The agent read 2 texts written outside your team, and saw 15 more by their titles or names only. It read nothing from the web.")
+    // One line per level, every tool together. A level this page does not know counts as a text read whole; a text with
+    // no key says where it came from.
+    expect(texts).toContain("Read in full, written outside your team: WEB-41 (imported), a note from outside.")
+    const shown = Array.from({ length: 10 }, (_, n) => `WEB-${n + 1} (written by an agent)`).join(", ")
+    expect(texts).toContain(`Seen by their titles or names only, written outside your team: ${shown} and 5 more.`)
+    expect(texts.join(" ")).not.toMatch(/whoami|get_issue|list_issues|brain_search|did not say/)
+  })
+
+  it("a text read by two tools counts once, at the level it was read; an origin this app does not know is not shown raw", () => {
+    const file = chained([started({ projectNameMarked: false }), { type: "note", actor: { kind: "server", id: "taskforce" }, data: { kind: "reads", reads: [
+      { tool: "get_issue", calls: 1, outside: [{ key: "WEB-41", from: "imported", level: "text" }] },
+      { tool: "list_issues", calls: 1, outside: [{ key: "WEB-41", from: "imported", level: "titles" }, { key: "WEB-7", from: "somethingNew", level: "titles" }] },
+    ] } }], { format: "taskforce-evidence/2" })
+    const texts = sectionLines(file, "read").map((l) => l.text)
+    expect(texts[0]).toBe("The agent read 1 text written outside your team, and saw 1 more by their titles or names only. It read nothing from the web.")
+    expect(texts).toContain("Seen by their titles or names only, written outside your team: WEB-7 (of an origin this app does not know yet).")
+    expect(texts.join(" ")).not.toMatch(/somethingNew/)
+
+    const seenOnly = chained([started({ projectNameMarked: false }), { type: "note", actor: { kind: "server", id: "taskforce" }, data: { kind: "reads", reads: [
+      { tool: "list_issues", calls: 1, outside: [{ key: "WEB-7", from: "imported", level: "titles" }, { key: "WEB-8", from: "imported", level: "titles" }] },
+    ] } }], { format: "taskforce-evidence/2" })
+    expect(sectionLines(seenOnly, "read")[0]?.text).toBe("The agent saw 2 texts written outside your team, by their titles or names only. It read nothing from the web.")
+  })
+
+  it("a note a runner wrote says nothing; a note of only texts people wrote says so", () => {
+    const byARunner = chained([started({ projectNameMarked: false }), reads({ kind: "runner", id: "r" })], { format: "taskforce-evidence/2" })
+    expect(sectionLines(byARunner, "read").map((l) => l.text).join(" ")).not.toMatch(/through TaskForce/i)
+
+    const people = chained([started({ projectNameMarked: false }),
+      { type: "note", data: { kind: "reads", reads: [{ tool: "get_issue", calls: 1, outside: [] }] } }], { format: "taskforce-evidence/2" })
+    expect(sectionLines(people, "read")).toContainEqual({ text: "Nothing it had through TaskForce was written outside your team.", tone: "muted" })
+    expect(sectionLines(people, "read")[0]?.text).toBe("The agent read nothing from the web.")
+  })
+
+  it("a server that did not say where the texts came from says so, in one line", () => {
+    const file = chained([started({})], { format: "taskforce-evidence/2" })
+    expect(sectionLines(file, "read")).toContainEqual({ text: "This server did not say where its texts came from, so this page cannot tell whether the agent had text written outside your team.", tone: "muted" })
+  })
+
+  it("started in the light state, an action that does not carry titles: an alert", async () => {
+    const light = chained([started({ projectNameMarked: true }), decision(false)], { format: "taskforce-evidence/2" })
+    const drafted = chained([started({ projectNameMarked: false, textFromTitles: true }), decision(false), decision(false)],
+      { format: "taskforce-evidence/2" })
+    const carried = chained([started({ projectNameMarked: true }), decision(true)], { format: "taskforce-evidence/2" })
+
+    const lightAlert = alertLines(verdictLines(verificationPage(light, await checkRecord(light, null)), t))
+    expect(lightAlert.map((l) => l.text)).toContain(
+      "The name of its project was written outside your team, and event 2 does not say so: TaskForce could not ask you before the agent opened a page no one in your team gave.")
+    // A rule was not followed: the line says so, and alone it does not say the record was changed (m9 of #614).
+    const rule = lightAlert.filter((l) => l.rule === true)
+    expect(rule.map((l) => l.text)).toEqual([lightAlert.find((l) => l.text.startsWith("The name of its project"))?.text])
+    expect(alertTitle(rule, t).title).toBe("This record shows a rule that was not followed")
+    expect(alertLines(verdictLines(verificationPage(drafted, await checkRecord(drafted, null)), t)).map((l) => l.text)).toContain(
+      "The task's text was drafted from titles written outside your team, and 2 events (2, 3) do not say so: TaskForce could not ask you before the agent opened a page no one in your team gave.")
+    expect(alertLines(verdictLines(verificationPage(carried, await checkRecord(carried, null)), t)).map((l) => l.text).join(" "))
+      .not.toMatch(/does not say so|do not say so/)
+  })
+})
+
+describe("a pull request opened under the approval of its push (B2)", () => {
+  const push = { action: "git.push", branch: "tf/web-48", repoVisibility: "private", actor: "agent", sensitive: "true" }
+  const delivery = { title: { sha256: `sha256:${"4".repeat(64)}`, chars: 18 }, body: { sha256: `sha256:${"5".repeat(64)}`, chars: 240 },
+    head: "a".repeat(40), base: "main", repo: "acme/website", visibility: "private" }
+  const mission = (opened: Record<string, unknown> = {}, choice = "PUSH_AND_OPEN"): MissionEvidence => chained([
+    { type: "mission.started", data: { mission: 42, workspace: "acme", sources: [], request: { title: null, description: null, projectNameMarked: false } } },
+    { type: "action.decided", data: { approval: 7, tool: "git push", action: "git.push", covers: ["pr.open"], delivery, askedBy: "runner",
+      effect: "ask", asked: ADA, facts: [push] } },
+    { type: "human.decision", actor: { kind: "person", id: ADA }, data: { approval: 7, decision: "ALLOWED", scope: "ONCE", choice } },
+    { type: "action.decided", data: { approval: 8, tool: "open pull request", action: "pr.open", askedBy: "runner", effect: "allow", coveredBy: 7,
+      delivery, facts: [{ ...push, action: "pr.open" }], ...opened } },
+  ], { format: "taskforce-evidence/2" })
+
+  it("holds: the person approved \"Push and open\", the pull request they read, at the visibility they saw", async () => {
+    const file = mission()
+    const verdict = verdictLines(verificationPage(file, await checkRecord(file, null)), t)
+    expect(verdict.map((l) => l.text)).toContain(
+      "The pull request opened without a card under the approval of its push (event 3): it is the one the person read, at the visibility they saw (private).")
+    expect(alertLines(verdict).map((l) => l.text).join(" ")).not.toMatch(/pull request/)
+  })
+
+  it("a repository made public since, a push approved alone: an alert", async () => {
+    const pub = mission({ delivery: { ...delivery, visibility: "public" }, facts: [{ ...push, action: "pr.open", repoVisibility: "public" }] })
+    expect(alertLines(verdictLines(verificationPage(pub, await checkRecord(pub, null)), t)).map((l) => l.text)).toContain(
+      "The pull request opened without a card (event 4), and the visibility of the repository is not the one the person saw: it opened without a person's approval.")
+    const alone = mission({}, "PUSH_ONLY")
+    const verdict = verdictLines(verificationPage(alone, await checkRecord(alone, null)), t)
+    expect(alertLines(verdict).map((l) => l.text)).toContain(
+      "The pull request opened without a card (event 4), and no person approved that push with \"Push and open the pull request\" before it opened: it opened without a person's approval.")
+    // A rule was not followed: the line says so, and alone it does not say the record was changed (m9 of #614).
+    const rule = alertLines(verdict).filter((l) => l.rule === true)
+    expect(rule.map((l) => l.text).join(" ")).toMatch(/^The pull request opened without a card \(event 4\)/)
+    expect(alertTitle(rule, t)).toEqual(t.ruleNotFollowed)
+    // With its header whole, the record shows only the rule that was not followed: neither its title nor its first line
+    // says it was changed.
+    const whole = { ...alone, mission: { id: 42, workspace: "acme" } }
+    const clean = verdictLines(verificationPage(whole, await checkRecord(whole, null)), t)
+    expect(alertLines(clean).every((l) => l.rule === true)).toBe(true)
+    expect(alertTitle(alertLines(clean), t)).toEqual(t.ruleNotFollowed)
+    expect(clean[0]?.text).toMatch(/, but it shows a rule that was not followed: see above\.$/)
+    expect(clean.map((l) => l.text).join(" ")).not.toMatch(/changed after it was written/)
+    // One line that says the record changed keeps the title that says so.
+    expect(alertTitle([{ text: "a", alert: true, rule: true }, { text: "b", alert: true }], t)).toEqual(t.changedRecord)
   })
 })

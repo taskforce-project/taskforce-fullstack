@@ -6,7 +6,12 @@ import { join } from "node:path";
 import { after, describe, it } from "node:test";
 
 import type { Claim } from "../src/api.js";
-import { inertCommits, MAX_PR_BODY, pullRequestBody, pullRequestText, repoOfRemote, withoutCoAuthors } from "../src/git.js";
+import type { RepoConfig } from "../src/config.js";
+import {
+  commitsOf, gitIdentity, inertCommits, MAX_COMMIT_TEXT, MAX_PR_BODY, missionRange, originReadsWhereItPushes, pullRequestBody, pullRequestText, remoteBase,
+  remoteHead, repoOfRemote, withoutCoAuthors,
+} from "../src/git.js";
+import { pullRequestPaths } from "../src/changes.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
 
 // Ce que le runner écrit sur GitHub, rendu inerte (B2) : rien du texte d'un modèle ou d'une issue importée n'y agit.
@@ -132,7 +137,7 @@ describe("le corps de la pull request", () => {
   });
 });
 
-// Collée à un souligné ou à une lettre accentuée, une mention ou une référence agit encore sur GitHub (af13, #609) : seule
+// Collée à un souligné ou à une lettre accentuée, une mention ou une référence agit encore sur GitHub : seule
 // une lettre ou un chiffre ASCII juste avant la laisse en paix, dans le corps, le titre et les commits.
 describe("une mention ou une référence collée à un souligné ou à une lettre accentuée", () => {
   const forms = ["_@nom_", "__GH-1__", "_#12_", "\u00e9@nom"];
@@ -170,8 +175,47 @@ describe("une mention ou une référence collée à un souligné ou à une lettr
       writeFileSync(join(dir, "b.txt"), "b");
       run("add", "b.txt");
       run("commit", "--quiet", "-m", forms.join(" "));
-      assert.equal(await inertCommits({ path: dir, base }), 1);
+      assert.equal(await inertCommits({ path: dir, baseSha: base }), 1);
       assert.equal(run("log", "-1", "--format=%B"), plain.join(" "));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// Les commits que la pull request montre, que la personne lit sur la carte (B2) : chacun en entier, du plus ancien.
+describe("les commits que la carte montre", () => {
+  it("chacun son SHA et son message entier, du plus ancien au plus récent ; trop longs pour une carte, aucun", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tf-commits-"));
+    try {
+      const run = (...args: string[]) => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+      run("init", "--quiet");
+      run("config", "user.name", "Ada");
+      run("config", "user.email", "person@example.com");
+      run("config", "commit.gpgsign", "false");
+      writeFileSync(join(dir, "a.txt"), "a");
+      run("add", "a.txt");
+      run("commit", "--quiet", "-m", "base");
+      const base = run("rev-parse", "HEAD");
+      for (const [file, message] of [["b.txt", "WEB-12: Fix\n\nThe footer links."], ["c.txt", "WEB-12: Fix\n\nThe footer links."]]) {
+        writeFileSync(join(dir, file ?? "x"), file ?? "x");
+        run("add", file ?? "x");
+        run("commit", "--quiet", "-m", message ?? "");
+      }
+      const head = run("rev-parse", "HEAD");
+      const commits = await commitsOf({ path: dir, baseSha: base }, head);
+      assert.deepEqual(commits, [
+        { sha: run("rev-parse", "HEAD~1"), message: "WEB-12: Fix\n\nThe footer links." },
+        { sha: head, message: "WEB-12: Fix\n\nThe footer links." },
+      ]);
+      assert.equal(await commitsOf({ path: dir, baseSha: head }, head), null);
+
+      writeFileSync(join(dir, "d.txt"), "d");
+      run("add", "d.txt");
+      // Un message trop long pour la ligne de commande de Windows : il passe par un fichier.
+      writeFileSync(join(dir, "message.txt"), "x".repeat(MAX_COMMIT_TEXT + 1));
+      run("commit", "--quiet", "-F", join(dir, "message.txt"));
+      assert.equal(await commitsOf({ path: dir, baseSha: base }, run("rev-parse", "HEAD")), null);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -233,7 +277,7 @@ describe("les messages des commits, rendus inertes avant de partir", () => {
     git("add", "b.txt");
     git("commit", "--quiet", "-m", "Add b");
     const head = git("rev-parse", "HEAD");
-    assert.equal(await inertCommits({ path: root, base }), 0);
+    assert.equal(await inertCommits({ path: root, baseSha: base }), 0);
     assert.equal(git("rev-parse", "HEAD"), head);
   });
 
@@ -242,7 +286,7 @@ describe("les messages des commits, rendus inertes avant de partir", () => {
     git("add", "c.txt");
     git("commit", "--quiet", "--date", "2026-01-02T03:04:05Z", "-m", "Fixes #12\n\nSee https://github.com/acme/web/issues/3");
     const before = git("log", "-1", "--format=%T %an %ae %aI");
-    assert.equal(await inertCommits({ path: root, base }), 1);
+    assert.equal(await inertCommits({ path: root, baseSha: base }), 1);
     assert.equal(git("log", "-1", "--format=%B"), "Fixes # 12\n\nSee https://github.com/acme/web/issues/ 3");
     assert.equal(git("log", "-1", "--format=%T %an %ae %aI"), before);
     assert.equal(git("log", "-1", "--format=%s", "HEAD~1"), "Add b");
@@ -250,11 +294,240 @@ describe("les messages des commits, rendus inertes avant de partir", () => {
     assert.equal(git("status", "--porcelain"), "");
   });
 
+  it("un auteur que l'agent a écrit (`--author`) laisse la place à l'identité git de la personne", async () => {
+    writeFileSync(join(root, "e.txt"), "e");
+    git("add", "e.txt");
+    git("commit", "--quiet", "--author", "Someone <someone@example.com>", "--date", "2026-01-02T03:04:05Z", "-m", "Add e");
+    const tree = git("log", "-1", "--format=%T");
+    assert.equal(await inertCommits({ path: root, baseSha: base }), 1);
+    assert.equal(git("log", "-1", "--format=%an <%ae>|%cn <%ce>"), "Agent <agent@example.test>|Agent <agent@example.test>");
+    // Le message, l'arbre et la date de l'auteur restent.
+    assert.equal(git("log", "-1", "--format=%s|%T|%aI"), `Add e|${tree}|2026-01-02T03:04:05Z`);
+  });
+
+  it("l'identité relue avant le travail de l'agent passe avant un réglage qu'il changerait dans le dépôt", async () => {
+    const before = await gitIdentity(root);
+    git("config", "user.name", "Someone");
+    git("config", "user.email", "someone@example.com");
+    writeFileSync(join(root, "f.txt"), "f");
+    git("add", "f.txt");
+    git("commit", "--quiet", "-m", "Add f");
+    try {
+      assert.equal(await inertCommits({ path: root, baseSha: base }, false, before), 1);
+      assert.equal(git("log", "-1", "--format=%an <%ae>|%cn <%ce>"), "Agent <agent@example.test>|Agent <agent@example.test>");
+    } finally {
+      git("config", "user.name", "Agent");
+      git("config", "user.email", "agent@example.test");
+    }
+  });
+
   it("une ligne `Co-authored-by:` de l'agent tombe avant que le commit ne parte", async () => {
     writeFileSync(join(root, "d.txt"), "d");
     git("add", "d.txt");
     git("commit", "--quiet", "-m", "Add d\n\nCo-authored-by: Someone <someone@example.com>");
-    assert.equal(await inertCommits({ path: root, base }), 1);
+    assert.equal(await inertCommits({ path: root, baseSha: base }), 1);
     assert.equal(git("log", "-1", "--format=%B"), "Add d");
+  });
+});
+
+// Les commits qui partent se comptent depuis le départ de la mission, jamais depuis `origin/<base>`, que tout git du dépôt
+// peut déplacer ; ce que le dépôt a déjà sur sa branche de base ne part pas.
+describe("d'où se comptent les commits de la mission", () => {
+  const repo = (prefix: string) => {
+    const dir = mkdtempSync(join(tmpdir(), prefix));
+    const git = (...args: string[]): string => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+    git("init", "--quiet", "-b", "main");
+    for (const [key, value] of [["user.email", "agent@example.test"], ["user.name", "Agent"], ["core.autocrlf", "false"], ["commit.gpgsign", "false"]]) {
+      git("config", key, value);
+    }
+    const commit = (file: string, message: string): string => {
+      writeFileSync(join(dir, file), file);
+      git("add", file);
+      git("commit", "--quiet", "-m", message);
+      return git("rev-parse", "HEAD");
+    };
+    return { dir, git, commit };
+  };
+
+  it("une référence `origin/<base>` déplacée sur un commit de la mission ne le fait sortir ni de la carte ni de la réécriture", async () => {
+    const { dir, git, commit } = repo("tf-range-");
+    try {
+      const base = commit("a.txt", "base");
+      const first = commit("b.txt", "Fixes #12");
+      const head = commit("c.txt", "Add c");
+      git("update-ref", "refs/remotes/origin/main", first);
+      const shown = await commitsOf({ path: dir, baseSha: base }, head);
+      assert.deepEqual(shown?.map((c) => c.message), ["Fixes #12", "Add c"]);
+      assert.equal(await inertCommits({ path: dir, baseSha: base }), 1);
+      assert.equal(git("log", "-1", "--format=%B", "HEAD~1"), "Fixes # 12");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ce que le dépôt a déjà sur sa branche de base, relu sur lui, ne part pas ; un commit que ce poste n'a pas ne compte pas", async () => {
+    const remote = mkdtempSync(join(tmpdir(), "tf-remote-"));
+    const { dir, git, commit } = repo("tf-remote-base-");
+    try {
+      execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", remote]);
+      const base = commit("a.txt", "base");
+      const upstream = commit("u.txt", "Upstream work");
+      git("remote", "add", "origin", remote);
+      git("push", "--quiet", "origin", "main");
+      const mine = commit("m.txt", "Add m");
+      const config: RepoConfig = { path: dir, baseBranch: "main", setup: [], managed: false };
+      assert.equal(await remoteBase({ path: dir }, config), upstream);
+      assert.deepEqual((await commitsOf({ path: dir, baseSha: base }, mine, upstream))?.map((c) => c.sha), [mine]);
+      assert.deepEqual(missionRange({ baseSha: base }, mine, base), [mine, "--not", base]);
+      // La branche de base a avancé ailleurs, et ce poste n'a pas ce commit ; ou le dépôt ne l'a pas : depuis le départ seul.
+      const other = mkdtempSync(join(tmpdir(), "tf-elsewhere-"));
+      try {
+        execFileSync("git", ["clone", "--quiet", remote, other]);
+        const elsewhere = (...args: string[]): string => execFileSync("git", ["-C", other, ...args], { encoding: "utf8" }).trim();
+        for (const [key, value] of [["user.email", "person@example.com"], ["user.name", "Person"], ["commit.gpgsign", "false"]]) elsewhere("config", key, value);
+        writeFileSync(join(other, "x.txt"), "x");
+        elsewhere("add", "x.txt");
+        elsewhere("commit", "--quiet", "-m", "Elsewhere");
+        elsewhere("push", "--quiet", "origin", "main");
+      } finally {
+        rmSync(other, { recursive: true, force: true });
+      }
+      assert.equal(await remoteBase({ path: dir }, config), null);
+      assert.equal(await remoteBase({ path: dir }, { ...config, baseBranch: "nowhere" }), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(remote, { recursive: true, force: true });
+    }
+  });
+
+  it("la base et la branche se lisent sur la ligne de leur référence exacte, jamais sur une autre qui finit de même", async () => {
+    const remote = mkdtempSync(join(tmpdir(), "tf-remote-ref-"));
+    const { dir, git, commit } = repo("tf-exact-ref-");
+    try {
+      execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", remote]);
+      commit("a.txt", "base");
+      const other = commit("o.txt", "Other");
+      const upstream = commit("u.txt", "Upstream work");
+      git("remote", "add", "origin", remote);
+      git("push", "--quiet", "origin", "main");
+      // Une référence qui finit comme la base, et qui sort avant elle dans `ls-remote`.
+      git("push", "--quiet", "origin", `${other}:refs/heads/a/refs/heads/main`, `${other}:refs/heads/a/refs/heads/tf/web-12`);
+      git("push", "--quiet", "origin", `${upstream}:refs/heads/tf/web-12`);
+      const config: RepoConfig = { path: dir, baseBranch: "main", setup: [], managed: false };
+      assert.match(execFileSync("git", ["-C", dir, "ls-remote", "origin", "refs/heads/main"], { encoding: "utf8" }).split("\n")[0] ?? "", /a\/refs\/heads\/main$/);
+      assert.equal(await remoteBase({ path: dir }, config), upstream);
+      assert.equal(await remoteHead({ path: dir, branch: "tf/web-12" }, config), upstream);
+      assert.equal(await remoteHead({ path: dir, branch: "web-12" }, config), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(remote, { recursive: true, force: true });
+    }
+  });
+
+  it("les fichiers de la carte se comptent comme GitHub : une base fusionnée n'y entre pas, un changement défait de la base y entre", async () => {
+    const remote = mkdtempSync(join(tmpdir(), "tf-remote-files-"));
+    const { dir, git, commit } = repo("tf-pr-files-");
+    const seed = mkdtempSync(join(tmpdir(), "tf-seed-"));
+    try {
+      execFileSync("git", ["init", "--quiet", "--bare", "-b", "main", remote]);
+      for (const file of ["b.txt", "c.txt", "d.txt"]) writeFileSync(join(dir, file), `${file}0\n`);
+      git("add", "-A");
+      git("commit", "--quiet", "-m", "c0");
+      const base = git("rev-parse", "HEAD");
+      git("remote", "add", "origin", remote);
+      git("push", "--quiet", "origin", "main");
+      git("checkout", "--quiet", "-b", "tf/web-12");
+      // La base avance ailleurs : b, c et d changent.
+      execFileSync("git", ["clone", "--quiet", remote, seed]);
+      const other = (...args: string[]): string => execFileSync("git", ["-C", seed, ...args], { encoding: "utf8" }).trim();
+      for (const [key, value] of [["user.email", "person@example.com"], ["user.name", "Person"], ["commit.gpgsign", "false"], ["core.autocrlf", "false"]]) other("config", key, value);
+      for (const file of ["b.txt", "c.txt", "d.txt"]) writeFileSync(join(seed, file), `${file}1\n`);
+      other("commit", "--quiet", "-am", "c1 on main");
+      other("push", "--quiet", "origin", "main");
+      // La mission ajoute x, fusionne la base, puis remet b comme au départ.
+      commit("x.txt", "m1 mission");
+      git("fetch", "--quiet", "origin");
+      git("merge", "--quiet", "--no-edit", "origin/main");
+      writeFileSync(join(dir, "b.txt"), "b.txt0\n");
+      git("commit", "--quiet", "-am", "m2 puts b back");
+      const head = git("rev-parse", "HEAD");
+      const config: RepoConfig = { path: dir, baseBranch: "main", setup: [], managed: false };
+      const upstream = await remoteBase({ path: dir }, config);
+      assert.equal(upstream, other("rev-parse", "HEAD"));
+      assert.deepEqual((await pullRequestPaths(dir, upstream ?? base, head))?.sort(), ["b.txt", "x.txt"]);
+      assert.deepEqual((await commitsOf({ path: dir, baseSha: base }, head, upstream))?.map((c) => c.message.split("\n")[0]),
+        ["m1 mission", "Merge remote-tracking branch 'origin/main' into tf/web-12", "m2 puts b back"]);
+      assert.equal(await pullRequestPaths(dir, "0".repeat(40), head), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(remote, { recursive: true, force: true });
+      rmSync(seed, { recursive: true, force: true });
+    }
+  });
+
+  it("le runner ne relit la base que là où `origin` pousse : une autre adresse, ou une de plus, et rien ne part", async () => {
+    const { dir, git } = repo("tf-origin-urls-");
+    try {
+      git("remote", "add", "origin", "https://github.com/acme/web.git");
+      assert.equal(await originReadsWhereItPushes(dir), true);
+      // La même, écrite autrement pour pousser.
+      git("remote", "set-url", "--push", "origin", "git@github.com:Acme/web.git");
+      assert.equal(await originReadsWhereItPushes(dir), true);
+      // Lire ailleurs que là où l'on pousse.
+      git("remote", "set-url", "origin", "https://github.com/acme/elsewhere.git");
+      assert.equal(await originReadsWhereItPushes(dir), false);
+      git("remote", "set-url", "origin", join(dir, "other.git"));
+      assert.equal(await originReadsWhereItPushes(dir), false);
+      // Pousser sur deux dépôts à la fois.
+      git("remote", "set-url", "origin", "https://github.com/acme/web.git");
+      git("remote", "set-url", "--add", "--push", "origin", "https://github.com/acme/copy.git");
+      assert.equal(await originReadsWhereItPushes(dir), false);
+      git("remote", "remove", "origin");
+      assert.equal(await originReadsWhereItPushes(dir), false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+// Chez une personne qui a réglé `log.showSignature`, `git log` écrit la vérification de la signature avant le message : elle
+// ne doit entrer ni dans la carte ni dans le message réécrit, qui part.
+describe("un commit signé, chez une personne qui montre les signatures", () => {
+  const keygen = (() => {
+    try {
+      execFileSync("ssh-keygen", ["-?"], { stdio: "ignore" });
+      return true;
+    } catch (e) {
+      return (e as { status?: number }).status !== undefined;
+    }
+  })();
+
+  it("la carte et le message réécrit gardent le message seul", { skip: !keygen && "ssh-keygen is not on this computer" }, async () => {
+    const dir = mkdtempSync(join(tmpdir(), "tf-signed-"));
+    try {
+      const git = (...args: string[]): string => execFileSync("git", ["-C", dir, ...args], { encoding: "utf8" }).trim();
+      git("init", "--quiet", "-b", "main");
+      execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "agent@example.test", "-f", join(dir, ".key")]);
+      const key = execFileSync("ssh-keygen", ["-y", "-f", join(dir, ".key")], { encoding: "utf8" }).trim();
+      writeFileSync(join(dir, ".allowed"), `agent@example.test ${key}\n`);
+      for (const [k, value] of [["user.email", "agent@example.test"], ["user.name", "Agent"], ["core.autocrlf", "false"],
+        ["gpg.format", "ssh"], ["user.signingkey", join(dir, ".key")], ["gpg.ssh.allowedSignersFile", join(dir, ".allowed")],
+        ["commit.gpgsign", "true"], ["log.showSignature", "true"]]) {
+        git("config", k, value);
+      }
+      writeFileSync(join(dir, "a.txt"), "a");
+      git("add", "a.txt");
+      git("commit", "--quiet", "-m", "base");
+      const base = git("rev-parse", "HEAD");
+      writeFileSync(join(dir, "b.txt"), "b");
+      git("add", "b.txt");
+      git("commit", "--quiet", "-m", "Fixes #12");
+      assert.match(git("log", "-1", "--format=%B"), /signature/); // ce que git écrit chez cette personne
+      assert.deepEqual((await commitsOf({ path: dir, baseSha: base }, git("rev-parse", "HEAD")))?.map((c) => c.message), ["Fixes #12"]);
+      assert.equal(await inertCommits({ path: dir, baseSha: base }), 1);
+      assert.equal(git("log", "--no-show-signature", "-1", "--format=%B"), "Fixes # 12");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
