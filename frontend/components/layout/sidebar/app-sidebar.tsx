@@ -293,10 +293,10 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                   </Link>
                 </SidebarMenuButton>
                 {/* Le nombre compte ce qui bloque un agent ou attend un jugement, jamais rouge ni animé ; une mention non lue
-                    est un point discret (R128). */}
+                    est un point (R128), orange comme tout ce qui attend la personne. */}
                 {(waiting > 0 || mentions > 0) && (
                   <SidebarMenuBadge className="gap-1.5">
-                    {mentions > 0 && <span role="img" aria-label={mentionsName} className="size-1.5 rounded-full bg-current opacity-70" />}
+                    {mentions > 0 && <span role="img" aria-label={mentionsName} className="size-1.5 rounded-full bg-shape-yellow" />}
                     {waiting > 0 && waiting}
                   </SidebarMenuBadge>
                 )}

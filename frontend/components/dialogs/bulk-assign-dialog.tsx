@@ -146,12 +146,12 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button
-          variant={unassigned.length > 0 ? "default" : "outline"}
+          variant="outline"
           size="sm"
           className="h-8 gap-1.5 text-xs"
           disabled={unassigned.length === 0}
         >
-          <Sparkles className={`size-3.5 ${unassigned.length > 0 ? "" : "text-primary"}`} />
+          <Sparkles className="size-3.5" />
           Auto-assign{unassigned.length > 0 ? ` (${unassigned.length})` : ""}
         </Button>
       </DialogTrigger>
@@ -159,7 +159,7 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" /> Auto-assign
+            <Sparkles className="size-4" /> Auto-assign
           </DialogTitle>
           <DialogDescription>
             A suggested assignee for each unassigned issue. Skip any you disagree with, then apply.

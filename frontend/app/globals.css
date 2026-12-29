@@ -557,6 +557,12 @@ html.cb-tritanopia   #app-root { filter: url("#cb-tritanopia"); }
 ::-webkit-scrollbar-thumb  { background: var(--fill-primary); border-radius: 9999px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--fill-secondary); }
 
+/* Une bande qui défile avec ses propres repères (chevrons, fondu) : sa barre ne se montre pas. */
+@utility scrollbar-hide {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
 /* Sidebar : scrollbar encore plus discrète (n'apparaît qu'au survol) */
 [data-slot="sidebar"] ::-webkit-scrollbar       { width: 4px; }
 [data-slot="sidebar"] ::-webkit-scrollbar-thumb { background: transparent; }
