@@ -6,9 +6,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
+import org.springframework.core.Ordered;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -34,8 +39,9 @@ import lombok.extern.slf4j.Slf4j;
  * comme à la révocation, que vers l'émetteur épinglé ({@link #secretGoesTo}).
  *
  * <p>Un renouvellement garde le nouveau jeton de renouvellement quand l'éditeur le fait tourner (norme MCP : un client
- * public doit suivre la rotation) ; deux renouvellements de la même connexion ne se croisent pas, sinon le second
- * présenterait un jeton déjà tourné. Un refus de l'éditeur ({@code invalid_grant}, {@code invalid_client}, une demande
+ * public doit suivre la rotation). Deux renouvellements de la même connexion ne se croisent pas, sinon le second
+ * présenterait un jeton déjà tourné ; un renouvellement et une reconnexion non plus : chacun lit la connexion telle que
+ * le précédent l'a écrite, et l'écrit à son tour. Un refus de l'éditeur ({@code invalid_grant}, {@code invalid_client}, une demande
  * qu'il n'accepte pas) passe la connexion à {@link ConnectionState#NEEDS_RECONNECT} : la personne voit « Needs
  * reconnecting », et un bouton pour la refaire. Une panne passagère (5xx, réseau coupé) garde le jeton courant.</p>
  *
@@ -81,8 +87,16 @@ public class McpTokenService {
     private final ConnectorCatalog catalog;
     private final ConnectorAppRepository apps;
 
-    /** Un verrou par connexion : deux renouvellements ne présentent jamais le même jeton tourné. */
-    private final Map<Long, Object> locks = new ConcurrentHashMap<>();
+    /**
+     * Un verrou par connexion, tenu jusqu'à la fin de la transaction qui l'a pris : deux renouvellements ne présentent
+     * jamais le même jeton tourné, et une reconnexion ne se perd pas sous un renouvellement parti avant elle.
+     */
+    private final Map<Long, ReentrantLock> locks = new ConcurrentHashMap<>();
+    /**
+     * Le temps qu'un renouvellement ou une reconnexion attend une connexion tenue par un autre, qui la tient le temps d'un
+     * appel au point de jeton au plus ({@link McpOAuthClient} : 10 s pour joindre l'éditeur, 15 s pour sa réponse).
+     */
+    private static final long WAIT_SECONDS = 30;
     /** Le dernier jeton rendu par un renouvellement, par connexion, pour qui attendait le verrou. */
     private final Map<Long, Fresh> fresh = new ConcurrentHashMap<>();
 
@@ -130,8 +144,10 @@ public class McpTokenService {
      * Access token valide pour une connexion OAuth : rafraichi (et persiste) s'il est expire ou proche de l'etre.
      * Renvoie {@code null} si la connexion n'est pas OAuth, ou si l'éditeur refuse le renouvellement (la connexion est
      * alors à refaire). Sur une panne passagère du renouvellement, le token courant.
+     *
+     * <p>Sans transaction à elle : l'appel à l'éditeur ne garde aucune connexion à la base, et la connexion s'écrit dans
+     * la transaction courte du dépôt, ou dans celle de l'appelant.</p>
      */
-    @Transactional
     public String validAccessToken(ConnectorConnection conn) {
         return token(conn, false).token();
     }
@@ -139,9 +155,9 @@ public class McpTokenService {
     /**
      * Renouvelle tout de suite, quel que soit l'âge du jeton : le serveur vient de le refuser (401). Sans
      * renouvellement possible (ni jeton de renouvellement, ni point de jeton gardé), ou sur un refus de l'éditeur, la
-     * connexion passe à « Needs reconnecting ». Jamais {@link Renewal.Outcome#KEPT}.
+     * connexion passe à « Needs reconnecting ». Jamais {@link Renewal.Outcome#KEPT}. Sans transaction à lui, comme
+     * {@link #validAccessToken}.
      */
-    @Transactional
     public Renewal renew(ConnectorConnection conn) {
         return token(conn, true);
     }
@@ -150,11 +166,23 @@ public class McpTokenService {
         Map<String, String> config = read(conn.getConfig());
         if (!isOAuth(config)) return Renewal.reconnect();
         if (!force && stillValid(config)) return new Renewal(Renewal.Outcome.KEPT, config.get(K_ACCESS));
-        Object lock = conn.getId() == null ? new Object() : locks.computeIfAbsent(conn.getId(), id -> new Object());
-        synchronized (lock) {
+        // Tenue trop longtemps par un autre : le jeton courant, comme sur une panne passagère.
+        if (!hold(conn.getId())) return Renewal.outage(config.get(K_ACCESS));
+        try {
+            // La connexion telle qu'elle est maintenant, et non telle que l'appelant l'a lue : une reconnexion ou un autre
+            // renouvellement a pu l'écrire entre-temps. Le renouvellement part d'elle, et c'est elle qui s'écrit.
+            ConnectorConnection row = current(conn);
+            if (row != conn) {
+                config = read(row.getConfig());
+                if (!isOAuth(config)) return Renewal.reconnect();
+                if (!force && stillValid(config)) {
+                    conn.setConfig(row.getConfig());
+                    return new Renewal(Renewal.Outcome.KEPT, config.get(K_ACCESS));
+                }
+            }
             // Un autre appel vient peut-être de renouveler : on reprend son résultat plutôt que de re-présenter
             // un jeton de renouvellement déjà tourné.
-            Fresh latest = conn.getId() == null ? null : fresh.get(conn.getId());
+            Fresh latest = row != conn || conn.getId() == null ? null : fresh.get(conn.getId());
             if (!force && latest != null && latest.expiresAt() - System.currentTimeMillis() > REFRESH_SKEW_MS) {
                 conn.setConfig(latest.config());
                 return new Renewal(Renewal.Outcome.KEPT, read(latest.config()).get(K_ACCESS));
@@ -164,17 +192,14 @@ public class McpTokenService {
             if (refresh == null || refresh.isBlank() || config.get(K_TOKEN_EP) == null || config.get(K_TOKEN_EP).isBlank()) {
                 // Pas de renouvellement possible : on tente le jeton courant, sauf s'il vient d'être refusé.
                 if (!force) return new Renewal(Renewal.Outcome.KEPT, config.get(K_ACCESS));
-                conn.setState(ConnectionState.NEEDS_RECONNECT);
-                repository.save(conn);
+                persist(conn, row, null, ConnectionState.NEEDS_RECONNECT);
                 return Renewal.reconnect();
             }
             try {
                 JsonNode tok = client.postForm(config.get(K_TOKEN_EP), refreshForm(conn, config, refresh));
                 applyTokens(config, tok, refresh);
                 String written = write(config);
-                conn.setConfig(written);
-                conn.setState(ConnectionState.CONNECTED);
-                repository.save(conn);
+                persist(conn, row, written, ConnectionState.CONNECTED);
                 if (conn.getId() != null) fresh.put(conn.getId(), new Fresh(written, parseLong(config.get(K_EXPIRES))));
                 return Renewal.renewed(config.get(K_ACCESS));
             } catch (McpOAuthClient.OAuthError e) {
@@ -184,14 +209,83 @@ public class McpTokenService {
                 }
                 log.warn("Refresh token MCP '{}' refuse : connexion a refaire ({})", LogSafe.of(conn.getConnectorKey()),
                     LogSafe.of(e.error()));
-                conn.setState(ConnectionState.NEEDS_RECONNECT);
-                repository.save(conn);
+                persist(conn, row, null, ConnectionState.NEEDS_RECONNECT);
                 return Renewal.reconnect();
             } catch (Exception e) {
                 log.warn("Refresh token MCP '{}' echoue : {}", LogSafe.of(conn.getConnectorKey()), LogSafe.of(e.getMessage()));
                 return Renewal.outage(config.get(K_ACCESS));
             }
+        } finally {
+            release(conn.getId());
         }
+    }
+
+    /** La connexion telle qu'elle est en base ; celle de l'appelant quand elle n'y est pas encore. */
+    private ConnectorConnection current(ConnectorConnection conn) {
+        if (conn.getId() == null) return conn;
+        return repository.findById(conn.getId()).orElse(conn);
+    }
+
+    /** Écrit la connexion telle qu'elle est maintenant ({@code config} nul : la sienne), et la rend à l'appelant. */
+    private void persist(ConnectorConnection conn, ConnectorConnection row, String config, ConnectionState state) {
+        if (config != null) row.setConfig(config);
+        row.setState(state);
+        repository.save(row);
+        conn.setConfig(row.getConfig());
+        conn.setState(state);
+    }
+
+    /**
+     * Prend la connexion pour ce fil : dans une transaction, jusqu'à sa validation, pour que le suivant la lise une fois
+     * écrite, ou jusqu'à son annulation ; hors transaction, jusqu'à {@link #release}. Faux si elle reste tenue au-delà de
+     * l'attente.
+     */
+    private boolean hold(Long id) {
+        if (id == null) return true;
+        ReentrantLock lock = locks.computeIfAbsent(id, key -> new ReentrantLock());
+        try {
+            if (!lock.tryLock(WAIT_SECONDS, TimeUnit.SECONDS)) return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                private boolean held = true;
+
+                // Rendue avant ce qui suit la validation dans sa propre transaction (le journal) : ce fil ne tient jamais
+                // la connexion en attendant une autre connexion à la base.
+                @Override
+                public int getOrder() {
+                    return Ordered.HIGHEST_PRECEDENCE;
+                }
+
+                @Override
+                public void afterCommit() {
+                    unlock();
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    unlock();
+                }
+
+                private void unlock() {
+                    if (held) {
+                        held = false;
+                        lock.unlock();
+                    }
+                }
+            });
+        }
+        return true;
+    }
+
+    /** Rend la connexion prise hors transaction ; dans une transaction, c'est sa fin qui la rend. */
+    private void release(Long id) {
+        if (id == null || TransactionSynchronizationManager.isSynchronizationActive()) return;
+        ReentrantLock lock = locks.get(id);
+        if (lock != null && lock.isHeldByCurrentThread()) lock.unlock();
     }
 
     /**
@@ -201,30 +295,35 @@ public class McpTokenService {
      */
     @Transactional
     public void storeInitialTokens(ConnectorConnection conn, JsonNode tokenResponse, OAuthGrant grant) {
-        Map<String, String> config = read(conn.getConfig());
-        if (grant.mcpUrl() != null && !grant.mcpUrl().isBlank()) config.put(K_MCP_URL, grant.mcpUrl());
-        if (grant.name() != null && !grant.name().isBlank()) config.put(K_MCP_NAME, grant.name());
-        config.remove(K_PASTED_TOKEN);
-        config.remove(K_PASTED_HEADER);
-        config.remove(K_REFRESH);
-        config.remove(K_EXPIRES);
-        // Les portées d'une connexion précédente ne passent pas à celle-ci : markApi pose les siennes.
-        config.remove(K_GRANTED);
-        config.remove(K_ASKED);
-        config.put(K_OAUTH_ISSUER, grant.issuer());
-        config.put(K_CLIENT_ID, grant.clientId());
-        if (grant.clientSecret() != null && !grant.clientSecret().isBlank()) config.put(K_CLIENT_SECRET, grant.clientSecret());
-        else config.remove(K_CLIENT_SECRET);
-        config.put(K_TOKEN_EP, grant.tokenEndpoint());
-        putOrRemove(config, K_REVOKE_EP, grant.revocationEndpoint());
-        putOrRemove(config, K_CLIENT_SOURCE, grant.clientSource());
-        putOrRemove(config, K_RESOURCE, grant.resource());
-        config.put(K_WRITES, String.valueOf(grant.writes()));
-        applyTokens(config, tokenResponse, null);
-        conn.setConfig(write(config));
-        conn.setState(ConnectionState.CONNECTED);
-        repository.save(conn);
-        if (conn.getId() != null) fresh.remove(conn.getId());
+        if (!hold(conn.getId())) throw new IllegalStateException("connexion tenue par un renouvellement");
+        try {
+            Map<String, String> config = read(conn.getConfig());
+            if (grant.mcpUrl() != null && !grant.mcpUrl().isBlank()) config.put(K_MCP_URL, grant.mcpUrl());
+            if (grant.name() != null && !grant.name().isBlank()) config.put(K_MCP_NAME, grant.name());
+            config.remove(K_PASTED_TOKEN);
+            config.remove(K_PASTED_HEADER);
+            config.remove(K_REFRESH);
+            config.remove(K_EXPIRES);
+            // Les portées d'une connexion précédente ne passent pas à celle-ci : markApi pose les siennes.
+            config.remove(K_GRANTED);
+            config.remove(K_ASKED);
+            config.put(K_OAUTH_ISSUER, grant.issuer());
+            config.put(K_CLIENT_ID, grant.clientId());
+            if (grant.clientSecret() != null && !grant.clientSecret().isBlank()) config.put(K_CLIENT_SECRET, grant.clientSecret());
+            else config.remove(K_CLIENT_SECRET);
+            config.put(K_TOKEN_EP, grant.tokenEndpoint());
+            putOrRemove(config, K_REVOKE_EP, grant.revocationEndpoint());
+            putOrRemove(config, K_CLIENT_SOURCE, grant.clientSource());
+            putOrRemove(config, K_RESOURCE, grant.resource());
+            config.put(K_WRITES, String.valueOf(grant.writes()));
+            applyTokens(config, tokenResponse, null);
+            conn.setConfig(write(config));
+            conn.setState(ConnectionState.CONNECTED);
+            repository.save(conn);
+            if (conn.getId() != null) fresh.remove(conn.getId());
+        } finally {
+            release(conn.getId());
+        }
     }
 
     /**
@@ -234,13 +333,18 @@ public class McpTokenService {
      */
     @Transactional
     public void markApi(ConnectorConnection conn, String kind, String asked, String granted) {
-        Map<String, String> config = read(conn.getConfig());
-        config.put(K_API, kind);
-        putOrRemove(config, K_ASKED, asked);
-        putOrRemove(config, K_GRANTED, keptScopes(granted, asked));
-        conn.setConfig(write(config));
-        repository.save(conn);
-        if (conn.getId() != null) fresh.remove(conn.getId());
+        if (!hold(conn.getId())) throw new IllegalStateException("connexion tenue par un renouvellement");
+        try {
+            Map<String, String> config = read(conn.getConfig());
+            config.put(K_API, kind);
+            putOrRemove(config, K_ASKED, asked);
+            putOrRemove(config, K_GRANTED, keptScopes(granted, asked));
+            conn.setConfig(write(config));
+            repository.save(conn);
+            if (conn.getId() != null) fresh.remove(conn.getId());
+        } finally {
+            release(conn.getId());
+        }
     }
 
     /** L'outil de cette connexion est-il servi par l'API de son éditeur ? Son genre, sinon nul. */

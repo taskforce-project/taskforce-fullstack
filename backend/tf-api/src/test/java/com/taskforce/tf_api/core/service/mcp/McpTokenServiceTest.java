@@ -3,14 +3,24 @@ package com.taskforce.tf_api.core.service.mcp;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronizationUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.taskforce.tf_api.core.enums.ConnectionState;
@@ -22,9 +32,12 @@ import com.taskforce.tf_api.core.repository.ConnectorConnectionRepository;
 import com.taskforce.tf_api.core.service.integration.ConnectorCatalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -190,6 +203,83 @@ class McpTokenServiceTest {
         Map<String, String> config = om.readValue(c.getConfig(), new com.fasterxml.jackson.core.type.TypeReference<>() {});
         assertThat(config).containsEntry("apiKind", "microsoft-graph").containsEntry("apiAsked", "offline_access Files.Read.All")
             .containsEntry("apiScope", "offline_access Files.Read.All");
+    }
+
+    @Test
+    @DisplayName("renew : part de la connexion telle qu'elle est en base, et c'est elle qui s'écrit")
+    void aRenewalStartsFromTheConnectionAsItIsNow() throws Exception {
+        String api = EXPIRED.substring(0, EXPIRED.length() - 1) + ",\"apiKind\":\"microsoft-graph\"";
+        ConnectorConnection held = graph(21L, api + ",\"apiAsked\":\"offline_access Files.ReadWrite.All\","
+            + "\"apiScope\":\"offline_access Files.ReadWrite.All\"}");
+        ConnectorConnection now = graph(21L, api.replace("\"RT\"", "\"RT-NOW\"") + ",\"apiAsked\":\"offline_access Files.Read.All\","
+            + "\"apiScope\":\"offline_access Files.Read.All\"}");
+        when(repository.findById(21L)).thenReturn(Optional.of(now));
+        when(client.postForm(eq("https://as.ex/token"), any())).thenReturn(om.readTree("{\"access_token\":\"NEW\","
+            + "\"expires_in\":3600,\"scope\":\"offline_access Files.Read.All Files.ReadWrite.All\"}"));
+
+        assertThat(service.renew(held)).isEqualTo(McpTokenService.Renewal.renewed("NEW"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> form = ArgumentCaptor.forClass(Map.class);
+        verify(client).postForm(eq("https://as.ex/token"), form.capture());
+        assertThat(form.getValue()).containsEntry("refresh_token", "RT-NOW");
+        verify(repository).save(now);
+        verify(repository, never()).save(held);
+        assertThat(service.grantedScope(now)).isEqualTo("offline_access Files.Read.All");
+        assertThat(held.getConfig()).isEqualTo(now.getConfig());
+    }
+
+    @Test
+    @DisplayName("un renouvellement et une reconnexion de la même connexion ne se croisent pas : la seconde attend que le premier soit validé")
+    void aRenewalAndAReconnectionNeverCross() throws Exception {
+        CountDownLatch inFlight = new CountDownLatch(1);
+        CountDownLatch answer = new CountDownLatch(1);
+        when(client.postForm(eq("https://as.ex/token"), any())).thenAnswer(inv -> {
+            inFlight.countDown();
+            assertThat(answer.await(5, TimeUnit.SECONDS)).isTrue();
+            return om.readTree("{\"access_token\":\"NEW\",\"refresh_token\":\"RT2\",\"expires_in\":3600}");
+        });
+        CountDownLatch renewed = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        CountDownLatch completion = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            Future<Object> renewal = pool.submit(() -> {
+                TransactionSynchronizationManager.initSynchronization();
+                try {
+                    service.renew(conn(EXPIRED));
+                    renewed.countDown();
+                    assertThat(commit.await(5, TimeUnit.SECONDS)).isTrue();
+                    List<TransactionSynchronization> after = TransactionSynchronizationManager.getSynchronizations();
+                    TransactionSynchronizationUtils.invokeAfterCommit(after);
+                    assertThat(completion.await(5, TimeUnit.SECONDS)).isTrue();
+                    TransactionSynchronizationUtils.invokeAfterCompletion(after, TransactionSynchronization.STATUS_COMMITTED);
+                } finally {
+                    TransactionSynchronizationManager.clearSynchronization();
+                }
+                return null;
+            });
+            assertThat(inFlight.await(5, TimeUnit.SECONDS)).isTrue();
+            Future<Object> reconnection = pool.submit(() -> {
+                service.markApi(conn("{}"), "microsoft-graph", "Files.Read.All", "Files.Read.All");
+                return null;
+            });
+
+            // Pendant l'appel au point de jeton, puis jusqu'à la validation du renouvellement, et pas au-delà.
+            assertThatThrownBy(() -> reconnection.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            answer.countDown();
+            assertThat(renewed.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> reconnection.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
+            commit.countDown();
+            reconnection.get(5, TimeUnit.SECONDS);
+            completion.countDown();
+            renewal.get(5, TimeUnit.SECONDS);
+        } finally {
+            pool.shutdownNow();
+        }
+        InOrder order = inOrder(repository);
+        order.verify(repository).save(argThat((ConnectorConnection c) -> c.getConfig().contains("RT2")));
+        order.verify(repository).save(argThat((ConnectorConnection c) -> c.getConfig().contains("apiAsked")));
     }
 
     @Test
