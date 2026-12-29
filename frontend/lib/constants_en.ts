@@ -503,10 +503,10 @@ export const CONSTANTS_EN = {
     // The title of the card for the open work, linked to an account or not.
     thisComputer: "Your work on this computer",
     // {email} is the address of the account, shown as text that can be selected.
-    linkedClosed: "Made with the TaskForce account {email}. Those accounts are closed: the work stays here.",
+    linkedClosed: "Made with the TaskForce account {email}. That account is closed: the work stays here.",
     // Work from an earlier version that the shell couldn't read: it stays on this computer, and we help open it.
     earlierOff: "Work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it, or with any other question. Nothing has been deleted.",
-    // The same, when other work is already listed on this computer.
+    // The same, after the list of other work on this computer, or when the open work is itself from an earlier version.
     earlierOffOther: "Other work from an earlier version is on this computer, and this version can't open it by itself. Write to us at {email} and we'll help you open it, or with any other question. Nothing has been deleted.",
     otherWorkDescriptionOff: "Each person, or each account, keeps their own work here. Opening another work restarts TaskForce on it.",
     openAsLabel: "Open as {name} ({email})",

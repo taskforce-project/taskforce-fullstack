@@ -436,9 +436,18 @@ function DesktopAccountPanel() {
   const linkedEmail = profiles?.current?.email || (account?.signedIn ? account.email : "")
   const [contactBefore, contactAfter = ""] = t.accountsOff.split("{email}")
   const [linkedBefore, linkedAfter = ""] = t.linkedClosed.split("{email}")
-  // Le travail d'avant illisible : « Other » quand un autre travail est déjà listé, et l'adresse où écrire une fois.
+  // Le travail d'avant illisible, avec l'adresse où écrire, une fois : après la liste des autres travaux quand il y en a
+  // une, et « Other » quand un autre travail est listé, ou que le travail ouvert vient lui-même d'une version d'avant.
   const unreadable = profiles?.earlierUnreadable === true
-  const [earlierBefore, earlierAfter = ""] = (profiles?.others.length ? t.earlierOffOther : t.earlierOff).split("{email}")
+  const listed = (profiles?.others.length ?? 0) > 0
+  const [earlierBefore, earlierAfter = ""] = (listed || linkedEmail ? t.earlierOffOther : t.earlierOff).split("{email}")
+  const earlierNote = !online && unreadable ? (
+    <p className="text-sm text-muted-foreground">
+      {earlierBefore}
+      <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
+      {earlierAfter}
+    </p>
+  ) : null
 
   useEffect(() => {
     let current = true
@@ -473,13 +482,7 @@ function DesktopAccountPanel() {
               </p>
             )}
             {workName}
-            {unreadable && (
-              <p className="text-sm text-muted-foreground">
-                {earlierBefore}
-                <a href={`mailto:${TEAM_CONTACT}`} className="select-text text-ink-blue underline">{TEAM_CONTACT}</a>
-                {earlierAfter}
-              </p>
-            )}
+            {!listed && earlierNote}
             {unreadable ? (
               <p className="text-sm text-muted-foreground">{t.accountsOffShort}</p>
             ) : (
@@ -520,7 +523,10 @@ function DesktopAccountPanel() {
       )}
       {profiles && profiles.others.length > 0 && (
         <SectionCard title={t.otherWorkTitle} description={online ? t.otherWorkDescription : t.otherWorkDescriptionOff}>
-          <DesktopOtherWork others={profiles.others} />
+          <div className="flex flex-col gap-5">
+            <DesktopOtherWork others={profiles.others} />
+            {earlierNote}
+          </div>
         </SectionCard>
       )}
       {/* L'offre du poste : gratuite pour une personne seule, l'équipe sinon (le CEO, 06/12/2026). */}

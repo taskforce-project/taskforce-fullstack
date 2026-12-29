@@ -43,9 +43,14 @@ describe("Settings, Account in the desktop app", () => {
 
   /** La carte du travail ouvert. */
   function workCard() {
-    const card = screen.getByRole("heading", { name: t.thisComputer }).closest("section")
-    if (!card) throw new Error("no card for the open work")
-    return card
+    return card(t.thisComputer)
+  }
+
+  /** La carte dont le titre est `title`. */
+  function card(title: string) {
+    const found = screen.getByRole("heading", { name: title }).closest("section")
+    if (!found) throw new Error(`no card titled ${title}`)
+    return found
   }
 
   /** Le paragraphe dont le texte est `text`, son `{email}` remplacé par `address`. */
@@ -94,13 +99,29 @@ describe("Settings, Account in the desktop app", () => {
     expect(within(card).getByText(t.accountsOffShort)).toBeInTheDocument()
   })
 
-  it("with accounts off, calls the work it can't read other work when work is already listed", () => {
+  it("with accounts off, says what it can't read after the list of other work, as other work, and where to write once", () => {
     shell({ current: work(""), others: [bea], earlierUnreadable: true })
     render(<SettingsPanels active="account" />)
 
-    paragraph(t.earlierOffOther, contact)
-    expect(screen.getByRole("heading", { name: t.otherWorkTitle })).toBeInTheDocument()
-    expect(within(workCard()).getAllByRole("link", { name: contact })).toHaveLength(1)
+    const note = paragraph(t.earlierOffOther, contact)
+    const others = card(t.otherWorkTitle)
+    expect(others).toContainElement(note)
+    // The note comes after the list it speaks of.
+    const list = within(others).getByText("Bea")
+    expect(list.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(workCard()).queryByRole("link", { name: contact })).not.toBeInTheDocument()
+    expect(within(workCard()).getByText(t.accountsOffShort)).toBeInTheDocument()
+    expect(screen.getAllByRole("link", { name: contact })).toHaveLength(1)
+  })
+
+  it("with accounts off, calls what it can't read other work when the open work is linked, since it is from an earlier version too", () => {
+    shell({ current: work("ada@example.com"), others: [], earlierUnreadable: true })
+    render(<SettingsPanels active="account" />)
+
+    const card = workCard()
+    paragraph(t.linkedClosed, "ada@example.com")
+    expect(card).toContainElement(paragraph(t.earlierOffOther, contact))
+    expect(within(card).getAllByRole("link", { name: contact })).toHaveLength(1)
   })
 
   it("with accounts off, Privacy & Data says TaskForce needs no account and where to write about one's data", () => {
