@@ -1,6 +1,5 @@
 import { join } from "node:path";
 
-import { API_URL } from "./account";
 import { log } from "./log";
 import { freePort, waitForOk } from "./net";
 import { backendJar, javaPath } from "./paths";
@@ -56,16 +55,15 @@ const PRE_REGISTERED =
   /^(TF_MCP_[A-Z0-9_]+_CLIENT_(ID|SECRET)|TF_GOOGLE_(CLIENT_ID|CLIENT_SECRET|API_KEY|APP_ID)|TF_MICROSOFT_(CLIENT_ID|TENANT))$/;
 
 /**
- * Ce que le backend local sait des connexions aux outils (séance n°22, R154) : l'adresse de retour fixe de la coque, et
- * l'API hébergée qui publie le document de métadonnées client de l'app desktop. Les clients enregistrés
+ * Ce que le backend local sait des connexions aux outils : l'adresse de retour fixe de la coque. Le document de
+ * métadonnées client de l'app desktop est un fichier du site, que le backend nomme sans le lire. Les clients enregistrés
  * d'avance (`TF_MCP_<CLÉ>_CLIENT_ID`, `..._CLIENT_SECRET`) passent de l'environnement de la personne à celui du
  * backend : ils restent sur sa machine.
  */
-export function connectorEnvironment(mcpRedirectUri: string, hostedApi: string = API_URL,
+export function connectorEnvironment(mcpRedirectUri: string,
                                      shell: NodeJS.ProcessEnv = process.env): Record<string, string> {
   const env: Record<string, string> = {
     TF_DESKTOP_MCP_REDIRECT_URI: mcpRedirectUri,
-    TF_DESKTOP_HOSTED_API_URL: hostedApi,
   };
   for (const [name, value] of Object.entries(shell)) {
     if (value && PRE_REGISTERED.test(name)) env[name] = value;
