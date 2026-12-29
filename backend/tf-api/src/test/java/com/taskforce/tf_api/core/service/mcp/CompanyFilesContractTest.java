@@ -420,6 +420,40 @@ class CompanyFilesContractTest {
         assertThat(microsoft.posted).containsExactly("channel General: Shipped", "chat: On it");
     }
 
+    @Test
+    @DisplayName("Teams : une connexion en lecture seule ne propose aucune écriture")
+    void aReadOnlyConnectionOffersNoWrite() {
+        connectMicrosoft(ada, false);
+
+        assertThat(toolsOf(ada)).extracting(AgentTool::name)
+            .contains("microsoft-365__read_channel", "microsoft-365__read_chat")
+            .doesNotContain("microsoft-365__post_channel_message", "microsoft-365__post_chat_message");
+        assertThat(workspaceMcp.serverTools(WS, ada.getId(), "microsoft-365")).extracting(WorkspaceMcpService.McpToolInfo::name)
+            .contains("read_channel", "read_chat").doesNotContain("post_channel_message", "post_chat_message");
+    }
+
+    @Test
+    @DisplayName("Teams : une écriture vérifie à l'appel que la connexion tient sa portée, même quand Microsoft redit les portées déjà accordées")
+    void aWriteChecksItsScopeWhenItRuns() {
+        microsoft.cumulativeConsent = true;
+        connectMicrosoft(ada, true);
+        AgentContext ctx = new AgentContext("acme", WS, ada.getId());
+        AgentTool channel = tool(ada, "microsoft-365__post_channel_message");
+        AgentTool chat = tool(ada, "microsoft-365__post_chat_message");
+
+        connectMicrosoft(ada, false);
+        ConnectorConnection conn = rows.stream().filter(c -> "microsoft-365".equals(c.getConnectorKey())).findFirst().orElseThrow();
+        assertThat(tokens.renew(conn).outcome()).isEqualTo(McpTokenService.Renewal.Outcome.RENEWED);
+
+        assertThat(toolsOf(ada)).extracting(AgentTool::name).contains("microsoft-365__read_channel")
+            .doesNotContain("microsoft-365__post_channel_message", "microsoft-365__post_chat_message");
+        assertThatThrownBy(() -> channel.execute(Map.of("teamId", "team-1", "channelId", "19:general@thread.tacv2",
+            "text", "Shipped"), ctx)).isInstanceOf(BusinessException.class).hasMessageContaining("allow changes");
+        assertThatThrownBy(() -> chat.execute(Map.of("chatId", "19:chat@unq.gbl.spaces", "text", "On it"), ctx))
+            .isInstanceOf(BusinessException.class).hasMessageContaining("allow changes");
+        assertThat(microsoft.posted).isEmpty();
+    }
+
     // ── Microsoft 365 : ranger dans OneDrive ou SharePoint (R156) ────────────
 
     @Test

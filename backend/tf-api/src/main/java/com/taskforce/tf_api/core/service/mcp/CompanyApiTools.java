@@ -22,6 +22,7 @@ import com.taskforce.tf_api.core.enums.ConnectionScope;
 import com.taskforce.tf_api.core.model.ConnectorConnection;
 import com.taskforce.tf_api.core.model.User;
 import com.taskforce.tf_api.core.service.integration.ConnectorCatalog;
+import com.taskforce.tf_api.core.service.integration.ConnectorPreset;
 import com.taskforce.tf_api.core.service.mcp.CompanyConnections.Usable;
 import com.taskforce.tf_api.shared.exception.BusinessException;
 
@@ -77,19 +78,28 @@ public class CompanyApiTools {
     static final Set<String> PERSONAL_CHATS = Set.of("list_chats", "read_chat", "post_chat_message");
 
     /**
+     * La portée que chaque écriture demande à l'éditeur. Une connexion qui ne la tient pas ne propose pas l'outil, et
+     * l'outil la vérifie encore à l'appel : une connexion en lecture seule n'écrit jamais. Un outil d'écriture sans
+     * portée nommée ici ne se sert pas.
+     */
+    static final Map<String, String> WRITE_SCOPES = Map.of(
+        "post_channel_message", "ChannelMessage.Send",
+        "post_chat_message", "ChatMessage.Send");
+
+    /**
      * Les outils d'une connexion servie par l'API de son éditeur, pour cette personne ; aucun pour un genre que TaskForce
      * ne sert pas.
      */
     public List<ExternalMcpTool> toolsFor(ConnectorConnection conn, String kind, Long userId) {
         List<ExternalMcpTool> out = new ArrayList<>();
         Long id = conn.getId();
-        String base = connections.of(conn).base();
+        String key = conn.getConnectorKey();
+        Usable usable = connections.of(conn);
         for (Spec spec : byKind.getOrDefault(kind, List.of())) {
-            if (!servedTo(conn, spec.name(), userId)) continue;
+            if (!servedTo(conn, spec.name(), userId) || !allowed(key, spec.name(), usable)) continue;
             McpClient.ToolDef def = new McpClient.ToolDef(spec.name(), spec.description(), spec.schema(), false);
-            out.add(new CompanyApiTool(conn.getConnectorKey(), base, def, objectMapper,
-                catalog.classOf(conn.getConnectorKey(), spec.name()), conn.getScope(),
-                args -> spec.run().apply(reload(id), args)));
+            out.add(new CompanyApiTool(key, usable.base(), def, objectMapper, catalog.classOf(key, spec.name()),
+                conn.getScope(), args -> run(key, spec, reload(id), args)));
         }
         return out;
     }
@@ -97,8 +107,9 @@ public class CompanyApiTools {
     /** Les outils d'une connexion, pour l'écran de cette personne : nom, description, arguments et classe. */
     public List<WorkspaceMcpService.McpToolInfo> infos(ConnectorConnection conn, String kind, Long userId) {
         List<WorkspaceMcpService.McpToolInfo> out = new ArrayList<>();
+        Usable usable = connections.of(conn);
         for (Spec spec : byKind.getOrDefault(kind, List.of())) {
-            if (!servedTo(conn, spec.name(), userId)) continue;
+            if (!servedTo(conn, spec.name(), userId) || !allowed(conn.getConnectorKey(), spec.name(), usable)) continue;
             out.add(new WorkspaceMcpService.McpToolInfo(spec.name(), spec.description(), spec.schema(),
                 catalog.classOf(conn.getConnectorKey(), spec.name()).reads()));
         }
@@ -113,6 +124,25 @@ public class CompanyApiTools {
         if (!PERSONAL_CHATS.contains(tool) || conn.getScope() != ConnectionScope.WORKSPACE) return true;
         User by = conn.getConnectedBy();
         return by != null && by.getId() != null && by.getId().equals(userId);
+    }
+
+    /**
+     * Cet outil se sert-il par cette connexion ? Une lecture, toujours ; une écriture, seulement quand l'éditeur a accordé
+     * la portée qu'elle demande ({@link #WRITE_SCOPES}).
+     */
+    boolean allowed(String connectorKey, String tool, Usable usable) {
+        if (catalog.classOf(connectorKey, tool).reads()) return true;
+        String scope = WRITE_SCOPES.get(tool);
+        return scope != null && usable.grants(scope);
+    }
+
+    /** L'appel d'un outil, avec la connexion du moment : une écriture qu'elle ne tient plus ne part pas. */
+    private String run(String connectorKey, Spec spec, Usable usable, Map<String, Object> args) {
+        if (!allowed(connectorKey, spec.name(), usable)) {
+            String name = catalog.preset(connectorKey).map(ConnectorPreset::name).orElse("this tool");
+            throw new BusinessException("Reconnect " + name + " and allow changes, so TaskForce can make this change.");
+        }
+        return spec.run().apply(usable, args);
     }
 
     // --- Google Drive ------------------------------------------------------
