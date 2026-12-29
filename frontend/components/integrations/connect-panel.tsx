@@ -93,7 +93,10 @@ export function ConnectPanel({ slug, tool, manager, onChanged, onWide, live = fa
   useEffect(() => () => clearFailure(tool.key), [clearFailure, tool.key])
   // Le dernier geste de cet outil qui a échoué : la phrase reste dans le panneau, pas dans un toast qui passe (R160).
   const failure = useConnectorStore((s) => (s.failure?.key === tool.key ? s.failure : null))
-  const [shared, setShared] = useState(false)
+  // Reconnecter rend le partage que la personne avait fait elle-même ; celui d'une autre se propose, sans être coché.
+  // L'écriture ne se coche jamais pour elle.
+  const reconnecting = tool.state === "NEEDS_RECONNECT"
+  const [shared, setShared] = useState(reconnecting && tool.scope === "WORKSPACE" && tool.yours === true && manager)
   const [allowWrites, setAllowWrites] = useState(false)
   // La clé guidée, quand l'éditeur en propose une : un autre chemin que l'administrateur (GitHub, Stripe).
   const [byKey, setByKey] = useState(false)
@@ -187,7 +190,8 @@ export function ConnectPanel({ slug, tool, manager, onChanged, onWide, live = fa
     return withNote(<LocalStep message={outcome?.message ?? null} busy={busy} onApprove={() => go({ localApproved: true })} />)
   }
 
-  const reconnecting = tool.state === "NEEDS_RECONNECT"
+  const offerWrites = reconnecting && tool.writes === true
+  const offerShare = reconnecting && tool.scope === "WORKSPACE" && tool.yours !== true
   return (
     <div className="flex flex-col gap-3">
       {note}
@@ -201,16 +205,24 @@ export function ConnectPanel({ slug, tool, manager, onChanged, onWide, live = fa
         </details>
       )}
       {tool.writeChoice && (
-        <label className="flex items-start gap-2 text-sm text-foreground">
-          <input type="checkbox" className="mt-1" checked={allowWrites} onChange={(e) => setAllowWrites(e.target.checked)} />
-          <span>{t.allowChanges}<span className="block text-xs text-muted-foreground">{t.allowChangesHelp}</span></span>
-        </label>
+        <>
+          {offerWrites && <p id={`${tool.key}-could-write`} className="text-sm text-foreground">{t.reconnectCouldWrite}</p>}
+          <label className="flex items-start gap-2 text-sm text-foreground">
+            <input type="checkbox" className="mt-1" checked={allowWrites} onChange={(e) => setAllowWrites(e.target.checked)}
+              aria-describedby={offerWrites ? `${tool.key}-could-write` : undefined} />
+            <span>{t.allowChanges}<span className="block text-xs text-muted-foreground">{t.allowChangesHelp}</span></span>
+          </label>
+        </>
       )}
       {manager && (
-        <label className="flex items-start gap-2 text-sm text-foreground">
-          <input type="checkbox" className="mt-1" checked={shared} onChange={(e) => setShared(e.target.checked)} />
-          <span>{t.shareWithWorkspace}<span className="block text-xs text-muted-foreground">{fillText(t.shareWithWorkspaceHelp, { name })}</span></span>
-        </label>
+        <>
+          {offerShare && <p id={`${tool.key}-was-shared`} className="text-sm text-foreground">{t.reconnectWasShared}</p>}
+          <label className="flex items-start gap-2 text-sm text-foreground">
+            <input type="checkbox" className="mt-1" checked={shared} onChange={(e) => setShared(e.target.checked)}
+              aria-describedby={offerShare ? `${tool.key}-was-shared` : undefined} />
+            <span>{t.shareWithWorkspace}<span className="block text-xs text-muted-foreground">{fillText(t.shareWithWorkspaceHelp, { name })}</span></span>
+          </label>
+        </>
       )}
       <DialogFooter>
         {/* La phrase propose une clé : le panneau aussi (R161). */}

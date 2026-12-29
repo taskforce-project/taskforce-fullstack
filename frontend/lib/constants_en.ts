@@ -1640,6 +1640,9 @@ export const CONSTANTS_EN = {
     shareWithWorkspaceHelp: "Everyone in the workspace reads {name} through your account. Use it for a shared source only.",
     allowChanges: "Also let Cortex propose changes",
     allowChangesHelp: "Read only by default. With changes, you still approve each one.",
+    // Reconnecting a tool: what it had, offered again (writing is never ticked for the person)
+    reconnectWasShared: "This tool was shared with the workspace. Tick the box to share it again.",
+    reconnectCouldWrite: "This tool could also make changes. Tick the box to allow it again.",
     // The gesture
     connect: "Connect",
     reconnect: "Reconnect",
