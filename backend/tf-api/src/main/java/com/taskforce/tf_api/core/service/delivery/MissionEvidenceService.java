@@ -658,6 +658,9 @@ public class MissionEvidenceService {
                 if (agent != null && agent.providerUnread() != null && !agent.providerUnread().isEmpty()) {
                     data.put("providerUnread", agent.providerUnread().stream().filter(s -> s != null && !s.isBlank()).map(String::strip).toList());
                 }
+                // La règle par laquelle le runner compte ce que les outils rapportent : dans la chaîne scellée, le vérificateur
+                // ne présume une action sortie que dans un dossier qui la porte. Absente d'un runner plus ancien.
+                if (agent != null && agent.outsideRule() != null) data.put("outsideRule", agent.outsideRule());
                 // Anthropic ne donne pas d'empreinte du modèle servi : la version datée du modèle en tient lieu.
                 data.put("fingerprint", null);
                 data.put("text", EvidenceIntake.clip(event.text(), MAX_TEXT));

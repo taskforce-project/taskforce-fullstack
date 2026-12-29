@@ -21061,6 +21061,12 @@
             },
             "maxItems": 4,
             "minItems": 0
+          },
+          "outsideRule": {
+            "type": "integer",
+            "format": "int32",
+            "maximum": 1000,
+            "minimum": 1
           }
         }
       },

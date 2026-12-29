@@ -677,6 +677,25 @@ class MissionEvidenceServiceTest {
 
             assertThat(data(0).get("providerUnread")).extracting(JsonNode::asText)
                 .containsExactly("windows-registry", "server-managed-settings");
+            assertThat(data(0).has("outsideRule")).isFalse();
+        }
+
+        @Test
+        @DisplayName("la note sur l'agent porte la règle que le runner suit pour ce que les outils rapportent, dans la chaîne scellée")
+        void the_agent_note_carries_the_outside_rule_in_the_sealed_chain() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("agent", null, "Claude Code 2.1.312", null, null, 1, null, null,
+                null, null, new RunnerEventsRequest.Agent("2.1.312", "claude-sonnet-5-20261001", "1b2c3d4e", "anthropic",
+                    "sonnet", List.of(), "launch-configuration", List.of(), 1), null));
+
+            assertThat(data(0).get("outsideRule").asInt()).isEqualTo(1);
+            // L'empreinte de l'événement couvre ses données : elle se refait telle quelle, et sans la marque, elle ne tient plus.
+            DeliveryRunEvidence event = stored.getFirst();
+            ObjectNode kept = (ObjectNode) JSON.readTree(event.getData());
+            assertThat(EvidenceChain.link(event.getPrev(), EvidenceChain.event(event.getSeq(), event.getAt(), event.getType(),
+                event.getActorKind(), event.getActorId(), kept)).get("hash").asText()).isEqualTo(event.getHash());
+            kept.remove("outsideRule");
+            assertThat(EvidenceChain.link(event.getPrev(), EvidenceChain.event(event.getSeq(), event.getAt(), event.getType(),
+                event.getActorKind(), event.getActorId(), kept)).get("hash").asText()).isNotEqualTo(event.getHash());
         }
 
         @Test
