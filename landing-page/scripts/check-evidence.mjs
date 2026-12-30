@@ -9,9 +9,10 @@ import { join, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const RESERVED = /(^|\.)(example\.(com|net|org)|example|test|invalid|localhost)$/i;
-// Le domaine d'une adresse finit par un nom de premier niveau : des lettres, ou un nom international (`xn--`). Un paquet et
-// sa version (`demo@0.1.0`, la ligne de npm dans la sortie des tests) n'en a pas.
-const EMAIL = /[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]+))(?![A-Za-z0-9-])/g;
+// Tout ce qui a la forme d'une adresse se refuse, quoi qu'il suive son domaine. Seul passe un paquet et sa version
+// (`demo@0.1.0`, la ligne de npm dans la sortie des tests) : son dernier morceau n'a que des chiffres.
+const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
+const VERSION_END = /\.[0-9]+$/;
 const PERSONAL_PATH = [
   /[A-Za-z]:[\\/]+Users[\\/]+[^\\/"\s]+/g, // C:\Users\nom
   /(?<![\w.~-])\/Users\/+[^/"\s]+/g, // /Users/nom (macOS), pas src/Users/
@@ -33,7 +34,7 @@ const TOKEN = [
 export function findings(text) {
   const found = [];
   for (const [, domain] of text.matchAll(EMAIL)) {
-    if (!RESERVED.test(domain)) found.push(`an email address at ${domain}`);
+    if (!RESERVED.test(domain) && !VERSION_END.test(domain)) found.push(`an email address at ${domain}`);
   }
   for (const re of PERSONAL_PATH) for (const [hit] of text.matchAll(re)) found.push(`a personal path (${hit.slice(0, 12)}...)`);
   for (const re of TOKEN) for (const [hit] of text.matchAll(re)) found.push(`a token (${hit.slice(0, 6)}...)`);

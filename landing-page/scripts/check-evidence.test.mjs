@@ -12,6 +12,11 @@ describe("check-evidence", () => {
     assert.deepEqual(findings("ada@example.com, bob@team.example, eve@x.test"), []);
   });
 
+  it("refuse une adresse collée à des chiffres ou à un tiret", () => {
+    assert.deepEqual(findings("by x@gmail.com2025"), ["an email address at gmail.com2025"]);
+    assert.deepEqual(findings("by x@gmail.com-old"), ["an email address at gmail.com-old"]);
+  });
+
   it("ne prend pas un paquet et sa version, la ligne de npm dans la sortie des tests, pour une adresse", () => {
     assert.deepEqual(findings("> demo-lims@0.1.0 test\n> node --test"), []);
     assert.deepEqual(findings("added left-pad@1.3.0 and @scope/pkg@10.2.3-beta.1"), []);
