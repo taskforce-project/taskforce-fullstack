@@ -38,7 +38,7 @@ import {
   originRepo, prepareWorktree, pullRequestHead, pullRequestText, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
-import { ConfigGuard, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
+import { ConfigGuard, homeRelative, POLICY_KEY, policyGateKeys, readPolicy } from "./guard.js";
 import { Exposure } from "./harness/exposure.js";
 import { verifiedBundle } from "./harness/verify.js";
 import { startHeartbeat } from "./heartbeat.js";
@@ -326,7 +326,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         held = true;
         result = {
           status: "DONE",
-          summary: cut(`${report}\n\n${upperFirst(BRANCH_MOVED)}. The work stays committed in ${worktree.path}. ${TESTS_COMMIT} Otherwise, run the task again to test it and push it.`, 7900),
+          summary: cut(`${report}\n\n${upperFirst(BRANCH_MOVED)}. ${staysIn(worktree.path)}. ${TESTS_COMMIT} Otherwise, run the task again to test it and push it.`, 7900),
         };
       } else if (!config.push) {
         result = {
@@ -428,7 +428,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         }
         if (!push.go || stop !== null) {
           held = blocked !== null || stop !== null;
-          const what = drifted ? ` The work stays committed in ${worktree.path}: run the task again to test it and push it.`
+          const what = drifted ? ` ${staysIn(worktree.path)}: run the task again to test it and push it.`
             : held ? ` ${settingsHint(worktree.path, "push the branch")}` : "";
           result = {
             status: "DONE",
@@ -583,9 +583,17 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
   }
 }
 
+/**
+ * Où le travail reste, dans une phrase qui entre au dossier de la mission : à partir de `~`, car le dossier se montre à d'autres
+ * et ne porte pas le nom du compte de l'ordinateur. Le journal du runner, lui, reste sur la machine et garde le chemin entier.
+ */
+function staysIn(dir: string): string {
+  return `The work stays committed in ${homeRelative(dir)}`;
+}
+
 /** Ce que fait la personne quand un réglage de git a retenu la branche : le travail reste commité dans le dossier de la mission. */
 function settingsHint(dir: string, then: string): string {
-  return `The work stays committed in ${dir}: check git's settings there (git config --list --show-origin), then ${then} yourself.`;
+  return `${staysIn(dir)}: check git's settings there (git config --list --show-origin), then ${then} yourself.`;
 }
 
 /** `--check` : vérifie chaque maillon sans rien réclamer. Rend false si un maillon bloquant manque. */

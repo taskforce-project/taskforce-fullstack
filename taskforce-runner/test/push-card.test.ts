@@ -153,6 +153,20 @@ function runnerEnv(root: string, url: string): NodeJS.ProcessEnv {
   };
 }
 
+/** Le même environnement, la copie sous le dossier personnel : ce que le runner envoie ne porte pas ce dossier. */
+function homeEnv(root: string, url: string): NodeJS.ProcessEnv {
+  return { ...runnerEnv(root, url), HOME: root, USERPROFILE: root };
+}
+
+/** Aucun envoi à TaskForce ne porte le dossier personnel, donc le nom du compte de l'ordinateur. */
+function assertNoHome(posts: readonly Post[], root: string): void {
+  const home = root.replace(/\\/g, "/").toLowerCase();
+  for (const post of posts) {
+    const sent = (JSON.stringify(post.body) ?? "").replace(/\\+/g, "/").toLowerCase();
+    assert.ok(!sent.includes(home), `${post.path}: ${sent.slice(Math.max(0, sent.indexOf(home) - 120), sent.indexOf(home) + 160)}`);
+  }
+}
+
 /** Le runner, lancé comme l'app le lance, jusqu'à sa sortie. */
 async function runOnce(env: NodeJS.ProcessEnv): Promise<{ code: number | null; output: string }> {
   const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/index.ts", import.meta.url)), "--once"], {
@@ -259,11 +273,12 @@ describe("le commit testé est celui qui part", () => {
         + "console.log('1 passing');\n");
       shim(bin, "npm", join(root, "npm.mjs"));
 
-      const { code, output } = await runOnce(runnerEnv(root, taskforce.url));
+      const { code, output } = await runOnce(homeEnv(root, taskforce.url));
       assert.equal(code, 0, output);
       const result = taskforce.posts.find((post) => post.path === "/delivery/runner/runs/7/result")?.body as RunResult | undefined;
       assert.equal(result?.status, "DONE", output);
-      assert.match(result?.summary ?? "", /The branch changed while the tests ran, so TaskForce pushed nothing\. The work stays committed in /);
+      assert.match(result?.summary ?? "", /The branch changed while the tests ran, so TaskForce pushed nothing\. The work stays committed in ~\//);
+      assertNoHome(taskforce.posts, root);
       assert.equal(result?.resultUrl, undefined);
       // Rien n'est parti : le dépôt n'a que sa branche de départ, et aucune carte n'a été demandée pour la poussée.
       assert.equal(execFileSync("git", ["-C", origin, "for-each-ref", "--format=%(refname)", "refs/heads"], { encoding: "utf8" }).trim(), "refs/heads/main");
@@ -277,7 +292,7 @@ describe("le commit testé est celui qui part", () => {
       assert.deepEqual({ effect: exit?.effect, text: exit?.text },
         { effect: "deny", text: "the branch changed while the tests ran, so TaskForce pushed nothing" }, JSON.stringify(events));
       assert.match(result?.summary ?? "", /If the project's test command makes commits, change it in the project's settings, under “Tests after an agent's work”, then run the task again\./);
-      const kept = /The work stays committed in (.+?)\. If the project's/.exec(result?.summary ?? "")?.[1] ?? "";
+      const kept = (/The work stays committed in (.+?)\. If the project's/.exec(result?.summary ?? "")?.[1] ?? "").replace(/^~/, () => root);
       assert.equal(execFileSync("git", ["-C", kept, "log", "-1", "--format=%s", "HEAD"], { encoding: "utf8" }).trim(), "From the tests");
       assert.equal(result?.head, execFileSync("git", ["-C", kept, "rev-parse", "HEAD~1"], { encoding: "utf8" }).trim());
     } finally {
@@ -319,12 +334,13 @@ describe("le commit testé est celui qui part", () => {
           + "console.log('1 passing');\n");
         shim(bin, "npm", join(root, "npm.mjs"));
 
-        const { code, output } = await runOnce(runnerEnv(root, taskforce.url));
+        const { code, output } = await runOnce(homeEnv(root, taskforce.url));
         assert.equal(code, 0, output);
         assert.ok(added, output);
         const result = taskforce.posts.find((post) => post.path === "/delivery/runner/runs/7/result")?.body as RunResult | undefined;
         assert.equal(result?.status, "DONE", output);
-        assert.match(result?.summary ?? "", /not pushed: the branch changed after TaskForce read it, so TaskForce pushed nothing\. The work stays committed in /);
+        assert.match(result?.summary ?? "", /not pushed: the branch changed after TaskForce read it, so TaskForce pushed nothing\. The work stays committed in ~\//);
+        assertNoHome(taskforce.posts, root);
         assert.equal(result?.resultUrl, undefined);
         assert.equal(execFileSync("git", ["-C", origin, "for-each-ref", "--format=%(refname)", "refs/heads"], { encoding: "utf8" }).trim(), "refs/heads/main");
         const asked = taskforce.posts.filter((post) => post.method === "POST" && post.path === "/delivery/runner/runs/7/approvals")
