@@ -501,6 +501,33 @@ describe("remettre un fichier comme avant (R139), sur un vrai dépôt", () => {
     }
   });
 
+  it("un travail non commité sur ce chemin : le retour se refuse, dit pourquoi, et le travail reste", async () => {
+    const { wt, cleanup } = await mission();
+    try {
+      const head = git(wt.path, "rev-parse", "HEAD");
+      writeFileSync(join(wt.path, "a.txt"), "not committed\n");
+      await assert.rejects(revertFile(wt.path, wt.baseSha, "a.txt"), /changes in the mission's copy that are not committed, and putting it back would lose them/);
+      assert.equal(readFileSync(join(wt.path, "a.txt"), "utf8"), "not committed\n");
+      assert.equal(git(wt.path, "rev-parse", "HEAD"), head);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("un travail non commité sous ce dossier : le retour se refuse aussi, et le travail reste", async () => {
+    const { wt, cleanup } = await mission();
+    try {
+      const base = commitFiles(wt.path, { "d/x.txt": "x\n" });
+      const head = commitFiles(wt.path, { "d/x.txt": "x, changed\n" });
+      writeFileSync(join(wt.path, "d", "x.txt"), "not committed\n");
+      await assert.rejects(revertFile(wt.path, base, "d"), /not committed, and putting it back would lose them/);
+      assert.equal(readFileSync(join(wt.path, "d", "x.txt"), "utf8"), "not committed\n");
+      assert.equal(git(wt.path, "rev-parse", "HEAD"), head);
+    } finally {
+      cleanup();
+    }
+  });
+
   it("un fichier suivi nommé HEAD~1 ne gêne pas le retour", async () => {
     const { wt, cleanup } = await mission();
     try {

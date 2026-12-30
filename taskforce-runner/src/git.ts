@@ -320,13 +320,16 @@ function stoppedRevert(left: readonly string[]): Error {
 /**
  * Remet un fichier dans son état d'avant la mission (R139), sur la branche de la mission, et rien d'autre : un commit qui
  * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient. Le chemin se
- * prend à la lettre ; avant le commit, seul ce chemin a changé, sinon rien ne se commite et le reste est remis.
+ * prend à la lettre ; avant le commit, seul ce chemin a changé, sinon rien ne se commite et le reste est remis. Un chemin
+ * qui porte un travail non commité ne se remet pas : ce travail serait perdu.
  */
 export async function revertFile(dir: string, baseSha: string, path: string): Promise<RevertOutcome> {
   if (!isSafeRepoPath(path)) throw new Error("This file can't be put back: its path is not one of the repository.");
   if (!isCommitSha(baseSha)) throw new Error("The mission has no known starting point.");
   const before = await pendingPaths(dir);
   if (before === null) throw new Error("This file can't be put back: the state of the mission's copy can't be read.");
+  // Un travail non commité sur ce chemin, ou sous lui, serait perdu : le retour ne se fait pas, et le message dit pourquoi.
+  if ([...before].some((pending) => pending === path || pending.startsWith(`${path}/`))) throw new Error("This file can't be put back: it has changes in the mission's copy that are not committed, and putting it back would lose them.");
   const existedBefore = (await run("git", ["-C", dir, LITERAL, "ls-tree", "--name-only", baseSha, "--", path])).stdout.trim() !== "";
   if (existedBefore) {
     const otherLfsConfig = existsSync(join(dir, ".lfsconfig")) && await lfsConfigChanged(dir, baseSha);
