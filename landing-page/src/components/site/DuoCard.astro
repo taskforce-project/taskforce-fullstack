@@ -51,7 +51,7 @@ const { title, text, art, paint, points, brand, kicker, id, delay = 0 } = Astro.
     }
   </div>
   <div class="duo-stage mt-auto px-3 pt-7 sm:px-7 sm:pt-9">
-    {paint && <Backdrop name={paint} class="inset-0" parallax={0} />}
+    {paint && <Backdrop name={paint} class="inset-0" parallax={0} sizes="(min-width: 1024px) 50vw, 100vw" />}
     <Vignette client:visible art={art} bare className="-mb-6 sm:-mb-8" />
   </div>
 </article>
