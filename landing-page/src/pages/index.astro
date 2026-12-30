@@ -48,13 +48,13 @@ const PROMISES: RuleItem[] = [
     icon: FileSearch,
     tint: "bg-tint-green text-ink-green",
     title: "Context comes with the task",
-    text: "Before they start, agents search your workspace's knowledge for the decisions and conventions that relate to the task.",
+    text: "Before it starts, Claude Code searches your workspace's knowledge for the decisions and conventions that relate to the task.",
   },
   {
     icon: Eye,
     tint: "bg-tint-blue text-ink-blue",
     title: "Every step in plain sight",
-    text: "Follow what the agent reads, edits and runs, live, on the issue it is working on.",
+    text: "Follow what Claude Code reads, edits and runs, live, on the issue it is working on.",
   },
   {
     icon: ShieldCheck,
@@ -204,12 +204,12 @@ const FAQ: FaqItem[] = [
         <DuoCard
           paint="home"
           title="You write the issue"
-          text="Plan it on the board or in a cycle, the way you deliver. Its description and comments go to the agent with it."
+          text="Plan it on the board or in a cycle, the way you deliver. Its description goes to the agent with it."
           art="board"
         />
         <DuoCard
           title="An agent does the work"
-          text="Assign it to Claude Code or GitHub Copilot, then follow each file it reads and each command it runs, on the issue."
+          text="Assign it to Claude Code, and follow each file it reads and each command it runs, on the issue. Or to GitHub Copilot, in GitHub's cloud."
           art="live"
           delay={100}
         />
@@ -234,7 +234,7 @@ const FAQ: FaqItem[] = [
     <div class="container-site">
       <div class="flex flex-col items-center text-center">
         <h2 class="t-h2 max-w-3xl" data-words>Stay in control <span class="t-word">without watching every step.</span></h2>
-        <p class="t-lead mt-6 max-w-2xl" data-reveal style="--d: 250ms">Agents ask before anything outside their limits, and their work comes back to you.</p>
+        <p class="t-lead mt-6 max-w-2xl" data-reveal style="--d: 250ms">On your computer, the agent asks before anything outside its limits. Its work comes back to you.</p>
       </div>
       <div class="mt-14 grid gap-x-6 gap-y-12 sm:mt-16 md:grid-cols-3">
         <BentoCard
