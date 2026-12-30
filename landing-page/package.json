@@ -11,7 +11,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
-    "check:evidence": "node scripts/check-evidence.mjs"
+    "check:evidence": "node --test scripts/check-evidence.test.mjs && node scripts/check-evidence.mjs"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.1.2",

@@ -6,9 +6,12 @@
 //   node scripts/check-evidence.mjs [fichier ou dossier...]   (par défaut : src/lib/evidence)
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const RESERVED = /(^|\.)(example\.(com|net|org)|example|test|invalid|localhost)$/i;
-const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)/g;
+// Le domaine d'une adresse finit par un nom de premier niveau : des lettres, ou un nom international (`xn--`). Un paquet et
+// sa version (`demo@0.1.0`, la ligne de npm dans la sortie des tests) n'en a pas.
+const EMAIL = /[A-Za-z0-9._%+-]+@((?:[A-Za-z0-9-]+\.)+(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]+))(?![A-Za-z0-9-])/g;
 const PERSONAL_PATH = [
   /[A-Za-z]:[\\/]+Users[\\/]+[^\\/"\s]+/g, // C:\Users\nom
   /(?<![\w.~-])\/Users\/+[^/"\s]+/g, // /Users/nom (macOS), pas src/Users/
@@ -44,16 +47,21 @@ function dossiers(path) {
     .map((name) => join(path, name));
 }
 
-const paths = process.argv.slice(2);
-const files = (paths.length > 0 ? paths : ["src/lib/evidence"]).flatMap(dossiers);
-let bad = 0;
-for (const file of files) {
-  const found = findings(readFileSync(file, "utf8"));
-  for (const what of new Set(found)) console.error(`${relative(process.cwd(), file)}: ${what}`);
-  if (found.length > 0) bad += 1;
+function main() {
+  const paths = process.argv.slice(2);
+  const files = (paths.length > 0 ? paths : ["src/lib/evidence"]).flatMap(dossiers);
+  let bad = 0;
+  for (const file of files) {
+    const found = findings(readFileSync(file, "utf8"));
+    for (const what of new Set(found)) console.error(`${relative(process.cwd(), file)}: ${what}`);
+    if (found.length > 0) bad += 1;
+  }
+  if (bad > 0) {
+    console.error(`${bad} evidence file(s) carry something personal: record the mission again with neutral names.`);
+    process.exit(1);
+  }
+  console.log(`${files.length} evidence file(s) carry no personal path, address or token`);
 }
-if (bad > 0) {
-  console.error(`${bad} evidence file(s) carry something personal: record the mission again with neutral names.`);
-  process.exit(1);
-}
-console.log(`${files.length} evidence file(s) carry no personal path, address or token`);
+
+// Lancé, il contrôle ; importé (par son essai), il ne fait rien.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
