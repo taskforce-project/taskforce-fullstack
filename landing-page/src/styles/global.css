@@ -579,11 +579,13 @@
   .backdrop-veil-center {
     background: radial-gradient(58% 52% at 50% 46%, rgb(255 255 255 / 0.66) 0%, rgb(255 255 255 / 0.3) 50%, rgb(255 255 255 / 0) 80%);
   }
-  /* Sur téléphone, le texte occupe presque toute la largeur : le voile s'élargit. */
+  /* Sur téléphone, et au milieu d'une bande jusqu'à la tablette, le texte occupe presque toute la largeur : le voile s'élargit. */
   @media (max-width: 639px) {
     .backdrop-veil-top {
       background: radial-gradient(130% 58% at 50% 40%, rgb(255 255 255 / 0.7) 0%, rgb(255 255 255 / 0.46) 58%, rgb(255 255 255 / 0) 92%);
     }
+  }
+  @media (max-width: 1023px) {
     .backdrop-veil-center {
       background: radial-gradient(120% 55% at 50% 46%, rgb(255 255 255 / 0.72) 0%, rgb(255 255 255 / 0.36) 55%, rgb(255 255 255 / 0) 88%);
     }
