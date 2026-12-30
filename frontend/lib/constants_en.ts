@@ -1027,6 +1027,8 @@ export const CONSTANTS_EN = {
   // My Work page
   settings: {
     title: "Settings",
+    // Read by a screen reader when the dialog opens, after its title.
+    description: "Choose a section to see its settings.",
     profile: "Profile",
     account: "Account",
     notifications: "Notifications",
