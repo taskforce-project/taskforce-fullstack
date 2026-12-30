@@ -59,8 +59,8 @@ export interface CardDefinition {
 export const CARD_DEFINITIONS: readonly CardDefinition[] = [
   {
     type: "ops-health",
-    label: "Operations health",
-    description: "Breakdown of healthy / at-risk / critical / paused operations.",
+    label: "Project health",
+    description: "Breakdown of healthy / at-risk / critical / paused projects.",
     icon: HeartPulse,
     defaultSize: "1",
   },
@@ -78,7 +78,7 @@ export const CARD_DEFINITIONS: readonly CardDefinition[] = [
   {
     type: "needs-attention",
     label: "Needs attention",
-    description: "At-risk or critical operations that need action.",
+    description: "At-risk or critical projects that need action.",
     icon: AlertTriangle,
     defaultSize: "1",
   },
@@ -106,14 +106,14 @@ export const CARD_DEFINITIONS: readonly CardDefinition[] = [
   {
     type: "kpi-open",
     label: "Open issues",
-    description: "Work in progress, across all operations.",
+    description: "Work in progress, across all projects.",
     icon: CircleDot,
     defaultSize: "1",
   },
   {
     type: "burndown",
     label: "Burndown",
-    description: "Remaining vs the sprint's ideal trajectory.",
+    description: "Remaining vs the cycle's ideal trajectory.",
     icon: TrendingDown,
     defaultSize: "2",
   },

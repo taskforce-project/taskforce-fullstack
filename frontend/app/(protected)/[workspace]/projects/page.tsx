@@ -109,7 +109,7 @@ function deriveRiskSignal(project: Project): string | null {
   if (daysSinceUpdate > 14) return `No updates in ${Math.round(daysSinceUpdate)} days`
   if (daysSinceUpdate > 7) return "No updates in 7+ days"
   if (ratio > 0.7) return "High open-issue ratio"
-  return "Sprint at risk"
+  return "Cycle at risk"
 }
 
 function progressPct(project: Project): number {
@@ -226,7 +226,7 @@ function StatsStrip({
   return (
     <SectionCard title="Overview" bodyClassName="p-0">
       <MetricSplit>
-        <Metric label="Total operations" value={total} />
+        <Metric label="Total projects" value={total} />
         <Metric label="Active" value={active} valueClassName="text-ink-green" />
         <Metric
           label="At risk"
@@ -363,7 +363,7 @@ function OperationRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
               <DropdownMenuItem onClick={() => setEditOpen(true)}>
-                Edit operation
+                Edit project
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => router.push(`/${slug}/projects/${project.id}/settings`)}>
                 Settings
@@ -495,7 +495,7 @@ function EmptyState({ isSearch }: { readonly isSearch: boolean }) {
       {isSearch ? (
         <>
           <Search className="size-8 text-subtle" />
-          <p className="text-sm font-medium text-muted-foreground">No operations match your search</p>
+          <p className="text-sm font-medium text-muted-foreground">No projects match your search</p>
         </>
       ) : (
         <>
@@ -503,12 +503,12 @@ function EmptyState({ isSearch }: { readonly isSearch: boolean }) {
             <Zap className="size-5 text-muted-foreground" />
           </div>
           <div className="space-y-1">
-            <p className="text-sm font-semibold text-foreground">No active operations</p>
-            <p className="text-xs text-muted-foreground">Create your first operation to start tracking work</p>
+            <p className="text-sm font-semibold text-foreground">No active projects</p>
+            <p className="text-xs text-muted-foreground">Create your first project to start tracking work</p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button size="sm" className="gap-1.5" onClick={() => openCreateProject()}>
-              <Plus className="size-3.5" /> New Operation
+              <Plus className="size-3.5" /> {CONSTANTS_EN.window.newProject}
             </Button>
           </div>
         </>
@@ -598,7 +598,7 @@ export default function ProjectsPage() {
         actions={
           <div className="flex items-center gap-2">
             <Button size="sm" className="gap-1.5" onClick={() => openCreateProject()}>
-              <Plus className="size-4" /> New Operation
+              <Plus className="size-4" /> {CONSTANTS_EN.window.newProject}
             </Button>
           </div>
         }
@@ -622,14 +622,14 @@ export default function ProjectsPage() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search operations…"
+            placeholder="Search projects…"
             className="h-control pl-8"
           />
         </div>
         <div className="ml-auto flex items-center gap-2">
           {!isLoading && (
             <span className="hidden text-sm text-muted-foreground @md:inline">
-              {sorted.length} operation{sorted.length !== 1 ? "s" : ""}
+              {sorted.length} project{sorted.length !== 1 ? "s" : ""}
             </span>
           )}
           {/* Tri */}
@@ -704,7 +704,7 @@ export default function ProjectsPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>Operation</TableHead>
+                <TableHead>Project</TableHead>
                 <TableHead>Health</TableHead>
                 <TableHead className="hidden @3xl:table-cell">Activity</TableHead>
                 <TableHead className="hidden @xl:table-cell">Signal</TableHead>

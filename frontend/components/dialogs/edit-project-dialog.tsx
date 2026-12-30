@@ -66,10 +66,10 @@ export function EditProjectDialog({ project, slug, open, onOpenChange }: EditPro
       // Le store avale l'erreur et renvoie null en cas d'echec (ex. refus VIEWER) : on
       // branche sur le retour, sinon le toast de succes s'affiche meme quand rien n'a change.
       if (!updated) {
-        toast.error("Couldn't update the operation")
+        toast.error("Couldn't update the project")
         return
       }
-      toast.success("Operation updated")
+      toast.success("Project updated")
       onOpenChange(false)
     } catch {
       toast.error("Update failed")
@@ -82,7 +82,7 @@ export function EditProjectDialog({ project, slug, open, onOpenChange }: EditPro
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent onCloseAutoFocus={focusReturn.onCloseAutoFocus}>
         <DialogHeader>
-          <DialogTitle>Edit operation</DialogTitle>
+          <DialogTitle>Edit project</DialogTitle>
           <DialogDescription>
             Project-wide info. Technical settings live in the Settings tab.
           </DialogDescription>
@@ -95,7 +95,7 @@ export function EditProjectDialog({ project, slug, open, onOpenChange }: EditPro
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Operation name"
+              placeholder="Project name"
               autoFocus
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSave() } }}
             />

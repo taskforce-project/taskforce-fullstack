@@ -164,7 +164,7 @@ const ISSUE_COLUMNS: DataTableColumn<Issue>[] = [
 
 const CYCLE_COLUMNS: DataTableColumn<Cycle>[] = [
   {
-    key: "title", header: "Sprint", icon: <RefreshCw className="size-3" />,
+    key: "title", header: "Cycle", icon: <RefreshCw className="size-3" />,
     render: (c) => <span className="text-sm font-medium text-foreground">{c.title}</span>,
     sortValue: (c) => c.title.toLowerCase(),
     listCell: (c) => c.title,
@@ -383,7 +383,7 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
   return (
     <PageContainer className="@container">
       <PageHeader
-        description="Issues and sprints assigned to you"
+        description="Issues and cycles assigned to you"
         actions={
           <RefreshControl
             lastSyncAt={lastSyncAt}
@@ -400,7 +400,7 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
           {/* Compteur = nombre de lignes affichées, comme les deux autres onglets. Il montrait le
               nombre de sprints ACTIFS alors que la table les liste tous : « Sprints 2 » au-dessus
               d'une liste de 12. */}
-          <TabsTrigger value="sprints" aria-controls={undefined} className="gap-1.5">Sprints<span className="font-normal tabular-nums">{myCycles.length}</span></TabsTrigger>
+          <TabsTrigger value="sprints" aria-controls={undefined} className="gap-1.5">{CONSTANTS_EN.window.cycles}<span className="font-normal tabular-nums">{myCycles.length}</span></TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -419,13 +419,13 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
           </QueueSection>
         )}
         {(tab === "all" || tab === "sprints") && (
-          <QueueSection label="Sprints" count={myCycles.length}>
+          <QueueSection label={CONSTANTS_EN.window.cycles} count={myCycles.length}>
             <DataTable
               columns={CYCLE_COLUMNS}
               data={myCycles}
               rowKey={(c) => c.id}
               onRowClick={(c) => router.push(c.url)}
-              emptyMessage="No sprints in your projects."
+              emptyMessage="No cycles in your projects."
             />
           </QueueSection>
         )}

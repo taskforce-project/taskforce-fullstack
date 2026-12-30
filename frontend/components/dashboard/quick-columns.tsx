@@ -14,6 +14,7 @@ import { useNotificationStore } from "@/lib/store/notification-store"
 import { listMyIssuesQuiet } from "@/lib/api/dashboard-card-service"
 import type { Issue } from "@/lib/api/issue-service"
 import { parseServerDate } from "@/lib/utils/server-date"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 
 const MAX_ROWS = 5
 
@@ -55,12 +56,12 @@ function OperationsColumn() {
     .slice(0, MAX_ROWS)
 
   return (
-    <SectionCard title="Operations" href="./projects" bodyClassName="p-0">
+    <SectionCard title={CONSTANTS_EN.window.projects} href="./projects" bodyClassName="p-0">
       {isLoading && projects.length === 0 ? (
         <ColumnSkeleton />
       ) : (
         <div className="flex h-full flex-col">
-          {rows.length === 0 && <ColumnEmpty message="No operations yet" />}
+          {rows.length === 0 && <ColumnEmpty message="No projects yet" />}
           {rows.map((p) => (
             <Link key={p.id} href={`./projects/${p.id}`} className={ROW_CLASS}>
               <ProjectIcon iconUrl={p.iconUrl} name={p.name} color={p.color} size={22} />
@@ -78,7 +79,7 @@ function OperationsColumn() {
               onClick={() => openCreateProject()}
               className="flex w-full items-center justify-center gap-1.5 rounded-lg py-2 text-xs text-muted-foreground transition-colors hover:text-primary bg-block-soft hover:bg-block-hover"
             >
-              <Plus className="size-3.5" /> Create an operation
+              <Plus className="size-3.5" /> Create a project
             </button>
           </div>
         </div>
@@ -122,11 +123,11 @@ function MyQueueColumn({ slug }: { readonly slug: string }) {
     .slice(0, MAX_ROWS)
 
   return (
-    <SectionCard title="My queue" href="./my-work" bodyClassName="p-0">
+    <SectionCard title={CONSTANTS_EN.window.myWork} href="./my-work" bodyClassName="p-0">
       {issues === null ? (
         <ColumnSkeleton />
       ) : open.length === 0 ? (
-        <ColumnEmpty message={failed ? "Queue unavailable right now" : "No assigned tasks"} />
+        <ColumnEmpty message={failed ? "Your work is unavailable right now" : "No assigned tasks"} />
       ) : (
         open.map((i) => (
           // Board du projet + sheet ouverte (`?issue=`) - même cible que My Work.

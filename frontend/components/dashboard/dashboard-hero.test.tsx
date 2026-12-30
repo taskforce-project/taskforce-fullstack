@@ -16,7 +16,7 @@ import type { Project } from "@/lib/api/project-service"
 
 type User = ReturnType<typeof userEvent.setup>
 
-const field = () => screen.getByRole("textbox", { name: /search an operation/i })
+const field = () => screen.getByRole("textbox", { name: /search a project/i })
 
 async function openWith(user: User, query: string) {
   await user.click(field())
@@ -59,8 +59,8 @@ describe("DashboardHero - palette inline", () => {
   })
 
   it.each([
-    { how: "un clic sur une opération", query: "apo", pick: (user: User) => user.click(screen.getByText("Apollo")), path: "/acme/projects/7" },
-    { how: "Entrée sur la ligne surlignée", query: "inbox", pick: (user: User) => user.keyboard("{Enter}"), path: "/acme/inbox" },
+    { how: "un clic sur un projet", query: "apo", pick: (user: User) => user.click(screen.getByText("Apollo")), path: "/acme/projects/7" },
+    { how: "Entrée sur la ligne surlignée", query: "waiting", pick: (user: User) => user.keyboard("{Enter}"), path: "/acme/inbox" },
   ])("ouvre la page choisie par $how et sort du champ", async ({ query, pick, path }) => {
     const user = userEvent.setup()
     render(<DashboardHero displayName="Ada" />)
@@ -75,7 +75,7 @@ describe("DashboardHero - palette inline", () => {
 
   it.each([
     { label: "Settings", isOpen: () => useSettingsStore.getState().open },
-    { label: "Create an operation", isOpen: () => useCreateProjectStore.getState().open },
+    { label: "Create a project", isOpen: () => useCreateProjectStore.getState().open },
   ])("lance l'action $label et sort du champ", async ({ label, isOpen }) => {
     const user = userEvent.setup()
     render(<DashboardHero displayName="Ada" />)

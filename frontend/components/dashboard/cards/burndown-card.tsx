@@ -40,7 +40,7 @@ export function BurndownCard({ slug, refreshToken }: DashboardCardBodyProps) {
 
   if (loading) return <CardSkeleton />
   if (error) return <CardError onRetry={() => setRetry((n) => n + 1)} />
-  if (points.length === 0) return <CardEmpty message="No sprint in progress" />
+  if (points.length === 0) return <CardEmpty message="No cycle in progress" />
 
   const remaining = points.at(-1)?.remaining ?? 0
 

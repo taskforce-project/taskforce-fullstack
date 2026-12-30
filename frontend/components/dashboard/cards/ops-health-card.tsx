@@ -25,7 +25,7 @@ export function OpsHealthCard({ slug, refreshToken }: DashboardCardBodyProps) {
 
   if (isLoading && projects.length === 0) return <CardSkeleton />
   if (error && projects.length === 0) return <CardError onRetry={() => void fetchProjects(slug)} />
-  if (projects.length === 0) return <CardEmpty message="No operations yet" />
+  if (projects.length === 0) return <CardEmpty message="No projects yet" />
 
   const health = healthCounts(projects)
   const atRisk = health.atRisk + health.critical
@@ -46,7 +46,7 @@ export function OpsHealthCard({ slug, refreshToken }: DashboardCardBodyProps) {
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-2xs text-muted-foreground">
-          <span>Operations health</span>
+          <span>Project health</span>
           <span className="tabular-nums">
             {health.healthy} healthy · {atRisk} at risk · {health.paused} paused
           </span>

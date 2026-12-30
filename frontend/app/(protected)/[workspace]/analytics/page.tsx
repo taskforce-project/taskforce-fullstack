@@ -156,7 +156,7 @@ export default function AnalyticsPage() {
   return (
     <PageContainer>
       <PageHeader
-        description="What the AI observes about your operations - and what it recommends doing next."
+        description="What the AI observes about your projects - and what it recommends doing next."
       />
 
       {/* Contexte : le sélecteur pilote toute la page, il doit se voir. */}

@@ -14,6 +14,7 @@ import { useSettingsStore } from "@/lib/store/settings-store"
 import { useCreateProjectStore } from "@/lib/store/create-project-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useModKeyLabel } from "@/lib/hooks/use-mod-key"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { DESKTOP_HIDDEN_CONNECTORS, IS_DESKTOP } from "@/lib/desktop"
 
 /** Connecteurs mis en avant dans la pilule (clés du catalogue - cf. ConnectorCatalog.java). */
@@ -24,17 +25,19 @@ const PILL_TOOLS = [
   { slug: "linear", name: "Linear" },
 ] as const
 
-/** Même contenu que la palette Ctrl+K - navigation (les actions spéciales sont ajoutées à part). */
+const MENU = CONSTANTS_EN.window
+
+/** Même contenu que la palette Ctrl+K - navigation, avec les mots du menu (les actions spéciales sont ajoutées à part). */
 const NAV_ITEMS = [
-  { label: "Dashboard", path: "/dashboard", icon: LayoutDashboard },
-  { label: "Inbox", path: "/inbox", icon: Inbox },
-  { label: "My work", path: "/my-work", icon: ClipboardCheck },
-  { label: "Operations", path: "/projects", icon: FolderKanban },
+  { label: MENU.dashboard, path: "/dashboard", icon: LayoutDashboard },
+  { label: MENU.waitingForYou, path: "/inbox", icon: Inbox },
+  { label: MENU.myWork, path: "/my-work", icon: ClipboardCheck },
+  { label: MENU.projects, path: "/projects", icon: FolderKanban },
   { label: "Issues", path: "/my-work/issues", icon: CircleDot },
-  { label: "Cycles", path: "/cycles", icon: Repeat },
+  { label: MENU.cycles, path: "/cycles", icon: Repeat },
   // App desktop : pas de membres, on y travaille seul avec ses agents.
-  ...(IS_DESKTOP ? [] : [{ label: "Members", path: "/members", icon: Users }] as const),
-  { label: "Intelligence", path: "/analytics", icon: Activity },
+  ...(IS_DESKTOP ? [] : [{ label: MENU.members, path: "/members", icon: Users }] as const),
+  { label: MENU.analytics, path: "/analytics", icon: Activity },
 ] as const
 
 function greetingFor(hour: number): string {
@@ -96,7 +99,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
 
   // Actions spéciales (pas de simple navigation) - mêmes que dans la palette Ctrl+K.
   const ACTIONS = useMemo(() => [
-    { label: "Create an operation", icon: Plus, run: () => { openCreateProject(); reset() } },
+    { label: "Create a project", icon: Plus, run: () => { openCreateProject(); reset() } },
     { label: "Settings", icon: Settings, run: () => { openSettings(); reset() } },
   ], [openCreateProject, openSettings])
 
@@ -109,10 +112,10 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
     [query, projects],
   )
 
-  // Liste APLATIE (opérations, navigation, actions) : une seule séquence pour les flèches.
+  // Liste APLATIE (projets, navigation, actions) : une seule séquence pour les flèches.
   const rows: Row[] = []
   projMatches.forEach((p) => rows.push({
-    key: `p-${p.id}`, section: "Operations",
+    key: `p-${p.id}`, section: MENU.projects,
     icon: <ProjectIcon iconUrl={p.iconUrl} name={p.name} color={p.color} size={20} className="shrink-0 rounded" />,
     label: p.name,
     trailing: <span className="shrink-0 font-mono text-2xs uppercase text-muted-foreground">{p.identifier}</span>,
@@ -190,8 +193,8 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
               else if (e.key === "Enter") { e.preventDefault(); rows[activeIdx]?.run() }
               else if (e.key === "Escape") reset()
             }}
-            aria-label="Search an operation, an action, a page"
-            placeholder="Search an operation, an issue, an action…"
+            aria-label="Search a project, an action, a page"
+            placeholder="Search a project, an issue, an action…"
             className="min-w-0 flex-1 bg-transparent text-left text-foreground outline-none placeholder:text-muted-foreground"
           />
           <kbd className="hidden shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-2xs font-medium text-muted-foreground sm:flex bg-block">

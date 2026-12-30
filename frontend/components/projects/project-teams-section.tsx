@@ -157,7 +157,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold text-foreground">Members &amp; teams</h3>
-          <p className="text-xs text-muted-foreground">Invite new people or group them into teams, without leaving the operation.</p>
+          <p className="text-xs text-muted-foreground">Invite new people or group them into teams, without leaving the project.</p>
         </div>
         <ProjectInviteDialog workspace={workspace} projectId={projectId} onInvited={() => { void reloadTeams() }} />
       </div>
@@ -186,7 +186,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
           </div>
           <div className="space-y-0.5">
             <p className="text-sm font-medium text-foreground">No teams</p>
-            <p className="text-xs text-muted-foreground">Create one above to group members and link it to the operation.</p>
+            <p className="text-xs text-muted-foreground">Create one above to group members and link it to the project.</p>
           </div>
         </div>
       ) : (
@@ -244,7 +244,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                     className="h-7 gap-1.5 text-xs"
                     onClick={() => toggleProject(team)}
                   >
-                    {isLinked ? "Unlink" : "Link to operation"}
+                    {isLinked ? "Unlink" : "Link to project"}
                   </Button>
                   <Button
                     size="sm"

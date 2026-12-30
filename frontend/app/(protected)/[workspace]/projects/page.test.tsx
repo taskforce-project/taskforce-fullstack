@@ -37,6 +37,6 @@ describe("The projects list", () => {
     const billing = screen.getByRole("button", { name: "More actions on Billing" })
     expect(screen.getByRole("button", { name: "More actions on Onboarding" })).toBeTruthy()
     await user.click(billing)
-    expect(await screen.findByRole("menuitem", { name: "Edit operation" })).toBeTruthy()
+    expect(await screen.findByRole("menuitem", { name: "Edit project" })).toBeTruthy()
   })
 })

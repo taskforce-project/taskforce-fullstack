@@ -159,7 +159,7 @@ export default function ProjectCyclesPage() {
           <EmptyHeader>
             <EmptyMedia variant="icon"><RefreshCw /></EmptyMedia>
             <EmptyTitle>No cycles</EmptyTitle>
-            <EmptyDescription>Create a sprint to schedule your issues over time.</EmptyDescription>
+            <EmptyDescription>Create a cycle to schedule your issues over time.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <CreateCycleDialog projectId={projectId} onCreated={() => fetchCycles(workspace, projectId)}>

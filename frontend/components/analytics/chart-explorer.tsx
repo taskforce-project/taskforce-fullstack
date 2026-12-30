@@ -78,7 +78,7 @@ const PRESETS: Preset[] = [
     { dataset: "throughput", chartType: "area", bucket: "week", series: ["resolved", "opened"] }),
   preset("throughput-day", "Daily throughput (30 days)", Activity,
     { dataset: "throughput", chartType: "area", bucket: "day", series: ["resolved", "opened"] }),
-  preset("burndown", "Sprint burndown", TrendingDown,
+  preset("burndown", "Cycle burndown", TrendingDown,
     { dataset: "burndown", chartType: "line", series: ["remaining", "ideal"] }),
   preset("capacity", "Workload per member", Users,
     { dataset: "capacity", chartType: "bar", series: ["openIssues"] }),
