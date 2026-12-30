@@ -488,8 +488,8 @@ describe("what the page says of a record whose reading of the web does not hold"
     // Les deux phrases qui disaient le contraire ne sont jamais là, ni ailleurs sur la page.
     expect(one.all).not.toMatch(/read nothing from the web/)
     expect(one.all).not.toMatch(/Nothing left the agent's copy/)
-    expect((one.sections.find((s) => s.id === "classification")?.lines ?? [])[0]?.text)
-      .toBe("The change was not pushed, and no pull request was opened, under a rule the record names.")
+    // Aucune poussée au dossier : la rubrique 4 ne lui prête aucune règle.
+    expect((one.sections.find((s) => s.id === "classification")?.lines ?? [])[0]?.text).toBe("No push and no pull request in this record.")
 
     // Sans la décision au dossier, la commande se compte sans nom ; un long texte se coupe, et se lit en entier à part.
     const two = await page([output(null), ran(2, long), output(2), write])

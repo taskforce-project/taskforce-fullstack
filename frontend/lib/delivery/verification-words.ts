@@ -8,7 +8,7 @@ import { parseServerDate } from "@/lib/utils/server-date"
 import { asciiHostOf } from "@/lib/utils/site-name"
 
 import {
-  EMAIL, PROJECT_TESTS, TASKFORCE_TOOLS, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageFileRead, type PageRead, type PageRefusal,
+  EMAIL, PROJECT_TESTS, TASKFORCE_TOOLS, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageClass, type PageDecision, type PageFileRead, type PageRead, type PageRefusal,
   type PageRule, type PageRuleUse, type VerificationPage, type Who,
 } from "./verification"
 
@@ -1159,6 +1159,24 @@ function authorWords(rule: PageRule, t: Texts): string {
   return fillText(a.layer, { who: rule.author ? whoWords(rule.author, t) : a.unknown, layer: rule.layer })
 }
 
+/**
+ * La première ligne de la rubrique 4 quand rien n'est sorti sous une règle que le dossier nomme : ce que le dossier porte, rien
+ * d'autre. Une sortie partie sans règle qu'il porte ; sinon qui a refusé la dernière sortie (une règle, une personne, TaskForce
+ * lui-même), que la liste du dessous nomme ; et, sans aucune tentative, aucune cause.
+ */
+function noExitLine(k: PageClass, t: Texts): Line {
+  const c = t.classification
+  const tools = c.exitTools as Record<string, string>
+  if (k.unruledExits.length > 0) {
+    const actions = [...new Set(k.unruledExits.map((exit) => (exit.tool && tools[exit.tool]) || fillText(c.exitOther, { tool: exit.tool ?? "?" })))]
+    return { text: fillText(c.exitsUnruled, {
+      actions: actions.map((action, i) => (i === 0 ? action : action.charAt(0).toLowerCase() + action.slice(1))).join(" and ") }) }
+  }
+  const refused = k.refusals.filter((r) => r.what === null && (r.tool === "git push" || r.tool === "gh pr create")).at(-1)
+  if (!refused) return { text: c.noExitNone }
+  return { text: refused.by === "rule" ? c.noExit : refused.by === "person" ? c.noExitPerson : c.noExitTaskForce }
+}
+
 function classification(page: VerificationPage, t: Texts): Line[] {
   const k = page.classOf
   const c = t.classification
@@ -1182,7 +1200,7 @@ function classification(page: VerificationPage, t: Texts): Line[] {
   const [firstFloor, ...moreFloor] = [...byFloorRule].map(([ruleId, actions]): Line => ({ text: fillText(c.floorExits, {
     actions: actions.map((action, i) => (i === 0 ? action : action.charAt(0).toLowerCase() + action.slice(1))).join(" and "),
     reason: (floorWords(ruleId, t) ?? ruleId).replace(/\.$/, "") }) }))
-  const lines: Line[] = [exitRules.length === 0 ? (firstFloor ?? { text: c.noExit })
+  const lines: Line[] = [exitRules.length === 0 ? (firstFloor ?? noExitLine(k, t))
     : { text: fillText(exitRules.length === 1 ? c.exitsFirstOne : c.exitsFirst, { rules: ruleList,
       class: heaviestExit ? c.exitClasses[heaviestExit as keyof typeof c.exitClasses] : "?" }) }, { text: c.notComputed, tone: "muted" },
     ...moreFloor]

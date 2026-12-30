@@ -458,3 +458,127 @@ describe("4. une action refusée se nomme : ce que l'agent voulait faire, dans s
     expect(refusalsOf(record([], { rules }))).toBeUndefined()
   })
 })
+
+describe("4, première ligne : ce que le dossier porte de la sortie du changement, sans cause qu'il n'a pas", () => {
+  const RULE_SAID = "The change was not pushed, and no pull request was opened, under a rule the record names."
+  const BY_PERSON = "The change was not pushed, and no pull request was opened: a person refused it, as said below."
+  const BY_TASKFORCE = "The change was not pushed, and no pull request was opened: TaskForce refused to push it, as said below."
+  const NONE = "No push and no pull request in this record."
+  const rules = { rules: [
+    { id: "no-agent-gh", class: "irreversible", effect: "deny", reason: "The GitHub CLI acts outside the copy." },
+    { id: "push-ask", class: "reversible-exit", effect: "ask", text: "A person allows each push." },
+    { id: "push-agent-branch-private", class: "reversible-exit", text: "The agent's branch can be deleted." },
+    { id: "no-pr", class: "irreversible", effect: "deny", text: "No pull request from this project." },
+  ] }
+  const exit = (tool: string, effect: string, extra: Record<string, unknown> = {}): Ev => ({ type: "exit.result", actor: RUNNER, at: AT,
+    data: { kind: "exit", effect, tool, ...extra } })
+  const pushAsk = (approval: number, extra: Record<string, unknown> = {}): Ev => ({ type: "action.decided", at: AT,
+    data: { approval, askedBy: "runner", effect: "ask", action: "git.push", tool: "git push", summary: "Push the branch tf/web-48", ...extra } })
+  const answer = (approval: number, decision: string): Ev => ({ type: "human.decision", actor: { kind: "person", id: ADA }, at: AT,
+    data: { approval, decision, scope: "ONCE", tool: "git push" } })
+  const pushed = exit("git push", "allow", { rule: "push-agent-branch-private", text: "allowed by the rule push-agent-branch-private" })
+  const head = { title: "x", assembled: "", verdict: [], proves: "", notes: [], howTo: [] }
+  /** La rubrique, la page téléchargée et le résumé en tête de page. */
+  const said = (events: Ev[], extra: Partial<MissionEvidence> = { rules }) => {
+    const file = record(events, extra)
+    const page = verificationPage(file)
+    const lines = textsOf(file, "classification")
+    const sentence = summarySentence(page, t)
+    return { lines, sentence, html: verificationHtml({ ...head, sentence }, sections(file), null), ours: linesOf(file, "classification")
+      .find((l) => l.text === t.classification.refusalsOurs)?.list?.lines.map((l) => l.text) ?? [] }
+  }
+
+  it("refusée par une règle : la phrase de la règle, seulement quand un refus au dossier la porte, sans demande avant", () => {
+    const { lines, html, ours } = said([exit("git push", "deny", { rule: "no-agent-gh", text: "refused by the rule no-agent-gh: x" })])
+    expect(lines[0]).toBe(RULE_SAID)
+    expect(html).toContain(RULE_SAID)
+    expect(ours).toEqual(["Pushing the branch: event 2, refused by the rule “The GitHub CLI acts outside the copy”."])
+    expect(lines).toContain("1 action judged by the rules before it ran, the pushes included: 0 waited for a person, 1 refused by the rules.")
+  })
+
+  it("refusée par une personne : elle se dit, jamais une règle, ni dans la liste ni dans le compte", () => {
+    for (const refusal of [
+      exit("git push", "deny", { rule: "push-ask", text: "not allowed in TaskForce (the rule push-ask asks)" }),
+      exit("git push", "deny", { text: "not allowed in TaskForce (no rule covers it)" }),
+    ]) {
+      const { lines, html, sentence, ours } = said([pushAsk(5, { rule: "push-ask" }), answer(5, "DENIED"), refusal])
+      expect(lines[0]).toBe(BY_PERSON)
+      expect(lines).not.toContain(RULE_SAID)
+      expect(html).toContain(BY_PERSON)
+      expect(html).not.toContain(RULE_SAID)
+      expect(ours).toHaveLength(1)
+      expect(ours[0]).toMatch(/^Pushing the branch: event 4, refused by .+\.$/)
+      expect(ours[0]).not.toContain("rule")
+      expect(lines).toContain("1 action judged by the rules before it ran, the pushes included: 1 waited for a person, 0 refused by the rules.")
+      expect(lines).toContain("Of those that waited, 1 was refused by the person who answered.")
+      expect(sentence).not.toMatch(/push|pull request/)
+    }
+  })
+
+  it("refusée par TaskForce : la branche bougée, une adresse ou un réglage de git, une demande expirée ou refusée d'office, un arrêt après l'accord", () => {
+    const cases: Ev[][] = [
+      [exit("git push", "deny", { text: "the branch changed while the tests ran, so TaskForce pushed nothing" })],
+      [exit("git push", "deny", { text: "the branch changed after TaskForce read it, so TaskForce pushed nothing" })],
+      [exit("git push", "deny", { text: "the worktree's origin changed while TaskForce read it" })],
+      [exit("git push", "deny", { text: "a git setting of the mission's copy sends the branch elsewhere" })],
+      [pushAsk(5, { rule: "push-ask" }), { type: "action.decided", at: AT, data: { approval: 5, effect: "deny", askedBy: "runner", tool: "git push" } },
+        exit("git push", "deny", { rule: "push-ask", text: "not allowed in TaskForce (the rule push-ask asks)" })],
+      [pushAsk(5, { rule: "cap:approval-length", effect: "deny" }),
+        exit("git push", "deny", { rule: "push-ask", text: "not allowed in TaskForce (the rule push-ask asks)" })],
+      [pushed, exit("git push", "deny", { text: "the worktree's origin changed while TaskForce read it" })],
+    ]
+    for (const events of cases) {
+      const { lines, html, sentence, ours } = said(events)
+      expect(lines[0]).toBe(BY_TASKFORCE)
+      expect(lines).not.toContain(RULE_SAID)
+      expect(html).toContain(BY_TASKFORCE)
+      expect(html).not.toContain(RULE_SAID)
+      // Accordée puis arrêtée avant de partir : elle n'est jamais dite sortie.
+      expect(lines.join(" ")).not.toMatch(/Left the agent's copy|The branch was pushed/)
+      expect(ours.at(-1)).toMatch(/^Pushing the branch: event \d+, refused by TaskForce: “.+”\.$/)
+      expect(ours.join(" ")).not.toContain("rule “")
+      expect(sentence).not.toMatch(/push|pull request/)
+    }
+  })
+
+  it("aucune tentative au dossier (rien à changer, poussée désactivée, mission échouée ou arrêtée avant) : aucune cause inventée", () => {
+    const ended = (data: Record<string, unknown>): MissionEvidence => chained([start, testResult(), { type: "mission.ended", at: AT, data }],
+      { format: "taskforce-evidence/2", rules })
+    for (const file of [record([], { rules }), ended({ status: "DONE", commits: 0 }), ended({ status: "FAILED", commits: 2 }),
+      ended({ status: "STOPPED", commits: 1 })]) {
+      const lines = textsOf(file, "classification")
+      expect(lines[0]).toBe(NONE)
+      expect(lines.join(" ")).not.toMatch(/under a rule the record names|refused it|refused to push/)
+      const html = verificationHtml({ ...head, sentence: summarySentence(verificationPage(file), t) }, sections(file), null)
+      expect(html).toContain(NONE)
+      expect(html).not.toContain(RULE_SAID)
+    }
+  })
+
+  it("poussée partie, pull request refusée : la page dit la branche poussée, jamais une pull request ouverte", () => {
+    const prAsk: Ev = { type: "action.decided", at: AT,
+      data: { approval: 6, askedBy: "runner", effect: "ask", action: "pr.open", tool: "gh pr create", rule: "push-ask" } }
+    for (const [events, by] of [
+      [[pushed, exit("gh pr create", "deny", { rule: "no-pr", text: "refused by the rule no-pr: x" })], "refused by the rule “No pull request from this project”."],
+      [[pushed, prAsk, answer(6, "DENIED"), exit("gh pr create", "deny", { rule: "push-ask", text: "not allowed in TaskForce (the rule push-ask asks)" })],
+        "refused by"],
+    ] as const) {
+      const { lines, html, sentence, ours } = said([...events])
+      expect(lines[0]).toBe("Left the agent's copy under the rule “The agent's branch can be deleted.”: it can be undone.")
+      expect(lines.some((line) => line.startsWith("The branch was pushed under the rule “The agent's branch can be deleted.”"))).toBe(true)
+      expect(lines.join(" ")).not.toContain("The pull request was opened")
+      expect(lines.join(" ")).not.toMatch(/was not pushed|No push/)
+      expect(html).not.toContain("The pull request was opened")
+      expect(ours.at(-1)).toContain(`Opening the pull request: event ${events.at(-1) === events[1] ? 3 : 5}, ${by}`)
+      expect(sentence).not.toContain("in a pull request")
+    }
+  })
+
+  it("partie sans règle que le dossier porte : elle se dit partie, jamais « not pushed »", () => {
+    const yes = [pushAsk(5), answer(5, "ALLOWED"), exit("git push", "allow", { text: "allowed in TaskForce (no rule covers it)" })]
+    expect(said(yes).lines[0]).toBe("The branch was pushed, under no rule this record carries.")
+    const unknown = said([exit("git push", "allow", { rule: "push-agent-branch-private" }), exit("gh pr create", "allow", { rule: "push-agent-branch-private" })], {})
+    expect(unknown.lines[0]).toBe("The branch was pushed and the pull request was opened, under no rule this record carries.")
+    expect(unknown.lines.join(" ")).not.toMatch(/was not pushed|No push/)
+  })
+})

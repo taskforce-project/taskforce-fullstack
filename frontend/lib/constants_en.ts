@@ -3190,6 +3190,12 @@ export const CONSTANTS_EN = {
       exitWho: "Rule {id}, version {version}, written by {author}.",
       // What this section knows: the pushes and pull requests the runner judged. A command that left is said in section 2.
       noExit: "The change was not pushed, and no pull request was opened, under a rule the record names.",
+      // Only when a rule refused it. Otherwise who refused it, as the list below names it, or no attempt at all, with no cause.
+      noExitPerson: "The change was not pushed, and no pull request was opened: a person refused it, as said below.",
+      noExitTaskForce: "The change was not pushed, and no pull request was opened: TaskForce refused to push it, as said below.",
+      noExitNone: "No push and no pull request in this record.",
+      // It left, but under no rule this record carries: none covered it, or the record doesn't hold the rules.
+      exitsUnruled: "{actions}, under no rule this record carries.",
       // A rule of TaskForce's floor asked, and a person said yes: what left, on one line, and the rule once.
       floorExits: "{actions}, with a person's yes, under a rule TaskForce always applies: “{reason}”.",
       // What TaskForce does itself, through the runner: never the agent's words.

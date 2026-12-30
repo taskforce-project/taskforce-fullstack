@@ -159,6 +159,12 @@ export interface PageFloorExit {
   readonly seq: number
 }
 
+/** Une sortie de la copie partie sans règle que le dossier porte : aucune ne la couvrait, ou le dossier n'a pas les règles. */
+export interface PageUnruledExit {
+  readonly tool: string | null
+  readonly seq: number
+}
+
 /**
  * 3. Une action refusée : ce que l'agent voulait faire, dans ses mots (`what`, nul pour une action de TaskForce lui-même,
  * que son outil dit), et ce qui l'a refusée : une règle, un plafond de TaskForce, une personne, ou TaskForce lui-même pour une
@@ -184,6 +190,8 @@ export interface PageClass {
   readonly exits: readonly PageRuleUse[]
   /** Les sorties sous une règle du socle, qui n'a pas de classe : une personne les a accordées. */
   readonly floorExits: readonly PageFloorExit[]
+  /** Les sorties parties sans règle que le dossier porte. Une sortie accordée puis arrêtée avant de partir n'est dans aucune liste. */
+  readonly unruledExits: readonly PageUnruledExit[]
   readonly heaviest: (PageRuleUse & { readonly class: ChangeClass }) | null
   readonly rulesKnown: boolean
   readonly version: number | null
@@ -560,6 +568,38 @@ const GIT_SETTINGS = "cap:git-settings"
  */
 export const TASKFORCE_TOOLS: ReadonlySet<string> = new Set(["mission.start", "git push", "gh pr create"])
 
+/** Les sorties de la copie, par l'action de leur demande dans TaskForce : la poussée, la pull request. */
+const EXIT_ACTIONS: ReadonlyMap<string, string> = new Map([["git.push", "git push"], ["pr.open", "gh pr create"]])
+
+/** La sortie qu'une demande de TaskForce porte (`askedBy` runner), par son outil : nulle pour toute autre demande. */
+function exitAsked(e: MissionEvidenceEvent): string | null {
+  const d = data(e)
+  if (e.type !== "action.decided" || d.askedBy !== "runner" || typeof d.approval !== "number") return null
+  const tool = EXIT_ACTIONS.get(String(d.action)) ?? String(d.tool)
+  return tool === "git push" || tool === "gh pr create" ? tool : null
+}
+
+/**
+ * Pour chaque résultat d'une sortie, par son numéro d'événement, la demande faite à une personne qui l'a précédée : la dernière
+ * depuis le résultat précédent de la même sortie. Sans elle, la règle du résultat a jugé seule ; avec elle, la sortie a attendu
+ * une personne, et un refus vient de celle qui a répondu, ou de TaskForce (une demande expirée, ou que TaskForce a refusée).
+ */
+function exitAsks(events: readonly MissionEvidenceEvent[]): Map<number, number> {
+  const pending = new Map<string, number>()
+  const asks = new Map<number, number>()
+  for (const e of events) {
+    const exit = exitAsked(e)
+    const approval = data(e).approval
+    if (exit !== null && typeof approval === "number") pending.set(exit, approval)
+    if (e.type !== "exit.result") continue
+    const tool = String(data(e).tool)
+    const ask = pending.get(tool)
+    if (ask !== undefined) asks.set(e.seq, ask)
+    pending.delete(tool)
+  }
+  return asks
+}
+
 /**
  * Ce que le runner écrit, à la lettre, quand la branche a bougé pendant les tests (`taskforce-runner/src/index.ts`) : rien
  * n'est poussé. La page le reconnaît pour dire sur quoi les tests ont tourné ; un autre texte reste un refus de TaskForce.
@@ -810,6 +850,9 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const top: { value: (PageRuleUse & { class: ChangeClass }) | null } = { value: null }
   const exits: PageRuleUse[] = []
   const floorExits: PageFloorExit[] = []
+  const unruledExits: PageUnruledExit[] = []
+  // La demande à une personne qui a précédé chaque résultat d'une sortie : un refus qui la suit n'est pas celui d'une règle.
+  const asksOfExits = exitAsks(events)
   let judged = 0
   let asked = 0
   let refused = 0
@@ -822,9 +865,10 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   }
   for (const e of events) {
     const d = data(e)
-    // Une sortie qu'une règle du socle demande attend une personne : la demande est celle du serveur (`askedBy` runner).
+    // Une sortie que les règles demandent attend une personne, qu'une règle du socle la demande ou une autre, ou qu'aucune ne la
+    // couvre : la demande est celle du serveur (`askedBy` runner).
     if (e.type === "action.decided" && e.actor.kind === "server" && d.effect === "ask" && typeof d.approval === "number"
-      && str(d.rule)?.startsWith(FLOOR) && str(d.tool) !== null && TASKFORCE_TOOLS.has(String(d.tool))) {
+      && exitAsked(e) !== null) {
       asked++
       askedApprovals.add(d.approval)
     }
@@ -842,10 +886,12 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       if (d.effect === "allow" && e.actor.kind === "rule") weigh(e.actor.id, use)
       if (d.effect === "ask" && e.actor.kind === "rule" && approved.has(e.actor.id)) weigh(e.actor.id, use)
     }
-    // Une sortie sans règle, que TaskForce n'a pas faite (la branche a bougé) : aucune règle ne l'a jugée, elle se nomme à part.
-    if (e.type === "exit.result" && (d.effect !== "deny" || str(d.rule) !== null)) {
+    // Une sortie sans règle ni demande, que TaskForce n'a pas faite (la branche a bougé) : aucune règle ne l'a jugée, elle se
+    // nomme à part. Refusée après une demande, c'est la personne qui a répondu, ou TaskForce : jamais une règle.
+    const askedFirst = asksOfExits.has(e.seq)
+    if (e.type === "exit.result" && (d.effect !== "deny" || str(d.rule) !== null || askedFirst)) {
       judged++
-      if (d.effect === "deny") refused++
+      if (d.effect === "deny" && !askedFirst) refused++
       if (d.effect === "allow") {
         const ruleId = str(d.rule)
         const rule = ruleOf(ruleId)
@@ -853,13 +899,20 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
         const use = { tool: str(d.tool), what: null, seq: e.seq, by: "taskforce" as const }
         if (rule) exits.push({ rule, ...use })
         else if (ruleId !== null && ruleId.startsWith(FLOOR)) floorExits.push({ tool: use.tool, ruleId, seq: e.seq })
+        else unruledExits.push({ tool: use.tool, seq: e.seq })
         weigh(ruleId, use)
       }
     }
   }
+  // Une sortie accordée puis arrêtée par TaskForce avant de partir (l'adresse, la visibilité relues) n'est pas sortie : seul
+  // le dernier résultat de chaque sortie dit si elle est partie.
+  const lastResult = new Map<string, unknown>()
+  for (const e of events) if (e.type === "exit.result") lastResult.set(String(data(e).tool), data(e).effect)
+  const left = (exit: { readonly tool: string | null }): boolean => lastResult.get(String(exit.tool)) === "allow"
   const pageClass: Omit<PageClass, "refusals" | "refusedByPerson"> = {
-    exits,
-    floorExits,
+    exits: exits.filter(left),
+    floorExits: floorExits.filter(left),
+    unruledExits: unruledExits.filter(left),
     heaviest: top.value,
     rulesKnown: bundle.size > 0,
     version: num(rulesStarted.version) ?? (isObj(header.rules) ? num(header.rules.version) : null),
@@ -959,10 +1012,14 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   for (const e of events) {
     const d = data(e)
     if (e.type === "exit.result" && d.effect === "deny") {
-      // Sans règle, c'est TaskForce qui n'a pas fait la sortie, pour la raison qu'il dit.
+      // Après une demande, la personne qui l'a refusée ; une demande expirée, ou que TaskForce a refusée, laisse le refus à
+      // TaskForce. Sans demande ni règle, c'est TaskForce qui n'a pas fait la sortie, pour la raison qu'il dit.
       const ruleId = str(d.rule)
-      refusals.push({ seq: e.seq, what: null, tool: str(d.tool), by: ruleId === null ? "taskforce" : "rule", rule: ruleOf(ruleId), ruleId,
-        who: null, why: ruleId === null ? str(d.text) : null })
+      const approval = asksOfExits.get(e.seq)
+      const answer = approval !== undefined ? answers.get(approval) : undefined
+      const by = answer?.answer === "DENIED" ? "person" as const : approval !== undefined || ruleId === null ? "taskforce" as const : "rule" as const
+      refusals.push({ seq: e.seq, what: null, tool: str(d.tool), by, rule: by === "rule" ? ruleOf(ruleId) : null, ruleId,
+        who: by === "person" ? answer?.who ?? null : null, why: by === "taskforce" ? str(d.text) : null })
       continue
     }
     if (e.type !== "action.decided" || d.kind !== "decision" || e.actor.kind !== "rule") continue
