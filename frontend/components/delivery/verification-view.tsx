@@ -18,7 +18,7 @@ import { verificationPage, type DossierFile } from "@/lib/delivery/verification"
 import { checkRecord, type RecordCheck } from "@/lib/delivery/verification-check"
 import { verificationHtml } from "@/lib/delivery/verification-html"
 import {
-  alertLines, alertTitle, exportHowTo, linkable, pageTitle, summarySentence, verdictLines, verificationSections, when, type Block, type Line, type Section,
+  alertLines, alertTitle, exportHowTo, linkable, NOTE_APART, pageTitle, summarySentence, verdictLines, verificationSections, when, type Block, type Line, type Section,
 } from "@/lib/delivery/verification-words"
 import { IS_DESKTOP } from "@/lib/desktop"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
@@ -107,6 +107,8 @@ function ListItem({ line }: Readonly<{ line: Line }>) {
   return (
     <li className="flex min-w-0 flex-wrap items-baseline gap-x-2">
       <span data-agent="true" className={AGENT_ITEM}><bdi><LineText line={line} /></bdi></span>
+      {/* Un lecteur d'écran lit les mots de l'agent et la note de TaskForce à part, jamais d'un trait. */}
+      <span className="sr-only">{NOTE_APART}</span>
       <span className={TONE.muted}>{line.note}</span>
     </li>
   )
@@ -127,7 +129,8 @@ function FoldedList({ list, t }: Readonly<{ list: NonNullable<Line["list"]>; t: 
       {rest.length > 0 && (
         <>
           <button type="button" aria-expanded={all} aria-controls={id} onClick={() => setAll(!all)} className={FOLD_BUTTON}>
-            {all ? (list.hide ?? t.showFewerFiles) : list.show}
+            {/* Ouverte, la liste garde ses premiers noms (« moins ») ou se replie toute (« cacher ») : le bouton dit lequel. */}
+            {all ? (list.hide ?? (first.length > 0 ? t.showFewerFiles : rest.length === 1 ? t.hideFile : t.hideFiles)) : list.show}
           </button>
           <ul id={id} hidden={!all} className="flex flex-col gap-0.5">
             {rest.map((line, i) => <ListItem key={i} line={line} />)}

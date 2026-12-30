@@ -2783,7 +2783,10 @@ export const CONSTANTS_EN = {
     showBrief: "Show the brief",
     showAllFiles: "Show all {count} files",
     showListedFiles: "Show the {count} listed files",
-    showFewerFiles: "Hide the files",
+    showFewerFiles: "Show fewer files",
+    // Once a list that showed none of its names is open: it folds whole.
+    hideFiles: "Hide the files",
+    hideFile: "Hide the file",
     // A text of the agent shown by its start: the page says where it was cut.
     cutAt: "cut here, at {max} characters",
     showMore: "Show the rest of the summary",
@@ -2982,7 +2985,7 @@ export const CONSTANTS_EN = {
       testsOwn: "The tests ran as the branch itself defines them, so they do not count as a check.",
       testsSetting: "The project's test command changed during the mission, so the tests do not count as a check.",
       // TaskForce couldn't read which files the branch changes: the record never says nothing changed.
-      testsUnread: "TaskForce couldn't read which files the branch changes, so the tests don't count as a check.",
+      testsUnread: "TaskForce couldn't tell whether the branch changed how its tests run, so the tests don't count as a check.",
       noTests: "No test is configured for this project.",
       testsUnknown: "The record does not say whether tests ran.",
       counts: " ({passed} of {total})",
@@ -3025,10 +3028,10 @@ export const CONSTANTS_EN = {
       // on its line, as the agent wrote it, with none of TaskForce's words around it. Every name withheld for a secret counts.
       filesRead: "{agent} opened {count} files of its copy of the repository with its file-reading tool{withheld}. The names are as the agent wrote them; files it searched, or read through a command, are not counted.",
       filesReadOne: "{agent} opened 1 file of its copy of the repository with its file-reading tool{withheld}. The name is as the agent wrote it; files it searched, or read through a command, are not counted.",
-      filesWithheldOnly: "{agent} opened {count} files of its copy of the repository with its file-reading tool, each with a name that carried a secret, which TaskForce did not keep. Files it searched, or read through a command, are not counted.",
+      filesWithheldOnly: "{agent} read files of its copy of the repository {count} times with its file-reading tool, each time with a name that carried a secret, which TaskForce did not keep. Files it searched, or read through a command, are not counted.",
       filesWithheldOnlyOne: "{agent} opened 1 file of its copy of the repository with its file-reading tool, with a name that carried a secret, which TaskForce did not keep. Files it searched, or read through a command, are not counted.",
-      andWithheld: ", and {count} files whose name carried a secret, which TaskForce did not keep",
-      andWithheldOne: ", and 1 file whose name carried a secret, which TaskForce did not keep",
+      andWithheld: ", and {count} more reads of files whose name carried a secret, which TaskForce did not keep",
+      andWithheldOne: ", and 1 more read of a file whose name carried a secret, which TaskForce did not keep",
       showFilesRead: "Show the {count} files it opened",
       showFileRead: "Show the file it opened",
       fileWithheld: "A name that carried a secret, which TaskForce did not keep.",
@@ -3237,7 +3240,7 @@ export const CONSTANTS_EN = {
       proof: "The full output is kept on that computer (digest {digest}).",
       definitions: "None of these files, which define how the tests run, changed during the mission. It is the list TaskForce looks for, not a proof that the tests are the same:",
       // Tests that don't count as a check still say whether they passed.
-      uncounted: "Tests ({command}): {result}. They don't count as a check: what was not checked says why.",
+      uncounted: "Tests ({command}): {result}. They don't count as a check: section 6 says why.",
       // The branch changed while the tests ran: they ran on the agent's work, and what the copy holds now was not tested.
       beforeMove: "These tests ran on the agent's work. The branch changed while they ran, so what the mission's copy holds now was not tested, and TaskForce pushed nothing (event {seq}).",
       rules: "Each of the {total} actions was judged by the rules before it ran.",
@@ -3254,8 +3257,8 @@ export const CONSTANTS_EN = {
       testsOwnDefinition: "The branch changed what defines how its tests run, so the tests ran as the agent's version defines them and their result is not a check:",
       testsOwnDefinitionAndCommand: "The branch changed what defines how its tests run, and the project's test command in TaskForce changed during the mission, so the tests' result is not a check:",
       testCommandChanged: "The project's test command in TaskForce changed during the mission, so the command that ran is no longer the one it defines: the tests' result is not a check.",
-      testsChangesUnread: "TaskForce couldn't read which files the branch changes, so the tests' result is not a check.",
-      testsChangesUnreadAndCommand: "TaskForce couldn't read which files the branch changes, and the project's test command changed during the mission, so the tests' result is not a check.",
+      testsChangesUnread: "TaskForce couldn't tell whether the branch changed how its tests run, so the tests don't count as a check.",
+      testsChangesUnreadAndCommand: "TaskForce couldn't tell whether the branch changed how its tests run, and the project's test command changed during the mission, so the tests don't count as a check.",
       noCode: "The mission changed no code: there was nothing to test.",
       noTestRecord: "The record does not say whether tests ran.",
       noTestYet: "No test result yet: the mission is still running.",

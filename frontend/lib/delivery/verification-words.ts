@@ -1253,6 +1253,12 @@ function refusalLines(page: VerificationPage, t: Texts): Line[] {
   ]
 }
 
+/**
+ * Entre les mots de l'agent et la note de TaskForce sur eux, ce qu'un lecteur d'écran seul lit (à l'écran et dans la page
+ * téléchargée) : une pause, pour qu'ils ne se lisent pas d'un trait. De la ponctuation, aucun mot.
+ */
+export const NOTE_APART = ". "
+
 /** Les actions refusées qu'une rubrique montre sans les replier. */
 const REFUSALS_SHOWN = 5
 

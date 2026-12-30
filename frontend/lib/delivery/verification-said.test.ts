@@ -242,10 +242,11 @@ describe("ce que l'agent a lu dans sa copie : combien, leurs noms à part, chaqu
     const three = [1, 2, 3].map(() => fileRead("read-files", "allow", withheld))
     const lines = linesOf(record([...reads.slice(0, 2), ...three]), "read")
     expect(lines.find((l) => l.list && l.list.fold === 0)?.text).toBe("Claude Code opened 2 files of its copy of the repository with its "
-      + "file-reading tool, and 3 files whose name carried a secret, which TaskForce did not keep. The names are as the agent wrote them; "
+      + "file-reading tool, and 3 more reads of files whose name carried a secret, which TaskForce did not keep. The names are as the agent wrote them; "
       + "files it searched, or read through a command, are not counted.")
-    expect(textsOf(record(three), "read")).toContain("Claude Code opened 3 files of its copy of the repository with its file-reading tool, "
-      + "each with a name that carried a secret, which TaskForce did not keep. Files it searched, or read through a command, are not counted.")
+    // Trois lectures sous un nom retenu peuvent être le même fichier : la page compte des lectures, jamais des fichiers.
+    expect(textsOf(record(three), "read")).toContain("Claude Code read files of its copy of the repository 3 times with its file-reading tool, "
+      + "each time with a name that carried a secret, which TaskForce did not keep. Files it searched, or read through a command, are not counted.")
   })
 
   it("un nom de fichier ne porte jamais un mot de TaskForce : ses caractères invisibles se montrent par leur code", () => {
@@ -283,11 +284,16 @@ describe("le runner n'a pas pu lire ce que la branche change : jamais « rien n'
     expect(textsOf(file, "notChecked")).toContain(t.notChecked.testsChangesUnread)
     expect(summarySentence(page, t)).toContain(t.summary.testsUnread)
     expect(textsOf(file, "notChecked").join(" ")).not.toContain("taskforce:")
+    // À côté de « 2 files changed », la phrase ne dit pas que les fichiers changés ne se lisent pas : elle dit ce qui manque.
+    expect(summarySentence(page, t)).toContain("TaskForce couldn't tell whether the branch changed how its tests run, so the tests don't count as a check.")
+    expect(textsOf(file, "notChecked")).toContain("TaskForce couldn't tell whether the branch changed how its tests run, so the tests don't count as a check.")
   })
 
   it("avec la commande de test changée aussi, la page dit les deux", () => {
     const file = record([testResult({ definitionChanged: [CHANGES_UNREAD, TEST_SETTING] })])
     expect(textsOf(file, "notChecked")).toContain(t.notChecked.testsChangesUnreadAndCommand)
+    expect(t.notChecked.testsChangesUnreadAndCommand).toBe("TaskForce couldn't tell whether the branch changed how its tests run, and the project's "
+      + "test command changed during the mission, so the tests don't count as a check.")
   })
 })
 
@@ -322,8 +328,9 @@ describe("un nom de fichier se présente partout comme en rubrique 2 : seul, mar
 
   it("la page téléchargée montre ces noms de même : marqués, leurs invisibles par leur code, les mots de TaskForce à part", () => {
     const out = html(record([changes, testResult({ definitions: [SNEAKY] })]))
-    expect(out).toContain("<p><span class=\"agent\" data-agent=\"true\"><bdi>src/a<span class=\"mark\">U+202E</span>sj.exe</bdi></span> "
-      + "<span class=\"muted\">added, +2 −0</span></p>")
+    // Entre le nom et la note, une pause que seul un lecteur d'écran lit.
+    expect(out).toContain("<p><span class=\"agent\" data-agent=\"true\"><bdi>src/a<span class=\"mark\">U+202E</span>sj.exe</bdi></span>"
+      + "<span class=\"sr\">. </span> <span class=\"muted\">added, +2 −0</span></p>")
     expect(out).toContain("<p class=\"agent\" data-agent=\"true\">src/a<span class=\"mark\">U+202E</span>sj.exe</p>")
     expect(out).not.toContain(SNEAKY)
   })
@@ -332,10 +339,10 @@ describe("un nom de fichier se présente partout comme en rubrique 2 : seul, mar
 describe("5. des tests qui ne comptent pas comme une vérification disent quand même leur résultat", () => {
   it("ils sont passés, ou non, et la rubrique ne les compte pas", () => {
     const passed = record([testResult({ definitionChanged: [CHANGES_UNREAD] })])
-    expect(textsOf(passed, "checks")[0]).toBe("Tests (npm test): passed. They don't count as a check: what was not checked says why.")
+    expect(textsOf(passed, "checks")[0]).toBe("Tests (npm test): passed. They don't count as a check: section 6 says why.")
     expect(verificationPage(passed).checks.some((c) => c.what === "tests")).toBe(false)
     const failed = linesOf(record([testResult({ definitionChanged: ["package.json"], passed: false })]), "checks")[0]
-    expect(failed).toEqual({ text: "Tests (npm test): failed. They don't count as a check: what was not checked says why.", tone: "warn" })
+    expect(failed).toEqual({ text: "Tests (npm test): failed. They don't count as a check: section 6 says why.", tone: "warn" })
   })
 })
 
@@ -443,8 +450,8 @@ describe("4. une action refusée se nomme : ce que l'agent voulait faire, dans s
   it("la page téléchargée dit les mêmes refus, de même", () => {
     const out = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: [] },
       sections(record([refused("gh issue view 1 --repo acme/web")], { rules })), null)
-    expect(out).toContain("<p><span class=\"agent\" data-agent=\"true\"><bdi>gh issue view 1 --repo acme/web</bdi></span> "
-      + "<span class=\"muted\">event 2, refused by the rule “The GitHub CLI acts outside the copy”</span></p>")
+    expect(out).toContain("<p><span class=\"agent\" data-agent=\"true\"><bdi>gh issue view 1 --repo acme/web</bdi></span>"
+      + "<span class=\"sr\">. </span> <span class=\"muted\">event 2, refused by the rule “The GitHub CLI acts outside the copy”</span></p>")
   })
 
   it("sans refus, la rubrique n'a pas de liste", () => {

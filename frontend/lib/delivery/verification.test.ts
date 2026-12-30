@@ -489,7 +489,7 @@ describe("le reste du dossier, dit en clair", () => {
     const own = notChecked.find((l) => l.text === t.notChecked.testsOwnDefinition)
     expect(own?.list?.lines).toEqual([{ text: "package.json", tone: "agent", marked: "package.json" }])
     // La rubrique des vérifications dit quand même que les tests sont passés, sans les compter.
-    expect(texts(verificationSections(page, t, context), "checks")[0]).toBe("Tests (npm test): passed. They don't count as a check: what was not checked says why.")
+    expect(texts(verificationSections(page, t, context), "checks")[0]).toBe("Tests (npm test): passed. They don't count as a check: section 6 says why.")
     expect(summarySentence(page, t)).toContain(t.summary.testsOwn)
   })
 

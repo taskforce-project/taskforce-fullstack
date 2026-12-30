@@ -145,8 +145,8 @@ describe("VerificationView", () => {
     expect(within(read).getByText("src/results.js")).not.toBeVisible()
     fireEvent.click(button)
     expect(within(read).getByText("src/results.js")).toBeVisible()
-    // Le bouton reste à sa place, son focus avec lui, et dit ce qu'il fait.
-    expect(button).toHaveTextContent(t.showFewerFiles)
+    // Le bouton reste à sa place, son focus avec lui, et dit ce qu'il fait : la liste, qui ne montrait aucun nom, se replie toute.
+    expect(button).toHaveTextContent(t.hideFiles)
     expect(button).toHaveAttribute("aria-expanded", "true")
     expect(button).toHaveClass("focus-visible:ring-2")
     const name = within(read).getByText("src/results.js").closest("li")
@@ -174,6 +174,28 @@ describe("VerificationView", () => {
     expect(chip).toHaveClass("max-w-full", "[overflow-wrap:anywhere]")
     expect(chip?.parentElement?.lastElementChild).toHaveTextContent("event 2, refused by the rule “The GitHub CLI acts outside the copy”")
     expect(chip?.parentElement?.lastElementChild).not.toHaveAttribute("data-agent")
+    // Un lecteur d'écran lit la commande, une pause, puis la note : jamais d'un trait.
+    const pause = chip?.nextElementSibling
+    expect(pause).toHaveClass("sr-only")
+    expect(pause?.textContent).toBe(". ")
+    expect(chip?.parentElement?.textContent).toMatch(/acme\/(web)+\. event 2, refused by the rule/)
+  })
+
+  it("le bouton d'une liste dit ce qu'il fait : moins de noms quand dix restent, tout cacher sinon, au singulier pour un seul", async () => {
+    show(chained([
+      { type: "mission.started", data: { mission: 42, workspace: "acme" } },
+      { type: "action.decided", actor: { kind: "rule", id: "read-files" }, data: { kind: "decision", tool: "Read", effect: "allow",
+        facts: [{ tool: "Read", actor: "agent", action: "file.read", path: "src/only.ts" }] } },
+    ], { format: "taskforce-evidence/2" }), null)
+    await screen.findByText(/^Checked in this app on/)
+
+    const read = screen.getByRole("region", { name: t.sections.read })
+    fireEvent.click(within(read).getByRole("button", { name: `Show the details of ${t.sections.read}` }))
+    const button = within(read).getByRole("button", { name: "Show the file it opened" })
+    fireEvent.click(button)
+    expect(button).toHaveTextContent(t.hideFile)
+    expect(t.hideFile).toBe("Hide the file")
+    expect(t.showFewerFiles).toBe("Show fewer files")
   })
 
   it("R159 de #598, M1 : un nom tout en cyrillique, de la liste large, se marque lettre par lettre sous .com", async () => {

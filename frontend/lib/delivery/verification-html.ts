@@ -1,5 +1,5 @@
 import { webParts } from "./approval-command"
-import { linkable, type Block, type Line, type Section } from "./verification-words"
+import { linkable, NOTE_APART, type Block, type Line, type Section } from "./verification-words"
 
 /**
  * La page de vérification exportée avec son dossier (R212 : « elle s'exporte avec le dossier ») : un fichier HTML seul,
@@ -38,6 +38,8 @@ const STYLE = [
   ".alert{border-left:4px solid #b91c1c;background:#fef2f2;padding:.5rem .75rem;margin:.5rem 0}header .alert p{color:#7f1d1d}.says{font-weight:600}",
   // Un dépliant se lit replié à l'écran ; à l'impression, sa copie ouverte le remplace (R161 O3 du troisième tour de #552).
   ".print{display:none}@media print{.print{display:block}details.fold{display:none}}",
+  // Ce que seul un lecteur d'écran lit : hors de la vue, jamais caché à l'accessibilité.
+  ".sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}",
   "@media (prefers-color-scheme:dark){body{background:#141414;color:#eee}.mark{background:#422006;color:#fde68a}.muted{color:#aaa}.warn{color:#f0b35a}.ok{color:#86efac}pre{background:#1f1f1f;border-color:#333}details.section{border-color:#333}header p{color:#bbb}a{color:#8ab4f8}.alert{background:#2a0f0f;border-color:#ef4444}header .alert p{color:#fca5a5}}",
 ].join("")
 
@@ -107,7 +109,8 @@ function lineHtml(line: Line): string {
   // Un texte de l'agent seul sur sa ligne (un nom de fichier, une action refusée) : marqué comme le sien, isolé, les mots de
   // TaskForce après lui, à part.
   if (line.tone === "agent" && line.note) {
-    return `<p><span class="agent" data-agent="true"><bdi>${lineText(line)}</bdi></span> <span class="muted">${escapeHtml(line.note)}</span></p>`
+    // Un séparateur que seul un lecteur d'écran lit : les mots de l'agent et la note de TaskForce ne se lisent pas d'un trait.
+    return `<p><span class="agent" data-agent="true"><bdi>${lineText(line)}</bdi></span><span class="sr">${escapeHtml(NOTE_APART)}</span> <span class="muted">${escapeHtml(line.note)}</span></p>`
   }
   const cls = line.tone === "agent" ? ` class="agent" data-agent="true"` : line.tone ? ` class="${line.tone}"` : ""
   // Un long texte du dossier (la description, le brief) se replie sous sa ligne.
