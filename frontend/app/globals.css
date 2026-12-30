@@ -1,7 +1,9 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark, .dark *));
+/* Le contraste élevé impose des couleurs claires dans les deux thèmes : ce qui est réservé au sombre ne s'y applique donc pas
+   (sinon le logo y devenait blanc sur blanc, et la bille d'un interrupteur noire sur noir). */
+@custom-variant dark (&:is(.dark, .dark *):not(:where(.high-contrast, .high-contrast *)));
 
 /* ============================================================================
    JETONS - un fond doux, un panneau blanc posé dessus, des blocs gris-lavande. Le noir plein dit « c'est ici »
@@ -449,6 +451,7 @@ html.a11y-dyslexia body {
    surtout côté design (couleur + icône + libellé, jamais la couleur seule) ; le filtre daltonien
    ci-dessous est proposé EN PLUS (option demandée), pas comme substitut au contraste/design. */
 html.high-contrast {
+  color-scheme: light !important;   /* next-themes l'écrit sur l'élément : les barres de défilement suivent le clair d'ici */
   --background: #ffffff;
   --card: #ffffff;
   --popover: #ffffff;

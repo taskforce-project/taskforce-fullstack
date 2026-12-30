@@ -20,6 +20,7 @@ import type { Project } from "@/lib/api/project-service"
 import type { AuthUser } from "@/lib/auth"
 import { useCortexStore } from "@/lib/store/cortex-store"
 import { useDeliveryStore } from "@/lib/store/delivery-store"
+import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useUserStore } from "@/lib/store/user-store"
 import { useWindowStore } from "@/lib/store/window-store"
@@ -150,6 +151,14 @@ describe("TitleLine", () => {
     expect(desktop.setTitleBarTheme).toHaveBeenCalledWith(true, 52)
     expect(container.querySelector("header")).toHaveClass("desktop-titlebar")
     expect(desktop.onNavigate).toHaveBeenCalled()
+  })
+
+  it("keeps dark system buttons in high contrast, which is light in both themes", () => {
+    usePreferencesStore.setState({ highContrast: true })
+    renderLine()
+
+    expect(desktop.setTitleBarTheme).toHaveBeenLastCalledWith(false, 52)
+    usePreferencesStore.setState({ highContrast: false })
   })
 })
 

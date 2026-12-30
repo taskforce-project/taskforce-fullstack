@@ -52,6 +52,7 @@ export function TitleLine({ folded = false }: Readonly<{ folded?: boolean }>) {
   const t = usePreferencesStore((s) => s.t.window)
   const untitled = usePreferencesStore((s) => s.t.shell.chatNew)
   const { resolvedTheme } = useTheme()
+  const highContrast = usePreferencesStore((s) => s.highContrast)
   const wide = useMinWidth(1024)
   const conversations = useCortexStore((s) => s.conversations)
   const conversationId = useCortexStore((s) => s.conversationId)
@@ -66,10 +67,11 @@ export function TitleLine({ folded = false }: Readonly<{ folded?: boolean }>) {
   const setRightDrawer = useWindowStore((s) => s.setRightDrawer)
   const { openBoard, openMission, openWorkflow } = usePaneNavigation()
 
-  // App desktop : les boutons du système aux couleurs du thème, sur la hauteur de cette ligne.
+  // App desktop : les boutons du système aux couleurs du thème, sur la hauteur de cette ligne. Le contraste élevé est clair
+  // dans les deux thèmes : des boutons blancs s'y perdraient.
   useEffect(() => {
-    desktopBridge()?.setTitleBarTheme?.(resolvedTheme === "dark", DESKTOP_TITLE_BAR_HEIGHT)
-  }, [resolvedTheme])
+    desktopBridge()?.setTitleBarTheme?.(resolvedTheme === "dark" && !highContrast, DESKTOP_TITLE_BAR_HEIGHT)
+  }, [resolvedTheme, highContrast])
   // Clic sur une notification du système : la coque demande la page de l'événement.
   useDesktopNavigation()
 

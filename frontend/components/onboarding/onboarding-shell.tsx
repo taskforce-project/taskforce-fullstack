@@ -101,11 +101,12 @@ export function OnboardingShell({
   const [menuOpen, setMenuOpen] = useState(false);
   const focusReturn = useFocusReturn(menuOpen);
   const theme = usePreferencesStore((s) => s.theme);
+  const highContrast = usePreferencesStore((s) => s.highContrast);
 
   // App desktop : la barre du haut, à la hauteur de celle de l'app, sert de barre de titre, les boutons du système s'y posent à droite.
   useEffect(() => {
-    desktopBridge()?.setTitleBarTheme?.(theme === "dark", DESKTOP_TITLE_BAR_HEIGHT);
-  }, [theme]);
+    desktopBridge()?.setTitleBarTheme?.(theme === "dark" && !highContrast, DESKTOP_TITLE_BAR_HEIGHT);
+  }, [theme, highContrast]);
 
   return (
     <SidebarProvider className="h-svh">
