@@ -863,6 +863,8 @@ function AppearancePanel() {
   const setDyslexiaFont = usePreferencesStore((s) => s.setDyslexiaFont)
   const highContrast = usePreferencesStore((s) => s.highContrast)
   const setHighContrast = usePreferencesStore((s) => s.setHighContrast)
+  const reducedMotion = usePreferencesStore((s) => s.reducedMotion)
+  const setReducedMotion = usePreferencesStore((s) => s.setReducedMotion)
   const colorblindMode = usePreferencesStore((s) => s.colorblindMode)
   const setColorblindMode = usePreferencesStore((s) => s.setColorblindMode)
 
@@ -954,6 +956,17 @@ function AppearancePanel() {
               </p>
             </div>
             <Switch checked={highContrast} onCheckedChange={setHighContrast} aria-label="High contrast" />
+          </div>
+
+          <Separator />
+
+          {/* Mouvement réduit : allumé, il l'emporte ; éteint, le réglage du système décide (`use-reduced-motion`). */}
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-foreground">{CONSTANTS_EN.accessibility.reduceMotion}</p>
+              <p id="reduce-motion-hint" className="mt-0.5 text-xs text-muted-foreground">{CONSTANTS_EN.accessibility.reduceMotionHint}</p>
+            </div>
+            <Switch checked={reducedMotion} onCheckedChange={setReducedMotion} aria-label={CONSTANTS_EN.accessibility.reduceMotion} aria-describedby="reduce-motion-hint" />
           </div>
 
           <Separator />

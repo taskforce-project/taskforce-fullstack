@@ -381,6 +381,9 @@ export const CONSTANTS_EN = {
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
     timeline: "Timeline",
+    // Settings, Accessibility: on, it holds whatever the system says; off, the system's own setting decides.
+    reduceMotion: "Reduce motion",
+    reduceMotionHint: "Stops animations and moving transitions. When it is off, TaskForce follows this computer's setting.",
   },
 
   // The frame of the online service's pages (lib/account-only.ts): the account only, the work lives in the desktop app.
