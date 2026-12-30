@@ -4,9 +4,9 @@
  * runner, copié de même, qui le relit dans le navigateur. Rien ne part : ni le dossier, ni ce qu'on y change. Le
  * vérificateur et son moteur (420 Ko) ne se chargent qu'au premier contrôle.
  *
- * Le verdict d'abord : son titre et une phrase de la page, dans la région annoncée, et le focus sur le titre après chaque
- * contrôle, qui le fait venir à l'écran sur toutes les tailles (R161, B1). Les mots du vérificateur, intacts, restent à un
- * clic, hors de la région annoncée (B2).
+ * Le verdict d'abord : son titre et une phrase de la page, dans la région annoncée. Quand la personne demande le
+ * contrôle, le titre prend le focus et vient à l'écran sur toutes les tailles (R161, B1). Les mots du vérificateur,
+ * intacts, restent à un clic, hors de la région annoncée (B2).
  */
 import { useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, Info, RotateCcw, TriangleAlert, X } from "lucide-react";
@@ -117,9 +117,9 @@ const MARKS: Record<Line["level"], { icon: typeof Check; className: string; labe
 };
 
 /**
- * Le dernier contrôle : ce qui l'a précédé, son verdict, le texte qu'il a lu (pour savoir s'il vaut encore), son numéro,
- * qui ramène le titre à l'écran à chaque contrôle, même quand le verdict ne change pas, et si la personne l'a demandé
- * elle-même : le titre prend alors le focus.
+ * Le dernier contrôle : ce qui l'a précédé, son verdict, le texte qu'il a lu (pour savoir s'il vaut encore), si la
+ * personne l'a demandé elle-même, et son numéro : le titre prend alors le focus et vient à l'écran à chaque contrôle,
+ * même quand le verdict ne change pas.
  */
 type Result = { change: Change | null; verdict: Verdict; stop: Stop; text: string; at: number; asked: boolean } | null;
 
@@ -136,13 +136,13 @@ export default function EvidenceDemo() {
   const checked = result?.at;
   const asked = result?.asked ?? false;
 
-  // Après chaque contrôle, le titre du verdict vient à l'écran s'il n'y est pas. Il prend le focus quand la personne a
-  // demandé le contrôle : le bouton, désactivé pendant le calcul, l'avait perdu. Un des trois changements lance le contrôle
-  // de lui-même : le clavier reste sur son bouton, et le verdict se lit par `aria-live`.
+  // Quand la personne a demandé le contrôle, le titre du verdict prend le focus, que le bouton a perdu en se désactivant
+  // pendant le calcul, et vient à l'écran s'il n'y est pas. Un des trois changements lance le contrôle de lui-même : la
+  // page ne bouge pas, le clavier reste sur son bouton, et le verdict se lit par `aria-live`.
   useEffect(() => {
     const element = title.current;
-    if (checked === undefined || !element) return;
-    if (asked) element.focus({ preventScroll: true });
+    if (checked === undefined || !asked || !element) return;
+    element.focus({ preventScroll: true });
     const box = element.getBoundingClientRect();
     if (box.top < HEADER || box.bottom > window.innerHeight) element.scrollIntoView({ block: "center" });
   }, [checked, asked]);
