@@ -960,13 +960,13 @@ function AppearancePanel() {
           {/* Mode daltonien (option) - filtre de correction, EN PLUS du contraste et des repères non colorés. */}
           <div className="grid grid-cols-[1fr_auto] items-start gap-4">
             <div>
-              <p className="text-sm font-medium text-foreground">Color-blind mode</p>
+              <p id="color-blind-mode-label" className="text-sm font-medium text-foreground">Color-blind mode</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Color-correction filter based on the type of color blindness (red-green / blue-yellow).
               </p>
             </div>
             <Select value={colorblindMode} onValueChange={(v) => setColorblindMode(v as typeof colorblindMode)}>
-              <SelectTrigger className="w-52 shrink-0">
+              <SelectTrigger aria-labelledby="color-blind-mode-label" className="w-52 shrink-0">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1550,11 +1550,11 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
   return (
     <div className="mt-4 flex flex-col gap-3 border-t border-border/50 pt-4">
       <div className="flex items-center gap-2">
-        <p className="text-xs font-medium text-muted-foreground">Browse a repository</p>
+        <p id="browse-repository-label" className="text-xs font-medium text-muted-foreground">Browse a repository</p>
         {loadingRepos && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
       </div>
       <Select value={repo} onValueChange={selectRepo}>
-        <SelectTrigger className="h-control"><SelectValue placeholder="Choose a repository…" /></SelectTrigger>
+        <SelectTrigger aria-labelledby="browse-repository-label" className="h-control"><SelectValue placeholder="Choose a repository…" /></SelectTrigger>
         <SelectContent>
           {repos.map((r) => (
             <SelectItem key={r.fullName} value={r.fullName}>

@@ -1,9 +1,8 @@
 "use client"
 
-import { Filter, X, ChevronDown } from "lucide-react"
+import { Check, Filter, X, ChevronDown } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import {
   Popover,
@@ -43,14 +42,18 @@ function FilterRow({
   readonly children: React.ReactNode
 }) {
   return (
+    // La ligne entière est la case : le carré dessiné dedans n'est qu'une image, ni un arrêt au clavier ni un nom de plus.
     <div
-      role="button"
+      role="checkbox"
+      aria-checked={checked}
       tabIndex={0}
       onClick={onToggle}
       onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle() } }}
       className="flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-foreground hover:bg-block-soft transition-colors"
     >
-      <Checkbox checked={checked} className="pointer-events-none" />
+      <span aria-hidden="true" className={cn("grid size-4 shrink-0 place-content-center rounded-xs border", checked ? "border-primary bg-primary text-primary-foreground" : "border-control-line bg-field")}>
+        {checked && <Check className="size-3.5" />}
+      </span>
       <span className="flex items-center gap-1.5 min-w-0 flex-1 text-left">{children}</span>
     </div>
   )

@@ -268,7 +268,7 @@ function ModelField({
     <Field label={label} hint={hint}>
       {models.length > 0 ? (
         <Select value={value || AUTO} onValueChange={(next) => onChange(next === AUTO ? "" : next)}>
-          <SelectTrigger className="w-full">
+          <SelectTrigger aria-label={label} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper">
@@ -281,7 +281,7 @@ function ModelField({
           </SelectContent>
         </Select>
       ) : (
-        <Input value={value} onChange={(e) => onChange(e.target.value)} placeholder="Automatic" spellCheck={false} />
+        <Input aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Automatic" spellCheck={false} />
       )}
     </Field>
   )
