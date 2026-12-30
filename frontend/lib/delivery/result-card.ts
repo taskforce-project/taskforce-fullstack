@@ -72,13 +72,15 @@ export function workMinutes(run: Pick<DeliveryRun, "claimedAt" | "createdAt" | "
 }
 
 /**
- * Où en est la lecture de la mission après un geste qui a pu la changer : en cours, ou échouée. Absent : elle est à jour.
- * Tant qu'elle n'est pas à jour, les tests ne se disent pas passés : ils ont pu devenir périmés.
+ * Où en est la lecture de la mission après un geste qui a pu la changer : un fichier revient comme avant chez le runner, la
+ * relecture est en cours, ou elle a échoué. Absent : elle est à jour. Tant qu'elle ne l'est pas, les tests ne se disent pas
+ * passés : ils ont pu devenir périmés.
  */
-export type Reread = "reading" | "unread";
+export type Reread = "reverting" | "reading" | "unread";
 
 function testsCheck(run: DeliveryRun, t: ResultTexts, reread?: Reread): Check {
   const tests = run.tests;
+  if (reread === "reverting") return { label: t.testsReverting, value: "", ok: null };
   if (reread === "reading") return { label: t.testsRereading, value: "", ok: null };
   if (reread === "unread") return { label: t.testsUnread, value: "", ok: null };
   if (!tests) return { label: t.noTestCommand, value: "", ok: null };

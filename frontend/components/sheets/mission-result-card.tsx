@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { ExternalLink, FileCheck2, Loader2, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
 
@@ -51,6 +51,7 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
   // Un geste a pu changer la mission (un fichier remis) : tant qu'elle n'est pas relue, la carte ne dit pas ses tests passés.
   const reread = useDeliveryStore((s) => (run ? s.missionRereads[run.id] : undefined))
   const rereadMission = useDeliveryStore((s) => s.rereadMission)
+  const watchMission = useDeliveryStore((s) => s.watchMission)
   // `id` est typé `string` mais l'API /users/me le sérialise en `number` : comparer en chaînes.
   const viewerId = useUserStore((s) => s.user?.id)
   const [busy, setBusy] = useState<Gesture | null>(null)
@@ -60,6 +61,14 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
   const [reason, setReason] = useState("")
   // Pourquoi la personne écarte, termine ou applique : facultatif, il entre au dossier avec le geste (TF-J2-7).
   const [why, setWhy] = useState("")
+
+  // Un fichier qui revient comme avant pendant que la carte se monte (une autre page, un retour sur la mission) : elle le sait
+  // par le magasin, que le bloc des fichiers soit monté ou non.
+  const runId = run?.id
+  const undecided = run?.status === "DONE" && !run.outcome
+  useEffect(() => {
+    if (runId !== undefined && undecided) void watchMission(slug, issueId, runId)
+  }, [slug, issueId, runId, undecided, watchMission])
 
   if (!run || run.status !== "DONE" || run.outcome) return null
   const r = t.result
