@@ -618,7 +618,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
                         {t.connected ? (
                           <span className="shrink-0 text-xs text-ink-green">Connected</span>
                         ) : (
-                          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-primary">
+                          <span className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-blue">
                             {connectingKey === t.key ? (
                               <Loader2 className="size-3 animate-spin" />
                             ) : (

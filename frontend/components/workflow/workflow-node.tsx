@@ -106,7 +106,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
     >
       {/* Une sous-issue, sous son parent : en retrait de 12 px, un trait vertical d'un pixel à sa gauche. */}
       {node.depth === 1 && <span aria-hidden="true" className="absolute -left-[7px] -top-2 bottom-0 w-px bg-border" />}
-      {bar && <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-[3px]", bar)} />}
+      {bar && <span aria-hidden="true" className={cn("absolute inset-y-2.5 left-1 w-[3px] rounded-full", bar)} />}
       {/* Le geste principal couvre la carte : un clic la choisit, Entrée et le double clic ouvrent l'objet. */}
       <button
         type="button"
@@ -243,7 +243,7 @@ export const SummaryNodeCard = memo(function SummaryNodeCard({ view, selected, f
         dimmed && "opacity-40",
       )}
     >
-      {bar && <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-[3px]", bar)} />}
+      {bar && <span aria-hidden="true" className={cn("absolute inset-y-2.5 left-1 w-[3px] rounded-full", bar)} />}
       <button
         type="button"
         tabIndex={focusable ? 0 : -1}

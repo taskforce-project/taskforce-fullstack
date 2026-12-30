@@ -142,7 +142,7 @@ export const StageColumn = memo(function StageColumn({
     >
       {header}
       {countLine}
-      <div ref={scrollRef} data-stage-scroll className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 [scrollbar-width:thin]">
+      <div ref={scrollRef} data-stage-scroll className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-px [scrollbar-width:thin]">
         <WindowedRows
           rows={rows}
           gap={CARD_GAP}

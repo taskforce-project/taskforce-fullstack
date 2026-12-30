@@ -372,7 +372,7 @@ function WorkflowBoard({ slug, projectId, load, retry }: Readonly<{
   // sur le squelette, sans élément, et ne revenait jamais : l'inspecteur ne devenait jamais une feuille).
   if (load === "loading" || !model) {
     return (
-      <div ref={rootRef} className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-card shadow-card">
+      <div ref={rootRef} className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card">
         {load === "error" ? <LoadFailed t={t} retry={retry} /> : <BoardSkeleton density={density} label={t.loading} />}
       </div>
     )
@@ -385,7 +385,7 @@ function WorkflowBoard({ slug, projectId, load, retry }: Readonly<{
   const agent = selected ? agentView(selected, agentOf) : null
 
   return (
-    <div ref={rootRef} className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg bg-card shadow-card">
+    <div ref={rootRef} className="relative flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-border bg-card">
       <ObjectiveHeader
         slug={slug}
         projectId={projectId}
@@ -596,8 +596,8 @@ function BoardSkeleton({ density, label }: Readonly<{ density: Density; label: s
       <div className="flex min-h-0 flex-1 gap-0 overflow-hidden">
         {Array.from({ length: 4 }).map((_, column) => (
           <div key={column} className="flex shrink-0 flex-col gap-2 px-3" style={{ width: COLUMN_WIDTH[density] }}>
-            <Skeleton className="h-5 w-24 rounded-none" />
-            {Array.from({ length: 3 }).map((__, row) => <Skeleton key={row} className="h-20 w-full rounded-none" />)}
+            <Skeleton className="h-5 w-24" />
+            {Array.from({ length: 3 }).map((__, row) => <Skeleton key={row} className="h-20 w-full rounded-lg" />)}
           </div>
         ))}
       </div>
