@@ -88,7 +88,7 @@ export function IssueDescription({ value, onSave, placeholder }: Readonly<IssueD
         type="button"
         onClick={startEditing}
         title="Edit the description"
-        className="absolute top-1.5 right-1.5 rounded p-1 text-muted-foreground opacity-40 transition-opacity hover:bg-muted hover:opacity-100"
+        className="absolute top-1.5 right-1.5 rounded-sm p-1 text-muted-foreground opacity-40 transition-opacity hover:bg-muted hover:opacity-100"
       >
         <Pencil className="size-3.5" />
       </button>

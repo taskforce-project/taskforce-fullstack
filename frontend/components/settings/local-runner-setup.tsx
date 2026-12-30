@@ -76,7 +76,7 @@ export function LocalRunnerSetup() {
       <p className="text-2xs text-muted-foreground">
         {runner?.exists ? (
           <>
-            Identity <code className="rounded bg-muted px-1 text-2xs">{runner.clientId}</code> is set up for{" "}
+            Identity <code className="rounded-sm bg-muted px-1 text-2xs">{runner.clientId}</code> is set up for{" "}
             {runner.ownerEmail}. It only picks up the tasks you delegate. Regenerate the secret if you lost it.
           </>
         ) : (
@@ -102,7 +102,7 @@ export function LocalRunnerSetup() {
       )}
 
       {confirming && (
-        <div className="flex flex-col gap-1.5 rounded bg-tint-yellow p-2">
+        <div className="flex flex-col gap-1.5 rounded-sm bg-tint-yellow p-2">
           <span className="text-2xs text-foreground">
             A new secret replaces the current one: a runner already started stops working until you paste the new
             secret.

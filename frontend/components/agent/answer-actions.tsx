@@ -17,7 +17,7 @@ import { progressPath } from "@/lib/window/pane"
 
 import { EvalCaseDialog } from "./eval-case-dialog"
 
-const ICON_BUTTON = "flex size-6 items-center justify-center rounded text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground disabled:pointer-events-none motion-reduce:transition-none"
+const ICON_BUTTON = "flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-accent hover:text-foreground disabled:pointer-events-none motion-reduce:transition-none"
 
 /** Un geste de 24 px : son nom au survol et pour un lecteur d'écran (R129). */
 function ActionButton({ name, pressed, disabled, onClick, children }: Readonly<{

@@ -113,7 +113,7 @@ export function NodeInChat({ slug, target, withSentence = true, withDecision = t
         <button
           type="button"
           onClick={() => openWorkflow(target.projectId, nodeId)}
-          className="flex h-7 items-center px-2 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
+          className="flex h-7 items-center rounded-full px-2.5 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
         >
           {t.openInWorkflow}
         </button>

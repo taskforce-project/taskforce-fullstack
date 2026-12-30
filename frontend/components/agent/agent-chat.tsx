@@ -151,7 +151,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
                     {rawShown ? t.hideRawRequest : t.rawRequest}
                   </DisclosureButton>
                   {rawShown && (
-                    <pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-words bg-muted px-2 py-1.5 font-mono text-2xs text-foreground">
+                    <pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-sm bg-card px-2 py-1.5 font-mono text-2xs text-foreground">
                       {rawRequest}
                     </pre>
                   )}
@@ -451,7 +451,7 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
                 <button
                   type="button"
                   onClick={startNew}
-                  className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-xs font-medium transition-colors hover:bg-muted"
+                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium transition-colors hover:bg-muted"
                 >
                   <Plus className="size-4" /> {t.chatNew}
                 </button>
@@ -463,7 +463,7 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
                     conversations.map((c) => (
                       <div
                         key={c.id}
-                        className={cn("group flex items-center gap-1 px-2 py-1.5 transition-colors hover:bg-muted", c.id === conversationId && "bg-muted")}
+                        className={cn("group flex items-center gap-1 rounded-sm px-2 py-1.5 transition-colors hover:bg-muted", c.id === conversationId && "bg-muted")}
                       >
                         <button type="button" onClick={() => void pick(c.id)} className="min-w-0 flex-1 text-left">
                           <span className="block truncate text-xs">{c.title}</span>

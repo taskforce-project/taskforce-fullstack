@@ -231,7 +231,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                   <ul className="flex flex-col gap-0.5">
                     {checklist.map((line, i) => (
                       <li key={i} className="flex items-baseline gap-1.5">
-                        <span aria-hidden="true" className="inline-block size-2.5 shrink-0 translate-y-px border border-muted-foreground/60" />
+                        <span aria-hidden="true" className="inline-block size-2.5 shrink-0 translate-y-px rounded-[3px] border border-muted-foreground/60" />
                         {line}
                       </li>
                     ))}

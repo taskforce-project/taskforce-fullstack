@@ -7,7 +7,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 
 const CHIP =
-  "flex h-6 min-w-0 max-w-48 items-center gap-1 rounded px-1 text-xs transition-colors duration-150 hover:bg-muted hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground motion-reduce:transition-none"
+  "flex h-6 min-w-0 max-w-48 items-center gap-1 rounded-sm px-1 text-xs transition-colors duration-150 hover:bg-muted hover:text-foreground data-[state=open]:bg-muted data-[state=open]:text-foreground motion-reduce:transition-none"
 
 /**
  * Un choix de la rangée sous la boîte (R134, R135) : 24 px de haut, du texte de 12 px, sans bordure, et sa liste au-dessus,

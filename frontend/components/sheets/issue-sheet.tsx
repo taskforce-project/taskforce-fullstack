@@ -504,7 +504,7 @@ function ActivityFeed({ comments, activity, loading, comment, onChange, onSend, 
                       <span className="text-xs text-muted-foreground">{formatCommentTime(c.createdAt)}</span>
                       {c.isEdited && <span className="text-2xs italic text-subtle">(edited)</span>}
                       {isMe && (
-                        <button type="button" onClick={() => onDelete(c.id)} title="Delete comment" className="ml-auto rounded p-0.5 text-muted-foreground transition-colors hover:bg-tint-red hover:text-destructive">
+                        <button type="button" onClick={() => onDelete(c.id)} title="Delete comment" className="ml-auto rounded-sm p-0.5 text-muted-foreground transition-colors hover:bg-tint-red hover:text-destructive">
                           <Trash2 className="size-3" />
                         </button>
                       )}
@@ -670,7 +670,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
                     href={a.downloadUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="p-1 rounded hover:bg-block-soft transition-colors text-muted-foreground hover:text-foreground"
+                    className="p-1 rounded-sm hover:bg-block-soft transition-colors text-muted-foreground hover:text-foreground"
                     title="Download"
                   >
                     <ExternalLink className="size-3.5" />
@@ -679,7 +679,7 @@ export function AttachmentsTab({ issueId, projectId, workspaceSlug }: Readonly<A
                 <button
                   type="button"
                   onClick={() => void handleDelete(a)}
-                  className="p-1 rounded hover:bg-tint-red transition-colors text-muted-foreground hover:text-destructive"
+                  className="p-1 rounded-sm hover:bg-tint-red transition-colors text-muted-foreground hover:text-destructive"
                   title="Delete"
                 >
                   <Trash2 className="size-3.5" />
@@ -882,7 +882,7 @@ export function ChecklistTab({
           <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <span className={cn("text-xs", item.done && "text-muted-foreground line-through")}>{item.content}</span>
             {item.done && item.checkedByAgent && (
-              <span title={text.checkedByAgentHint} className="rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
+              <span title={text.checkedByAgentHint} className="rounded-sm bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
                 {text.checkedByAgent}
               </span>
             )}
@@ -891,7 +891,7 @@ export function ChecklistTab({
             type="button"
             onClick={() => remove(item)}
             aria-label="Delete item"
-            className="flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-tint-red hover:text-destructive group-hover:opacity-100"
+            className="flex size-6 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-tint-red hover:text-destructive group-hover:opacity-100"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -1004,7 +1004,7 @@ function WorklogTab({
             type="button"
             onClick={() => remove(e)}
             aria-label="Delete entry"
-            className="flex size-6 items-center justify-center rounded text-muted-foreground opacity-0 transition-opacity hover:bg-tint-red hover:text-destructive group-hover:opacity-100"
+            className="flex size-6 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-tint-red hover:text-destructive group-hover:opacity-100"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -1098,7 +1098,7 @@ function RelationsTab({
             type="button"
             onClick={() => remove(r.id)}
             aria-label="Delete relation"
-            className="flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-tint-red hover:text-destructive"
+            className="flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-tint-red hover:text-destructive"
           >
             <Trash2 className="size-3.5" />
           </button>
@@ -1460,7 +1460,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
           <span className="text-subtle text-xs">·</span>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className="flex items-center gap-1.5 rounded px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-block-soft transition-colors">
+              <button type="button" className="flex items-center gap-1.5 rounded-sm px-1.5 py-0.5 text-xs font-medium text-foreground hover:bg-block-soft transition-colors">
                 <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: currentStatusColor }} />
                 <span>{statusName || statusCfg.label}</span>
                 <ChevronDown className="size-3 ml-0.5 opacity-60" />
@@ -1572,7 +1572,7 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
             ) : (
               <button
                 type="button"
-                className="w-full text-xl font-semibold text-foreground leading-snug rounded px-0.5 -mx-0.5 hover:bg-block-soft transition-colors group flex items-start gap-2 text-left"
+                className="w-full text-xl font-semibold text-foreground leading-snug rounded-sm px-0.5 -mx-0.5 hover:bg-block-soft transition-colors group flex items-start gap-2 text-left"
                 onClick={() => setEditingTitle(true)}
                 title="Click to edit"
               >

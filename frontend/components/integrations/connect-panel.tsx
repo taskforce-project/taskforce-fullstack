@@ -284,7 +284,7 @@ export function FailureNote({ failure, name, withKey = false }: Readonly<{ failu
               </DisclosureButton>
               {raw && (
                 // Entre les mots ; un mot plus long que la ligne seulement se coupe (R161).
-                <pre tabIndex={0} className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded bg-muted px-2 py-1.5 font-mono text-2xs text-foreground">
+                <pre tabIndex={0} className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-sm bg-muted px-2 py-1.5 font-mono text-2xs text-foreground">
                   {failure.raw}
                 </pre>
               )}

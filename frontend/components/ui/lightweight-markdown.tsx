@@ -93,7 +93,7 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
     const token = m[0]
     const key = `${keyPrefix}-${i++}`
     if (token.startsWith("`")) {
-      out.push(<code key={key} className="rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]">{token.slice(1, -1)}</code>)
+      out.push(<code key={key} className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.85em]">{token.slice(1, -1)}</code>)
     } else if (token.startsWith("![")) {
       const mm = /!\[([^\]]*)\]\(([^)]+)\)/.exec(token)
       const src = mm ? safeImageUrl(mm[2]) : null
@@ -108,13 +108,13 @@ function renderInline(text: string, keyPrefix: string, opts: MarkdownProps): Rea
         // des boutons (`primary`) : lisible sur les fonds de la page dans les deux thèmes.
         opts.onWikiLink ? (
           <button key={key} type="button" onClick={() => opts.onWikiLink!(title)}
-            className="text-ink-blue underline decoration-dotted underline-offset-2 hover:bg-tint-blue rounded px-0.5">
+            className="text-ink-blue underline decoration-dotted underline-offset-2 hover:bg-tint-blue rounded-sm px-0.5">
             {title}
           </button>
         ) : <span key={key} className="text-ink-blue">{title}</span>,
       )
     } else if (token.startsWith("==")) {
-      out.push(<mark key={key} className="rounded bg-shape-yellow/30 px-0.5">{token.slice(2, -2)}</mark>)
+      out.push(<mark key={key} className="rounded-sm bg-shape-yellow/30 px-0.5">{token.slice(2, -2)}</mark>)
     } else if (token.startsWith("**")) {
       out.push(<strong key={key}>{plain(token.slice(2, -2), `${key}-b`)}</strong>)
     } else if (token.startsWith("*") || token.startsWith("_")) {
@@ -312,7 +312,7 @@ export function Markdown(props: MarkdownProps) {
         if (b.type === "h") return <p key={i} className={headings[Math.min(b.level, 4) - 1]}>{inl(b.text, `h${i}`)}</p>
         if (b.type === "tasks") {
           const boxCls = (checked: boolean) =>
-            `mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border transition-colors ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`
+            `mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[4px] border transition-colors ${checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40"}`
           return (
             <ul key={i} className="space-y-1">
               {b.items.map((it) => (

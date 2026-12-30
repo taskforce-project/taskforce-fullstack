@@ -29,7 +29,7 @@ export function CopyableCode({ label, text }: Readonly<{ label: string; text: st
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <pre className="overflow-x-auto rounded bg-muted px-2 py-1.5 font-mono text-2xs leading-relaxed text-foreground">{text}</pre>
+      <pre className="overflow-x-auto rounded-sm bg-muted px-2 py-1.5 font-mono text-2xs leading-relaxed text-foreground">{text}</pre>
     </div>
   )
 }

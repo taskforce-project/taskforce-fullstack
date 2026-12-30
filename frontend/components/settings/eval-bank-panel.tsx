@@ -233,7 +233,7 @@ export function EvalBankPanel() {
                     onClick={() => void archiveCase(slug, c.id)}
                     aria-label={`Remove ${c.title}`}
                     title="Remove from the bank"
-                    className="shrink-0 rounded p-1 text-muted-foreground hover:text-destructive"
+                    className="shrink-0 rounded-sm p-1 text-muted-foreground hover:text-destructive"
                   >
                     <Trash2 className="size-3.5" />
                   </button>

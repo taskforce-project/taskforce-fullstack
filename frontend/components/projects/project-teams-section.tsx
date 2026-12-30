@@ -260,7 +260,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                     type="button"
                     onClick={() => handleDelete(team)}
                     title="Delete team"
-                    className="shrink-0 rounded p-1.5 text-muted-foreground transition-colors hover:bg-tint-red hover:text-destructive"
+                    className="shrink-0 rounded-sm p-1.5 text-muted-foreground transition-colors hover:bg-tint-red hover:text-destructive"
                   >
                     <Trash2 className="size-4" />
                   </button>
@@ -281,7 +281,7 @@ export function ProjectTeamsSection({ workspace, projectId }: ProjectTeamsSectio
                             type="button"
                             onClick={() => removeMember(team, m.userId)}
                             title="Remove from team"
-                            className="rounded p-1 text-destructive transition-colors hover:bg-tint-red"
+                            className="rounded-sm p-1 text-destructive transition-colors hover:bg-tint-red"
                           >
                             <X className="size-3.5" />
                           </button>

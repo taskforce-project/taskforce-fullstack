@@ -387,7 +387,7 @@ export default function ProjectSettingsPage() {
                 type="color"
                 value={editLabelColor}
                 onChange={(e) => setEditLabelColor(e.target.value)}
-                className="h-7 w-7 rounded cursor-pointer border border-border bg-transparent p-0.5"
+                className="h-7 w-7 rounded-sm cursor-pointer border border-border bg-transparent p-0.5"
                 title="Color"
               />
               <Input
@@ -434,7 +434,7 @@ export default function ProjectSettingsPage() {
               type="color"
               value={newLabelColor}
               onChange={(e) => setNewLabelColor(e.target.value)}
-              className="h-7 w-7 rounded cursor-pointer border border-border bg-transparent p-0.5 shrink-0"
+              className="h-7 w-7 rounded-sm cursor-pointer border border-border bg-transparent p-0.5 shrink-0"
               title="Color"
             />
             <Input

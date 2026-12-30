@@ -116,7 +116,7 @@ export function DashboardHero({ displayName }: DashboardHeroProps) {
   const rows: Row[] = []
   projMatches.forEach((p) => rows.push({
     key: `p-${p.id}`, section: MENU.projects,
-    icon: <ProjectIcon iconUrl={p.iconUrl} name={p.name} color={p.color} size={20} className="shrink-0 rounded" />,
+    icon: <ProjectIcon iconUrl={p.iconUrl} name={p.name} color={p.color} size={20} className="shrink-0 rounded-sm" />,
     label: p.name,
     trailing: <span className="shrink-0 font-mono text-2xs uppercase text-muted-foreground">{p.identifier}</span>,
     run: () => go(`/projects/${p.id}`),

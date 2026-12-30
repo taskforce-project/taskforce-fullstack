@@ -524,7 +524,7 @@ function ConnectorCard({ tool, manager, onOpenDetail, onConnect }: Readonly<{
       {caps.length > 0 && (
         <div className="flex min-w-0 flex-wrap gap-1">
           {caps.map((cap) => (
-            <span key={cap} className="rounded bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
+            <span key={cap} className="rounded-sm bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
               {capabilityOf(cap, t).label}
             </span>
           ))}
@@ -1184,7 +1184,7 @@ function McpServerForm({
             ) : status.tools.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {status.tools.slice(0, 8).map((t) => (
-                  <span key={t} className="inline-flex items-center gap-1 rounded bg-tint-green px-1.5 py-0.5 text-2xs text-ink-green">
+                  <span key={t} className="inline-flex items-center gap-1 rounded-sm bg-tint-green px-1.5 py-0.5 text-2xs text-ink-green">
                     <Wrench className="size-3" /> {t}
                   </span>
                 ))}

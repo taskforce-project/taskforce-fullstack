@@ -277,7 +277,7 @@ function OperationRow({
       <TableCell>
         <div className="flex items-center gap-2.5">
           <span className={cn("size-2 shrink-0 rounded-full", HEALTH_META[health].dot)} />
-          <ProjectIcon iconUrl={project.iconUrl} name={project.name} color={project.color} size={20} className="shrink-0 rounded" />
+          <ProjectIcon iconUrl={project.iconUrl} name={project.name} color={project.color} size={20} className="shrink-0 rounded-sm" />
           <span className="font-medium text-foreground">{project.name}</span>
           <VisibilityBadge isPublic={project.isPublic} />
         </div>
@@ -406,7 +406,7 @@ function ProjectCard({
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className={cn("size-2 shrink-0 rounded-full", HEALTH_META[health].dot)} />
-          <ProjectIcon iconUrl={project.iconUrl} name={project.name} color={project.color} size={28} className="shrink-0 rounded" />
+          <ProjectIcon iconUrl={project.iconUrl} name={project.name} color={project.color} size={28} className="shrink-0 rounded-sm" />
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-foreground">{project.name}</p>
             <div className="flex flex-wrap items-center gap-1">
@@ -420,7 +420,7 @@ function ProjectCard({
           title={project.isFavorite ? "Unpin" : "Pin"}
           onClick={(e) => { e.stopPropagation(); toggleFavorite(slug, project.id, !project.isFavorite) }}
           className={cn(
-            "shrink-0 rounded p-1 transition-colors hover:bg-muted",
+            "shrink-0 rounded-sm p-1 transition-colors hover:bg-muted",
             project.isFavorite ? "text-shape-yellow" : "text-subtle hover:text-foreground"
           )}
         >
@@ -462,7 +462,7 @@ function ProjectsSkeleton({ cards }: { readonly cards: boolean }) {
         {Array.from({ length: 6 }).map((_, i) => (
           <div key={i} className="flex flex-col gap-3 rounded-lg p-4 bg-card shadow-card">
             <div className="flex items-center gap-2.5">
-              <Skeleton className="size-7 rounded" />
+              <Skeleton className="size-7 rounded-sm" />
               <Skeleton className="h-4 w-32" />
             </div>
             <Skeleton className="h-3 w-full" />
@@ -477,7 +477,7 @@ function ProjectsSkeleton({ cards }: { readonly cards: boolean }) {
     <Card className="gap-0 overflow-hidden py-0">
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 border-b border-border px-4 py-4 last:border-0">
-          <Skeleton className="size-5 rounded" />
+          <Skeleton className="size-5 rounded-sm" />
           <Skeleton className="h-4 w-40" />
           <Skeleton className="ml-auto h-4 w-16" />
         </div>

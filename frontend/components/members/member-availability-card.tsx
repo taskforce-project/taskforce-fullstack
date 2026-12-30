@@ -187,7 +187,7 @@ export function MemberAvailabilityCard({ slug, userId, canEdit, headingLevel = 2
                     <button
                       type="button"
                       onClick={() => handleRemove(leave.id)}
-                      className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+                      className="shrink-0 rounded-sm p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
                       aria-label="Remove unavailability"
                     >
                       <Trash2 className="h-3.5 w-3.5" />

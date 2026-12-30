@@ -138,7 +138,7 @@ export function CortexUsage({ className }: { className?: string }) {
         aria-expanded={open}
         aria-label={gauge.value ? `${t.gaugeLabel}: ${gauge.value}` : t.gaugeLabel}
         title={gauge.value ? `${t.gaugeLabel}: ${gauge.value}` : t.gaugeLabel}
-        className="flex size-6 items-center justify-center rounded text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
+        className="flex size-6 items-center justify-center rounded-sm text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
       >
         <Ring pct={gauge.pct} />
       </button>

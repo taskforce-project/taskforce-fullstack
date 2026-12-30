@@ -654,7 +654,7 @@ function ChartExplorerModal({
                       <button
                         type="button"
                         onClick={() => removeSaved(chart.id)}
-                        className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/item:opacity-100"
+                        className="shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/item:opacity-100"
                         title="Remove"
                       >
                         <Trash2 className="size-3.5" />

@@ -160,13 +160,13 @@ export default function MemberProfilePage() {
         <div className={cn("h-20 w-full opacity-20", color)} />
 
         {/* Content */}
-        <div className="px-6 pb-6 -mt-10">
+        <div className="px-6 pb-6 -mt-5">
           <div className="flex items-end gap-4 mb-4">
             <UserAvatar
               email={member.email}
               name={member.displayName ?? member.email}
               avatarUrl={member.avatarUrl}
-              className="h-20 w-20 ring-4 ring-background"
+              className="h-20 w-20 ring-4 ring-card"
               fallbackClassName="text-2xl font-semibold"
             />
             <div className="mb-1">

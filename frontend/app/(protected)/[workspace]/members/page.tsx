@@ -607,7 +607,7 @@ export default function MembersPage() {
         return (
           <div className="flex flex-wrap items-center gap-1">
             {profile.skills.slice(0, 3).map((s) => (
-              <span key={s} className="rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">{s}</span>
+              <span key={s} className="rounded-sm bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">{s}</span>
             ))}
             {profile.skills.length > 3 && <span className="text-2xs text-muted-foreground">+{profile.skills.length - 3}</span>}
           </div>

@@ -89,7 +89,7 @@ export function CardShell({
               type="button"
               {...(dragAttributes ?? {})}
               aria-label={`Move the ${title} card`}
-              className="-ml-1 shrink-0 cursor-grab rounded text-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+              className="-ml-1 shrink-0 cursor-grab rounded-sm text-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
             >
               <GripVertical className="size-3.5" />
             </button>

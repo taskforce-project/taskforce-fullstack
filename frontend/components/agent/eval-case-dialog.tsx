@@ -217,7 +217,7 @@ export function EvalCaseDialog({
                         className="flex-1 font-mono text-xs" onChange={(e) => setArg(i, { values: e.target.value })} />
                       <button type="button" aria-label="Remove this argument"
                         onClick={() => setArgs((rows) => rows.filter((_, j) => j !== i))}
-                        className="rounded p-1 text-muted-foreground hover:text-foreground">
+                        className="rounded-sm p-1 text-muted-foreground hover:text-foreground">
                         <X className="size-3.5" />
                       </button>
                     </div>
