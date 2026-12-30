@@ -161,16 +161,18 @@ export interface PageFloorExit {
 
 /**
  * 3. Une action refusée : ce que l'agent voulait faire, dans ses mots (`what`, nul pour une action de TaskForce lui-même,
- * que son outil dit), et ce qui l'a refusée : une règle, un plafond de TaskForce, ou une personne.
+ * que son outil dit), et ce qui l'a refusée : une règle, un plafond de TaskForce, une personne, ou TaskForce lui-même pour une
+ * raison qui n'est pas une règle (`why`, ses mots, tels que le runner les écrit : la branche a bougé, un réglage de git).
  */
 export interface PageRefusal {
   readonly seq: number
   readonly what: string | null
   readonly tool: string | null
-  readonly by: "rule" | "tooLong" | "gitSettings" | "person"
+  readonly by: "rule" | "tooLong" | "gitSettings" | "person" | "taskforce"
   readonly rule: PageRule | null
   readonly ruleId: string | null
   readonly who: Who | null
+  readonly why: string | null
 }
 
 /**
@@ -188,7 +190,10 @@ export interface PageClass {
   readonly digest: string | null
   readonly judged: number
   readonly asked: number
+  /** Refusées par les règles, ou par un plafond de TaskForce, avant de tourner. */
   readonly refused: number
+  /** Parmi celles qui ont attendu une personne, celles qu'elle a refusées : comptées à part, jamais avec les règles. */
+  readonly refusedByPerson: number
   /** Les refus, nommés ; une lecture de fichier ou du web refusée se nomme déjà en rubrique 2. */
   readonly refusals: readonly PageRefusal[]
 }
@@ -492,6 +497,11 @@ export interface VerificationPage {
   readonly testsYes: PageTestsYes | null
   /** Des tests qui ont tourné sans compter comme une vérification ; nul sinon. */
   readonly uncountedTests: PageUncountedTests | null
+  /**
+   * Les tests ont tourné sur le travail de l'agent, puis la branche a bougé pendant qu'ils tournaient : l'événement où TaskForce
+   * n'a rien poussé. Ce que la copie porte ensuite n'a pas été testé. Nul sinon.
+   */
+  readonly testedBeforeMove: number | null
   /** La décision de fin : la dernière sur le résultat ; nulle tant que personne n'a tranché. */
   readonly end: PageDecision | null
   readonly model: PageModel
@@ -549,6 +559,14 @@ const GIT_SETTINGS = "cap:git-settings"
  * request. Jamais le nom d'un outil de l'agent (`Bash`, `Read`, `mcp__...`).
  */
 export const TASKFORCE_TOOLS: ReadonlySet<string> = new Set(["mission.start", "git push", "gh pr create"])
+
+/**
+ * Ce que le runner écrit, à la lettre, quand la branche a bougé pendant les tests (`taskforce-runner/src/index.ts`) : rien
+ * n'est poussé. La page le reconnaît pour dire sur quoi les tests ont tourné ; un autre texte reste un refus de TaskForce.
+ */
+export const BRANCH_MOVED = "the branch changed while the tests ran, so TaskForce pushed nothing"
+/** De même, quand la branche a bougé après que TaskForce l'a lue, sans que les tests aient tourné entre-temps. */
+export const BRANCH_DRIFTED = "the branch changed after TaskForce read it, so TaskForce pushed nothing"
 
 /** Ce que demande le runner avant de lancer les tests du projet (`approvals.ts` du runner) : l'outil de sa demande. */
 export const PROJECT_TESTS = "Run the project's tests"
@@ -795,6 +813,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   let judged = 0
   let asked = 0
   let refused = 0
+  // Les demandes faites à une personne, par leur numéro : celles qu'elle a refusées se comptent à part (rubrique 4).
+  const askedApprovals = new Set<number>()
   const weigh = (ruleId: string | null, use: Omit<PageRuleUse, "rule">): void => {
     const rule = ruleOf(ruleId)
     if (!rule?.class) return
@@ -804,10 +824,14 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const d = data(e)
     // Une sortie qu'une règle du socle demande attend une personne : la demande est celle du serveur (`askedBy` runner).
     if (e.type === "action.decided" && e.actor.kind === "server" && d.effect === "ask" && typeof d.approval === "number"
-      && str(d.rule)?.startsWith(FLOOR) && str(d.tool) !== null && TASKFORCE_TOOLS.has(String(d.tool))) asked++
+      && str(d.rule)?.startsWith(FLOOR) && str(d.tool) !== null && TASKFORCE_TOOLS.has(String(d.tool))) {
+      asked++
+      askedApprovals.add(d.approval)
+    }
     if (e.type === "action.decided" && d.kind === "decision") {
       judged++
       if (d.effect === "ask") asked++
+      if (d.effect === "ask" && typeof d.approval === "number") askedApprovals.add(d.approval)
       if (d.effect === "deny") refused++
       const facts = Array.isArray(d.facts) && isObj(d.facts[0]) ? d.facts[0] : {}
       const tool = str(d.tool)
@@ -818,7 +842,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       if (d.effect === "allow" && e.actor.kind === "rule") weigh(e.actor.id, use)
       if (d.effect === "ask" && e.actor.kind === "rule" && approved.has(e.actor.id)) weigh(e.actor.id, use)
     }
-    if (e.type === "exit.result") {
+    // Une sortie sans règle, que TaskForce n'a pas faite (la branche a bougé) : aucune règle ne l'a jugée, elle se nomme à part.
+    if (e.type === "exit.result" && (d.effect !== "deny" || str(d.rule) !== null)) {
       judged++
       if (d.effect === "deny") refused++
       if (d.effect === "allow") {
@@ -832,7 +857,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       }
     }
   }
-  const pageClass: Omit<PageClass, "refusals"> = {
+  const pageClass: Omit<PageClass, "refusals" | "refusedByPerson"> = {
     exits,
     floorExits,
     heaviest: top.value,
@@ -934,7 +959,10 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   for (const e of events) {
     const d = data(e)
     if (e.type === "exit.result" && d.effect === "deny") {
-      refusals.push({ seq: e.seq, what: null, tool: str(d.tool), by: "rule", rule: ruleOf(str(d.rule)), ruleId: str(d.rule), who: null })
+      // Sans règle, c'est TaskForce qui n'a pas fait la sortie, pour la raison qu'il dit.
+      const ruleId = str(d.rule)
+      refusals.push({ seq: e.seq, what: null, tool: str(d.tool), by: ruleId === null ? "taskforce" : "rule", rule: ruleOf(ruleId), ruleId,
+        who: null, why: ruleId === null ? str(d.text) : null })
       continue
     }
     if (e.type !== "action.decided" || d.kind !== "decision" || e.actor.kind !== "rule") continue
@@ -947,9 +975,9 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const answer = typeof d.approval === "number" ? answers.get(d.approval) : undefined
     if (d.effect === "deny") {
       const by = TOO_LONG.has(e.actor.id) ? "tooLong" as const : e.actor.id === GIT_SETTINGS ? "gitSettings" as const : "rule" as const
-      refusals.push({ seq: e.seq, what, tool, by, rule: ruleOf(e.actor.id), ruleId: e.actor.id, who: null })
+      refusals.push({ seq: e.seq, what, tool, by, rule: ruleOf(e.actor.id), ruleId: e.actor.id, who: null, why: null })
     } else if (d.effect === "ask" && answer?.answer === "DENIED") {
-      refusals.push({ seq: e.seq, what, tool, by: "person", rule: null, ruleId: e.actor.id, who: answer.who })
+      refusals.push({ seq: e.seq, what, tool, by: "person", rule: null, ruleId: e.actor.id, who: answer.who, why: null })
     }
   }
   const fromTaskForce = originCheck(String(file.format), events)
@@ -964,6 +992,7 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const checks: PageCheck[] = []
   const notChecked: NotChecked[] = []
   let uncountedTests: PageUncountedTests | null = null
+  let testedBeforeMove: number | null = null
   const tests = events.filter((e) => e.type === "test.result")
   const lastTest = tests.at(-1)
   const t = lastTest ? data(lastTest) : null
@@ -989,6 +1018,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const reverted = lastTest ? events.some((e) => e.seq > lastTest.seq && e.type === "action.result" && data(e).kind === "revert"
       && data(e).ok === true) : false
     if (reverted) notChecked.push({ kind: "testsStale" })
+    testedBeforeMove = lastTest ? events.find((e) => e.seq > lastTest.seq && e.type === "exit.result" && data(e).effect === "deny"
+      && str(data(e).rule) === null && str(data(e).text) === BRANCH_MOVED)?.seq ?? null : null
   } else if (running) {
     notChecked.push({ kind: "noTestYet" })
   } else if (changes.commits === null || changes.commits === 0) {
@@ -1185,12 +1216,13 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     request: pageRequest,
     reading,
     changes,
-    classOf: { ...pageClass, refusals },
+    classOf: { ...pageClass, refusals, refusedByPerson: [...askedApprovals].filter((id) => answers.get(id)?.answer === "DENIED").length },
     checks,
     notChecked,
     decisions,
     testsYes,
     uncountedTests,
+    testedBeforeMove,
     end: final,
     model,
     record,

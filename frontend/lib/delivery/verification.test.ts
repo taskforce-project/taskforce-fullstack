@@ -931,7 +931,7 @@ describe("R161 N11 du second tour de #552 : « 1 text », au singulier", () => {
     expect(verdictLines(page, t)[0]?.text).toMatch(/holds \(3 events\), the header comes from the chain, and the one text kept beside it matches its digest\.$/)
     const sections = verificationSections(page, t, context)
     expect(texts(sections, "checks")).toContain("The one action of the mission was judged by the rules before it ran.")
-    expect(texts(sections, "classification")).toContain("1 action judged by the rules before it ran, the pushes included: 0 waited for a person, 0 refused.")
+    expect(texts(sections, "classification")).toContain("1 action judged by the rules before it ran, the pushes included: 0 waited for a person, 0 refused by the rules.")
     // Sans l'en-tête : la chaîne et le texte seuls, au singulier encore (l'en-tête manquant lève l'alerte : R161 O1).
     const bare = chained(events, { texts: kept })
     expect(verdictLines(verificationPage(bare, await checkRecord(bare, [], at)), t)[0]?.text)

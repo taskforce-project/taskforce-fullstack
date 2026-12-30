@@ -106,6 +106,7 @@ export function MissionResultCard({ slug, issueId, issueKey, issueTitle, respons
       {/* Ce qui est rendu, puis ce que l'agent en dit : le rapport se lit en premier (R138), rendu comme une description. */}
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="text-sm font-semibold text-foreground">{card.delivered}</p>
+        {card.notPushed && <p className="w-full text-ink-red">{card.notPushed}</p>}
         {card.pr && (
           <Button asChild variant="outline" size="sm" className="h-7 px-2.5 text-xs">
             <a href={card.pr.url} target="_blank" rel="noopener noreferrer">

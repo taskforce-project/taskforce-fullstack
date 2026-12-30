@@ -237,6 +237,18 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
     expect(rereadMission).toHaveBeenCalledWith("acme", 28, 100);
   });
 
+  it("TaskForce pushed nothing because the branch changed while the tests ran: the card says so plainly, and what to do", () => {
+    useDeliveryStore.setState({
+      runs: { 28: { ...RUN, resultUrl: null } },
+      activity: { 100: { events: [{ seq: 9, kind: "exit", tool: "git push", text: "the branch changed while the tests ran, so TaskForce pushed nothing", at: null }], approvals: [] } },
+    });
+    show();
+
+    expect(screen.getByText("TaskForce pushed nothing: the branch changed while the tests ran. If the project's test command makes commits, change "
+      + "it in the project's settings, under “Tests after an agent's work”, then try again.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+  });
+
   it("can't apply a result without a pull request", () => {
     useDeliveryStore.setState({ runs: { 28: { ...RUN, resultUrl: null } } });
     show();

@@ -1,5 +1,5 @@
 import type { CONSTANTS_EN } from "@/lib/constants_en"
-import { webCodes } from "@/lib/delivery/approval-command"
+import { namedPlainly, webCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import {
   CHANGES_UNREAD, MAX_FACT, TEST_SETTING, witnessCause as causeOf, type DossierCheck, type HeadAt, type OutsideText,
@@ -8,7 +8,7 @@ import { parseServerDate } from "@/lib/utils/server-date"
 import { asciiHostOf } from "@/lib/utils/site-name"
 
 import {
-  EMAIL, PROJECT_TESTS, TASKFORCE_TOOLS, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageFileRead, type PageRead,
+  EMAIL, PROJECT_TESTS, TASKFORCE_TOOLS, TOO_LONG_TO_SHOW, type DossierText, type NotChecked, type PageDecision, type PageFileRead, type PageRead, type PageRefusal,
   type PageRule, type PageRuleUse, type VerificationPage, type Who,
 } from "./verification"
 
@@ -735,6 +735,12 @@ function request(page: VerificationPage, t: Texts): Line[] {
 /** Au-delà, une adresse ou une requête se montre par son début, et entière à un clic. */
 const READ_SHOWN = 300
 
+/** Un texte de TaskForce venu du poste de l'agent, coupé comme un texte de l'agent. */
+function cutText(text: string): string {
+  const chars = Array.from(text)
+  return chars.length > READ_SHOWN ? `${chars.slice(0, READ_SHOWN).join("")}...` : text
+}
+
 /** Un texte que le runner a retenu parce qu'il portait un secret (taskforce-runner, facts.ts). */
 const WITHHELD_TEXT = "[TaskForce withheld this text: it carries a secret]"
 
@@ -1200,6 +1206,10 @@ function classification(page: VerificationPage, t: Texts): Line[] {
   }
   if (k.judged > 0) lines.push({ text: fillText(k.judged === 1 ? c.countsOne : c.counts, { judged: k.judged, asked: k.asked, refused: k.refused }) })
   else lines.push({ text: c.noDecision, tone: "warn" })
+  // Les refus d'une personne, comptés à part : la liste qui suit nomme ceux des règles et les siens (relecture des écrans).
+  if (k.refusedByPerson > 0) {
+    lines.push({ text: k.refusedByPerson === 1 ? c.refusedByPeopleOne : fillText(c.refusedByPeople, { count: k.refusedByPerson }) })
+  }
   lines.push(...refusalLines(page, t))
   if (k.version !== null || k.digest) lines.push({ text: fillText(c.bundle, { version: k.version ?? "?", digest: short(k.digest) }), tone: "muted" })
   if (!k.rulesKnown) lines.push({ text: c.noRules, tone: "warn" })
@@ -1216,10 +1226,12 @@ function refusalLines(page: VerificationPage, t: Texts): Line[] {
   const c = t.classification
   const refusals = page.classOf.refusals
   if (refusals.length === 0) return []
-  const items = refusals.map((r): Line => {
+  const item = (r: PageRefusal): Line => {
     const note = r.by === "person" ? fillText(c.refusedByPerson, { seq: r.seq, who: r.who ? whoWords(r.who, t) : c.aPerson })
       : r.by === "tooLong" ? fillText(c.refusedTooLong, { seq: r.seq })
       : r.by === "gitSettings" ? fillText(c.refusedGitSettings, { seq: r.seq })
+      : r.by === "taskforce" ? (r.why === null ? fillText(c.refusedByTaskForceNoWhy, { seq: r.seq })
+        : fillText(c.refusedByTaskForce, { seq: r.seq, why: namedPlainly(cutText(r.why)).replace(/\.$/, "") }))
       : fillText(c.refusedByRule, { seq: r.seq, reason: (r.rule?.reason ?? floorWords(r.ruleId, t) ?? r.ruleId ?? "?").replace(/\.$/, "") })
     if (r.what === WITHHELD_TEXT) return { text: `${c.refusedWithheld}: ${note}.`, tone: "muted" }
     if (r.what === null) {
@@ -1228,11 +1240,17 @@ function refusalLines(page: VerificationPage, t: Texts): Line[] {
       return { text: `${upperFirst(action)}: ${note}.`, tone: "muted" }
     }
     return agentText(r.what, t, note)
-  })
-  const list = items.length > REFUSALS_SHOWN
+  }
+  const listOf = (items: readonly Line[]): NonNullable<Line["list"]> => items.length > REFUSALS_SHOWN
     ? { lines: items, fold: 0, show: fillText(c.showRefusals, { count: items.length }), hide: c.hideRefusals }
     : { lines: items, fold: items.length, show: "" }
-  return [{ text: c.refusals, list }, ...codesLine(items, t)]
+  // Une action de TaskForce lui-même (la poussée, la pull request) n'est pas dans les mots de l'agent : elle se nomme à part.
+  const ours = refusals.filter((r) => r.what === null && r.tool !== null && TASKFORCE_TOOLS.has(r.tool)).map(item)
+  const theirs = refusals.filter((r) => !(r.what === null && r.tool !== null && TASKFORCE_TOOLS.has(r.tool))).map(item)
+  return [
+    ...(theirs.length > 0 ? [{ text: c.refusals, list: listOf(theirs) }, ...codesLine(theirs, t)] : []),
+    ...(ours.length > 0 ? [{ text: c.refusalsOurs, list: listOf(ours) }] : []),
+  ]
 }
 
 /** Les actions refusées qu'une rubrique montre sans les replier. */
@@ -1243,7 +1261,9 @@ function checks(page: VerificationPage, t: Texts): Line[] {
   const u = page.uncountedTests
   const uncounted: Line[] = u ? [{ text: fillText(t.checks.uncounted, { command: u.label, result: u.result === "passed" ? t.checks.passed : t.checks.failed }),
     tone: u.result === "passed" ? undefined : "warn" }] : []
-  if (page.checks.length === 0) return [...uncounted, { text: page.running ? t.checks.noneYet : t.checks.none, tone: "warn" }]
+  // Les tests ont tourné sur le travail de l'agent, puis la branche a bougé : la page le dit, sans dire la copie testée.
+  const moved: Line[] = page.testedBeforeMove === null ? [] : [{ text: fillText(t.checks.beforeMove, { seq: page.testedBeforeMove }), tone: "warn" }]
+  if (page.checks.length === 0) return [...uncounted, ...moved, { text: page.running ? t.checks.noneYet : t.checks.none, tone: "warn" }]
   const lines: Line[] = [...uncounted]
   for (const check of page.checks) {
     if (check.what === "tests") {
@@ -1257,6 +1277,7 @@ function checks(page: VerificationPage, t: Texts): Line[] {
       // Ce que TaskForce a regardé : une liste, jamais « les tests sont les mêmes » (second tour de #551, L-b). Chaque nom seul,
       // marqué comme ceux de la branche, comme en rubrique 2.
       if (check.definitions.length > 0) lines.push(...namesLines(t.checks.definitions, "muted", check.definitions, t))
+      lines.push(...moved)
     } else {
       lines.push({ text: check.total === 1 ? t.checks.rulesOne : fillText(t.checks.rules, { total: check.total ?? 0 }) })
       lines.push({ text: t.checks.byRules, tone: "muted" })

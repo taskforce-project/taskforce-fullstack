@@ -177,7 +177,7 @@ describe("l'action la plus lourde : une poussée de TaskForce se dit par ce qu'e
     expect(lines.filter((line) => line.includes(floor))).toHaveLength(1)
     expect(lines).toContain("Heaviest action of the mission: pushing the branch.")
     expect(lines).not.toContain(t.classification.noExit)
-    expect(lines).toContain("3 actions judged by the rules before they ran, the pushes included: 1 waited for a person, 0 refused.")
+    expect(lines).toContain("3 actions judged by the rules before they ran, the pushes included: 1 waited for a person, 0 refused by the rules.")
     // Le oui couvrait la poussée et la pull request qu'elle ouvre.
     const decisions = textsOf(file, "decisions")
     expect(decisions).toContain(t.decisions.pushAndOpen)
@@ -339,6 +339,27 @@ describe("5. des tests qui ne comptent pas comme une vérification disent quand 
   })
 })
 
+describe("la branche a bougé pendant les tests : la page dit sur quoi ils ont tourné, jamais la copie testée", () => {
+  const moved: Ev = { type: "exit.result", actor: RUNNER, at: AT,
+    data: { kind: "exit", effect: "deny", tool: "git push", text: "the branch changed while the tests ran, so TaskForce pushed nothing" } }
+
+  it("rubrique 5 : les tests ont tourné sur le travail de l'agent, ce que la copie porte ensuite ne l'a pas été", () => {
+    const checks = textsOf(record([testResult(), moved]), "checks")
+    expect(checks[0]).toBe("Tests (npm test): passed.")
+    expect(checks).toContain("These tests ran on the agent's work. The branch changed while they ran, so what the mission's copy holds now was not "
+      + "tested, and TaskForce pushed nothing (event 3).")
+    expect(textsOf(record([testResult()]), "checks").join(" ")).not.toContain("The branch changed")
+  })
+
+  it("rubrique 4 : le refus de TaskForce se nomme à part, et aucune règle ne l'a jugé", () => {
+    const file = record([testResult(), moved])
+    const lines = textsOf(file, "classification")
+    expect(lines).toContain(t.classification.noDecision)
+    expect(lines).toContain(t.classification.refusalsOurs)
+    expect(lines).not.toContain(t.classification.refusals)
+  })
+})
+
 describe("4. une action refusée se nomme : ce que l'agent voulait faire, dans ses mots, puis pourquoi", () => {
   const rules = { rules: [{ id: "no-agent-gh", class: "irreversible", effect: "deny", reason: "The GitHub CLI acts outside the copy." }] }
   const refused = (text: string, rule = "no-agent-gh", extra: Record<string, unknown> = {}): Ev => ({
@@ -346,11 +367,12 @@ describe("4. une action refusée se nomme : ce que l'agent voulait faire, dans s
     data: { kind: "decision", effect: "deny", tool: "Bash", text, facts: [{ action: "shell", actor: "agent", command: text, tool: "Bash" }], ...extra },
   })
   const refusalsOf = (file: MissionEvidence) => linesOf(file, "classification").find((l) => l.text === t.classification.refusals)
+  const oursOf = (file: MissionEvidence) => linesOf(file, "classification").find((l) => l.text === t.classification.refusalsOurs)
 
   it("sous le compte, chaque refus seul sur sa ligne, marqué comme celui de l'agent, la raison de la règle à part", () => {
     const file = record([refused("gh issue view 1 --repo acme/web")], { rules })
     const lines = textsOf(file, "classification")
-    const count = lines.findIndex((l) => l.endsWith("0 waited for a person, 1 refused."))
+    const count = lines.findIndex((l) => l.endsWith("0 waited for a person, 1 refused by the rules."))
     expect(lines[count + 1]).toBe(t.classification.refusals)
     expect(refusalsOf(file)?.list).toEqual({ lines: [{ text: "gh issue view 1 --repo acme/web", tone: "agent", marked: "gh issue view 1 --repo acme/web",
       note: "event 2, refused by the rule “The GitHub CLI acts outside the copy”" }], fold: 1, show: "" })
@@ -367,8 +389,28 @@ describe("4. une action refusée se nomme : ce que l'agent voulait faire, dans s
     expect(items[0]?.note).not.toContain("rule")
     expect(items[1]).toMatchObject({ text: "git config core.hooksPath x", note: "event 4, refused by TaskForce: an agent doesn't change git's settings" })
     expect(items[2]).toMatchObject({ text: "psql", note: "event 5, refused by TaskForce: too long to have it approved" })
-    // Une action de TaskForce lui-même se dit par ce qu'elle est, jamais comme un texte de l'agent.
-    expect(items[3]).toEqual({ text: "Pushing the branch: event 6, refused by the rule “The GitHub CLI acts outside the copy”.", tone: "muted" })
+    // Une action de TaskForce lui-même se dit par ce qu'elle est, hors des mots de l'agent, sous son propre titre.
+    expect(items).toHaveLength(3)
+    expect(oursOf(file)?.list?.lines).toEqual([{ text: "Pushing the branch: event 6, refused by the rule “The GitHub CLI acts outside the copy”.", tone: "muted" }])
+    // Le compte dit ceux des règles, et ceux d'une personne à part : la liste les nomme tous.
+    const lines = textsOf(file, "classification")
+    expect(lines).toContain("4 actions judged by the rules before they ran, the pushes included: 1 waited for a person, 3 refused by the rules.")
+    expect(lines).toContain("Of those that waited, 1 was refused by the person who answered.")
+  })
+
+  it("une sortie que TaskForce n'a pas faite, sans règle : sa raison, dans ses mots, jamais une règle inconnue", () => {
+    const moved: Ev = { type: "exit.result", actor: RUNNER, at: AT,
+      data: { kind: "exit", effect: "deny", tool: "git push", text: "the branch changed while the tests ran, so TaskForce pushed nothing" } }
+    const silent: Ev = { type: "exit.result", actor: RUNNER, at: AT, data: { kind: "exit", effect: "deny", tool: "gh pr create", text: "x\u202Ey" } }
+    const bare: Ev = { type: "exit.result", actor: RUNNER, at: AT, data: { kind: "exit", effect: "deny", tool: "git push" } }
+    const file = record([moved, silent, bare], { rules })
+    expect(refusalsOf(file)).toBeUndefined()
+    const items = oursOf(file)?.list?.lines ?? []
+    expect(items[0]).toEqual({ text: "Pushing the branch: event 2, refused by TaskForce: “the branch changed while the tests ran, so TaskForce pushed nothing”.",
+      tone: "muted" })
+    expect(items[1]?.text).toBe("Opening the pull request: event 3, refused by TaskForce: “x[U+202E]y”.")
+    expect(items[2]?.text).toBe("Pushing the branch: event 4, refused by TaskForce.")
+    expect(items.map((item) => item.text).join(" ")).not.toContain("rule")
   })
 
   it("au-delà de cinq, la liste se replie, avec son nombre", () => {

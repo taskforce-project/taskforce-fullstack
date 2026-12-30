@@ -2,6 +2,7 @@ import type { DeliveryRun, DeliveryRunActivity } from "@/lib/api/delivery-servic
 import type { CONSTANTS_EN } from "@/lib/constants_en";
 import { parseServerDate } from "@/lib/utils/server-date";
 import { documentChanges, fileChanges } from "@/lib/window/work-view";
+import { BRANCH_DRIFTED, BRANCH_MOVED } from "./verification";
 
 // ---------------------------------------------------------------------------
 // La carte de résultat d'une mission (R78, séance n°13 ; J3, R50) : ce qui est rendu, les contrôles tirés du dossier
@@ -40,6 +41,11 @@ export interface ResultCardModel {
   /** Minutes de travail, du moment où le runner a pris la mission à sa fin ; null sans fin connue. */
   minutes: number | null;
   checks: Check[];
+  /**
+   * TaskForce n'a rien poussé parce que la branche a bougé (pendant les tests, ou après sa lecture) : la phrase qui le dit,
+   * et quoi faire ; nulle sinon. Le résumé de la mission le dit aussi, mais la carte ne s'en remet pas à lui.
+   */
+  notPushed: string | null;
   changes: Change[];
   /** « Rules v12 · 38 steps · 2 requests, 2 answered » */
   how: string;
@@ -100,6 +106,8 @@ export function resultCard(
   const checks: Check[] = [testsCheck(run, t, reread)];
   if (asked > 0) checks.push({ label: t.requestsAnswered, value: fill(t.requestsCount, { answered, asked }), ok: answered === asked });
   const noChange = changedNothing(run);
+  const push = [...(activity?.events ?? [])].reverse().find((e) => e.kind === "exit" && e.tool === "git push");
+  const notPushed = push?.text === BRANCH_MOVED ? t.branchMoved : push?.text === BRANCH_DRIFTED ? t.branchDrifted : null;
   const move: Change[] = issueKey ? [{ text: fill(t.moveChange, { key: issueKey }), final: false }] : [];
   const changes: Change[] = pr ? [{ text: fill(t.mergeChange, { number: pr.number }), final: true }, ...move]
     : noChange ? move : [];
@@ -109,6 +117,7 @@ export function resultCard(
     delivered: deliveredLine(run, activity, issueKey, t),
     minutes: workMinutes(run),
     checks,
+    notPushed,
     changes,
     how: fill(t.howItWasDoneValue, {
       version: run.rulesVersion ?? "?", actions: activity?.events.length ?? 0, asked, answered,

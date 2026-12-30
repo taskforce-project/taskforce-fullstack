@@ -3205,18 +3205,25 @@ export const CONSTANTS_EN = {
       },
       owner: "Answered for by {owner}.",
       bundle: "Rules version {version} (digest {digest}).",
-      counts: "{judged} actions judged by the rules before they ran, the pushes included: {asked} waited for a person, {refused} refused.",
-      countsOne: "1 action judged by the rules before it ran, the pushes included: {asked} waited for a person, {refused} refused.",
+      counts: "{judged} actions judged by the rules before they ran, the pushes included: {asked} waited for a person, {refused} refused by the rules.",
+      countsOne: "1 action judged by the rules before it ran, the pushes included: {asked} waited for a person, {refused} refused by the rules.",
+      // Refusals by a person are counted apart from the rules': the list below names both.
+      refusedByPeople: "Of those that waited, {count} were refused by the person who answered.",
+      refusedByPeopleOne: "Of those that waited, 1 was refused by the person who answered.",
       noRules: "The rules are not in this file: a third party cannot judge the actions again.",
       noDecision: "No action was judged by the rules.",
       // What was refused, each alone on its line: what the agent asked for, in its words, then TaskForce's reason.
       refusals: "What was refused, in the agent's words, and why:",
+      // TaskForce's own actions (the push, the pull request) are not the agent's words: they are named apart.
+      refusalsOurs: "What was refused among TaskForce's own actions, and why:",
       showRefusals: "Show the {count} refused actions",
       hideRefusals: "Hide the refused actions",
       refusedByRule: "event {seq}, refused by the rule “{reason}”",
       refusedByPerson: "event {seq}, refused by {who}",
       refusedTooLong: "event {seq}, refused by TaskForce: too long to have it approved",
       refusedGitSettings: "event {seq}, refused by TaskForce: an agent doesn't change git's settings",
+      refusedByTaskForce: "event {seq}, refused by TaskForce: “{why}”",
+      refusedByTaskForceNoWhy: "event {seq}, refused by TaskForce",
       aPerson: "a person",
       refusedWithheld: "A text that carried a secret, which TaskForce did not keep",
       final: "Whatever the rules say, the change itself waits for a person: TaskForce merges nothing on its own.",
@@ -3231,6 +3238,8 @@ export const CONSTANTS_EN = {
       definitions: "None of these files, which define how the tests run, changed during the mission. It is the list TaskForce looks for, not a proof that the tests are the same:",
       // Tests that don't count as a check still say whether they passed.
       uncounted: "Tests ({command}): {result}. They don't count as a check: what was not checked says why.",
+      // The branch changed while the tests ran: they ran on the agent's work, and what the copy holds now was not tested.
+      beforeMove: "These tests ran on the agent's work. The branch changed while they ran, so what the mission's copy holds now was not tested, and TaskForce pushed nothing (event {seq}).",
       rules: "Each of the {total} actions was judged by the rules before it ran.",
       rulesOne: "The one action of the mission was judged by the rules before it ran.",
       byRules: "Checked by code: the rules engine, with no model.",
@@ -3723,6 +3732,9 @@ export const CONSTANTS_EN = {
       testsUnread: "The tests may be out of date",
       unread: "TaskForce couldn't read this mission again after your change, so this card may be out of date.",
       reload: "Read it again",
+      // TaskForce pushed nothing: the commit that would have left is not the one it tested (the runner's words, said plainly).
+      branchMoved: "TaskForce pushed nothing: the branch changed while the tests ran. If the project's test command makes commits, change it in the project's settings, under “Tests after an agent's work”, then try again.",
+      branchDrifted: "TaskForce pushed nothing: the branch changed after TaskForce read it. Try again to test the work and push it.",
       noTestCommand: "No test command for this project",
       requestsAnswered: "Requests answered",
       requestsCount: "{answered} of {asked}",
