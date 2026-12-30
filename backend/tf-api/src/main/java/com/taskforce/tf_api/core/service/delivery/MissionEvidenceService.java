@@ -1485,6 +1485,9 @@ public class MissionEvidenceService {
                 .append("computer where the agent works: they are worth what that computer is worth, whatever the custody ")
                 .append("of the key. The seal only says where the key lives.\n");
         }
+        // Les textes de l'agent que ces lignes montrent (des noms de fichiers, des actions refusées) : ses caractères qui ne se
+        // voient pas s'y écrivent par leur code, et une dernière ligne le dit.
+        Set<String> codes = new TreeSet<>();
         for (ObjectNode e : events) {
             if (!"test.result".equals(e.get("type").asText())) continue;
             JsonNode changed = e.get("data").path("definitionChanged");
@@ -1493,7 +1496,7 @@ public class MissionEvidenceService {
             boolean unread = false;
             for (JsonNode p : changed) {
                 if (CHANGES_UNREAD.equals(p.asText())) unread = true;
-                else what.add(TEST_SETTING.equals(p.asText()) ? "the project's test command in TaskForce" : "`" + p.asText() + "`");
+                else what.add(TEST_SETTING.equals(p.asText()) ? "the project's test command in TaskForce" : agentText(p.asText(), codes));
             }
             if (unread) {
                 // Le runner n'a pas pu lire ce que la branche change : le dossier ne dit pas que rien n'a changé.
@@ -1508,11 +1511,29 @@ public class MissionEvidenceService {
             } else if (!unread && looked.isArray() && !looked.isEmpty()) {
                 // Une liste de ce que TaskForce cherche, pas la preuve que les tests sont les mêmes (R159, second tour, L-b).
                 List<String> paths = new ArrayList<>();
-                looked.forEach(p -> paths.add("`" + p.asText() + "`"));
+                looked.forEach(p -> paths.add(agentText(p.asText(), codes)));
                 md.append("- None of these files, which define how the tests run, changed: ").append(String.join(", ", paths))
                     .append(" (event ").append(e.get("seq").asInt()).append("). It is the list TaskForce looks for, not a proof ")
                     .append("that the tests are the same.\n");
             }
+            testsYes(md, e);
+        }
+        for (ObjectNode e : events) {
+            // La carte d'une demande a dit que TaskForce n'a pas pu compter les fichiers de la pull request : l'accord le couvre.
+            if ("action.decided".equals(e.get("type").asText()) && e.get("data").path("delivery").path("filesUnknown").asBoolean(false)) {
+                md.append("- The card of event ").append(e.get("seq").asInt())
+                    .append(" said that TaskForce couldn't count the files of the pull request.\n");
+            }
+        }
+        // Chaque action refusée, comme la page la dit : ce que l'agent voulait faire, dans ses mots, puis pourquoi.
+        List<String> refused = refusals(events, reasons(dossier), names, codes);
+        if (!refused.isEmpty()) {
+            md.append("- Refused, in the agent's words, then why:\n");
+            refused.forEach(line -> md.append("  - ").append(line).append('\n'));
+        }
+        if (!codes.isEmpty()) {
+            md.append("- Characters that don't show on screen are written by their code in the names and actions above: ")
+                .append(String.join(", ", codes)).append(".\n");
         }
         md.append('\n');
         md.append("| # | At (UTC) | Type | Actor | What |\n| --- | --- | --- | --- | --- |\n");
@@ -1764,7 +1785,173 @@ public class MissionEvidenceService {
         return value.isTextual() ? value.asText() : value.toString();
     }
 
+    /** Ce qu'un texte de l'agent montre de lui dans le Markdown, au plus, comme la page. */
+    static final int AGENT_SHOWN = 300;
+
+    /**
+     * Un texte de l'agent (un nom de fichier, une action refusée) dans une phrase du Markdown : seul, dans un code, où rien ne
+     * se lit comme un lien, une emphase ou une puce, avec une clôture plus longue que tout accent grave qu'il porte ; ses fins
+     * de ligne et ses caractères qui ne se voient pas écrits par leur code (`codes` les reçoit) ; coupé, et la coupe dite.
+     */
+    static String agentText(String text, Set<String> codes) {
+        int[] points = text.codePoints().toArray();
+        StringBuilder shown = new StringBuilder();
+        for (int i = 0; i < Math.min(points.length, AGENT_SHOWN); i++) {
+            if (unseen(points[i])) {
+                String code = String.format(Locale.ROOT, "U+%04X", points[i]);
+                codes.add(code);
+                shown.append(code);
+            } else {
+                shown.appendCodePoint(points[i]);
+            }
+        }
+        String body = shown.toString();
+        int run = 0;
+        int longest = 0;
+        for (char c : body.toCharArray()) {
+            run = c == '`' ? run + 1 : 0;
+            longest = Math.max(longest, run);
+        }
+        String fence = "`".repeat(longest + 1);
+        String pad = body.startsWith("`") || body.endsWith("`") || body.startsWith(" ") || body.endsWith(" ") ? " " : "";
+        String code = fence + pad + body + pad + fence;
+        return points.length > AGENT_SHOWN ? code + " (cut here, at " + AGENT_SHOWN + " characters)" : code;
+    }
+
+    /**
+     * Un caractère qui ne se voit pas, ou pas pour ce qu'il est : la liste de l'app (`approval-command.ts`), contrôles,
+     * formats, séparateurs autres que l'espace, remplissages, sélecteurs de variante, ce qui se rend en blanc, la zone privée
+     * et ce qu'Unicode n'a pas attribué.
+     */
+    static boolean unseen(int cp) {
+        if (cp == ' ') return false;
+        int type = Character.getType(cp);
+        return type == Character.CONTROL || type == Character.FORMAT || type == Character.LINE_SEPARATOR
+            || type == Character.PARAGRAPH_SEPARATOR || type == Character.SPACE_SEPARATOR || type == Character.PRIVATE_USE
+            || type == Character.UNASSIGNED || type == Character.SURROGATE
+            || cp == 0x034F || cp == 0x115F || cp == 0x1160 || cp == 0x17B4 || cp == 0x17B5 || (cp >= 0x180B && cp <= 0x180F)
+            || cp == 0x2800 || cp == 0x3164 || (cp >= 0xFE00 && cp <= 0xFE0F) || cp == 0xFFA0 || cp == 0xFFFC
+            || cp == 0x16FE4 || cp == 0x1D159 || (cp >= 0xE0000 && cp <= 0xE0FFF);
+    }
+
+    /** Ce que fait TaskForce lui-même : la page le dit par ce que c'est, jamais comme un texte de l'agent. */
+    private static final Map<String, String> TASKFORCE_ACTIONS = Map.of(
+        "git push", "pushing the branch", "gh pr create", "opening the pull request", "mission.start", "starting the mission");
+
+    /** Un texte que le runner a retenu parce qu'il portait un secret (taskforce-runner, facts.ts). */
+    private static final String WITHHELD = "[TaskForce withheld this text: it carries a secret]";
+
+    /** La raison de chaque règle du paquet de la mission, par son identifiant. */
+    private static Map<String, String> reasons(MissionDossier dossier) {
+        Map<String, String> reasons = new HashMap<>();
+        if (dossier.getRulesBundle() == null) return reasons;
+        for (JsonNode rule : parse(dossier.getRulesBundle()).path("rules")) {
+            if (rule.hasNonNull("reason")) reasons.put(rule.path("id").asText(), rule.get("reason").asText());
+        }
+        return reasons;
+    }
+
+    /**
+     * Les actions refusées, comme la page les dit (rubrique 4) : ce que l'agent voulait faire, dans ses mots ({@link #agentText}),
+     * puis ce qui l'a refusée, une règle, un plafond de TaskForce ou une personne. Une lecture de fichier ou du web refusée se
+     * lit avec les autres lectures, dans le tableau des événements.
+     */
+    private static List<String> refusals(List<ObjectNode> events, Map<String, String> reasons, Map<String, String> names, Set<String> codes) {
+        Map<Integer, String> deniedBy = new HashMap<>();
+        for (ObjectNode e : events) {
+            JsonNode d = e.get("data");
+            if ("human.decision".equals(e.get("type").asText()) && d.path("approval").isInt() && "DENIED".equals(d.path("decision").asText())) {
+                deniedBy.putIfAbsent(d.get("approval").asInt(), named(e.get("actor").get("id").asText(), names));
+            }
+        }
+        List<String> out = new ArrayList<>();
+        for (ObjectNode e : events) {
+            JsonNode d = e.get("data");
+            String type = e.get("type").asText();
+            int seq = e.get("seq").asInt();
+            if ("exit.result".equals(type) && "deny".equals(d.path("effect").asText())) {
+                String ours = TASKFORCE_ACTIONS.getOrDefault(d.path("tool").asText(""), "an action of TaskForce itself");
+                out.add(Character.toUpperCase(ours.charAt(0)) + ours.substring(1) + ": event " + seq + ", refused by "
+                    + ruleWords(d.path("rule").asText("?"), reasons) + ".");
+                continue;
+            }
+            if (!"action.decided".equals(type) || !"decision".equals(d.path("kind").asText()) || !"rule".equals(e.get("actor").get("kind").asText())) {
+                continue;
+            }
+            String action = d.path("facts").path(0).path("action").asText("");
+            if ("file.read".equals(action) || action.startsWith("web.")) continue;
+            String rule = e.get("actor").get("id").asText();
+            String why;
+            if ("deny".equals(d.path("effect").asText())) {
+                why = "cap:git-settings".equals(rule) ? "refused by TaskForce: an agent doesn't change git's settings"
+                    : "cap:fact-length".equals(rule) || "cap:approval-length".equals(rule) ? "refused by TaskForce: too long to have it approved"
+                    : "refused by " + ruleWords(rule, reasons);
+            } else if ("ask".equals(d.path("effect").asText()) && d.path("approval").isInt() && deniedBy.containsKey(d.get("approval").asInt())) {
+                why = "refused by a person, " + deniedBy.get(d.get("approval").asInt());
+            } else {
+                continue;
+            }
+            String tool = d.path("tool").asText("");
+            String what = TASKFORCE_ACTIONS.containsKey(tool) ? Character.toUpperCase(TASKFORCE_ACTIONS.get(tool).charAt(0)) + TASKFORCE_ACTIONS.get(tool).substring(1)
+                : !d.hasNonNull("text") ? "An action the record does not describe"
+                : WITHHELD.equals(d.get("text").asText()) ? "A text that carried a secret, which TaskForce did not keep"
+                : agentText(d.get("text").asText(), codes);
+            out.add(what + ": event " + seq + ", " + why + ".");
+        }
+        return out;
+    }
+
+    /** Une règle par son identifiant, et sa raison quand le paquet la porte, sur une ligne. */
+    private static String ruleWords(String id, Map<String, String> reasons) {
+        String reason = reasons.get(id);
+        return "the rule `" + id.replace("`", "'") + "`" + (reason == null ? "" : " (“" + cell(reason).replaceAll("\\.$", "") + "”)");
+    }
+
+    /**
+     * Sous quel oui les tests ont tourné, tel que le runner le rapporte du poste de l'agent : celui de cette mission, gardé ou
+     * non sur le poste, ou un oui donné plus tôt, et son origine quand elle a la forme qu'on attend.
+     */
+    private static void testsYes(StringBuilder md, ObjectNode e) {
+        JsonNode d = e.get("data");
+        int seq = e.get("seq").asInt();
+        if (d.path("kept").isBoolean()) {
+            md.append(d.get("kept").asBoolean()
+                ? "- The yes to the project's tests was kept on the agent's computer, for this command and this repository (event "
+                : "- The yes to the project's tests could not be kept on the agent's computer: it will be asked again next time (event ")
+                .append(seq).append(").\n");
+        }
+        JsonNode earlier = d.path("allowedEarlier");
+        if (!earlier.isObject()) return;
+        List<String> origin = new ArrayList<>();
+        String issue = earlier.path("issue").asText("");
+        boolean run = earlier.path("run").isIntegralNumber();
+        if (run) origin.add("in mission " + earlier.get("run").asLong() + (ISSUE_KEY.matcher(issue).matches() ? " of " + issue : ""));
+        else if (ISSUE_KEY.matcher(issue).matches()) origin.add("for " + issue);
+        String at = earlier.path("at").asText("");
+        if (INSTANT.matcher(at).matches()) origin.add(at.substring(0, 16).replace('T', ' ') + " UTC");
+        md.append("- The tests ran without a question, under a yes given earlier on the agent's computer for this command and this ")
+            .append("repository (event ").append(seq).append(origin.isEmpty() ? "): that computer doesn't keep when it was given.\n"
+                : "): " + String.join(", ", origin) + "." + (run ? " That mission's record says who gave it." : "") + "\n");
+    }
+
+    /** Une clé de tâche (`WEB-12`) et un instant UTC, tels que le runner les écrit : rien d'autre ne se montre. */
+    private static final java.util.regex.Pattern ISSUE_KEY = java.util.regex.Pattern.compile("^[A-Za-z][A-Za-z0-9]{0,19}-\\d{1,9}$");
+    private static final java.util.regex.Pattern INSTANT =
+        java.util.regex.Pattern.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$");
+
+    /**
+     * Une cellule du tableau : rien ne s'y lit comme une colonne ou une ligne de plus, et chaque caractère qui ne se voit pas
+     * s'écrit par son code, comme dans les phrases au-dessus ({@link #unseen}).
+     */
     private static String cell(String text) {
-        return text.replace("\\", "\\\\").replace("|", "\\|").replace("\r", " ").replace("\n", " ");
+        StringBuilder out = new StringBuilder(text.length());
+        text.codePoints().forEach(cp -> {
+            if (cp == '\\') out.append("\\\\");
+            else if (cp == '|') out.append("\\|");
+            else if (cp == '\r' || cp == '\n') out.append(' ');
+            else if (unseen(cp)) out.append(String.format(Locale.ROOT, "U+%04X", cp));
+            else out.appendCodePoint(cp);
+        });
+        return out.toString();
     }
 }

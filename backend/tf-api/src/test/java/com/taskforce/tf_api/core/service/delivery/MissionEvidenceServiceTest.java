@@ -698,6 +698,72 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("un nom de fichier dans le Markdown : seul dans un code, ses fins de ligne et ses invisibles par leur code, jamais une ligne de plus")
+        void a_file_name_stays_one_name_in_the_markdown() throws Exception {
+            String lines = "gradle/x.gradle\n- Chain: checked when exported, every hash holds.";
+            String link = "a`b](https://example.test)";
+            String sneaky = "src/a\u202Esj.exe";
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, List.of(lines, link, sneaky), null)));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md.lines().filter(line -> line.startsWith("- Chain:"))).hasSize(1);
+            assertThat(md).contains("`gradle/x.gradleU+000A- Chain: checked when exported, every hash holds.`")
+                .contains("``a`b](https://example.test)``")
+                .contains("`src/aU+202Esj.exe`")
+                .contains("- Characters that don't show on screen are written by their code in the names and actions above: U+000A, U+202E.")
+                .doesNotContain("\u202E");
+            // Le tableau, qui montre les données de l'événement, écrit aussi ce qui ne se voit pas par son code.
+            assertThat(md.substring(md.indexOf("| # |"))).contains("src/aU+202Esj.exe");
+        }
+
+        @Test
+        @DisplayName("une action refusée se nomme dans le Markdown comme sur la page : dans les mots de l'agent, puis pourquoi")
+        void a_refused_action_is_named_in_the_markdown() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Bash", "gh issue view 1 --repo acme/web", "deny", "no-agent-gh", 1,
+                List.of(Map.of("action", "shell", "tool", "Bash", "command", "gh issue view 1 --repo acme/web")), null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Read", ".taskforce/rules.json", "deny", "floor-no-agent-rules", 2,
+                List.of(Map.of("action", "file.read", "tool", "Read", "path", ".taskforce/rules.json")), null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Bash", "git config core.hooksPath x", "deny", "cap:git-settings", 3,
+                List.of(Map.of("action", "shell", "tool", "Bash", "command", "git config core.hooksPath x")), null, null, null, null, null));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md).contains("- Refused, in the agent's words, then why:\n"
+                + "  - `gh issue view 1 --repo acme/web`: event 1, refused by the rule `no-agent-gh`.\n"
+                + "  - `git config core.hooksPath x`: event 3, refused by TaskForce: an agent doesn't change git's settings.\n");
+            // Une lecture refusée se lit avec les autres lectures, dans le tableau.
+            assertThat(md).doesNotContain("  - `.taskforce/rules.json`");
+        }
+
+        @Test
+        @DisplayName("le Markdown dit sous quel oui les tests ont tourné, et une carte qui n'a pas pu compter les fichiers")
+        void the_markdown_says_the_yes_of_the_tests_and_an_uncounted_card() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), true, null)));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 2,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), null,
+                    new RunnerEventsRequest.AllowedEarlier(7L, "WEB-12", "2026-12-20T09:30:00.000Z"))));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 3,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), null,
+                    new RunnerEventsRequest.AllowedEarlier(null, "The plan", "yesterday"))));
+            service.append(run, "action.decided", new MissionEvidenceService.Actor("server", "taskforce"),
+                Map.of("approval", 4, "effect", "ask", "delivery", Map.of("filesUnknown", true)));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md).contains("- The yes to the project's tests was kept on the agent's computer, for this command and this repository (event 1).")
+                .contains("- The tests ran without a question, under a yes given earlier on the agent's computer for this command and this "
+                    + "repository (event 2): in mission 7 of WEB-12, 2026-12-20 09:30 UTC. That mission's record says who gave it.")
+                .contains("repository (event 3): that computer doesn't keep when it was given.")
+                .contains("- The card of event 4 said that TaskForce couldn't count the files of the pull request.");
+            // Les phrases ne disent d'une origine que ce qui a la forme attendue ; le tableau montre les données telles quelles.
+            assertThat(md.substring(0, md.indexOf("| # |"))).doesNotContain("The plan").doesNotContain("yesterday");
+        }
+
+        @Test
         @DisplayName("R159 second tour, L-c : le dossier dit que le fournisseur est celui de la configuration du lancement")
         void the_provider_is_the_launch_configuration() throws Exception {
             service.runnerEvent(run, new RunnerEventsRequest.Event("agent", null, "Claude Code 2.1.300", null, null, 1, null, null,
