@@ -117,10 +117,11 @@ const MARKS: Record<Line["level"], { icon: typeof Check; className: string; labe
 };
 
 /**
- * Le dernier contrôle : ce qui l'a précédé, son verdict, le texte qu'il a lu (pour savoir s'il vaut encore) et son
- * numéro, qui ramène le focus sur le titre à chaque contrôle, même quand le verdict ne change pas.
+ * Le dernier contrôle : ce qui l'a précédé, son verdict, le texte qu'il a lu (pour savoir s'il vaut encore), son numéro,
+ * qui ramène le titre à l'écran à chaque contrôle, même quand le verdict ne change pas, et si la personne l'a demandé
+ * elle-même : le titre prend alors le focus.
  */
-type Result = { change: Change | null; verdict: Verdict; stop: Stop; text: string; at: number } | null;
+type Result = { change: Change | null; verdict: Verdict; stop: Stop; text: string; at: number; asked: boolean } | null;
 
 /** La hauteur de l'en-tête fixe du site (`scroll-padding-top`, global.css) : au-dessus, le titre serait caché. */
 const HEADER = 96;
@@ -133,16 +134,18 @@ export default function EvidenceDemo() {
   const title = useRef<HTMLParagraphElement>(null);
   const checks = useRef(0);
   const checked = result?.at;
+  const asked = result?.asked ?? false;
 
-  // Après chaque contrôle, le titre du verdict prend le focus, et vient à l'écran s'il n'y est pas : le bouton qui a
-  // lancé le contrôle, désactivé pendant le calcul, l'avait perdu.
+  // Après chaque contrôle, le titre du verdict vient à l'écran s'il n'y est pas. Il prend le focus quand la personne a
+  // demandé le contrôle : le bouton, désactivé pendant le calcul, l'avait perdu. Un des trois changements lance le contrôle
+  // de lui-même : le clavier reste sur son bouton, et le verdict se lit par `aria-live`.
   useEffect(() => {
     const element = title.current;
     if (checked === undefined || !element) return;
-    element.focus({ preventScroll: true });
+    if (asked) element.focus({ preventScroll: true });
     const box = element.getBoundingClientRect();
     if (box.top < HEADER || box.bottom > window.innerHeight) element.scrollIntoView({ block: "center" });
-  }, [checked]);
+  }, [checked, asked]);
 
   let record: Dossier | null = null;
   try {
@@ -153,7 +156,7 @@ export default function EvidenceDemo() {
     record = null;
   }
 
-  const check = async (next: string, by: Change | null) => {
+  const check = async (next: string, by: Change | null, byPerson = true) => {
     setBusy(true);
     try {
       const [{ verifyEvidence }, { chainOf }] = await Promise.all([
@@ -161,7 +164,7 @@ export default function EvidenceDemo() {
         import("@/lib/evidence/verifier/dossier"),
       ]);
       const verdict = await verifyEvidence(next);
-      setResult({ change: by, verdict, stop: stopOf(next, chainOf), text: next, at: ++checks.current });
+      setResult({ change: by, verdict, stop: stopOf(next, chainOf), text: next, at: ++checks.current, asked: byPerson });
     } finally {
       setBusy(false);
     }
@@ -171,7 +174,7 @@ export default function EvidenceDemo() {
     const next = pretty(changed(by));
     setText(next);
     setChange(by);
-    void check(next, by);
+    void check(next, by, false);
   };
 
   const reset = () => {
@@ -220,7 +223,7 @@ export default function EvidenceDemo() {
                 <p className="t-small text-muted-foreground">{row.what}</p>
                 <p className="t-body mt-1 font-medium">{row.value}</p>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm max-w-full" disabled={busy || byHand} onClick={() => apply(row.by)}>
+              <button type="button" className="btn btn-secondary btn-sm max-w-full" disabled={byHand} aria-disabled={busy} onClick={() => !busy && apply(row.by)}>
                 {row.action}
               </button>
             </li>
