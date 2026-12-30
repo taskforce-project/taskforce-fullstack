@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -440,6 +440,59 @@ describe("remettre un fichier comme avant (R139), sur un vrai dépôt", () => {
       const head = git(wt.path, "rev-parse", "HEAD");
       assert.equal((await revertFile(wt.path, wt.baseSha, "keep.txt")).commit, null);
       assert.equal(git(wt.path, "rev-parse", "HEAD"), head);
+    } finally {
+      cleanup();
+    }
+  });
+
+  /** Un commit de l'essai dans la copie de la mission : ces fichiers écrits, puis commités ; rend son SHA. */
+  function commitFiles(dir: string, files: Record<string, string>): string {
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text);
+    }
+    git(dir, "add", "-A");
+    git(dir, "-c", "user.name=Ada Example", "-c", "user.email=ada@example.test", "commit", "-q", "-m", "files");
+    return git(dir, "rev-parse", "HEAD");
+  }
+
+  it("le chemin se prend à la lettre : un fichier créé, nommé comme un motif, part seul", async () => {
+    const { wt, cleanup } = await mission();
+    try {
+      const base = commitFiles(wt.path, { "src/a.js": "a\n", "src/b.js": "b\n" });
+      commitFiles(wt.path, { "src/[ab].js": "both\n" });
+      await revertFile(wt.path, base, "src/[ab].js");
+      assert.deepEqual(paths(wt.path, "HEAD~1..HEAD"), ["src/[ab].js"]);
+      assert.equal(readFileSync(join(wt.path, "src", "a.js"), "utf8"), "a\n");
+      assert.equal(readFileSync(join(wt.path, "src", "b.js"), "utf8"), "b\n");
+      assert.equal(git(wt.path, "status", "--porcelain"), "");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("le chemin se prend à la lettre : un fichier d'avant, nommé comme un motif, revient seul", async () => {
+    const { wt, cleanup } = await mission();
+    try {
+      const base = commitFiles(wt.path, { "src/[ab].js": "before\n", "src/a.js": "a\n" });
+      commitFiles(wt.path, { "src/[ab].js": "after\n", "src/a.js": "a, changed\n" });
+      await revertFile(wt.path, base, "src/[ab].js");
+      assert.deepEqual(paths(wt.path, "HEAD~1..HEAD"), ["src/[ab].js"]);
+      assert.equal(readFileSync(join(wt.path, "src", "[ab].js"), "utf8"), "before\n");
+      assert.equal(readFileSync(join(wt.path, "src", "a.js"), "utf8"), "a, changed\n");
+      assert.equal(git(wt.path, "status", "--porcelain"), "");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("un fichier suivi nommé HEAD~1 ne gêne pas le retour", async () => {
+    const { wt, cleanup } = await mission();
+    try {
+      commitFiles(wt.path, { "HEAD~1": "x\n" });
+      const { commit } = await revertFile(wt.path, wt.baseSha, "a.txt");
+      assert.ok(commit);
+      assert.deepEqual(paths(wt.path, "HEAD~1..HEAD"), ["a.txt"]);
     } finally {
       cleanup();
     }

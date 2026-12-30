@@ -284,26 +284,66 @@ export interface RevertOutcome {
   commit: string | null;
 }
 
+/** Un chemin de git pris à la lettre : `[ab].js` ou `*` ne nomment qu'eux-mêmes, jamais d'autres fichiers. */
+const LITERAL = "--literal-pathspecs";
+
+/** Les chemins qui diffèrent du dernier commit, dans l'index ou sur le disque ; null s'ils ne se lisent pas. */
+async function pendingPaths(dir: string): Promise<Set<string> | null> {
+  const staged = await run("git", ["-C", dir, LITERAL, "-c", "core.quotePath=false", "diff", "--cached", "--name-only", "-z", "--no-renames", "HEAD", "--"]);
+  const unstaged = await run("git", ["-C", dir, LITERAL, "-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", "--"]);
+  if (staged.code !== 0 || unstaged.code !== 0) return null;
+  return new Set([...staged.stdout.split("\0"), ...unstaged.stdout.split("\0")].filter(Boolean));
+}
+
+/**
+ * Remet ces chemins comme au dernier commit, dans l'index et sur le disque ; rend ceux qui en diffèrent encore. Un chemin qui
+ * diffère, c'est un geste qui n'est pas défait : le message ne le dit pas défait.
+ */
+async function putBackAsCommitted(dir: string, paths: readonly string[], before: ReadonlySet<string>): Promise<string[]> {
+  for (const path of paths) {
+    const committed = (await run("git", ["-C", dir, LITERAL, "ls-tree", "--name-only", "HEAD", "--", path])).stdout.trim() !== "";
+    await run("git", committed
+      ? ["-C", dir, LITERAL, "checkout", "HEAD", "--", path]
+      : ["-C", dir, LITERAL, "rm", "-f", "-q", "--ignore-unmatch", "--", path]);
+  }
+  const now = await pendingPaths(dir);
+  return now === null ? [...paths] : paths.filter((path) => now.has(path) && !before.has(path));
+}
+
+/** Ce que dit un retour en arrière arrêté parce qu'il aurait touché d'autres fichiers : défait, ou ce qui ne l'est pas. */
+function stoppedRevert(left: readonly string[]): Error {
+  return new Error(left.length === 0
+    ? "The revert would have touched other files, so nothing was changed."
+    : `The revert would have touched other files, and ${left.length === 1 ? "1 file still differs" : `${left.length} files still differ`} from the mission's last commit.`);
+}
+
 /**
  * Remet un fichier dans son état d'avant la mission (R139), sur la branche de la mission, et rien d'autre : un commit qui
- * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient.
+ * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient. Le chemin se
+ * prend à la lettre ; avant le commit, seul ce chemin a changé, sinon rien ne se commite et le reste est remis.
  */
 export async function revertFile(dir: string, baseSha: string, path: string): Promise<RevertOutcome> {
   if (!isSafeRepoPath(path)) throw new Error("This file can't be put back: its path is not one of the repository.");
   if (!isCommitSha(baseSha)) throw new Error("The mission has no known starting point.");
-  const existedBefore = (await run("git", ["-C", dir, "ls-tree", "--name-only", baseSha, "--", path])).stdout.trim() !== "";
+  const before = await pendingPaths(dir);
+  if (before === null) throw new Error("This file can't be put back: the state of the mission's copy can't be read.");
+  const existedBefore = (await run("git", ["-C", dir, LITERAL, "ls-tree", "--name-only", baseSha, "--", path])).stdout.trim() !== "";
   if (existedBefore) {
     const otherLfsConfig = existsSync(join(dir, ".lfsconfig")) && await lfsConfigChanged(dir, baseSha);
-    await runOrThrow("git", ["-C", dir, "checkout", baseSha, "--", path], otherLfsConfig ? { env: withoutLfsDownload() } : {});
-  } else await runOrThrow("git", ["-C", dir, "rm", "-f", "--ignore-unmatch", "--", path]);
-  const unchanged = await run("git", ["-C", dir, "diff", "--cached", "--quiet", "HEAD", "--", path]);
+    await runOrThrow("git", ["-C", dir, LITERAL, "checkout", baseSha, "--", path], otherLfsConfig ? { env: withoutLfsDownload() } : {});
+  } else await runOrThrow("git", ["-C", dir, LITERAL, "rm", "-f", "-q", "--ignore-unmatch", "--", path]);
+  // Avant le commit : seul ce chemin a changé, dans l'index et sur le disque.
+  const after = await pendingPaths(dir);
+  const others = after === null ? null : [...after].filter((other) => other !== path && !before.has(other));
+  if (others === null || others.length > 0) throw stoppedRevert(await putBackAsCommitted(dir, [path, ...(others ?? [])], before));
+  const unchanged = await run("git", ["-C", dir, LITERAL, "diff", "--cached", "--quiet", "HEAD", "--", path]);
   if (unchanged.code === 0) return { commit: null };
-  await runOrThrow("git", ["-C", dir, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
+  await runOrThrow("git", ["-C", dir, LITERAL, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
   // La garantie du geste, vérifiée sur ce qui vient d'être écrit : ce commit ne touche que ce fichier (R139).
-  const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--no-show-signature", "--name-only", "--no-renames", "--format=", "HEAD", "--"])).split(/\r?\n/).filter(Boolean);
+  const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--no-show-signature", "--name-only", "-z", "--no-renames", "--format=", "HEAD", "--"])).split("\0").filter(Boolean);
   if (touched.length !== 1 || touched[0] !== path) {
-    await runOrThrow("git", ["-C", dir, "reset", "--soft", "HEAD~1"]);
-    throw new Error("The revert would have touched other files: it was undone.");
+    await runOrThrow("git", ["-C", dir, "reset", "--soft", "HEAD~1", "--"]);
+    throw stoppedRevert(await putBackAsCommitted(dir, touched, before));
   }
   return { commit: await runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]) };
 }
