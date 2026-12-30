@@ -9,7 +9,7 @@ import { useUserStore } from "@/lib/store/user-store"
 import { useWindowStore } from "@/lib/store/window-store"
 import { useWorkspaceStore } from "@/lib/store/workspace-store"
 import { useAuth } from "@/lib/contexts/auth-context"
-import { homePath } from "@/lib/window/pane"
+import { arrivalPath } from "@/lib/window/pane"
 
 /**
  * Page racine des routes protégées. La fenêtre s'ouvre là où la personne l'a laissée (R123) : l'accueil de son dernier
@@ -28,7 +28,7 @@ export default function ProtectedRootPage() {
     if (!isAuthenticated || authLoading) return
     const open = (list: readonly { slug: string }[]) => {
       const last = me === null || me === undefined ? undefined : useWindowStore.getState().lastSpaces[String(me)]
-      router.replace(homePath(list.find((ws) => ws.slug === last)?.slug ?? list[0].slug))
+      router.replace(arrivalPath(list.find((ws) => ws.slug === last)?.slug ?? list[0].slug, window.location.search))
     }
 
     if (workspacesLoaded) {
