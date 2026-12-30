@@ -1525,11 +1525,16 @@ public class MissionEvidenceService {
                     .append(" said that TaskForce couldn't count the files of the pull request.\n");
             }
         }
-        // Chaque action refusée, comme la page la dit : ce que l'agent voulait faire, dans ses mots, puis pourquoi.
-        List<String> refused = refusals(events, reasons(dossier), names, codes);
-        if (!refused.isEmpty()) {
+        // Chaque action refusée, comme la page la dit : ce que l'agent voulait faire, dans ses mots, puis pourquoi ; celles de
+        // TaskForce lui-même (la poussée, la pull request), à part, hors des mots de l'agent.
+        Refused refused = refusals(events, reasons(dossier), names, codes);
+        if (!refused.agent().isEmpty()) {
             md.append("- Refused, in the agent's words, then why:\n");
-            refused.forEach(line -> md.append("  - ").append(line).append('\n'));
+            refused.agent().forEach(line -> md.append("  - ").append(line).append('\n'));
+        }
+        if (!refused.ours().isEmpty()) {
+            md.append("- Refused among TaskForce's own actions, then why:\n");
+            refused.ours().forEach(line -> md.append("  - ").append(line).append('\n'));
         }
         if (!codes.isEmpty()) {
             md.append("- Characters that don't show on screen are written by their code in the names and actions above: ")
@@ -1857,9 +1862,9 @@ public class MissionEvidenceService {
     /**
      * Les actions refusées, comme la page les dit (rubrique 4) : ce que l'agent voulait faire, dans ses mots ({@link #agentText}),
      * puis ce qui l'a refusée, une règle, un plafond de TaskForce ou une personne. Une lecture de fichier ou du web refusée se
-     * lit avec les autres lectures, dans le tableau des événements.
+     * lit avec les autres lectures, dans le tableau des événements. Une action de TaskForce lui-même se range à part.
      */
-    private static List<String> refusals(List<ObjectNode> events, Map<String, String> reasons, Map<String, String> names, Set<String> codes) {
+    private static Refused refusals(List<ObjectNode> events, Map<String, String> reasons, Map<String, String> names, Set<String> codes) {
         Map<Integer, String> deniedBy = new HashMap<>();
         for (ObjectNode e : events) {
             JsonNode d = e.get("data");
@@ -1868,14 +1873,18 @@ public class MissionEvidenceService {
             }
         }
         List<String> out = new ArrayList<>();
+        List<String> ours = new ArrayList<>();
         for (ObjectNode e : events) {
             JsonNode d = e.get("data");
             String type = e.get("type").asText();
             int seq = e.get("seq").asInt();
             if ("exit.result".equals(type) && "deny".equals(d.path("effect").asText())) {
-                String ours = TASKFORCE_ACTIONS.getOrDefault(d.path("tool").asText(""), "an action of TaskForce itself");
-                out.add(Character.toUpperCase(ours.charAt(0)) + ours.substring(1) + ": event " + seq + ", refused by "
-                    + ruleWords(d.path("rule").asText("?"), reasons) + ".");
+                String exit = TASKFORCE_ACTIONS.getOrDefault(d.path("tool").asText(""), "an action of TaskForce itself");
+                // Sans règle, c'est TaskForce qui n'a pas fait la sortie, pour la raison qu'il dit (la branche a bougé, un réglage).
+                String why = d.hasNonNull("rule") ? "refused by " + ruleWords(d.get("rule").asText(), reasons)
+                    : d.hasNonNull("text") ? "refused by TaskForce: “" + plain(d.get("text").asText()).replaceAll("\\.$", "") + "”"
+                    : "refused by TaskForce";
+                ours.add(Character.toUpperCase(exit.charAt(0)) + exit.substring(1) + ": event " + seq + ", " + why + ".");
                 continue;
             }
             if (!"action.decided".equals(type) || !"decision".equals(d.path("kind").asText()) || !"rule".equals(e.get("actor").get("kind").asText())) {
@@ -1899,10 +1908,13 @@ public class MissionEvidenceService {
                 : !d.hasNonNull("text") ? "An action the record does not describe"
                 : WITHHELD.equals(d.get("text").asText()) ? "A text that carried a secret, which TaskForce did not keep"
                 : agentText(d.get("text").asText(), codes);
-            out.add(what + ": event " + seq + ", " + why + ".");
+            (TASKFORCE_ACTIONS.containsKey(tool) ? ours : out).add(what + ": event " + seq + ", " + why + ".");
         }
-        return out;
+        return new Refused(out, ours);
     }
+
+    /** Les refus du Markdown : ceux des actions de l'agent, dans ses mots, et ceux des actions de TaskForce lui-même. */
+    private record Refused(List<String> agent, List<String> ours) {}
 
     /** Une règle par son identifiant, et sa raison quand le paquet la porte, sur une ligne. */
     private static String ruleWords(String id, Map<String, String> reasons) {
@@ -1941,6 +1953,15 @@ public class MissionEvidenceService {
     private static final java.util.regex.Pattern ISSUE_KEY = java.util.regex.Pattern.compile("^[A-Za-z][A-Za-z0-9]{0,19}-\\d{1,9}$");
     private static final java.util.regex.Pattern INSTANT =
         java.util.regex.Pattern.compile("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$");
+
+    /**
+     * Un texte de TaskForce venu du poste de l'agent, dans une phrase : coupé comme un texte de l'agent, rien ne s'y lit comme
+     * du Markdown, et ce qui ne se voit pas s'y écrit par son code ({@link #cell}).
+     */
+    private static String plain(String text) {
+        String cut = text.codePointCount(0, text.length()) > AGENT_SHOWN ? text.substring(0, text.offsetByCodePoints(0, AGENT_SHOWN)) + "..." : text;
+        return cell(cut).replaceAll("([`*_\\[\\]<>~!#&])", "\\\\$1");
+    }
 
     /** Les champs d'un texte écrit par une personne ou par TaskForce : un titre, un nom, une raison. */
     private static final Set<String> PROSE = Set.of("title", "name", "reason", "description", "comment");

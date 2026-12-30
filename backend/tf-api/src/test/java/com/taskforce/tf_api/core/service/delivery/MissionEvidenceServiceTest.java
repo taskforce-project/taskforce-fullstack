@@ -737,6 +737,23 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("une sortie que TaskForce n'a pas faite, sans règle, se dit avec sa raison, jamais comme une règle inconnue")
+        void a_refusal_by_taskforce_says_its_reason_in_the_markdown() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "git push", "the branch changed while the tests ran, so TaskForce pushed nothing",
+                "deny", null, 1, null, null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "gh pr create", "see [this](https://example.test) *now*",
+                "deny", null, 2, null, null, null, null, null, null));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            // Une action de TaskForce lui-même se range à part, jamais sous les mots de l'agent.
+            assertThat(md).contains("- Refused among TaskForce's own actions, then why:\n"
+                + "  - Pushing the branch: event 1, refused by TaskForce: “the branch changed while the tests ran, so TaskForce pushed nothing”.\n"
+                + "  - Opening the pull request: event 2, refused by TaskForce: “see \\[this\\](https://example.test) \\*now\\*”.\n")
+                .doesNotContain("in the agent's words")
+                .doesNotContain("the rule `?`");
+        }
+
+        @Test
         @DisplayName("le Markdown dit sous quel oui les tests ont tourné, et une carte qui n'a pas pu compter les fichiers")
         void the_markdown_says_the_yes_of_the_tests_and_an_uncounted_card() throws Exception {
             service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
