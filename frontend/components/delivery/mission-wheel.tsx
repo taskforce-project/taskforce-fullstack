@@ -14,9 +14,12 @@ const ICON: Readonly<Record<MissionStepKey, LucideIcon>> = {
 
 const NOT_YET: ReadonlySet<MissionStep["state"]> = new Set(["not-started", "skipped"])
 
-/** Un nombre court se lit en grand ; « 45/48 », un cran dessous ; « 1204/1310 », encore un. */
+/**
+ * Un nombre court se lit en grand ; « 45/48 », un cran dessous ; « 1204/1310 », encore un. La grande roue a une largeur fixe,
+ * pour laisser la sienne à la carte d'à côté : son nombre aussi, sinon les mots du plus grand texte touchent le bord.
+ */
 function sizeOf(value: string): string {
-  if (value.length <= 3) return "text-xl @min-[660px]:text-[2.125rem]"
+  if (value.length <= 3) return "text-xl @min-[660px]:text-[34px]"
   return value.length <= 5 ? "text-sm @min-[660px]:text-2xl" : "text-xs tracking-tighter @min-[660px]:text-lg"
 }
 
@@ -54,7 +57,7 @@ export function MissionWheel({ steps, shown, figure, live, onPoint, className }:
         <>
           <span className={cn("font-semibold leading-none text-foreground", sizeOf(figure.value))}>{figure.value}</span>
           <span className="mt-0.5 text-xs leading-none text-muted-foreground @min-[660px]:hidden">{figure.unit}</span>
-          <span className="mt-1.5 hidden px-2 text-xs leading-tight text-muted-foreground @min-[660px]:block">{figure.caption}</span>
+          <span className="mt-1 hidden px-2 text-xs leading-tight text-muted-foreground @min-[660px]:block">{figure.caption}</span>
         </>
       ) : (
         <>
