@@ -754,6 +754,33 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("une sortie refusée après une demande vient de la personne qui a répondu, ou de TaskForce : jamais de la règle qui demandait")
+        void an_exit_refused_after_a_request_is_never_said_refused_by_its_rule() throws Exception {
+            service.append(run, "action.decided", MissionEvidenceService.Actor.SERVER,
+                Map.of("approval", 5, "askedBy", "runner", "effect", "ask", "action", "git.push", "tool", "git push", "rule", "push-ask"));
+            service.append(run, "human.decision", new MissionEvidenceService.Actor("person", "ada@taskforce.dev"),
+                Map.of("approval", 5, "decision", "DENIED"));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "git push", "not allowed in TaskForce (the rule push-ask asks)",
+                "deny", "push-ask", 1, null, null, null, null, null, null));
+            // Une demande expirée : personne n'a refusé, TaskForce n'a pas fait la sortie.
+            service.append(run, "action.decided", MissionEvidenceService.Actor.SERVER,
+                Map.of("approval", 6, "askedBy", "runner", "effect", "ask", "action", "pr.open", "tool", "gh pr create", "rule", "push-ask"));
+            service.append(run, "action.decided", MissionEvidenceService.Actor.SERVER,
+                Map.of("approval", 6, "askedBy", "runner", "effect", "deny", "tool", "gh pr create"));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "gh pr create", "not allowed in TaskForce (the rule push-ask asks)",
+                "deny", "push-ask", 2, null, null, null, null, null, null));
+            // Sans demande, la règle a refusé seule.
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "gh pr create", "refused by the rule no-pr: x",
+                "deny", "no-pr", 3, null, null, null, null, null, null));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md).contains("  - Pushing the branch: event 3, refused by a person, ")
+                .contains("  - Opening the pull request: event 6, refused by TaskForce: “not allowed in TaskForce (the rule push-ask asks)”.\n")
+                .contains("  - Opening the pull request: event 7, refused by the rule `no-pr`.\n")
+                .doesNotContain("refused by the rule `push-ask`");
+        }
+
+        @Test
         @DisplayName("le Markdown dit sous quel oui les tests ont tourné, et une carte qui n'a pas pu compter les fichiers")
         void the_markdown_says_the_yes_of_the_tests_and_an_uncounted_card() throws Exception {
             service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,

@@ -1874,14 +1874,23 @@ public class MissionEvidenceService {
         }
         List<String> out = new ArrayList<>();
         List<String> ours = new ArrayList<>();
+        // La dernière demande faite à une personne pour chaque sortie, depuis son résultat précédent, comme la page la lit.
+        Map<String, Integer> asked = new HashMap<>();
         for (ObjectNode e : events) {
             JsonNode d = e.get("data");
             String type = e.get("type").asText();
             int seq = e.get("seq").asInt();
-            if ("exit.result".equals(type) && "deny".equals(d.path("effect").asText())) {
+            String exitAsked = exitAsked(e);
+            if (exitAsked != null) asked.put(exitAsked, d.get("approval").asInt());
+            if ("exit.result".equals(type)) {
+                Integer approval = asked.remove(d.path("tool").asText(""));
+                if (!"deny".equals(d.path("effect").asText())) continue;
                 String exit = TASKFORCE_ACTIONS.getOrDefault(d.path("tool").asText(""), "an action of TaskForce itself");
-                // Sans règle, c'est TaskForce qui n'a pas fait la sortie, pour la raison qu'il dit (la branche a bougé, un réglage).
-                String why = d.hasNonNull("rule") ? "refused by " + ruleWords(d.get("rule").asText(), reasons)
+                // Après une demande, la personne qui l'a refusée ; une demande expirée, ou que TaskForce a refusée, laisse le refus
+                // à TaskForce, jamais à la règle qui demandait. Sans demande ni règle, c'est TaskForce qui n'a pas fait la sortie,
+                // pour la raison qu'il dit (la branche a bougé, un réglage).
+                String why = approval != null && deniedBy.containsKey(approval) ? "refused by a person, " + deniedBy.get(approval)
+                    : approval == null && d.hasNonNull("rule") ? "refused by " + ruleWords(d.get("rule").asText(), reasons)
                     : d.hasNonNull("text") ? "refused by TaskForce: “" + plain(d.get("text").asText()).replaceAll("\\.$", "") + "”"
                     : "refused by TaskForce";
                 ours.add(Character.toUpperCase(exit.charAt(0)) + exit.substring(1) + ": event " + seq + ", " + why + ".");
@@ -1911,6 +1920,17 @@ public class MissionEvidenceService {
             (TASKFORCE_ACTIONS.containsKey(tool) ? ours : out).add(what + ": event " + seq + ", " + why + ".");
         }
         return new Refused(out, ours);
+    }
+
+    /** La sortie qu'une demande de TaskForce porte ({@code askedBy} runner), par l'outil de son résultat ; nulle sinon. */
+    private static String exitAsked(ObjectNode e) {
+        JsonNode d = e.get("data");
+        if (!"action.decided".equals(e.get("type").asText()) || !"runner".equals(d.path("askedBy").asText()) || !d.path("approval").isInt()) {
+            return null;
+        }
+        String action = d.path("action").asText("");
+        String tool = "git.push".equals(action) ? "git push" : "pr.open".equals(action) ? "gh pr create" : d.path("tool").asText("");
+        return "git push".equals(tool) || "gh pr create".equals(tool) ? tool : null;
     }
 
     /** Les refus du Markdown : ceux des actions de l'agent, dans ses mots, et ceux des actions de TaskForce lui-même. */
