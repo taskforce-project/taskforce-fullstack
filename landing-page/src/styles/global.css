@@ -869,6 +869,10 @@
   z-index: 45;
   pointer-events: none;
 }
+/* Le menu de téléphone tient tout l'écran (SiteNav) : le composeur lui laisse la place, au clavier aussi. */
+:root[data-menu-open] .composer {
+  visibility: hidden;
+}
 .composer-bar {
   position: absolute;
   z-index: 2;

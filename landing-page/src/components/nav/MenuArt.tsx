@@ -197,6 +197,7 @@ function ConnectArt() {
             <motion.circle
               r="2.5"
               fill="var(--solid)"
+              initial={{ cx: a.x + 16, cy: a.y + 16, opacity: 0 }}
               animate={{ cx: [a.x + 16, 140], cy: [a.y + 16, 96], opacity: [0, 1, 0] }}
               transition={loop(2.4, undefined, { delay: i * 0.6, ease: "linear" })}
             />

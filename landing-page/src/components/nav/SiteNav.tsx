@@ -59,7 +59,7 @@ function Panel({
                       onMouseEnter={() => setHover(item)}
                       onFocus={() => setHover(item)}
                       onClick={onNavigate}
-                      className="relative flex items-start gap-3 rounded-lg px-3 py-2.5 outline-none"
+                      className="relative flex items-start gap-3 rounded-lg px-3 py-2.5"
                     >
                       {on && (
                         <motion.span
@@ -190,6 +190,7 @@ export default function SiteNav() {
   const header = useRef<HTMLElement>(null);
   const closeTimer = useRef<number | undefined>(undefined);
   const triggers = useRef<Record<string, HTMLButtonElement | null>>({});
+  const burger = useRef<HTMLButtonElement>(null);
 
   const cancelClose = () => window.clearTimeout(closeTimer.current);
   const scheduleClose = () => {
@@ -219,7 +220,7 @@ export default function SiteNav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // clic hors de l'en-tête, Échap
+  // clic hors de l'en-tête, Échap : le clavier revient au bouton qui avait ouvert le menu
   useEffect(() => {
     if (!open && !mobile) return;
     const onDown = (e: PointerEvent) => {
@@ -232,6 +233,7 @@ export default function SiteNav() {
       const id = open;
       closeAll();
       if (id) triggers.current[id]?.focus();
+      else burger.current?.focus();
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
@@ -241,11 +243,15 @@ export default function SiteNav() {
     };
   }, [open, mobile, closeAll]);
 
-  // menu mobile : la page derrière ne défile plus
+  // menu mobile : la page derrière ne défile plus, et le composeur flottant s'efface (global.css)
   useEffect(() => {
-    document.documentElement.style.overflow = mobile ? "hidden" : "";
+    if (!mobile) return;
+    const root = document.documentElement;
+    root.style.overflow = "hidden";
+    root.dataset.menuOpen = "";
     return () => {
-      document.documentElement.style.overflow = "";
+      root.style.overflow = "";
+      delete root.dataset.menuOpen;
     };
   }, [mobile]);
 
@@ -350,6 +356,7 @@ export default function SiteNav() {
             Download
           </a>
           <button
+            ref={burger}
             type="button"
             className="inline-flex size-9 items-center justify-center text-foreground lg:hidden"
             aria-label={mobile ? "Close the menu" : "Open the menu"}
