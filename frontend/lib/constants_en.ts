@@ -2566,7 +2566,7 @@ export const CONSTANTS_EN = {
       // The rules allowed it, then what TaskForce reads just before (the repository, its address, its commit) stopped it.
       pushStopped: "Didn't send the branch: TaskForce's last check stopped it",
       pullRequestStopped: "Didn't open a pull request: TaskForce's last check stopped it",
-      pullRequestUnconfirmed: "The pull request is open, but GitHub didn't confirm that it has the approved commit: check it before you merge",
+      pullRequestUnconfirmed: "The pull request is open, but GitHub doesn't show the approved commit on it: check it before you merge",
       other: "Did something else",
       times: "{count} times",
     },

@@ -491,7 +491,7 @@ describe("Hand over: the end of the mission", () => {
     expect(sentences(lines)).toEqual([
       "Sent the branch to the repository",
       "Opened a pull request",
-      "The pull request is open, but GitHub didn't confirm that it has the approved commit: check it before you merge",
+      "The pull request is open, but GitHub doesn't show the approved commit on it: check it before you merge",
     ])
     expect(lines.map((line) => Boolean(line.toCheck))).toEqual([false, false, true])
     expect(lines[2].failed).toBe(false)
