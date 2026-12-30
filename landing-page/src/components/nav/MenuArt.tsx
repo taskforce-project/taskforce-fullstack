@@ -216,7 +216,7 @@ function ConnectArt() {
 }
 
 function PaletteArt() {
-  const rows = ["Create issue", "Go to My Queue", "Ask AI", "Switch to dark mode"];
+  const rows = ["Create issue", "Go to My work", "Ask AI", "Switch to dark mode"];
   return (
     <Sheet className="top-[28px] left-[30px] w-[220px]">
       <p className="m-1 flex items-center gap-1.5 rounded-md bg-muted px-2 py-1.5 text-[10px] text-subtle">
@@ -294,7 +294,16 @@ function ApprovalArt() {
       <p className="flex items-center gap-1.5 text-[10px] font-medium whitespace-nowrap">
         <BrandMark brand="claude-code" className="size-3.5" /> Claude Code wants to run a command
       </p>
-      <p className="mt-2 rounded-md bg-muted px-2 py-1.5 font-mono text-[9px]">npm install zod</p>
+      <p className="mt-2 flex items-center justify-between rounded-md bg-muted px-2 py-1.5 font-mono text-[9px]">
+        npm install zod
+        <motion.span
+          className="flex items-center gap-1 font-sans text-ink-green"
+          animate={{ opacity: [0, 0, 1, 1, 0] }}
+          transition={loop(4.4, [0, 0.56, 0.62, 0.95, 1])}
+        >
+          <Check className="size-3" strokeWidth={3} /> Allowed
+        </motion.span>
+      </p>
       <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-muted">
         <motion.span
           className="block h-full origin-left rounded-full bg-shape-yellow"
@@ -305,18 +314,11 @@ function ApprovalArt() {
       <div className="mt-2.5 flex items-center gap-1.5">
         <span className="inline-flex h-[24px] items-center rounded-full bg-block px-3 text-[10px] font-medium">Refuse</span>
         <motion.span
-          className="inline-flex h-[24px] items-center rounded-full bg-solid px-3 text-[10px] font-medium text-solid-foreground"
+          className="inline-flex h-[24px] items-center rounded-full bg-solid px-3 text-[10px] font-medium whitespace-nowrap text-solid-foreground"
           animate={{ scale: [1, 1, 0.92, 1, 1] }}
           transition={loop(4.4, [0, 0.5, 0.54, 0.58, 1])}
         >
-          Allow once
-        </motion.span>
-        <motion.span
-          className="ml-auto flex items-center gap-1 text-[9px] text-ink-green"
-          animate={{ opacity: [0, 0, 1, 1, 0] }}
-          transition={loop(4.4, [0, 0.56, 0.62, 0.95, 1])}
-        >
-          <Check className="size-3" strokeWidth={3} /> Allowed
+          Allow for this mission
         </motion.span>
       </div>
     </Sheet>

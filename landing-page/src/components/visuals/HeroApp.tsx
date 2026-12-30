@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
 /**
  * Le héros : l'app desktop qui travaille toute seule, en boucle (environ 19 s). Le board, un curseur qui ouvre WEB-42
  * (la caméra plonge dans la tâche), la confie à Claude Code ; la roue des cinq étapes avance, l'agent demande avant une
- * commande qu'il ne connaît pas, on l'autorise une fois, TaskForce lance les tests (l'agent ne lance pas les scripts du
- * dépôt : règle no-agent-scripts), la pull request arrive avec le relevé de la mission, puis la caméra recule sur le
+ * commande qu'il ne connaît pas, on l'autorise, TaskForce lance les tests (l'agent ne lance pas les scripts npm
+ * du dépôt : règle no-agent-scripts), la pull request arrive avec le relevé de la mission, puis la caméra recule sur le
  * board où la carte passe en revue. Libellés de l'app (étapes d'une mission, délai de 10 minutes). Données d'exemple.
  * Hors écran ou onglet caché : pause. Mouvement réduit : l'état final, immobile.
  */
@@ -379,7 +379,7 @@ function MissionBody({ beat, compact, allowRef }: Readonly<{ beat: number; compa
       {beat >= B.PR && <PullRequestCard key="pr" compact={compact} />}
     </AnimatePresence>
   );
-  // un seul halo à l'écran : la roue rend le sien pendant qu'on va toucher « Allow once »
+  // un seul halo à l'écran : la roue rend le sien pendant qu'on va autoriser la commande
   const halo = beat !== B.TO_ALLOW && beat !== B.PRESS_ALLOW;
   if (compact) {
     return (
@@ -601,7 +601,7 @@ export default function HeroApp({ className }: Readonly<{ className?: string }>)
                 exit={{ opacity: 0, y: 8 }}
                 transition={{ type: "spring", stiffness: 340, damping: 28 }}
               >
-                <Check className="size-4 text-ink-green" strokeWidth={2.4} /> Allowed once: the agent goes on
+                <Check className="size-4 text-ink-green" strokeWidth={2.4} /> Allowed for this mission
               </motion.div>
             )}
           </AnimatePresence>

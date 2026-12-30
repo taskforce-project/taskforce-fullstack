@@ -326,7 +326,7 @@ export function ApproveArt({ playing, reduce }: Readonly<VProps>) {
           {allowed && (
             <>
               <motion.li {...rise}>
-                <DoneRow v="Ran" d="npm install next-themes" note="Allowed by you, once" />
+                <DoneRow v="Ran" d="npm install next-themes" note="Allowed by you" />
               </motion.li>
               <motion.li {...rise} transition={{ ...rise.transition, delay: 0.5 }}>
                 <DoneRow v="Edited" d="app/settings/appearance.tsx" />

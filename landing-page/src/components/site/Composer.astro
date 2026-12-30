@@ -148,11 +148,11 @@ const STEPS = [
                   <p class="flow-command" data-slot="ask" />
                   <div class="flow-buttons" aria-hidden="true">
                     <span class="flow-btn">Refuse</span>
-                    <span class="flow-btn is-primary flow-press">Allow once</span>
+                    <span class="flow-btn is-primary flow-press">Allow for this mission</span>
                   </div>
                   <p class="flow-ok flow-pop" style="--i: 8">
                     <Check className="size-3.5" strokeWidth={2.4} aria-hidden="true" />
-                    Allowed by you
+                    Allowed for this mission
                   </p>
                 </div>
               )}
@@ -300,7 +300,7 @@ const STEPS = [
       desc: "It fails about one run in ten in CI. Find the race and fix it without changing the sign-in flow.",
       askRule: "Run a command it doesn't know",
       ask: "npx playwright install",
-      askDone: "You allowed the command, once",
+      askDone: "You allowed the command",
       branch: "tf/web-131",
       files: "2 files changed",
       tests: "212 tests passed",
@@ -316,7 +316,7 @@ const STEPS = [
       desc: "A dark theme for Settings, built on the design tokens and following the system theme by default.",
       askRule: "Run a command it doesn't know",
       ask: "npm install next-themes",
-      askDone: "You allowed the command, once",
+      askDone: "You allowed the command",
       branch: "tf/web-128",
       files: "4 files changed",
       tests: "48 tests passed",
@@ -332,7 +332,7 @@ const STEPS = [
       desc: "Cover every change merged since 1.6, in plain words, with the fixes last.",
       askRule: "Run a command it doesn't know",
       ask: "npm view next version",
-      askDone: "You allowed the command, once",
+      askDone: "You allowed the command",
       branch: "tf/site-140",
       files: "1 file changed",
       tests: "12 tests passed",
@@ -348,7 +348,7 @@ const STEPS = [
       desc: "Read the Monday logs, find the cause, then fix it or say what to do next.",
       askRule: "Run a command it doesn't know",
       ask: "psql -f slow-queries.sql",
-      askDone: "You allowed the command, once",
+      askDone: "You allowed the command",
       branch: "tf/ops-133",
       files: "1 file changed",
       tests: "96 tests passed",
@@ -364,7 +364,7 @@ const STEPS = [
       desc: "Columns, filters and file format, written with your spec template.",
       askRule: "Run a command it doesn't know",
       ask: "npm install csv-parse",
-      askDone: "You allowed the command, once",
+      askDone: "You allowed the command",
       branch: "tf/web-126",
       files: "1 file changed",
       tests: "48 tests passed",
@@ -379,7 +379,7 @@ const STEPS = [
     desc: "Written up from your request, with the conventions it found.",
     askRule: "Run a command it doesn't know",
     ask: "npm install",
-    askDone: "You allowed the command, once",
+    askDone: "You allowed the command",
     branch: "tf/task-142",
     files: "3 files changed",
     tests: "64 tests passed",

@@ -204,7 +204,7 @@ export function SubtasksArt({ playing, reduce }: Readonly<VProps>) {
   );
 }
 
-/* ───────── My Queue : ce qui attend la personne arrive, le premier est traité ───────── */
+/* ───────── My work : ce qui attend la personne arrive, le premier est traité ───────── */
 
 const QUEUE_STEPS = [450, 450, 450, 450, 1600, 1500] as const;
 
@@ -220,7 +220,7 @@ export function QueueArt({ playing, reduce }: Readonly<VProps>) {
   const firstDone = step >= 5;
   const list = firstDone ? visible.slice(1) : visible;
   return (
-    <MiniWindow title="My Queue" className="inset-x-10 top-6 bottom-6" bodyClassName="p-4">
+    <MiniWindow title="My work" className="inset-x-10 top-6 bottom-6" bodyClassName="p-4">
       <div className="flex items-center justify-between px-1">
         <p className="flex items-center gap-2 text-[13px] font-medium">
           <Inbox className="size-4 text-subtle" /> What needs you next
@@ -256,7 +256,7 @@ export function QueueArt({ playing, reduce }: Readonly<VProps>) {
       <AnimatePresence>
         {firstDone && (
           <motion.p {...rise} className="mt-3 flex items-center gap-1.5 px-1 text-[11px] text-ink-green">
-            <Check className="size-3.5" strokeWidth={2.6} /> Allowed once: the agent goes on
+            <Check className="size-3.5" strokeWidth={2.6} /> Allowed for this mission
           </motion.p>
         )}
       </AnimatePresence>

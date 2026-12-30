@@ -102,7 +102,10 @@ export function StepRows({ active, lines, className, rowClassName }: Readonly<{ 
   );
 }
 
-/** Un agent demande avant d'agir : la commande en clair, ce qui se passe sans réponse, refuser ou autoriser une fois. */
+/**
+ * Un agent demande avant d'agir : la commande en clair, ce qui se passe sans réponse, refuser ou autoriser. Une commande que
+ * les règles ne couvrent pas s'autorise pour la mission, comme dans l'app (components/sheets/pending-approval.tsx).
+ */
 export function CommandRequest({
   command,
   pressing = false,
@@ -122,7 +125,7 @@ export function CommandRequest({
         <span className="text-[12px] text-muted-foreground">{short ? "9 min left" : "9 minutes left, then it is refused"}</span>
         <motion.span ref={allowRef} className="inline-flex" animate={{ scale: pressing ? 0.95 : 1 }} transition={{ duration: 0.12 }}>
           <AppButton solid lit={lit || pressing}>
-            Allow once
+            Allow for this mission
           </AppButton>
         </motion.span>
       </span>

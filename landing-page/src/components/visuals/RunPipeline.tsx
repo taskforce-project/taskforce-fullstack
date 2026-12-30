@@ -50,7 +50,7 @@ const STAGES: Stage[] = [
         </Chip>
         <AppButton className="h-7 px-3 text-[11.5px]">Refuse</AppButton>
         <AppButton solid className="h-7 px-3 text-[11.5px]">
-          Allow once
+          Allow for this mission
         </AppButton>
       </span>
     ),
