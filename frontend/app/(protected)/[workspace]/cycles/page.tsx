@@ -421,7 +421,7 @@ export default function CyclesPage() {
           <EmptyHeader>
             <EmptyMedia variant="icon"><CalendarRange /></EmptyMedia>
             <EmptyTitle>No cycles</EmptyTitle>
-            <EmptyDescription>Create a cycle to track a sprint or milestone.</EmptyDescription>
+            <EmptyDescription>{CONSTANTS_EN.cycles.none}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <CreateCycleDialog>

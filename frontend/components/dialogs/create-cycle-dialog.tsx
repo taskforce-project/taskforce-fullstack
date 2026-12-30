@@ -34,6 +34,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { cn } from "@/lib/utils"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useCycleStore } from "@/lib/store/cycle-store"
@@ -155,7 +156,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
             New Cycle
           </DialogTitle>
           <DialogDescription>
-            Create a new sprint cycle to group and track issues over a time period.
+            {CONSTANTS_EN.cycles.create}
           </DialogDescription>
         </DialogHeader>
 
@@ -167,7 +168,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
             </label>
             <Input
               id="cycle-name"
-              placeholder="Sprint 12: Auth & Onboarding"
+              placeholder={CONSTANTS_EN.cycles.nameExample}
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus

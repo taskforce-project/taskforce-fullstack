@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from "@/components/ui/empty"
 import { CreateCycleDialog } from "@/components/dialogs/create-cycle-dialog"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { cn } from "@/lib/utils"
 import { useCycleStore } from "@/lib/store/cycle-store"
 import type { Cycle, CycleStatus } from "@/lib/api/cycle-service"
@@ -134,8 +135,7 @@ export default function ProjectCyclesPage() {
   return (
     <div className="@container flex flex-col gap-4">
       <p className="text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">Cycles</span> (sprints) are time-boxed iterations:
-        group issues into them to track your team&apos;s velocity, workload, and deadlines.
+        <span className="font-medium text-foreground">Cycles</span> {CONSTANTS_EN.cycles.what}
       </p>
       <div className="flex items-center justify-between">
         {error ? (

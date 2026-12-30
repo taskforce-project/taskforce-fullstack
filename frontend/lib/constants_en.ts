@@ -339,6 +339,15 @@ export const CONSTANTS_EN = {
   },
 
   // Accessibility
+  // What a cycle is, wherever the app explains it: the same word everywhere.
+  cycles: {
+    none: "Create a cycle to track the work of a few weeks, or a milestone.",
+    // Follows the word "Cycles".
+    what: "are periods with a start and an end: group issues into them to track your team's velocity, workload, and deadlines.",
+    create: "Create a cycle to group and track issues over a period of time.",
+    nameExample: "Cycle 12: Sign-in and onboarding",
+  },
+
   accessibility: {
     toggleTheme: "Toggle theme",
     changeLanguage: "Change language",
@@ -686,6 +695,7 @@ export const CONSTANTS_EN = {
 
   // Dashboard page
   projects: {
+    nameExample: "e.g. Website redesign, Mobile app…",
     title: "Projects",
     subtitle: "All your workspace projects",
     newProject: "New Project",
@@ -1923,7 +1933,7 @@ export const CONSTANTS_EN = {
     stopped: "Stopped by you",
     // The messages waiting above the box.
     queue: "Waiting to be sent",
-    queueRemove: "Remove from the queue: {text}",
+    queueRemove: "Remove from the messages waiting to be sent: {text}",
     queueFull: "Five messages can wait at most: remove one to add this one.",
     sendNext: "Send next",
     // The row under the box.

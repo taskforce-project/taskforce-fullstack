@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getAvatarUrl } from "@/lib/utils/avatar";
 import { ACCOUNT_ONLY } from "@/lib/account-only";
+import { CONSTANTS_EN } from "@/lib/constants_en";
 import { IS_DESKTOP } from "@/lib/desktop";
 import { cn } from "@/lib/utils";
 
@@ -618,7 +619,7 @@ function OnboardingWizard() {
               <Input
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
-                placeholder="e.g. Website redesign, Sprint 1…"
+                placeholder={CONSTANTS_EN.projects.nameExample}
               />
             </label>
           </div>
