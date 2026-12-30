@@ -52,8 +52,10 @@ export function ProjectIcon({ iconUrl, className, size = 40, color }: ProjectIco
   const containerStyle = { width: size, height: size }
   const tinted = Boolean(color) && color !== "bg-primary"
   const baseClass = cn(
-    "rounded-lg flex items-center justify-center shrink-0 border overflow-hidden",
-    tinted ? cn(color, "border-transparent") : "bg-muted border-border",
+    // Un petit carré garde un petit coin : 14 px sur une icône de 20 en feraient un rond.
+    size >= 40 ? "rounded-md" : size >= 24 ? "rounded-sm" : "rounded-xs",
+    "flex items-center justify-center shrink-0 overflow-hidden",
+    tinted ? color : "bg-block",
     className
   )
   // Sur fond teinté, l'encre lisible de la forme (blanc ou bleu nuit) ; sinon teinte neutre.
@@ -62,7 +64,7 @@ export function ProjectIcon({ iconUrl, className, size = 40, color }: ProjectIco
   // Image (base64 or URL)
   if (iconUrl && (iconUrl.startsWith("data:") || iconUrl.startsWith("http"))) {
     return (
-      <div className={cn(baseClass, "bg-muted")} style={containerStyle}>
+      <div className={cn(baseClass, "bg-block")} style={containerStyle}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={iconUrl}

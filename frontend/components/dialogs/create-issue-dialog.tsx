@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
+import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
 import { Calendar } from "@/components/ui/calendar"
 import {
@@ -46,6 +47,8 @@ import {
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
+import { fillText } from "@/lib/delivery/result-card"
 import { PRIORITY_DOT } from "@/lib/palette"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { useProjectStore } from "@/lib/store/project-store"
@@ -273,7 +276,7 @@ export function CreateIssueDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Add description, acceptance criteria, or context…"
-              className="w-full rounded-lg border border-border bg-muted/20 px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all min-h-[100px]"
+              className="w-full rounded-lg px-3 py-2.5 text-sm text-foreground placeholder:text-muted-foreground resize-none outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all min-h-[100px] border border-input bg-field"
             />
           </div>
 
@@ -334,7 +337,7 @@ export function CreateIssueDialog({
                         name={currentAssignee.displayName ?? currentAssignee.email}
                         avatarUrl={currentAssignee.avatarUrl}
                         className="size-4"
-                        fallbackClassName="text-[8px]"
+                        fallbackClassName="text-[0.5rem]"
                       />
                     ) : (
                       <User className="size-3.5 text-muted-foreground" />
@@ -356,7 +359,7 @@ export function CreateIssueDialog({
                         name={m.displayName ?? m.email}
                         avatarUrl={m.avatarUrl}
                         className="size-5"
-                        fallbackClassName="text-[9px]"
+                        fallbackClassName="text-[0.5625rem]"
                       />
                       {m.displayName ?? m.email}
                     </DropdownMenuItem>
@@ -401,14 +404,14 @@ export function CreateIssueDialog({
             </Button>
 
             {suggestion?.recommended && (
-              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 flex flex-col gap-2.5">
+              <div className="rounded-lg bg-muted p-3 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wide text-primary">
+                  <span className="text-xs font-semibold text-primary">
                     Best match
                   </span>
                   <div className="flex items-center gap-2">
                     {suggestion.fallbackUsed && (
-                      <span className="text-[10px] text-ink-yellow">AI fallback</span>
+                      <span className="text-2xs text-ink-yellow">AI fallback</span>
                     )}
                     <span className="text-sm font-bold text-primary tabular-nums">{suggestion.recommended.score}%</span>
                   </div>
@@ -420,18 +423,18 @@ export function CreateIssueDialog({
                     name={suggestion.recommended.displayName ?? suggestion.recommended.email}
                     avatarUrl={suggestion.recommended.avatarUrl}
                     className="size-7 shrink-0"
-                    fallbackClassName="text-[10px]"
+                    fallbackClassName="text-2xs"
                   />
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium text-foreground truncate">
                       {suggestion.recommended.displayName ?? suggestion.recommended.email}
                     </p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-2xs text-muted-foreground">
                       {suggestion.recommended.openIssues} open · {suggestion.recommended.availability}% avail.
                     </p>
                   </div>
                   {assigneeId === suggestion.recommended.userId ? (
-                    <Badge variant="secondary" className="text-[11px] gap-1">
+                    <Badge variant="secondary" className="text-2xs gap-1">
                       <Check className="size-3" /> Selected
                     </Badge>
                   ) : (
@@ -454,23 +457,23 @@ export function CreateIssueDialog({
 
                 {suggestion.alternatives.length > 0 && (
                   <div className="flex flex-col gap-1.5">
-                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Other candidates</span>
+                    <span className="text-xs text-muted-foreground">Other candidates</span>
                     <div className="flex flex-wrap gap-1.5">
                       {suggestion.alternatives.map((c) => (
                         <button
                           key={c.userId}
                           type="button"
                           onClick={() => setAssigneeId(c.userId ?? undefined)}
-                          className="flex items-center gap-1.5 rounded-full border border-border bg-background/60 py-0.5 pl-0.5 pr-2 text-[11px] transition-colors hover:border-primary/40"
+                          className="flex items-center gap-1.5 rounded-full py-0.5 pl-0.5 pr-2 text-2xs transition-colors bg-card shadow-card"
                         >
                           <UserAvatar
                             email={c.email}
                             name={c.displayName ?? c.email}
                             avatarUrl={c.avatarUrl}
                             className="size-4 shrink-0"
-                            fallbackClassName="text-[7px]"
+                            fallbackClassName="text-[0.4375rem]"
                           />
-                          <span className="font-medium text-foreground/80">{(c.displayName ?? c.email ?? "").split(" ")[0]}</span>
+                          <span className="font-medium text-foreground">{(c.displayName ?? c.email ?? "").split(" ")[0]}</span>
                           <span className="tabular-nums text-muted-foreground">{c.score}%</span>
                         </button>
                       ))}
@@ -496,16 +499,13 @@ export function CreateIssueDialog({
                       key={label.id}
                       type="button"
                       onClick={() => toggleLabel(label.id)}
+                      aria-pressed={isSelected}
                       className={cn(
-                        "flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs border transition-all",
-                        isSelected
-                          ? "border-transparent text-white"
-                          : "border-border bg-muted/30 text-muted-foreground hover:border-border/80"
+                        "flex items-center gap-1.5 rounded-full bg-soft px-2.5 py-1 text-xs transition-colors hover:bg-soft-hover",
+                        isSelected ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground"
                       )}
-                      style={isSelected ? { backgroundColor: label.color, borderColor: label.color } : undefined}
                     >
-                      {/* Pastille blanche une fois sélectionné (sinon invisible sur le fond de même couleur) */}
-                      <span className="size-2 rounded-full shrink-0" style={{ backgroundColor: isSelected ? "#ffffff" : label.color }} />
+                      <span aria-hidden="true" className="size-2 rounded-full shrink-0" style={{ backgroundColor: label.color }} />
                       {label.name}
                     </button>
                   )
@@ -518,18 +518,11 @@ export function CreateIssueDialog({
                     const label = projectLabels.find((l) => l.id === id)
                     if (!label) return null
                     return (
-                      <Badge
-                        key={id}
-                        variant="secondary"
-                        className="text-xs gap-1 border-0"
-                        style={{ backgroundColor: label.color + "33", color: label.color }}
-                      >
-                        <span className="size-1.5 rounded-full" style={{ backgroundColor: label.color }} />
-                        {label.name}
-                        <button type="button" onClick={() => toggleLabel(id)} className="hover:opacity-70 ml-0.5">
-                          <X className="size-2.5" />
+                      <LabelChip key={id} name={label.name} color={label.color} className="h-6 pr-1 text-xs">
+                        <button type="button" onClick={() => toggleLabel(id)} aria-label={fillText(CONSTANTS_EN.accessibility.removeNamed, { name: label.name })} className="grid size-4 place-items-center rounded-full text-muted-foreground hover:bg-soft hover:text-foreground">
+                          <X className="size-3" aria-hidden="true" />
                         </button>
-                      </Badge>
+                      </LabelChip>
                     )
                   })}
                 </div>

@@ -53,7 +53,7 @@ export function PendingInvitationsBanner() {
       {invitations.map((inv) => (
         <div
           key={inv.id}
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3"
+          className="flex flex-wrap items-center gap-3 rounded-xl bg-tint-blue px-4 py-3"
         >
           <p className="min-w-0 flex-1 text-sm">
             <span className="font-medium">{inv.invitedByName ?? "Someone"}</span>

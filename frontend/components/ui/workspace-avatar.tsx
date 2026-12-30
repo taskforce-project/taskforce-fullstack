@@ -50,7 +50,7 @@ export function WorkspaceAvatar({
   return (
     <div
       className={cn(
-        "relative isolate flex aspect-square shrink-0 items-center justify-center overflow-hidden",
+        "relative isolate flex aspect-square shrink-0 items-center justify-center overflow-hidden rounded-sm",
         !logoUrl && fill.bg,
         !logoUrl && fill.fg,
         className

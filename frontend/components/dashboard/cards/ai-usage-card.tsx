@@ -52,7 +52,7 @@ export function AiUsageCard({ slug, refreshToken }: DashboardCardBodyProps) {
     <div className="flex h-full flex-col justify-center gap-3 p-4">
       <div className="flex items-baseline justify-between gap-2">
         <TokenMeter value={usage.usedTokens} className="text-xl font-semibold tracking-tight" />
-        <span className="text-[11px] uppercase tracking-wide text-muted-foreground">This month</span>
+        <span className="text-xs text-muted-foreground">This month</span>
       </div>
 
       {/* Jauge bleue de référence - classes exactes de la jauge de tokens. */}
@@ -70,7 +70,7 @@ export function AiUsageCard({ slug, refreshToken }: DashboardCardBodyProps) {
         />
       </div>
 
-      <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+      <div className="flex items-center justify-between text-2xs text-muted-foreground">
         <span className="tabular-nums">
           {unlimited
             ? "Unlimited"
@@ -78,7 +78,7 @@ export function AiUsageCard({ slug, refreshToken }: DashboardCardBodyProps) {
         </span>
         <span className="tabular-nums">{usage.requestCount.toLocaleString("en-US")} requests</span>
       </div>
-      <p className="text-[11px] text-muted-foreground/70">
+      <p className="text-2xs text-subtle">
         Reset on {new Date(usage.resetAt).toLocaleDateString("en-US")}
       </p>
     </div>

@@ -113,7 +113,7 @@ const STATUS_LABEL: Record<IssueStatus, string> = {
 
 const CYCLE_STATUS: Record<CycleStatus, { label: string; dot: string }> = {
   active:    { label: "Active",    dot: "bg-shape-green" },
-  upcoming:  { label: "Upcoming",  dot: "bg-primary" },
+  upcoming:  { label: "Upcoming",  dot: "bg-brand" },
   completed: { label: "Completed", dot: "bg-muted-foreground" },
 }
 
@@ -121,7 +121,7 @@ const CYCLE_STATUS: Record<CycleStatus, { label: string; dot: string }> = {
 
 const ISSUE_COLUMNS: DataTableColumn<Issue>[] = [
   {
-    key: "priority", header: "", align: "center", className: "w-10",
+    key: "priority", header: "", name: CONSTANTS_EN.accessibility.priority, align: "center", className: "w-10",
     render: (i) => <span className={cn("inline-block size-2 rounded-full", PRIORITY_DOT[i.priority])} title={i.priority} />,
     sortValue: (i) => PRIORITY_ORDER[i.priority],
   },
@@ -130,7 +130,7 @@ const ISSUE_COLUMNS: DataTableColumn<Issue>[] = [
     render: (i) => (
       <span className="flex items-center gap-1.5">
         {STATUS_ICON[i.status]}
-        <span className="hidden text-xs text-muted-foreground lg:inline">{STATUS_LABEL[i.status]}</span>
+        <span className="hidden text-xs text-muted-foreground @3xl:inline">{STATUS_LABEL[i.status]}</span>
       </span>
     ),
     sortValue: (i) => i.status,
@@ -150,12 +150,12 @@ const ISSUE_COLUMNS: DataTableColumn<Issue>[] = [
     listCell: (i) => <span className="font-mono text-xs text-muted-foreground">{i.identifier}</span>,
   },
   {
-    key: "project", header: "Project", icon: <Layers className="size-3" />, className: "hidden w-40 sm:table-cell",
+    key: "project", header: "Project", icon: <Layers className="size-3" />, className: "hidden w-40 @md:table-cell",
     render: (i) => <span className="block truncate text-xs text-muted-foreground">{i.project}</span>,
     sortValue: (i) => i.project.toLowerCase(),
   },
   {
-    key: "due", header: "Due", icon: <CalendarDays className="size-3" />, align: "right", className: "hidden w-24 md:table-cell",
+    key: "due", header: "Due", icon: <CalendarDays className="size-3" />, align: "right", className: "hidden w-24 @xl:table-cell",
     render: (i) => <span className="text-xs text-muted-foreground">{i.dueDate ?? "-"}</span>,
     sortValue: (i) => i.dueTs ?? Number.POSITIVE_INFINITY,
     listCell: (i) => (i.dueDate ? <span className="text-xs tabular-nums text-muted-foreground">{i.dueDate}</span> : null),
@@ -164,19 +164,19 @@ const ISSUE_COLUMNS: DataTableColumn<Issue>[] = [
 
 const CYCLE_COLUMNS: DataTableColumn<Cycle>[] = [
   {
-    key: "title", header: "Sprint", icon: <RefreshCw className="size-3" />,
+    key: "title", header: "Cycle", icon: <RefreshCw className="size-3" />,
     render: (c) => <span className="text-sm font-medium text-foreground">{c.title}</span>,
     sortValue: (c) => c.title.toLowerCase(),
     listCell: (c) => c.title,
     listGrow: true,
   },
   {
-    key: "project", header: "Project", icon: <Layers className="size-3" />, className: "hidden w-40 sm:table-cell",
+    key: "project", header: "Project", icon: <Layers className="size-3" />, className: "hidden w-40 @md:table-cell",
     render: (c) => <span className="block truncate text-xs text-muted-foreground">{c.project}</span>,
     sortValue: (c) => c.project.toLowerCase(),
   },
   {
-    key: "period", header: "Period", className: "hidden w-40 md:table-cell",
+    key: "period", header: "Period", className: "hidden w-40 @xl:table-cell",
     render: (c) => <span className="text-xs text-muted-foreground">{c.startDate} → {c.endDate}</span>,
   },
   {
@@ -193,7 +193,7 @@ const CYCLE_COLUMNS: DataTableColumn<Cycle>[] = [
     listCell: (c) => <span className="text-xs text-muted-foreground">{CYCLE_STATUS[c.status].label}</span>,
   },
   {
-    key: "progress", header: "Progress", className: "hidden w-32 lg:table-cell",
+    key: "progress", header: "Progress", className: "hidden w-32 @3xl:table-cell",
     render: (c) => c.status === "upcoming"
       ? <span className="text-xs text-muted-foreground">-</span>
       : (
@@ -209,7 +209,7 @@ const CYCLE_COLUMNS: DataTableColumn<Cycle>[] = [
     sortValue: (c) => c.progress,
   },
   {
-    key: "count", header: "Issues", align: "right", className: "hidden w-16 lg:table-cell",
+    key: "count", header: "Issues", align: "right", className: "hidden w-16 @3xl:table-cell",
     render: (c) => <span className="text-xs tabular-nums text-muted-foreground">{c.completedIssues}/{c.totalIssues}</span>,
     listCell: (c) => <span className="text-xs tabular-nums text-muted-foreground">{c.completedIssues}/{c.totalIssues}</span>,
     sortValue: (c) => c.totalIssues,
@@ -381,9 +381,9 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
   ]
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       <PageHeader
-        description="Issues and sprints assigned to you"
+        description="Issues and cycles assigned to you"
         actions={
           <RefreshControl
             lastSyncAt={lastSyncAt}
@@ -394,13 +394,13 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
 
       {/* Onglets de tri (All / Issues / Sprints) - QA2-23 */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as QueueTab)}>
-        <TabsList>
-          <TabsTrigger value="all">All</TabsTrigger>
-          <TabsTrigger value="issues" className="gap-1.5">Issues<span className="text-muted-foreground">{myIssues.length}</span></TabsTrigger>
+        <TabsList variant="filter">
+          <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
+          <TabsTrigger value="issues" aria-controls={undefined} className="gap-1.5">Issues<span className="font-normal tabular-nums">{myIssues.length}</span></TabsTrigger>
           {/* Compteur = nombre de lignes affichées, comme les deux autres onglets. Il montrait le
               nombre de sprints ACTIFS alors que la table les liste tous : « Sprints 2 » au-dessus
               d'une liste de 12. */}
-          <TabsTrigger value="sprints" className="gap-1.5">Sprints<span className="text-muted-foreground">{myCycles.length}</span></TabsTrigger>
+          <TabsTrigger value="sprints" aria-controls={undefined} className="gap-1.5">{CONSTANTS_EN.window.cycles}<span className="font-normal tabular-nums">{myCycles.length}</span></TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -419,13 +419,13 @@ export function MyWorkView({ defaultTab }: MyWorkViewProps) {
           </QueueSection>
         )}
         {(tab === "all" || tab === "sprints") && (
-          <QueueSection label="Sprints" count={myCycles.length}>
+          <QueueSection label={CONSTANTS_EN.window.cycles} count={myCycles.length}>
             <DataTable
               columns={CYCLE_COLUMNS}
               data={myCycles}
               rowKey={(c) => c.id}
               onRowClick={(c) => router.push(c.url)}
-              emptyMessage="No sprints in your projects."
+              emptyMessage="No cycles in your projects."
             />
           </QueueSection>
         )}

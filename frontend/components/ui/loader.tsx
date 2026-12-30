@@ -2,6 +2,7 @@
 
 import { Loader2 } from "lucide-react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { cn } from "@/lib/utils"
 
 /**
@@ -16,7 +17,7 @@ const loaderStyles = cva("relative", {
   variants: {
     intent: {
       current: "text-current",
-      primary: "text-primary",
+      primary: "text-ink-blue",
       secondary: "text-muted-foreground",
       success: "text-ink-green",
       warning: "text-ink-yellow",
@@ -99,7 +100,9 @@ interface LoaderProps
 }
 
 function Loader({ className, variant = DEFAULT_SPINNER, intent, size, ...props }: LoaderProps) {
-  const LoaderPrimitive = LOADERS[variant in LOADERS ? variant : DEFAULT_SPINNER]
+  // « spin » et « bars » s'animent dans leur dessin (SMIL), que le CSS n'arrête pas : en mouvement réduit, l'anneau, immobile.
+  const still = useReducedMotion()
+  const LoaderPrimitive = still ? Ring : LOADERS[variant in LOADERS ? variant : DEFAULT_SPINNER]
   return (
     <span role="progressbar" aria-label={props["aria-label"] ?? "Loading…"} data-slot="loader"
           className="inline-flex">

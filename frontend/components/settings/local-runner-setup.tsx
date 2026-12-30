@@ -69,14 +69,14 @@ export function LocalRunnerSetup() {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-2">
+    <div className="flex flex-col gap-2 rounded-md p-2 bg-block-soft">
       <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
         <TerminalSquare className="size-3.5 text-muted-foreground" /> Local runner
       </span>
-      <p className="text-[11px] text-muted-foreground">
+      <p className="text-2xs text-muted-foreground">
         {runner?.exists ? (
           <>
-            Identity <code className="rounded bg-muted px-1 text-[10px]">{runner.clientId}</code> is set up for{" "}
+            Identity <code className="rounded-sm bg-muted px-1 text-2xs">{runner.clientId}</code> is set up for{" "}
             {runner.ownerEmail}. It only picks up the tasks you delegate. Regenerate the secret if you lost it.
           </>
         ) : (
@@ -102,8 +102,8 @@ export function LocalRunnerSetup() {
       )}
 
       {confirming && (
-        <div className="flex flex-col gap-1.5 rounded border border-shape-yellow/30 bg-shape-yellow/5 p-2">
-          <span className="text-[11px] text-foreground">
+        <div className="flex flex-col gap-1.5 rounded-sm bg-tint-yellow p-2">
+          <span className="text-2xs text-foreground">
             A new secret replaces the current one: a runner already started stops working until you paste the new
             secret.
           </span>
@@ -120,13 +120,13 @@ export function LocalRunnerSetup() {
 
       {credentials && (
         <div className="flex flex-col gap-2">
-          <p className="text-[11px] font-medium text-ink-yellow">
+          <p className="text-2xs font-medium text-ink-yellow">
             Copy it now: the secret is shown only once.
           </p>
           <CopyableCode label="1. Get the runner (Node 20+, git)" text={INSTALL_COMMANDS} />
           <CopyableCode label="2. Save as taskforce-runner/.env" text={runnerEnvFile(credentials)} />
           <CopyableCode label="3. Check, then start" text={RUN_COMMANDS} />
-          <p className="text-[10px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             Needs Claude Code {MIN_CLAUDE_CODE} or later, installed and signed in once (npm install -g @anthropic-ai/claude-code,
             then claude), and gh signed in so the runner can open pull requests. While it works, follow it live on the
             issue, and allow or deny the actions it asks for.

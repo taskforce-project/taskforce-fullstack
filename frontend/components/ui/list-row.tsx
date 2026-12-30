@@ -45,7 +45,7 @@ export function ListRow({ icon: Icon, tone, name, hint, sentence, unread, unread
   const body = (
     <>
       {unread && (
-        <span className="absolute left-0.5 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-primary" role="img" aria-label={unreadLabel} />
+        <span className="absolute left-1 top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-brand" role="img" aria-label={unreadLabel} />
       )}
       <Icon className={cn("size-4 shrink-0", tone ?? "text-muted-foreground")} aria-hidden="true" />
       <span className={cn("min-w-0 flex-1 truncate", quiet ? "text-muted-foreground" : "text-foreground", unread && "font-medium")}>{sentence}</span>
@@ -59,7 +59,7 @@ export function ListRow({ icon: Icon, tone, name, hint, sentence, unread, unread
     </>
   )
   const row = cn(
-    "flex h-9 w-full items-center gap-2 rounded-md px-2.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none",
+    "flex h-9 w-full items-center gap-2 rounded-md pl-4 pr-2.5 text-left text-sm transition-colors duration-150 motion-reduce:transition-none",
     onOpen && "hover:bg-muted group-focus-within/row:bg-muted",
   )
 

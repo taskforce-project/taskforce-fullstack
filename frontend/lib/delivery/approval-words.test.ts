@@ -66,6 +66,54 @@ describe("approvalWords", () => {
     expect(words.ifRefused).toBe(t.actions.other.ifRefused);
   });
 
+  it("the project's tests say what runs, where, on which code, and what a no does", () => {
+    const asked = { tool: "Run the project's tests", askedBy: "runner" as const, action: null, reason: undefined };
+    const words = approvalWords({ ...asked, summary: "`npm test` in acme/web, on your computer: it runs the code of this branch, the agent's included" }, t, "run the project's tests");
+
+    expect(words.title).toBe("TaskForce wants to run the project's tests");
+    expect(words.will).toMatch(/^Run npm test on this computer, with the code of this branch, the agent's included\./);
+    expect(words.why).toBe("This computer hasn't run this command for this repository yet.");
+    expect(words.ifRefused).toBe("The tests don't run, and the result says so. The mission goes on.");
+    expect(words.openCommand).toBe(false);
+    // L'agent qui donnerait ce nom à un outil n'emprunte pas les mots de TaskForce.
+    expect(approvalWords({ ...asked, askedBy: "agent", summary: "x" }, t).will).toBe(t.actions.other.will);
+  });
+
+  /** La demande telle que le runner l'écrit (`runProjectTests`). */
+  const testRequest = (command: string) => `\`${command}\` in acme/web, on your computer: it runs the code of this branch, the agent's included`;
+  const testWords = (summary: string) => approvalWords({ tool: "Run the project's tests", askedBy: "runner", action: null, reason: undefined, summary }, t);
+
+  it.each([
+    "npm test",
+    "npx vitest run --reporter=json,html, --coverage",
+    "npm test in acme/web, on your computer",
+    "a".repeat(80),
+  ])("the project's tests name the whole command: %s", (command) => {
+    const words = testWords(testRequest(command));
+    expect(words.will.startsWith(`Run ${command} on this computer, with the code of this branch, the agent's included.`)).toBe(true);
+    expect(words.openCommand).toBe(false);
+  });
+
+  it.each([
+    ["holds a backquote", testRequest("npm test `cat list`, then more")],
+    ["repeats the form of the request", testRequest(`${testRequest("npm test")}; then more`)],
+    ["ends the request early", testRequest("npm test` in acme/web, on your computer; then more")],
+    ["is long", testRequest(`npm test -- ${"x".repeat(488)}`)],
+    ["is one character too long", testRequest("a".repeat(81))],
+    ["has several lines", testRequest("npm test\nthen more")],
+    ["holds a character that doesn't show", testRequest("npm test \u202Eerom")],
+    ["holds a run of spaces, which a sentence would shorten", testRequest("npm test  then more")],
+    ["is empty", testRequest(" ")],
+    ["comes in a request of another form", "`npm test` in acme/web"],
+    ["comes in a request with something after its end", `${testRequest("npm test")}, and more`],
+    ["comes in a request with something before it", `Run ${testRequest("npm test")}`],
+    ["is missing", "something else"],
+  ])("the project's tests name no command, and open its box, when it %s", (_, summary) => {
+    const words = testWords(summary);
+    expect(words.will).toMatch(/^Run the project's test command on this computer, with the code of this branch/);
+    expect(words.openCommand).toBe(true);
+  });
+
   it.each([
     ["issue.update", "Claude Code wants to change this issue"],
     ["issue.create", "Claude Code wants to create an issue"],
@@ -79,6 +127,14 @@ describe("approvalWords", () => {
     expect(words.title).toBe(title);
     expect(words.will).not.toBe(t.actions.other.will);
   });
+
+  it.each(["echo $$", "npm test -- $&", "npm run $'a'", "npm test {command}", "npm test $$ $& $' {repo}"])(
+    "the project's tests name the command as it is written: %s", (command) => {
+      const words = approvalWords({ tool: "Run the project's tests", askedBy: "runner", action: null, reason: undefined,
+        summary: `\`${command}\` in acme/web, on your computer: it runs the code of this branch, the agent's included` }, t);
+      expect(words.will.startsWith(`Run ${command} on this computer, with the code of this branch`)).toBe(true);
+      expect(words.openCommand).toBe(false);
+    });
 
   it("says that no rule covers an action without one", () => {
     expect(approvalWords({ tool: "Bash", askedBy: "agent", action: "shell", reason: "  " }, t).why).toBe(t.noRule);
@@ -120,6 +176,11 @@ describe("the first lines of a delivery card (R161 of #614)", () => {
     expect(leavesLine({ ...delivery, commits: [], branch: "tf/web-28" }, t, 140)).toBe("140 commits, from tf/web-28 into main on acme/web, private");
     expect(leavesLine({ ...delivery, commits: [commit] }, t, 140)).toBe("1 commit, into main on acme/web, private");
     expect(leavesLine({ ...delivery, commits: [] }, t, null)).toBe("into main on acme/web, private");
+  });
+
+  it("names each branch and the repository as they are, whatever their characters", () => {
+    expect(leavesLine({ ...delivery, branch: "tf/$&-{base}", base: "main{repo}" }, t)).toBe("from tf/$&-{base} into main{repo} on acme/web, private");
+    expect(leavesLine({ ...delivery, base: "main{repo}" }, t)).toBe("into main{repo} on acme/web, private");
   });
 
   it("commits that don't fit: too many past 100, too long below", () => {
@@ -182,6 +243,7 @@ describe("approvalOutcome", () => {
     [{ status: "DENIED" as const, scope: "ONCE" as const, decidedBy: null }, "Refused by someone TaskForce no longer knows"],
     [{ status: "ALLOWED" as const, scope: "ONCE" as const, decidedBy: "Marcus Webb", signatures: 2, signedBy: ["Sarah Chen", "Marcus Webb"] },
       "Allowed by Sarah Chen and Marcus Webb"],
+    [{ status: "DENIED" as const, scope: "ONCE" as const, decidedBy: "Ada $& {who}" }, "Refused by Ada $& {who}"],
     [{ status: "EXPIRED" as const, scope: null, decidedBy: null }, "No answer in time: refused"],
     [{ status: "PENDING" as const, scope: null, decidedBy: null }, null],
   ])("tells what became of the request: %o", (approval, line) => {

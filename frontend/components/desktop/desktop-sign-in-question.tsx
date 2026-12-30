@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { buttonVariants } from "@/components/ui/button"
 import type { CONSTANTS_EN } from "@/lib/constants_en"
+import { fillText } from "@/lib/delivery/result-card"
 import type { DesktopSignInQuestion } from "@/lib/desktop"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
@@ -24,11 +25,12 @@ export function dayOf(iso: string): string {
 
 /** Le titre et le texte de la question, remplis avec le travail trouvé et le compte qui vient de se connecter. */
 export function questionWords(t: Texts, question: DesktopSignInQuestion): { title: string; body: string } {
-  const fill = (text: string) => text
-    .replaceAll("{email}", question.email)
-    .replaceAll("{name}", question.workName || t.unnamed)
-    .replaceAll("{workEmail}", question.workEmail)
-    .replaceAll("{date}", dayOf(question.lastOpened))
+  const fill = (text: string) => fillText(text, {
+    email: question.email,
+    name: question.workName || t.unnamed,
+    workEmail: question.workEmail,
+    date: dayOf(question.lastOpened),
+  })
   switch (question.kind) {
     case "unlinked":
       return { title: fill(t.unlinkedTitle), body: fill(t.unlinked) }

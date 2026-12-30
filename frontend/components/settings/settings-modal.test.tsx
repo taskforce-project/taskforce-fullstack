@@ -29,6 +29,16 @@ describe("SettingsModal on a phone", () => {
   })
 })
 
+describe("SettingsModal, opened", () => {
+  it("says what it is for, after its title", () => {
+    useSettingsStore.setState({ open: true, section: "profile" })
+
+    render(<SettingsModal />)
+
+    expect(screen.getByRole("dialog", { name: "Settings" })).toHaveAccessibleDescription("Choose a section to see its settings.")
+  })
+})
+
 describe("SettingsModal, closed", () => {
   beforeEach(() => {
     useSettingsStore.setState({ open: false, section: "account", focus: null, opener: null })

@@ -127,7 +127,7 @@ function TrialSetup({ slug, model, tasks, models }: Readonly<{
                 onClick={() => setTask(item.key)}
                 className={cn(
                   "flex h-7 items-center gap-1 rounded-md px-2 text-xs outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none",
-                  task === item.key ? "bg-secondary text-secondary-foreground" : "text-muted-foreground hover:bg-muted",
+                  task === item.key ? "bg-block font-medium text-foreground" : "text-muted-foreground hover:bg-block-soft",
                 )}
               >
                 {Icon && <Icon className="size-3" aria-hidden="true" />}
@@ -151,14 +151,14 @@ function TrialSetup({ slug, model, tasks, models }: Readonly<{
                   aria-label={row.model}
                 />
                 <Named name={row.model}>
-                  <span className="min-w-0 truncate font-mono text-[11px]">{row.model}</span>
+                  <span className="min-w-0 truncate font-mono text-2xs">{row.model}</span>
                 </Named>
               </label>
             </li>
           )
         })}
       </ul>
-      {chosen.length > 1 && <p className="text-[11px] text-muted-foreground">{t.trialBlind}</p>}
+      {chosen.length > 1 && <p className="text-2xs text-muted-foreground">{t.trialBlind}</p>}
 
       <div className="flex items-center gap-2">
         <Button size="sm" onClick={go} disabled={!ready}>{t.trialGo}</Button>
@@ -203,7 +203,7 @@ function IssuePicker({ slug, onPick }: Readonly<{ slug: string; onPick: (option:
         aria-controls={listId}
         aria-autocomplete="list"
         aria-activedescendant={current ? optionDomId(listId, current) : undefined}
-        className="h-8 w-full rounded-md border border-border bg-background px-2 text-xs outline-none placeholder:text-muted-foreground/60 focus-visible:border-primary"
+        className="h-8 w-full rounded-md px-2 text-xs outline-none placeholder:text-subtle focus-visible:border-ring border border-input bg-field"
       />
       <PickList id={listId} options={options} active={active} searching={found.searching} onPick={onPick} onActive={setActive} className="max-h-40 shadow-none" />
     </div>
@@ -241,23 +241,23 @@ function TrialAnswers({ slug, onDone }: Readonly<{ slug: string; onDone: () => v
             <article
               key={letter}
               aria-label={fillText(t.trialAnswer, { letter })}
-              className={cn("flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-background p-2", chosen && "border-foreground")}
+              className={cn("flex min-w-0 flex-col gap-1.5 rounded-md p-2 bg-card shadow-card", chosen && "border-foreground")}
             >
               <div className="flex items-center gap-1.5">
                 {model ? (
                   <Named name={model}>
-                    <span className="min-w-0 truncate font-mono text-[11px] text-foreground">{model}</span>
+                    <span className="min-w-0 truncate font-mono text-2xs text-foreground">{model}</span>
                   </Named>
                 ) : (
                   <span className="font-mono text-xs font-medium text-foreground">{letter}</span>
                 )}
                 {revealed && (
                   <Named name={revealed.model}>
-                    <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">{revealed.model}</span>
+                    <span className="min-w-0 truncate font-mono text-2xs text-muted-foreground">{revealed.model}</span>
                   </Named>
                 )}
                 {(revealed || (model && answer)) && (
-                  <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{timeText((revealed ?? answer)?.durationMs, t)}</span>
+                  <span className="ml-auto shrink-0 font-mono text-2xs tabular-nums text-muted-foreground">{timeText((revealed ?? answer)?.durationMs, t)}</span>
                 )}
                 {chosen && <span className="shrink-0 text-xs text-foreground">{t.trialChosen}</span>}
               </div>

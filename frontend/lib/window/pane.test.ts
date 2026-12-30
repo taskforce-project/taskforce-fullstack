@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 
 import { CONSTANTS_EN } from "@/lib/constants_en"
 
-import { PROGRESS, VERIFICATION, boardPath, homePath, issuePath, paneOf, paneTitle, progressPath, workflowPath } from "./pane"
+import { PROGRESS, VERIFICATION, arrivalPath, boardPath, homePath, issuePath, paneOf, paneTitle, progressPath, workflowPath } from "./pane"
 
 const SCREENS = { dashboard: "Dashboard", inbox: "Waiting for you", "my-work": "My work", project: "Project" }
 const PROJECTS = [{ id: 3, name: "Website" }]
@@ -66,6 +66,18 @@ describe("les adresses de la fenêtre", () => {
 })
 
 // Le workflow d'un projet (séance n°25, W1) : sa route, à côté du tableau, le nœud choisi dans l'adresse.
+describe("arrivalPath : où mène `/` une fois l'espace connu", () => {
+  it.each([
+    ["", "/acme"],
+    ["?other=1", "/acme"],
+    ["?section=", "/acme"],
+    ["?section=integrations", "/acme/settings?section=integrations"],
+    ["?section=a%26b", "/acme/settings?section=a%26b"],
+  ])("« %s » mène à %s", (search, path) => {
+    expect(arrivalPath("acme", search)).toBe(path)
+  })
+})
+
 describe("workflowPath", () => {
   it("is the project's workflow, on a node when one is given", () => {
     expect(workflowPath("acme", 3)).toBe("/acme/projects/3/workflow")

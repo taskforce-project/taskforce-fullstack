@@ -95,7 +95,7 @@ export function NavUser() {
             <DropdownMenuTrigger asChild>
               <SidebarMenuButton
                 size="lg"
-                className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                className="text-sidebar-foreground data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
               >
                 <UserAvatar email={email} name={name} avatarUrl={avatar} className="size-8" decorative />
                 <div className="grid flex-1 text-left text-sm leading-tight">
@@ -183,7 +183,7 @@ export function NavUser() {
                   {t.shell.manageCookies}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground/70" title={version.title}>
+              <DropdownMenuLabel className="text-2xs font-normal text-subtle" title={version.title}>
                 TaskForce {version.label}
               </DropdownMenuLabel>
             </DropdownMenuContent>

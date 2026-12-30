@@ -42,7 +42,7 @@ export function NeedsAttentionCard({ slug, refreshToken }: DashboardCardBodyProp
       <div className="flex h-full flex-col items-center justify-center gap-1.5 p-4 text-center">
         <CheckCircle2 className="size-5 text-ink-green" />
         <p className="text-sm font-medium text-muted-foreground">Nothing to report</p>
-        <p className="text-xs text-muted-foreground/70">All operations are healthy.</p>
+        <p className="text-xs text-subtle">All projects are healthy.</p>
       </div>
     )
   }
@@ -53,7 +53,7 @@ export function NeedsAttentionCard({ slug, refreshToken }: DashboardCardBodyProp
         <Link
           key={p.id}
           href={`./projects/${p.id}`}
-          className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-0 hover:bg-muted/50"
+          className="flex items-center gap-3 border-b border-border px-4 py-2.5 transition-colors last:border-0 hover:bg-block-soft"
         >
           <span className={cn("size-2 shrink-0 rounded-full", healthOf(p) === "critical" ? "bg-shape-red" : "bg-shape-yellow")} />
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{p.name}</span>
@@ -63,8 +63,8 @@ export function NeedsAttentionCard({ slug, refreshToken }: DashboardCardBodyProp
         </Link>
       ))}
       {flagged.length > MAX_ROWS && (
-        <Link href="./projects" className="px-4 py-2 text-[11px] text-muted-foreground hover:text-foreground">
-          +{flagged.length - MAX_ROWS} more operations
+        <Link href="./projects" className="px-4 py-2 text-2xs text-muted-foreground hover:text-foreground">
+          +{flagged.length - MAX_ROWS} more projects
         </Link>
       )}
     </div>

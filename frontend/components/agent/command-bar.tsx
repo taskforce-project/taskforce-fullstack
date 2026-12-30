@@ -1,10 +1,11 @@
 "use client"
 
 import { useRef } from "react"
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { AnimatePresence, motion } from "framer-motion"
 
 import { AgentChat } from "./agent-chat"
 import { Composer } from "./composer"
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { useCortexStore } from "@/lib/store/cortex-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 

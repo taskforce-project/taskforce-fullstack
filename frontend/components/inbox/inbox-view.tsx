@@ -49,9 +49,10 @@ const SIGNAL_ICON: Partial<Record<string, IconCfg>> = {
 // Pour tout type non mappé : évite le crash si le backend renvoie un type inconnu.
 const FALLBACK_ICON: IconCfg = { icon: Radio, tone: "text-muted-foreground" }
 
+/** Orange pour ce qui attend une décision de la personne : une demande, un résultat à relire, comme le point de leur mission. */
 const WAITING_ICON: Readonly<Record<WaitingItem["kind"], IconCfg>> = {
-  approval: { icon: ShieldQuestion, tone: "text-primary" },
-  result:   { icon: CircleCheck,    tone: "text-primary" },
+  approval: { icon: ShieldQuestion, tone: "text-ink-yellow" },
+  result:   { icon: CircleCheck,    tone: "text-ink-yellow" },
   mention:  { icon: AtSign,         tone: "text-ink-pink" },
 }
 
@@ -60,7 +61,7 @@ function LoadingRows() {
   return (
     <div className="flex flex-col" aria-hidden="true">
       {Array.from({ length: 6 }).map((_, i) => (
-        <div key={i} className="flex h-9 items-center gap-2 px-2.5">
+        <div key={i} className="flex h-9 items-center gap-2 pl-4 pr-2.5">
           <Skeleton className="size-4 shrink-0 rounded-full" />
           <Skeleton className="h-3.5 flex-1" />
           <Skeleton className="h-3.5 w-12" />
@@ -79,7 +80,7 @@ function Group({ title, count, showMore, children }: Readonly<{
 }>) {
   return (
     <section aria-label={title} className="flex flex-col">
-      <h3 className="flex h-7 items-center gap-1.5 px-2.5 text-xs font-medium text-muted-foreground">
+      <h3 className="flex h-7 items-center gap-1.5 pl-4 pr-2.5 text-xs font-medium text-muted-foreground">
         {title}
         <span className="tabular-nums opacity-70">{count}</span>
       </h3>
@@ -88,7 +89,7 @@ function Group({ title, count, showMore, children }: Readonly<{
         <button
           type="button"
           onClick={showMore.run}
-          className="h-9 rounded-md px-2.5 text-left text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
+          className="h-9 rounded-md pl-4 pr-2.5 text-left text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
         >
           {showMore.label}
         </button>

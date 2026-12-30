@@ -3,13 +3,13 @@
    la partie droite qui change »). À gauche le panneau peint (panel.js), le même partout ; à droite ce que l'écran dit.
    L'installeur d'une mise à jour dessine le même écran (installer.nsh) : le panneau d'après une image tirée de celui-ci
    (scripts/make-screen-panel.mjs), la droite d'après les mesures ci-dessous, qu'un test compare aux siennes. */
-:root { color-scheme: light dark; --bg: #ffffff; --ink: #191715; --muted: #6b6762; --line: #e6e4e0;
-  --button: #ffffff; --accent: #2f6bf6; --accent-ink: #ffffff; --error: #b42318;
+:root { color-scheme: light dark; --bg: #ffffff; --ink: #14161c; --muted: #4b5060; --line: #e2e4ed;
+  --button: #e9ebf3; --button-hover: #dde0eb; --field: #f4f5f9; --accent: #2f6bf6; --error: #b42318;
   /* La droite d'un écran d'attente, en points : colonne, haut du bloc, logo, étape, barre, note. */
   --panel: 520px; --column: 340px; --top: 236px; --logo: 48px; --step-gap: 24px; --step: 24px; --step-line: 30px;
   --bar-gap: 20px; --bar: 3px; --note: 14px; --note-line: 21px; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0b0e19; --ink: #f3f2f0; --muted: #9a978f; --line: #242a40;
-  --button: #12172a; --error: #f97066; } }
+@media (prefers-color-scheme: dark) { :root { --bg: #13161d; --ink: #f2f3f7; --muted: #b4b9c8; --line: #252a36;
+  --button: #212632; --button-hover: #2b3140; --field: #191d26; --error: #f97066; } }
 html, body { height: 100%; margin: 0; }
 /* Ce qui est caché le reste, même là où une règle donne un affichage (la rangée des actions). */
 [hidden] { display: none !important; }
@@ -23,7 +23,7 @@ button, summary, .detail, label, input { -webkit-app-region: no-drag; }
 
 /* Le panneau peint reste clair dans les deux thèmes, comme sur la page de connexion de la webapp : la peinture de l'accueil
    du site, le titre et l'app. */
-.paint { position: relative; overflow: hidden; color: #191715; border-right: 1px solid #e6e4e0; }
+.paint { position: relative; overflow: hidden; color: #14161c; }
 .paint > .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; }
 /* Voile clair et doux sous le texte : la peinture reste visible autour, le texte se lit. */
 .paint > .veil { position: absolute; inset: 0;
@@ -32,10 +32,10 @@ button, summary, .detail, label, input { -webkit-app-region: no-drag; }
   padding: 40px 40px 0; gap: 22px; }
 .paint h2 { margin: 18px 0 0; font-size: 29px; font-weight: 600; line-height: 1.14; letter-spacing: -0.03em;
   text-wrap: balance; max-width: 400px; }
-.paint p { margin: 10px 0 0; max-width: 400px; color: rgb(25 23 21 / 0.72); font-size: 14.5px; }
+.paint p { margin: 10px 0 0; max-width: 400px; color: rgb(20 22 28 / 0.76); font-size: 14.5px; }
 .shot { margin-top: auto; }
-.shot img { display: block; width: 100%; border: 1px solid rgb(25 23 21 / 0.08); border-bottom: none;
-  border-radius: 10px 10px 0 0; box-shadow: 0 1px 0 #1917150a, 0 18px 40px -16px #19171538; transform: translateY(6px); }
+.shot img { display: block; width: 100%; border: 1px solid rgb(20 22 28 / 0.08); border-bottom: none;
+  border-radius: 14px 14px 0 0; box-shadow: 0 1px 0 #1a1f330a, 0 18px 40px -16px #1a1f3338; transform: translateY(6px); }
 
 /* La droite de la connexion : centrée, une colonne. */
 main { align-self: center; justify-self: center; width: min(var(--column), calc(100% - 48px)); display: grid; gap: 20px; }
@@ -43,16 +43,19 @@ h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.02em; margin: 0; text
 main p { margin: 0; color: var(--muted); }
 .lead { margin-top: 6px !important; }
 .actions { display: grid; gap: 10px; }
-.actions button { font: inherit; font-weight: 500; height: 40px; border-radius: 8px; cursor: pointer;
-  border: 1px solid var(--line); background: var(--button); color: var(--ink); }
-.actions button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.actions button { font: inherit; font-weight: 500; height: 40px; border-radius: 999px; cursor: pointer;
+  border: 0; background: var(--button); color: var(--ink); transition: background 160ms; }
+.actions button:hover { background: var(--button-hover); }
+/* L'action, en plein : noir sur clair, blanc sur sombre. */
+.actions button.primary { background: var(--ink); color: var(--bg); }
+.actions button.primary:hover { background: color-mix(in srgb, var(--ink) 88%, var(--bg)); }
 .actions button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .actions button:disabled { opacity: 0.6; cursor: default; }
 /* L'accueil (signin.html) : un nom pour commencer sans compte, puis la connexion. */
 .start { display: grid; gap: 10px; }
 .start label { font-weight: 500; }
-.start input { font: inherit; height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 8px;
-  border: 1px solid var(--line); background: var(--button); color: var(--ink); user-select: text; }
+.start input { font: inherit; height: 40px; box-sizing: border-box; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--field); color: var(--ink); user-select: text; }
 .start input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .start input[aria-invalid="true"] { border-color: var(--error); }
 .or { display: flex; align-items: center; gap: 12px; font-size: 12.5px; }

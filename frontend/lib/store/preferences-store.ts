@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import { CONSTANTS_EN } from "../constants_en";
+import { PREFERENCES_KEY } from "../first-paint";
 
 export type Theme = "light" | "dark";
 
@@ -106,7 +107,7 @@ export const usePreferencesStore = create<PreferencesState>()(
 
     }),
     {
-      name: "taskforce-preferences",
+      name: PREFERENCES_KEY,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         theme: state.theme,
@@ -148,7 +149,7 @@ export const usePreferencesStore = create<PreferencesState>()(
 // Initialize theme on first load
 if (typeof window !== "undefined") {
   const checkSystemTheme = () => {
-    const stored = localStorage.getItem("taskforce-preferences");
+    const stored = localStorage.getItem(PREFERENCES_KEY);
     if (!stored) {
       const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
       const initialTheme = prefersDark ? "dark" : "light";

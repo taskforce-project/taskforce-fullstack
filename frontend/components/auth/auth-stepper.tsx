@@ -1,6 +1,7 @@
 "use client";
 
 import { usePreferencesStore } from "@/lib/store/preferences-store";
+import { cn } from "@/lib/utils";
 
 /**
  * Fil d'étapes de l'inscription.
@@ -59,15 +60,10 @@ export function AuthStepper({ current }: AuthStepperProps) {
           return (
             <span
               key={label}
-              className="flex-1 text-[11px] font-medium leading-none"
-              style={{
-                color:
-                  position === current
-                    ? "var(--label-primary)"
-                    : position < current
-                      ? "var(--label-secondary)"
-                      : "var(--label-quaternary)",
-              }}
+              className={cn(
+                "flex-1 text-2xs font-medium leading-none",
+                position === current ? "text-foreground" : position < current ? "text-muted-foreground" : "text-subtle",
+              )}
             >
               {stepLabels[index]}
             </span>

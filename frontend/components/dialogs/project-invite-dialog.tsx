@@ -145,13 +145,13 @@ export function ProjectInviteDialog({ workspace, projectId, onInvited }: Project
           <div className="flex flex-col gap-1.5">
             <label htmlFor="project-invite-search" className="text-sm font-medium">User</label>
             {selected ? (
-              <div className="flex items-center gap-2 rounded-md border border-border bg-muted/40 px-2.5 py-1.5">
+              <div className="flex items-center gap-2 rounded-md px-2.5 py-1.5 bg-block-soft">
                 <UserAvatar
                   email={selected.email}
                   name={selected.displayName ?? selected.email}
                   avatarUrl={selected.avatarUrl}
                   className="size-6"
-                  fallbackClassName="text-[9px]"
+                  fallbackClassName="text-[0.5625rem]"
                 />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm">{selected.displayName ?? selected.email}</p>
@@ -174,7 +174,7 @@ export function ProjectInviteDialog({ workspace, projectId, onInvited }: Project
                 />
                 {searching && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
                 {results.length > 0 && (
-                  <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md">
+                  <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md bg-popover shadow-window">
                     {results.map((u) => (
                       <button
                         key={u.id}
@@ -187,7 +187,7 @@ export function ProjectInviteDialog({ workspace, projectId, onInvited }: Project
                           name={u.displayName ?? u.email}
                           avatarUrl={u.avatarUrl}
                           className="size-6"
-                          fallbackClassName="text-[9px]"
+                          fallbackClassName="text-[0.5625rem]"
                         />
                         <div className="min-w-0">
                           <p className="truncate text-sm">{u.displayName ?? u.email}</p>
@@ -206,7 +206,7 @@ export function ProjectInviteDialog({ workspace, projectId, onInvited }: Project
 
           {/* Notice : la personne doit ACCEPTER l'invitation avant de rejoindre. */}
           {selected && (
-            <div className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary/10 px-2.5 py-2 text-xs text-ink-blue">
+            <div className="flex items-start gap-2 rounded-md bg-tint-blue px-2.5 py-2 text-xs text-ink-blue">
               <Info className="mt-0.5 size-3.5 shrink-0" />
               <span>They&apos;ll receive an invitation to this project{alreadyInWorkspace ? "" : " and the workspace"} and must accept it before joining.</span>
             </div>

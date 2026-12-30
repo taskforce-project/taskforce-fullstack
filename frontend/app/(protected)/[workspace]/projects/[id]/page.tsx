@@ -8,7 +8,7 @@ import {
   CheckCircle2,
   XCircle,
   Plus,
-  MoreHorizontal,
+  Check,
   ChevronDown,
   Download,
   Pin,
@@ -30,10 +30,12 @@ import {
 
 import { useTranslation } from "@/lib/i18n"
 import { Button } from "@/components/ui/button"
+import { LabelChip } from "@/components/ui/label-chip"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ColorPicker } from "@/components/ui/color-picker"
+import { ColumnOptions } from "@/components/projects/column-options"
 import { InlineIssueFilters } from "@/components/issues/issue-filters"
 import { BulkAssignDialog } from "@/components/dialogs/bulk-assign-dialog"
 import { CreateIssueDialog } from "@/components/dialogs/create-issue-dialog"
@@ -52,6 +54,8 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
+import { pointsText } from "@/lib/story-points"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
 import { useProjectRealtime } from "@/lib/hooks/use-project-realtime"
@@ -98,7 +102,7 @@ const PRIORITY_CHIP: Record<IssuePriority, { label: string; cls: string } | null
   URGENT: { label: "Urgent", cls: "bg-tint-red text-ink-red" },
   HIGH:   { label: "High",   cls: "bg-tint-yellow text-ink-yellow" },
   MEDIUM: { label: "Medium", cls: "bg-tint-blue text-ink-blue" },
-  LOW:    { label: "Low",    cls: "bg-muted text-muted-foreground" },
+  LOW:    { label: "Low",    cls: "bg-soft text-muted-foreground" },
   NONE:   null,
 }
 
@@ -106,7 +110,7 @@ function PriorityChip({ priority }: { readonly priority: IssuePriority }) {
   const p = PRIORITY_CHIP[priority]
   if (!p) return null
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium leading-none", p.cls)}>
+    <span className={cn("inline-flex h-5 items-center gap-1 rounded-full px-2 text-2xs font-medium leading-none", p.cls)}>
       <Flag className="size-2.5 shrink-0" strokeWidth={2.5} />
       {p.label}
     </span>
@@ -136,7 +140,7 @@ function DueChip({ due }: { readonly due?: string | null }) {
   const label = formatDue(due)
   if (!label) return null
   return (
-    <span className={cn("inline-flex items-center gap-1 text-[11px] tabular-nums",
+    <span className={cn("inline-flex items-center gap-1 text-2xs tabular-nums",
       isDueSoon(due) ? "text-ink-yellow" : "text-muted-foreground")}>
       <CalendarDays className="size-3 shrink-0" strokeWidth={2.25} />
       {label}
@@ -164,7 +168,9 @@ function IssueCard({
   readonly arrived?: boolean
   readonly onArrived?: () => void
 }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
+  // Seule la souris (ou le doigt) déplace une carte : pas de rôle ni d'aide de dnd-kit pour un geste au clavier qui n'existe pas.
+  // Au clavier, le titre ouvre l'issue et le menu change son statut.
+  const { listeners, setNodeRef, isDragging } = useDraggable({
     id: `card-${issue.id}`,
     data: { issueId: issue.id, statusId: issue.status.id },
   })
@@ -172,17 +178,13 @@ function IssueCard({
   return (
     <div
       ref={setNodeRef}
-      {...attributes}
       {...listeners}
-      role="button"
-      tabIndex={0}
       onClick={() => onOpen(issue)}
-      onKeyDown={(e) => e.key === "Enter" && onOpen(issue)}
       onAnimationEnd={arrived ? onArrived : undefined}
       className={cn(
-        "group/card rounded-lg border border-border bg-card p-3 shadow-xs transition-all cursor-grab active:cursor-grabbing",
+        "group/card relative rounded-md bg-card p-3 shadow-card transition-shadow duration-150 cursor-grab active:cursor-grabbing motion-reduce:transition-none",
         // Le clone suit le curseur via <DragOverlay> ; on laisse un placeholder estompe en place
-        isDragging ? "opacity-40" : "hover:border-primary/30 hover:shadow-md",
+        isDragging ? "opacity-40" : "hover:shadow-raised",
         arrived && "card-arrive"
       )}
     >
@@ -191,13 +193,7 @@ function IssueCard({
         <div className="mb-2 flex flex-wrap items-center gap-1">
           <PriorityChip priority={issue.priority} />
           {issue.labels.map((label) => (
-            <span
-              key={label.id}
-              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-none"
-              style={{ color: label.color, borderColor: `${label.color}40`, backgroundColor: `${label.color}15` }}
-            >
-              {label.name}
-            </span>
+            <LabelChip key={label.id} name={label.name} color={label.color} />
           ))}
         </div>
       )}
@@ -205,7 +201,10 @@ function IssueCard({
       {/* Titre */}
       <p className="text-sm font-medium leading-snug tracking-[-0.005em] text-foreground line-clamp-2">
         {issue.pinned && <Pin className="mr-1 -mt-0.5 inline size-3 fill-shape-yellow text-shape-yellow" aria-label="Pinned" />}
-        {issue.title}
+        {/* Le titre est le bouton de la carte, étendu à toute sa surface : un clic remonte à la carte, Entrée aussi. */}
+        <button type="button" className="cursor-[inherit] text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-2 focus-visible:after:ring-ring">
+          {issue.title}
+        </button>
       </p>
 
       {/* Note (description) */}
@@ -214,29 +213,18 @@ function IssueCard({
       )}
 
       {/* Footer : identifiant + echeance + points | assigne + statut */}
-      <div className="mt-3 h-px bg-border/60" />
-      <div className="mt-2.5 flex items-center justify-between gap-2">
+      <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
-          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
+          <span className="shrink-0 font-mono text-2xs text-muted-foreground">{issue.identifier}</span>
           <DueChip due={issue.dueDate} />
           {issue.storyPoints != null && (
-            <span className="inline-flex shrink-0 items-center rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
-              {issue.storyPoints} pts
+            <span className="inline-flex shrink-0 items-center rounded-full bg-soft px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
+              {pointsText(issue.storyPoints)}
             </span>
           )}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {issue.assignee && (
-            <UserAvatar
-              email={issue.assignee.email}
-              name={issue.assignee.displayName ?? issue.assignee.email}
-              avatarUrl={issue.assignee.avatarUrl}
-              className="size-5"
-              fallbackClassName="text-[9px]"
-            />
-          )}
-
           {/* Raccourci de statut : discret, apparait au survol */}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -244,8 +232,9 @@ function IssueCard({
                 type="button"
                 onClick={(e) => e.stopPropagation()}
                 onPointerDown={(e) => e.stopPropagation()}
-                className="flex items-center gap-0.5 rounded px-1 py-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted/60 hover:text-foreground group-hover/card:opacity-100"
-                title="Change status"
+                className="relative z-10 flex h-6 items-center gap-0.5 rounded-sm px-1 text-muted-foreground opacity-0 transition-opacity hover:bg-soft hover:text-foreground focus-visible:opacity-100 group-hover/card:opacity-100 data-[state=open]:opacity-100"
+                title={CONSTANTS_EN.accessibility.changeStatus}
+                aria-label={CONSTANTS_EN.accessibility.changeStatus}
               >
                 {getCategoryIcon(issue.status.category, issue.status.color, "size-3")}
                 <ChevronDown className="size-3" />
@@ -260,11 +249,21 @@ function IssueCard({
                 >
                   {getCategoryIcon(s.category, s.color)}
                   {s.name}
-                  {s.id === issue.status.id && <span className="ml-auto text-primary">✓</span>}
+                  {s.id === issue.status.id && <Check className="ml-auto size-3.5" aria-hidden="true" />}
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
           </DropdownMenu>
+
+          {issue.assignee && (
+            <UserAvatar
+              email={issue.assignee.email}
+              name={issue.assignee.displayName ?? issue.assignee.email}
+              avatarUrl={issue.assignee.avatarUrl}
+              className="size-5"
+              fallbackClassName="text-[0.5625rem]"
+            />
+          )}
         </div>
       </div>
     </div>
@@ -277,18 +276,12 @@ function IssueCard({
 
 function IssueCardPreview({ issue }: { readonly issue: Issue }) {
   return (
-    <div className="w-64 rotate-2 cursor-grabbing rounded-lg border border-primary/40 bg-card p-3 shadow-xl">
+    <div className="w-64 rotate-2 cursor-grabbing rounded-md bg-card p-3 shadow-window">
       {(issue.priority !== "NONE" || issue.labels.length > 0) && (
         <div className="mb-2 flex flex-wrap items-center gap-1">
           <PriorityChip priority={issue.priority} />
           {issue.labels.map((label) => (
-            <span
-              key={label.id}
-              className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium leading-none"
-              style={{ color: label.color, borderColor: `${label.color}40`, backgroundColor: `${label.color}15` }}
-            >
-              {label.name}
-            </span>
+            <LabelChip key={label.id} name={label.name} color={label.color} />
           ))}
         </div>
       )}
@@ -296,10 +289,9 @@ function IssueCardPreview({ issue }: { readonly issue: Issue }) {
       {issue.description && (
         <p className="mt-1 line-clamp-2 text-xs leading-snug text-muted-foreground">{issue.description}</p>
       )}
-      <div className="mt-3 h-px bg-border/60" />
-      <div className="mt-2.5 flex items-center justify-between gap-2">
+      <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="font-mono text-[10px] text-muted-foreground">{issue.identifier}</span>
+          <span className="font-mono text-2xs text-muted-foreground">{issue.identifier}</span>
           <DueChip due={issue.dueDate} />
         </div>
         {issue.assignee && (
@@ -308,7 +300,7 @@ function IssueCardPreview({ issue }: { readonly issue: Issue }) {
             name={issue.assignee.displayName ?? issue.assignee.email}
             avatarUrl={issue.assignee.avatarUrl}
             className="size-5"
-            fallbackClassName="text-[9px]"
+            fallbackClassName="text-[0.5625rem]"
           />
         )}
       </div>
@@ -377,7 +369,7 @@ function BoardColumn({
   }
 
   return (
-    <div className="flex h-full min-h-0 w-70 shrink-0 flex-col rounded-xl border border-border/60 bg-muted/40 p-2.5">
+    <div className="flex h-full min-h-0 w-70 shrink-0 flex-col rounded-lg bg-well p-2.5">
       {/* En-tete : pastille de couleur + nom (renommable) + compteur + menu */}
       <div className="group/col flex shrink-0 items-center gap-2 px-1 pb-1">
         <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: status.color }} />
@@ -388,12 +380,13 @@ function BoardColumn({
             onChange={(e) => setEditName(e.target.value)}
             onKeyDown={onEditKeyDown}
             onBlur={commitEdit}
-            className="min-w-0 flex-1 border-b border-primary bg-transparent text-[13px] font-medium tracking-[-0.005em] text-foreground outline-none"
+            aria-label={CONSTANTS_EN.accessibility.columnName}
+            className="min-w-0 flex-1 rounded-sm bg-card px-1.5 py-0.5 text-ui font-medium tracking-[-0.005em] text-foreground outline-none ring-2 ring-ring"
           />
         ) : (
           <button
             type="button"
-            className="min-w-0 flex-1 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-[13px] font-medium tracking-[-0.005em] text-foreground hover:text-foreground"
+            className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left text-ui font-medium tracking-[-0.005em] text-foreground hover:text-foreground"
             onDoubleClick={startEdit}
             onKeyDown={(e) => e.key === "Enter" && startEdit()}
             title="Double-click to rename"
@@ -401,49 +394,25 @@ function BoardColumn({
             {status.name}
           </button>
         )}
-        <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-md bg-muted px-1 text-[11px] font-medium tabular-nums text-muted-foreground">
+        <span className="grid h-[18px] min-w-[18px] shrink-0 place-items-center rounded-full bg-soft px-1.5 text-2xs font-medium tabular-nums text-muted-foreground">
           {issues.length}
         </span>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 transition-all hover:bg-muted hover:text-foreground group-hover/col:opacity-100"
-            >
-              <MoreHorizontal className="size-3.5" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem className="gap-2 text-xs" onClick={startEdit}>
-              Rename
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-[10px] font-normal text-muted-foreground">Color</DropdownMenuLabel>
-            <div className="px-2 py-1.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-              <ColorPicker value={status.color} onChange={(c) => onChangeColor(status.id, c)} />
-            </div>
-            {!status.isDefault && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="gap-2 text-xs text-destructive focus:text-destructive"
-                  onClick={() => onDeleteStatus(status.id)}
-                >
-                  Delete
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ColumnOptions
+          status={status}
+          onRename={startEdit}
+          onChangeColor={(color) => onChangeColor(status.id, color)}
+          onDelete={() => onDeleteStatus(status.id)}
+        />
       </div>
 
       {/* Cartes (droppable) - scroll interne par colonne */}
       <div
         ref={setNodeRef}
         className={cn(
-          "mt-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-lg pr-0.5 transition-colors",
-          isOver && "bg-primary/5 ring-1 ring-primary/30"
+          // Un pixel d'air autour des cartes : la zone défile, elle couperait leur contour.
+          "-mx-1 mt-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-md px-1 py-px transition-colors",
+          isOver && "bg-soft"
         )}
       >
         {issues.map((issue) => (
@@ -464,7 +433,7 @@ function BoardColumn({
         <CreateIssueDialog projectId={projectId} workspaceSlug={workspaceSlug} defaultStatusId={status.id}>
           <button
             type="button"
-            className="flex h-control-sm w-full shrink-0 items-center gap-1.5 px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-black/[0.03] hover:text-foreground dark:hover:bg-white/[0.05]"
+            className="flex h-control-sm w-full shrink-0 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-soft hover:text-foreground"
           >
             <Plus className="size-3.5" aria-hidden />
             {t("projects.detail.addIssue")}
@@ -516,9 +485,9 @@ function AddColumnPopover({
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex flex-col items-center justify-center w-70 shrink-0 h-24 rounded-xl border-2 border-dashed border-border/50 text-muted-foreground hover:border-primary/40 hover:text-primary transition-all gap-2"
+          className="flex h-11 w-70 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-well text-muted-foreground transition-colors hover:bg-block hover:text-foreground"
         >
-          <Plus className="size-5" />
+          <Plus className="size-4" aria-hidden="true" />
           <span className="text-xs font-medium">New column</span>
         </button>
       </PopoverTrigger>
@@ -540,12 +509,11 @@ function AddColumnPopover({
                 <button
                   key={opt.value}
                   type="button"
+                  aria-pressed={category === opt.value}
                   onClick={() => setCategory(opt.value)}
                   className={cn(
-                    "flex items-center gap-1.5 text-xs px-2 py-1 rounded-md border transition-all",
-                    category === opt.value
-                      ? "border-primary/60 bg-primary/10 text-foreground"
-                      : "border-border text-muted-foreground hover:border-border/80"
+                    "flex items-center gap-1.5 rounded-full bg-soft px-2.5 py-1 text-xs transition-colors hover:bg-soft-hover",
+                    category === opt.value ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground"
                   )}
                 >
                   <span className="size-2 rounded-full" style={{ backgroundColor: opt.color }} />
@@ -758,7 +726,7 @@ export default function ProjectBoardPage() {
 
       {/* Error banner */}
       {error && !initializing && (
-        <div className="mb-4 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs text-destructive flex items-center justify-between">
+        <div role="alert" className="mb-4 flex items-center justify-between rounded-md bg-tint-red px-4 py-2.5 text-xs text-ink-red">
           <span>Couldn&apos;t load this board. Please try again.</span>
           <button
             type="button"
@@ -780,13 +748,12 @@ export default function ProjectBoardPage() {
       )}
 
       {initializing ? (
-        <div className="flex min-h-0 flex-1 gap-5 overflow-hidden">
+        <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
           {Array.from({ length: 4 }).map((_, c) => (
-            <div key={c} className="flex w-70 shrink-0 flex-col gap-2">
-              <Skeleton className="h-6 w-28" />
-              <Skeleton className="mb-1 h-0.5 w-full" />
+            <div key={c} className="flex w-70 shrink-0 flex-col gap-2 rounded-lg bg-well p-2.5">
+              <Skeleton className="mb-1 h-5 w-28" />
               {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-20 w-full rounded-lg" />
+                <Skeleton key={i} className="h-20 w-full" />
               ))}
             </div>
           ))}
@@ -799,7 +766,7 @@ export default function ProjectBoardPage() {
           onDragEnd={handleDragEnd}
           onDragCancel={() => { setOverColumnId(null); setActiveIssue(null) }}
         >
-          <div className="flex min-h-0 flex-1 items-stretch gap-5 overflow-x-auto pb-2">
+          <div className="flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto pb-2">
             {sortedStatuses.map((status) => (
               <BoardColumn
                 key={status.id}

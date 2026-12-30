@@ -137,31 +137,31 @@ export function MarkdownEditor({ value, onChange, tags = [], onTagsChange, onUpl
   return (
     <div className="flex flex-col gap-2">
       {/* Toolbar + bascule mode - collante en haut au scroll */}
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 rounded-md border bg-background/95 p-1 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-1 rounded-md bg-block-soft p-1">
         {TOOLBAR.map((b) => (
           <button key={b.label} type="button" title={b.label}
             onClick={() => (b.action === "image" && onUploadFile ? imgInputRef.current?.click() : applyFormat(b.action))}
             disabled={mode === "preview" || uploading}
-            className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30">
+            className="flex size-7 items-center justify-center rounded-sm text-muted-foreground hover:bg-block-hover hover:text-foreground disabled:opacity-30">
             <b.icon className="size-3.5" />
           </button>
         ))}
         {onUploadFile && (
           <button type="button" title="Attach a document" onClick={() => fileInputRef.current?.click()}
             disabled={mode === "preview" || uploading}
-            className="flex size-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30">
+            className="flex size-7 items-center justify-center rounded-sm text-muted-foreground hover:bg-block-hover hover:text-foreground disabled:opacity-30">
             {uploading ? <Loader2 className="size-3.5 animate-spin" /> : <Paperclip className="size-3.5" />}
           </button>
         )}
         <input ref={imgInputRef} type="file" accept="image/*" hidden onChange={handleUpload} />
         <input ref={fileInputRef} type="file" hidden onChange={handleUpload} />
-        <div className="ml-auto flex items-center rounded border p-0.5">
+        <div className="ml-auto flex items-center rounded-full bg-block p-0.5">
           <button type="button" onClick={() => setMode("write")}
-            className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${mode === "write" ? "bg-accent font-medium" : "text-muted-foreground"}`}>
+            className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${mode === "write" ? "bg-card font-medium shadow-card dark:bg-block-hover" : "text-muted-foreground"}`}>
             <Pencil className="size-3" /> Write
           </button>
           <button type="button" onClick={() => setMode("preview")}
-            className={`flex items-center gap-1 rounded px-2 py-0.5 text-xs ${mode === "preview" ? "bg-accent font-medium" : "text-muted-foreground"}`}>
+            className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs ${mode === "preview" ? "bg-card font-medium shadow-card dark:bg-block-hover" : "text-muted-foreground"}`}>
             <Eye className="size-3" /> Preview
           </button>
         </div>
@@ -176,20 +176,20 @@ export function MarkdownEditor({ value, onChange, tags = [], onTagsChange, onUpl
           rows={rows}
           spellCheck={false}
           placeholder={placeholder ?? "# Title&#10;&#10;Markdown content… Use [[Other note]] to link and #tag to categorize."}
-          className="w-full resize-y rounded-md border bg-background p-3 font-mono text-sm leading-relaxed outline-none focus:border-foreground/20"
+          className="w-full resize-y rounded-md border border-input bg-field p-3 font-mono text-sm leading-relaxed outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
         />
       ) : (
-        <div className="min-h-[20rem] rounded-md border bg-background p-3">
+        <div className="min-h-[20rem] rounded-md bg-block-soft p-3">
           {value.trim() ? <Markdown content={value} /> : <p className="text-sm italic text-muted-foreground">Nothing to preview.</p>}
         </div>
       )}
 
       {/* Tags - masqués si l'appelant ne gère pas les tags (ex. description d'issue) */}
       {onTagsChange && (
-      <div className="flex flex-wrap items-center gap-1.5 rounded-md border bg-muted/20 px-2 py-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-md bg-block-soft px-2 py-1.5">
         <span className="text-xs text-muted-foreground">Tags</span>
         {tags.map((t) => (
-          <span key={t} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+          <span key={t} className="inline-flex items-center gap-1 rounded-full bg-soft px-2 py-0.5 text-xs font-medium text-foreground">
             #{t}
             <button type="button" onClick={() => onTagsChange?.(tags.filter((x) => x !== t))} className="hover:text-destructive">
               <X className="size-3" />

@@ -209,7 +209,7 @@ function DraftView({ draft, t, members, raw, onRaw }: Readonly<{
   // Qui TaskForce ne connaît pas se dit par les mots de la règle, jamais par sa référence brute (R161).
   const unknown = draft.approverNeeded ?? t.add.approverToChoose
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-border p-3" aria-live="polite">
+    <div className="flex flex-col gap-3 rounded-md p-3 bg-block-soft" aria-live="polite">
       {draft.rules.length > 0 && (
         <div className="flex flex-col gap-0.5">
           <p className="text-xs font-medium text-muted-foreground">{t.understood}</p>
@@ -258,7 +258,7 @@ function DraftView({ draft, t, members, raw, onRaw }: Readonly<{
           {raw ? t.hideFormat : t.showFormat}
         </button>
         {raw && (
-          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-[11px]">
+          <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-2xs">
             {JSON.stringify(draft.rules, null, 2)}
           </pre>
         )}

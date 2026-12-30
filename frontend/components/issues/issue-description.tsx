@@ -70,7 +70,7 @@ export function IssueDescription({ value, onSave, placeholder }: Readonly<IssueD
       <button
         type="button"
         onClick={startEditing}
-        className="w-full -mx-3 rounded-md px-3 py-3 text-left text-sm italic text-muted-foreground transition-colors hover:bg-muted/40"
+        className="w-full -mx-3 rounded-md px-3 py-3 text-left text-sm italic text-muted-foreground transition-colors hover:bg-block-soft"
       >
         {placeholder ?? "No description. Click to add one."}
       </button>
@@ -78,7 +78,7 @@ export function IssueDescription({ value, onSave, placeholder }: Readonly<IssueD
   }
 
   return (
-    <div className="group relative -mx-3 rounded-md px-3 py-2.5 transition-colors hover:bg-muted/30">
+    <div className="group relative -mx-3 rounded-md px-3 py-2.5 transition-colors hover:bg-block-soft">
       <Markdown
         content={value}
         onToggleTask={handleToggleTask}
@@ -88,7 +88,7 @@ export function IssueDescription({ value, onSave, placeholder }: Readonly<IssueD
         type="button"
         onClick={startEditing}
         title="Edit the description"
-        className="absolute top-1.5 right-1.5 rounded p-1 text-muted-foreground opacity-40 transition-opacity hover:bg-muted hover:opacity-100"
+        className="absolute top-1.5 right-1.5 rounded-sm p-1 text-muted-foreground opacity-40 transition-opacity hover:bg-muted hover:opacity-100"
       >
         <Pencil className="size-3.5" />
       </button>

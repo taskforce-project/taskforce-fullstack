@@ -21,18 +21,18 @@ import type { AnalysisDepth, StoredBrief, StoredPriority } from "@/lib/api/analy
 import type { DecisionSnapshot } from "@/lib/api/analytics-service"
 
 const LEVEL: Record<StoredPriority["level"], { label: string; cls: string }> = {
-  HIGH:   { label: "High",   cls: "text-destructive border-destructive/30 bg-destructive/10" },
-  MEDIUM: { label: "Medium", cls: "text-ink-yellow border-shape-yellow/30 bg-shape-yellow/10" },
-  LOW:    { label: "Low",    cls: "text-ink-blue border-primary/30 bg-primary/10" },
+  HIGH:   { label: "High",   cls: "text-ink-red bg-tint-red" },
+  MEDIUM: { label: "Medium", cls: "text-ink-yellow bg-tint-yellow" },
+  LOW:    { label: "Low",    cls: "text-ink-blue border-transparent bg-tint-blue" },
 }
 
 function Chip({ label, value, alert = false }: Readonly<{ label: string; value: number; alert?: boolean }>) {
   return (
     <span className={cn(
-      "inline-flex items-baseline gap-1 rounded-md border px-2 py-0.5 text-xs tabular-nums",
-      alert && value > 0 ? "border-destructive/30 bg-destructive/10 text-destructive" : "border-border bg-background text-muted-foreground"
+      "inline-flex items-baseline gap-1 rounded-full px-2.5 py-0.5 text-xs tabular-nums",
+      alert && value > 0 ? "bg-tint-red text-ink-red" : "bg-soft text-muted-foreground"
     )}>
-      <span className={cn("font-semibold", alert && value > 0 ? "text-destructive" : "text-foreground")}>{value}</span>
+      <span className={cn("font-semibold", alert && value > 0 ? "text-ink-red" : "text-foreground")}>{value}</span>
       {label}
     </span>
   )
@@ -71,13 +71,13 @@ function PriorityEditor({
       <input
         value={title}
         onChange={(e) => setTitle(e.target.value)}
-        className="w-full rounded-md border border-border bg-background px-2 py-1 text-sm font-medium outline-none focus:border-primary/50"
+        className="w-full rounded-md px-2 py-1 text-sm font-medium outline-none focus:border-ring border border-input bg-field focus:ring-[3px] focus:ring-ring/30"
       />
       <textarea
         value={rationale}
         onChange={(e) => setRationale(e.target.value)}
         rows={2}
-        className="mt-1.5 w-full resize-none rounded-md border border-border bg-background px-2 py-1 text-xs outline-none focus:border-primary/50"
+        className="mt-1.5 w-full resize-none rounded-md px-2 py-1 text-xs outline-none focus:border-ring border border-input bg-field focus:ring-[3px] focus:ring-ring/30"
       />
       <div className="mt-1.5 flex gap-1.5">
         <Button size="sm" className="h-7 gap-1 text-xs" onClick={save} disabled={!title.trim() || saving}>
@@ -117,11 +117,11 @@ function PriorityCard({
 
   return (
     <div className={cn(
-      "flex items-start gap-3 rounded-lg border px-3 py-2.5 transition-colors",
-      pinned ? "border-primary/40 bg-primary/[0.04]" : "border-border bg-card",
+      "flex items-start gap-3 rounded-md bg-block-soft px-3 py-2.5 transition-colors",
+      pinned && "ring-1 ring-inset ring-primary",
       dismissed && "opacity-50",
     )}>
-      <span className={cn("mt-0.5 shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium", LEVEL[priority.level].cls)}>
+      <span className={cn("mt-0.5 shrink-0 rounded-full px-2 py-0.5 text-2xs font-medium", LEVEL[priority.level].cls)}>
         {LEVEL[priority.level].label}
       </span>
 
@@ -251,17 +251,17 @@ export function DecisionBoard({
   const busy = launching || runningJob !== null
 
   return (
-    <section className="rounded-xl border border-primary/20 bg-primary/[0.03] p-4">
+    <section className="rounded-xl bg-muted p-4">
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
-          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-soft">
             <Compass className="size-4 text-primary" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h3 className="text-sm font-semibold text-foreground">Today&apos;s decision</h3>
               {brief?.mode === "fallback" && (
-                <Badge variant="secondary" className="text-[10px]">metrics only</Badge>
+                <Badge variant="secondary" className="text-2xs">metrics only</Badge>
               )}
             </div>
             <p className="truncate text-xs text-muted-foreground">{projectName}</p>
@@ -270,7 +270,7 @@ export function DecisionBoard({
 
         <div className="flex shrink-0 items-center gap-1.5">
           {/* Rapide (8B) ou approfondi (14B + raisonnement, peut poser une question). */}
-          <div className="flex rounded-lg border border-border bg-background p-0.5">
+          <div className="flex p-0.5 rounded-full bg-block">
             {([
               { value: "QUICK", label: "Quick", Icon: Zap, hint: "8B - a few seconds" },
               { value: "DEEP", label: "Deep", Icon: BrainCircuit, hint: "14B + reasoning - may ask a question" },
@@ -281,8 +281,8 @@ export function DecisionBoard({
                 title={option.hint}
                 onClick={() => setDepth(option.value)}
                 className={cn(
-                  "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                  depth === option.value ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground",
+                  "flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                  depth === option.value ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 <option.Icon className="size-3.5" /> {option.label}
@@ -302,7 +302,7 @@ export function DecisionBoard({
 
       {/* La question de l'analyse se répond ici, où l'analyse se lance ; sinon, elle se suit dans « Missions ». */}
       {runningJob?.status === "WAITING_FOR_INPUT" ? (
-        <div className="mt-3 flex flex-col gap-1.5 rounded-lg border border-shape-yellow/35 bg-shape-yellow/[0.06] px-3 py-2">
+        <div className="mt-3 flex flex-col gap-1.5 rounded-lg bg-tint-yellow px-3 py-2">
           <p className="text-xs font-medium text-foreground">{t.analysisNeedsAnswer}</p>
           <AnalysisReply slug={slug} job={runningJob} className="px-0 pb-0 pl-0" />
         </div>
@@ -310,7 +310,7 @@ export function DecisionBoard({
         <button
           type="button"
           onClick={followInMissions}
-          className="mt-3 flex w-full items-center gap-2 rounded-lg border border-primary/30 bg-primary/[0.06] px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-primary/[0.1]"
+          className="mt-3 flex w-full items-center gap-2 rounded-md bg-soft px-3 py-2 text-left text-xs text-foreground transition-colors hover:bg-soft-hover"
         >
           <Loader2 className="size-3.5 shrink-0 animate-spin text-ink-blue" />
           {t.analysisFollow}

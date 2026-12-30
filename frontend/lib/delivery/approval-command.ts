@@ -393,6 +393,14 @@ function partsOf(text: string, web: boolean): CommandPart[] {
   return parts
 }
 
+/**
+ * Un nom dans une phrase (une branche, un dépôt), chaque caractère marqué écrit par son code : « web[U+202E] ». Pour un texte
+ * sans puces : la phrase d'un lecteur d'écran, ou celle d'une carte.
+ */
+export function namedPlainly(text: string): string {
+  return commandParts(text).map((part) => (part.kind === "text" ? part.text : `[${part.code}]`)).join("")
+}
+
 /** Les codes des caractères marqués, chacun une fois, dans l'ordre où ils viennent. */
 export function unseenCodes(text: string): string[] {
   return codesOf(text, false)

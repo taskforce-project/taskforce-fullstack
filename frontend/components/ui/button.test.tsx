@@ -5,9 +5,9 @@ import { Button } from "./button"
 import type { ComponentProps } from "react"
 import { THEMES, lowestContrast, tokenContrast } from "@/lib/__tests__/contrast"
 
-/** Le bouton principal : son texte blanc se lit sur son bleu, au repos comme sous la souris, en clair comme en sombre. */
+/** Le bouton principal : son texte se lit sur son plein, au repos comme sous la souris, en clair comme en sombre. */
 describe("Button", () => {
-  it("keeps the white text of the primary button readable at rest and under the mouse, in light and dark", () => {
+  it("keeps the text of the primary button readable at rest and under the mouse, in light and dark", () => {
     for (const theme of THEMES) {
       expect(tokenContrast("var(--primary-foreground)", "var(--primary)", theme), `${theme}, at rest`)
         .toBeGreaterThanOrEqual(4.5)
@@ -18,6 +18,19 @@ describe("Button", () => {
     render(<Button>Save profile</Button>)
     const button = screen.getByRole("button", { name: "Save profile" })
     for (const theme of THEMES) expect(lowestContrast(button, theme), theme).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it.each(["outline", "secondary"] as const)("reads on its soft surface, on the page and on a card (%s)", (variant) => {
+    render(<Button variant={variant}>Refuse</Button>)
+    const button = screen.getByRole("button", { name: "Refuse" })
+    for (const theme of THEMES) expect(lowestContrast(button, theme), theme).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it("lights its halo only on the main button, under the mouse or at the focus", () => {
+    render(<><Button>Allow once</Button><Button variant="outline">Refuse</Button></>)
+    const halo = (name: string) => screen.getByRole("button", { name }).className.split(/\s+/).filter((c) => c.includes("shadow-glow"))
+    expect(halo("Allow once")).toEqual(["hover:shadow-glow", "focus-visible:shadow-glow"])
+    expect(halo("Refuse")).toEqual([])
   })
 
   it("writes a link button in a blue that reads on the page and on a card, in light and dark", () => {

@@ -146,12 +146,12 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
         <Button
-          variant={unassigned.length > 0 ? "default" : "outline"}
+          variant="outline"
           size="sm"
           className="h-8 gap-1.5 text-xs"
           disabled={unassigned.length === 0}
         >
-          <Sparkles className={`size-3.5 ${unassigned.length > 0 ? "" : "text-primary"}`} />
+          <Sparkles className="size-3.5" />
           Auto-assign{unassigned.length > 0 ? ` (${unassigned.length})` : ""}
         </Button>
       </DialogTrigger>
@@ -159,7 +159,7 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
       <DialogContent>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="size-4 text-primary" /> Auto-assign
+            <Sparkles className="size-4" /> Auto-assign
           </DialogTitle>
           <DialogDescription>
             A suggested assignee for each unassigned issue. Skip any you disagree with, then apply.
@@ -173,7 +173,7 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
           </div>
         ) : ran && rows.length > 0 ? (
           <div className="flex flex-col gap-2">
-            <div className="flex max-h-[55vh] flex-col divide-y divide-border/60 overflow-x-hidden overflow-y-auto rounded-lg border border-border">
+            <div className="flex max-h-[55vh] flex-col divide-y divide-border/60 overflow-x-hidden overflow-y-auto rounded-lg bg-block-soft">
               {rows.map((r) => {
                 const isAgent = r.candidate.kind === "agent"
                 const name = r.candidate.displayName ?? r.candidate.email ?? "Agent"
@@ -184,10 +184,10 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
                     key={r.issueId}
                     className={cn(
                       "group flex items-center gap-2 px-3 py-2 transition-colors",
-                      r.skipped ? "bg-muted/20" : "hover:bg-muted/30"
+                      r.skipped ? "bg-block-soft" : "hover:bg-block-soft"
                     )}
                   >
-                    <span className={cn("w-16 shrink-0 truncate font-mono text-[10px] text-muted-foreground", r.skipped && "opacity-50")}>
+                    <span className={cn("w-16 shrink-0 truncate font-mono text-2xs text-muted-foreground", r.skipped && "opacity-50")}>
                       {r.identifier}
                     </span>
                     <span className={cn("min-w-0 flex-1 truncate text-xs", r.skipped ? "text-muted-foreground line-through" : "text-foreground")}>
@@ -196,12 +196,12 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
 
                     {/* Suggestion (personne ou agent). Le "pourquoi" au survol (title). */}
                     <span
-                      className={cn("flex shrink-0 items-center gap-1.5 rounded-full border py-0.5 pl-0.5 pr-2 transition-opacity",
-                        r.skipped ? "border-transparent opacity-40" : "border-border/70")}
+                      className={cn("flex shrink-0 items-center gap-1.5 rounded-full bg-block py-0.5 pl-0.5 pr-2 transition-opacity",
+                        r.skipped && "opacity-40")}
                       title={why}
                     >
                       {isAgent ? (
-                        <span className="flex size-5 items-center justify-center overflow-hidden rounded-full border border-border bg-muted p-0.5">
+                        <span className="flex size-5 items-center justify-center overflow-hidden rounded-full p-0.5 bg-block">
                           <BrandLogo slug={r.candidate.agentLogoKey ?? "sparkles"} name={name} className="size-full" />
                         </span>
                       ) : (
@@ -210,10 +210,10 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
                           name={name}
                           avatarUrl={r.candidate.avatarUrl}
                           className="size-5 shrink-0"
-                          fallbackClassName="text-[8px]"
+                          fallbackClassName="text-[0.5rem]"
                         />
                       )}
-                      <span className="max-w-24 truncate text-xs font-medium text-foreground/90">
+                      <span className="max-w-24 truncate text-xs font-medium text-foreground">
                         {isAgent ? `→ ${first}` : first}
                       </span>
                     </span>
@@ -236,7 +236,7 @@ export function BulkAssignDialog({ slug, projectId, issues }: BulkAssignDialogPr
               })}
             </div>
 
-            <p className="px-0.5 text-[11px] text-muted-foreground">
+            <p className="px-0.5 text-2xs text-muted-foreground">
               {activeCount} of {rows.length} · {distinctUsers} {distinctUsers > 1 ? "people" : "person"}
               {agentCount > 0 ? ` · ${agentCount} agent${agentCount > 1 ? "s" : ""}` : ""}
             </p>

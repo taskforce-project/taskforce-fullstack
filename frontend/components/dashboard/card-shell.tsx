@@ -79,7 +79,7 @@ export function CardShell({
       <div
         {...(dragListeners ?? {})}
         className={cn(
-          "flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2.5",
+          "flex items-center justify-between gap-2 px-4 pb-1.5 pt-3",
           dragListeners && "cursor-grab active:cursor-grabbing",
         )}
       >
@@ -89,13 +89,13 @@ export function CardShell({
               type="button"
               {...(dragAttributes ?? {})}
               aria-label={`Move the ${title} card`}
-              className="-ml-1 shrink-0 cursor-grab rounded text-muted-foreground/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
+              className="-ml-1 shrink-0 cursor-grab rounded-sm text-subtle hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing"
             >
               <GripVertical className="size-3.5" />
             </button>
           )}
           {icon}
-          <span className="truncate">{title}</span>
+          <span className="truncate text-foreground">{title}</span>
         </div>
 
         <DropdownMenu>

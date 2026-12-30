@@ -79,7 +79,7 @@ export function RuleRow({ statement, t, canEdit, onRemove }: Readonly<{
               {raw ? t.hideFormat : t.showFormat}
             </button>
             {raw && (
-              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-[11px]">
+              <pre className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all bg-muted px-2 py-1.5 font-mono text-2xs">
                 {JSON.stringify(statement.parts.map((p) => p.raw), null, 2)}
               </pre>
             )}

@@ -7,6 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AppFooter } from "@/components/layout/app-footer";
+import { BrandMark } from "@/components/ui/brand-mark";
 import { SITE_URL } from "@/lib/config/urls";
 import { useAuth } from "@/lib/contexts/auth-context";
 
@@ -65,14 +66,7 @@ export default function AuthLayout({
         <div className="auth-aside-veil" aria-hidden="true" />
         <div className="auth-aside-content">
           <a href={siteUrl} className="auth-aside-brand" aria-label="TaskForce, back to the website">
-            <Image
-              src="/assets/logo/logo_taskforce_tp.png"
-              alt="TaskForce"
-              width={150}
-              height={100}
-              priority
-              className="h-16 w-auto"
-            />
+            <BrandMark alt="TaskForce" priority onPaint className="size-8" />
           </a>
 
           <div className="auth-aside-copy">
@@ -97,14 +91,7 @@ export default function AuthLayout({
       <div className="auth-formcol">
         <header className="auth-topbar">
           <a href={siteUrl} className="auth-brand-mobile" aria-label="TaskForce, back to the website">
-            <Image
-              src="/assets/logo/logo_taskforce_tp.png"
-              alt=""
-              width={96}
-              height={64}
-              priority
-              className="h-9 w-auto dark:invert"
-            />
+            <BrandMark priority className="size-6" />
           </a>
 
           <div className="auth-actions">

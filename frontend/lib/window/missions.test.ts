@@ -40,6 +40,13 @@ describe("les missions de la fenêtre", () => {
     expect(runState(mission)).toBe(state)
   })
 
+  it("une mission dont une demande attend la personne n'est plus « au travail » ; finie, elle garde son état", () => {
+    expect(runState(run(), true)).toBe("waiting")
+    expect(runState(run({ status: "QUEUED" }), true)).toBe("waiting")
+    expect(runState(run({ status: "FAILED" }), true)).toBe("failed")
+    expect(runState(run({ status: "DONE", outcome: "APPLIED" }), true)).toBe("done")
+  })
+
   it.each([
     [job({ status: "WAITING_FOR_INPUT" }), "waiting"],
     [job({ status: "QUEUED" }), "working"],

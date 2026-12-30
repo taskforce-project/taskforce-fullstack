@@ -21,6 +21,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { LabelChip } from "@/components/ui/label-chip"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Separator } from "@/components/ui/separator"
@@ -232,9 +233,9 @@ export default function ProjectSettingsPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl gap-8">
+    <div className="@container mx-auto flex w-full max-w-5xl gap-8">
       {/* ── Sidebar secondaire (desktop) ── */}
-      <aside className="hidden w-52 shrink-0 md:block">
+      <aside className="hidden w-52 shrink-0 @xl:block">
         <nav className="sticky top-4 flex flex-col gap-0.5">
           {SECTIONS.map((s) => (
             <button
@@ -242,20 +243,19 @@ export default function ProjectSettingsPage() {
               type="button"
               onClick={() => setSection(s.key)}
               className={cn(
-                "flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors",
-                section === s.key ? "bg-muted font-medium text-foreground" : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+                "flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors",
+                section === s.key ? "bg-block font-medium text-foreground" : "text-muted-foreground hover:bg-block-soft hover:text-foreground",
               )}
             >
               <s.icon className="size-4 shrink-0" /> {s.label}
             </button>
           ))}
-          <div className="my-1.5 h-px bg-border" />
           <button
             type="button"
             onClick={() => setSection("danger")}
             className={cn(
-              "flex items-center gap-2.5 rounded-lg px-3 py-2 text-left text-sm transition-colors",
-              section === "danger" ? "bg-destructive/10 font-medium text-destructive" : "text-muted-foreground hover:bg-destructive/5 hover:text-destructive",
+              "flex items-center gap-2.5 rounded-md px-3 py-2 text-left text-sm transition-colors",
+              section === "danger" ? "bg-tint-red font-medium text-ink-red" : "text-muted-foreground hover:bg-tint-red hover:text-destructive",
             )}
           >
             <AlertTriangle className="size-4 shrink-0" /> Danger zone
@@ -264,17 +264,17 @@ export default function ProjectSettingsPage() {
       </aside>
 
       {/* ── Contenu ── */}
-      <div className="min-w-0 flex-1 md:max-w-2xl">
+      <div className="min-w-0 flex-1 @xl:max-w-2xl">
         {/* Sous-nav mobile (pills) */}
-        <div className="mb-5 flex gap-1.5 overflow-x-auto pb-1 md:hidden">
+        <div className="mb-5 flex gap-1.5 overflow-x-auto pb-1 @xl:hidden">
           {[...SECTIONS, { key: "danger", label: "Danger", icon: AlertTriangle }].map((s) => (
             <button
               key={s.key}
               type="button"
               onClick={() => setSection(s.key)}
               className={cn(
-                "flex shrink-0 items-center whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                section === s.key ? "border-foreground/20 bg-foreground/10 text-foreground" : "border-border text-muted-foreground",
+                "flex shrink-0 items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors",
+                section === s.key ? "bg-primary text-primary-foreground" : "bg-soft text-muted-foreground hover:bg-soft-hover",
               )}
             >
               {s.label}
@@ -287,17 +287,14 @@ export default function ProjectSettingsPage() {
       <section>
         <SectionTitle icon={Settings} title="General" description="General project information" />
         <form onSubmit={handleSaveGeneral} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Icon</label>
-            <ProjectIconPicker value={iconUrl} onChange={setIconUrl} />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4">
+          <ProjectIconPicker value={iconUrl} onChange={setIconUrl} />
+          <div className="grid grid-cols-1 @md:grid-cols-[1fr_auto] gap-4">
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="project-name" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Project name</label>
+              <label htmlFor="project-name" className="text-xs font-medium text-muted-foreground">Project name</label>
               <Input id="project-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="My project" />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="project-identifier" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Identifier</label>
+              <label htmlFor="project-identifier" className="text-xs font-medium text-muted-foreground">Identifier</label>
               <Input
                 id="project-identifier"
                 value={activeProject.identifier}
@@ -309,21 +306,21 @@ export default function ProjectSettingsPage() {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="project-description" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Description</label>
+            <label htmlFor="project-description" className="text-xs font-medium text-muted-foreground">Description</label>
             <textarea
               id="project-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none"
+              className="w-full rounded-md px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none border border-input bg-field"
               placeholder="Project description..."
             />
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Status</p>
+            <p className="text-xs font-medium text-muted-foreground">Status</p>
             <Select value={status} onValueChange={(v) => setStatus(v as ProjectStatus)}>
-              <SelectTrigger className="w-48">
+              <SelectTrigger aria-label={CONSTANTS_EN.accessibility.projectStatus} className="w-48">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -347,15 +344,15 @@ export default function ProjectSettingsPage() {
           </div>
 
           {/* Mode montée en compétence (PROD-1.8 Phase 3) */}
-          <div className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
+          <div className="flex items-start justify-between gap-4 rounded-lg p-3 bg-block-soft">
             <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground">🌱 Skill growth mode</p>
+              <p id="project-growth-mode" className="text-sm font-medium text-foreground">🌱 Skill growth mode</p>
               <p className="text-xs text-muted-foreground mt-0.5">
                 Smart Assign can suggest a task a notch above a member&apos;s usual level
                 (never on urgent work, only when capacity is available). Bounded bonus - it won&apos;t override the best fit.
               </p>
             </div>
-            <Switch checked={growthMode} onCheckedChange={setGrowthMode} />
+            <Switch aria-labelledby="project-growth-mode" checked={growthMode} onCheckedChange={setGrowthMode} />
           </div>
 
           <div className="flex justify-end">
@@ -385,12 +382,12 @@ export default function ProjectSettingsPage() {
             <p className="text-xs text-muted-foreground italic py-2">No labels - add one below.</p>
           )}
           {projectLabels.map((l) => editingLabelId === l.id ? (
-            <div key={l.id} className="flex items-center gap-2 py-2 px-3 rounded-lg border border-border bg-card">
+            <div key={l.id} className="flex items-center gap-2 py-2 px-3 rounded-lg bg-card shadow-card">
               <input
                 type="color"
                 value={editLabelColor}
                 onChange={(e) => setEditLabelColor(e.target.value)}
-                className="h-7 w-7 rounded cursor-pointer border border-border bg-transparent p-0.5"
+                className="h-7 w-7 rounded-sm cursor-pointer border border-border bg-transparent p-0.5"
                 title="Color"
               />
               <Input
@@ -413,17 +410,8 @@ export default function ProjectSettingsPage() {
               </Button>
             </div>
           ) : (
-            <div key={l.id} className="flex items-center gap-3 py-2.5 px-3 rounded-lg border border-border bg-card">
-              <span
-                className="h-3.5 w-3.5 rounded-full shrink-0"
-                style={{ backgroundColor: l.color }}
-              />
-              <span
-                className="text-xs font-medium px-2 py-0.5 rounded-full shrink-0"
-                style={{ backgroundColor: `${l.color}22`, color: l.color }}
-              >
-                {l.name}
-              </span>
+            <div key={l.id} className="flex items-center gap-3 py-2.5 px-3 rounded-lg bg-card shadow-card">
+              <LabelChip name={l.name} color={l.color} className="shrink-0 text-xs" />
               <span className="text-xs text-muted-foreground flex-1 truncate">{l.description}</span>
               <Button size="sm" variant="ghost" className="h-7 w-7 p-0 shrink-0" onClick={() => startEditLabel(l)} title="Edit">
                 <Pencil className="h-3.5 w-3.5 text-muted-foreground" />
@@ -446,7 +434,7 @@ export default function ProjectSettingsPage() {
               type="color"
               value={newLabelColor}
               onChange={(e) => setNewLabelColor(e.target.value)}
-              className="h-7 w-7 rounded cursor-pointer border border-border bg-transparent p-0.5 shrink-0"
+              className="h-7 w-7 rounded-sm cursor-pointer border border-border bg-transparent p-0.5 shrink-0"
               title="Color"
             />
             <Input
@@ -477,10 +465,10 @@ export default function ProjectSettingsPage() {
         <SectionTitle icon={GitBranch} title="Integrations" description="This project's code repository, and the tools connected to the workspace" />
         <div className="flex flex-col gap-4">
         <ProjectRepositoryCard workspace={workspace} projectId={projectId} />
-        <div className="flex flex-col items-start gap-4 rounded-xl border border-border bg-card p-5">
+        <div className="flex flex-col items-start gap-4 rounded-lg p-5 bg-card shadow-card">
           <div className="flex items-center gap-2">
             {["github", "slack", "linear", "notion", "figma"].map((k) => (
-              <div key={k} className="flex size-8 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-1.5">
+              <div key={k} className="flex size-8 items-center justify-center overflow-hidden rounded-lg p-1.5 bg-block">
                 <BrandLogo slug={k} name={k} className="size-full" />
               </div>
             ))}
@@ -512,11 +500,11 @@ export default function ProjectSettingsPage() {
       {/* ── Danger Zone ── */}
       {section === "danger" && (
       <section>
-        <div className="rounded-xl border border-destructive/30 bg-destructive/5 overflow-hidden">
-          <div className="px-4 py-3 border-b border-destructive/20">
+        <div className="overflow-hidden rounded-lg bg-card shadow-card">
+          <div className="bg-tint-red px-4 py-3">
             <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-destructive" />
-              <h2 className="text-sm font-semibold text-destructive">Danger zone</h2>
+              <AlertTriangle className="h-4 w-4 text-ink-red" />
+              <h2 className="text-sm font-semibold text-ink-red">Danger zone</h2>
             </div>
           </div>
           <div className="p-4 flex flex-col gap-4">
@@ -530,7 +518,7 @@ export default function ProjectSettingsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                className="shrink-0 gap-2 border-shape-yellow/30 text-ink-yellow hover:bg-shape-yellow/10"
+                className="shrink-0 gap-2 text-ink-yellow hover:bg-tint-yellow"
                 onClick={handleArchive}
               >
                 <Archive className="h-3.5 w-3.5" />
@@ -538,7 +526,7 @@ export default function ProjectSettingsPage() {
               </Button>
             </div>
 
-            <Separator className="bg-destructive/10" />
+            <Separator />
 
             {/* Delete */}
             <div className="flex items-center justify-between gap-4">

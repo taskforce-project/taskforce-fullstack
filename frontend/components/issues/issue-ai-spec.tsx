@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ShimmerLoader } from "@/components/ui/shimmer-loader"
+import { pointsText } from "@/lib/story-points"
 import { cn } from "@/lib/utils"
 import {
   generateIssueSpec,
@@ -131,7 +132,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
   if (!draft && !generating) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
+        <div className="flex size-12 items-center justify-center rounded-full bg-soft">
           <Sparkles className="size-6 text-primary" />
         </div>
         <div className="max-w-xs">
@@ -159,12 +160,12 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
   if (generating) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-12 text-center">
-        <Loader2 className="size-6 animate-spin text-primary" />
+        <Loader2 className="size-6 animate-spin text-ink-blue" />
         <ShimmerLoader phrases={SPEC_PHASES} className="text-sm font-medium" />
         <p className="text-xs text-muted-foreground">
           Search in your knowledge, then local generation: this may take a few seconds.
         </p>
-        <p className="text-xs tabular-nums text-muted-foreground/60">{elapsed}s elapsed</p>
+        <p className="text-xs tabular-nums text-subtle">{elapsed}s elapsed</p>
       </div>
     )
   }
@@ -192,7 +193,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
 
       {/* « Déjà vu ? » - notes proches du Brain OS */}
       {draft && draft.similar.length > 0 && (
-        <div className="rounded-md border border-border bg-muted/30 p-3">
+        <div className="rounded-md p-3 bg-block-soft">
           <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <BrainCircuit className="size-3.5" />
             Seen before? Related notes
@@ -202,7 +203,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
               <li key={s.nodeId} className="flex items-center justify-between gap-2 text-xs">
                 <span className="truncate text-foreground">{s.title}</span>
                 <span className="flex shrink-0 items-center gap-1.5">
-                  {s.domain && <span className="text-muted-foreground/70">{s.domain.toLowerCase()}</span>}
+                  {s.domain && <span className="text-subtle">{s.domain.toLowerCase()}</span>}
                   {typeof s.score === "number" && (
                     <span className="tabular-nums text-muted-foreground">{Math.round(s.score * 100)}%</span>
                   )}
@@ -243,7 +244,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           rows={8}
-          className="resize-y border-primary/30 bg-primary/[0.03] font-mono text-xs leading-relaxed"
+          className="resize-y font-mono text-xs leading-relaxed"
         />
       </div>
 
@@ -260,13 +261,13 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
 
       {/* Ce que l'IA va écrire sur l'issue */}
       {draft && (draft.labels.length > 0 || draft.storyPoints != null || draft.priority || draft.type) && (
-        <div className="rounded-md border border-border bg-muted/30 p-3">
+        <div className="rounded-md p-3 bg-block-soft">
           <div className="mb-2 text-xs font-medium text-muted-foreground">Will be applied to the issue</div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {draft.type && <Badge variant="outline" className="text-[10px]">Type: {draft.type}</Badge>}
-            {draft.priority && <Badge variant="outline" className="text-[10px]">Priority: {draft.priority}</Badge>}
-            {draft.storyPoints != null && <Badge variant="outline" className="text-[10px]">Effort: {draft.storyPoints} pts</Badge>}
-            {draft.labels.map((l) => <Badge key={l} variant="secondary" className="text-[10px]">{l}</Badge>)}
+            {draft.type && <Badge variant="outline" className="text-2xs">Type: {draft.type}</Badge>}
+            {draft.priority && <Badge variant="outline" className="text-2xs">Priority: {draft.priority}</Badge>}
+            {draft.storyPoints != null && <Badge variant="outline" className="text-2xs">Effort: {pointsText(draft.storyPoints)}</Badge>}
+            {draft.labels.map((l) => <Badge key={l} variant="secondary" className="text-2xs">{l}</Badge>)}
           </div>
         </div>
       )}

@@ -213,6 +213,13 @@ describe("la page exportée avec son dossier", () => {
     expect(html).not.toMatch(/Show all 301 files|And 45 more files/)
   })
 
+  it("un lien se lit tel que le dossier l'écrit, quels que soient ses caractères", () => {
+    const link = "https://github.com/acme/website/pull/212?a=$&b=$$"
+    const html = verificationHtml({ title: "x", assembled: "", verdict: [], proves: "", sentence: "", notes: [], howTo: [] },
+      [{ id: "request", title: "x", lines: [{ text: `Pull request: ${link}`, link }] }], "{}")
+    expect(html).toContain(`Pull request: <a href="${escapeHtml(link)}">${escapeHtml(link)}</a>`)
+  })
+
   it("R159 P7 : rien de ce que le dossier porte ne devient du code ni un lien ailleurs que GitHub", () => {
     expect(escapeHtml(`<img src=x onerror="alert('x')">&`)).toBe("&lt;img src=x onerror=&quot;alert(&#39;x&#39;)&quot;&gt;&amp;")
     const json = JSON.stringify({ text: "</script><script>alert(1)</script>   & <!--" })

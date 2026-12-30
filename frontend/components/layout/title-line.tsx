@@ -22,16 +22,16 @@ import { missionOf, workflowProjectOf } from "@/lib/window/address"
 import { changesOf } from "@/lib/window/changes"
 import { projectInView } from "@/lib/window/environment"
 import { conversationMission, runLabel } from "@/lib/window/missions"
-import { boardPath } from "@/lib/window/pane"
+import { boardPath, paneOf, paneTitle } from "@/lib/window/pane"
 
 /** Le haut de la fenêtre de l'app desktop : la marge de 8 px au-dessus du contenu arrondi, puis cette ligne de 44 px. */
 export const DESKTOP_TITLE_BAR_HEIGHT = 52
 
 const ICON_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+  "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-soft hover:text-foreground"
 
 const TEXT_BUTTON =
-  "flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+  "flex h-7 items-center gap-1.5 rounded-md px-2 text-ui text-muted-foreground transition-colors duration-150 hover:bg-soft hover:text-foreground"
 
 /**
  * La ligne du haut de la fenêtre (R119, séance n°18), 44 px, à la place de la barre du haut. À gauche, le bouton de la
@@ -40,14 +40,19 @@ const TEXT_BUTTON =
  * lancée depuis cette conversation tourne ; puis le bouton de la zone de droite, un tiroir sous `lg`. Dans l'app
  * desktop, c'est la zone qu'on saisit pour déplacer la fenêtre ; ses boutons restent cliquables, et les boutons de
  * Windows se posent après eux.
+ *
+ * `folded` : le volet a pris toute la place, et la conversation n'est plus que son compositeur. Son titre ne se lit plus ici,
+ * il nommerait ce qu'on ne voit pas : l'en-tête du volet, juste dessous, dit où l'on est, et le premier titre de la page le
+ * redit au lecteur d'écran, une mission par son issue.
  */
-export function TitleLine() {
+export function TitleLine({ folded = false }: Readonly<{ folded?: boolean }>) {
   const pathname = usePathname()
   const params = useParams()
   const slug = typeof params?.workspace === "string" ? params.workspace : ""
   const t = usePreferencesStore((s) => s.t.window)
   const untitled = usePreferencesStore((s) => s.t.shell.chatNew)
   const { resolvedTheme } = useTheme()
+  const highContrast = usePreferencesStore((s) => s.highContrast)
   const wide = useMinWidth(1024)
   const conversations = useCortexStore((s) => s.conversations)
   const conversationId = useCortexStore((s) => s.conversationId)
@@ -62,10 +67,11 @@ export function TitleLine() {
   const setRightDrawer = useWindowStore((s) => s.setRightDrawer)
   const { openBoard, openMission, openWorkflow } = usePaneNavigation()
 
-  // App desktop : les boutons du système aux couleurs du thème, sur la hauteur de cette ligne.
+  // App desktop : les boutons du système aux couleurs du thème, sur la hauteur de cette ligne. Le contraste élevé est clair
+  // dans les deux thèmes : des boutons blancs s'y perdraient.
   useEffect(() => {
-    desktopBridge()?.setTitleBarTheme?.(resolvedTheme === "dark", DESKTOP_TITLE_BAR_HEIGHT)
-  }, [resolvedTheme])
+    desktopBridge()?.setTitleBarTheme?.(resolvedTheme === "dark" && !highContrast, DESKTOP_TITLE_BAR_HEIGHT)
+  }, [resolvedTheme, highContrast])
   // Clic sur une notification du système : la coque demande la page de l'événement.
   useDesktopNavigation()
 
@@ -76,15 +82,18 @@ export function TitleLine() {
   const mission = useMemo(() => conversationMission(changesOf(turns, done), runs, me), [turns, done, runs, me])
   const showMission = mission !== null && missionOf(pathname) !== mission.id
   const panelOpen = wide ? rightOpen : rightDrawer
+  const route = folded ? paneOf(pathname) : null
+  const shownMission = route ? runs.find((r) => r.id === missionOf(pathname)) : undefined
+  const screenTitle = route && (shownMission ? runLabel(shownMission) : paneTitle(route, projects, t.screens))
 
   return (
     <header
-      className={cn("flex h-11 shrink-0 items-center gap-1 border-b border-border px-2", IS_DESKTOP && "desktop-titlebar")}
+      className={cn("flex h-11 shrink-0 items-center gap-1 px-2", IS_DESKTOP && "desktop-titlebar")}
     >
       <SidebarTrigger aria-label={t.toggleLeftBar} title={t.toggleLeftBar} className="text-muted-foreground" />
       {/* Le titre de la fenêtre, celui de la conversation : le premier titre de la page pour les lecteurs d'écran. */}
-      <h1 className="min-w-0 truncate px-1 text-[13px] font-medium text-foreground">
-        {conversation?.title ?? untitled}
+      <h1 className={screenTitle ? "sr-only" : "min-w-0 truncate px-1 text-ui font-medium text-foreground"}>
+        {screenTitle ?? conversation?.title ?? untitled}
       </h1>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         {project && board && pathname !== board && (

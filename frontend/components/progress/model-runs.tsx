@@ -33,7 +33,7 @@ export function ModelRuns() {
           const finished = run.measured >= run.total
           return (
             <li key={run.runId} className="flex h-7 items-center gap-3 text-xs">
-              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">{run.model}</span>
+              <span className="min-w-0 flex-1 truncate font-mono text-2xs text-foreground">{run.model}</span>
               <span className="shrink-0 text-muted-foreground">{dayOf(run.startedAt)}</span>
               <Named name={text}>
                 <span aria-label={text} className={cn("w-10 shrink-0 text-right tabular-nums", finished ? "text-foreground" : "text-muted-foreground")}>

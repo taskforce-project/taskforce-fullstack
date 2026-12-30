@@ -108,7 +108,7 @@ function InvitationLanding() {
   if (emailMismatch) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-        <div className="flex size-12 items-center justify-center rounded-full bg-shape-yellow/10">
+        <div className="flex size-12 items-center justify-center rounded-full bg-tint-yellow">
           <UserX className="size-6 text-ink-yellow" />
         </div>
         <h1 className="text-lg font-semibold">This isn&apos;t the right account</h1>
@@ -128,7 +128,7 @@ function InvitationLanding() {
   // Connecté avec le bon compte → acceptation explicite.
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-      <div className="flex size-12 items-center justify-center rounded-full bg-primary/10">
+      <div className="flex size-12 items-center justify-center rounded-full bg-soft">
         <Check className="size-6 text-primary" />
       </div>
       <h1 className="text-lg font-semibold">Join {preview.workspaceName}</h1>

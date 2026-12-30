@@ -146,6 +146,18 @@ describe("WorkView", () => {
     expect(within(documents).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Commented"])
   })
 
+  it("in a pane, the switch sits beside the small wheel and the steps go under both, in the same region", () => {
+    const { container } = render(<WorkView runId={100} />)
+    const toggle = within(steps()).getByRole("switch", { name: "Show commands" }).closest("label")
+    const wheel = container.querySelector("[data-slot=dial]")
+
+    // La roue tient à côté de l'en-tête et de l'interrupteur : elle n'ajoute pas de hauteur au-dessus de la carte qui attend.
+    expect(wheel).toHaveClass("@min-[372px]:row-span-2", "@min-[372px]:row-start-1")
+    expect(toggle).toHaveClass("@min-[372px]:row-start-2", "@min-[372px]:col-start-2")
+    expect(steps()).toHaveClass("@min-[372px]:contents", "@min-[660px]:flex")
+    expect(within(steps()).getAllByRole("listitem").length).toBeGreaterThanOrEqual(5)
+  })
+
   it("a switch brings the commands back, with their times, and the branch", () => {
     render(<WorkView runId={100} />)
     expect(screen.queryByText(/Branch tf\/web-28/)).toBeNull()
@@ -178,6 +190,40 @@ describe("WorkView", () => {
     const shown = within(region.getByRole("group", { name: "Claude Code wants to open a web page" }))
     expect(shown.getByText("https://nodejs.org")).toBeVisible()
     expect(shown.getByText("The address")).toBeVisible()
+  })
+
+  it("the dot of the header is orange while a request waits for the person, as in the left bar", () => {
+    useDeliveryStore.setState({ activity: { 100: { events: WORKING.events.slice(0, 2), approvals: [REQUEST] } } })
+    render(<WorkView runId={100} />)
+
+    const status = screen.getByText("Waiting for you: 1 request").parentElement as HTMLElement
+    expect(within(status).getByRole("img", { name: "Waiting for you" })).toHaveAttribute("data-state", "waiting")
+  })
+
+  it("the wheel shows the true number of the current step, and follows the line the person points at", () => {
+    useDeliveryStore.setState({
+      runs: { 28: { ...RUN, tests: { command: "npm test", ran: true, passed: true, passedCount: 48, total: 48 } } },
+      activity: { 100: { events: [...WORKING.events.slice(0, 6), { seq: 9, kind: "test", tool: null, text: "Tests passed: 48 of 48", at: null }], approvals: [] } },
+    })
+    const { container } = render(<WorkView runId={100} />)
+
+    const wheel = container.querySelector("[data-slot=dial]") as HTMLElement
+    // Le nombre, son mot dans une petite roue, sa légende dans une grande.
+    const said = () => [...wheel.querySelectorAll("span")].map((span) => span.textContent)
+    expect(wheel).toHaveAttribute("aria-hidden", "true")
+    expect(said()).toEqual(["48", "tests", "tests passed"])
+
+    fireEvent.pointerEnter(within(steps()).getByText("Understand").closest("li") as HTMLElement)
+    expect(said()).toEqual(["1", "file", "file read"])
+    // Le runner n'a rien relevé : le nombre de fichiers changés n'est pas connu, il ne s'affiche pas.
+    fireEvent.focus(within(steps()).getByRole("button", { name: /^Done Do / }))
+    expect(wheel).toHaveTextContent(/^Do$/)
+    fireEvent.pointerLeave(within(steps()).getAllByRole("list")[0])
+    expect(said()).toEqual(["48", "tests", "tests passed"])
+
+    // Un secteur désigné éclaire la ligne de son étape.
+    fireEvent.pointerEnter(wheel.querySelectorAll("[data-slot=dial-segment]")[0])
+    expect(within(steps()).getByRole("button", { name: /^Done Understand/ })).toHaveClass("bg-block-hover")
   })
 
   it("for a teammate, the wait is someone else's", () => {

@@ -6,15 +6,17 @@ import { toast } from "sonner"
 
 import { ApprovalCommand } from "@/components/sheets/approval-command"
 import { DeliveryPreview } from "@/components/sheets/delivery-preview"
+import { DeliveryRoute } from "@/components/sheets/delivery-route"
 import { Button } from "@/components/ui/button"
 import type { DeliveryChoice, DeliveryRunApproval } from "@/lib/api/delivery-service"
-import { foldedRequest, readsTheWeb } from "@/lib/delivery/approval-command"
-import { againLine, approvalWords, deadlineText, leavesLine, unshownLine, visibilityAgainLine, visibilityUnknown } from "@/lib/delivery/approval-words"
+import { foldedRequest, namedPlainly, readsTheWeb } from "@/lib/delivery/approval-command"
+import { againLine, approvalWords, deadlineText, unshownLine, visibilityAgainLine, visibilityUnknown } from "@/lib/delivery/approval-words"
 import { fillText } from "@/lib/delivery/result-card"
 import { obligationWords } from "@/lib/rules/rule-words"
 import { requestWant, requestWords, type SequencedRun } from "@/lib/delivery/mission-sequence"
 import { useDeliveryStore } from "@/lib/store/delivery-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
+import { cn } from "@/lib/utils"
 import { parseServerDate } from "@/lib/utils/server-date"
 
 /** Minutes entières avant l'échéance d'une demande (0 si elle est passée). */
@@ -25,12 +27,36 @@ function minutesLeft(expiresAt: string | null): number {
 
 function Said({ label, children }: Readonly<{ label: string; children: React.ReactNode }>) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <dt className="text-[11px] font-medium text-muted-foreground">{label}</dt>
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <dt className="font-medium text-muted-foreground">{label}</dt>
       <dd className="break-words text-foreground">{children}</dd>
     </div>
   )
 }
+
+/** Le titre de la carte : l'orange de ce qui attend la personne tient dans l'icône, pas autour de la carte. */
+function CardTitle({ title, compact }: Readonly<{ title: string; compact: boolean }>) {
+  return (
+    <span className={cn("flex items-start font-semibold text-foreground", compact ? "gap-2" : "gap-2.5 text-base leading-snug")}>
+      <span className={cn("flex shrink-0 items-center justify-center rounded-md bg-tint-yellow text-ink-yellow", compact ? "size-5" : "size-7")}>
+        <ShieldQuestion className={compact ? "size-3.5" : "size-4"} aria-hidden="true" />
+      </span>
+      <span className={cn("min-w-0 break-words", compact ? "pt-0.5" : "pt-[3px]")}>{title}</span>
+    </span>
+  )
+}
+
+/** Pourquoi la carte se redemande, ou ce qu'elle ne peut pas montrer : une phrase à lire avant le reste. */
+function Notice({ children }: Readonly<{ children: React.ReactNode }>) {
+  return <span className="break-words rounded-md bg-tint-yellow px-2.5 py-1.5 font-medium text-foreground">{children}</span>
+}
+
+/**
+ * La rangée des boutons, sur un fond plein : le texte de la carte défile dessous sans se lire au travers. Collée au bord bas
+ * du volet, sa marge comprise (`--pane-end`, que le volet pose) : rien ne dépasse sous elle. Son trait dit où le texte
+ * passe dessous.
+ */
+const ACTIONS = "sticky bottom-[var(--pane-end,0px)] z-10 flex flex-col border-t border-border bg-card"
 
 /** Pourquoi la décision n'a pas été enregistrée : la phrase du serveur, sinon la nôtre. */
 function decisionFailed(fallback: string): void {
@@ -87,7 +113,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   // Une poussée dont TaskForce n'a pas pu lire la visibilité ne se dit pas privée.
   const unsure = visibilityUnknown(approval)
   const words = covers && delivery
-    ? { ...asked, title: `${t.taskforce} ${t.wantsTo} ${dt.want}`, will: fillText(dt.will, { repo: delivery.repo }), ifRefused: dt.ifRefused }
+    ? { ...asked, title: `${t.taskforce} ${t.wantsTo} ${dt.want}`, will: fillText(dt.will, { repo: namedPlainly(delivery.repo) }), ifRefused: dt.ifRefused }
     : unsure ? { ...asked, will: dt.willUnsure } : asked
   // Une décision qui lie (une règle de l'entreprise, des obligations, le socle) ne s'accorde qu'une fois.
   const forMission = approval.askedBy !== "runner" && !approval.binding
@@ -98,10 +124,15 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   const obligations = obligationWords(approval, rulesText)
   const waiting = obligations.length > 0 ? obligations.join(" ") : t.waitingFor
   // Ce qui se lit avant tout le reste : ce qui part, pourquoi la carte se redemande, ce qu'elle ne peut pas montrer.
-  const leaves = delivery ? leavesLine(delivery, t, approval.unshownCommits) : null
   const again = approval.notCovered ? againLine(approval.notCovered, t) : visibilityAgainLine(approval, t)
   const unshown = !delivery && approval.unshownCommits ? unshownLine(approval.unshownCommits, t) : null
-  const first = [again, leaves, unshown].filter((line): line is string => line !== null)
+  const first = (
+    <>
+      {again && <Notice>{again}</Notice>}
+      {delivery && <DeliveryRoute delivery={delivery} unshown={approval.unshownCommits} />}
+      {unshown && <Notice>{unshown}</Notice>}
+    </>
+  )
   // La demande en gris, sous le titre ; pas quand le titre la dit déjà mot pour mot (n4 de #614).
   const request = requestWords(approval, run, sequence)
   const repeats = words.title.toLowerCase().includes(request.toLowerCase())
@@ -125,43 +156,45 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
   // Pendant la réponse, le bouton garde son libellé à côté de la roue : il ne rétrécit pas, et son nom se lit (m9 de #609).
   const spin = <Loader2 className="size-3 animate-spin" aria-hidden="true" />
   const label = (when: typeof busy, text: string) => busy === when ? <>{spin}{text}</> : text
+  const size = compact ? "h-7 px-2.5" : "px-3.5"
+  const aside = "text-muted-foreground"
   const deliveryButtons = (
     <div className="flex flex-wrap items-center gap-2">
       {/* « Don't push » se tient à l'écart des deux autres, discret (m6 de #609). */}
-      <Button variant="ghost" size="sm" className="mr-3 h-7 px-2.5 text-[11px]" disabled={busy !== null} onClick={() => onDeliver(null)}>
+      <Button variant="ghost" size="sm" className={cn("mr-3 text-xs", size)} disabled={busy !== null} onClick={() => onDeliver(null)}>
         {label("deny", dt.dontPush)}
       </Button>
-      <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null || unread}
+      <Button variant="outline" size="sm" className={cn("text-xs", size)} disabled={busy !== null || unread}
         onClick={() => onDeliver("PUSH_ONLY")} aria-describedby={unread ? hintId : undefined}>
         {label("push", dt.pushOnly)}
       </Button>
-      <Button size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null || unread || prUnread}
+      <Button size="sm" className={cn("text-xs", size)} disabled={busy !== null || unread || prUnread}
         onClick={() => onDeliver("PUSH_AND_OPEN")} aria-describedby={prUnread ? prHintId : unread ? hintId : undefined}>
         {label("allow", dt.pushAndOpen)}
       </Button>
-      {unread && <span id={hintId} className="text-[11px] text-muted-foreground">{t.commandShowAllFirst}</span>}
-      {prUnread && <span id={prHintId} className="text-[11px] text-muted-foreground">{dt.showFirst}</span>}
+      {unread && <span id={hintId} className={aside}>{t.commandShowAllFirst}</span>}
+      {prUnread && <span id={prHintId} className={aside}>{dt.showFirst}</span>}
     </div>
   )
 
   const buttons = covers ? deliveryButtons : (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null} onClick={() => onDecide(false)}>
+      <Button variant="outline" size="sm" className={cn("text-xs", size)} disabled={busy !== null} onClick={() => onDecide(false)}>
         {label("deny", t.refuse)}
       </Button>
-      <Button size="sm" className="h-7 px-2.5 text-[11px]" disabled={busy !== null || unread || prUnread} onClick={() => onDecide(true)}
+      <Button size="sm" className={cn("text-xs", size)} disabled={busy !== null || unread || prUnread} onClick={() => onDecide(true)}
         aria-describedby={prUnread ? prHintId : unread ? hintId : undefined}>
         {label("allow", forMission ? t.allowForMission : t.allowOnce)}
       </Button>
-      {unread && <span id={hintId} className="text-[11px] text-muted-foreground">{t.commandShowAllFirst}</span>}
-      {prUnread && <span id={prHintId} className="text-[11px] text-muted-foreground">{dt.showFirst}</span>}
+      {unread && <span id={hintId} className={aside}>{t.commandShowAllFirst}</span>}
+      {prUnread && <span id={prHintId} className={aside}>{dt.showFirst}</span>}
     </div>
   )
 
   // Qui pourra lire la pull request, et ce qu'elle déclenche, à côté des boutons : sur un dépôt public, plus que le code part.
   // Une visibilité inconnue ne s'accorde pas avec la poussée : le serveur ne propose pas les trois choix.
   const reach = delivery && approval.canDecide ? (
-    <div className="flex flex-col gap-0.5 text-[11px]">
+    <div className="flex flex-col gap-0.5">
       {delivery.visibility === "public"
         ? <><span className="font-semibold text-ink-yellow">{dt.public}</span><span className="text-muted-foreground">{dt.publicCarries}</span></>
         : delivery.visibility === "private" ? <span className="text-muted-foreground">{dt.private}</span> : null}
@@ -171,64 +204,62 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
 
   if (compact) {
     return (
-      <div className="flex flex-col gap-1.5 border border-shape-yellow/50 bg-tint-yellow px-2.5 py-2 text-xs" role="group" aria-label={words.title}>
-        <span className="flex items-center gap-1.5 font-medium text-foreground">
-          <ShieldQuestion className="size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
-          <span className="min-w-0 break-words">{words.title}</span>
-        </span>
-        {first.map((line) => <span key={line} className="break-words text-foreground">{line}</span>)}
-        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} whole={web} onUnfold={() => setUnfolded(true)} />}
+      <div className="flex flex-col gap-2 rounded-lg bg-card px-3 pb-3 pt-2.5 text-xs shadow-card" role="group" aria-label={words.title}>
+        <CardTitle title={words.title} compact />
+        {first}
+        {/* Un oui gardé « for this command » se donne la commande sous les yeux : sa boîte est ouverte dès l'arrivée, et la phrase
+            et les boutons la suivent dans le fil de la carte, sans jamais passer par-dessus. */}
+        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} open={words.openCommand || Boolean(words.kept)} whole={web} onUnfold={() => setUnfolded(true)} />}
         {approval.canDecide && delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
         {approval.canDecide ? (
-          // Les boutons restent en vue quand la pull request ouverte remplit la colonne (B3 de #609).
-          <div className="sticky bottom-0 flex flex-col gap-1 bg-tint-yellow py-1">{reach}{buttons}</div>
-        ) : <span className="text-[11px] text-muted-foreground">{waiting}</span>}
-        {approval.canDecide && obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
-        <span className="text-[11px] text-muted-foreground">{deadline}</span>
+          words.kept
+            ? <div className="flex flex-col gap-1.5"><span className={aside}>{words.kept}</span>{buttons}</div>
+            // Les boutons restent en vue quand la pull request ouverte remplit la colonne (B3 de #609).
+            : <div className={cn(ACTIONS, "-mx-3 gap-1.5 px-3 py-2")}>{reach}{buttons}</div>
+        ) : <span className={aside}>{waiting}</span>}
+        {approval.canDecide && obligations.length > 0 && <span className={aside}>{obligations.join(" ")}</span>}
+        <span className={aside}>{deadline}</span>
       </div>
     )
   }
 
   return (
-    <div className="flex flex-col border border-shape-yellow/50 bg-background text-xs" role="group" aria-label={words.title}>
-      <div className="flex flex-col gap-0.5 border-b border-shape-yellow/40 bg-tint-yellow px-2.5 py-2">
-        <span className="flex items-center gap-1.5 font-semibold text-foreground">
-          <ShieldQuestion className="size-3.5 shrink-0 text-ink-yellow" aria-hidden="true" />
-          {words.title}
-        </span>
-        {first.map((line) => <span key={line} className="break-words font-medium text-foreground">{line}</span>)}
+    <div className="@container flex flex-col rounded-lg bg-card text-xs shadow-raised" role="group" aria-label={words.title}>
+      <div className="flex flex-col gap-2.5 px-4 pt-4">
+        <CardTitle title={words.title} compact={false} />
+        {first}
         {!repeats && <span className="break-words text-muted-foreground">{request}</span>}
       </div>
-      <dl className="flex flex-col gap-1.5 px-2.5 py-2">
+      <dl className="grid gap-x-6 gap-y-3 px-4 py-4 @min-[520px]:grid-cols-2">
         <Said label={t.willDo}>{words.will}</Said>
         <Said label={t.whyWeAsk}>{words.why}</Said>
         {goal && <Said label={t.understood}>{goal}</Said>}
         <Said label={t.ifRefused}>{words.ifRefused}</Said>
       </dl>
-      <div className="flex flex-col gap-1.5 px-2.5 pb-2">
+      <div className="flex flex-col gap-3 px-4 pb-5">
         {delivery && <DeliveryPreview delivery={delivery} />}
-        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} whole={web} onUnfold={() => setUnfolded(true)} />
+        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand || words.openCommand} whole={web} onUnfold={() => setUnfolded(true)} />
       </div>
       {/* La rangée des boutons, avec ce qu'il faut savoir pour choisir, reste en vue pendant qu'on lit (B2, B3 de #609). Enfant
           de la carte elle-même : elle se voit dès l'ouverture, même quand le haut de la carte prend tout l'écran (m7 de #614). */}
       {approval.canDecide && (
-        <div className="sticky bottom-0 z-10 flex flex-col gap-1 border-t border-shape-yellow/40 bg-background px-2.5 py-1.5">
+        <div className={cn(ACTIONS, "gap-2.5 px-4 py-3")}>
           {reach}
           {buttons}
         </div>
       )}
-      <div className="flex flex-col gap-1.5 px-2.5 pb-2.5">
+      <div className="flex flex-col gap-1 rounded-b-lg px-4 pb-4 text-muted-foreground">
         {approval.canDecide ? (
           <>
             {/* L'aide redit les noms des boutons : elle se lit une fois, hors de la rangée qui reste en vue. */}
-            {covers && <span className="text-[11px] text-muted-foreground">{dt.hint}</span>}
-            {obligations.length > 0 && <span className="text-[11px] text-muted-foreground">{obligations.join(" ")}</span>}
-            <span className="text-[11px] text-muted-foreground">{deadline}</span>
-            {forMission && <span className="text-[11px] text-muted-foreground">{t.forMissionHint}</span>}
-            {approval.binding && <span className="text-[11px] text-muted-foreground">{floorAsks ? t.onceHintFloor : t.onceHint}</span>}
+            {covers && <span>{dt.hint}</span>}
+            {obligations.length > 0 && <span>{obligations.join(" ")}</span>}
+            <span>{deadline}</span>
+            {forMission && <span>{t.forMissionHint}</span>}
+            {approval.binding && <span>{floorAsks ? t.onceHintFloor : t.onceHint}</span>}
           </>
         ) : (
-          <span className="text-[11px] text-muted-foreground">{waiting} {deadline}</span>
+          <span>{waiting} {deadline}</span>
         )}
       </div>
     </div>

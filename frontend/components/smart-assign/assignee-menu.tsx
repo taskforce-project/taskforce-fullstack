@@ -82,7 +82,7 @@ function userReason(c: SmartAssignCandidate): string {
 function CandidateFace({ c }: Readonly<{ c: SmartAssignCandidate }>) {
   if (c.kind === "agent") {
     return (
-      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted p-0.5">
+      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md p-0.5 bg-block">
         <BrandLogo slug={c.agentLogoKey ?? "sparkles"} name={c.displayName ?? "Agent"} className="size-full" />
       </span>
     )
@@ -93,7 +93,7 @@ function CandidateFace({ c }: Readonly<{ c: SmartAssignCandidate }>) {
       name={c.displayName ?? c.email ?? "?"}
       avatarUrl={c.avatarUrl}
       className="size-5 shrink-0"
-      fallbackClassName="text-[8px]"
+      fallbackClassName="text-[0.5rem]"
     />
   )
 }
@@ -151,7 +151,7 @@ export function AssigneeMenu({
         <button
           type="button"
           aria-label="Change assignee"
-          className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md border border-input bg-transparent px-3 py-1 text-left text-sm shadow-xs outline-none transition-colors hover:bg-muted/30 focus-visible:ring-2 focus-visible:ring-ring/40 dark:bg-input/30 dark:hover:bg-input/50"
+          className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md px-3 py-1 text-left text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40 border border-input bg-field"
         >
           {working ? (
             <span className="flex min-w-0 items-center gap-1.5" title={working.hint}>
@@ -164,7 +164,7 @@ export function AssigneeMenu({
             </span>
           ) : assignee ? (
             <span className="flex min-w-0 items-center gap-1.5">
-              <UserAvatar email={assignee.email ?? undefined} name={assignee.name} avatarUrl={assignee.avatarUrl} className="size-4 shrink-0" fallbackClassName="text-[8px]" />
+              <UserAvatar email={assignee.email ?? undefined} name={assignee.name} avatarUrl={assignee.avatarUrl} className="size-4 shrink-0" fallbackClassName="text-[0.5rem]" />
               <span className="truncate">{assignee.name}</span>
             </span>
           ) : (
@@ -173,7 +173,7 @@ export function AssigneeMenu({
               Unassigned
             </span>
           )}
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground/70" />
+          <ChevronDown className="size-4 shrink-0 text-subtle" />
         </button>
       </PopoverTrigger>
 
@@ -207,7 +207,7 @@ export function AssigneeMenu({
                   className="gap-2"
                 >
                   {suggesting
-                    ? <Loader2 className="size-4 shrink-0 animate-spin text-primary" />
+                    ? <Loader2 className="size-4 shrink-0 animate-spin text-ink-blue" />
                     : <Sparkles className="size-4 shrink-0 text-primary" />}
                   <span className={cn(!assignee && "font-medium text-foreground")}>
                     {suggesting ? "Finding the best match…" : "Suggest best assignee"}
@@ -242,7 +242,7 @@ export function AssigneeMenu({
                       <span className="truncate text-sm text-foreground">
                         {isAgent ? `Delegate to ${name}` : name}
                       </span>
-                      <span className="truncate text-[11px] text-muted-foreground" title={reason}>{reason}</span>
+                      <span className="truncate text-2xs text-muted-foreground" title={reason}>{reason}</span>
                     </span>
                     <Sparkles className="ml-auto size-3 shrink-0 self-center text-primary/60" />
                   </CommandItem>
@@ -259,7 +259,7 @@ export function AssigneeMenu({
                 onSelect={() => choose(onUnassign)}
                 className="gap-2 text-muted-foreground"
               >
-                <span className="flex size-5 shrink-0 items-center justify-center rounded-full border border-dashed border-border">
+                <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-block">
                   <UserRound className="size-3" />
                 </span>
                 No assignee
@@ -276,7 +276,7 @@ export function AssigneeMenu({
                     onSelect={() => choose(() => onAssign(m.userId))}
                     className="gap-2"
                   >
-                    <UserAvatar email={m.email} name={name} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[8px]" />
+                    <UserAvatar email={m.email} name={name} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[0.5rem]" />
                     <span className="truncate">{name}</span>
                     {active && <Check className="ml-auto size-4 shrink-0 text-primary" />}
                   </CommandItem>
@@ -297,7 +297,7 @@ export function AssigneeMenu({
                       onSelect={() => choose(() => onDelegate(a.key))}
                       className="gap-2"
                     >
-                      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-muted p-0.5">
+                      <span className="flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-md p-0.5 bg-block">
                         <BrandLogo slug={a.logoKey} name={a.displayName} className="size-full" />
                       </span>
                       {a.ready && !a.trial ? (

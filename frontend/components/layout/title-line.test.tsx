@@ -20,6 +20,7 @@ import type { Project } from "@/lib/api/project-service"
 import type { AuthUser } from "@/lib/auth"
 import { useCortexStore } from "@/lib/store/cortex-store"
 import { useDeliveryStore } from "@/lib/store/delivery-store"
+import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useUserStore } from "@/lib/store/user-store"
 import { useWindowStore } from "@/lib/store/window-store"
@@ -70,6 +71,18 @@ describe("TitleLine", () => {
     expect(screen.getByRole("heading", { level: 1, name: "New conversation" })).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Show or hide the sidebar" })).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Board" })).toBeNull()
+  })
+
+  it("when the pane takes the whole width, names the screen for a screen reader, not a conversation that isn't there", () => {
+    nav.pathname = "/acme/missions/100"
+    useDeliveryStore.setState({ workspaceRuns: [RUN] })
+    const { rerender } = render(<SidebarProvider><TitleLine folded /></SidebarProvider>)
+    expect(screen.getByRole("heading", { level: 1, name: "WEB-28 Fix the footer" })).toHaveClass("sr-only")
+    expect(screen.queryByText("New conversation")).toBeNull()
+
+    nav.pathname = "/acme/projects/3"
+    rerender(<SidebarProvider><TitleLine folded /></SidebarProvider>)
+    expect(screen.getByRole("heading", { level: 1, name: "Website" })).toHaveClass("sr-only")
   })
 
   it("opens the board of the conversation's project", () => {
@@ -138,6 +151,14 @@ describe("TitleLine", () => {
     expect(desktop.setTitleBarTheme).toHaveBeenCalledWith(true, 52)
     expect(container.querySelector("header")).toHaveClass("desktop-titlebar")
     expect(desktop.onNavigate).toHaveBeenCalled()
+  })
+
+  it("keeps dark system buttons in high contrast, which is light in both themes", () => {
+    usePreferencesStore.setState({ highContrast: true })
+    renderLine()
+
+    expect(desktop.setTitleBarTheme).toHaveBeenLastCalledWith(false, 52)
+    usePreferencesStore.setState({ highContrast: false })
   })
 })
 

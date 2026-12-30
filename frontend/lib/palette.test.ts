@@ -6,7 +6,7 @@ describe("palette", () => {
   it.each([
     ["URGENT", "bg-shape-red"],
     ["HIGH", "bg-shape-yellow"],
-    ["MEDIUM", "bg-primary"],
+    ["MEDIUM", "bg-shape-blue"],
     ["LOW", "bg-subtle"],
     ["NONE", "bg-muted-foreground/30"],
   ] as const)("pastille de priorité %s → %s", (priority, cls) => {
@@ -36,7 +36,8 @@ describe("palette", () => {
     ["bg-shape-green", "text-night"],
     ["bg-shape-yellow", "text-night"],
     ["bg-shape-lime", "text-night"],
-    ["bg-primary", "text-white"],
+    ["bg-primary", "text-primary-foreground"],
+    ["bg-chart-1", "text-white"],
   ])("encre sur %s → %s", (bg, fg) => {
     expect(inkOnShape(bg)).toBe(fg)
   })

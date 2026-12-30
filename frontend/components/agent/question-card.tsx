@@ -14,7 +14,11 @@ import {
 import { fillText } from "@/lib/delivery/result-card"
 import { useCortexStore } from "@/lib/store/cortex-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
+import { cn } from "@/lib/utils"
 import { WriteTarget } from "./write-target"
+
+/** Une rangée de choix ; celle qui est cochée se voit à son contour, comme les autres choix de l'app. */
+const CHOICE = "gap-2 rounded-md px-2 py-1.5 transition-colors has-data-[state=checked]:bg-block-soft has-data-[state=checked]:ring-1 has-data-[state=checked]:ring-inset has-data-[state=checked]:ring-primary"
 
 /**
  * La carte des questions de Cortex avant un geste (R115, R136 : une seule voix), dans la forme des questions de Claude (décision
@@ -68,7 +72,7 @@ export function QuestionCard({ slug, call, then }: Readonly<{
   return (
     <form
       aria-label={t.questionCard}
-      className="my-2 flex flex-col gap-3 border border-border p-2.5 text-xs"
+      className="my-2 flex flex-col gap-3 rounded-lg bg-card p-3 text-xs shadow-card"
       onSubmit={(e) => {
         e.preventDefault()
         void send()
@@ -91,7 +95,7 @@ export function QuestionCard({ slug, call, then }: Readonly<{
         </p>
       )}
       <div className="flex justify-end">
-        <Button type="submit" size="sm" className="h-7 px-2.5 text-[11px]" disabled={!answers || sending}>
+        <Button type="submit" size="sm" className="h-7 px-2.5 text-2xs" disabled={!answers || sending}>
           {sending ? <Loader2 className="size-3 animate-spin" /> : <CornerDownLeft className="size-3" />}
           {sending ? t.questionSending : t.questionSend}
         </Button>
@@ -126,7 +130,7 @@ function QuestionField({ question, picked, disabled, onChange }: Readonly<{
     />
   )
   const other = (control: ReactNode) => (
-    <div className="flex items-center gap-2 px-2 py-1.5 has-data-[state=checked]:bg-primary/[0.06]">
+    <div className={cn("flex items-center", CHOICE)}>
       {control}
       <label htmlFor={`${id}-other`} id={`${id}-other-label`} className="shrink-0 cursor-pointer font-medium text-foreground">
         {t.questionOther}
@@ -139,17 +143,17 @@ function QuestionField({ question, picked, disabled, onChange }: Readonly<{
       <div className="flex flex-col gap-1">
         {question.header && (
           <span id={`${id}-header`}
-            className="w-fit bg-muted px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+            className="w-fit rounded-sm bg-block px-1.5 py-px text-xs font-medium text-muted-foreground">
             {question.header}
           </span>
         )}
-        <p id={`${id}-text`} className="text-[13px] font-medium leading-snug text-foreground">{question.text}</p>
+        <p id={`${id}-text`} className="text-ui font-medium leading-snug text-foreground">{question.text}</p>
         {question.multiple && <p id={`${id}-hint`} className="text-muted-foreground">{t.questionSeveral}</p>}
       </div>
       {question.choices.length === 0 ? (
         <div className="flex">{typed}</div>
       ) : question.multiple ? (
-        <div role="group" aria-labelledby={named} aria-describedby={`${id}-hint`} className="flex flex-col">
+        <div role="group" aria-labelledby={named} aria-describedby={`${id}-hint`} className="flex flex-col gap-0.5">
           {question.choices.map((choice, i) => (
             <ChoiceRow key={choice.value} id={`${id}-${i}`} choice={choice}>
               <Checkbox
@@ -178,7 +182,7 @@ function QuestionField({ question, picked, disabled, onChange }: Readonly<{
           value={picked.other ? OTHER : (picked.values[0] ?? "")}
           onValueChange={(value) => onChange(pick(picked, value))}
           disabled={disabled}
-          className="flex flex-col gap-0"
+          className="flex flex-col gap-0.5"
         >
           {question.choices.map((choice, i) => (
             <ChoiceRow key={choice.value} id={`${id}-${i}`} choice={choice}>
@@ -206,14 +210,14 @@ function ChoiceRow({ id, choice, children }: Readonly<{ id: string; choice: Assi
   return (
     <label
       htmlFor={id}
-      className="flex cursor-pointer items-start gap-2 px-2 py-1.5 transition-colors hover:bg-muted/60 has-data-[state=checked]:bg-primary/[0.06]"
+      className={cn("flex cursor-pointer items-start hover:bg-block-soft", CHOICE)}
     >
       {children}
       <span className="flex min-w-0 flex-col gap-0.5">
         <span className="flex flex-wrap items-center gap-1.5">
           <span id={`${id}-label`} className="break-words font-medium text-foreground">{choice.label}</span>
           {choice.recommended && (
-            <span id={`${id}-recommended`} className="bg-primary/10 px-1 py-px text-[10px] font-medium text-primary">
+            <span id={`${id}-recommended`} className="rounded-full bg-soft px-1.5 py-px text-2xs font-medium text-foreground">
               {t.questionRecommended}
             </span>
           )}

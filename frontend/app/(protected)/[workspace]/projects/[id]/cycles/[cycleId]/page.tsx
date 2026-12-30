@@ -55,9 +55,9 @@ import type { Issue, IssuePriority, IssueStatusCategory } from "@/lib/api/issue-
 // ---------------------------------------------------------------------------
 
 const CYCLE_STATUS_CONFIG: Record<CycleStatus, { label: string; badgeClass: string; icon: React.ReactNode }> = {
-  ACTIVE:    { label: "Active",    badgeClass: "bg-shape-green/15 text-ink-green border-shape-green/20", icon: <RefreshCw className="h-3.5 w-3.5 text-ink-green" /> },
-  DRAFT:     { label: "Draft",     badgeClass: "bg-primary/15 text-ink-blue border-primary/20",         icon: <Clock className="h-3.5 w-3.5 text-ink-blue" /> },
-  COMPLETED: { label: "Completed", badgeClass: "bg-muted text-muted-foreground border-border",             icon: <CheckCircle2 className="h-3.5 w-3.5 text-ink-green" /> },
+  ACTIVE:    { label: "Active",    badgeClass: "bg-tint-green text-ink-green", icon: <RefreshCw className="h-3.5 w-3.5 text-ink-green" /> },
+  DRAFT:     { label: "Draft",     badgeClass: "bg-tint-blue text-ink-blue border-transparent",         icon: <Clock className="h-3.5 w-3.5 text-ink-blue" /> },
+  COMPLETED: { label: "Completed", badgeClass: "bg-block text-muted-foreground",             icon: <CheckCircle2 className="h-3.5 w-3.5 text-ink-green" /> },
 }
 
 function getCategoryIcon(category: IssueStatusCategory): React.ReactNode {
@@ -126,7 +126,7 @@ function IssueRow({
   }
 
   return (
-    <div className="group flex items-center gap-3 px-4 py-3 hover:bg-muted/30 transition-colors border-b border-border/50 last:border-0">
+    <div className="group flex items-center gap-3 px-4 py-3 hover:bg-block-soft transition-colors border-b border-border/50 last:border-0">
       <div className={cn("size-2 rounded-full shrink-0", PRIORITY_DOT[issue.priority])} />
       {getCategoryIcon(issue.status.category)}
       {/* Ligne cliquable → ouvre l'issue via le deep-link board (?issue=), les issues n'ayant
@@ -136,7 +136,7 @@ function IssueRow({
         className="flex items-center gap-3 flex-1 min-w-0 group/link"
       >
         <span className="text-xs text-muted-foreground font-mono shrink-0 w-16">{issue.identifier}</span>
-        <span className="text-sm text-foreground flex-1 min-w-0 truncate group-hover/link:text-primary transition-colors">{issue.title}</span>
+        <span className="text-sm text-foreground flex-1 min-w-0 truncate group-hover/link:text-ink-blue transition-colors">{issue.title}</span>
       </Link>
       {issue.assignee ? (
         <UserAvatar
@@ -144,10 +144,10 @@ function IssueRow({
           name={issue.assignee.displayName ?? issue.assignee.email}
           avatarUrl={issue.assignee.avatarUrl}
           className="h-6 w-6 shrink-0"
-          fallbackClassName="text-[9px]"
+          fallbackClassName="text-[0.5625rem]"
         />
       ) : (
-        <div className="size-6 rounded-full border border-dashed border-border shrink-0" />
+        <div className="size-6 rounded-full shrink-0 bg-block" />
       )}
       <button
         onClick={handleRemove}
@@ -240,7 +240,7 @@ function AddIssuesDialog({
                   key={issue.id}
                   onClick={() => handleAdd(issue)}
                   disabled={addingId !== null}
-                  className="flex items-center gap-3 px-3 py-2.5 hover:bg-muted/40 transition-colors rounded-md text-left disabled:opacity-50"
+                  className="flex items-center gap-3 px-3 py-2.5 hover:bg-block-soft transition-colors rounded-md text-left disabled:opacity-50"
                 >
                   <div className={cn("size-2 rounded-full shrink-0", PRIORITY_DOT[issue.priority])} />
                   <span className="text-xs text-muted-foreground font-mono shrink-0 w-16">{issue.identifier}</span>
@@ -388,7 +388,7 @@ export default function CycleDetailPage() {
       </Link>
 
       {/* Header */}
-      <div className="rounded-xl border border-border bg-card p-5 shadow-sm">
+      <div className="rounded-lg p-5 bg-card shadow-card">
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3">
             {cfg.icon}
@@ -396,7 +396,7 @@ export default function CycleDetailPage() {
               {/* Dans le volet, sous le titre de la fenêtre (h1) et celui du volet (h2). */}
               <h3 className="text-lg font-semibold tracking-tight text-foreground">{cycle.name}</h3>
               <div className="flex items-center gap-3 mt-1 flex-wrap">
-                <Badge variant="outline" className={cn("text-xs border px-1.5 py-0", cfg.badgeClass)}>
+                <Badge variant="outline" className={cn("text-xs", cfg.badgeClass)}>
                   {cfg.label}
                 </Badge>
                 <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -411,9 +411,9 @@ export default function CycleDetailPage() {
             </div>
           </div>
 
-          <div className="flex items-start gap-3">
+          <div className="ml-auto flex items-start gap-3">
             {totalCount > 0 && (
-              <div className="flex items-center gap-4 rounded-lg bg-muted/30 px-4 py-3">
+              <div className="flex items-center gap-4 rounded-md bg-block-soft px-4 py-3">
                 <div className="text-center">
                   <p className="text-2xl font-bold text-foreground tabular-nums">{progress}%</p>
                   <p className="text-xs text-muted-foreground">Complete</p>
@@ -497,7 +497,7 @@ export default function CycleDetailPage() {
         />
       </div>
       {issues.length === 0 ? (
-        <div className="rounded-xl border border-border border-dashed bg-card p-12 text-center text-muted-foreground text-sm">
+        <div className="rounded-lg p-12 text-center text-muted-foreground text-sm bg-card shadow-card">
           No issues in this cycle. Click &quot;Add issues&quot; to attach some.
         </div>
       ) : (
@@ -509,12 +509,12 @@ export default function CycleDetailPage() {
               <div key={cat} className="flex flex-col gap-2">
                 <div className="flex items-center gap-2">
                   {getCategoryIcon(cat)}
-                  <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                  <span className="text-xs font-medium text-muted-foreground">
                     {getCategoryLabel(cat)}
                   </span>
-                  <Badge variant="secondary" className="h-4 min-w-4 px-1 text-[10px]">{group.length}</Badge>
+                  <Badge variant="secondary" className="h-4 min-w-4 px-1 text-2xs">{group.length}</Badge>
                 </div>
-                <div className="rounded-xl border border-border bg-card overflow-hidden shadow-sm">
+                <div className="rounded-lg overflow-hidden bg-card shadow-card">
                   {group.map((issue) => (
                     <IssueRow
                       key={issue.id}

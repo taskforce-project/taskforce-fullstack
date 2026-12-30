@@ -67,7 +67,7 @@ export function ThroughputCard({ slug, card, globalRange, refreshToken }: Dashbo
     <div className="flex h-full flex-col p-4 pb-0">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-2xl font-semibold tabular-nums tracking-tight">{totalResolved.toLocaleString("en-US")}</span>
-        <span className="text-[11px] text-muted-foreground">{caption}</span>
+        <span className="text-2xs text-muted-foreground">{caption}</span>
       </div>
       <div className="mt-2 h-28 w-full">
         <ResponsiveContainer width="100%" height="100%">

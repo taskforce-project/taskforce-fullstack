@@ -81,7 +81,7 @@ export function StoragePanel({ projectId, slug: given }: Readonly<{ projectId?: 
         <p className="mt-0.5 text-xs text-muted-foreground">{overview.scope === "project" ? t.projectIntro : t.intro}</p>
       </div>
 
-      <section aria-label={t.settingsLabel} className="flex flex-col gap-2 rounded-md border border-border p-3">
+      <section aria-label={t.settingsLabel} className="flex flex-col gap-2 rounded-md p-3 bg-block-soft">
         <p className="text-sm text-foreground">{fillText(t.currentLine, { where: placeLine(target, t) })}</p>
         {note && <p className="text-xs text-muted-foreground">{note}</p>}
         <p className="text-xs text-muted-foreground">{t.asksFirst}</p>
@@ -100,7 +100,7 @@ export function StoragePanel({ projectId, slug: given }: Readonly<{ projectId?: 
       </section>
 
       <section aria-labelledby="storage-documents" className="flex flex-col gap-1">
-        <h4 id="storage-documents" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.documentsTitle}</h4>
+        <h4 id="storage-documents" className="text-xs font-semibold text-muted-foreground">{t.documentsTitle}</h4>
         {overview.documents.length === 0 ? (
           <p className="py-1 text-sm text-muted-foreground">{t.documentsEmpty}</p>
         ) : (

@@ -39,6 +39,12 @@ describe("MemberProfilePage", () => {
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
   })
 
+  it("goes back to the list under its own name, not the one of the pane", () => {
+    render(<MemberProfilePage />)
+    expect(screen.getByRole("link", { name: "All members" })).toHaveAttribute("href", "/acme/members")
+    expect(screen.queryByRole("link", { name: "Members" })).toBeNull()
+  })
+
   it("titles the member's sections under the member's name", () => {
     render(<MemberProfilePage />)
 

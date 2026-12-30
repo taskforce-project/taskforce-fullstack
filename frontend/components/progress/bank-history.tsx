@@ -104,7 +104,7 @@ export function BankHistory({ slug }: Readonly<{ slug: string }>) {
                 : fillText(tp.partial, { graded: run.graded, total: run.total })
               return (
                 <li key={run.id} className="flex h-7 items-center gap-3 text-xs">
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-foreground">
+                  <span className="min-w-0 flex-1 truncate font-mono text-2xs text-foreground">
                     {runModel(run) ?? tp.defaultModel}
                   </span>
                   <span className="shrink-0 text-muted-foreground">{dayOf(run.startedAt)}</span>

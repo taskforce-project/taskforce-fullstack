@@ -1,15 +1,14 @@
 import { act, fireEvent, render, screen } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const reduced = vi.hoisted(() => ({ value: false }))
 const kind = vi.hoisted(() => ({ voiceKind: vi.fn() }))
-vi.mock("framer-motion", () => ({ useReducedMotion: () => reduced.value }))
 vi.mock("@/lib/store/voice-store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/store/voice-store")>()),
   voiceKind: kind.voiceKind,
 }))
 
 import { VoiceButton } from "./voice-button"
+import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useVoiceStore } from "@/lib/store/voice-store"
 
 /** Le micro du compositeur (R132) : une icône, un clic démarre, un clic arrête, et rien là où il n'y a pas de voix. */
@@ -19,7 +18,7 @@ describe("VoiceButton", () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    reduced.value = false
+    usePreferencesStore.setState({ reducedMotion: false })
     kind.voiceKind.mockReturnValue("local")
     useVoiceStore.setState({ phase: "idle", level: 0, press, cancel })
   })
@@ -72,7 +71,7 @@ describe("VoiceButton", () => {
   })
 
   it("under reduced motion, the bar only says whether sound arrives", () => {
-    reduced.value = true
+    usePreferencesStore.setState({ reducedMotion: true })
     useVoiceStore.setState({ phase: "listening", level: 0.5 })
     const { container } = render(<VoiceButton onText={vi.fn()} />)
 

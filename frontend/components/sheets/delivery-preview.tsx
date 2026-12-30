@@ -1,14 +1,14 @@
 "use client"
 
-import { CommandText } from "@/components/sheets/approval-command"
+import { CommandText, MarkedName } from "@/components/sheets/approval-command"
 import type { PullRequestCommit, PullRequestDelivery } from "@/lib/api/delivery-service"
 import { unseenCodes } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 
-const FOCUS = "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+const FOCUS = "rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
 
-const SOURCE = "whitespace-pre-wrap wrap-anywhere bg-muted px-1.5 py-1 font-mono text-[11px] leading-relaxed text-foreground"
+const SOURCE = "whitespace-pre-wrap wrap-anywhere bg-block-soft px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground"
 
 /**
  * Ce que le runner déclare de la pull request (B2) : le commit qu'elle aura pour tête, sa base, le dépôt et sa visibilité,
@@ -23,13 +23,13 @@ function RunnerSays({ delivery }: Readonly<{ delivery: PullRequestDelivery }>) {
     [t.visibility, delivery.visibility ?? t.visibilityUnknown],
   ]
   return (
-    <div className="flex flex-col gap-0.5">
+    <div className="flex flex-col gap-1">
       <span className="font-medium text-muted-foreground">{t.runnerSays}</span>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-block-soft px-2.5 py-2">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 break-all font-mono text-foreground" dir="ltr">{value}</dd>
+            <dd className="min-w-0 break-all font-mono text-foreground [unicode-bidi:bidi-override]" dir="ltr"><MarkedName text={value} /></dd>
           </div>
         ))}
       </dl>
@@ -69,7 +69,7 @@ function Commits({ commits, boxed }: Readonly<{ commits: readonly PullRequestCom
   // L'intitulé du groupe les compte, au style des autres intitulés de la pull request, pas de ses éléments (m1 de #614).
   const heading = commits.length === 1 ? t.commitsOne : fillText(t.commitsMany, { count: commits.length.toLocaleString("en-US") })
   return (
-    <div className="flex min-w-0 flex-col gap-1" role="group" aria-label={heading}>
+    <div className="flex min-w-0 flex-col gap-2" role="group" aria-label={heading}>
       <span className="font-semibold text-foreground">{heading}</span>
       {commits.map((commit) => (
         <Source key={commit.sha} label={fillText(t.commit, { sha: commit.sha.slice(0, 7) })} text={commit.message} boxed={boxed} />
@@ -90,7 +90,7 @@ export function DeliveryPreview({ delivery, folded = false, onShow }: Readonly<{
 }>) {
   const t = usePreferencesStore((s) => s.t.missions.delivery)
   const content = (
-    <div className="flex min-w-0 flex-col gap-1.5 text-[11px]">
+    <div className="flex min-w-0 flex-col gap-3 text-xs">
       <Source label={t.title} text={delivery.title} numbered={false} />
       <Source label={t.body} text={delivery.body} boxed={folded} />
       {delivery.commits && delivery.commits.length > 0 && <Commits commits={delivery.commits} boxed={folded} />}
@@ -99,16 +99,16 @@ export function DeliveryPreview({ delivery, folded = false, onShow }: Readonly<{
   )
   if (!folded) {
     return (
-      <section className="flex min-w-0 flex-col gap-1 text-[11px]" aria-label={t.heading}>
-        <span className="font-semibold text-foreground">{t.heading}</span>
+      <section className="flex min-w-0 flex-col gap-2 text-xs" aria-label={t.heading}>
+        <span className="text-sm font-semibold text-foreground">{t.heading}</span>
         {content}
       </section>
     )
   }
   return (
-    <details className="min-w-0 text-[11px]" onToggle={(e) => { if (e.currentTarget.open) onShow?.() }}>
+    <details className="min-w-0 text-xs" onToggle={(e) => { if (e.currentTarget.open) onShow?.() }}>
       <summary className={`w-fit cursor-pointer text-muted-foreground hover:text-foreground ${FOCUS}`}>{t.show}</summary>
-      <div className="mt-1">{content}</div>
+      <div className="mt-2">{content}</div>
     </details>
   )
 }

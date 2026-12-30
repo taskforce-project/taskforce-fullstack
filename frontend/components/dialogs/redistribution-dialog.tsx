@@ -144,26 +144,26 @@ export function RedistributionDialog({ slug, targetUserId, trigger, onApplied }:
                 type="button"
                 onClick={() => toggle(r.issueId)}
                 className={cn(
-                  "flex items-center gap-2 rounded-md border px-2.5 py-2 text-left transition-colors",
-                  r.selected ? "border-primary/40 bg-primary/5" : "border-border hover:bg-muted/40"
+                  "flex items-center gap-2 rounded-md bg-block-soft px-2.5 py-2 text-left transition-colors",
+                  r.selected ? "ring-1 ring-inset ring-primary" : "hover:bg-block-hover"
                 )}
               >
                 <span className={cn(
-                  "flex size-4 shrink-0 items-center justify-center rounded border",
-                  r.selected ? "border-primary bg-primary text-primary-foreground" : "border-border"
+                  "flex size-4 shrink-0 items-center justify-center rounded-sm border",
+                  r.selected ? "border-primary bg-primary text-primary-foreground" : "border-control-line"
                 )}>
                   {r.selected && <Check className="size-3" />}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-xs">{r.issueTitle}</span>
-                  <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <span className="flex items-center gap-1 text-2xs text-muted-foreground">
                     <span className="truncate">{r.fromName}</span>
                     <ArrowRight className="size-2.5 shrink-0" />
                     <span className="truncate font-medium text-foreground">{r.toName}</span>
                     <span className="truncate">· {r.projectName}</span>
                   </span>
                 </span>
-                <Badge variant="secondary" className="shrink-0 text-[10px]">{r.toScore}%</Badge>
+                <Badge variant="secondary" className="shrink-0 text-2xs">{r.toScore}%</Badge>
               </button>
             ))}
           </div>

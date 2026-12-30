@@ -13,13 +13,24 @@ import { parseServerDate } from "@/lib/utils/server-date"
 const SHOWN_LINES = 8
 
 const ICON: Readonly<Record<MissionStepState, { icon: LucideIcon; className: string }>> = {
-  "not-started": { icon: Circle, className: "text-muted-foreground/45" },
-  "in-progress": { icon: Loader2, className: "animate-spin text-primary motion-reduce:animate-none" },
+  "not-started": { icon: Circle, className: "text-subtle" },
+  "in-progress": { icon: Loader2, className: "animate-spin text-ink-blue motion-reduce:animate-none" },
   waiting: { icon: CirclePause, className: "text-ink-yellow" },
   done: { icon: CircleCheck, className: "text-ink-green" },
-  skipped: { icon: CircleDashed, className: "text-muted-foreground/60" },
+  skipped: { icon: CircleDashed, className: "text-subtle" },
   failed: { icon: CircleX, className: "text-destructive" },
   stopped: { icon: CircleStop, className: "text-muted-foreground" },
+}
+
+const ROW = "flex h-9 items-center gap-2.5 rounded-md px-3 text-ui transition-colors duration-150 motion-reduce:transition-none"
+
+/** L'étape où en est la mission, en noir plein ; tant qu'elle n'est pas partie, aucune ne l'est. */
+const isHere = (step: MissionStep): boolean => step.current && step.state !== "not-started"
+
+/** Une étape pas commencée ou sautée se lit plus pâle, au gris tertiaire : il tient 4,5:1 dans les deux thèmes, une opacité non. */
+function sentenceInk(step: MissionStep): string {
+  if (isHere(step)) return "text-primary-foreground/80"
+  return step.state === "not-started" || step.state === "skipped" ? "text-subtle" : "text-muted-foreground"
 }
 
 /** L'état d'une étape (« Le dessin ») : un rond vide, un anneau qui tourne, une coche ; son nom au survol, et pour un lecteur d'écran. */
@@ -40,12 +51,12 @@ export function MissionDetailLine({ line, times = 1, showCommands }: Readonly<{ 
   const t = usePreferencesStore((s) => s.t.missionSequence.lines)
   return (
     <li className="flex min-w-0 flex-col gap-0.5 py-0.5 text-xs leading-relaxed">
-      <span className={cn("min-w-0 break-words", line.failed ? "text-destructive" : "text-foreground")}>
+      <span className={cn("min-w-0 break-words", line.failed ? "text-destructive" : line.toCheck ? "font-medium text-ink-yellow" : "text-foreground")}>
         {line.sentence}
         {times > 1 && <span className="tabular-nums text-muted-foreground"> · {fillText(t.times, { count: times })}</span>}
       </span>
       {showCommands && (line.raw || line.at) && (
-        <span className="flex min-w-0 items-baseline justify-between gap-3 text-[11px] text-muted-foreground">
+        <span className="flex min-w-0 items-baseline justify-between gap-3 text-2xs text-muted-foreground">
           <span className="min-w-0 break-all font-mono">{line.raw}</span>
           {line.at && <span className="shrink-0 tabular-nums">{timeOf(line.at)}</span>}
         </span>
@@ -63,7 +74,7 @@ function StepLines({ lines, showCommands }: Readonly<{ lines: readonly MissionLi
   return (
     <>
       {hidden > 0 && (
-        <button type="button" onClick={() => setAll(true)} className="w-fit py-0.5 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
+        <button type="button" onClick={() => setAll(true)} className="w-fit py-0.5 text-2xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline">
           {fillText(t.showEarlier, { count: hidden })}
         </button>
       )}
@@ -75,64 +86,70 @@ function StepLines({ lines, showCommands }: Readonly<{ lines: readonly MissionLi
 }
 
 /**
- * Les cinq étapes d'une mission (R138, « Le dessin ») : cinq lignes de 40 px, l'état, le nom, la phrase. L'étape où en est
- * la mission est ouverte, les autres se déplient d'un clic ; ce qu'on a ouvert ou fermé à la main le reste. Ce qui attend
- * la personne (`waiting`) s'ouvre dans son étape et ne se referme pas tant qu'elle n'a pas répondu.
+ * Les cinq étapes d'une mission (R138, « Le dessin ») : cinq lignes de 36 px, l'état, le nom, la phrase. Celle où en est la
+ * mission est en noir plein, et ouverte ; les autres se déplient d'un clic, et ce qu'on a ouvert ou fermé à la main le
+ * reste. Ce qui attend la personne (`waiting`) s'ouvre dans son étape et ne se referme pas tant qu'elle n'a pas répondu.
+ * `onPoint` relie la liste à la roue (`MissionWheel`) : la ligne que la souris ou le clavier désigne y montre son nombre.
  */
-export function MissionSteps({ steps, showCommands, waiting, waitingLabel }: Readonly<{
+export function MissionSteps({ steps, showCommands, waiting, waitingLabel, pointed, onPoint }: Readonly<{
   steps: readonly MissionStep[]
   showCommands: boolean
   /** Les demandes qui attendent, montrées dans l'étape qui attend. */
   waiting?: ReactNode
   /** Le nom de l'état « en attente » quand ce n'est pas à la personne qui regarde de répondre. */
   waitingLabel?: string
+  /** L'étape désignée sur la roue : sa ligne s'éclaire. */
+  pointed?: MissionStepKey | null
+  onPoint?: (key: MissionStepKey | null) => void
 }>) {
   const states = usePreferencesStore((s) => s.t.missionSequence.states)
   const [touched, setTouched] = useState<Partial<Record<MissionStepKey, boolean>>>({})
 
   return (
-    <ol className="flex flex-col divide-y divide-border border-y border-border">
+    <ol className="flex flex-col gap-1" onPointerLeave={() => onPoint?.(null)}>
       {steps.map((step) => {
         const holdsRequest = step.state === "waiting" && Boolean(waiting)
         // Une étape sans détail ne se déplie pas : elle a sa ligne, pas de chevron qui ne mène à rien.
         const unfolds = step.lines.length > 0 || holdsRequest
         const open = unfolds && (holdsRequest || (touched[step.key] ?? step.current))
+        const here = isHere(step)
         const stateName = step.state === "waiting" && waitingLabel ? waitingLabel : states[step.state]
         const row = (
           <>
-            <MissionStepIcon state={step.state} label={stateName} />
-            <span className="w-[72px] shrink-0 font-medium text-foreground">{step.name}</span>
-            {/* Une étape pas commencée ou sautée se lit plus pâle, au gris tertiaire : il tient 4,5:1 dans les deux thèmes, une opacité non. */}
+            <MissionStepIcon state={step.state} label={stateName} className={here ? "text-primary-foreground" : undefined} />
+            <span className={cn("w-18 shrink-0 font-medium", here ? "text-primary-foreground" : "text-foreground")}>{step.name}</span>
             <span
               title={step.sentence}
-              className={cn("min-w-0 flex-1 truncate", step.state === "not-started" || step.state === "skipped" ? "text-subtle" : "text-muted-foreground")}
+              className={cn("min-w-0 flex-1 truncate", sentenceInk(step))}
             >
               {step.sentence}
             </span>
             {unfolds && (
               <ChevronRight
                 aria-hidden="true"
-                className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")}
+                className={cn("size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none", here ? "text-primary-foreground" : "text-muted-foreground", open && "rotate-90")}
               />
             )}
           </>
         )
         return (
-          <li key={step.key}>
+          <li key={step.key} className={cn("rounded-xl", open && "bg-block-soft")} onPointerEnter={() => onPoint?.(step.key)}>
             {unfolds ? (
               <button
                 type="button"
                 aria-expanded={open}
                 onClick={() => setTouched((was) => ({ ...was, [step.key]: !open }))}
-                className="flex h-10 w-full items-center gap-2.5 px-2 text-left text-[13px] transition-colors duration-150 hover:bg-muted/60 motion-reduce:transition-none"
+                onFocus={() => onPoint?.(step.key)}
+                onBlur={() => onPoint?.(null)}
+                className={cn(ROW, "w-full text-left", here ? "bg-primary" : "bg-block-soft hover:bg-block-hover", !here && pointed === step.key && "bg-block-hover")}
               >
                 {row}
               </button>
             ) : (
-              <div className="flex h-10 items-center gap-2.5 px-2 text-[13px]">{row}</div>
+              <div className={cn(ROW, here ? "bg-primary" : "bg-block-soft", !here && pointed === step.key && "bg-block-hover")}>{row}</div>
             )}
             {open && (
-              <div className="flex flex-col gap-2 pb-2.5 pl-[34px] pr-2">
+              <div className={cn("flex flex-col gap-2 pb-3 pt-2", holdsRequest ? "px-2" : "pl-[38px] pr-3")}>
                 {holdsRequest && waiting}
                 {step.lines.length > 0 && <StepLines lines={step.lines} showCommands={showCommands} />}
               </div>

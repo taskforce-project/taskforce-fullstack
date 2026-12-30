@@ -10,6 +10,7 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import type { DeliveryRun, MissionChanges as Changes, MissionFileChange } from "@/lib/api/delivery-service"
 import { commentTarget, diffRows, splitPath, textRows, type DiffLine, type DiffRow } from "@/lib/delivery/diff-rows"
@@ -57,7 +58,7 @@ function Counts({ added, removed, t }: Readonly<{ added: number; removed: number
 function Line({ row, plain, t, onComment }: Readonly<{ row: DiffLine; plain: boolean; t: Words; onComment: ((row: DiffLine) => void) | null }>) {
   const marker = row.kind === "add" ? "+" : row.kind === "del" ? "−" : ""
   return (
-    <div className={cn("group/line relative flex min-w-0 font-mono text-[12px] leading-5",
+    <div className={cn("group/line relative flex min-w-0 font-mono text-xs leading-5",
       row.kind === "add" && "bg-chart-3/10", row.kind === "del" && "bg-chart-2/10")}>
       {!plain && <span className="w-9 shrink-0 select-none pr-1.5 text-right tabular-nums text-muted-foreground">{row.oldLine ?? ""}</span>}
       <span className="w-9 shrink-0 select-none pr-1.5 text-right tabular-nums text-muted-foreground">{row.newLine ?? ""}</span>
@@ -78,7 +79,7 @@ function Line({ row, plain, t, onComment }: Readonly<{ row: DiffLine; plain: boo
 /** Un commentaire de relecture sous sa ligne, tel qu'il partira. */
 function Comment({ comment, t, onRemove }: Readonly<{ comment: DraftChangeComment; t: Words; onRemove: () => void }>) {
   return (
-    <div className="my-1 ml-[5.25rem] mr-2 flex items-start gap-2 border-l-2 border-primary bg-muted/60 py-1.5 pl-2 pr-1 text-xs">
+    <div className="my-1 ml-[5.25rem] mr-2 flex items-start gap-2 rounded-md bg-tint-blue py-1.5 pl-2 pr-1 text-xs">
       <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-foreground">{comment.text}</span>
       <button type="button" onClick={onRemove} title={t.comments.remove} aria-label={t.comments.remove}
         className={cn("flex size-5 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground", FOCUS)}>
@@ -155,7 +156,7 @@ function FileDiff({ slug, runId, file, canComment, t }: Readonly<{ slug: string;
     <div className="overflow-hidden py-1" role="group" aria-label={file.path}>
       {rows.map((row) => {
         if (row.kind === "gap") {
-          return <div key={row.key} title={t.diff.gap} aria-label={t.diff.gap} className="select-none bg-muted/50 px-3 text-center font-mono text-[11px] leading-5 text-muted-foreground">⋯</div>
+          return <div key={row.key} title={t.diff.gap} aria-label={t.diff.gap} className="select-none bg-block-soft px-3 text-center font-mono text-2xs leading-5 text-muted-foreground">⋯</div>
         }
         const target = commentTarget(row)
         const here = onFile.filter((comment) => comment.side === target.side && comment.line === target.line)
@@ -198,13 +199,13 @@ function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonl
 
   return (
     <li className="group/file flex flex-col">
-      <div className="flex h-9 items-center gap-1.5 pr-1 transition-colors duration-150 hover:bg-muted/50 motion-reduce:transition-none">
+      <div className="flex h-9 items-center gap-1.5 rounded-sm pr-1 transition-colors duration-150 hover:bg-block-hover motion-reduce:transition-none">
         <button type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}
           aria-label={fillText(open ? t.close : t.open, { path: file.path })}
           className={cn("flex h-full min-w-0 flex-1 items-center gap-2 pl-1 text-left text-xs", FOCUS)}>
           <ChevronRight aria-hidden="true" className={cn("size-3.5 shrink-0 text-muted-foreground transition-transform duration-150 motion-reduce:transition-none", open && "rotate-90")} />
           <span title={t.kinds[file.status]} className="shrink-0"><Icon className="size-3.5 text-muted-foreground" aria-label={t.kinds[file.status]} /></span>
-          <span className="flex min-w-0 items-baseline font-mono text-[12px]" title={file.path}>
+          <span className="flex min-w-0 items-baseline font-mono text-xs" title={file.path}>
             {dir && <span className="truncate text-muted-foreground">{dir}</span>}
             <span className="shrink-0 text-foreground">{name}</span>
           </span>
@@ -229,7 +230,7 @@ function FileRow({ slug, runId, file, canRevert, canComment, error, t }: Readonl
       </div>
       {error && <p role="alert" className="px-6 pb-1.5 text-xs text-destructive">{error}</p>}
       {open && (
-        <div className="border-t border-border">
+        <div className="mb-1 overflow-hidden rounded-sm bg-card">
           {readable || file.truncated
             ? <FileDiff slug={slug} runId={runId} file={file} canComment={canComment && file.status !== "written"} t={t} />
             : <p className="px-3 py-2 text-xs text-muted-foreground">{file.withheld ? t.diff.withheld : t.diff.binary}</p>}
@@ -271,9 +272,9 @@ function Correction({ slug, runId, changes, error, t }: Readonly<{ slug: string;
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-1">
       <div className="flex items-center gap-1.5">
-        <input value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} aria-label={t.correction.label} title={t.correction.hint}
+        <Input value={text} onChange={(event) => setText(event.target.value)} maxLength={2000} aria-label={t.correction.label} title={t.correction.hint}
           placeholder={t.correction.placeholder}
-          className="h-8 min-w-0 flex-1 border border-border bg-transparent px-2 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-primary" />
+          className="h-8 flex-1 text-xs md:text-xs" />
         <Button type="submit" size="sm" variant="secondary" className="h-8 text-xs" disabled={busy || !text.trim()} title={t.correction.send} aria-label={busy ? t.correction.sending : t.correction.send}>
           {busy ? <Loader2 className="size-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Send className="size-3.5" aria-hidden="true" />}
         </Button>
@@ -358,7 +359,7 @@ export function MissionChanges({ run }: Readonly<{ run: DeliveryRun }>) {
       {empty ? (
         <p className="text-xs text-muted-foreground">{working ? t.noneYet : t.none}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border border-y border-border" aria-label={t.title}>
+        <ul className="flex flex-col rounded-md bg-block-soft p-1" aria-label={t.title}>
           {files.map((file) => (
             <FileRow key={file.path} slug={slug} runId={run.id} file={file} canRevert={changes.canRevert} canComment={changes.canComment}
               error={fileError(file)} t={t} />

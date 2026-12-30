@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { useParams, usePathname, useRouter } from "next/navigation"
 import {
   Activity, AtSign, Bug, CalendarRange, CircleDot, FileText, FolderKanban, Inbox, LayoutDashboard, ListChecks, MessageSquare,
@@ -9,7 +9,9 @@ import {
 } from "lucide-react"
 import { useTheme } from "next-themes"
 
+import { PaletteWheel, type Destination } from "@/components/palette-wheel"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
+import { Kbd } from "@/components/ui/kbd"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { fillText } from "@/lib/delivery/result-card"
 import { IS_DESKTOP } from "@/lib/desktop"
@@ -56,6 +58,11 @@ const SCREENS: readonly { key: ScreenKey; path: string; icon: LucideIcon }[] = [
   { key: "progress", path: `/${PROGRESS}`, icon: TrendingUp },
 ]
 
+/** Les destinations de la roue, dans l'ordre du cadran : ce que la personne ouvre le plus ; tout le reste est dans la liste. */
+const ON_WHEEL: readonly ScreenKey[] = [
+  "waitingForYou", "myWork", "projects", "roadmap", "cycles", "dashboard", IS_DESKTOP ? "progress" : "members",
+]
+
 /** Les lignes par section au plus : le reste se trouve en tapant un mot de plus. */
 const SECTION_ROWS = 5
 /** Sans texte tapé, les premières conversations et les projets : de quoi reprendre, sans noyer le reste. */
@@ -89,17 +96,12 @@ interface Section {
 const glyph = (Icon: LucideIcon, className = ICON) => <Icon className={className} aria-hidden="true" />
 
 /** Une touche du pied de la palette. */
-function Key({ children }: Readonly<{ children: ReactNode }>) {
-  return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-border bg-muted px-1 font-sans text-[11px] leading-none text-muted-foreground">
-      {children}
-    </kbd>
-  )
-}
+const Key = ({ children }: Readonly<{ children: ReactNode }>) => <Kbd className="px-1 font-sans leading-none">{children}</Kbd>
 
 /**
- * La palette de la fenêtre (Ctrl+K ; R121, R124, R141), à la manière de Raycast : 640 px, un champ de 48 px, des sections,
- * la première ligne choisie, les flèches et Entrée. Elle cherche les issues par leur clé, leur titre et leurs commentaires,
+ * La palette de la fenêtre (Ctrl+K ; R121, R124, R141), à la manière de Raycast : 720 px, un champ de 48 px, des sections,
+ * la première ligne choisie, les flèches et Entrée. Tant que rien n'est tapé et que la place le permet, une roue des
+ * destinations se tient à côté de la liste ({@link PaletteWheel}) ; dès qu'on tape, la liste prend toute la largeur. Elle cherche les issues par leur clé, leur titre et leurs commentaires,
  * les projets, les personnes, les notes par leurs mots, les conversations, les écrans et les gestes. Chaque résultat
  * s'ouvre dans le volet, la conversation gardée ; une conversation s'ouvre au centre. « Ask Cortex » remplit le
  * compositeur : rien ne part sans envoi (R76). La liste ne change que quand le serveur a répondu, sa hauteur est fixe :
@@ -132,6 +134,14 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
   const search = usePaletteSearch(slug, open)
   const focusReturn = useFocusReturn(open)
   const { typed, shown, issues, comments, notes, change } = search
+  // La ligne choisie, au clavier ou à la souris : la roue la suit, et peut la choisir.
+  const [chosen, setChosen] = useState("")
+  // Rouverte, la palette repart de sa première ligne, pas de celle qu'on avait choisie.
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    setChosen("")
+  }
 
   const root = useRef<HTMLDivElement>(null)
   // Entrée pressée avant la réponse : la ligne attendue est la première des résultats à venir, pas celle d'avant.
@@ -203,7 +213,7 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
     const peopleRows = q && !IS_DESKTOP
       ? pick(members, q, (m) => `${m.displayName ?? ""} ${m.email}`, SECTION_ROWS).map((member): Row => ({
           value: `person-${member.id}`,
-          icon: <UserAvatar email={member.email} avatarUrl={member.avatarUrl} name={member.displayName ?? member.email} className="size-4 shrink-0" fallbackClassName="text-[8px] font-semibold" />,
+          icon: <UserAvatar email={member.email} avatarUrl={member.avatarUrl} name={member.displayName ?? member.email} className="size-4 shrink-0" fallbackClassName="text-[0.5rem] font-semibold" />,
           body: <Words name={member.displayName ?? member.email} detail={member.displayName ? member.email : null} />,
           run: go(`/members/${member.id}`),
         }))
@@ -283,6 +293,14 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
   ])
 
   const firstRow = sections[0]?.rows[0]
+  const openRow = (value: string) => sections.flatMap((section) => section.rows).find((row) => row.value === value)?.run()
+  const destinations = useMemo<Destination[]>(() => [
+    ...ON_WHEEL.flatMap((key) => {
+      const screen = SCREENS.find((candidate) => candidate.key === key)
+      return screen ? [{ key: `screen-${key}`, icon: screen.icon, name: w[key] }] : []
+    }),
+    { key: "settings", icon: Settings, name: t.settings },
+  ], [w, t])
 
   useEffect(() => {
     if (!enterWaits.current || typed !== shown) return
@@ -322,10 +340,10 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
       title={t.title}
       description={t.placeholder}
       showCloseButton={false}
-      commandProps={{ ref: root, shouldFilter: false, loop: true, onKeyDown }}
+      commandProps={{ ref: root, shouldFilter: false, loop: true, onKeyDown, value: chosen, onValueChange: setChosen }}
       // Ouverte au clavier ou par la barre, sans déclencheur : fermée, elle rend le focus à ce qui l'avait.
       onCloseAutoFocus={focusReturn.onCloseAutoFocus}
-      className="top-[12vh] translate-y-0 gap-0 rounded-xl shadow-2xl sm:max-w-[640px]"
+      className="top-[12vh] translate-y-0 gap-0 sm:max-w-[min(720px,calc(100%-2rem))]"
     >
       <CommandInput
         placeholder={t.placeholder}
@@ -335,24 +353,27 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
           change(next)
         }}
       />
-      {/* Hauteur fixe, gouttière réservée : les résultats qui arrivent ne bougent ni la fenêtre ni les lignes. */}
-      <CommandList className="h-90 max-h-[60vh] py-1 [scrollbar-gutter:stable]">
-        {search.failed && <p className="px-4 py-2 text-xs text-muted-foreground">{t.failed}</p>}
-        {sections.map((section) => (
-          <CommandGroup key={section.heading} heading={section.heading}>
-            {section.rows.map((row) => (
-              <CommandItem key={row.value} value={row.value} onSelect={row.run} className="gap-2">
-                {row.icon}
-                {row.body}
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        ))}
-      </CommandList>
+      <div className="flex min-h-0">
+        {typed === "" && <PaletteWheel destinations={destinations} selected={chosen} onSelect={setChosen} onOpen={openRow} />}
+        {/* Hauteur fixe, gouttière réservée : les résultats qui arrivent ne bougent ni la fenêtre ni les lignes. */}
+        <CommandList className="h-90 max-h-[60vh] min-w-0 flex-1 py-1 [scrollbar-gutter:stable]">
+          {search.failed && <p className="px-4 py-2 text-xs text-muted-foreground">{t.failed}</p>}
+          {sections.map((section) => (
+            <CommandGroup key={section.heading} heading={section.heading}>
+              {section.rows.map((row) => (
+                <CommandItem key={row.value} value={row.value} onSelect={row.run} className="gap-2">
+                  {row.icon}
+                  {row.body}
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))}
+        </CommandList>
+      </div>
 
       {/* Les touches du workflow, quand il est le volet : elles ne se disent qu'ici (séance n°25, §6.3, R134). */}
       {onWorkflow && (
-        <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-3 py-1.5 text-xs text-muted-foreground">
+        <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 bg-block-soft px-3 pt-2 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><Key>J</Key><Key>K</Key>{workflowText.keys.move}</span>
           <span className="flex items-center gap-1.5"><Key>F</Key>{workflowText.keys.attention}</span>
           <span className="flex items-center gap-1.5"><Key>D</Key>{workflowText.keys.decide}</span>
@@ -364,7 +385,7 @@ export function CommandPalette({ open, onOpenChange }: Readonly<{ open: boolean;
         </div>
       )}
       {/* Les rappels du clavier. */}
-      <div className="flex h-9 shrink-0 items-center gap-4 whitespace-nowrap border-t border-border px-3 text-xs text-muted-foreground">
+      <div className="flex h-10 shrink-0 items-center gap-4 whitespace-nowrap bg-block-soft px-3 text-xs text-muted-foreground">
         <span className="hidden items-center gap-1.5 sm:flex"><Key>↑</Key><Key>↓</Key>{t.navigate}</span>
         <span className="flex items-center gap-1.5"><Key>↵</Key>{t.open}</span>
         <span className="flex items-center gap-1.5"><Key>{mod} ↵</Key>{t.ask}</span>

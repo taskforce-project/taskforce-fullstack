@@ -25,6 +25,8 @@ export interface DataTableColumn<T> {
   readonly key: string
   /** Libellé de l'en-tête. */
   readonly header: React.ReactNode
+  /** Le nom lu de l'en-tête, quand il ne montre rien (une colonne de pastilles). */
+  readonly name?: string
   /** Icône affichée avant le libellé (cohérence entre tableaux). */
   readonly icon?: React.ReactNode
   readonly align?: "left" | "right" | "center"
@@ -124,22 +126,23 @@ export function DataTable<T>({
             {rows.map((row) => {
               const clickable = Boolean(onRowClick) && (isRowClickable?.(row) ?? true)
               return (
-                <li
-                  key={rowKey(row)}
-                  role={clickable ? "button" : undefined}
-                  tabIndex={clickable ? 0 : undefined}
-                  onClick={clickable ? () => onRowClick?.(row) : undefined}
-                  onKeyDown={clickable ? (e) => { if (e.key === "Enter") onRowClick?.(row) } : undefined}
-                  className={cn(
-                    "flex h-9 items-center gap-2 rounded-md px-2.5 text-sm transition-colors duration-150 motion-reduce:transition-none",
-                    clickable && "cursor-pointer hover:bg-muted",
-                  )}
-                >
-                  {columns.filter((col) => col.listCell).map((col) => (
-                    <span key={col.key} className={cn("min-w-0", col.listGrow ? "flex-1 truncate" : "shrink-0")}>
-                      {col.listCell?.(row)}
-                    </span>
-                  ))}
+                <li key={rowKey(row)} className="h-9">
+                  <div
+                    role={clickable ? "button" : undefined}
+                    tabIndex={clickable ? 0 : undefined}
+                    onClick={clickable ? () => onRowClick?.(row) : undefined}
+                    onKeyDown={clickable ? (e) => { if (e.key === "Enter") onRowClick?.(row) } : undefined}
+                    className={cn(
+                      "flex h-full items-center gap-2 rounded-md px-2.5 text-sm transition-colors duration-150 motion-reduce:transition-none",
+                      clickable && "cursor-pointer hover:bg-muted",
+                    )}
+                  >
+                    {columns.filter((col) => col.listCell).map((col) => (
+                      <span key={col.key} className={cn("min-w-0", col.listGrow ? "flex-1 truncate" : "shrink-0")}>
+                        {col.listCell?.(row)}
+                      </span>
+                    ))}
+                  </div>
                 </li>
               )
             })}
@@ -161,38 +164,42 @@ export function DataTable<T>({
   }
 
   return (
-    <div ref={box} className={cn("overflow-hidden rounded-xl border border-border bg-card shadow-sm", className)}>
+    <div ref={box} className={cn("overflow-hidden rounded-lg bg-card shadow-card", className)}>
       <div className="overflow-x-auto">
         <Table>
           <TableHeader>
-            <TableRow className="bg-muted/20 hover:bg-muted/20">
+            <TableRow className="hover:bg-transparent">
               {columns.map((col) => {
                 const sortable = !!col.sortValue
                 const active = sort?.key === col.key
                 return (
                   <TableHead
                     key={col.key}
-                    className={cn("text-xs font-medium uppercase tracking-wide text-muted-foreground", alignClass(col.align), col.className)}
+                    className={cn("text-xs font-medium text-muted-foreground", alignClass(col.align), col.className)}
                   >
-                    <button
-                      type="button"
-                      disabled={!sortable}
-                      onClick={sortable ? () => toggleSort(col.key) : undefined}
-                      className={cn(
-                        "inline-flex items-center gap-1.5",
-                        col.align === "right" && "flex-row-reverse",
-                        sortable && "transition-colors hover:text-foreground",
-                        !sortable && "cursor-default"
-                      )}
-                    >
-                      {col.icon}
-                      <span>{col.header}</span>
-                      {sortable && (
-                        active
+                    {/* Un bouton seulement là où l'on trie : une colonne d'actions, sans titre, en faisait un bouton sans nom. */}
+                    {sortable ? (
+                      <button
+                        type="button"
+                        aria-label={col.name}
+                        onClick={() => toggleSort(col.key)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 transition-colors hover:text-foreground",
+                          col.align === "right" && "flex-row-reverse",
+                        )}
+                      >
+                        {col.icon}
+                        <span>{col.header}</span>
+                        {active
                           ? (sort!.dir === "asc" ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)
-                          : <ChevronsUpDown className="size-3 opacity-40" />
-                      )}
-                    </button>
+                          : <ChevronsUpDown className="size-3 opacity-40" />}
+                      </button>
+                    ) : (
+                      <span className={cn("inline-flex items-center gap-1.5", col.align === "right" && "flex-row-reverse")}>
+                        {col.icon}
+                        <span>{col.header}</span>
+                      </span>
+                    )}
                   </TableHead>
                 )
               })}

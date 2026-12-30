@@ -1,5 +1,6 @@
 import type { DeliveryRunApproval, NotCovered, PullRequestDelivery } from "@/lib/api/delivery-service";
 import type { CONSTANTS_EN } from "@/lib/constants_en";
+import { namedPlainly } from "@/lib/delivery/approval-command";
 import { fillText } from "@/lib/delivery/result-card";
 import { parseServerDate } from "@/lib/utils/server-date";
 
@@ -18,6 +19,10 @@ export interface ApprovalWords {
   will: string;
   why: string;
   ifRefused: string;
+  /** La phrase ne nomme pas la commande : la boîte de la commande la montre alors, ouverte. */
+  openCommand?: boolean;
+  /** Un oui qui dure au-delà de cette demande : la carte compacte, sans la phrase entière, le dit à côté de ses boutons. */
+  kept?: string;
 }
 
 type Asked = Pick<DeliveryRunApproval, "tool" | "askedBy" | "action" | "reason"> & { readonly summary?: string };
@@ -31,11 +36,41 @@ const OUTSIDE = /^(?:[A-Za-z]:[\\/]|[\\/])/;
 const isAction = (action: string | null | undefined, t: MissionTexts): action is ActionKey =>
   Boolean(action) && action !== "other" && Object.prototype.hasOwnProperty.call(t.actions, action as string);
 
+/** La demande que TaskForce fait lui-même pour lancer les tests du projet, après l'agent (`runProjectTests` du runner). */
+const PROJECT_TESTS = "Run the project's tests";
+/**
+ * Cette demande, telle que le runner l'écrit : « `npm test` in acme/web, on your computer: … ». Lue jusqu'à sa fin fixe, au
+ * plus long : la commande est tout ce qui se tient entre le premier accent grave et le dernier.
+ */
+const TEST_REQUEST = /^`([\s\S]+)` in [^,]+, on your computer: it runs the code of this branch, the agent.s included$/;
+/** Au-delà, la commande ne se lit plus dans une phrase. */
+const NAMED_LENGTH = 80;
+/** Ce qu'une phrase montre tel quel : des caractères ASCII visibles, sans accent grave, et des espaces seuls. */
+const PLAIN_COMMAND = /^[!-_a-~]+(?: [!-_a-~]+)*$/;
+
+/** La commande que la phrase peut nommer, entière ; null quand la demande a une autre forme, ou qu'une phrase la montrerait mal. */
+function namedCommand(summary: string | undefined): string | null {
+  const command = TEST_REQUEST.exec(summary ?? "")?.[1] ?? "";
+  return command.length <= NAMED_LENGTH && PLAIN_COMMAND.test(command) ? command : null;
+}
+
 /** `want` : l'action en mots, pour une action que les règles ne nomment pas ; à défaut, le nom de l'outil. */
 export function approvalWords(approval: Asked, t: MissionTexts, want?: string): ApprovalWords {
   const actor = approval.askedBy === "runner" ? t.taskforce : t.agent;
   const known = isAction(approval.action, t) ? t.actions[approval.action] : null;
   const words = known ?? t.actions.other;
+  if (!known && approval.askedBy === "runner" && approval.tool === PROJECT_TESTS) {
+    const tests = t.projectTests;
+    const command = namedCommand(approval.summary);
+    return {
+      title: `${actor} ${t.wantsTo} ${want ?? `${words.want} ${approval.tool}`}`,
+      will: fillText(tests.will, { command: command ?? tests.command }),
+      why: approval.reason?.trim() || tests.why,
+      ifRefused: tests.ifRefused,
+      openCommand: command === null,
+      kept: tests.kept,
+    };
+  }
   // Un fichier hors de la copie ne se dit jamais « dans la copie » (R159 de #567, M5).
   const outside = "willOutside" in words && OUTSIDE.test(approval.summary ?? "");
   return {
@@ -61,24 +96,46 @@ export function visibilityUnknown(approval: Pick<DeliveryRunApproval, "action" |
 /** Au-delà, la poussée se demande seule : la carte ne montrerait pas tout ce qui part (`DeliveryAgreements`). */
 const MAX_COMMITS = 100;
 
+/** Ce qui part, morceau par morceau : la phrase de tête et ses pastilles disent les mêmes. */
+export interface LeavesParts {
+  /** « 4 commits » ; null quand la carte ne sait pas combien. */
+  readonly commits: string | null;
+  /** « 3 files » ; null quand le runner ne le dit pas. */
+  readonly files: string | null;
+  /** « public », « private » ou « visibility unknown ». */
+  readonly visibility: string;
+}
+
 /**
- * La première ligne d'une carte de livraison, avant le texte de la pull request : ce qui part, en dix secondes. « 1 commit,
- * 3 files, from tf/web-12 into main on acme/web, public » : la branche part sous son nom, et la pull request propose de la
- * fusionner dans la base. Le nombre de fichiers manque quand le runner ne le dit pas, la branche quand le serveur ne la dit pas.
- * `unshown` : une pull request qui se demande seule après une poussée dont les commits ne tenaient pas sur la carte ; elle ne
- * les liste pas, et dit combien partent.
+ * Les nombres et la visibilité de ce qui part. `unshown` : une pull request qui se demande seule après une poussée dont les
+ * commits ne tenaient pas sur la carte ; elle ne les liste pas, et dit combien partent.
  */
-export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts, unshown?: number | null): string {
+export function leavesParts(delivery: PullRequestDelivery, t: MissionTexts, unshown?: number | null): LeavesParts {
   const w = t.delivery.leaves;
   const listed = delivery.commits?.length ?? 0;
   const commits = listed > 0 ? listed : unshown && unshown > 0 ? unshown : 0;
   const files = delivery.files;
-  const visibility = delivery.visibility === "public" ? w.public : delivery.visibility === "private" ? w.private : w.unknown;
+  return {
+    commits: commits > 0 ? (commits === 1 ? w.commitOne : fillText(w.commits, { count: commits.toLocaleString("en-US") })) : null,
+    files: typeof files === "number" ? (files === 1 ? w.fileOne : fillText(w.files, { count: files.toLocaleString("en-US") })) : null,
+    visibility: delivery.visibility === "public" ? w.public : delivery.visibility === "private" ? w.private : w.unknown,
+  };
+}
+
+/**
+ * La première ligne d'une carte de livraison, avant le texte de la pull request : ce qui part, en dix secondes. « 1 commit,
+ * 3 files, from tf/web-12 into main on acme/web, public » : la branche part sous son nom, et la pull request propose de la
+ * fusionner dans la base. Le nombre de fichiers manque quand le runner ne le dit pas, la branche quand le serveur ne la dit pas.
+ */
+export function leavesLine(delivery: PullRequestDelivery, t: MissionTexts, unshown?: number | null): string {
+  const w = t.delivery.leaves;
+  const { commits, files, visibility } = leavesParts(delivery, t, unshown);
+  const base = namedPlainly(delivery.base);
+  const repo = namedPlainly(delivery.repo);
   return [
-    commits > 0 ? (commits === 1 ? w.commitOne : fillText(w.commits, { count: commits.toLocaleString("en-US") })) : null,
-    typeof files === "number" ? (files === 1 ? w.fileOne : fillText(w.files, { count: files.toLocaleString("en-US") })) : null,
-    delivery.branch ? fillText(w.fromInto, { branch: delivery.branch, base: delivery.base, repo: delivery.repo })
-      : fillText(w.into, { base: delivery.base, repo: delivery.repo }),
+    commits,
+    files,
+    delivery.branch ? fillText(w.fromInto, { branch: namedPlainly(delivery.branch), base, repo }) : fillText(w.into, { base, repo }),
     visibility,
   ].filter((part): part is string => part !== null).join(", ");
 }
@@ -137,7 +194,7 @@ export function visibilityAgainLine(approval: Pick<DeliveryRunApproval, "action"
 
 /** Le délai avant qu'une demande sans réponse vaille refus, en minutes entières. */
 export function deadlineText(minutesLeft: number, t: MissionTexts): string {
-  return minutesLeft <= 1 ? t.noAnswerSoon : t.noAnswerMeansNo.replace("{minutes}", String(minutesLeft));
+  return minutesLeft <= 1 ? t.noAnswerSoon : fillText(t.noAnswerMeansNo, { minutes: minutesLeft });
 }
 
 /** Ce qu'une demande dit des personnes qu'une règle de l'entreprise lui demande (R98). */
@@ -187,9 +244,9 @@ export function approvalOutcome(
   const who = namesText(decidersOf(approval, t), t.and);
   switch (approval.status) {
     case "ALLOWED":
-      return (approval.scope === "MISSION" ? t.outcomeAllowedForMission : t.outcomeAllowed).replace("{who}", who);
+      return fillText(approval.scope === "MISSION" ? t.outcomeAllowedForMission : t.outcomeAllowed, { who });
     case "DENIED":
-      return t.outcomeRefused.replace("{who}", who);
+      return fillText(t.outcomeRefused, { who });
     case "EXPIRED":
       return t.outcomeNoAnswer;
     default:

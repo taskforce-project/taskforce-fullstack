@@ -15,7 +15,7 @@ export function AiChartCard({ slug, card, refreshToken }: DashboardCardBodyProps
   return (
     <div className="flex h-full flex-col p-4 pb-2">
       {spec.description && (
-        <p className="mb-2 line-clamp-1 text-[11px] text-muted-foreground">{spec.description}</p>
+        <p className="mb-2 line-clamp-1 text-2xs text-muted-foreground">{spec.description}</p>
       )}
       <div className="min-h-0 w-full flex-1">
         <DashboardSpecChart slug={slug} spec={spec} refreshToken={refreshToken} />

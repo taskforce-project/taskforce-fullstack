@@ -69,7 +69,7 @@ export function PickList({ id, options, active, searching, onPick, onActive, cla
       id={id}
       role="listbox"
       aria-label={t.listLabel}
-      className={cn("max-h-72 overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-lg", className)}
+      className={cn("max-h-72 overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-window", className)}
     >
       {options.length === 0 && (
         <p className="px-2 py-1.5 text-sm text-muted-foreground">{searching ? t.searching : t.attachNone}</p>
@@ -95,7 +95,7 @@ export function PickList({ id, options, active, searching, onPick, onActive, cla
                 className={cn(
                   "flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm transition-colors duration-150 motion-reduce:transition-none",
                   // L'option qu'Entrée choisirait : un filet à gauche, à 3:1 au moins sur son fond et sur la liste.
-                  index === active ? "bg-tint-blue text-foreground shadow-[inset_3px_0_0_var(--ink-blue)]" : "text-foreground/90",
+                  index === active ? "bg-tint-blue text-foreground shadow-[inset_3px_0_0_var(--ink-blue)]" : "text-foreground",
                 )}
               >
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

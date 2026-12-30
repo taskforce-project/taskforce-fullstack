@@ -115,7 +115,7 @@ export function DesktopSignIn() {
         <Button className="w-full" disabled={busy} onClick={() => void onContinue()}>
           {busy ? (<><Loader2 className="size-4 animate-spin" />{t.auth.ui.desktopOpening}</>) : t.auth.ui.desktopContinue}
         </Button>
-        <button type="button" className="auth-link-muted mx-auto block text-[11px]" disabled={busy} onClick={() => void logout()}>
+        <button type="button" className="auth-link-muted mx-auto block text-2xs" disabled={busy} onClick={() => void logout()}>
           {t.auth.ui.desktopUseAnother}
         </button>
       </div>

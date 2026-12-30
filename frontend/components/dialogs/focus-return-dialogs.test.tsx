@@ -41,7 +41,7 @@ function Page({ dialog }: Readonly<{ dialog: Opened }>) {
 describe("Dialogs that the page's state opens", () => {
   it.each<[string, Role, Opened]>([
     ["Add a card", "dialog", (open, onOpenChange) => <AddCardDialog slug="acme" open={open} onOpenChange={onOpenChange} />],
-    ["Edit operation", "dialog", (open, onOpenChange) => (
+    ["Edit project", "dialog", (open, onOpenChange) => (
       <EditProjectDialog project={project} slug="acme" open={open} onOpenChange={onOpenChange} />
     )],
     ["What is this project for?", "dialog", (open, onOpenChange) => (

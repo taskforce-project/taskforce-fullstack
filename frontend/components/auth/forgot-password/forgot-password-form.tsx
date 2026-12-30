@@ -148,7 +148,7 @@ export function ForgotPasswordForm({
           <h1 className="auth-title">{t.auth.ui.codeSentTitle}</h1>
           <p className="auth-subtitle">
             {t.auth.ui.codeSentSubtitle.split("{email}")[0]}
-            <strong style={{ color: "var(--label-secondary)" }}>{email}</strong>
+            <strong className="text-muted-foreground">{email}</strong>
             {t.auth.ui.codeSentSubtitle.split("{email}")[1]}
           </p>
 
@@ -210,7 +210,7 @@ export function ForgotPasswordForm({
             </Button>
           </form>
 
-          <p className="mt-4 text-center text-xs" style={{ color: "var(--label-tertiary)" }}>
+          <p className="mt-4 text-center text-xs text-subtle">
             {t.auth.ui.codeNotReceived}{" "}
             <button
               type="button"

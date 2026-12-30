@@ -46,7 +46,7 @@ function CallLine({ call }: { call: EvalDraftCall }) {
         <span className={status.tone}>{status.label}</span>
         {call.read && <span className="text-muted-foreground">· kept for the replay</span>}
       </p>
-      <p className="truncate font-mono text-[11px] text-muted-foreground" title={call.arguments}>{call.arguments}</p>
+      <p className="truncate font-mono text-2xs text-muted-foreground" title={call.arguments}>{call.arguments}</p>
     </li>
   )
 }
@@ -135,7 +135,7 @@ export function EvalCaseDialog({
   const setArg = (index: number, patch: Partial<ArgRow>) =>
     setArgs((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 
-  const label = "text-xs font-medium uppercase tracking-wide text-muted-foreground"
+  const label = "text-xs font-medium text-muted-foreground"
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -217,14 +217,14 @@ export function EvalCaseDialog({
                         className="flex-1 font-mono text-xs" onChange={(e) => setArg(i, { values: e.target.value })} />
                       <button type="button" aria-label="Remove this argument"
                         onClick={() => setArgs((rows) => rows.filter((_, j) => j !== i))}
-                        className="rounded p-1 text-muted-foreground hover:text-foreground">
+                        className="rounded-sm p-1 text-muted-foreground hover:text-foreground">
                         <X className="size-3.5" />
                       </button>
                     </div>
                   ))}
                   {args.length < 10 && (
                     <button type="button" onClick={() => setArgs((rows) => [...rows, { key: "", values: "" }])}
-                      className="flex w-fit items-center gap-1 text-xs font-medium text-primary hover:underline">
+                      className="flex w-fit items-center gap-1 text-xs font-medium text-ink-blue hover:underline">
                       <Plus className="size-3" /> Add an argument
                     </button>
                   )}

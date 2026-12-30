@@ -19,7 +19,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { getAvatarUrl } from "@/lib/utils/avatar";
 import { ACCOUNT_ONLY } from "@/lib/account-only";
+import { CONSTANTS_EN } from "@/lib/constants_en";
 import { IS_DESKTOP } from "@/lib/desktop";
+import { cn } from "@/lib/utils";
 
 /**
  * Wizard d'onboarding - universel (tous les comptes, au 1ᵉʳ login), sautable.
@@ -280,7 +282,7 @@ function OnboardingWizard() {
         {/* Si l'intro joue, elle couvre déjà tout → pas de spinner (sinon il « clignoterait » dessous). */}
         {!showIntro && (
           <div className="grid min-h-svh place-items-center">
-            <Loader2 className="h-6 w-6 animate-spin" style={{ color: "var(--label-tertiary)" }} />
+            <Loader2 className="h-6 w-6 animate-spin text-subtle" />
           </div>
         )}
         {showIntro && <LoginIntro phase="reveal" onDone={() => setShowIntro(false)} />}
@@ -347,17 +349,17 @@ function OnboardingWizard() {
         {step === 1 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-xl font-semibold" style={{ color: "var(--label-primary)" }}>
+              <h1 className="text-xl font-semibold text-foreground">
                 Welcome{user?.firstName ? `, ${user.firstName}` : ""} 👋
               </h1>
-              <p className="mt-1 text-sm" style={{ color: "var(--label-tertiary)" }}>
+              <p className="mt-1 text-sm text-subtle">
                 {IS_DESKTOP
                   ? "A minute to set up TaskForce on this computer."
                   : "Two minutes to personalize TaskForce and power smart assignment."}
               </p>
             </div>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
+              <span className="mb-1.5 block text-sm font-medium text-muted-foreground">
                 What&apos;s your role?
               </span>
               <Input
@@ -367,8 +369,8 @@ function OnboardingWizard() {
               />
             </label>
             <div>
-              <span className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
-                Seniority <span style={{ color: "var(--label-quaternary)" }}>(optional)</span>
+              <span className="mb-1.5 block text-sm font-medium text-muted-foreground">
+                Seniority <span className="text-subtle">(optional)</span>
               </span>
               <div className="flex flex-wrap gap-2">
                 {SENIORITIES.map((s) => (
@@ -376,12 +378,13 @@ function OnboardingWizard() {
                     key={s.value}
                     type="button"
                     onClick={() => setSeniority((cur) => (cur === s.value ? null : s.value))}
-                    className="rounded-full border px-3 py-1.5 text-sm transition-colors"
-                    style={
+                    aria-pressed={seniority === s.value}
+                    className={cn(
+                      "rounded-full px-3 py-1.5 text-sm transition-colors",
                       seniority === s.value
-                        ? { borderColor: "var(--primary)", background: "var(--primary)", color: "var(--primary-foreground)" }
-                        : { borderColor: "var(--border)", color: "var(--label-secondary)" }
-                    }
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-soft text-muted-foreground hover:bg-soft-hover hover:text-foreground"
+                    )}
                   >
                     {s.label}
                   </button>
@@ -395,22 +398,22 @@ function OnboardingWizard() {
         {step === 2 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-xl font-semibold" style={{ color: "var(--label-primary)" }}>
+              <h1 className="text-xl font-semibold text-foreground">
                 Your skills
               </h1>
-              <p className="mt-1 text-sm" style={{ color: "var(--label-tertiary)" }}>
+              <p className="mt-1 text-sm text-subtle">
                 They help TaskForce suggest the right tasks for you. Add them, or let Cortex suggest some.
               </p>
             </div>
 
             {/* Suggestions - lancées automatiquement à l'arrivée sur l'étape (cf. useEffect). */}
             <div>
-              <div className="mb-2 flex items-center gap-2 text-xs" style={{ color: "var(--label-tertiary)" }}>
+              <div className="mb-2 flex items-center gap-2 text-xs text-subtle">
                 {loadingSuggestions ? (
                   <ThinkingBar phases={SUGGESTION_PHASES} />
                 ) : (
                   <>
-                    <Sparkles className="h-3.5 w-3.5" style={{ color: "var(--primary)" }} />
+                    <Sparkles className="h-3.5 w-3.5 text-ink-blue" />
                     <span>
                       Suggested by Cortex{suggestedFor ? ` for “${suggestedFor}”` : ""} - click to add
                     </span>
@@ -435,8 +438,7 @@ function OnboardingWizard() {
                         key={s}
                         type="button"
                         onClick={() => addSkill(s)}
-                        className="inline-flex items-center gap-1 rounded-full border border-dashed px-3 py-1 text-sm transition-colors hover:opacity-80"
-                        style={{ borderColor: "var(--primary)", color: "var(--primary)" }}
+                        className="inline-flex items-center gap-1 rounded-full bg-soft px-3 py-1 text-sm text-foreground transition-colors hover:bg-soft-hover"
                       >
                         <Plus className="h-3 w-3" /> {s}
                       </button>
@@ -446,7 +448,7 @@ function OnboardingWizard() {
             </div>
 
             <div>
-              <label className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
+              <label className="mb-1.5 block text-sm font-medium text-muted-foreground">
                 Add a skill
               </label>
               <div className="relative">
@@ -464,8 +466,7 @@ function OnboardingWizard() {
                 />
                 {/* Indice clavier : rappelle qu'on valide avec Entrée. */}
                 <kbd
-                  className="pointer-events-none absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium"
-                  style={{ borderColor: "var(--border)", background: "var(--muted)", color: "var(--label-tertiary)" }}
+                  className="pointer-events-none absolute right-2 top-1/2 inline-flex -translate-y-1/2 items-center gap-1 rounded-sm bg-block px-1.5 py-0.5 text-2xs font-medium text-muted-foreground"
                 >
                   ↵ Enter
                 </kbd>
@@ -475,8 +476,7 @@ function OnboardingWizard() {
                   {skills.map((s) => (
                     <span
                       key={s}
-                      className="inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm"
-                      style={{ background: "var(--accent)", color: "var(--accent-foreground)" }}
+                      className="inline-flex items-center gap-1 rounded-full bg-block px-3 py-1 text-sm text-foreground"
                     >
                       {s}
                       <button type="button" onClick={() => removeSkill(s)} aria-label={`Remove ${s}`}>
@@ -490,8 +490,8 @@ function OnboardingWizard() {
 
             <div className="grid grid-cols-2 gap-4">
               <label className="block">
-                <span className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
-                  Capacity (h/wk) <span style={{ color: "var(--label-quaternary)" }}>opt.</span>
+                <span className="mb-1.5 block text-sm font-medium text-muted-foreground">
+                  Capacity (h/wk) <span className="text-subtle">opt.</span>
                 </span>
                 <Input
                   value={capacity}
@@ -503,8 +503,8 @@ function OnboardingWizard() {
             </div>
 
             <label className="block">
-              <span className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
-                In one sentence <span style={{ color: "var(--label-quaternary)" }}>(optional)</span>
+              <span className="mb-1.5 block text-sm font-medium text-muted-foreground">
+                In one sentence <span className="text-subtle">(optional)</span>
               </span>
               <Textarea
                 value={bio}
@@ -521,17 +521,17 @@ function OnboardingWizard() {
         {step === 3 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-xl font-semibold" style={{ color: "var(--label-primary)" }}>
+              <h1 className="text-xl font-semibold text-foreground">
                 Your workspace
               </h1>
-              <p className="mt-1 text-sm" style={{ color: "var(--label-tertiary)" }}>
+              <p className="mt-1 text-sm text-subtle">
                 {IS_DESKTOP
                   ? "Name your workspace. You can change it later."
                   : "Name your workspace and invite your team (you can do this later)."}
               </p>
             </div>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
+              <span className="mb-1.5 block text-sm font-medium text-muted-foreground">
                 Workspace name
               </span>
               <Input
@@ -541,8 +541,8 @@ function OnboardingWizard() {
               />
             </label>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
-                What does your company / team do? <span style={{ color: "var(--label-quaternary)" }}>(optional)</span>
+              <span className="mb-1.5 block text-sm font-medium text-muted-foreground">
+                What does your company / team do? <span className="text-subtle">(optional)</span>
               </span>
               <Textarea
                 value={activity}
@@ -551,14 +551,14 @@ function OnboardingWizard() {
                 rows={2}
                 maxLength={500}
               />
-              <span className="mt-1 block text-xs" style={{ color: "var(--label-quaternary)" }}>
+              <span className="mt-1 block text-xs text-subtle">
                 One sentence. It gives the AI your context.
               </span>
             </label>
             {!IS_DESKTOP && (
               <div>
-                <span className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
-                  Invite teammates <span style={{ color: "var(--label-quaternary)" }}>(optional)</span>
+                <span className="mb-1.5 block text-sm font-medium text-muted-foreground">
+                  Invite teammates <span className="text-subtle">(optional)</span>
                 </span>
                 <div className="flex gap-2">
                   <Input
@@ -582,8 +582,7 @@ function OnboardingWizard() {
                     {invites.map((email) => (
                       <li
                         key={email}
-                        className="flex items-center justify-between rounded-lg border px-3 py-1.5 text-sm"
-                        style={{ borderColor: "var(--border)", color: "var(--label-secondary)" }}
+                        className="flex items-center justify-between rounded-md bg-block-soft px-3 py-1.5 text-sm text-muted-foreground"
                       >
                         {email}
                         <button
@@ -606,21 +605,21 @@ function OnboardingWizard() {
         {step === 4 && (
           <div className="space-y-5">
             <div>
-              <h1 className="text-xl font-semibold" style={{ color: "var(--label-primary)" }}>
+              <h1 className="text-xl font-semibold text-foreground">
                 A first project?
               </h1>
-              <p className="mt-1 text-sm" style={{ color: "var(--label-tertiary)" }}>
+              <p className="mt-1 text-sm text-subtle">
                 Optional - you can also create it later from the dashboard.
               </p>
             </div>
             <label className="block">
-              <span className="mb-1.5 block text-sm font-medium" style={{ color: "var(--label-secondary)" }}>
+              <span className="mb-1.5 block text-sm font-medium text-muted-foreground">
                 Project name
               </span>
               <Input
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
-                placeholder="e.g. Website redesign, Sprint 1…"
+                placeholder={CONSTANTS_EN.projects.nameExample}
               />
             </label>
           </div>

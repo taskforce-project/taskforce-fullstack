@@ -142,15 +142,14 @@ export function ProjectIconPicker({ value, onChange }: Readonly<ProjectIconPicke
           <button
             type="button"
             className={cn(
-              "relative group rounded-xl border-2 border-dashed border-border bg-muted",
-              "hover:border-primary/60 hover:bg-muted/70 transition-all cursor-pointer",
+              "relative group cursor-pointer rounded-lg bg-block-soft transition-colors hover:bg-block-hover",
               "flex flex-col items-center justify-center gap-1 w-20 h-16 shrink-0",
-              open && "border-primary/60"
+              open && "bg-block-hover"
             )}
             title="Choose icon or upload image"
           >
             <ProjectIcon iconUrl={value} size={28} className="rounded-md border-0 bg-transparent" />
-            <span className="text-[10px] text-muted-foreground group-hover:text-foreground transition-colors">
+            <span className="text-2xs text-muted-foreground group-hover:text-foreground transition-colors">
               {value ? "Change" : "Choose"}
             </span>
           </button>
@@ -164,7 +163,7 @@ export function ProjectIconPicker({ value, onChange }: Readonly<ProjectIconPicke
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-border">
+        <div className="flex items-center justify-between px-3 pt-2.5">
           <div className="flex gap-1">
             {(["icons", "upload"] as Tab[]).map((t) => (
               <button
@@ -172,10 +171,10 @@ export function ProjectIconPicker({ value, onChange }: Readonly<ProjectIconPicke
                 type="button"
                 onClick={() => setTab(t)}
                 className={cn(
-                  "px-2.5 py-0.5 rounded-md text-xs font-medium transition-colors capitalize",
+                  "rounded-full px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
                   tab === t
                     ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground hover:bg-accent"
+                    : "text-muted-foreground hover:bg-soft hover:text-foreground"
                 )}
               >
                 {t === "icons" ? "Icons" : "Upload"}
@@ -205,7 +204,7 @@ export function ProjectIconPicker({ value, onChange }: Readonly<ProjectIconPicke
                 onClick={() => handleIconSelect(name)}
                 className={cn(
                   "flex items-center justify-center rounded-md p-1.5 hover:bg-accent transition-colors",
-                  value === `lucide:${name}` && "bg-primary/15 ring-1 ring-primary/40"
+                  value === `lucide:${name}` && "bg-soft ring-1 ring-inset ring-primary"
                 )}
               >
                 <Icon className="size-4 text-foreground" />
@@ -225,7 +224,7 @@ export function ProjectIconPicker({ value, onChange }: Readonly<ProjectIconPicke
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              className="flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed border-border p-4 text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground transition-colors cursor-pointer"
+              className="flex flex-col items-center justify-center gap-2 cursor-pointer rounded-md bg-block-soft p-4 text-sm text-muted-foreground transition-colors hover:bg-block-hover hover:text-foreground"
             >
               <Upload className="size-5" />
               <span>Click to upload image</span>

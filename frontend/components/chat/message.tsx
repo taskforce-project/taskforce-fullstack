@@ -29,7 +29,7 @@ export function Message({ role, content, children, className }: MessageProps) {
   return (
     <div className={cn("mb-3 flex gap-2", isUser ? "justify-end" : "", className)}>
       {!isUser && (
-        <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+        <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-lg bg-soft">
           <Sparkles className="size-3 text-primary" />
         </div>
       )}

@@ -60,12 +60,13 @@ function CatPill({ active, onClick, children }: Readonly<{ active: boolean; onCl
   return (
     <button
       type="button"
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-soft px-3 py-1 text-xs font-medium transition-colors",
         active
-          ? "border-foreground/20 bg-foreground/10 text-foreground"
-          : "border-border text-muted-foreground hover:border-foreground/20 hover:text-foreground",
+          ? "text-foreground ring-1 ring-inset ring-primary"
+          : "text-muted-foreground hover:bg-soft-hover hover:text-foreground",
       )}
     >
       {children}
@@ -238,17 +239,17 @@ function CardState({ tool, manager }: Readonly<{ tool: ConnectorView; manager: b
   // Un outil que l'éditeur ferme encore ne promet pas un chemin qu'il ne tient pas (R15).
   // Les petites étiquettes gardent le contraste du texte secondaire, 4,5:1 au moins (axe-core, R161).
   if (tool.blocked && !tool.connected) {
-    return <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{c.notAvailable}</span>
+    return <span className="text-xs font-medium text-muted-foreground">{c.notAvailable}</span>
   }
   // L'accès que la carte montre : la native, ou le second accès quand lui seul a une connexion (sa portée, son compte).
   const shown = shownAccess(tool)
   const live = liveShown(tool)
-  const shared = shown.scope === "WORKSPACE" ? <span className="text-[10px] text-muted-foreground">{c.shared}</span> : null
+  const shared = shown.scope === "WORKSPACE" ? <span className="text-2xs text-muted-foreground">{c.shared}</span> : null
   if (isConnected(tool)) {
     return (
       <span className="flex flex-col items-end gap-0.5">
         <Badge variant="outline" title={shown.accountLabel ? c.connectedAs.replace("{account}", shown.accountLabel) : undefined}
-               className="gap-1 border-shape-green/25 bg-shape-green/10 text-[10px] text-ink-green">
+               className="gap-1 bg-tint-green text-2xs text-ink-green">
           <Check className="size-3" /> {connectedLabel(tool, c)}
         </Badge>
         {shared}
@@ -261,14 +262,14 @@ function CardState({ tool, manager }: Readonly<{ tool: ConnectorView; manager: b
       : (live ? c.liveWaitingForAdmin : c.waitingForAdmin)
     return (
       <span className="flex flex-col items-end gap-0.5">
-        <Badge variant="outline" className="gap-1 border-shape-yellow/25 bg-shape-yellow/10 text-[10px] text-ink-yellow">
+        <Badge variant="outline" className="gap-1 bg-tint-yellow text-2xs text-ink-yellow">
           <AlertTriangle className="size-3" /> {words}
         </Badge>
         {shared}
       </span>
     )
   }
-  return <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{cardPathLabel(tool, t, IS_DESKTOP, c, manager)}</span>
+  return <span className="text-xs font-medium text-muted-foreground">{cardPathLabel(tool, t, IS_DESKTOP, c, manager)}</span>
 }
 
 /**
@@ -451,9 +452,9 @@ export function IntegrationsCatalog({ slug }: Readonly<{ slug: string }>) {
           groups.map((group) => {
             const folded = folds(filters, group.tools.length)
             return (
-              <section key={group.category} className="flex flex-col gap-3">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.label}</h4>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <section key={group.category} className="@container flex flex-col gap-3">
+                <h4 className="text-xs font-semibold text-muted-foreground">{group.label}</h4>
+                <div className="grid grid-cols-1 gap-3 @min-[520px]:grid-cols-2 @min-[860px]:grid-cols-3">
                   {(folded ? group.tools.slice(0, FOLDED_COUNT) : group.tools).map((tool) => (
                     <ConnectorCard key={tool.key} tool={tool} manager={manager} onOpenDetail={() => setDetailKey(tool.key)}
                                    onConnect={() => openConnection(tool)} />
@@ -506,10 +507,10 @@ function ConnectorCard({ tool, manager, onOpenDetail, onConnect }: Readonly<{
   const caps = shownCapabilities(tool)
   const action = cardAction(tool, t, IS_DESKTOP, c, manager)
   return (
-    <div className="relative flex flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left transition-all focus-within:border-foreground/20 hover:border-foreground/20 hover:shadow-sm">
+    <div className="relative flex flex-col gap-3 rounded-lg p-4 text-left transition-all bg-card shadow-card hover:shadow-raised">
       {/* Ligne haute : logo + état */}
       <div className="flex items-start justify-between gap-2">
-        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-2 text-[11px]">
+        <div className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 text-2xs bg-block">
           <BrandLogo slug={tool.key} name={tool.name} className="size-full" />
         </div>
         <CardState tool={tool} manager={manager} />
@@ -524,7 +525,7 @@ function ConnectorCard({ tool, manager, onOpenDetail, onConnect }: Readonly<{
       {caps.length > 0 && (
         <div className="flex min-w-0 flex-wrap gap-1">
           {caps.map((cap) => (
-            <span key={cap} className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+            <span key={cap} className="rounded-sm bg-muted px-1.5 py-0.5 text-2xs font-medium text-muted-foreground">
               {capabilityOf(cap, t).label}
             </span>
           ))}
@@ -589,14 +590,14 @@ function ConnectorDetailView({
       {/* En-tête : sur un écran étroit, le bouton passe sous la description au lieu de la serrer (R161). */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted p-2">
+          <div className="flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 bg-block">
             <BrandLogo slug={tool.key} name={tool.name} className="size-full" />
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-lg font-semibold text-foreground">{tool.name}</h3>
               {connected && (
-                <Badge variant="outline" className="gap-1 border-shape-green/25 bg-shape-green/10 text-[10px] text-ink-green">
+                <Badge variant="outline" className="gap-1 bg-tint-green text-2xs text-ink-green">
                   <Check className="size-3" /> {connectedLabel(tool, c)}
                 </Badge>
               )}
@@ -615,7 +616,7 @@ function ConnectorDetailView({
       {/* Ce que ça permet */}
       {lines.length > 0 && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">What this integration can do</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">What this integration can do</h4>
           <ul className="flex flex-col gap-1.5">
             {lines.map((line) => (
               <li key={line.text} className="flex items-start gap-2 text-sm text-foreground">
@@ -629,7 +630,7 @@ function ConnectorDetailView({
 
       {/* Connexion : une phrase simple par chemin ; un outil que l'éditeur ferme encore dit pourquoi (R15, R160) */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Connection</h4>
+        <h4 className="text-xs font-semibold text-muted-foreground">Connection</h4>
         <p className="text-sm text-muted-foreground">
           <span className="font-medium text-foreground">{tool.blocked && !tool.connected ? c.notAvailable : connection.label}</span>
           {`: ${tool.blocked && !tool.connected ? tool.blocked : connection.help}`}
@@ -641,7 +642,7 @@ function ConnectorDetailView({
           </p>
         )}
         {tool.setupHint && tool.authType === "API_KEY" && (
-          <div className="flex gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+          <div className="flex gap-2 rounded-md p-3 text-xs leading-relaxed text-muted-foreground bg-block-soft">
             <Info className="mt-0.5 size-3.5 shrink-0" />
             <span>{tool.setupHint}</span>
           </div>
@@ -650,24 +651,24 @@ function ConnectorDetailView({
 
       {/* Catégorie */}
       <section className="flex flex-col gap-2">
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Category</h4>
+        <h4 className="text-xs font-semibold text-muted-foreground">Category</h4>
         <Badge variant="secondary" className="w-fit font-normal">{categoryLabel}</Badge>
       </section>
 
       {/* Liens réels */}
       {(tool.websiteUrl || tool.docsUrl) && (
         <section className="flex flex-col gap-2">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Links</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">Links</h4>
           <div className="flex flex-wrap gap-2">
             {tool.websiteUrl && (
               <a href={tool.websiteUrl} target="_blank" rel="noopener noreferrer"
-                 className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground transition-colors rounded-full bg-soft hover:bg-soft-hover">
                 <Globe className="size-3.5" /> Official site <ExternalLink className="size-3 text-muted-foreground" />
               </a>
             )}
             {tool.docsUrl && (
               <a href={tool.docsUrl} target="_blank" rel="noopener noreferrer"
-                 className="inline-flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted">
+                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-foreground transition-colors rounded-full bg-soft hover:bg-soft-hover">
                 <BookOpen className="size-3.5" /> Documentation <ExternalLink className="size-3 text-muted-foreground" />
               </a>
             )}
@@ -765,7 +766,7 @@ function LiveAccessRow({ tool, onOpen }: Readonly<{ tool: ConnectorView; onOpen:
         : live.state === "WAITING_FOR_ADMIN" ? c.seeWhatToSend
           : c.liveConnect
   return (
-    <section className="flex flex-col gap-2 rounded-md border border-border p-3 sm:flex-row sm:items-start sm:justify-between">
+    <section className="flex flex-col gap-2 rounded-md p-3 sm:flex-row sm:items-start sm:justify-between bg-block-soft">
       <div className="min-w-0">
         <p className="text-sm font-medium text-foreground">{fillText(c.liveTitle, { name: tool.name })}</p>
         <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{state}</p>
@@ -832,7 +833,7 @@ function DesktopGitHubPanel({ second }: Readonly<{ second?: React.ReactNode }>) 
   return (
     <div className="flex flex-col gap-3">
       {github?.signedIn && (
-        <div className="flex items-center gap-2 rounded-md border border-shape-green/25 bg-shape-green/10 p-3 text-xs text-ink-green">
+        <div className="flex items-center gap-2 rounded-md bg-tint-green p-3 text-xs text-ink-green">
           <Check className="size-4 shrink-0" />
           <span>{github.login ? t.githubCliSignedIn.replace("{login}", github.login) : t.githubCliSignedInNoLogin}</span>
         </div>
@@ -880,7 +881,7 @@ function NativeOAuthPanel({ slug, tool, manager, onClose, second }: PanelProps) 
   return (
     <div className="flex flex-col gap-3">
       {failure && <FailureNote failure={failure} name={tool.name} />}
-      <div className="flex items-center gap-2 rounded-md border border-shape-green/25 bg-shape-green/10 p-3 text-xs text-ink-green">
+      <div className="flex items-center gap-2 rounded-md bg-tint-green p-3 text-xs text-ink-green">
         <Check className="size-4 shrink-0" />
         <span>{fillText(c.nativeConnected, { name: tool.name })}</span>
       </div>
@@ -891,7 +892,7 @@ function NativeOAuthPanel({ slug, tool, manager, onClose, second }: PanelProps) 
       {manager && (
         <DialogFooter>
           <Button variant="outline" size="sm"
-                  className="h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                  className="h-8 text-xs text-destructive hover:bg-tint-red"
                   onClick={() => setConfirming(true)} disabled={busy}>
             {busy && <Loader2 className="size-3.5 animate-spin" />} Disconnect
           </Button>
@@ -988,7 +989,7 @@ function PlaneForm({ slug, tool, manager, onClose, onChanged, second }: PanelPro
       <div className="flex flex-col gap-3">
         {second}
         {tool.setupHint && (
-          <div className="flex gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
+          <div className="flex gap-2 rounded-md p-3 text-xs leading-relaxed text-muted-foreground bg-block-soft">
             <Info className="mt-0.5 size-3.5 shrink-0" />
             <span>
               {tool.setupHint}
@@ -1045,7 +1046,7 @@ function PlaneForm({ slug, tool, manager, onClose, onChanged, second }: PanelPro
       </label>
       <DialogFooter className="sm:justify-between">
         <Button variant="outline" size="sm"
-                className="h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                className="h-8 text-xs text-destructive hover:bg-tint-red"
                 onClick={handleDisconnect}>
           Disconnect
         </Button>
@@ -1169,12 +1170,12 @@ function McpServerForm({
       <div className="flex flex-col gap-3">
         {status.reachable ? (
           <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-shape-green/25 bg-shape-green/10 p-3 text-xs text-ink-green">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-tint-green p-3 text-xs text-ink-green">
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <Check className="size-4 shrink-0" /> Connected, {status.tools.length} tool(s) available
               </span>
               {status.tools.length > 0 && (
-                <Button variant="outline" size="sm" className="h-7 gap-1.5 text-[11px]" onClick={toggleConsole}>
+                <Button variant="outline" size="sm" className="h-7 gap-1.5 text-2xs" onClick={toggleConsole}>
                   <Terminal className="size-3" /> {showConsole ? "Hide actions" : "Run an action"}
                 </Button>
               )}
@@ -1184,11 +1185,11 @@ function McpServerForm({
             ) : status.tools.length > 0 && (
               <div className="flex flex-wrap gap-1">
                 {status.tools.slice(0, 8).map((t) => (
-                  <span key={t} className="inline-flex items-center gap-1 rounded bg-shape-green/15 px-1.5 py-0.5 text-[11px] text-ink-green">
+                  <span key={t} className="inline-flex items-center gap-1 rounded-sm bg-tint-green px-1.5 py-0.5 text-2xs text-ink-green">
                     <Wrench className="size-3" /> {t}
                   </span>
                 ))}
-                {status.tools.length > 8 && <span className="self-center text-[11px] text-muted-foreground">+{status.tools.length - 8} more</span>}
+                {status.tools.length > 8 && <span className="self-center text-2xs text-muted-foreground">+{status.tools.length - 8} more</span>}
               </div>
             )}
           </div>
@@ -1199,11 +1200,11 @@ function McpServerForm({
         {failure && <FailureNote failure={failure} name={tool.name} />}
         <DialogFooter className="sm:justify-between">
           <Button variant="outline" size="sm"
-                  className="h-8 text-xs text-destructive border-destructive/30 hover:bg-destructive/10"
+                  className="h-8 text-xs text-destructive hover:bg-tint-red"
                   onClick={handleDisconnect} disabled={busy}>
             Disconnect
           </Button>
-          <span className="max-w-[55%] self-center truncate text-[11px] text-muted-foreground" title={status.host ?? undefined}>
+          <span className="max-w-[55%] self-center truncate text-2xs text-muted-foreground" title={status.host ?? undefined}>
             {status.host}
           </span>
         </DialogFooter>
@@ -1213,7 +1214,7 @@ function McpServerForm({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex gap-2 rounded-md border border-primary/25 bg-primary/5 p-3 text-xs leading-relaxed text-muted-foreground">
+      <div className="flex gap-2 rounded-md bg-muted p-3 text-xs leading-relaxed text-muted-foreground">
         <Server className="mt-0.5 size-3.5 shrink-0 text-primary" />
         <span>
           {isNew ? "Any tool with an MCP server" : <><span className="font-medium text-foreground">{tool.name}</span>&apos;s MCP server</>}
@@ -1231,12 +1232,12 @@ function McpServerForm({
         <span className="text-xs font-medium text-muted-foreground">MCP server URL *</span>
         <Input type="text" placeholder="https://.../mcp" value={mcpUrl}
                onChange={(e) => setMcpUrl(e.target.value)} autoComplete="off" />
-        <span className="text-[11px] text-muted-foreground/70">
+        <span className="text-2xs text-subtle">
           {tool.mcpSuggestedUrl ? "Official server, prefilled." : "The address of the server (Streamable HTTP)."}
         </span>
       </label>
       {local && (
-        <label className="flex items-start gap-2 rounded-md border border-border bg-muted/40 p-3 text-xs text-foreground">
+        <label className="flex items-start gap-2 rounded-md p-3 text-xs text-foreground bg-block-soft">
           <input type="checkbox" className="mt-0.5" checked={localOk} onChange={(e) => setLocalOk(e.target.checked)} />
           <span><span className="font-medium">{texts.localTitle}</span>: {texts.localConfirm}</span>
         </label>

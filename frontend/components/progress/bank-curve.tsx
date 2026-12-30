@@ -73,7 +73,7 @@ export function BankCurveChart({ curve, label, passedText }: Readonly<{
       </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1">
         {curve.series.map((series, index) => (
-          <li key={series.key} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <li key={series.key} className="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <span aria-hidden className="size-2 rounded-full" style={{ background: COLORS[index % COLORS.length] }} />
             <span className="font-mono text-foreground">{series.model}</span>
           </li>

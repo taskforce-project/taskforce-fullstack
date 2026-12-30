@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { Coins } from "lucide-react"
+import { prefersReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { cn } from "@/lib/utils"
 
 interface TokenMeterProps {
@@ -14,7 +15,7 @@ interface TokenMeterProps {
 
 /**
  * Compteur de tokens **animé** (count-up façon consommation live, style Claude/Revolut).
- * À chaque changement de `value`, interpole l'affichage sur ~600 ms (ease-out cubique).
+ * À chaque changement de `value`, interpole l'affichage sur ~600 ms (ease-out cubique) ; d'un coup en mouvement réduit.
  */
 export function TokenMeter({ value, label = "tokens", className, showIcon = true }: TokenMeterProps) {
   const [display, setDisplay] = useState(value)
@@ -28,8 +29,9 @@ export function TokenMeter({ value, label = "tokens", className, showIcon = true
 
     const start = performance.now()
     const duration = 600
+    const calm = prefersReducedMotion()
     const step = (now: number) => {
-      const p = Math.min(1, (now - start) / duration)
+      const p = calm ? 1 : Math.min(1, (now - start) / duration)
       const eased = 1 - Math.pow(1 - p, 3)
       setDisplay(Math.round(from + (to - from) * eased))
       if (p < 1) {

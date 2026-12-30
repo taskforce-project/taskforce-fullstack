@@ -73,7 +73,7 @@ function EnvironmentRow() {
   )
 }
 
-const FILL = { blue: "bg-primary", amber: "bg-shape-yellow", rose: "bg-shape-red" } as const
+const FILL = { blue: "bg-brand", amber: "bg-shape-yellow", rose: "bg-shape-red" } as const
 
 /**
  * Context : d'un regard, ce que Cortex voit (le volet, l'issue ouverte, R114) et, à droite, la place prise ; un clic plus

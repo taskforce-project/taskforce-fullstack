@@ -19,16 +19,14 @@ export function EventPicker({ value, onChange }: Readonly<{ value: string[]; onC
           onClick={() => toggle(event)}
           aria-pressed={value.includes(event)}
           className={cn(
-            "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
-            value.includes(event)
-              ? "border-primary/50 bg-primary/10 text-primary"
-              : "border-border text-muted-foreground hover:border-primary/30",
+            "rounded-full bg-soft px-2.5 py-1 text-xs transition-colors",
+            value.includes(event) ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground hover:bg-soft-hover",
           )}
         >
           {event}
         </button>
       ))}
-      <span className="text-[11px] text-muted-foreground">{value.length === 0 ? "All events" : ""}</span>
+      <span className="text-2xs text-muted-foreground">{value.length === 0 ? "All events" : ""}</span>
     </div>
   )
 }

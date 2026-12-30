@@ -44,7 +44,7 @@ function SortableCard({ slug, card, globalRange, refreshToken }: SortableCardPro
         setDragRef(node)
         setDropRef(node)
       }}
-      className={cn("min-w-0", size === "2" && "sm:col-span-2", isOver && !isDragging && "rounded-xl ring-2 ring-primary/40")}
+      className={cn("min-w-0", size === "2" && "@md:col-span-2", isOver && !isDragging && "rounded-lg ring-2 ring-ring")}
     >
       <DashboardCardItem
         slug={slug}
@@ -109,28 +109,30 @@ export function DashboardGrid({ slug, cards, globalRange, refreshToken, onAddCar
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveCard(null)}
     >
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map((card) => (
-          <SortableCard key={card.id} slug={slug} card={card} globalRange={globalRange} refreshToken={refreshToken} />
-        ))}
+      <div className="@container">
+        <div className="grid gap-4 @md:grid-cols-2 @4xl:grid-cols-4">
+          {cards.map((card) => (
+            <SortableCard key={card.id} slug={slug} card={card} globalRange={globalRange} refreshToken={refreshToken} />
+          ))}
 
-        {GHOST_TILES.map((i) => (
-          <button
-            key={`ghost-${i}`}
-            type="button"
-            onClick={onAddCard}
-            aria-label="Add a card"
-            className="flex min-h-[230px] items-center justify-center rounded-xl border border-dashed border-border text-muted-foreground/50 transition-colors hover:border-primary/40 hover:bg-muted/30 hover:text-primary"
-          >
-            <Plus className="size-5" />
-          </button>
-        ))}
+          {GHOST_TILES.map((i) => (
+            <button
+              key={`ghost-${i}`}
+              type="button"
+              onClick={onAddCard}
+              aria-label="Add a card"
+              className="flex min-h-[230px] items-center justify-center rounded-lg bg-block-soft text-subtle transition-colors hover:bg-block-hover hover:text-foreground"
+            >
+              <Plus className="size-5" />
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Clone compact suivi par le curseur - le placeholder estompé reste en place. */}
       <DragOverlay dropAnimation={null}>
         {activeCard ? (
-          <div className="flex items-center gap-2 rounded-xl border border-border bg-card px-4 py-3 shadow-lg">
+          <div className="flex items-center gap-2 rounded-lg px-4 py-3 bg-card shadow-card">
             {ActiveIcon && <ActiveIcon className="size-4 text-muted-foreground" />}
             <span className="text-sm font-medium">{cardTitle(activeCard)}</span>
           </div>

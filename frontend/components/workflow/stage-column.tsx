@@ -105,13 +105,13 @@ export const StageColumn = memo(function StageColumn({
       <h3 className="min-w-0 truncate text-sm font-[550] text-foreground" title={name}>{name}</h3>
       <span className="shrink-0 font-mono text-xs text-subtle">{filtered ? fillText(t.countFiltered, { count: matching, total }) : issues}</span>
       {!filtered && subIssues > 0 && (
-        <span className="shrink-0 text-[11px] text-subtle" title={t.subIssuesHint}>{fillText(t.subIssuesCount, { count: subIssues })}</span>
+        <span className="shrink-0 text-2xs text-subtle" title={t.subIssuesHint}>{fillText(t.subIssuesCount, { count: subIssues })}</span>
       )}
     </div>
   )
   // Le compte de Summary ; rien quand la colonne ne compte que ce que son nom dit déjà.
   const counted = density === "summary" && total > 0 ? stageCountLine(stage, t.countOf, fillText) : ""
-  const countLine = counted ? <p className="shrink-0 px-3 pb-2 text-[11px] leading-4 text-muted-foreground">{counted}</p> : null
+  const countLine = counted ? <p className="shrink-0 px-3 pb-2 text-2xs leading-4 text-muted-foreground">{counted}</p> : null
 
   if (stacked) {
     return (
@@ -142,7 +142,7 @@ export const StageColumn = memo(function StageColumn({
     >
       {header}
       {countLine}
-      <div ref={scrollRef} data-stage-scroll className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 [scrollbar-width:thin]">
+      <div ref={scrollRef} data-stage-scroll className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 pt-px [scrollbar-width:thin]">
         <WindowedRows
           rows={rows}
           gap={CARD_GAP}

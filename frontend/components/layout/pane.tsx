@@ -14,7 +14,7 @@ import { screenUnder, type IssueTarget } from "@/lib/window/address"
 import { paneTitle, type PaneRoute } from "@/lib/window/pane"
 
 const ICON_BUTTON =
-  "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground"
+  "flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors duration-150 hover:bg-soft hover:text-foreground"
 
 /** À côté de la conversation, avant toute mesure : la moitié de la place à droite de la barre de gauche, 480 px au moins. */
 const BESIDE: CSSProperties = { flex: "0 1 max(480px, 50%)" }
@@ -92,7 +92,7 @@ export function Pane({ route, full, wide, width, issue, children, composer }: Re
     >
       <div className="relative flex min-h-0 flex-1 flex-col">
         <div
-          className={cn("flex h-10 shrink-0 items-center gap-1 border-b border-border pr-2", wide ? "pl-4" : "pl-2", covered && "invisible")}
+          className={cn("flex h-10 shrink-0 items-center gap-1 pr-2", wide ? "pl-4" : "pl-2", covered && "invisible")}
           aria-hidden={covered || undefined}
           inert={covered}
         >
@@ -108,12 +108,12 @@ export function Pane({ route, full, wide, width, issue, children, composer }: Re
               <ArrowLeft className="size-4" />
             </button>
           )}
-          <h2 className="min-w-0 flex-1 truncate px-1 text-[13px] font-medium text-foreground">{title}</h2>
+          <h2 className="min-w-0 flex-1 truncate px-1 text-ui font-medium text-foreground">{title}</h2>
           {!covered && actions}
         </div>
         <div
           ref={contentRef}
-          className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto p-6 md:p-8", covered && "invisible")}
+          className={cn("flex min-h-0 min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-5 pb-6 pt-1.5 [--pane-end:-1.5rem]", covered && "invisible")}
           aria-hidden={covered || undefined}
           inert={covered}
         >

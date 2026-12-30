@@ -1,9 +1,9 @@
 "use client"
 
-import { useReducedMotion } from "framer-motion"
 import { Loader2, Mic, Square } from "lucide-react"
 
 import { fillText } from "@/lib/delivery/result-card"
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { useVoiceInput } from "@/lib/hooks/use-voice-input"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useVoiceStore } from "@/lib/store/voice-store"
@@ -77,7 +77,7 @@ export function VoiceButton({ onText }: Readonly<{ onText: (text: string) => voi
         aria-pressed={listening}
         title={title}
         className={`relative flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-150 motion-reduce:transition-none ${
-          listening ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          listening ? "bg-soft text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
         }`}
       >
         {preparing && <PreparingRing percent={percent} />}

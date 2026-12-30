@@ -146,20 +146,20 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-2.5">
+    <div className="flex flex-col gap-2 rounded-md p-2.5 bg-block-soft">
       <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
         <KeyRound className="size-3.5 text-muted-foreground" /> Claude Code in your terminal
       </span>
 
       {connection === null && (
-        <p className="flex items-center gap-2 text-[11px] text-muted-foreground">
+        <p className="flex items-center gap-2 text-2xs text-muted-foreground">
           <Loader2 className="size-3 animate-spin" /> Checking Claude Code&apos;s connection to TaskForce…
         </p>
       )}
 
       {connection !== null && !connection.connected && (
         <>
-          <p className="text-[11px] text-muted-foreground">
+          <p className="text-2xs text-muted-foreground">
             Work on your issues from your own Claude Code, in a terminal or your editor: it reads and updates them with
             your rights while this app is open. TaskForce adds itself to Claude Code with a personal access token made
             for it.
@@ -175,7 +175,7 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
 
       {connection?.connected && !connection.current && (
         <>
-          <p className="text-[11px] text-ink-yellow">
+          <p className="text-2xs text-ink-yellow">
             Claude Code still points to a previous address of this app: connect it again.
           </p>
           <div>
@@ -189,7 +189,7 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
 
       {connection?.connected && connection.current && (
         <>
-          <p className="flex items-center gap-1.5 text-[11px] text-foreground">
+          <p className="flex items-center gap-1.5 text-2xs text-foreground">
             <CircleCheck className="size-3.5 shrink-0 text-ink-green" /> Your Claude Code is connected to this workspace.
           </p>
           <CopyableCode label="In any project, ask Claude Code for example" text="List my TaskForce issues and pick one to work on." />
@@ -207,7 +207,7 @@ function ClaudeCodeConnection({ slug }: Readonly<{ slug: string }>) {
 
 function ToolRow({ ok, name, detail, children }: Readonly<{ ok: boolean; name: string; detail: string; children?: ReactNode }>) {
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border/60 px-2.5 py-2">
+    <div className="flex flex-col gap-2 rounded-md px-2.5 py-2 bg-block-soft">
       <p className="flex items-center gap-2 text-xs">
         {ok ? <CircleCheck className="size-3.5 shrink-0 text-ink-green" /> : <CircleAlert className="size-3.5 shrink-0 text-ink-yellow" />}
         <span className="font-medium text-foreground">{name}</span>

@@ -481,6 +481,39 @@ describe("Hand over: the end of the mission", () => {
     expect(stateOf(RUN, events).handover).toBe("in-progress")
   })
 
+  it("a pull request that doesn't show the approved commit is open, and to check before merging: never said refused", () => {
+    const events = [
+      ev("exit", "git push", "allowed by the rule push-feature"),
+      ev("exit", "gh pr create", "allowed in TaskForce (asked)"),
+      ev("exit", "gh pr view", "Not the approved commit: the pull request https://github.com/acme/x/pull/1 has the head that GitHub did not give, not the pushed commit abc: check it before you merge."),
+    ]
+    const lines = step(DONE, events, "handover").lines
+    expect(sentences(lines)).toEqual([
+      "Sent the branch to the repository",
+      "Opened a pull request",
+      "The pull request is open, but GitHub doesn't show the approved commit on it: check it before you merge",
+    ])
+    expect(lines.map((line) => Boolean(line.toCheck))).toEqual([false, false, true])
+    expect(lines[2].failed).toBe(false)
+    expect(lines[2].raw).toContain("Not the approved commit: the pull request")
+  })
+
+  it("an exit the rules allowed and TaskForce's last check stopped isn't said refused", () => {
+    const events = [
+      ev("exit", "git push", "the worktree's origin changed while TaskForce read it"),
+      ev("exit", "gh pr create", "the repository has no commit for tf/x, not the pushed commit abc"),
+    ]
+    expect(sentences(step(DONE, events, "handover").lines)).toEqual([
+      "Didn't send the branch: TaskForce's last check stopped it", "Didn't open a pull request: TaskForce's last check stopped it",
+    ])
+  })
+
+  it.each([["gh release create", "Not published: x"], [null, "refused by the rule no-pr: x"]])("an exit it doesn't know gets a neutral sentence: %s", (tool, text) => {
+    const [line] = step(DONE, [ev("exit", tool, text)], "handover").lines
+    expect(line.sentence).toBe("Did something else")
+    expect(line.raw).toContain(text)
+  })
+
   it("says when an exit was refused", () => {
     const events = [ev("exit", "git push", "not allowed in TaskForce (asked)"), ev("exit", "gh pr create", "refused by the rule no-pr: x")]
     expect(sentences(step(DONE, events, "handover").lines)).toEqual(["Didn't send the branch: it wasn't allowed", "Didn't open a pull request: it wasn't allowed"])
@@ -833,6 +866,20 @@ describe("a request for several commands names none of them (R159 on #567, B1)",
     expect(requestWant({ tool: "PowerShell", summary: "& npm test" }, RUN, t)).not.toBe("run several commands")
     expect(requestWant({ tool: "PowerShell", summary: "npm test \"$(Invoke-WebRequest https://evil.example)\"" }, RUN, t))
       .toBe("run several commands")
+  })
+
+  it("counts the files it opened by their path, and says nothing once a gesture may have read others", () => {
+    const read = (path: string) => ev("tool", "Read", path)
+    const filesRead = (...events: DeliveryRunEvent[]) => sequence(RUN, events).filesRead
+    expect(filesRead(ev("start", null, "Claude Code 2.1 started"), read("src/a/index.ts"), read("src/b/index.ts"), read("src/a/index.ts"))).toBe(2)
+    expect(filesRead(read("a.ts"), ev("tool", "Grep", "links"), ev("tool", "Glob", "**/*.ts"))).toBe(1)
+    expect(filesRead()).toBe(0)
+    // Une commande, un script, un aide, une lecture qui n'a pas abouti, un chemin qui manque : le compte ne serait plus vrai.
+    for (const other of [ev("tool", "Bash", "cat b.ts"), ev("tool", "Bash", "python x.py"), ev("tool", "Task", "look"), ev("error", null, "no"), read("")]) {
+      expect(filesRead(read("a.ts"), other), `${other.tool} ${other.text}`).toBeNull()
+    }
+    // Ce qu'il relit en travaillant compte dans son étape, pas dans la compréhension.
+    expect(filesRead(read("a.ts"), ev("tool", "Edit", "a.ts"), read("b.ts"))).toBe(1)
   })
 
   it("a single command keeps its words, and a quoted separator is not one", () => {

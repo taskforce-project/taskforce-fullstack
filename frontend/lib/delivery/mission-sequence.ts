@@ -30,6 +30,8 @@ export interface MissionLine {
   readonly raw: string | null
   readonly at: string | null
   readonly failed: boolean
+  /** Ce n'est pas un échec : à la personne de vérifier avant d'aller plus loin. */
+  readonly toCheck?: boolean
 }
 
 export interface MissionStep {
@@ -52,6 +54,8 @@ export interface MissionSequence {
    * une réponse, jamais « you ».
    */
   readonly waitsForYou: boolean
+  /** Combien de fichiers l'agent a ouverts pour comprendre ; null quand sa chronologie ne permet pas de les compter. */
+  readonly filesRead: number | null
 }
 
 /** Ce que le déroulé lit de la mission. */
@@ -537,11 +541,28 @@ function testLine(text: string, t: SequenceTexts): string {
   return t.gestures.tests.did
 }
 
+/** Ce que le runner relit de la pull request une fois ouverte : il ne l'écrit que si elle ne porte pas le commit poussé. */
+const PULL_REQUEST_READ = "gh pr view"
+
+/**
+ * Une sortie du runner, en mots. Trois fins, à ne pas confondre : elle est partie (« allowed … ») ; les règles ou la
+ * personne l'ont refusée (« not allowed … », « refused by the rule … ») ; ou elle était permise, et ce que TaskForce relit
+ * juste avant l'a arrêtée (une adresse qui a changé, un commit qui n'est pas celui poussé). Une sortie que cette version
+ * ne connaît pas ne se dit jamais refusée : la phrase neutre, et la ligne brute à côté.
+ */
 function exitLine(event: DeliveryRunEvent, t: SequenceTexts): string {
-  const allowed = /^allowed/i.test(event.text)
-  const push = event.tool === "git push"
-  if (allowed) return push ? t.gestures.pushed.did : t.gestures.pullRequest.did
-  return push ? t.lines.pushRefused : t.lines.pullRequestRefused
+  const went = /^allowed/i.test(event.text)
+  const refused = /^(not allowed|refused by)/i.test(event.text)
+  switch (event.tool) {
+    case "git push":
+      if (went) return t.gestures.pushed.did
+      return refused ? t.lines.pushRefused : t.lines.pushStopped
+    case "gh pr create":
+      if (went) return t.gestures.pullRequest.did
+      return refused ? t.lines.pullRequestRefused : t.lines.pullRequestStopped
+    case PULL_REQUEST_READ: return t.lines.pullRequestUnconfirmed
+    default: return t.lines.other
+  }
 }
 
 interface Reading {
@@ -565,8 +586,9 @@ function readEvents(run: SequencedRun, events: readonly DeliveryRunEvent[], t: S
   let hasRead = false
   let planned = false
 
-  const place = (event: DeliveryRunEvent, step: MissionStepKey, sentence: string, g: Gesture | null, failed = false): void => {
-    placed.push({ step, gesture: g, line: { seq: event.seq, sentence, raw: rawOf(event) || null, at: event.at, failed } })
+  const place = (event: DeliveryRunEvent, step: MissionStepKey, sentence: string, g: Gesture | null, failed = false, toCheck = false): void => {
+    const line = { seq: event.seq, sentence, raw: rawOf(event) || null, at: event.at, failed, ...(toCheck ? { toCheck } : {}) }
+    placed.push({ step, gesture: g, line })
   }
 
   for (const event of events) {
@@ -601,7 +623,7 @@ function readEvents(run: SequencedRun, events: readonly DeliveryRunEvent[], t: S
         place(event, "check", testLine(event.text, t), null, /^Tests (failed|stopped)/i.test(event.text))
         break
       case "exit":
-        place(event, "handover", exitLine(event, t), null)
+        place(event, "handover", exitLine(event, t), null, false, event.tool === PULL_REQUEST_READ)
         break
       case "error":
         place(event, previous, t.lines.failed, null, true)
@@ -619,6 +641,22 @@ function readEvents(run: SequencedRun, events: readonly DeliveryRunEvent[], t: S
 // ---------------------------------------------------------------------------
 // Les phrases d'une étape
 // ---------------------------------------------------------------------------
+
+/**
+ * Les fichiers qu'une étape a ouverts, comptés par leur chemin (deux `index.ts` font deux fichiers). Null dès qu'un geste a
+ * pu en lire sans les nommer (une commande, un script, un aide) ou n'a pas abouti : le compte ne serait plus vrai.
+ */
+function filesReadIn(placed: readonly Placed[]): number | null {
+  const paths = new Set<string>()
+  for (const { gesture: g, line } of placed) {
+    if (g?.key === "started") continue
+    if (g === null || g.key === "lookInside" || g.nature !== "read") return null
+    if (g.key !== "readFile") continue
+    if (!g.value || !line.raw) return null
+    paths.add(line.raw)
+  }
+  return paths.size
+}
 
 function joined(phrases: readonly string[], t: SequenceTexts): string {
   if (phrases.length < 2) return phrases[0] ?? ""
@@ -844,6 +882,7 @@ export function missionSequence(
     steps,
     status: statusOf(run, pending, current, t, you, rules),
     waitsForYou: pending.length > 0 ? pending.some((approval) => approval.canDecide) : you,
+    filesRead: filesReadIn(placed.filter((entry) => entry.step === "understand")),
   }
 }
 

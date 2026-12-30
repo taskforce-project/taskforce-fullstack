@@ -1,56 +1,82 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark, .dark *));
+/* Le contraste élevé impose des couleurs claires dans les deux thèmes : ce qui est réservé au sombre ne s'y applique donc pas
+   (sinon le logo y devenait blanc sur blanc, et la bille d'un interrupteur noire sur noir). */
+@custom-variant dark (&:is(.dark, .dark *):not(:where(.high-contrast, .high-contrast *)));
+
+/* Mouvement réduit : le réglage du système, ou celui de l'app (la classe posée sur <html>). L'app en retire, elle n'en remet
+   jamais : éteint, son réglage laisse le système décider. */
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) { @slot; }
+  &:is(.reduce-motion *) { @slot; }
+}
 
 /* ============================================================================
-   DESIGN TOKENS - direction artistique 2026 (celle du portfolio du CEO) : Geist, gris chauds, bleu
-   #2f6bf6, angles droits. Relevé des valeurs : taskforce-docs, v1/14-design/Direction_Artistique_2026.
+   JETONS - un fond doux, un panneau blanc posé dessus, des blocs gris-lavande. Le noir plein dit « c'est ici »
+   ou « c'est l'action » ; le bleu de marque reste aux liens, au focus et au travail en cours. Le style et ses
+   règles : taskforce-docs, v1/14-design/Direction_Artistique_2026.
    ============================================================================ */
 
 /* ── CLAIR (défaut) ─────────────────────────────────────────────────────────── */
 :root {
-  --background:         #ffffff;
+  /* Les surfaces, de la plus basse à la plus haute. */
+  --canvas:             #eceef4;   /* le fond de la fenêtre */
+  --canvas-high:        #fafbfd;   /* sa lumière, au centre */
+  --background:         #ffffff;   /* le panneau */
   --card:               #ffffff;
   --popover:            #ffffff;
-  --sidebar:            #fbfaf9;   /* papier doux : la barre latérale se détache à peine du contenu */
+  --block:              #e9ebf3;
+  --block-soft:         #f4f5f9;
+  --block-hover:        #dde0eb;
+  --well:               #f4f5f9;   /* le creux où des cartes se posent (une colonne du tableau) : plus sombre qu'elles dans les deux thèmes */
+  --sidebar:            #eceef4;   /* la barre latérale se pose sur le fond, sans surface à elle */
+  /* Les mêmes blocs en voile : un bouton doux se voit autant sur le panneau, sur un bloc et sur le fond. */
+  --soft:               #3749921c;
+  --soft-hover:         #3749922e;
 
-  --foreground:         #191715;   /* noir chaud */
-  --card-foreground:    #191715;
-  --popover-foreground: #191715;
-  --sidebar-foreground: #191715;
+  --foreground:         #14161c;
+  --card-foreground:    #14161c;
+  --popover-foreground: #14161c;
+  --sidebar-foreground: #14161c;
 
-  /* Bleu de marque : toutes les actions primaires (bouton principal, case cochée, interrupteur, focus). */
-  --primary:            #2f6bf6;
-  --primary-hover:      #1f57e0;
+  /* Le noir plein : l'action principale, l'entrée active, l'étape en cours. Une fois par zone. */
+  --primary:            #14161c;
+  --primary-hover:      #2c303b;
   --primary-foreground: #ffffff;
-  --secondary:          #f4f3f1;
-  --secondary-foreground: #191715;
-  --muted:              #f4f3f1;
-  --muted-foreground:   #57534d;
-  --subtle:             #736e67;   /* texte tertiaire */
-  --accent:             #eef3ff;   /* fond teinté bleu : survol, sélection */
-  --accent-foreground:  #1e4fc4;
+  /* Le bleu de marque : liens, anneau de focus, sélection de texte, travail en cours. Plus celui du bouton. */
+  --brand:              #2f6bf6;
+  --brand-foreground:   #ffffff;
+  --secondary:          #e9ebf3;
+  --secondary-foreground: #14161c;
+  --muted:              #f4f5f9;
+  --muted-foreground:   #4b5060;
+  --subtle:             #646a7a;   /* texte tertiaire */
+  --accent:             #e9ebf3;   /* ce que la souris ou le clavier désigne dans un menu, une liste */
+  --accent-foreground:  #14161c;
   --destructive:        #b8321a;
   --destructive-foreground: #ffffff;
 
-  --border:             #e6e4e0;
-  --input:              #dcdad5;
-  --rule:               #d9d6d0;   /* filets plus marqués (séparateurs de section) */
+  --border:             #e2e4ed;   /* un filet seulement là où deux surfaces pareilles se touchent */
+  --input:              #d6d9e5;
+  --field:              #f4f5f9;   /* le fond d'un champ */
+  --control-line:       #7f8598;   /* le bord d'une case ou d'un interrupteur éteint : 3:1 au moins sur le panneau */
+  --rule:               #d6d9e5;   /* filets plus marqués (séparateurs de section) */
   --ring:               #2f6bf6;
 
-  --sidebar-primary:            #2f6bf6;
+  --sidebar-primary:            #14161c;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent:             #eef3ff;
-  --sidebar-accent-foreground:  #1e4fc4;
-  --sidebar-border:             #e6e4e0;
+  --sidebar-accent:             #e0e3ed;
+  --sidebar-accent-foreground:  #14161c;
+  --sidebar-border:             #d9dce7;
   --sidebar-ring:               #2f6bf6;
 
-  --paper-soft:         #fbfaf9;
-  --night:              #070a16;   /* bandeaux sombres */
+  --paper-soft:         #f4f5f9;
+  --night:              #0a0c11;   /* bandeaux sombres */
   --night-foreground:   #ffffff;
-  --night-muted:        #aeb2c0;
+  --night-muted:        #b4b9c8;
   --night-line:         #ffffff24;
+  --overlay:            #1a1f3359; /* le voile sous une fenêtre */
   --accent-word:        #2f6bf6;   /* mot clé d'un titre */
 
   --chart-1: #2f6bf6;
@@ -67,19 +93,25 @@
   --shape-yellow: #ffaa0d;
   --shape-pink:   #f99bc3;
   --shape-sky:    #a9c6ff;
-  --tint-blue:    #eef3ff;   --ink-blue:   #1e4fc4;
-  --tint-red:     #fff0ec;   --ink-red:    #b8321a;
-  --tint-green:   #eef7f1;   --ink-green:  #2d6b45;
-  --tint-lime:    #f7fce3;   --ink-lime:   #4b6412;
-  --tint-yellow:  #fff6de;   --ink-yellow: #8a5300;
-  --tint-pink:    #fff1f6;   --ink-pink:   #a3336c;
-  --tint-sky:     #f0f5ff;   --ink-sky:    #2a55b0;
+  --tint-blue:    #e9f0ff;   --ink-blue:   #1e4fc4;
+  --tint-red:     #fdece7;   --ink-red:    #a92d16;
+  --tint-green:   #e8f5ee;   --ink-green:  #23623d;
+  --tint-lime:    #f3f9dc;   --ink-lime:   #4b6412;
+  --tint-yellow:  #fff4dc;   --ink-yellow: #7d4b00;
+  --tint-pink:    #fdeef5;   --ink-pink:   #96305f;
+  --tint-sky:     #e9f0ff;   --ink-sky:    #2450ae;
+
+  /* Le halo : seulement sur l'action qu'on touche, le secteur actif de la roue, et ce qui travaille à l'instant. */
+  --glow-a: #ff9a3d;
+  --glow-b: #ffc65a;
+  --glow-c: #4cc3ff;
+  --glow-d: #2f6bf6;
 
   --font-sans: var(--font-geist), "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-serif: ui-serif, Georgia, serif;
   --font-mono: var(--font-geist-mono), "Geist Mono", ui-monospace, monospace;
 
-  --radius:          0rem;       /* angles droits ; les éléments ronds par nature gardent rounded-full */
+  --radius:          0.625rem;   /* les contrôles ; l'échelle entière est au mapping, plus bas */
   --spacing:         0.25rem;
   --tracking-normal: 0em;
 
@@ -92,28 +124,29 @@
   --control-height-lg: 2.25rem;  /* 36px - grands boutons */
   --row-height:        2.25rem;  /* 36px - en-tête de table ; lignes a 32px via le padding des cellules */
 
-  /* Ombres douces et chaudes (teinte du noir #191715), plus une ombre « fenêtre » pour les panneaux flottants. */
-  --shadow-2xs: 0 1px 0 #1917150a;
-  --shadow-xs:  0 1px 2px #1917150f;
-  --shadow-sm:  0 1px 2px #1917150f, 0 1px 3px #1917150a;
-  --shadow:     0 1px 2px #1917150f, 0 1px 3px #1917150a;
-  --shadow-md:  0 4px 12px -2px #19171514, 0 2px 4px -2px #1917150d;
-  --shadow-lg:  0 12px 32px -8px #1917151f, 0 4px 8px -4px #1917150f;
-  --shadow-xl:  0 24px 48px -12px #19171529;
-  --shadow-2xl: 0 32px 64px -16px #19171538;
-  --shadow-window: 0 1px 0 #1917150a, 0 18px 40px -16px #19171538, 0 0 0 1px #1917150d;
-  /* Liseré bas du bouton principal (effet de touche). */
-  --shadow-key: inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+  /* Ombres froides et courtes. Les trois du bas portent leur propre liseré : une carte, un menu, une fenêtre. */
+  --shadow-2xs: 0 1px 0 #1a1f330a;
+  --shadow-xs:  0 1px 2px #1a1f330f;
+  --shadow-sm:  0 1px 2px #1a1f3312, 0 1px 3px #1a1f330a;
+  --shadow:     0 1px 2px #1a1f3312, 0 1px 3px #1a1f330a;
+  --shadow-md:  0 1px 2px #1a1f330d, 0 6px 16px -6px #1a1f3324;
+  --shadow-lg:  0 1px 2px #1a1f330d, 0 14px 32px -12px #1a1f3333;
+  --shadow-xl:  0 24px 48px -16px #1a1f333d;
+  --shadow-2xl: 0 32px 64px -20px #1a1f3347;
+  --shadow-card:   0 1px 2px #1a1f3312, 0 0 0 1px #1a1f330f;
+  --shadow-raised: 0 1px 2px #1a1f330d, 0 10px 28px -14px #1a1f3333, 0 0 0 1px #1a1f330f;
+  --shadow-window: 0 0 0 1px #1a1f3314, 0 2px 6px -2px #1a1f331a, 0 28px 64px -28px #1a1f3357;
+  --shadow-glow:   -6px 0 16px -5px #ff9a3dcc, 0 -5px 16px -6px #ffc65acc, 6px 0 16px -5px #4cc3ffcc, 0 6px 16px -6px #2f6bf6b3;
 
-  /* Hiérarchie du texte. Contraste WCAG AA (4,5:1) vérifié sur le fond clair pour les quatre niveaux. */
-  --label-primary:    #191715;
-  --label-secondary:  #57534d;
-  --label-tertiary:   #736e67;
-  --label-quaternary: #736e67;
-  --fill-primary:     rgba(25, 23, 21, 0.08);
-  --fill-secondary:   rgba(25, 23, 21, 0.05);
-  --fill-tertiary:    rgba(25, 23, 21, 0.03);
-  --separator:        #e6e4e0;
+  /* Hiérarchie du texte. Contraste WCAG AA (4,5:1) vérifié sur le panneau et sur les blocs. */
+  --label-primary:    #14161c;
+  --label-secondary:  #4b5060;
+  --label-tertiary:   #646a7a;
+  --label-quaternary: #646a7a;
+  --fill-primary:     rgba(26, 31, 51, 0.14);
+  --fill-secondary:   rgba(26, 31, 51, 0.08);
+  --fill-tertiary:    rgba(26, 31, 51, 0.04);
+  --separator:        #e2e4ed;
 
   /* États (succès, échec, attention) : les formes pleines de la palette. */
   --accent-green:   #418b5c;
@@ -121,49 +154,61 @@
   --accent-orange:  #ffaa0d;
 }
 
-/* ── SOMBRE ── bleu nuit, mêmes rôles ───────────────────────────────────────── */
+/* ── SOMBRE ── mêmes rôles ; le plein devient blanc, à texte noir ───────────── */
 .dark {
-  --background:         #0b0e19;
-  --card:               #121627;
-  --popover:            #121627;
-  --sidebar:            #0e1221;
+  --canvas:             #0a0c11;
+  --canvas-high:        #141821;
+  --background:         #13161d;
+  --card:               #171a22;
+  --popover:            #1b1f29;
+  --block:              #212632;
+  --block-soft:         #191d26;
+  --block-hover:        #2b3140;
+  --well:               #0e1118;
+  --sidebar:            #0a0c11;
+  --soft:               #8fa5dd1c;
+  --soft-hover:         #8fa5dd2e;
 
-  --foreground:         #f3f2f0;
-  --card-foreground:    #f3f2f0;
-  --popover-foreground: #f3f2f0;
-  --sidebar-foreground: #f3f2f0;
+  --foreground:         #f2f3f7;
+  --card-foreground:    #f2f3f7;
+  --popover-foreground: #f2f3f7;
+  --sidebar-foreground: #f2f3f7;
 
-  --primary:            #2f6bf6;
-  /* Sous la souris, le bleu fonce comme en clair : plus clair, il laissait au texte blanc 3,6:1 (WCAG AA : 4,5:1). */
-  --primary-hover:      #1f57e0;
-  --primary-foreground: #ffffff;
-  --secondary:          #1a1f33;
-  --secondary-foreground: #f3f2f0;
-  --muted:              #171b2d;
-  --muted-foreground:   #a3a8b8;
-  --subtle:             #8a8fa0;
-  --accent:             #121d3d;
-  --accent-foreground:  #a9c1ff;
+  --primary:            #f2f3f7;
+  --primary-hover:      #d9dce6;
+  --primary-foreground: #14161c;
+  --brand:              #5b8cff;
+  --brand-foreground:   #0a0c11;
+  --secondary:          #212632;
+  --secondary-foreground: #f2f3f7;
+  --muted:              #191d26;
+  --muted-foreground:   #b4b9c8;
+  --subtle:             #9298a9;
+  --accent:             #2b3140;
+  --accent-foreground:  #f2f3f7;
   --destructive:        #ff7a5c;
-  --destructive-foreground: #0b0e19;
+  --destructive-foreground: #0a0c11;
 
-  --border:             #242a40;
-  --input:              #2c3350;
-  --rule:               #2a3149;
-  --ring:               #4a80ff;
+  --border:             #252a36;
+  --input:              #323949;
+  --field:              #191d26;
+  --control-line:       #767d92;
+  --rule:               #323949;
+  --ring:               #5b8cff;
 
-  --sidebar-primary:            #2f6bf6;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent:             #121d3d;
-  --sidebar-accent-foreground:  #a9c1ff;
-  --sidebar-border:             #242a40;
-  --sidebar-ring:               #4a80ff;
+  --sidebar-primary:            #f2f3f7;
+  --sidebar-primary-foreground: #14161c;
+  --sidebar-accent:             #1e222d;
+  --sidebar-accent-foreground:  #f2f3f7;
+  --sidebar-border:             #252a36;
+  --sidebar-ring:               #5b8cff;
 
-  --paper-soft:         #0e1221;
-  --night:              #04060e;
+  --paper-soft:         #191d26;
+  --night:              #05060a;
   --night-foreground:   #ffffff;
-  --night-muted:        #a3a8b8;
+  --night-muted:        #b4b9c8;
   --night-line:         #ffffff1f;
+  --overlay:            #000000a6;
   --accent-word:        #7ea4ff;
 
   --chart-1: #5b8cff;
@@ -172,33 +217,34 @@
   --chart-4: #ffb62e;
   --chart-5: #f99bc3;
 
-  --tint-blue:    #111d3d;   --ink-blue:   #9db8ff;
+  --tint-blue:    #14213f;   --ink-blue:   #a9c1ff;
   --tint-red:     #33170f;   --ink-red:    #ff9479;
-  --tint-green:   #0f2a1c;   --ink-green:  #7fd39e;
+  --tint-green:   #12291d;   --ink-green:  #86d9a6;
   --tint-lime:    #1d2610;   --ink-lime:   #cfe985;
-  --tint-yellow:  #2e220a;   --ink-yellow: #ffc25a;
-  --tint-pink:    #321527;   --ink-pink:   #ff9ccb;
-  --tint-sky:     #0d2536;   --ink-sky:    #b3c9ff;
+  --tint-yellow:  #2e230d;   --ink-yellow: #ffc666;
+  --tint-pink:    #311827;   --ink-pink:   #ff9ccb;
+  --tint-sky:     #14213f;   --ink-sky:    #a9c1ff;
 
   --shadow-2xs: 0 1px 0 #0000004d;
   --shadow-xs:  0 1px 2px #00000059;
   --shadow-sm:  0 1px 2px #00000059, 0 1px 3px #00000040;
   --shadow:     0 1px 2px #00000059, 0 1px 3px #00000040;
   --shadow-md:  0 4px 12px -2px #00000073, 0 2px 4px -2px #0000004d;
-  --shadow-lg:  0 12px 32px -8px #0000008c, 0 4px 8px -4px #0000004d;
+  --shadow-lg:  0 14px 32px -10px #0000008c, 0 4px 8px -4px #0000004d;
   --shadow-xl:  0 24px 48px -12px #00000099;
   --shadow-2xl: 0 32px 64px -16px #000000b3;
-  --shadow-window: 0 1px 0 #ffffff0a inset, 0 18px 40px -16px #000000b3, 0 0 0 1px #ffffff12;
-  --shadow-key: inset 0 -2px 0 rgba(0, 0, 0, 0.30);
+  --shadow-card:   0 1px 2px #00000059, 0 0 0 1px #ffffff12;
+  --shadow-raised: 0 1px 0 #ffffff0a inset, 0 12px 30px -14px #000000a6, 0 0 0 1px #ffffff14;
+  --shadow-window: 0 0 0 1px #ffffff1a, 0 32px 72px -28px #000000cc;
 
-  --label-primary:    #f3f2f0;
-  --label-secondary:  #c4c7d2;
-  --label-tertiary:   #a3a8b8;
-  --label-quaternary: #8a8fa0;
-  --fill-primary:     rgba(255, 255, 255, 0.10);
-  --fill-secondary:   rgba(255, 255, 255, 0.06);
-  --fill-tertiary:    rgba(255, 255, 255, 0.035);
-  --separator:        #242a40;
+  --label-primary:    #f2f3f7;
+  --label-secondary:  #b4b9c8;
+  --label-tertiary:   #9298a9;
+  --label-quaternary: #9298a9;
+  --fill-primary:     rgba(255, 255, 255, 0.16);
+  --fill-secondary:   rgba(255, 255, 255, 0.08);
+  --fill-tertiary:    rgba(255, 255, 255, 0.04);
+  --separator:        #252a36;
 
   --accent-green:   #5fb37f;
   --accent-red:     #ff7a5c;
@@ -210,7 +256,23 @@
    ============================================================================ */
 
 @theme inline {
+  --color-canvas:                   var(--canvas);
   --color-background:               var(--background);
+  --color-block:                    var(--block);
+  --color-block-soft:               var(--block-soft);
+  --color-block-hover:              var(--block-hover);
+  --color-well: var(--well);
+  --color-soft:                     var(--soft);
+  --color-soft-hover:               var(--soft-hover);
+  --color-brand:                    var(--brand);
+  --color-brand-foreground:         var(--brand-foreground);
+  --color-field:                    var(--field);
+  --color-control-line:             var(--control-line);
+  --color-overlay:                  var(--overlay);
+  --color-glow-a:                   var(--glow-a);
+  --color-glow-b:                   var(--glow-b);
+  --color-glow-c:                   var(--glow-c);
+  --color-glow-d:                   var(--glow-d);
   --color-foreground:               var(--foreground);
   --color-card:                     var(--card);
   --color-card-foreground:          var(--card-foreground);
@@ -276,16 +338,16 @@
   --font-mono:  var(--font-mono);
   --font-serif: var(--font-serif);
 
-  /* Angles droits partout (direction artistique 2026) : toute l'échelle suit --radius = 0. Les éléments
-     ronds par nature (avatars, pastilles d'état) gardent `rounded-full`, qui ne dépend pas de --radius. */
-  --radius-xs: var(--radius);
-  --radius-sm: var(--radius);
+  /* Les coins : 6 px les petites pièces, 10 les contrôles, 14 les cartes et le panneau, 20 les fenêtres, la pastille
+     (`rounded-full`) pour les boutons à texte et les étiquettes. Un coin dedans est plus petit que celui qui l'entoure. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.375rem;
   --radius-md: var(--radius);
-  --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
-  --radius-2xl: var(--radius);
-  --radius-3xl: var(--radius);
-  --radius-4xl: var(--radius);
+  --radius-lg: 0.875rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.25rem;
+  --radius-3xl: 1.25rem;
+  --radius-4xl: 1.25rem;
 
   /* Densité : expose les hauteurs comme tokens d'espacement Tailwind v4 (namespace `--spacing-*`),
      d'où les utilitaires h-control, h-control-sm, h-control-lg, size-control*, min-w-control*, h-row. */
@@ -293,6 +355,11 @@
   --spacing-control:    var(--control-height);
   --spacing-control-lg: var(--control-height-lg);
   --spacing-row:        var(--row-height);
+
+  /* Sous `text-xs` (12 px), une seule taille ; entre `text-xs` et `text-sm`, celle des titres de barre et de volet. En rem :
+     elles suivent le réglage de taille du texte, ce qu'une taille en pixels ne fait pas. */
+  --text-2xs: 0.6875rem;
+  --text-ui:  0.8125rem;
 
   --shadow-2xs: var(--shadow-2xs);
   --shadow-xs:  var(--shadow-xs);
@@ -302,8 +369,14 @@
   --shadow-lg:  var(--shadow-lg);
   --shadow-xl:  var(--shadow-xl);
   --shadow-2xl: var(--shadow-2xl);
+  --shadow-card: var(--shadow-card);
+  --shadow-raised: var(--shadow-raised);
   --shadow-window: var(--shadow-window);
-  --shadow-key: var(--shadow-key);
+  --shadow-glow: var(--shadow-glow);
+
+  /* Le mouvement : court, à peine élastique, sur ce que la personne touche. */
+  --ease-soft: cubic-bezier(0.2, 0.9, 0.25, 1.12);
+  --default-transition-duration: 180ms;
 }
 
 /* Geist variable : « semibold » à 550 (titres du portfolio), « medium » à 450 (boutons). */
@@ -328,7 +401,8 @@
   }
 
   body {
-    @apply bg-background text-foreground;
+    @apply text-foreground;
+    background: radial-gradient(56rem 40rem at 58% 32%, var(--canvas-high), transparent 75%) fixed, var(--canvas);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -336,9 +410,7 @@
     min-height: 100svh;
   }
 
-  /* Flat design - pas d'orbes de gradient ambiants (style Cloudflare) */
-
-  ::selection { background: var(--accent); color: var(--accent-foreground); }
+  ::selection { background: color-mix(in srgb, var(--brand) 26%, transparent); }
 
   /* Titres : interlettrage serré, comme le portfolio. */
   h1, h2 { letter-spacing: -0.025em; }
@@ -357,18 +429,12 @@
 }
 
 /* ============================================================================
-   FLAT SURFACE SYSTEM  (style Cloudflare - opaque, sans blur)
+   SURFACES
    ============================================================================ */
 
-/* Le shell de contenu montre le --background (gris très clair) */
+/* La barre latérale se pose sur le fond : c'est le panneau du contenu qui a une surface. */
 [data-slot="sidebar-inset"] { background: var(--background) !important; }
-[data-slot="sidebar-wrapper"] { background: var(--background); }
-
-/* Sidebar - panneau opaque. La bordure droite est portée par le composant shadcn
-   (`group-data-[side=left]:border-r` sur le conteneur) : la doubler ici créait un double trait. */
-[data-sidebar="sidebar"] {
-  background: var(--sidebar);
-}
+[data-slot="sidebar-wrapper"] { background: transparent; }
 
 /* ── Accessibilité (réglages Apparence) ────────────────────────────────────── */
 /* Taille du texte : on échelle la RACINE → tout le texte en rem suit (Tailwind = rem). */
@@ -392,9 +458,21 @@ html.a11y-dyslexia body {
    surtout côté design (couleur + icône + libellé, jamais la couleur seule) ; le filtre daltonien
    ci-dessous est proposé EN PLUS (option demandée), pas comme substitut au contraste/design. */
 html.high-contrast {
+  color-scheme: light !important;   /* next-themes l'écrit sur l'élément : les barres de défilement suivent le clair d'ici */
   --background: #ffffff;
   --card: #ffffff;
   --popover: #ffffff;
+  --canvas: #ffffff;
+  --canvas-high: #ffffff;
+  --block: #ebebeb;
+  --block-soft: #f5f5f5;
+  --block-hover: #d6d6d6;
+  --well: #ebebeb;
+  --soft: #0000001a;
+  --soft-hover: #00000033;
+  --field: #ffffff;
+  --control-line: #000000;
+  --overlay: #00000099;
   --sidebar: #ffffff;
   --foreground: #000000;
   --card-foreground: #000000;
@@ -406,24 +484,31 @@ html.high-contrast {
   --secondary-foreground: #000000;
   --accent: #ebebeb;
   --accent-foreground: #000000;
-  --primary: #0b3d91;            /* bleu profond, fort contraste sur blanc */
+  --primary: #000000;
   --primary-foreground: #ffffff;
+  --brand: #0b3d91;              /* bleu profond, fort contraste sur blanc */
+  --brand-foreground: #ffffff;
   --destructive: #b00020;
   --destructive-foreground: #ffffff;
   --border: #000000;
   --input: #000000;
-  --ring: rgba(0, 0, 0, 0.65);
+  --ring: #0b3d91;
   --sidebar-border: #000000;
-  --primary-hover: #082c6b;
+  --primary-hover: #333333;
   --subtle: #1a1a1a;
   --rule: #000000;
   --paper-soft: #ffffff;
-  --sidebar-primary: #0b3d91;
+  --sidebar-primary: #000000;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #ebebeb;
   --sidebar-accent-foreground: #000000;
-  --sidebar-ring: rgba(0, 0, 0, 0.65);
+  --sidebar-ring: #0b3d91;
   --accent-word: #0b3d91;
+  /* Une surface se voyait à son ombre : ici elle a un vrai bord. Et plus de halo. */
+  --shadow-card: 0 0 0 1px #000000;
+  --shadow-raised: 0 0 0 1px #000000;
+  --shadow-window: 0 0 0 2px #000000;
+  --shadow-glow: none;
   /* Le contraste élevé force le clair, y compris en thème sombre : les jetons propres au sombre (libellés,
      remplissages, paires teinte / encre) reprennent ici des valeurs claires, encres assombries. */
   --label-primary: #000000;
@@ -443,6 +528,21 @@ html.high-contrast {
   --tint-sky: #f0f5ff;    --ink-sky: #1c3f85;
 }
 
+/* Une surface douce ne se voit qu'à son voile : en contraste élevé, un bord noir la tient. */
+html.high-contrast :is([data-variant="outline"], [data-variant="secondary"])[data-slot="button"],
+html.high-contrast :is([data-slot="badge"], [data-slot="tabs-list"], [data-slot="kbd"]) {
+  border: 1px solid #000000;
+}
+
+/* Le halo de la roue est une lueur : il s'efface avec les ombres. */
+html.high-contrast [data-slot="dial-halo"] { display: none; }
+
+/* Les couleurs imposées par le système (contraste de Windows) effacent les ombres et les fonds : un vrai bord les rend. */
+@media (forced-colors: active) {
+  .shadow-card, .shadow-raised, .shadow-window, [data-slot="sidebar-inset"],
+  [data-slot="button"], [data-slot="badge"], [data-slot="switch"], [data-slot="tabs-list"] { border: 1px solid; }
+}
+
 /* Mode daltonien (option) : filtre de correction (daltonisation) sur le conteneur d'app `#app-root`,
    PAS sur <body>. Un `filter` cree un bloc conteneur pour les descendants `position: fixed` : mis sur
    <body> (qui grandit avec le contenu, cf. min-height:100svh + board large), il decalait les modals
@@ -455,19 +555,25 @@ html.cb-protanopia   #app-root { filter: url("#cb-protanopia"); }
 html.cb-deuteranopia #app-root { filter: url("#cb-deuteranopia"); }
 html.cb-tritanopia   #app-root { filter: url("#cb-tritanopia"); }
 
-/* Aucune surface shadcn/radix ne floute son arrière-plan : design plat */
-[data-sidebar="sidebar"],
-header[class*="sticky"],
-.rounded-xl.border:not(button):not(input):not(select):not(textarea),
-.rounded-lg.border:not(button):not(input):not(select):not(textarea),
-[data-slot="card"],
-[role="dialog"],
-[role="alertdialog"],
-[data-radix-popper-content-wrapper] > *,
-[role="menu"],
-[role="listbox"] {
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
+/* Tout mouvement s'arrête quand la personne l'a demandé, au système ou à l'app (« Reduce motion ») : deux règles, les mêmes
+   déclarations. Côté JavaScript : `lib/hooks/use-reduced-motion.ts`. */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+html.reduce-motion, html.reduce-motion *, html.reduce-motion ::before, html.reduce-motion ::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* ============================================================================
@@ -478,6 +584,12 @@ header[class*="sticky"],
 ::-webkit-scrollbar-track  { background: transparent; }
 ::-webkit-scrollbar-thumb  { background: var(--fill-primary); border-radius: 9999px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--fill-secondary); }
+
+/* Une bande qui défile avec ses propres repères (chevrons, fondu) : sa barre ne se montre pas. */
+@utility scrollbar-hide {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
 
 /* Sidebar : scrollbar encore plus discrète (n'apparaît qu'au survol) */
 [data-slot="sidebar"] ::-webkit-scrollbar       { width: 4px; }
@@ -577,14 +689,13 @@ textarea:not([disabled]) { cursor: text; }
   }
 
   /* ── Panneau de marque (gauche) : masqué sous 1024px. La peinture de l'accueil du site, un voile clair sous
-     le texte, un filet à droite ; il reste clair dans les deux thèmes (texte sombre sur la peinture). ── */
+     le texte ; il reste clair dans les deux thèmes (texte sombre sur la peinture). ── */
   .auth-aside {
     position: relative;
     display: none;
     overflow: hidden;
     color: #191715;
     background: #dfe6ec;
-    border-right: 1px solid var(--border);
   }
   .auth-aside-paint { object-fit: cover; object-position: 50% 72%; }
   .auth-aside-veil {
@@ -626,7 +737,7 @@ textarea:not([disabled]) { cursor: text; }
     height: auto;
     border: 1px solid rgb(25 23 21 / 0.08);
     border-bottom: none;
-    border-radius: 10px 10px 0 0;
+    border-radius: 14px 14px 0 0;
     box-shadow: 0 1px 0 #1917150a, 0 18px 40px -16px #19171538;
     transform: translateY(6px);
   }
@@ -702,19 +813,15 @@ textarea:not([disabled]) { cursor: text; }
     height: 2rem;
     padding: 0 0.875rem;
     margin-left: 0.25rem;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--card);
+    border-radius: 9999px;
+    background: var(--block);
     font-size: 0.8125rem;
     font-weight: 450;
     color: var(--label-primary);
     white-space: nowrap;
-    transition: background 140ms ease, border-color 140ms ease;
+    transition: background 180ms ease;
   }
-  .auth-cta-btn:hover {
-    background: var(--fill-secondary);
-    border-color: var(--label-quaternary);
-  }
+  .auth-cta-btn:hover { background: var(--block-hover); }
 
   /* Bouton icône discret (thème, langue) */
   .auth-icon-btn {
@@ -863,7 +970,7 @@ textarea:not([disabled]) { cursor: text; }
 /* Une carte qui arrive sur le board (créée ici, par un coéquipier ou par Cortex) s'allume une fois, d'un anneau bleu
    qui s'éteint : l'œil trouve où l'action a eu lieu (revue UX du 01/11/2026). Un fondu de couleur, pas un mouvement. */
 @keyframes card-arrive {
-  0%, 35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 55%, transparent); }
+  0%, 35% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 55%, transparent); }
   100% { box-shadow: 0 0 0 2px transparent; }
 }
 .card-arrive {
@@ -885,7 +992,7 @@ textarea:not([disabled]) { cursor: text; }
   /* Un seul rayon pour ce qui flotte avec Cortex, celui du composeur du site. */
   --cortex-radius: 1.125rem;
   /* Le cœur bleu du dégradé, sous la barre. */
-  --cortex-aura: color-mix(in srgb, var(--primary) 14%, transparent);
+  --cortex-aura: color-mix(in srgb, var(--brand) 14%, transparent);
   /* La largeur du dégradé, en part de l'écran (le site : 72 %, 130 % sur un téléphone). */
   --cortex-wash-x: 72%;
   /* Ce que le dégradé monte au-dessus de la conversation, pour que le texte du haut se lise encore sur l'écran. */
@@ -894,7 +1001,7 @@ textarea:not([disabled]) { cursor: text; }
   --cortex-fade: 2.5rem;
 }
 .dark {
-  --cortex-aura: color-mix(in srgb, var(--primary) 26%, transparent);
+  --cortex-aura: color-mix(in srgb, var(--brand) 26%, transparent);
 }
 @media (max-width: 759px) {
   :root {
@@ -988,8 +1095,8 @@ textarea:not([disabled]) { cursor: text; }
 }
 /* La demande de la personne : une pastille à peine plus sombre que le fond, arrondie sauf du côté de qui parle. */
 .cortex-thread [data-role="user"] {
-  border-radius: 0.875rem 0.875rem 0.25rem 0.875rem;
-  background: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  border-radius: 0.875rem 0.875rem 0.375rem 0.875rem;
+  background: var(--block);
   color: var(--foreground);
 }
 /* La conversation dans sa colonne (R119, R124) : une police, trois tailles. Les tours à une taille de lecture, titres
@@ -1032,12 +1139,6 @@ textarea:not([disabled]) { cursor: text; }
 }
 .desktop-titlebar {
   padding-right: max(1rem, calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw)));
-}
-/* Le contenu, carte arrondie dans le cadre de la barre latérale (les composants gardent leurs angles droits). */
-@media (min-width: 768px) {
-  .desktop-content {
-    border-radius: 0.75rem;
-  }
 }
 /* Un panneau qui s'ouvre à droite (la fiche d'une issue) commence sous la bande des boutons du système : à pleine
    hauteur, ses propres boutons, en haut à droite, passaient sous « Agrandir » et « Fermer » de la fenêtre, qui se

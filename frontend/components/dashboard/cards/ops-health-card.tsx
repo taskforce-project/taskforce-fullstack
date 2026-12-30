@@ -25,7 +25,7 @@ export function OpsHealthCard({ slug, refreshToken }: DashboardCardBodyProps) {
 
   if (isLoading && projects.length === 0) return <CardSkeleton />
   if (error && projects.length === 0) return <CardError onRetry={() => void fetchProjects(slug)} />
-  if (projects.length === 0) return <CardEmpty message="No operations yet" />
+  if (projects.length === 0) return <CardEmpty message="No projects yet" />
 
   const health = healthCounts(projects)
   const atRisk = health.atRisk + health.critical
@@ -45,8 +45,8 @@ export function OpsHealthCard({ slug, refreshToken }: DashboardCardBodyProps) {
       </div>
 
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
-          <span>Operations health</span>
+        <div className="flex items-center justify-between text-2xs text-muted-foreground">
+          <span>Project health</span>
           <span className="tabular-nums">
             {health.healthy} healthy · {atRisk} at risk · {health.paused} paused
           </span>
@@ -76,7 +76,7 @@ function MiniMetric({
 }) {
   return (
     <div className="flex flex-col gap-1">
-      <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <span className={cn("text-2xl font-semibold tabular-nums tracking-tight", valueClassName)}>{value}</span>
     </div>
   )

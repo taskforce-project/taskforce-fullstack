@@ -82,17 +82,17 @@ type RoleFilter = "all" | WorkspaceRole
 const ROLE_CONFIG: Record<WorkspaceRole, { label: string; badgeClass: string; icon: React.ReactNode }> = {
   OWNER: {
     label: "Owner",
-    badgeClass: "bg-shape-yellow/15 text-ink-yellow border-shape-yellow/20",
+    badgeClass: "bg-tint-yellow text-ink-yellow",
     icon: <Crown className="size-3 text-ink-yellow" />,
   },
   ADMIN: {
     label: "Admin",
-    badgeClass: "bg-primary/15 text-ink-blue border-primary/20",
+    badgeClass: "bg-tint-blue text-ink-blue border-transparent",
     icon: <Shield className="size-3 text-ink-blue" />,
   },
   MEMBER: {
     label: "Member",
-    badgeClass: "bg-muted text-muted-foreground border-border",
+    badgeClass: "bg-block text-muted-foreground",
     icon: <User className="size-3 text-muted-foreground" />,
   },
 }
@@ -225,14 +225,14 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                 {selectedUsers.map((u) => (
                   <span
                     key={u.id}
-                    className="flex items-center gap-1.5 rounded-full border border-border bg-muted/40 py-0.5 pl-1 pr-1.5 text-xs"
+                    className="flex items-center gap-1.5 rounded-full py-0.5 pl-1 pr-1.5 text-xs bg-soft"
                   >
                     <UserAvatar
                       email={u.email}
                       name={u.displayName ?? u.email}
                       avatarUrl={u.avatarUrl}
                       className="size-5"
-                      fallbackClassName="text-[8px]"
+                      fallbackClassName="text-[0.5rem]"
                     />
                     <span className="max-w-[140px] truncate">{u.displayName ?? u.email}</span>
                     <button type="button" onClick={() => removeUser(u.id)} className="text-muted-foreground hover:text-foreground">
@@ -255,7 +255,7 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
               />
               {searching && <Loader2 className="absolute right-3 top-1/2 size-4 -translate-y-1/2 animate-spin text-muted-foreground" />}
               {results.length > 0 && (
-                <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md">
+                <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-md bg-popover shadow-window">
                   {results.map((u) => (
                     <button
                       key={u.id}
@@ -268,7 +268,7 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                         name={u.displayName ?? u.email}
                         avatarUrl={u.avatarUrl}
                         className="size-6"
-                        fallbackClassName="text-[9px]"
+                        fallbackClassName="text-[0.5625rem]"
                       />
                       <div className="min-w-0">
                         <p className="truncate text-sm">{u.displayName ?? u.email}</p>
@@ -284,7 +284,7 @@ function InviteMemberDialog({ onInvited }: { readonly onInvited?: () => void }) 
                     type="button"
                     onClick={handleInviteByEmail}
                     disabled={emailInviting}
-                    className="mt-1.5 flex w-full items-center gap-2 rounded-md border border-dashed border-border px-2.5 py-2 text-left text-sm hover:bg-accent disabled:opacity-60"
+                    className="mt-1.5 flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm disabled:opacity-60 bg-block-soft hover:bg-block-hover"
                   >
                     {emailInviting ? <Loader2 className="size-4 animate-spin" /> : <Mail className="size-4 text-muted-foreground" />}
                     <span>No account - invite <strong>{query.trim()}</strong> by email</span>
@@ -426,8 +426,8 @@ function PendingInvitations({ slug, refreshKey }: { readonly slug: string; reado
   if (loading || invitations.length === 0) return null
 
   return (
-    <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden">
-      <div className="px-5 py-2.5 border-b border-border bg-muted/20 text-xs text-muted-foreground">
+    <div className="rounded-lg overflow-hidden bg-card shadow-card">
+      <div className="bg-block-soft px-5 py-2.5 text-xs text-muted-foreground">
         Pending invitations ({invitations.length})
       </div>
       {invitations.map((inv) => (
@@ -537,7 +537,7 @@ export default function MembersPage() {
         const label = m.displayName ?? m.email
         return (
           <span className="flex min-w-0 items-center gap-2">
-            <UserAvatar email={m.email} name={label} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[8px] font-semibold" />
+            <UserAvatar email={m.email} name={label} avatarUrl={m.avatarUrl} className="size-5 shrink-0" fallbackClassName="text-[0.5rem] font-semibold" />
             {slug ? (
               <Link href={`/${slug}/members/${m.id}`} className="truncate hover:underline">{label}</Link>
             ) : (
@@ -581,7 +581,7 @@ export default function MembersPage() {
       render: (m) => {
         const role = ROLE_CONFIG[m.role]
         return (
-          <Badge variant="outline" className={cn("inline-flex h-5 items-center gap-1 border px-1.5 py-0 text-xs", role.badgeClass)}>
+          <Badge variant="outline" className={cn("inline-flex h-5 items-center gap-1 px-2 py-0 text-xs", role.badgeClass)}>
             {role.icon}
             {role.label}
           </Badge>
@@ -592,7 +592,7 @@ export default function MembersPage() {
       key: "email",
       header: "Email",
       icon: <Mail className="size-3.5" />,
-      className: "hidden md:table-cell",
+      className: "hidden @xl:table-cell",
       sortValue: (m) => m.email.toLowerCase(),
       render: (m) => <span className="text-xs text-muted-foreground">{m.email}</span>,
     },
@@ -600,16 +600,16 @@ export default function MembersPage() {
       key: "skills",
       header: "Skills",
       icon: <Sparkles className="size-3.5" />,
-      className: "hidden xl:table-cell",
+      className: "hidden @4xl:table-cell",
       render: (m) => {
         const profile = profilesByUser[m.userId]
-        if (!profile || profile.skills.length === 0) return <span className="text-[10px] text-muted-foreground/40">-</span>
+        if (!profile || profile.skills.length === 0) return <span className="text-2xs text-subtle">-</span>
         return (
           <div className="flex flex-wrap items-center gap-1">
             {profile.skills.slice(0, 3).map((s) => (
-              <span key={s} className="rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{s}</span>
+              <span key={s} className="rounded-sm bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">{s}</span>
             ))}
-            {profile.skills.length > 3 && <span className="text-[10px] text-muted-foreground">+{profile.skills.length - 3}</span>}
+            {profile.skills.length > 3 && <span className="text-2xs text-muted-foreground">+{profile.skills.length - 3}</span>}
           </div>
         )
       },
@@ -618,16 +618,16 @@ export default function MembersPage() {
       key: "projects",
       header: "Projects",
       icon: <Layers className="size-3.5" />,
-      className: "hidden xl:table-cell",
+      className: "hidden @4xl:table-cell",
       render: (m) => {
         const list = projectsByUser.get(m.userId) ?? []
-        if (list.length === 0) return <span className="text-[10px] text-muted-foreground/40">-</span>
+        if (list.length === 0) return <span className="text-2xs text-subtle">-</span>
         return (
           <div className="flex flex-wrap items-center gap-1">
             {list.slice(0, 2).map((p) => (
-              <span key={p.id} className="max-w-[90px] truncate rounded-full border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">{p.name}</span>
+              <span key={p.id} className="max-w-[90px] truncate rounded-full px-1.5 py-0.5 text-2xs text-muted-foreground bg-soft">{p.name}</span>
             ))}
-            {list.length > 2 && <span className="text-[10px] text-muted-foreground">+{list.length - 2}</span>}
+            {list.length > 2 && <span className="text-2xs text-muted-foreground">+{list.length - 2}</span>}
           </div>
         )
       },
@@ -637,7 +637,7 @@ export default function MembersPage() {
       header: "Joined",
       icon: <CalendarDays className="size-3.5" />,
       align: "right",
-      className: "hidden lg:table-cell w-32",
+      className: "hidden @3xl:table-cell w-32",
       sortValue: (m) => parseServerDate(m.joinedAt).getTime(),
       render: (m) => (
         <span className="text-xs text-muted-foreground">
@@ -674,7 +674,7 @@ export default function MembersPage() {
   const memberCountLabel = membersLoading ? "Loading…" : `${memberCount} member${memberSuffix}`
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       {/* Header */}
       {/* Le titre est celui du volet (R124) : la page dit ce qu'elle compte. */}
       <div className="flex items-center justify-between gap-4">
@@ -690,15 +690,16 @@ export default function MembersPage() {
 
       {/* Toolbar */}
       <div className="flex items-center gap-3 flex-wrap">
-        <div className="flex items-center rounded-lg bg-muted p-1 gap-0.5">
+        <div className="flex items-center gap-0.5 rounded-full bg-block p-0.5">
           {ROLE_FILTER_TABS.map((tab) => (
             <button
               key={tab.key}
+              aria-pressed={roleFilter === tab.key}
               onClick={() => setRoleFilter(tab.key)}
               className={cn(
-                "px-3 py-1 text-sm rounded-md transition-all font-medium",
+                "rounded-full px-3 py-1 text-sm font-medium transition-colors",
                 roleFilter === tab.key
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "bg-card text-foreground shadow-card dark:bg-block-hover"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -751,7 +752,7 @@ export default function MembersPage() {
 
       {/* Members list - DataTable partagé (tri par colonne, pagination, styles homogènes avec Signals). */}
       {membersLoading && members.length === 0 ? (
-        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-sm">
+        <div className="overflow-hidden rounded-lg bg-card shadow-card">
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="flex items-center gap-4 border-b border-border/50 px-5 py-4 last:border-0">
               <Skeleton className="size-8 rounded-full" />
@@ -759,7 +760,7 @@ export default function MembersPage() {
                 <Skeleton className="h-4 w-40" />
                 <Skeleton className="h-3 w-56" />
               </div>
-              <Skeleton className="hidden h-4 w-24 lg:block" />
+              <Skeleton className="hidden h-4 w-24 @3xl:block" />
               <Skeleton className="size-8 rounded-md" />
             </div>
           ))}
@@ -767,7 +768,7 @@ export default function MembersPage() {
       ) : membersError && members.length === 0 ? (
         // Échec du chargement rendu explicite (message + Retry) : un fetch en erreur ne doit plus
         // se confondre avec « No members found », qui laissait croire à un workspace vide.
-        <div className="flex flex-col items-center justify-center rounded-xl border border-border bg-card py-16 text-center shadow-sm">
+        <div className="flex flex-col items-center justify-center rounded-lg py-16 text-center bg-card shadow-card">
           <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-muted">
             <AlertTriangle className="size-5 text-ink-yellow" />
           </div>

@@ -1,6 +1,6 @@
 "use client"
 
-import { type CSSProperties, useId, useState } from "react"
+import { type CSSProperties, Fragment, useId, useState } from "react"
 
 import { commandParts, foldCommand, UNSEEN_CHIP, unseenCodes, webCodes, webParts } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
@@ -21,6 +21,17 @@ const LINE = "relative block pl-[calc(var(--gutter)_+_0.5rem)] [unicode-bidi:bid
 
 /** Une ligne sans numéro : le titre d'une pull request, qui n'en a qu'une. */
 const PLAIN = "block [unicode-bidi:bidi-override]"
+
+/** Un nom sur une ligne (une branche, un dépôt), marqué comme une commande. Son cadre pose le sens de lecture ({@link LINE}). */
+export function MarkedName({ text }: Readonly<{ text: string }>) {
+  return (
+    <>
+      {commandParts(text).map((part) => part.kind === "text"
+        ? <Fragment key={part.at}>{part.text}</Fragment>
+        : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
+    </>
+  )
+}
 
 /**
  * Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. `web` :
@@ -60,9 +71,9 @@ function CommandBlock({ tool, text, onUnfold, whole = false }: Readonly<{ tool: 
     ? fillText(t.commandShowAll, { lines: count(fold.lines), characters: count(fold.characters) })
     : fillText(t.commandShowAllOneLine, { characters: count(fold.characters) })
   return (
-    <div className="flex min-w-0 flex-col gap-1 text-[11px]">
+    <div className="flex min-w-0 flex-col gap-1 text-xs">
       <span className="font-medium text-muted-foreground">{tool}</span>
-      <pre id={id} className="whitespace-pre-wrap wrap-anywhere bg-muted px-1.5 py-1 font-mono text-[11px] leading-relaxed text-foreground">
+      <pre id={id} className="whitespace-pre-wrap wrap-anywhere rounded-md bg-block-soft px-2.5 py-2 font-mono text-xs leading-relaxed text-foreground">
         <code dir="ltr"><CommandText text={all || !fold.folded ? text : fold.head} web={whole} /></code>
       </pre>
       {fold.folded && (
@@ -95,7 +106,7 @@ export function ApprovalCommand({ tool, text, open = false, whole = false, onUnf
   if (whole) return <CommandBlock tool={tool === "WebSearch" ? t.commandQuery : t.commandAddress} text={text} whole />
   if (open) return <CommandBlock tool={tool} text={text} onUnfold={onUnfold} />
   return (
-    <details className="min-w-0 text-[11px]">
+    <details className="min-w-0 text-xs">
       <summary className={`w-fit cursor-pointer text-muted-foreground hover:text-foreground ${FOCUS}`}>{t.showCommand}</summary>
       <div className="mt-1"><CommandBlock tool={tool} text={text} onUnfold={onUnfold} /></div>
     </details>

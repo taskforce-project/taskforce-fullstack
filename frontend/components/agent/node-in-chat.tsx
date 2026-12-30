@@ -102,10 +102,10 @@ export function NodeInChat({ slug, target, withSentence = true, withDecision = t
   }
 
   return (
-    <div className="flex flex-col gap-1 border border-border bg-card px-3 py-2" role="group" aria-label={word ? `${target.title}, ${word}` : target.title}>
+    <div className="flex flex-col gap-1 px-3 py-2 bg-card shadow-card rounded-lg" role="group" aria-label={word ? `${target.title}, ${word}` : target.title}>
       <div className="flex min-w-0 items-center gap-2">
         {word && <StateMark state={node.state} word={word} still={markStill(node.reason)} />}
-        <span className="min-w-0 flex-1 truncate text-[13px] font-[450] text-foreground" title={target.title}>{target.title}</span>
+        <span className="min-w-0 flex-1 truncate text-ui font-[450] text-foreground" title={target.title}>{target.title}</span>
         {word && <span className="shrink-0 text-xs text-muted-foreground">{word}</span>}
       </div>
       {withSentence && sentence && <p className="line-clamp-2 pl-6 text-xs text-muted-foreground">{sentence}</p>}
@@ -113,7 +113,7 @@ export function NodeInChat({ slug, target, withSentence = true, withDecision = t
         <button
           type="button"
           onClick={() => openWorkflow(target.projectId, nodeId)}
-          className="flex h-7 items-center px-2 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
+          className="flex h-7 items-center rounded-full px-2.5 text-xs text-muted-foreground transition-colors duration-150 hover:bg-muted hover:text-foreground motion-reduce:transition-none"
         >
           {t.openInWorkflow}
         </button>
@@ -134,7 +134,7 @@ function ChatButton({ onClick, children }: Readonly<{ onClick: () => void; child
     <button
       type="button"
       onClick={onClick}
-      className={cn("flex h-7 items-center bg-primary px-2.5 text-xs font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover motion-reduce:transition-none")}
+      className={cn("flex h-7 items-center rounded-full bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors duration-150 hover:bg-primary-hover motion-reduce:transition-none")}
     >
       {children}
     </button>

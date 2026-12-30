@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { render, screen } from "@testing-library/react"
+import { act, render, screen } from "@testing-library/react"
 
 import { ScrollableTabs } from "./scrollable-tabs"
 
@@ -26,10 +26,39 @@ describe("ScrollableTabs", () => {
     try {
       render(<ScrollableTabs activeKey="/workflow">{tabs("Workflow")}</ScrollableTabs>)
       const strip = screen.getByRole("button", { name: "Workflow" }).parentElement as HTMLElement
-      // 230 - (200 - 40) : la fin de l'onglet passe le fondu du chevron.
-      expect(strip.scrollLeft).toBe(70)
+      // 230 - (200 - 32) : la fin de l'onglet passe le chevron.
+      expect(strip.scrollLeft).toBe(62)
     } finally {
       HTMLElement.prototype.getBoundingClientRect = realRect
+    }
+  })
+
+  it("covers whole the tab the edge would cut: it reads entirely, or not at all", () => {
+    const realRect = HTMLElement.prototype.getBoundingClientRect
+    const spots: Record<string, DOMRect> = { Board: rect(0, 90), Workflow: rect(90, 150), List: rect(150, 230), Settings: rect(230, 310) }
+    HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+      if (this.classList.contains("overflow-x-auto")) return rect(0, 200)
+      return spots[this.textContent ?? ""] ?? realRect.call(this)
+    }
+    const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollWidth")
+    const seen = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth")
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => 310 })
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 200 })
+    try {
+      render(<ScrollableTabs activeKey="/">{tabs("Board")}</ScrollableTabs>)
+      // « List » dépasse le bord à 200 px : le chevron couvre depuis la fin de « Workflow », à 150 px.
+      expect(screen.getByRole("button", { name: "Scroll right" })).toHaveStyle({ width: "50px" })
+      expect(screen.queryByRole("button", { name: "Scroll left" })).toBeNull()
+
+      const strip = screen.getByRole("button", { name: "Board" }).parentElement as HTMLElement
+      strip.scrollLeft = 60
+      act(() => { strip.dispatchEvent(new Event("scroll")) })
+      // Rien n'est décalé ici : le premier onglet entier après le chevron est « Workflow », à 90 px.
+      expect(screen.getByRole("button", { name: "Scroll left" })).toHaveStyle({ width: "90px" })
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = realRect
+      if (width) Object.defineProperty(HTMLElement.prototype, "scrollWidth", width)
+      if (seen) Object.defineProperty(HTMLElement.prototype, "clientWidth", seen)
     }
   })
 

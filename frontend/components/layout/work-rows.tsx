@@ -8,7 +8,7 @@ import { ArrowUp, ChevronRight, ExternalLink, Loader2, Undo2, Workflow } from "l
 import { UndoAction } from "@/components/agent/undo-action"
 import { PANEL_ITEM, PanelRow } from "@/components/layout/panel-row"
 import { PaneLink } from "@/components/layout/pane-link"
-import { WorkDot } from "@/components/layout/work-dot"
+import { RunDot, WorkDot } from "@/components/layout/work-dot"
 import { useNow } from "@/hooks/use-now"
 import type { AnalysisJob } from "@/lib/api/analysis-service"
 import { isUndoable } from "@/lib/api/assistant-service"
@@ -26,7 +26,7 @@ import { missionPath } from "@/lib/window/address"
 import { changesOf, type Change } from "@/lib/window/changes"
 import { projectInView } from "@/lib/window/environment"
 import {
-  elapsedMinutes, isActiveJob, isActiveRun, isMine, jobState, resultsToJudge, runLabel, runState,
+  elapsedMinutes, isActiveJob, isActiveRun, isMine, jobState, resultsToJudge, runLabel,
 } from "@/lib/window/missions"
 import { issuePath, workflowPath } from "@/lib/window/pane"
 
@@ -48,7 +48,7 @@ function RunLine({ slug, run, aside, opens }: Readonly<{
   const { openIssue, openMission } = usePaneNavigation()
   const inner = (
     <>
-      <WorkDot state={runState(run)} />
+      <RunDot run={run} />
       <span className="min-w-0 flex-1 truncate text-foreground">{runLabel(run)}</span>
       {aside && <span className="shrink-0 tabular-nums text-muted-foreground">{aside}</span>}
     </>
@@ -176,7 +176,7 @@ export function AnalysisReply({ slug, job, className }: Readonly<{ slug: string;
           onChange={(e) => setReply(e.target.value)}
           placeholder={t.reply}
           aria-label={t.reply}
-          className="h-control-sm min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-primary/50"
+          className="h-control-sm min-w-0 flex-1 rounded-md px-2 text-xs outline-none focus:border-ring border border-input bg-field focus:ring-[3px] focus:ring-ring/30"
         />
         <button
           type="submit"

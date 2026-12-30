@@ -99,7 +99,7 @@ describe("WorkflowNodeCard", () => {
 
   it("« See why » for a failure is a quieter button", () => {
     render(<WorkflowNodeCard view={viewOf({ action: "seeWhy" })} density="plan" selected={false} focusable dimmed={false} t={t} handlers={handlers()} stretch />)
-    expect(screen.getByRole("button", { name: "See why" }).className).toContain("border")
+    expect(screen.getByRole("button", { name: "See why" }).className.split(" ")).not.toContain("bg-primary")
   })
 })
 

@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
-import { useReducedMotion } from "framer-motion"
 import {
   Sparkles, ChevronDown, ChevronUp, Plus, Trash2, Play, CircleAlert,
 } from "lucide-react"
@@ -20,6 +19,7 @@ import {
   actionArguments, actionRaw, outcomeLine, plainOutput, proposal, serviceOf, type ActionArgument, type Proposal,
 } from "@/lib/cortex/work-lines"
 import { useCortexWork } from "@/lib/hooks/use-cortex-work"
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { useAiStatusStore } from "@/lib/store/ai-status-store"
 import { useCortexStore } from "@/lib/store/cortex-store"
 import { useEvalStore } from "@/lib/store/eval-store"
@@ -49,9 +49,9 @@ import { WriteTarget } from "./write-target"
  */
 function QuotaNotice() {
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-primary/25 bg-primary/5 p-3">
+    <div className="flex flex-col gap-2 rounded-xl bg-muted p-3">
       <div className="flex items-center gap-2">
-        <div className="flex size-6 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+        <div className="flex size-6 shrink-0 items-center justify-center rounded-sm bg-block text-foreground">
           <Sparkles className="size-4" />
         </div>
         <p className="text-sm font-medium text-foreground">Monthly AI limit reached</p>
@@ -71,7 +71,7 @@ function QuotaNotice() {
 function AiUnavailableNotice() {
   const openSettings = useSettingsStore((s) => s.openSettings)
   return (
-    <div className="flex w-full flex-col gap-1.5 border border-border bg-muted/40 p-3 text-left">
+    <div className="flex w-full flex-col gap-1.5 p-3 text-left rounded-md bg-block-soft">
       <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
         <CircleAlert className="size-4 shrink-0 text-ink-yellow" /> AI is not configured
       </p>
@@ -128,7 +128,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
   }
 
   return (
-    <div className="my-2 flex flex-col gap-2 border border-shape-yellow/35 bg-shape-yellow/[0.06] p-2.5 text-xs">
+    <div className="my-2 flex flex-col gap-2 rounded-md bg-tint-yellow p-2.5 text-xs">
       <ProposalSentence said={proposal(call.name, t, call.input)} />
       {/* Pourquoi elle attend : la raison de la règle qui demande, ou d'où vient le contenu du dehors (R161 de #595, M2). */}
       {call.why && <p className="whitespace-pre-wrap break-words text-muted-foreground">{call.why}</p>}
@@ -151,7 +151,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
                     {rawShown ? t.hideRawRequest : t.rawRequest}
                   </DisclosureButton>
                   {rawShown && (
-                    <pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-words bg-muted px-2 py-1.5 font-mono text-[11px] text-foreground">
+                    <pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-sm bg-card px-2 py-1.5 font-mono text-2xs text-foreground">
                       {rawRequest}
                     </pre>
                   )}
@@ -167,7 +167,7 @@ function PendingAction({ slug, call }: { slug: string; call: AssistantToolCall }
           data-card-actions
           onClick={run}
           disabled={state === "running"}
-          className="flex h-7 w-fit items-center gap-1.5 bg-primary px-2.5 font-medium text-primary-foreground shadow-key transition-colors hover:bg-primary-hover disabled:opacity-60"
+          className="flex h-7 w-fit items-center gap-1.5 rounded-full bg-primary px-3 font-medium text-primary-foreground transition hover:bg-primary-hover hover:shadow-glow disabled:opacity-60"
         >
           <Play className="size-4" /> {state === "running" ? t.approving : t.approve}
         </button>
@@ -447,11 +447,11 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
 
             {/* La liste s'ouvre vers le haut, au-dessus de la conversation : en dessous, il y a la barre. */}
             {showList && (
-              <div className="absolute bottom-full left-0 z-50 mb-1 w-64 border border-border bg-popover p-1 shadow-lg">
+              <div className="absolute bottom-full left-0 z-50 mb-1 w-64 bg-popover p-1 shadow-window rounded-md">
                 <button
                   type="button"
                   onClick={startNew}
-                  className="flex w-full items-center gap-2 px-2 py-1.5 text-left text-xs font-medium transition-colors hover:bg-muted"
+                  className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs font-medium transition-colors hover:bg-muted"
                 >
                   <Plus className="size-4" /> {t.chatNew}
                 </button>
@@ -463,7 +463,7 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
                     conversations.map((c) => (
                       <div
                         key={c.id}
-                        className={cn("group flex items-center gap-1 px-2 py-1.5 transition-colors hover:bg-muted", c.id === conversationId && "bg-muted")}
+                        className={cn("group flex items-center gap-1 rounded-sm px-2 py-1.5 transition-colors hover:bg-muted", c.id === conversationId && "bg-muted")}
                       >
                         <button type="button" onClick={() => void pick(c.id)} className="min-w-0 flex-1 text-left">
                           <span className="block truncate text-xs">{c.title}</span>
@@ -492,10 +492,10 @@ export function AgentChat({ onFold, layout = "folded" }: Readonly<{
 
           <div className="ml-auto flex min-w-0 items-center gap-2 pl-2 text-xs text-muted-foreground">
             {thinking ? (
-              <span className="hidden tabular-nums text-primary/80 sm:inline">{t.chatThinking} · {elapsed.toFixed(1)} s</span>
+              <span className="hidden tabular-nums text-ink-blue sm:inline">{t.chatThinking} · {elapsed.toFixed(1)} s</span>
             ) : tokens > 0 ? (
               <span className="hidden items-center gap-1.5 sm:flex">
-                <TokenMeter value={tokens} className="text-muted-foreground/70" />
+                <TokenMeter value={tokens} className="text-subtle" />
                 {lastMs != null && <span className="tabular-nums">· {(lastMs / 1000).toFixed(1)} s</span>}
               </span>
             ) : null}

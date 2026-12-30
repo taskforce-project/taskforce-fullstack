@@ -54,7 +54,7 @@ export function CookieConsent() {
       role="dialog"
       aria-modal={false}
       aria-label="Cookie preferences"
-      className="fixed bottom-4 right-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-4 rounded-xl border bg-card p-5 text-card-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-4 duration-300 motion-reduce:animate-none"
+      className="fixed bottom-4 right-4 z-50 flex w-[calc(100%-2rem)] max-w-sm flex-col gap-4 rounded-2xl bg-popover p-5 text-popover-foreground shadow-window animate-in fade-in-0 slide-in-from-bottom-4 duration-300 motion-reduce:animate-none"
     >
       <div className="flex flex-col gap-1.5">
         <h2 className="flex items-center gap-2 text-sm font-semibold tracking-[-0.01em] text-foreground">
@@ -66,7 +66,7 @@ export function CookieConsent() {
           analytics to understand usage and improve the product.{" "}
           <Link
             href="/privacy-policy"
-            className="text-foreground underline underline-offset-4 hover:text-primary"
+            className="text-foreground underline underline-offset-4 hover:text-ink-blue"
           >
             Privacy policy
           </Link>
@@ -74,12 +74,12 @@ export function CookieConsent() {
       </div>
 
       {expanded && (
-        <div className="flex flex-col divide-y rounded-md border bg-background">
+        <div className="flex flex-col divide-y divide-border rounded-md bg-block-soft">
           <Field orientation="horizontal" className="justify-between gap-4 p-3">
             <FieldContent className="min-w-0 gap-0.5">
               <FieldLabel htmlFor="cc-necessary" className="items-center gap-2">
                 Necessary
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                <span className="font-mono text-xs text-muted-foreground">
                   Always on
                 </span>
               </FieldLabel>

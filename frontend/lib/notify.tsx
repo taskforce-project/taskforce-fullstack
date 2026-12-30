@@ -140,7 +140,7 @@ function toneClasses(tone: RichToastOptions["tone"]): string {
     case "muted":
       return "bg-muted text-muted-foreground";
     default:
-      return "bg-primary/10 text-primary";
+      return "bg-block text-foreground";
   }
 }
 
@@ -173,7 +173,7 @@ export function notifyRich(opts: RichToastOptions): string | number {
               type="button"
               onClick={dismiss}
               aria-label="Dismiss"
-              className="-mr-1 -mt-1 rounded-md p-1 text-muted-foreground/70 transition-colors hover:text-foreground"
+              className="-mr-1 -mt-1 rounded-md p-1 text-subtle transition-colors hover:text-foreground"
             >
               <X className="size-4" />
             </button>

@@ -111,8 +111,9 @@ export default function ProjectLayout({ children }: { readonly children: React.R
   return (
     <div className="mx-auto flex h-full w-full max-w-screen-2xl flex-col">
       {/* L'en-tête du projet, dans son volet : le nom du projet est le titre du volet (R124, un titre par volet) ; restent
-          ses onglets et ses gestes, sur une seule ligne. */}
-      <div className="flex shrink-0 items-end gap-3 border-b border-border">
+          ses onglets et ses gestes, sur une seule ligne. Quand la place manque, les visages se replient d'abord, puis les
+          onglets défilent. */}
+      <div className="@container flex shrink-0 items-center gap-3">
         <div className="min-w-0 flex-1">
           {/* Tab nav - bande scrollable avec chevrons (l'onglet Settings restait hors écran, QA3) */}
           <ScrollableTabs activeKey={pathname}>
@@ -124,10 +125,8 @@ export default function ProjectLayout({ children }: { readonly children: React.R
                   href={basePath + pathSuffix}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex shrink-0 items-center gap-1.5 px-3 py-2.5 text-sm font-medium transition-colors duration-150 border-b-2 whitespace-nowrap motion-reduce:transition-none",
-                    active
-                      ? "border-primary text-foreground"
-                      : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
+                    "flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium outline-none transition-colors duration-150 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none",
+                    active ? "bg-soft text-foreground" : "text-muted-foreground hover:bg-soft hover:text-foreground"
                   )}
                 >
                   <Icon className="h-4 w-4" />
@@ -135,7 +134,7 @@ export default function ProjectLayout({ children }: { readonly children: React.R
                   {key === "detail.board" && (project?.openIssues ?? 0) > 0 && (
                     <Badge
                       variant="secondary"
-                      className="h-4 min-w-4 px-1 text-xs bg-muted text-muted-foreground border-0"
+                      className="h-4 min-w-4 bg-soft px-1 text-xs tabular-nums"
                     >
                       {project?.openIssues}
                     </Badge>
@@ -146,10 +145,10 @@ export default function ProjectLayout({ children }: { readonly children: React.R
           </ScrollableTabs>
         </div>
 
-          <div className="flex shrink-0 items-center gap-2 pb-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {onWorkflow && <WorkflowTitleControls projectId={Number(projectId)} />}
             {/* Members avatars */}
-            <div className={cn("-space-x-2 mr-1", onWorkflow ? "hidden" : "hidden sm:flex")}>
+            <div className={cn("mr-1 -space-x-2", onWorkflow ? "hidden" : "hidden @min-[860px]:flex")}>
               {(project?.members ?? []).slice(0, 3).map((m) => (
                 <UserAvatar
                   key={m.userId}
@@ -157,12 +156,12 @@ export default function ProjectLayout({ children }: { readonly children: React.R
                   name={m.displayName ?? m.email}
                   avatarUrl={m.avatarUrl}
                   className="h-7 w-7 ring-2 ring-background"
-                  fallbackClassName="text-[9px]"
+                  fallbackClassName="text-[0.5625rem]"
                 />
               ))}
               {(project?.members?.length ?? 0) > 3 && (
                 <div className="h-7 w-7 rounded-full bg-muted ring-2 ring-background flex items-center justify-center">
-                  <span className="text-[9px] text-muted-foreground">+{(project?.members?.length ?? 0) - 3}</span>
+                  <span className="text-[0.5625rem] text-muted-foreground">+{(project?.members?.length ?? 0) - 3}</span>
                 </div>
               )}
             </div>
@@ -179,7 +178,7 @@ export default function ProjectLayout({ children }: { readonly children: React.R
             </Button>
 
             <CreateIssueDialog projectId={Number(projectId)} workspaceSlug={workspace}>
-              <Button size="sm" className="gap-1.5 h-8 text-xs">
+              <Button size="sm" className="mx-1 h-8 gap-1.5 text-xs">
                 <Plus className="h-3.5 w-3.5" />
                 {t("projects.detail.newIssue")}
               </Button>
@@ -212,7 +211,7 @@ export default function ProjectLayout({ children }: { readonly children: React.R
       </div>
 
       {/* Page content - one-screen : scroll interne ici (et par colonne sur le board) */}
-      <div className="min-h-0 flex-1 overflow-y-auto pt-6">
+      <div className="min-h-0 flex-1 overflow-y-auto pt-4">
         {children}
       </div>
     </div>

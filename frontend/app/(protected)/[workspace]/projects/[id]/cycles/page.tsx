@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle, EmptyDescription, EmptyContent } from "@/components/ui/empty"
 import { CreateCycleDialog } from "@/components/dialogs/create-cycle-dialog"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { cn } from "@/lib/utils"
 import { useCycleStore } from "@/lib/store/cycle-store"
 import type { Cycle, CycleStatus } from "@/lib/api/cycle-service"
@@ -26,9 +27,9 @@ import type { Cycle, CycleStatus } from "@/lib/api/cycle-service"
 // ---------------------------------------------------------------------------
 
 const CYCLE_STATUS_CONFIG: Record<CycleStatus, { badgeClass: string; label: string; icon: React.ReactNode }> = {
-  ACTIVE:    { badgeClass: "bg-shape-green/15 text-ink-green border-shape-green/20", label: "Active",    icon: <RefreshCw className="h-3.5 w-3.5 text-ink-green" /> },
-  DRAFT:     { badgeClass: "bg-primary/15 text-ink-blue border-primary/20",         label: "Draft",     icon: <Clock className="h-3.5 w-3.5 text-ink-blue" /> },
-  COMPLETED: { badgeClass: "bg-muted text-muted-foreground border-border",             label: "Completed", icon: <CheckCircle2 className="h-3.5 w-3.5 text-ink-green" /> },
+  ACTIVE:    { badgeClass: "bg-tint-green text-ink-green", label: "Active",    icon: <RefreshCw className="h-3.5 w-3.5 text-ink-green" /> },
+  DRAFT:     { badgeClass: "bg-tint-blue text-ink-blue border-transparent",         label: "Draft",     icon: <Clock className="h-3.5 w-3.5 text-ink-blue" /> },
+  COMPLETED: { badgeClass: "bg-block text-muted-foreground",             label: "Completed", icon: <CheckCircle2 className="h-3.5 w-3.5 text-ink-green" /> },
 }
 
 function formatDate(iso: string | null | undefined): string {
@@ -57,16 +58,16 @@ function CycleCard({ cycle, href }: { readonly cycle: Cycle; readonly href: stri
   return (
     <Link
       href={href}
-      className="group flex items-center gap-4 rounded-xl border border-border bg-card px-5 py-4 hover:border-primary/40 transition-all shadow-sm hover:shadow-md"
+      className="group flex items-center gap-4 rounded-lg px-5 py-4 transition-all bg-card shadow-card hover:shadow-raised"
     >
       <div className="shrink-0">{cfg.icon}</div>
 
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-medium text-sm text-foreground group-hover:text-primary transition-colors">
+          <span className="font-medium text-sm text-foreground group-hover:text-ink-blue transition-colors">
             {cycle.name}
           </span>
-          <Badge variant="outline" className={cn("text-xs border px-1.5 py-0", cfg.badgeClass)}>
+          <Badge variant="outline" className={cn("text-xs", cfg.badgeClass)}>
             {cfg.label}
           </Badge>
         </div>
@@ -77,11 +78,11 @@ function CycleCard({ cycle, href }: { readonly cycle: Cycle; readonly href: stri
       </div>
 
       {cycle.issueCount > 0 ? (
-        <span className="text-xs text-muted-foreground hidden md:block shrink-0">
+        <span className="text-xs text-muted-foreground hidden @xl:block shrink-0">
           {cycle.issueCount} issue{cycle.issueCount !== 1 ? "s" : ""}
         </span>
       ) : (
-        <span className="text-xs text-ink-yellow/80 hidden md:block shrink-0">No issues - add some</span>
+        <span className="text-xs text-ink-yellow/80 hidden @xl:block shrink-0">No issues - add some</span>
       )}
 
       <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
@@ -118,7 +119,7 @@ export default function ProjectCyclesPage() {
     return (
       <div className="flex flex-col gap-3">
         {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i} className="rounded-xl border border-border bg-card p-4 flex flex-col gap-3">
+          <div key={i} className="rounded-lg p-4 flex flex-col gap-3 bg-card shadow-card">
             <div className="flex items-center justify-between">
               <Skeleton className="h-5 w-40" />
               <Skeleton className="h-5 w-16 rounded-full" />
@@ -132,10 +133,9 @@ export default function ProjectCyclesPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="@container flex flex-col gap-4">
       <p className="text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">Cycles</span> (sprints) are time-boxed iterations:
-        group issues into them to track your team&apos;s velocity, workload, and deadlines.
+        <span className="font-medium text-foreground">Cycles</span> {CONSTANTS_EN.cycles.what}
       </p>
       <div className="flex items-center justify-between">
         {error ? (
@@ -159,7 +159,7 @@ export default function ProjectCyclesPage() {
           <EmptyHeader>
             <EmptyMedia variant="icon"><RefreshCw /></EmptyMedia>
             <EmptyTitle>No cycles</EmptyTitle>
-            <EmptyDescription>Create a sprint to schedule your issues over time.</EmptyDescription>
+            <EmptyDescription>Create a cycle to schedule your issues over time.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <CreateCycleDialog projectId={projectId} onCreated={() => fetchCycles(workspace, projectId)}>

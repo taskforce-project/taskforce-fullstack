@@ -8,9 +8,10 @@ import { toast } from "sonner"
 import { MissionChanges } from "@/components/delivery/mission-changes"
 import { MissionFiles } from "@/components/delivery/mission-files"
 import { MissionDetailLine, MissionSteps } from "@/components/delivery/mission-steps"
+import { MissionWheel } from "@/components/delivery/mission-wheel"
 import { SettingsAlert } from "@/components/delivery/settings-alert"
 import { PaneLink } from "@/components/layout/pane-link"
-import { WorkDot } from "@/components/layout/work-dot"
+import { RunDot } from "@/components/layout/work-dot"
 import { MissionResultCard } from "@/components/sheets/mission-result-card"
 import { PendingApproval } from "@/components/sheets/pending-approval"
 import {
@@ -22,14 +23,15 @@ import { Markdown } from "@/components/ui/lightweight-markdown"
 import { Switch } from "@/components/ui/switch"
 import { useNow } from "@/hooks/use-now"
 import type { DeliveryRun, DeliveryRunApproval, DeliveryRunEvent } from "@/lib/api/delivery-service"
-import { approvalLine, approvalsSentence, missionModel, missionSequence } from "@/lib/delivery/mission-sequence"
+import { missionFigure } from "@/lib/delivery/mission-figures"
+import { approvalLine, approvalsSentence, missionModel, missionSequence, type MissionStepKey } from "@/lib/delivery/mission-sequence"
 import { agentWords, fillText, missionAgentName, pullRequestOf, workMinutes } from "@/lib/delivery/result-card"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
 import { useDeliveryStore } from "@/lib/store/delivery-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useUserStore } from "@/lib/store/user-store"
 import { cn } from "@/lib/utils"
-import { elapsedMinutes, isActiveRun, isMine, runState } from "@/lib/window/missions"
+import { awaitsJudgment, elapsedMinutes, isActiveRun, isMine } from "@/lib/window/missions"
 import { verificationPath } from "@/lib/window/address"
 import { issuePath } from "@/lib/window/pane"
 import { proofLine, proofOf, type Proof } from "@/lib/window/work-view"
@@ -102,7 +104,7 @@ function ApprovalsRow({ run, approvals, you, showCommands }: Readonly<{
         aria-expanded={open}
         aria-label={`${name}: ${approvalsSentence(approvals, sequence, you)}`}
         onClick={() => setOpen((was) => !was)}
-        className="flex h-9 w-full items-center gap-2.5 px-2 text-left text-xs transition-colors duration-150 hover:bg-muted/60 motion-reduce:transition-none"
+        className="flex h-9 w-full items-center gap-2.5 rounded-md bg-block-soft px-3 text-left text-xs transition-colors duration-150 hover:bg-block-hover motion-reduce:transition-none"
       >
         <span role="img" aria-label={name} title={name} className="inline-flex shrink-0">
           <ShieldCheck className="size-4 text-muted-foreground" aria-hidden="true" />
@@ -114,7 +116,7 @@ function ApprovalsRow({ run, approvals, you, showCommands }: Readonly<{
         />
       </button>
       {open && (
-        <ol className="flex flex-col pb-2.5 pl-[34px] pr-2">
+        <ol className="flex flex-col pb-2.5 pl-[38px] pr-3 pt-1.5">
           {approvals.map((approval) => (
             <MissionDetailLine key={approval.id} line={approvalLine(approval, run, sequence, you)} showCommands={showCommands} />
           ))}
@@ -142,7 +144,7 @@ function ProofRow({ slug, runId, proof }: Readonly<{ slug: string; runId: number
   }
 
   return (
-    <p className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 px-2 py-1 text-xs text-muted-foreground" title={t.hint}>
+    <p className="flex min-h-9 flex-wrap items-center gap-x-2.5 gap-y-1 rounded-md bg-block-soft px-3 py-1 text-xs text-muted-foreground" title={t.hint}>
       <span role="img" aria-label={t.name} title={t.name} className="inline-flex shrink-0">
         <FileCheck2 className="size-4" aria-hidden="true" />
       </span>
@@ -183,7 +185,8 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
   const activity = useDeliveryStore((s) => s.activity[runId])
   const evidence = useDeliveryStore((s) => s.evidence[runId])
   // Le runner relève les changements (R139) : la liste d'après la chronologie ne sert plus qu'aux missions d'avant.
-  const tracked = useDeliveryStore((s) => Boolean(s.missionChanges[runId]?.mode))
+  const changes = useDeliveryStore((s) => s.missionChanges[runId])
+  const tracked = Boolean(changes?.mode)
   const fetchWorkspaceRuns = useDeliveryStore((s) => s.fetchWorkspaceRuns)
   const fetchRun = useDeliveryStore((s) => s.fetchRun)
   const fetchActivity = useDeliveryStore((s) => s.fetchActivity)
@@ -193,6 +196,8 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
   const now = useNow(30_000)
   const [checked, setChecked] = useState(false)
   const [showCommands, setShowCommands] = useState(false)
+  // L'étape que la personne désigne, sur la roue ou dans la liste : l'autre la suit.
+  const [pointed, setPointed] = useState<MissionStepKey | null>(null)
 
   // La mission la plus fraîche : celle de son issue quand c'est elle, sinon celle de la liste de l'espace.
   const run: DeliveryRun | undefined = latest?.id === runId ? latest : listed
@@ -269,12 +274,21 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
   // La carte de résultat lit la dernière mission de l'issue : elle ne se montre que sur celle-ci.
   const judged = latest?.id === runId && run.status === "DONE" && !run.outcome
   const words = run.status === "DONE" && run.summary ? agentWords(run.summary) : ""
+  // Ce que la roue montre : l'étape désignée, sinon celle où en est la mission.
+  const shown = sequence.steps.find((step) => step.key === pointed) ?? sequence.steps.find((step) => step.current)
+  const figure = shown ? missionFigure(shown.key, { run, sequence, changes, pending }, sequenceTexts.figures) : null
+  const asks = pending.some((approval) => approval.canDecide)
+  const waits = asks || (awaitsJudgment(run) && you)
 
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
-      <header className="flex flex-col gap-1">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="min-w-0 text-base font-semibold leading-snug text-foreground">
+    <div className="@container mx-auto flex w-full max-w-4xl flex-col gap-5">
+      {/* La roue tient à côté de l'en-tête dans un volet, à côté des étapes en grand, et s'efface quand la place manque. Dans un
+          volet, l'interrupteur se range à côté d'elle, sous l'en-tête : la roue ne prend pas de hauteur à la carte qui attend,
+          et ses boutons restent au-dessus du compositeur. En grand, elle suit la lecture : l'étape montrée reste en vue tant que
+          la liste défile. */}
+      <div className="grid grid-cols-1 gap-x-4 gap-y-4 @min-[372px]:grid-cols-[9.25rem_minmax(0,1fr)] @min-[660px]:grid-cols-[264px_minmax(0,1fr)] @min-[660px]:gap-x-9 @min-[660px]:gap-y-5">
+        <header className="flex min-w-0 flex-col gap-1 @min-[372px]:col-start-2 @min-[372px]:row-start-1 @min-[372px]:justify-center @min-[660px]:col-span-full @min-[660px]:col-start-1">
+          <h3 className="min-w-0 text-base font-semibold leading-snug text-foreground @min-[660px]:text-xl">
             {projectId === null ? key : (
               <PaneLink
                 href={issuePath(slug, projectId, run.issueId)}
@@ -287,42 +301,57 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
             )}
             {run.issueTitle && <span> {run.issueTitle}</span>}
           </h3>
-          {active && you && run.providerKey !== CANNOT_STOP && <StopMission slug={slug} run={run} agent={agent} />}
-        </div>
-        <p className="text-xs text-muted-foreground">{facts}</p>
-        <p className="mt-1 flex items-center gap-2 text-sm text-foreground">
-          <WorkDot state={runState(run)} />
-          <span className="min-w-0 break-words">{sequence.status}</span>
-        </p>
-        {/* Arrêtée, ou pas partie, sur les réglages de Claude Code : comment accepter un changement qu'on a fait soi-même. */}
-        <SettingsAlert run={run} />
-        {/* La carte de résultat a son propre lien : un seul à l'écran. */}
-        {pull && !judged && (
-          <a href={pull.url} target="_blank" rel="noopener noreferrer"
-            className="mt-1 inline-flex w-fit items-center gap-1 border border-border px-2 py-1 text-xs text-foreground hover:bg-muted">
-            <ExternalLink className="size-3" aria-hidden="true" /> {fillText(t.pullRequest, { repo: pull.repo, number: pull.number })}
-          </a>
-        )}
-      </header>
+          <p className="text-xs text-muted-foreground">{facts}</p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2">
+            <p className={cn("flex min-w-0 gap-2", waits ? "items-center rounded-full bg-tint-yellow px-2.5 py-1 text-xs font-medium text-ink-yellow" : "items-start text-sm text-foreground")}>
+              <RunDot run={run} asks={asks} className={waits ? undefined : "mt-[7px]"} />
+              <span className="min-w-0 break-words">{sequence.status}</span>
+            </p>
+            {active && you && run.providerKey !== CANNOT_STOP && <StopMission slug={slug} run={run} agent={agent} />}
+          </div>
+          {/* Arrêtée, ou pas partie, sur les réglages de Claude Code : comment accepter un changement qu'on a fait soi-même. */}
+          <SettingsAlert run={run} />
+          {/* La carte de résultat a son propre lien : un seul à l'écran. */}
+          {pull && !judged && (
+            <a href={pull.url} target="_blank" rel="noopener noreferrer"
+              className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-soft px-2.5 py-1 text-xs text-foreground transition-colors duration-150 hover:bg-soft-hover">
+              <ExternalLink className="size-3" aria-hidden="true" /> {fillText(t.pullRequest, { repo: pull.repo, number: pull.number })}
+            </a>
+          )}
+        </header>
 
-      <section aria-label={t.steps} className="flex flex-col gap-1.5">
-        <label className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
-          {sequenceTexts.showCommands}
-          <Switch checked={showCommands} onCheckedChange={setShowCommands} aria-label={sequenceTexts.showCommands} />
-        </label>
-        <MissionSteps
+        <MissionWheel
           steps={sequence.steps}
-          showCommands={showCommands}
-          waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther}
-          waiting={pending.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              {pending.map((approval) => (
-                <PendingApproval key={approval.id} slug={slug} runId={runId} approval={approval} goal={goal} run={run} showCommand={showCommands} />
-              ))}
-            </div>
-          ) : undefined}
+          shown={shown}
+          figure={figure}
+          live={running || waits}
+          onPoint={setPointed}
+          className="hidden self-center @min-[372px]:col-start-1 @min-[372px]:row-span-2 @min-[372px]:row-start-1 @min-[372px]:block @min-[660px]:sticky @min-[660px]:top-4 @min-[660px]:row-span-1 @min-[660px]:row-start-2 @min-[660px]:self-start"
         />
-      </section>
+
+        <section aria-label={t.steps} className="flex min-w-0 flex-col gap-1.5 @min-[372px]:contents @min-[660px]:col-start-2 @min-[660px]:flex">
+          <label className="flex items-center justify-end gap-2 self-end text-xs text-muted-foreground @min-[372px]:col-start-2 @min-[372px]:row-start-2">
+            {sequenceTexts.showCommands}
+            <Switch checked={showCommands} onCheckedChange={setShowCommands} aria-label={sequenceTexts.showCommands} />
+          </label>
+          <div className="min-w-0 @min-[372px]:col-span-full">
+            <MissionSteps
+              steps={sequence.steps}
+              showCommands={showCommands}
+              pointed={pointed}
+              onPoint={setPointed}
+              waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther}
+              waiting={pending.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {pending.map((approval) => (
+                    <PendingApproval key={approval.id} slug={slug} runId={runId} approval={approval} goal={goal} run={run} showCommand={showCommands} />
+                  ))}
+                </div>
+              ) : undefined}
+            />
+          </div>
+        </section>
+      </div>
 
       <MissionChanges run={run} />
       {/* Le relevé du runner tient la liste des fichiers : ceux d'après la chronologie ne servent qu'aux missions d'avant (R139). */}
@@ -339,7 +368,7 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
         </section>
       )}
 
-      <div className="flex flex-col divide-y divide-border border-y border-border">
+      <div className="flex flex-col gap-1">
         {answered.length > 0 && <ApprovalsRow run={run} approvals={answered} you={you} showCommands={showCommands} />}
         <ProofRow slug={slug} runId={runId} proof={proof} />
       </div>

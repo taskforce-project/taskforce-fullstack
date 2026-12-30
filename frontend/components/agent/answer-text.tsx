@@ -59,12 +59,12 @@ export function TaskForceSays({ lines, kind, children }: Readonly<{
       aria-label={says.label}
       title={says.hint}
       data-by="taskforce"
-      className="my-2 flex gap-2 border-l-2 border-primary bg-primary/[0.06] px-3 py-2"
+      className="my-2 flex gap-2 rounded-md bg-tint-blue px-3 py-2"
     >
-      <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
+      <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-ink-blue" aria-hidden="true" />
       <div className="min-w-0 space-y-0.5 text-sm leading-relaxed">
         <p className="text-xs">
-          <span className="font-semibold text-primary">{t.taskforceSays}</span>
+          <span className="font-semibold text-ink-blue">{t.taskforceSays}</span>
           <span className="text-muted-foreground"> · {says.what}</span>
         </p>
         {lines.map((line, i) => (

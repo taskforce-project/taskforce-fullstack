@@ -23,6 +23,7 @@ import {
   type ChartSpec, type Workload, type NamedValue, type SavedChart,
 } from "@/lib/api/analytics-service"
 import { listProjects } from "@/lib/api/project-service"
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 
 // ─── Métadonnées de séries ──────────────────────────────────────────────────
 // Le libellé et la couleur d'une série vivent ici (le backend n'envoie que la clé).
@@ -78,7 +79,7 @@ const PRESETS: Preset[] = [
     { dataset: "throughput", chartType: "area", bucket: "week", series: ["resolved", "opened"] }),
   preset("throughput-day", "Daily throughput (30 days)", Activity,
     { dataset: "throughput", chartType: "area", bucket: "day", series: ["resolved", "opened"] }),
-  preset("burndown", "Sprint burndown", TrendingDown,
+  preset("burndown", "Cycle burndown", TrendingDown,
     { dataset: "burndown", chartType: "line", series: ["remaining", "ideal"] }),
   preset("capacity", "Workload per member", Users,
     { dataset: "capacity", chartType: "bar", series: ["openIssues"] }),
@@ -164,7 +165,7 @@ function ChartTooltip({
 }: Readonly<{ active?: boolean; payload?: TooltipEntry[]; label?: string | number }>) {
   if (!active || !payload || payload.length === 0) return null
   return (
-    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg">
+    <div className="rounded-lg bg-popover px-3 py-2 text-xs shadow-window">
       {label != null && <p className="mb-1.5 font-medium text-popover-foreground">{label}</p>}
       <div className="flex flex-col gap-1">
         {payload.map((entry) => (
@@ -194,6 +195,9 @@ function SpecChart({
   const gradientId = useId().replace(/:/g, "")
   const { rows, workload, loading, error } = useChartData(slug, projectId, spec)
   const preview = variant === "preview"
+  // recharts trace ses courbes en JavaScript : en mouvement réduit, elles arrivent tracées.
+  const still = useReducedMotion()
+  const animated = !preview && !still
   const height = "100%"   // rempli par le conteneur (aperçu compact, ou pane du sheet plein écran)
 
   // Légende interactive : cliquer une série la masque / la réaffiche.
@@ -218,7 +222,7 @@ function SpecChart({
                   key={s.prompt}
                   type="button"
                   onClick={() => onSuggestion(s.prompt)}
-                  className="flex items-center gap-1 rounded-full border border-primary/30 bg-primary/[0.06] px-3 py-1 text-xs font-medium text-primary transition-colors hover:bg-primary/10"
+                  className="flex items-center gap-1 rounded-full bg-soft px-3 py-1 text-xs font-medium text-foreground transition-colors hover:bg-soft-hover"
                 >
                   <Sparkles className="size-3" /> {s.label}
                 </button>
@@ -275,7 +279,7 @@ function SpecChart({
           {axes}
           {series.map((key, i) => (
             <Bar key={key} dataKey={key} name={seriesLabel(key)} fill={seriesColor(key, i)} radius={[3, 3, 0, 0]}
-              hide={hidden.has(key)} activeBar={{ stroke: "var(--foreground)", strokeWidth: 1 }} isAnimationActive={!preview} />
+              hide={hidden.has(key)} activeBar={{ stroke: "var(--foreground)", strokeWidth: 1 }} isAnimationActive={animated} />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -290,7 +294,7 @@ function SpecChart({
           {series.map((key, i) => (
             <Line key={key} type="monotone" dataKey={key} name={seriesLabel(key)}
               stroke={seriesColor(key, i)} strokeWidth={2} strokeDasharray={key === "ideal" ? "4 4" : undefined}
-              hide={hidden.has(key)} dot={false} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={!preview} />
+              hide={hidden.has(key)} dot={false} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={animated} />
           ))}
         </LineChart>
       </ResponsiveContainer>
@@ -313,7 +317,7 @@ function SpecChart({
         {series.map((key, i) => (
           <Area key={key} type="monotone" dataKey={key} name={seriesLabel(key)}
             stroke={seriesColor(key, i)} strokeWidth={2} fill={`url(#${gradientId}-${i})`} fillOpacity={1}
-            hide={hidden.has(key)} dot={false} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={!preview} />
+            hide={hidden.has(key)} dot={false} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={animated} />
         ))}
       </AreaChart>
     </ResponsiveContainer>
@@ -335,6 +339,8 @@ function BreakdownChart({
   const [fetched, setFetched] = useState<NamedValue[] | null>(null)
   const [loading, setLoading] = useState(false)
   const needsFetch = (!spec.data || spec.data.length === 0) && spec.dimension != null
+  const still = useReducedMotion()
+  const animated = !preview && !still
 
   useEffect(() => {
     if (!needsFetch || !slug || !spec.dimension) return
@@ -383,7 +389,7 @@ function BreakdownChart({
         <LineChart data={data} margin={margin}>
           {axes}
           <Line type="monotone" dataKey="value" name={yName} stroke={color} strokeWidth={2}
-            dot={!preview} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={!preview} />
+            dot={!preview} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={animated} />
         </LineChart>
       </ResponsiveContainer>
     )
@@ -393,7 +399,7 @@ function BreakdownChart({
       <BarChart data={data} margin={margin}>
         {axes}
         <Bar dataKey="value" name={yName} fill={color} radius={[3, 3, 0, 0]}
-          activeBar={{ stroke: "var(--foreground)", strokeWidth: 1 }} isAnimationActive={!preview} />
+          activeBar={{ stroke: "var(--foreground)", strokeWidth: 1 }} isAnimationActive={animated} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -402,7 +408,7 @@ function BreakdownChart({
 /** Aperçu compact de la heatmap : quelques barres d'intensité, sans axes. */
 function MiniHeatmap({ workload }: { readonly workload: Workload | null }) {
   const totals = (workload?.members ?? []).map((m) => m.openIssues)
-  if (totals.length === 0) return <Centered><p className="text-xs text-muted-foreground/60">-</p></Centered>
+  if (totals.length === 0) return <Centered><p className="text-xs text-subtle">-</p></Centered>
   const max = Math.max(...totals, 1)
   return (
     <div className="flex h-full items-end gap-1">
@@ -439,23 +445,23 @@ export function ChartExplorer({
 
   return (
     <>
-      <div className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-3">
+      <div className="@container overflow-hidden rounded-lg bg-card shadow-card">
+        <div className="flex items-center justify-between gap-2 px-4 pb-1 pt-3">
           <span className="flex items-center gap-2 text-sm font-medium text-muted-foreground">
             <Activity className="size-4" /> Analytics previews
           </span>
           <Button variant="ghost" size="sm" className="h-7 gap-1.5 text-xs" onClick={() => openAt(PRESETS[0].id)}>
-            <Sparkles className="size-3.5 text-primary" /> Explore
+            <Sparkles className="size-3.5" /> Explore
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 divide-y divide-border sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="grid grid-cols-1 gap-2 p-2 @min-[36rem]:grid-cols-3">
           {TRIPTYCH.map(({ preset: p, caption }) => (
             <button
               key={p.id}
               type="button"
               onClick={() => openAt(p.id)}
-              className="group flex flex-col gap-2 p-4 text-left transition-colors hover:bg-accent/40"
+              className="group flex flex-col gap-2 rounded-md bg-block-soft p-3 text-left transition-colors hover:bg-block-hover"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
@@ -463,7 +469,7 @@ export function ChartExplorer({
                 </span>
                 <Maximize2 className="size-3.5 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
               </div>
-              <p className="text-[11px] text-muted-foreground/70">{caption}</p>
+              <p className="text-2xs text-subtle">{caption}</p>
               <div className="h-20 w-full">
                 <SpecChart slug={slug} projectId={projectId} spec={p.spec} variant="preview" />
               </div>
@@ -610,10 +616,10 @@ function ChartExplorerModal({
 
         <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
           {/* Sidebar : catalogue + input IA */}
-          <aside className="flex w-full shrink-0 flex-col border-b border-border bg-muted/30 sm:w-64 sm:border-b-0 sm:border-r">
+          <aside className="flex w-full shrink-0 flex-col border-b border-border bg-block-soft sm:w-64 sm:border-b-0 sm:border-r">
             <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
               {/* 1) Graphes permanents (base) - toujours là, non épinglables. */}
-              <p className="px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Permanent</p>
+              <p className="px-1 pb-2 text-xs font-semibold text-muted-foreground">Permanent</p>
               <div className="flex flex-col gap-0.5">
                 {PRESETS.map((p) => (
                   <button
@@ -622,7 +628,7 @@ function ChartExplorerModal({
                     onClick={() => pickPreset(p)}
                     className={cn(
                       "flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm transition-colors",
-                      activePresetId === p.id ? "bg-primary/10 text-primary" : "text-foreground hover:bg-accent/60",
+                      activePresetId === p.id ? "bg-soft text-foreground" : "text-foreground hover:bg-block-hover",
                     )}
                   >
                     <p.icon className="size-4 shrink-0" /> <span className="truncate">{p.label}</span>
@@ -631,11 +637,11 @@ function ChartExplorerModal({
               </div>
 
               {/* 2) Graphes épinglés - les graphes IA que tu as sauvegardés. Toujours visible. */}
-              <p className="mt-4 flex items-center gap-1.5 px-1 pb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="mt-4 flex items-center gap-1.5 px-1 pb-2 text-xs font-semibold text-muted-foreground">
                 <Pin className="size-3" /> Pinned {saved.length > 0 && <span className="tabular-nums opacity-60">{saved.length}</span>}
               </p>
               {saved.length === 0 ? (
-                <p className="px-2.5 py-2 text-xs leading-relaxed text-muted-foreground/70">
+                <p className="px-2.5 py-2 text-xs leading-relaxed text-subtle">
                   Generate a chart with AI, then click <span className="font-medium text-foreground">Pin</span> to keep it here.
                 </p>
               ) : (
@@ -645,7 +651,7 @@ function ChartExplorerModal({
                       key={chart.id}
                       className={cn(
                         "group/item flex items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors",
-                        activeSavedId === chart.id ? "bg-primary/10 text-primary" : "text-foreground hover:bg-accent/60",
+                        activeSavedId === chart.id ? "bg-soft text-foreground" : "text-foreground hover:bg-block-hover",
                       )}
                     >
                       <button type="button" onClick={() => pickSaved(chart)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
@@ -654,7 +660,7 @@ function ChartExplorerModal({
                       <button
                         type="button"
                         onClick={() => removeSaved(chart.id)}
-                        className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/item:opacity-100"
+                        className="shrink-0 rounded-sm p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover/item:opacity-100"
                         title="Remove"
                       >
                         <Trash2 className="size-3.5" />
@@ -667,7 +673,7 @@ function ChartExplorerModal({
 
             {/* Input IA - ancré en bas de la sidebar */}
             <div className="shrink-0 border-t border-border p-3">
-              <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              <p className="mb-1.5 flex items-center gap-1.5 px-1 text-xs font-semibold text-muted-foreground">
                 <Sparkles className="size-3 text-primary" /> Generate with AI
               </p>
               <div className="flex gap-1.5">
@@ -676,14 +682,14 @@ function ChartExplorerModal({
                   onChange={(e) => setPrompt(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); runGenerate() } }}
                   placeholder="e.g. workload per member"
-                  className="h-control min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 text-sm outline-none focus:border-primary/50"
+                  className="h-control min-w-0 flex-1 rounded-md px-2.5 text-sm outline-none focus:border-ring border border-input bg-field focus:ring-[3px] focus:ring-ring/30"
                 />
                 <Button size="sm" className="h-control shrink-0 px-2.5" onClick={() => runGenerate()} disabled={!prompt.trim() || generating}>
                   {generating ? <Loader2 className="size-4 animate-spin" /> : <Send className="size-4" />}
                 </Button>
               </div>
-              {genError && <p className="mt-1.5 px-1 text-[11px] text-destructive">Generation failed, try again.</p>}
-              <p className="mt-1.5 px-1 text-[11px] text-muted-foreground/70">Rendered from your real data.</p>
+              {genError && <p className="mt-1.5 px-1 text-2xs text-destructive">Generation failed, try again.</p>}
+              <p className="mt-1.5 px-1 text-2xs text-subtle">Rendered from your real data.</p>
             </div>
           </aside>
 
@@ -694,21 +700,21 @@ function ChartExplorerModal({
                 <div className="mb-1 flex items-center gap-2">
                   <h2 className="text-base font-semibold text-foreground">{activeSpec.title}</h2>
                   {aiGenerated && !activeSpec.unsupported && (
-                    <span className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                    <span className="flex items-center gap-1 rounded-full bg-soft px-2 py-0.5 text-2xs font-medium text-foreground">
                       <Sparkles className="size-2.5" /> AI
                     </span>
                   )}
                   <div className="ml-auto flex shrink-0 items-center gap-1.5">
                     {can3d && (
-                      <div className="flex rounded-lg border border-border bg-background p-0.5">
+                      <div className="flex p-0.5 rounded-full bg-block">
                         {([["2D", false], ["3D", true]] as const).map(([lbl, val]) => (
                           <button
                             key={lbl}
                             type="button"
                             onClick={() => setView3d(val)}
                             className={cn(
-                              "flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                              view3d === val ? "bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground",
+                              "flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium transition-colors",
+                              view3d === val ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground",
                             )}
                           >
                             {val && <Box className="size-3.5" />}{lbl}

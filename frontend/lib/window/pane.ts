@@ -31,6 +31,15 @@ export function paneOf(pathname: string | null | undefined): PaneRoute | null {
 /** L'accueil de l'espace : fermer le volet y mène. */
 export const homePath = (slug: string): string => `/${slug}`
 
+/**
+ * Où mène `/` une fois l'espace connu : son accueil, ou ses Réglages quand l'ancienne adresse `/settings?section=...` y
+ * a renvoyé (`legacyRoutes` de next.config garde la section). La page des Réglages ignore une section qu'elle n'a pas.
+ */
+export function arrivalPath(slug: string, search: string): string {
+  const section = new URLSearchParams(search).get("section")
+  return section ? `${homePath(slug)}/settings?section=${encodeURIComponent(section)}` : homePath(slug)
+}
+
 /** Le tableau d'un projet. */
 export const boardPath = (slug: string, projectId: number): string => `/${slug}/projects/${projectId}`
 

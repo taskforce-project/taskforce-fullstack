@@ -177,8 +177,7 @@ function SectionCard({ title, description, children, danger = false, target }: R
 }>) {
   return (
     <section ref={target?.section} className={cn(
-      "border-b pb-6 last:border-b-0 last:pb-0",
-      danger ? "border-destructive/25" : "border-border/60"
+      "border-b border-border pb-6 last:border-b-0 last:pb-0"
     )}>
       <div className="mb-4">
         <h3
@@ -204,8 +203,8 @@ function StyledInput(props: Readonly<React.InputHTMLAttributes<HTMLInputElement>
     <input
       {...props}
       className={cn(
-        "h-control w-full rounded-md border border-border bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all",
-        props.readOnly && "bg-muted/40 text-muted-foreground cursor-default",
+        "h-control w-full rounded-md px-3 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all border border-input bg-field",
+        props.readOnly && "bg-block-soft text-muted-foreground cursor-default",
         props.className
       )}
     />
@@ -740,7 +739,7 @@ export function AccountDeletion() {
             variant="outline"
             onClick={handleRestore}
             disabled={restoring}
-            className="h-8 shrink-0 gap-2 border-shape-yellow/50 text-xs"
+            className="h-8 shrink-0 gap-2 text-xs"
           >
             {restoring ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <RotateCcw className="size-3.5" aria-hidden />}
             Restore account
@@ -756,8 +755,8 @@ export function AccountDeletion() {
           <label
             htmlFor="del-schedule"
             className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-              mode === "schedule" ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40"
+              "flex cursor-pointer items-start gap-3 rounded-md bg-block-soft p-3 transition-colors",
+              mode === "schedule" ? "ring-1 ring-inset ring-primary" : "hover:bg-block-hover"
             )}
           >
             <RadioGroupItem value="schedule" id="del-schedule" className="mt-0.5" />
@@ -777,8 +776,8 @@ export function AccountDeletion() {
           <label
             htmlFor="del-immediate"
             className={cn(
-              "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-              mode === "immediate" ? "border-destructive bg-destructive/5" : "border-border hover:bg-muted/40"
+              "flex cursor-pointer items-start gap-3 rounded-md p-3 transition-colors",
+              mode === "immediate" ? "bg-tint-red ring-1 ring-inset ring-destructive" : "bg-block-soft hover:bg-block-hover"
             )}
           >
             <RadioGroupItem value="immediate" id="del-immediate" className="mt-0.5" />
@@ -864,6 +863,8 @@ function AppearancePanel() {
   const setDyslexiaFont = usePreferencesStore((s) => s.setDyslexiaFont)
   const highContrast = usePreferencesStore((s) => s.highContrast)
   const setHighContrast = usePreferencesStore((s) => s.setHighContrast)
+  const reducedMotion = usePreferencesStore((s) => s.reducedMotion)
+  const setReducedMotion = usePreferencesStore((s) => s.setReducedMotion)
   const colorblindMode = usePreferencesStore((s) => s.colorblindMode)
   const setColorblindMode = usePreferencesStore((s) => s.setColorblindMode)
 
@@ -888,13 +889,13 @@ function AppearancePanel() {
               key={opt}
               onClick={() => setTheme(opt)}
               className={cn(
-                "flex flex-col items-center gap-2 rounded-lg border-2 p-3 transition-all capitalize",
-                current === opt ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground/30"
+                "flex flex-col items-center gap-2 rounded-md bg-block-soft p-3 transition-colors capitalize",
+                current === opt ? "ring-2 ring-inset ring-primary" : "hover:bg-block-hover"
               )}
             >
               <div
                 className={cn(
-                  "h-8 w-12 rounded",
+                  "h-8 w-12 rounded-sm",
                   opt === "light" && "bg-white border border-border",
                   opt === "dark" && "bg-night",
                   opt === "system" && "bg-gradient-to-r from-white to-night border border-border"
@@ -911,15 +912,16 @@ function AppearancePanel() {
           {/* Taille du texte */}
           <div>
             <p className="mb-1.5 text-sm font-medium text-foreground">Text size</p>
-            <div className="inline-flex rounded-lg border border-border p-0.5">
+            <div className="inline-flex p-0.5 rounded-full bg-block">
               {FONT_SIZES.map((f) => (
                 <button
                   key={f.value}
                   type="button"
+                  aria-pressed={fontSize === f.value}
                   onClick={() => setFontSize(f.value)}
                   className={cn(
-                    "rounded-md px-3 py-1.5 text-sm transition-colors",
-                    fontSize === f.value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                    "rounded-full px-3 py-1.5 text-sm transition-colors",
+                    fontSize === f.value ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
                   {f.label}
@@ -958,16 +960,27 @@ function AppearancePanel() {
 
           <Separator />
 
+          {/* Mouvement réduit : allumé, il l'emporte ; éteint, le réglage du système décide (`use-reduced-motion`). */}
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-foreground">{CONSTANTS_EN.accessibility.reduceMotion}</p>
+              <p id="reduce-motion-hint" className="mt-0.5 text-xs text-muted-foreground">{CONSTANTS_EN.accessibility.reduceMotionHint}</p>
+            </div>
+            <Switch checked={reducedMotion} onCheckedChange={setReducedMotion} aria-label={CONSTANTS_EN.accessibility.reduceMotion} aria-describedby="reduce-motion-hint" />
+          </div>
+
+          <Separator />
+
           {/* Mode daltonien (option) - filtre de correction, EN PLUS du contraste et des repères non colorés. */}
           <div className="grid grid-cols-[1fr_auto] items-start gap-4">
             <div>
-              <p className="text-sm font-medium text-foreground">Color-blind mode</p>
+              <p id="color-blind-mode-label" className="text-sm font-medium text-foreground">Color-blind mode</p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Color-correction filter based on the type of color blindness (red-green / blue-yellow).
               </p>
             </div>
             <Select value={colorblindMode} onValueChange={(v) => setColorblindMode(v as typeof colorblindMode)}>
-              <SelectTrigger className="w-52 shrink-0">
+              <SelectTrigger aria-labelledby="color-blind-mode-label" className="w-52 shrink-0">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1379,7 +1392,7 @@ function WorkspacePanel() {
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe your workspace…"
               rows={3}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all resize-none"
+              className="w-full rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all resize-none border border-input bg-field"
             />
           </FormField>
           <FormField label="Activity" hint="What does your company / team do? It gives the AI your context." htmlFor={`${fieldId}-activity`}>
@@ -1390,7 +1403,7 @@ function WorkspacePanel() {
               placeholder="e.g. We build a CRM for independent craftspeople"
               rows={2}
               maxLength={500}
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all resize-none"
+              className="w-full rounded-md px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-ring focus:ring-[3px] focus:ring-ring/30 transition-all resize-none border border-input bg-field"
             />
           </FormField>
           <FormField label="Slug" htmlFor={`${fieldId}-slug`}>
@@ -1484,17 +1497,17 @@ function AuditLogPanel() {
         </Button>
       </div>
 
-      <div className="rounded-xl border border-border bg-card overflow-hidden [box-shadow:var(--shadow-sm)]">
+      <div className="rounded-lg overflow-hidden bg-card shadow-card">
         {logs.length === 0 ? (
           <p className="px-4 py-6 text-center text-xs text-muted-foreground">{emptyText}</p>
         ) : (
           logs.slice(0, 30).map((l, i) => (
             <div key={l.id} className={cn("flex items-center gap-3 px-4 py-2.5", i < Math.min(logs.length, 30) - 1 && "border-b border-border/50")}>
-              <Badge variant="secondary" className="shrink-0 font-mono text-[10px]">{l.action}</Badge>
+              <Badge variant="secondary" className="shrink-0 font-mono text-2xs">{l.action}</Badge>
               <span className="flex-1 truncate text-xs text-muted-foreground">
                 {l.entityType ? `${l.entityType}${l.entityId ? ` #${l.entityId}` : ""}` : (l.details ?? "-")}
               </span>
-              <span className="shrink-0 text-[10px] text-muted-foreground/70">
+              <span className="shrink-0 text-2xs text-subtle">
                 {parseServerDate(l.createdAt).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" })}
               </span>
             </div>
@@ -1551,11 +1564,11 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
   return (
     <div className="mt-4 flex flex-col gap-3 border-t border-border/50 pt-4">
       <div className="flex items-center gap-2">
-        <p className="text-xs font-medium text-muted-foreground">Browse a repository</p>
+        <p id="browse-repository-label" className="text-xs font-medium text-muted-foreground">Browse a repository</p>
         {loadingRepos && <Loader2 className="size-3.5 animate-spin text-muted-foreground" />}
       </div>
       <Select value={repo} onValueChange={selectRepo}>
-        <SelectTrigger className="h-control"><SelectValue placeholder="Choose a repository…" /></SelectTrigger>
+        <SelectTrigger aria-labelledby="browse-repository-label" className="h-control"><SelectValue placeholder="Choose a repository…" /></SelectTrigger>
         <SelectContent>
           {repos.map((r) => (
             <SelectItem key={r.fullName} value={r.fullName}>
@@ -1566,8 +1579,8 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
       </Select>
 
       {repo && (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-muted/20 px-3 py-2">
-          <p className="text-[11px] text-muted-foreground">Add this repository&apos;s issues &amp; PRs to the workspace&apos;s knowledge.</p>
+        <div className="flex items-center justify-between gap-2 rounded-lg px-3 py-2 bg-block-soft">
+          <p className="text-2xs text-muted-foreground">Add this repository&apos;s issues &amp; PRs to the workspace&apos;s knowledge.</p>
           <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs shrink-0" onClick={handleSync} disabled={syncing}>
             {syncing ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
             {syncing ? "Syncing…" : "Sync"}
@@ -1580,20 +1593,20 @@ function GitHubRepoBrowser({ slug }: { readonly slug: string }) {
         <p className="text-xs text-muted-foreground italic">No issues / PRs.</p>
       )}
       {issues.length > 0 && (
-        <div className="max-h-64 divide-y divide-border/50 overflow-y-auto rounded-lg border border-border">
+        <div className="max-h-64 divide-y divide-border/50 overflow-y-auto rounded-lg bg-block-soft">
           {issues.map((i) => (
             <a
               key={i.number}
               href={i.htmlUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-muted/40"
+              className="flex items-center gap-2 px-3 py-2 text-xs hover:bg-block-soft"
             >
-              <Badge variant="outline" className={cn("h-4 px-1.5 text-[10px]", i.pullRequest ? "text-ink-pink border-shape-pink/30" : "text-muted-foreground")}>
+              <Badge variant="outline" className={cn("h-4 px-1.5 text-2xs", i.pullRequest ? "text-ink-pink" : "text-muted-foreground")}>
                 {i.pullRequest ? "PR" : "Issue"} #{i.number}
               </Badge>
               <span className="flex-1 truncate text-foreground">{i.title}</span>
-              <span className={cn("text-[10px]", i.state === "open" ? "text-ink-green" : "text-muted-foreground")}>{i.state}</span>
+              <span className={cn("text-2xs", i.state === "open" ? "text-ink-green" : "text-muted-foreground")}>{i.state}</span>
             </a>
           ))}
         </div>
@@ -1688,7 +1701,7 @@ function IntegrationsPanel() {
       {githubStatus?.connected && (
         <SectionCard title="GitHub" description="Repositories linked to issues (PRs and commits).">
           <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-2">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 bg-block">
               <BrandLogo slug="github" name="GitHub" className="size-full" />
             </div>
             <div className="flex-1 min-w-0">
@@ -1698,8 +1711,8 @@ function IntegrationsPanel() {
               )}
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-xs text-ink-green border-shape-green/20 bg-shape-green/10">Connected</Badge>
-              <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30 hover:bg-destructive/10" onClick={() => setConfirmDisconnect("github")}>
+              <Badge variant="outline" className="text-xs text-ink-green bg-tint-green">Connected</Badge>
+              <Button variant="outline" size="sm" className="h-7 text-xs text-destructive hover:bg-tint-red" onClick={() => setConfirmDisconnect("github")}>
                 Disconnect
               </Button>
             </div>
@@ -1713,7 +1726,7 @@ function IntegrationsPanel() {
         <SectionCard title="Slack" description="Activity notifications in your Slack channels.">
           <div className="flex flex-col gap-4">
             <div className="flex items-center gap-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-2">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg p-2 bg-block">
                 <BrandLogo slug="slack" name="Slack" className="size-full" />
               </div>
               <div className="flex-1 min-w-0">
@@ -1723,8 +1736,8 @@ function IntegrationsPanel() {
                 )}
               </div>
               <div className="flex items-center gap-2">
-                <Badge variant="outline" className="text-xs text-ink-green border-shape-green/20 bg-shape-green/10">Connected</Badge>
-                <Button variant="outline" size="sm" className="h-7 text-xs text-destructive border-destructive/30 hover:bg-destructive/10" onClick={() => setConfirmDisconnect("slack")}>
+                <Badge variant="outline" className="text-xs text-ink-green bg-tint-green">Connected</Badge>
+                <Button variant="outline" size="sm" className="h-7 text-xs text-destructive hover:bg-tint-red" onClick={() => setConfirmDisconnect("slack")}>
                   Disconnect
                 </Button>
               </div>
@@ -1738,7 +1751,7 @@ function IntegrationsPanel() {
                 <p className="text-xs text-muted-foreground">No channels configured yet.</p>
               )}
               {slackChannels.map((ch) => (
-                <div key={ch.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2">
+                <div key={ch.id} className="flex items-center justify-between rounded-md px-3 py-2 bg-block-soft">
                   <div>
                     <p className="text-sm font-medium text-foreground">#{ch.channelName}</p>
                     <p className="text-xs text-muted-foreground">{ch.eventTypes.length === 0 ? "All events" : ch.eventTypes.join(", ")}</p>
@@ -1758,7 +1771,7 @@ function IntegrationsPanel() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-7 w-7 text-destructive hover:bg-destructive/10"
+                      className="h-7 w-7 text-destructive hover:bg-tint-red"
                       onClick={async () => {
                         try { await removeSlackChannel(slug, ch.id); toast.success("Channel removed") }
                         catch { toast.error("Couldn't remove the channel") }
@@ -1842,7 +1855,7 @@ function PrivacyPanel() {
         </ul>
         <p className="text-xs text-muted-foreground mt-3">
           Read our full{" "}
-          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-foreground hover:text-primary">
+          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 text-foreground hover:text-ink-blue">
             Privacy Policy
           </a>
           .
@@ -1997,11 +2010,12 @@ export function SettingsNav({
     <button
       key={s.key}
       onClick={() => onSelect(s.key)}
+      aria-current={active === s.key || undefined}
       className={cn(
-        "flex items-center gap-2.5 rounded-md px-3 py-2 text-sm text-left transition-colors w-full",
+        "flex h-control w-full items-center gap-2.5 rounded-md px-2.5 text-left text-ui transition-colors",
         active === s.key
-          ? "bg-muted text-foreground font-medium"
-          : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+          ? "bg-primary text-primary-foreground font-medium"
+          : "text-muted-foreground hover:bg-soft hover:text-foreground"
       )}
     >
       {s.icon}
@@ -2014,14 +2028,14 @@ export function SettingsNav({
   return (
     <div className={cn("flex flex-col gap-3", className)}>
       {/* Recherche dans les réglages */}
-      <div className="relative px-0.5">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search settings…"
           aria-label="Search settings"
-          className="h-8 w-full rounded-md border border-border bg-background pl-8 pr-2 text-sm text-foreground outline-none transition-colors placeholder:text-muted-foreground focus:border-primary/50"
+          className="h-control w-full rounded-md border border-transparent bg-card pl-9 pr-2 text-ui text-foreground shadow-card outline-none transition-colors placeholder:text-subtle focus:border-ring focus:ring-[3px] focus:ring-ring/30"
         />
       </div>
 
@@ -2035,7 +2049,7 @@ export function SettingsNav({
         ) : (
           SECTION_GROUPS.map((group) => (
             <div key={group.label} className="flex flex-col gap-0.5">
-              <p className="px-3 mb-1 text-xs font-semibold text-muted-foreground uppercase tracking-wider">{group.label}</p>
+              <p className="px-2.5 mb-1 text-xs font-medium text-subtle">{group.label}</p>
               {SECTIONS.filter((s) => (group.keys as readonly string[]).includes(s.key)).map(renderBtn)}
             </div>
           ))

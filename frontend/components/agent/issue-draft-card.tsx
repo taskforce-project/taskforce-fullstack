@@ -8,6 +8,7 @@ import { listCycles, type Cycle } from "@/lib/api/cycle-service"
 import { listStatuses, type IssueStatus } from "@/lib/api/issue-service"
 import { listLabels, type ProjectLabel } from "@/lib/api/label-service"
 import { listProjectMembers, type ProjectMember } from "@/lib/api/project-service"
+import { fillText } from "@/lib/delivery/result-card"
 import {
   DRAFT_PRIORITIES, draftColumn, draftCycle, draftLabels, draftProblem, findDraftMember, findDraftProject, formatDraftDay,
   issueDraftInput, localDay, memberName, namedColumn, openCycles, readIssueDraft,
@@ -24,7 +25,7 @@ import { WriteTarget } from "./write-target"
 
 type CardState = "draft" | "creating" | "created" | "failed"
 
-const FIELD = "w-full border border-input bg-transparent px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+const FIELD = "w-full px-2 text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40 border border-input bg-field rounded-md"
 
 /** Les estimations proposées, comme sur la fiche d'une issue. */
 const POINT_PRESETS = ["1", "2", "3", "5", "8", "13"]
@@ -123,7 +124,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
   if (state === "created") {
     // L'issue créée se nomme par sa clé : un clic l'ouvre dans le volet (R123).
     return (
-      <div className="my-2 flex flex-col gap-1 border border-shape-green/30 bg-tint-green px-3 py-2 text-xs">
+      <div className="my-2 flex flex-col gap-1 rounded-md bg-tint-green px-3 py-2 text-xs">
         <p className="whitespace-pre-wrap break-words text-ink-green">{output && <LinkedText text={output} />}</p>
         <UndoAction slug={slug} call={{ ...call, status: "success", output }} />
       </div>
@@ -149,7 +150,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
   }
 
   return (
-    <div className="my-2 flex flex-col border border-border bg-background text-xs" aria-label={t.issueCardTitle} role="group">
+    <div className="my-2 flex flex-col text-xs bg-card shadow-card rounded-lg" aria-label={t.issueCardTitle} role="group">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2">
         <p className="font-semibold text-foreground">{t.issueCardTitle}</p>
         <p className="text-muted-foreground">{t.issueCardHint}</p>
@@ -178,7 +179,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
             ) : (
               <span className="flex flex-wrap items-baseline gap-2">
                 {project.name} ({project.identifier})
-                <button type="button" onClick={() => setEditing(true)} className="font-medium text-primary hover:underline">
+                <button type="button" onClick={() => setEditing(true)} className="font-medium text-ink-blue hover:underline">
                   {t.issueChange}
                 </button>
               </span>
@@ -231,7 +232,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                   <ul className="flex flex-col gap-0.5">
                     {checklist.map((line, i) => (
                       <li key={i} className="flex items-baseline gap-1.5">
-                        <span aria-hidden="true" className="inline-block size-2.5 shrink-0 translate-y-px border border-muted-foreground/60" />
+                        <span aria-hidden="true" className="inline-block size-2.5 shrink-0 translate-y-px rounded-[3px] border border-muted-foreground/60" />
                         {line}
                       </li>
                     ))}
@@ -277,7 +278,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
             )}
             {columnByDefault && column && (
               <p className="mt-0.5 text-muted-foreground">
-                {t.issueColumnByDefault.replace("{asked}", draft.status.trim()).replace("{column}", column.name)}
+                {fillText(t.issueColumnByDefault, { asked: draft.status.trim(), column: column.name })}
               </p>
             )}
           </dd>
@@ -338,8 +339,8 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                         aria-pressed={on}
                         onClick={() => toggleLabel(l.name)}
                         className={cn(
-                          "border px-1.5 py-0.5 transition-colors",
-                          on ? "border-primary/60 bg-primary/10 text-foreground" : "border-border text-muted-foreground hover:bg-muted",
+                          "rounded-full bg-soft px-2 py-0.5 transition-colors",
+                          on ? "text-foreground ring-1 ring-inset ring-primary" : "text-muted-foreground hover:bg-soft-hover",
                         )}
                       >
                         {l.name}
@@ -372,7 +373,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
                 ))}
               </select>
             ) : points ? (
-              (points === "1" ? t.issueOnePoint : t.issuePointsValue).replace("{points}", points)
+              fillText(points === "1" ? t.issueOnePoint : t.issuePointsValue, { points })
             ) : (
               empty(t.issueNoPoints)
             )}
@@ -421,7 +422,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
               type="button"
               onClick={create}
               disabled={problem !== null || state === "creating"}
-              className="flex h-7 items-center bg-primary px-2.5 font-medium text-primary-foreground shadow-key transition-colors hover:bg-primary-hover disabled:opacity-60"
+              className="flex h-7 items-center rounded-full bg-primary px-3 font-medium text-primary-foreground transition hover:bg-primary-hover hover:shadow-glow disabled:opacity-60"
             >
               {state === "creating" ? t.issueCreating : t.issueCreate}
             </button>
@@ -429,7 +430,7 @@ export function IssueDraftCard({ slug, call }: { slug: string; call: AssistantTo
               type="button"
               onClick={() => setEditing((on) => !on)}
               disabled={state === "creating"}
-              className="flex h-7 items-center border border-border px-2.5 text-foreground transition-colors hover:bg-muted disabled:opacity-60"
+              className="flex h-7 items-center px-2.5 text-foreground transition-colors disabled:opacity-60 rounded-full bg-soft hover:bg-soft-hover"
             >
               {editing ? t.issueEditDone : t.issueEdit}
             </button>

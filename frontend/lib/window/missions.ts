@@ -27,9 +27,13 @@ export function awaitsJudgment(run: DeliveryRun): boolean {
   return run.status === "DONE" && !run.outcome && !run.refused
 }
 
-/** Une mission refusée au départ par une règle n'est pas une panne (R38), ni celle que la personne a arrêtée : elles sont finies. */
-export function runState(run: DeliveryRun): WorkState {
-  if (isActiveRun(run.status)) return "working"
+/**
+ * L'état d'une mission en un point. `asks` : une de ses demandes attend la personne qui regarde ; elle n'est alors plus « au
+ * travail », partout où son point se montre. Une mission refusée au départ par une règle n'est pas une panne (R38), ni celle
+ * que la personne a arrêtée : elles sont finies.
+ */
+export function runState(run: DeliveryRun, asks = false): WorkState {
+  if (isActiveRun(run.status)) return asks ? "waiting" : "working"
   if (run.status === "FAILED") return run.refused || run.outcome === "STOPPED" ? "done" : "failed"
   return awaitsJudgment(run) ? "waiting" : "done"
 }

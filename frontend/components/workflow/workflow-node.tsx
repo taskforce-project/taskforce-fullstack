@@ -96,7 +96,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
       data-node-key={node.key}
       data-state={state}
       className={cn(
-        "group/node relative flex flex-col gap-1 border border-border bg-card px-3 py-2.5 transition-[opacity,background-color] duration-150 hover:bg-muted motion-reduce:transition-none",
+        "group/node relative flex flex-col gap-1 px-3 py-2.5 transition-[opacity,background-color] duration-150 hover:bg-muted motion-reduce:transition-none bg-card shadow-card rounded-lg",
         stretch ? "w-full" : density === "detail" ? "w-[280px]" : "w-[240px]",
         node.depth === 1 && (stretch ? "ml-3 w-[calc(100%-12px)]" : "ml-3 w-[228px]"),
         node.depth === 1 && !stretch && density === "detail" && "w-[268px]",
@@ -106,7 +106,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
     >
       {/* Une sous-issue, sous son parent : en retrait de 12 px, un trait vertical d'un pixel à sa gauche. */}
       {node.depth === 1 && <span aria-hidden="true" className="absolute -left-[7px] -top-2 bottom-0 w-px bg-border" />}
-      {bar && <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-[3px]", bar)} />}
+      {bar && <span aria-hidden="true" className={cn("absolute inset-y-2.5 left-1 w-[3px] rounded-full", bar)} />}
       {/* Le geste principal couvre la carte : un clic la choisit, Entrée et le double clic ouvrent l'objet. */}
       <button
         type="button"
@@ -146,7 +146,7 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
                 name={assignee.displayName ?? assignee.email}
                 avatarUrl={assignee.avatarUrl}
                 className="size-4 shrink-0"
-                fallbackClassName="text-[8px]"
+                fallbackClassName="text-[0.5rem]"
               />
               <span className="truncate">{firstName(assignee)}</span>
             </span>
@@ -202,9 +202,9 @@ export const WorkflowNodeCard = memo(function WorkflowNodeCard({
               type="button"
               onClick={(event) => { event.stopPropagation(); handlers.onAction(node.key, action) }}
               className={cn(
-                "pointer-events-auto ml-auto flex h-7 shrink-0 items-center px-2.5 text-xs font-medium transition-colors duration-150 motion-reduce:transition-none",
+                "pointer-events-auto ml-auto flex h-7 shrink-0 items-center rounded-full px-3 text-xs font-medium transition-colors duration-150 motion-reduce:transition-none",
                 action === "seeWhy"
-                  ? "border border-border bg-background text-foreground hover:bg-muted"
+                  ? "bg-soft text-foreground hover:bg-soft-hover"
                   : "bg-primary text-primary-foreground hover:bg-primary-hover",
               )}
             >
@@ -238,12 +238,12 @@ export const SummaryNodeCard = memo(function SummaryNodeCard({ view, selected, f
       data-node-key={node.key}
       data-state={node.state}
       className={cn(
-        "relative flex min-h-12 w-full items-start gap-1.5 border border-border bg-card py-1.5 pl-2 pr-1.5 transition-[opacity,background-color] duration-150 hover:bg-muted motion-reduce:transition-none",
+        "relative flex min-h-12 w-full items-start gap-1.5 py-1.5 pl-2 pr-1.5 transition-[opacity,background-color] duration-150 hover:bg-muted motion-reduce:transition-none bg-card shadow-card rounded-lg",
         selected && "ring-2 ring-inset ring-ring",
         dimmed && "opacity-40",
       )}
     >
-      {bar && <span aria-hidden="true" className={cn("absolute inset-y-0 left-0 w-[3px]", bar)} />}
+      {bar && <span aria-hidden="true" className={cn("absolute inset-y-2.5 left-1 w-[3px] rounded-full", bar)} />}
       <button
         type="button"
         tabIndex={focusable ? 0 : -1}
@@ -261,7 +261,7 @@ export const SummaryNodeCard = memo(function SummaryNodeCard({ view, selected, f
         onClick={() => handlers.onSelect(node.key)} onDoubleClick={() => handlers.onOpen(node.key)} />
       {/* Le titre sur deux lignes : la lecture du dirigeant ne coupe plus à dix caractères. */}
       <span data-summary-title className="pointer-events-none relative z-10 line-clamp-2 min-w-0 flex-1 text-xs leading-4 text-foreground">{node.issue.title}</span>
-      <span className="pointer-events-none relative z-10 max-w-[56px] shrink-0 truncate text-[11px] leading-4 text-muted-foreground">{who}</span>
+      <span className="pointer-events-none relative z-10 max-w-[56px] shrink-0 truncate text-2xs leading-4 text-muted-foreground">{who}</span>
     </div>
   )
 })

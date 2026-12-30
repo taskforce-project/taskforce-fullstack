@@ -52,9 +52,9 @@ export function DesktopGitHubConnect({ purpose }: Readonly<{ purpose: string }>)
   if (github.signedIn) return null
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 px-3 py-3">
+    <div className="flex flex-col gap-3 rounded-lg px-3 py-3 bg-block-soft">
       <div className="flex items-start gap-2.5">
-        <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md border border-border bg-background p-1">
+        <div className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-md p-1 bg-card shadow-card">
           <BrandLogo slug="github" name="GitHub" className="size-full" />
         </div>
         <p className="text-xs text-muted-foreground">
@@ -91,7 +91,7 @@ export function DesktopGitHubConnect({ purpose }: Readonly<{ purpose: string }>)
       {github.installed && signInCode && (
         <div className="flex flex-col gap-2">
           <p className="text-xs text-foreground">Enter this code on GitHub:</p>
-          <code className="w-fit rounded-md border border-border bg-background px-3 py-1.5 font-mono text-base tracking-[0.2em] text-foreground">
+          <code className="w-fit rounded-md px-3 py-1.5 font-mono text-base tracking-[0.2em] text-foreground bg-card shadow-card">
             {signInCode}
           </code>
           <div className="flex flex-wrap items-center gap-2">
@@ -100,7 +100,7 @@ export function DesktopGitHubConnect({ purpose }: Readonly<{ purpose: string }>)
             </Button>
             <Button size="sm" variant="ghost" onClick={cancelGitHubSignIn}>Cancel</Button>
           </div>
-          <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <p className="flex items-center gap-1.5 text-2xs text-muted-foreground">
             <Loader2 className="size-3 animate-spin" /> Waiting for GitHub…
           </p>
         </div>

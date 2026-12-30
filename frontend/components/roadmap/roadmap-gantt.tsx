@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { seriesColor } from "@/lib/palette"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useCycleStore } from "@/lib/store/cycle-store"
@@ -51,9 +52,9 @@ interface RoadmapItem {
 
 
 const TYPE_COLORS: Record<RoadmapItem["type"], string> = {
-  project:   "border-border/40 text-muted-foreground",
-  cycle:     "border-primary/30 bg-primary/10 text-ink-blue",
-  milestone: "border-shape-yellow/30 bg-shape-yellow/10 text-ink-yellow",
+  project:   "bg-block text-muted-foreground",
+  cycle:     "bg-tint-blue text-ink-blue",
+  milestone: "bg-tint-yellow text-ink-yellow",
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -361,15 +362,16 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
       {/* Controls */}
       <div className="flex items-center gap-2 flex-wrap">
         {/* Scale */}
-        <div className="flex items-center rounded-lg bg-muted p-1 gap-0.5">
+        <div className="flex items-center gap-0.5 rounded-full bg-block p-0.5">
           {(["week", "month", "quarter"] as TimeScale[]).map((s) => (
             <button
               key={s}
+              aria-pressed={scale === s}
               onClick={() => { setScale(s); setViewOffset(0) }}
               className={cn(
-                "rounded-md px-3 py-1 text-xs font-medium capitalize transition-colors",
+                "rounded-full px-3 py-1 text-xs font-medium capitalize transition-colors",
                 scale === s
-                  ? "bg-background text-foreground shadow-sm"
+                  ? "bg-card text-foreground shadow-card dark:bg-block-hover"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
@@ -380,22 +382,22 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
 
         {/* Nav */}
         <div className="flex items-center gap-1">
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setViewOffset((v) => v - 1)}>
+          <Button variant="outline" size="icon" className="h-8 w-8" aria-label={CONSTANTS_EN.accessibility.earlier} title={CONSTANTS_EN.accessibility.earlier} onClick={() => setViewOffset((v) => v - 1)}>
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <Button variant="outline" size="sm" className="h-8 text-xs px-3" onClick={() => setViewOffset(0)}>
             Today
           </Button>
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => setViewOffset((v) => v + 1)}>
+          <Button variant="outline" size="icon" className="h-8 w-8" aria-label={CONSTANTS_EN.accessibility.later} title={CONSTANTS_EN.accessibility.later} onClick={() => setViewOffset((v) => v + 1)}>
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
 
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setScale(zoomIn)}>
+          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={CONSTANTS_EN.accessibility.zoomIn} title={CONSTANTS_EN.accessibility.zoomIn} onClick={() => setScale(zoomIn)}>
             <ZoomIn className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setScale(zoomOut)}>
+          <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={CONSTANTS_EN.accessibility.zoomOut} title={CONSTANTS_EN.accessibility.zoomOut} onClick={() => setScale(zoomOut)}>
             <ZoomOut className="h-4 w-4" />
           </Button>
         </div>
@@ -422,10 +424,10 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
       </div>
 
       {/* Gantt table */}
-      <div className="rounded-xl border border-border overflow-hidden">
+      <div className="rounded-lg overflow-hidden bg-card shadow-card">
         {/* Column headers */}
         <div
-          className="flex border-b border-border bg-muted/30"
+          className="flex bg-block-soft"
           style={{ paddingLeft: LABEL_W }}
         >
           <div className="overflow-hidden" style={{ width: totalPx }}>
@@ -444,7 +446,7 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
         </div>
 
         {/* Rows */}
-        <div ref={scrollRef} className="overflow-x-auto">
+        <div ref={scrollRef} tabIndex={0} role="region" aria-label={CONSTANTS_EN.accessibility.timeline} className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
           <div style={{ minWidth: LABEL_W + totalPx }}>
             {projectGroups.length === 0 && (
               <div className="px-4 py-10 text-center text-sm text-muted-foreground">
@@ -461,18 +463,18 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
                 <div key={projectName}>
                   {/* En-tête de groupe par projet - inutile en mode onglet projet (un seul projet) */}
                   {!scoped && (
-                  <div className="flex items-center border-b border-border/50 bg-muted/20" style={{ height: ROW_H }}>
+                  <div className="flex items-center border-b border-border/50 bg-block-soft" style={{ height: ROW_H }}>
                     {/* Label cell */}
                     <div
                       className="shrink-0 flex items-center gap-2 px-3 border-r border-border/50 h-full"
                       style={{ width: LABEL_W }}
                     >
-                      <button onClick={() => toggleCollapse(projectName)} className="flex items-center gap-2 min-w-0 text-sm font-semibold text-foreground hover:text-foreground/80 transition-colors">
+                      <button onClick={() => toggleCollapse(projectName)} className="flex items-center gap-2 min-w-0 text-sm font-semibold text-foreground hover:text-foreground transition-colors">
                         <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform", isCollapsed && "-rotate-90")} />
                         <span className={cn("size-2 shrink-0 rounded-full", firstItem.project.color)} />
                         <span className="truncate">{projectName}</span>
                         <span className="shrink-0 text-xs font-normal text-muted-foreground">{itemCount}</span>
-                        {projItem && <span className="shrink-0 text-[10px] font-normal text-muted-foreground tabular-nums">· {projItem.progress}%</span>}
+                        {projItem && <span className="shrink-0 text-2xs font-normal text-muted-foreground tabular-nums">· {projItem.progress}%</span>}
                       </button>
                     </div>
 
@@ -481,7 +483,7 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
                       {/* Today line */}
                       {todayLeft >= 0 && todayLeft <= totalPx && (
                         <div
-                          className="absolute top-0 bottom-0 w-px bg-primary/50 z-10 pointer-events-none"
+                          className="absolute top-0 bottom-0 w-px bg-brand z-10 pointer-events-none"
                           style={{ left: todayLeft }}
                         />
                       )}
@@ -493,19 +495,19 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
 
                   {/* Item rows - toujours visibles en scoped (pas de repli) */}
                   {(scoped || !isCollapsed) && groupItems.map((item) => (
-                    <div key={item.id} className="flex items-center border-b border-border/50 last:border-0 hover:bg-muted/20 transition-colors group" style={{ height: ROW_H }}>
+                    <div key={item.id} className="flex items-center border-b border-border/50 last:border-0 hover:bg-block-soft transition-colors group" style={{ height: ROW_H }}>
                       {/* Label */}
                       <div
                         className={cn("shrink-0 flex flex-col justify-center gap-0.5 px-3 border-r border-border/50 h-full", scoped ? "pl-3" : "pl-9")}
                         style={{ width: LABEL_W }}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <Badge variant="outline" className={cn("h-4 shrink-0 text-[10px] px-1.5 font-normal capitalize", TYPE_COLORS[item.type])}>
+                          <Badge variant="outline" className={cn("h-4 shrink-0 px-1.5 text-2xs font-normal capitalize", TYPE_COLORS[item.type])}>
                             {item.type}
                           </Badge>
                           <span className="text-xs text-foreground truncate">{item.title}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 pl-0.5 text-[10px] text-muted-foreground">
+                        <div className="flex items-center gap-1.5 pl-0.5 text-2xs text-muted-foreground">
                           <span className="whitespace-nowrap">{formatRange(item)}</span>
                           {item.type !== "milestone" && (
                             <span className="tabular-nums">· {item.progress}%</span>
@@ -518,7 +520,7 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
                         {/* Today line */}
                         {todayLeft >= 0 && todayLeft <= totalPx && (
                           <div
-                            className="absolute top-0 bottom-0 w-px bg-primary/50 z-10 pointer-events-none"
+                            className="absolute top-0 bottom-0 w-px bg-brand z-10 pointer-events-none"
                             style={{ left: todayLeft }}
                           />
                         )}
@@ -547,7 +549,6 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
           </span>
           One color per project
         </span>
-        <span className="text-border">|</span>
         <span className="flex items-center gap-1.5">
           <span className="h-3 w-6 rounded-full bg-muted-foreground/40 inline-block" />
           Bar = duration
@@ -559,7 +560,7 @@ export function RoadmapGantt({ slug, projectId }: { readonly slug: string; reado
           Lighter fill = progress
         </span>
         <span className="flex items-center gap-1.5"><span className="h-3 w-3 rotate-45 border-2 border-shape-yellow bg-shape-yellow/30 inline-block" />Milestone</span>
-        <span className="flex items-center gap-1.5"><span className="h-4 w-px bg-primary/60 inline-block" />Today</span>
+        <span className="flex items-center gap-1.5"><span className="h-4 w-px bg-brand inline-block" />Today</span>
       </div>
     </div>
   )

@@ -144,7 +144,7 @@ export function McpActionConsole({
   // ---- Chargement / erreur ------------------------------------------------
   if (loadError) {
     return (
-      <div className="flex items-start gap-2 rounded-md border border-shape-yellow/25 bg-shape-yellow/10 p-3 text-xs text-ink-yellow">
+      <div className="flex items-start gap-2 rounded-md bg-tint-yellow p-3 text-xs text-ink-yellow">
         <AlertTriangle className="mt-0.5 size-4 shrink-0" />
         <span>{loadError}</span>
       </div>
@@ -174,8 +174,8 @@ export function McpActionConsole({
           <Wrench className="size-4 text-primary" />
           <span className="font-mono text-sm font-semibold text-foreground">{selected.name}</span>
           {selected.readOnly
-            ? <Badge variant="outline" className="gap-1 border-shape-green/25 bg-shape-green/10 text-[10px] text-ink-green"><ShieldCheck className="size-3" /> Read</Badge>
-            : <Badge variant="outline" className="gap-1 border-shape-yellow/25 bg-shape-yellow/10 text-[10px] text-ink-yellow"><Pencil className="size-3" /> Write</Badge>}
+            ? <Badge variant="outline" className="gap-1 bg-tint-green text-2xs text-ink-green"><ShieldCheck className="size-3" /> Read</Badge>
+            : <Badge variant="outline" className="gap-1 bg-tint-yellow text-2xs text-ink-yellow"><Pencil className="size-3" /> Write</Badge>}
         </div>
         {selected.description && <p className="text-xs leading-relaxed text-muted-foreground">{selected.description}</p>}
 
@@ -229,9 +229,9 @@ export function McpActionConsole({
                       onChange={(e) => setValues((p) => ({ ...p, [key]: e.target.value }))}
                       placeholder={type === "array" ? '["…"]' : '{ "…": "…" }'}
                       rows={3}
-                      className="rounded-md border border-input bg-transparent px-3 py-2 font-mono text-xs shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                      className="rounded-md px-3 py-2 font-mono text-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 border border-input bg-field"
                     />
-                    <span className="text-[10px] text-muted-foreground/70">JSON</span>
+                    <span className="text-2xs text-subtle">JSON</span>
                   </label>
                 )
               }
@@ -252,7 +252,7 @@ export function McpActionConsole({
 
         {/* Confirmation d'écriture (bannière inline plutôt qu'un dialog imbriqué) */}
         {confirming ? (
-          <div className="flex flex-col gap-2 rounded-md border border-shape-yellow/30 bg-shape-yellow/10 p-3">
+          <div className="flex flex-col gap-2 rounded-md bg-tint-yellow p-3">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-yellow">
               <AlertTriangle className="size-4 shrink-0" /> This runs a write action on {connectorName}. Continue?
             </span>
@@ -274,12 +274,12 @@ export function McpActionConsole({
         {result != null && (
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Result</span>
-              <Button variant="ghost" size="sm" className="h-7 gap-1 text-[11px]" onClick={copyResult}>
+              <span className="text-xs font-semibold text-muted-foreground">Result</span>
+              <Button variant="ghost" size="sm" className="h-7 gap-1 text-2xs" onClick={copyResult}>
                 {copied ? <Check className="size-3" /> : <Copy className="size-3" />} {copied ? "Copied" : "Copy"}
               </Button>
             </div>
-            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md border border-border bg-muted/40 p-3 text-[11px] leading-relaxed text-foreground">
+            <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md p-3 text-2xs leading-relaxed text-foreground bg-block-soft">
               {result || "(empty response)"}
             </pre>
           </div>
@@ -304,17 +304,17 @@ export function McpActionConsole({
             type="button"
             onClick={() => openTool(t)}
             className={cn(
-              "flex flex-col gap-0.5 rounded-md border border-border bg-card p-2.5 text-left transition-colors hover:border-foreground/20 hover:bg-muted/40",
+              "flex flex-col gap-0.5 rounded-md p-2.5 text-left transition-colors hover:bg-block-soft bg-card shadow-card",
             )}
           >
             <span className="flex items-center gap-1.5">
               <Wrench className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="font-mono text-xs font-semibold text-foreground">{t.name}</span>
               {!t.readOnly && (
-                <Badge variant="outline" className="gap-1 border-shape-yellow/25 bg-shape-yellow/10 text-[9px] text-ink-yellow"><Pencil className="size-2.5" /> Write</Badge>
+                <Badge variant="outline" className="gap-1 bg-tint-yellow text-2xs text-ink-yellow"><Pencil className="size-2.5" /> Write</Badge>
               )}
             </span>
-            {t.description && <span className="line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">{t.description}</span>}
+            {t.description && <span className="line-clamp-2 text-2xs leading-relaxed text-muted-foreground">{t.description}</span>}
           </button>
         ))}
       </div>

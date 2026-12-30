@@ -97,7 +97,7 @@ export function IssuePane({ slug, target, under, actions, onBack }: Readonly<{
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border pl-2 pr-2">
+      <div className="flex h-10 shrink-0 items-center gap-1 px-2">
         <button
           type="button"
           onClick={onBack}
@@ -107,8 +107,8 @@ export function IssuePane({ slug, target, under, actions, onBack }: Readonly<{
         >
           <ArrowLeft className="size-4" />
         </button>
-        <nav aria-label={shownKey} className="flex min-w-0 flex-1 items-center gap-1 text-[13px]">
-          <button type="button" onClick={onBack} className="shrink-0 rounded px-1 text-muted-foreground transition-colors duration-150 hover:text-foreground">
+        <nav aria-label={shownKey} className="flex min-w-0 flex-1 items-center gap-1 text-ui">
+          <button type="button" onClick={onBack} className="shrink-0 rounded-sm px-1 text-muted-foreground transition-colors duration-150 hover:text-foreground">
             {under}
           </button>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />

@@ -34,7 +34,7 @@ import { useLicenseStore } from "@/lib/store/license-store"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { cn } from "@/lib/utils"
 
-const LABEL = "text-xs font-medium uppercase tracking-wide text-muted-foreground"
+const LABEL = "text-xs font-medium text-muted-foreground"
 
 /** Le refus du service pour moins de sièges que de personnes dans l'équipe (`TeamBilling.Refusal`). */
 const TOO_FEW_SEATS = "TOO_FEW_SEATS"
@@ -222,8 +222,8 @@ export function DesktopUpgradeDialog({ status, offered, returnFocus }: Readonly<
                       key={value}
                       htmlFor={`${ids}-${value}`}
                       className={cn(
-                        "flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors",
-                        period === value ? "border-primary bg-primary/5" : "border-border hover:bg-muted/40",
+                        "flex cursor-pointer items-start gap-3 rounded-md bg-block-soft p-3 transition-colors",
+                        period === value ? "ring-1 ring-inset ring-primary" : "hover:bg-block-hover",
                       )}
                     >
                       <RadioGroupItem value={value} id={`${ids}-${value}`} className="mt-0.5" />

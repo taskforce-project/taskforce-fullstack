@@ -152,15 +152,15 @@ function CycleCard({ cycle, slug, reload }: Readonly<{ cycle: Cycle; slug: strin
   }
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5 shadow-sm hover:shadow-md transition-shadow flex flex-col gap-4">
+    <div className="rounded-lg p-5 transition-shadow flex flex-col gap-4 bg-card shadow-card hover:shadow-raised">
       {/* Top row */}
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
           {/* Status icon */}
           <div className={cn(
             "mt-0.5 h-8 w-8 rounded-lg flex items-center justify-center shrink-0",
-            cycle.status === "active"    && "bg-shape-green/10",
-            cycle.status === "upcoming"  && "bg-primary/10",
+            cycle.status === "active"    && "bg-tint-green",
+            cycle.status === "upcoming"  && "bg-tint-blue",
             cycle.status === "completed" && "bg-muted",
           )}>
             {cycle.status === "active"    && <Play        className="h-4 w-4 text-ink-green" />}
@@ -174,10 +174,10 @@ function CycleCard({ cycle, slug, reload }: Readonly<{ cycle: Cycle; slug: strin
               <Badge
                 variant="outline"
                 className={cn(
-                  "text-[10px] px-1.5 py-0 h-4 border font-medium",
-                  cycle.status === "active"    && "border-shape-green/30 bg-shape-green/10 text-ink-green",
-                  cycle.status === "upcoming"  && "border-primary/30 bg-primary/10 text-ink-blue",
-                  cycle.status === "completed" && "border-border bg-muted/50 text-muted-foreground",
+                  "h-5 px-2 text-2xs font-medium",
+                  cycle.status === "active"    && "bg-tint-green text-ink-green",
+                  cycle.status === "upcoming"  && "bg-tint-blue text-ink-blue",
+                  cycle.status === "completed" && "bg-block text-muted-foreground",
                 )}
               >
                 {statusLabel()}
@@ -243,17 +243,17 @@ function CycleCard({ cycle, slug, reload }: Readonly<{ cycle: Cycle; slug: strin
           {/* Mini breakdown */}
           <div className="flex items-center gap-3 mt-0.5">
             {cycle.issues.inProgress > 0 && (
-              <span className="flex items-center gap-1 text-[10px] text-ink-blue">
+              <span className="flex items-center gap-1 text-2xs text-ink-blue">
                 <RefreshCw className="h-3 w-3" />{cycle.issues.inProgress}
               </span>
             )}
             {cycle.issues.todo > 0 && (
-              <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1 text-2xs text-muted-foreground">
                 <CircleDot className="h-3 w-3" />{cycle.issues.todo}
               </span>
             )}
             {cycle.issues.cancelled > 0 && (
-              <span className="text-[10px] text-muted-foreground/50">{cycle.issues.cancelled} cancelled</span>
+              <span className="text-2xs text-subtle">{cycle.issues.cancelled} cancelled</span>
             )}
           </div>
         </div>
@@ -304,13 +304,13 @@ function CycleSection({ title, cycles, defaultOpen = true, slug, reload }: Reado
       >
         <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", !open && "-rotate-90")} />
         {title}
-        <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-semibold">
+        <Badge variant="outline" className="h-4 px-1.5 text-2xs font-semibold">
           {cycles.length}
         </Badge>
       </button>
 
       {open && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 @xl:grid-cols-2 @4xl:grid-cols-3 gap-4">
           {cycles.map((cycle) => <CycleCard key={cycle.id} cycle={cycle} slug={slug} reload={reload} />)}
         </div>
       )}
@@ -378,7 +378,7 @@ export default function CyclesPage() {
   const completed = cycles.filter((c) => c.status === "completed")
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       <PageHeader
         description={isLoading ? "Loading…" : `${active.length} active · ${upcoming.length} upcoming · ${completed.length} completed`}
         actions={
@@ -408,7 +408,7 @@ export default function CyclesPage() {
 
       {/* Chargement - skeleton calqué sur la grille de cartes */}
       {isLoading && cycles.length === 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 @xl:grid-cols-2 @4xl:grid-cols-3 gap-4">
           {Array.from({ length: 6 }).map((_, i) => (
             <Skeleton key={i} className="h-44 rounded-xl" />
           ))}
@@ -421,7 +421,7 @@ export default function CyclesPage() {
           <EmptyHeader>
             <EmptyMedia variant="icon"><CalendarRange /></EmptyMedia>
             <EmptyTitle>No cycles</EmptyTitle>
-            <EmptyDescription>Create a cycle to track a sprint or milestone.</EmptyDescription>
+            <EmptyDescription>{CONSTANTS_EN.cycles.none}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <CreateCycleDialog>

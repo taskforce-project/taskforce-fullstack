@@ -47,8 +47,9 @@ export interface ResultCardModel {
 
 const PULL = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/(\d{1,9})(?:[/?#].*)?$/;
 
+/** Chaque clé de la phrase prend sa valeur, écrite telle quelle, en une seule lecture ; une clé sans valeur reste écrite. */
 const fill = (text: string, values: Record<string, string | number>): string =>
-  Object.entries(values).reduce((out, [key, value]) => out.replaceAll(`{${key}}`, String(value)), text);
+  text.replace(/\{(\w+)\}/g, (whole, key: string) => (Object.hasOwn(values, key) ? String(values[key]) : whole));
 
 /** La pull request que l'adresse du résultat désigne, si c'en est une de GitHub. */
 export function pullRequestOf(url: string | null | undefined): PullRequest | null {
@@ -121,7 +122,9 @@ export const TRIAL_AGENT = "taskforce-agent";
 export function resultLine(run: DeliveryRun, t: ResultTexts): string {
   const pr = pullRequestOf(run.resultUrl);
   if (pr) return fill(t.pullRequest, { number: pr.number, repo: pr.repo });
-  if (run.branch && run.commits) return fill(t.branchOnly, { commits: run.commits, branch: run.branch });
+  if (run.branch && run.commits) {
+    return run.commits === 1 ? fill(t.branchOnlyOne, { branch: run.branch }) : fill(t.branchOnly, { commits: run.commits, branch: run.branch });
+  }
   return run.providerKey === TRIAL_AGENT ? t.answeredInComment : t.noChange;
 }
 

@@ -8,6 +8,7 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { fillText } from "@/lib/delivery/result-card"
 import type { DesktopProfileSummary } from "@/lib/desktop"
 import { desktopAccountsOn } from "@/lib/desktop-accounts"
 import { useDesktopAccountStore } from "@/lib/store/desktop-account-store"
@@ -50,7 +51,7 @@ export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSu
 
   return (
     <div className="flex flex-col gap-3">
-      <ul className="flex flex-col divide-y divide-border/70 rounded-md border border-border/70">
+      <ul className="flex flex-col divide-y divide-border/70 rounded-md bg-block-soft">
         {others.map((profile) => {
           const name = profile.name || t.unnamed
           const opened = dayOf(profile.lastOpened)
@@ -99,7 +100,7 @@ export function DesktopOtherWork({ others }: Readonly<{ others: DesktopProfileSu
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>{t.openLinkedTitle.replace("{email}", confirming?.email ?? "")}</AlertDialogTitle>
+            <AlertDialogTitle>{fillText(t.openLinkedTitle, { email: confirming?.email ?? "" })}</AlertDialogTitle>
             <AlertDialogDescription>{t.openLinked}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

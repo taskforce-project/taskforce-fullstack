@@ -14,6 +14,7 @@ import { CardSkeleton, CardError } from "@/components/dashboard/card-states"
 import { SectionCard, MetricSplit } from "@/components/ui/section-card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import {
   getAnalyticsKpis,
   getAiInsights,
@@ -27,9 +28,9 @@ import { ChartExplorer } from "@/components/analytics/chart-explorer"
 const ALL_PROJECTS = "all"
 
 const SEVERITY_META: Record<"critical" | "warning" | "info", { wrap: string; icon: React.ElementType; iconColor: string }> = {
-  critical: { wrap: "border-destructive/30 bg-destructive/[0.07]",  icon: Flame,         iconColor: "text-destructive" },
-  warning:  { wrap: "border-shape-yellow/30 bg-shape-yellow/[0.07]", icon: AlertTriangle, iconColor: "text-ink-yellow" },
-  info:     { wrap: "border-primary/30 bg-primary/[0.07]",   icon: Brain,         iconColor: "text-ink-blue" },
+  critical: { wrap: "bg-tint-red",  icon: Flame,         iconColor: "text-destructive" },
+  warning:  { wrap: "bg-tint-yellow", icon: AlertTriangle, iconColor: "text-ink-yellow" },
+  info:     { wrap: "border-transparent bg-tint-blue",   icon: Brain,         iconColor: "text-ink-blue" },
 }
 
 const URGENCY_SEVERITY: Record<AiInsight["urgency"], "critical" | "warning" | "info"> = {
@@ -55,13 +56,13 @@ function KpiCell({ metric }: { readonly metric: KpiMetric }) {
   const DeltaIcon = metric.delta === 0 ? Minus : positive ? TrendingUp : TrendingDown
 
   return (
-    <div className="flex flex-1 flex-col gap-2 px-5 py-4">
+    <div className="flex min-w-0 flex-col gap-2 px-4 pb-4 pt-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{metric.label}</span>
+        <span className="text-xs font-medium text-muted-foreground">{metric.label}</span>
         <metric.icon className="size-4 shrink-0 text-muted-foreground" />
       </div>
-      <div className="flex items-baseline gap-1.5">
-        <span className="text-2xl font-semibold tabular-nums tracking-tight text-foreground">{metric.value}</span>
+      <div className="flex flex-wrap items-baseline gap-x-1.5">
+        <span className="whitespace-nowrap text-2xl font-semibold tabular-nums tracking-tight text-foreground">{metric.value}</span>
         <span className="text-xs text-muted-foreground">{metric.unit}</span>
       </div>
       <div className={cn("flex items-center gap-1 text-xs font-medium tabular-nums", deltaClass)}>
@@ -78,12 +79,12 @@ function InsightRow({ insight }: { readonly insight: AiInsight }) {
   const meta = SEVERITY_META[URGENCY_SEVERITY[insight.urgency] ?? "info"]
   const Icon = meta.icon
   return (
-    <div className={cn("flex items-start gap-3 rounded-lg border p-3", meta.wrap)}>
+    <div className={cn("flex items-start gap-3 rounded-md p-3", meta.wrap)}>
       <Icon className={cn("mt-0.5 size-4 shrink-0", meta.iconColor)} />
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-foreground">{insight.action}</span>
-          <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-normal">
+          <Badge variant="secondary" className="h-5 px-1.5 text-2xs font-normal">
             {insight.agent}
           </Badge>
         </div>
@@ -155,14 +156,14 @@ export default function AnalyticsPage() {
   return (
     <PageContainer>
       <PageHeader
-        description="What the AI observes about your operations - and what it recommends doing next."
+        description="What the AI observes about your projects - and what it recommends doing next."
       />
 
       {/* Contexte : le sélecteur pilote toute la page, il doit se voir. */}
-      <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg px-4 py-3 bg-card shadow-card">
         <span className="text-sm font-medium text-foreground">Analyzed project</span>
         <Select value={projectFilter} onValueChange={setProjectFilter}>
-          <SelectTrigger className="h-control w-64 text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label={CONSTANTS_EN.accessibility.analyzedProject} className="h-control w-64 text-sm"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value={ALL_PROJECTS}>All projects</SelectItem>
             {projects.map((p) => (
@@ -179,8 +180,8 @@ export default function AnalyticsPage() {
 
       {/* 1 - La décision du jour : la raison d'être de la page. */}
       {projectFilter === ALL_PROJECTS ? (
-        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-6 py-10 text-center">
-          <Brain className="size-7 text-muted-foreground/40" />
+        <div className="flex flex-col items-center gap-2 rounded-lg px-6 py-10 text-center bg-block-soft">
+          <Brain className="size-7 text-subtle" />
           <p className="text-sm font-medium text-foreground">Choose a project for decision support</p>
           <p className="max-w-md text-sm text-muted-foreground">
             The AI reads the project&apos;s real metrics and the workspace&apos;s knowledge, then suggests the situation, the risks
@@ -226,7 +227,7 @@ export default function AnalyticsPage() {
         ) : kpisError ? (
           <div className="p-4"><CardError onRetry={loadKpis} message="Metrics unavailable" /></div>
         ) : (
-          <MetricSplit className="max-sm:flex-col max-sm:divide-x-0 max-sm:divide-y">
+          <MetricSplit>
             {kpiMetrics.map((m) => <KpiCell key={m.label} metric={m} />)}
           </MetricSplit>
         )}

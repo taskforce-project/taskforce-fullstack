@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState } from "react"
 import * as THREE from "three"
 
+import { prefersReducedMotion } from "@/lib/hooks/use-reduced-motion"
+
 /**
  * Graphe en barres **3D** interactif (Three.js) pour une répartition « X par Y ».
  *
- * Interactivité : glisser pour faire tourner la scène (sinon auto-rotation lente), survoler une
+ * Interactivité : glisser pour faire tourner la scène (sinon auto-rotation lente, sauf en mouvement réduit), survoler une
  * barre la surligne et affiche sa valeur. Sol quadrillé en fond. Rendu depuis les vraies données.
  *
  * <p>Composant défensif : nettoyage complet (géométries/matériaux/renderer, RAF, listeners,
@@ -80,7 +82,7 @@ export function Bars3D({
     const pointer = new THREE.Vector2()
     let dragging = false
     let lastX = 0
-    let autoRotate = true
+    let autoRotate = !prefersReducedMotion()
     let rotY = 0.5
     let highlighted: THREE.Mesh<THREE.BoxGeometry, THREE.MeshStandardMaterial> | null = null
 
@@ -154,7 +156,7 @@ export function Bars3D({
       <div ref={mountRef} className="h-full w-full cursor-grab active:cursor-grabbing" />
       {hover && (
         <div
-          className="pointer-events-none absolute z-10 rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg"
+          className="pointer-events-none absolute z-10 rounded-lg bg-popover px-3 py-2 text-xs shadow-window"
           style={{ left: hover.x + 14, top: hover.y + 14 }}
         >
           <p className="font-medium text-popover-foreground">{hover.label}</p>
@@ -163,7 +165,7 @@ export function Bars3D({
           </p>
         </div>
       )}
-      <p className="pointer-events-none absolute bottom-1 left-2 text-[10px] text-muted-foreground/60">
+      <p className="pointer-events-none absolute bottom-1 left-2 text-2xs text-subtle">
         Drag to rotate · hover a bar
       </p>
     </div>

@@ -26,10 +26,12 @@ import { GLOBAL_RANGES, rangeStorageKey, type GlobalRange } from "@/components/d
 /** Grille de squelettes pendant le premier chargement des cartes. */
 function CardsSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {[0, 1, 2, 3].map((i) => (
-        <Skeleton key={i} className="h-[230px] rounded-xl" />
-      ))}
+    <div className="@container">
+      <div className="grid gap-4 @md:grid-cols-2 @4xl:grid-cols-4">
+        {[0, 1, 2, 3].map((i) => (
+          <Skeleton key={i} className="h-[230px] rounded-lg" />
+        ))}
+      </div>
     </div>
   )
 }
@@ -127,7 +129,7 @@ export default function DashboardPage() {
 
         {cardsError && cards.length === 0 ? (
           // Jamais de spinner infini : message court + réessai.
-          <div className="flex flex-col items-center justify-center gap-2.5 rounded-xl border border-border py-12 text-center">
+          <div className="flex flex-col items-center justify-center gap-2.5 rounded-lg py-12 text-center bg-block-soft">
             <p className="text-sm text-muted-foreground">Couldn&apos;t load your cards.</p>
             <Button variant="outline" size="sm" className="gap-1.5" onClick={() => void fetchCards(slug)}>
               <RefreshCw className="size-3.5" /> Retry

@@ -35,18 +35,18 @@ const TOKENS: Readonly<Record<Theme, ReadonlyMap<string, string>>> = { light: RO
 /** Le nom Tailwind d'une couleur : `--color-ink-green: var(--ink-green)`. */
 const COLORS = properties("@theme inline")
 
-/** La couleur Tailwind `name` dans un thème, si c'en est une : `ink-green`, puis `--ink-green`, puis `#2d6b45`. */
-function themeColor(name: string, theme: Theme): Rgb | null {
+/** La couleur Tailwind `name` dans un thème, si c'en est une : `ink-green`, puis `--ink-green`, puis `#23623d`. */
+function themePaint(name: string, theme: Theme): Paint | null {
   const token = /^var\(--([\w-]+)\)$/.exec(COLORS.get(`color-${name}`) ?? "")?.[1]
-  return token === undefined ? null : tokenColor(token, theme)
+  return token === undefined ? null : tokenPaint(token, theme)
 }
 
-/** La couleur d'un token du thème : `--ink-green`, puis `#2d6b45`. */
-function tokenColor(token: string, theme: Theme): Rgb {
-  const hex = /^#([0-9a-f]{6})$/i.exec(TOKENS[theme].get(token) ?? "")?.[1]
+/** La couleur d'un token du thème : `#23623d`, ou un voile, `#3749921c`, dont les deux derniers chiffres sont l'opacité. */
+function tokenPaint(token: string, theme: Theme): Paint {
+  const [, hex, veil] = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(TOKENS[theme].get(token) ?? "") ?? []
   if (hex === undefined) throw new Error(`--${token} is not a #rrggbb color in the ${theme} theme`)
   const value = Number.parseInt(hex, 16)
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
+  return { rgb: [(value >> 16) & 255, (value >> 8) & 255, value & 255], alpha: veil === undefined ? 1 : Number.parseInt(veil, 16) / 255 }
 }
 
 /** La couleur que pose une classe d'un élément (`text-*`, `bg-*`, `hover:bg-*`), avec son opacité (`/70`). */
@@ -54,9 +54,9 @@ function paint(element: Element, prefix: "text" | "bg" | "hover:bg", theme: Them
   for (const name of element.classList) {
     const match = new RegExp(`^${prefix}-([a-z0-9-]+)(?:/(\\d+))?$`).exec(name)
     const color = match?.[1]
-    const rgb = color === undefined ? null : themeColor(color, theme)
+    const found = color === undefined ? null : themePaint(color, theme)
     const opacity = match?.[2]
-    if (rgb) return { rgb, alpha: opacity === undefined ? 1 : Number(opacity) / 100 }
+    if (found) return { rgb: found.rgb, alpha: found.alpha * (opacity === undefined ? 1 : Number(opacity) / 100) }
   }
   return null
 }
@@ -84,7 +84,7 @@ export function tokenContrast(text: string, background: string, theme: Theme): n
   const color = (value: string) => {
     const token = /^var\(--([\w-]+)\)$/.exec(value.trim())?.[1]
     if (token === undefined) throw new Error(`"${value}" is not a var(--token)`)
-    return tokenColor(token, theme)
+    return tokenPaint(token, theme).rgb
   }
   return ratio(color(text), color(background))
 }
@@ -101,7 +101,7 @@ export function lowestContrast(element: Element, theme: Theme, pages: readonly s
 
   let lowest = Number.POSITIVE_INFINITY
   for (const page of pages) {
-    const base = themeColor(page, theme)
+    const base = themePaint(page, theme)?.rgb
     if (!base) throw new Error(`no ${page} color in the ${theme} theme`)
     for (const hovered of [false, true]) {
       const surface = chain.reduce<Rgb>((below, node) => {

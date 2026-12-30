@@ -328,7 +328,31 @@ export const CONSTANTS_EN = {
     },
   },
 
+  // The points of an issue, on its card and in its fields
+  storyPoints: { one: "1 pt", many: "{count} pts" },
+
+  // The options of a board column
+  columnOptions: {
+    rename: "Rename",
+    color: "Color",
+    delete: "Delete",
+  },
+
   // Accessibility
+  // From a member's page back to the list: the pane above it is titled "Members" already.
+  members: {
+    backToAll: "All members",
+  },
+
+  // What a cycle is, wherever the app explains it: the same word everywhere.
+  cycles: {
+    none: "Create a cycle to track the work of a few weeks, or a milestone.",
+    // Follows the word "Cycles".
+    what: "are periods with a start and an end: group issues into them to track your team's velocity, workload, and deadlines.",
+    create: "Create a cycle to group and track issues over a period of time.",
+    nameExample: "Cycle 12: Sign-in and onboarding",
+  },
+
   accessibility: {
     toggleTheme: "Toggle theme",
     changeLanguage: "Change language",
@@ -336,6 +360,30 @@ export const CONSTANTS_EN = {
     closeMenu: "Close menu",
     skipToContent: "Skip to main content",
     progressOf: "Progress of {name}",
+    // Names of controls that show an icon or a value alone.
+    changeStatus: "Change status",
+    columnName: "Column name",
+    columnOptions: "Column options",
+    columnOptionsOf: "Column options: {name}",
+    colorCode: "Color code",
+    removeNamed: "Remove {name}",
+    reopenTask: "Reopen task",
+    markAsDone: "Mark as done",
+    analyzedProject: "Analyzed project",
+    projectStatus: "Status",
+    priority: "Priority",
+    points: "Points",
+    cycle: "Cycle",
+    relationType: "Type of relation",
+    relatedIssue: "Related issue",
+    earlier: "Earlier",
+    later: "Later",
+    zoomIn: "Zoom in",
+    zoomOut: "Zoom out",
+    timeline: "Timeline",
+    // Settings, Accessibility: on, it holds whatever the system says; off, the system's own setting decides.
+    reduceMotion: "Reduce motion",
+    reduceMotionHint: "Stops animations and moving transitions. When it is off, TaskForce follows this computer's setting.",
   },
 
   // The frame of the online service's pages (lib/account-only.ts): the account only, the work lives in the desktop app.
@@ -655,6 +703,7 @@ export const CONSTANTS_EN = {
 
   // Dashboard page
   projects: {
+    nameExample: "e.g. Website redesign, Mobile app…",
     title: "Projects",
     subtitle: "All your workspace projects",
     newProject: "New Project",
@@ -1027,6 +1076,8 @@ export const CONSTANTS_EN = {
   // My Work page
   settings: {
     title: "Settings",
+    // Read by a screen reader when the dialog opens, after its title.
+    description: "Choose a section to see its settings.",
     profile: "Profile",
     account: "Account",
     notifications: "Notifications",
@@ -1890,7 +1941,7 @@ export const CONSTANTS_EN = {
     stopped: "Stopped by you",
     // The messages waiting above the box.
     queue: "Waiting to be sent",
-    queueRemove: "Remove from the queue: {text}",
+    queueRemove: "Remove from the messages waiting to be sent: {text}",
     queueFull: "Five messages can wait at most: remove one to add this one.",
     sendNext: "Send next",
     // The row under the box.
@@ -2113,6 +2164,24 @@ export const CONSTANTS_EN = {
     open: "Open",
     ask: "Ask Cortex",
     close: "Close",
+    // The wheel beside the list, as long as nothing is typed: the question, then the place the person points at.
+    wheel: {
+      title: "Where to?",
+      nothingWaiting: "Nothing right now",
+      oneWaiting: "1 item",
+      waiting: "{count} items",
+      oneProject: "1 project",
+      projects: "{count} projects",
+      captions: {
+        "screen-myWork": "Your issues",
+        "screen-dashboard": "The state of the work",
+        "screen-roadmap": "Every project over time",
+        "screen-cycles": "The work, cycle by cycle",
+        "screen-members": "The people here",
+        "screen-progress": "What Cortex learns",
+        settings: "Account, agents, rules",
+      },
+    },
   },
 
   // "Waiting for you" (R141, session 20): three groups of one-sentence rows. A row says what happened in words; its
@@ -2478,6 +2547,15 @@ export const CONSTANTS_EN = {
       // The mission's record reached its cap (R159, second round, N2): TaskForce stops it rather than let it go on unrecorded.
       evidenceCap: "TaskForce stopped it: its record reached 10,000 events, the most it keeps for one mission, and the agent can't go on without a record. Delegate the issue again to retry.",
     },
+    // The true number of a step, at the center of the wheel, and what it counts.
+    figures: {
+      filesRead: { one: "file read", many: "files read", unitOne: "file", unitMany: "files" },
+      filesChanged: { one: "file changed", many: "files changed", unitOne: "file", unitMany: "files" },
+      filesToReview: { one: "file to review", many: "files to review", unitOne: "file", unitMany: "files" },
+      tests: { one: "test passed", many: "tests passed", unitOne: "test", unitMany: "tests" },
+      requestsForYou: { one: "request for you", many: "requests for you", unitOne: "request", unitMany: "requests" },
+      requestsWaiting: { one: "request waiting", many: "requests waiting", unitOne: "request", unitMany: "requests" },
+    },
     // A step that did not happen says so in a word.
     skipped: { understand: "Skipped", plan: "Skipped", do: "Nothing changed", check: "No tests", handover: "Nothing handed over" },
     notReached: "Not reached",
@@ -2503,6 +2581,10 @@ export const CONSTANTS_EN = {
       finalWords: "Wrote its account of the work",
       pushRefused: "Didn't send the branch: it wasn't allowed",
       pullRequestRefused: "Didn't open a pull request: it wasn't allowed",
+      // The rules allowed it, then what TaskForce reads just before (the repository, its address, its commit) stopped it.
+      pushStopped: "Didn't send the branch: TaskForce's last check stopped it",
+      pullRequestStopped: "Didn't open a pull request: TaskForce's last check stopped it",
+      pullRequestUnconfirmed: "The pull request is open, but GitHub doesn't show the approved commit on it: check it before you merge",
       other: "Did something else",
       times: "{count} times",
     },
@@ -3455,6 +3537,9 @@ export const CONSTANTS_EN = {
         into: "into {base} on {repo}",
         // The branch the push sends, and the base the pull request asks to merge it into: nothing goes onto the base.
         fromInto: "from {branch} into {base} on {repo}",
+        // The same facts as pills, for the eye: the sentence above stays the one a screen reader reads.
+        intoBase: "into {base}",
+        where: "{repo}, {visibility}",
         public: "public",
         private: "private",
         unknown: "visibility unknown",
@@ -3543,6 +3628,7 @@ export const CONSTANTS_EN = {
       pullRequest: "Pull request #{number} on {repo}.",
       openPullRequest: "Open the pull request",
       branchOnly: "{commits} commits on the branch {branch}, without a pull request.",
+      branchOnlyOne: "1 commit on the branch {branch}, without a pull request.",
       noChange: "No code change was needed.",
       // What a mission without code delivered, in place of "No code change was needed" (s08 of the 1.13 acceptance run).
       deliveredOn: "Delivered {what} on {key}.",
@@ -3668,6 +3754,15 @@ export const CONSTANTS_EN = {
         will: "Use this tool, which the rules of this workspace don't allow by themselves.",
         ifRefused: "It continues without it.",
       },
+    },
+    // The project's tests, which TaskForce runs once the agent is done: no action of the rules names them.
+    projectTests: {
+      will: "Run {command} on this computer, with the code of this branch, the agent's included. Your yes is kept on this computer: the same command won't be asked again for this repository.",
+      command: "the project's test command",
+      why: "This computer hasn't run this command for this repository yet.",
+      ifRefused: "The tests don't run, and the result says so. The mission goes on.",
+      // The small card doesn't say what a yes does: this line, next to its buttons, says that it lasts.
+      kept: "Your yes is kept on this computer, for this command and this repository.",
     },
   },
 

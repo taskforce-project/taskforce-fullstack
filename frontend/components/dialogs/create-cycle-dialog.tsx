@@ -34,6 +34,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { cn } from "@/lib/utils"
 import { useProjectStore } from "@/lib/store/project-store"
 import { useCycleStore } from "@/lib/store/cycle-store"
@@ -155,19 +156,19 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
             New Cycle
           </DialogTitle>
           <DialogDescription>
-            Create a new sprint cycle to group and track issues over a time period.
+            {CONSTANTS_EN.cycles.create}
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-4 py-2">
           {/* Name */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="cycle-name" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+            <label htmlFor="cycle-name" className="text-xs font-medium text-muted-foreground">
               Name
             </label>
             <Input
               id="cycle-name"
-              placeholder="Sprint 12: Auth & Onboarding"
+              placeholder={CONSTANTS_EN.cycles.nameExample}
               value={name}
               onChange={(e) => setName(e.target.value)}
               autoFocus
@@ -176,8 +177,8 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
 
           {/* Description */}
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="cycle-description" className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-              Description <span className="normal-case text-muted-foreground/60">(optional)</span>
+            <label htmlFor="cycle-description" className="text-xs font-medium text-muted-foreground">
+              Description <span className="font-normal">(optional)</span>
             </label>
             <textarea
               id="cycle-description"
@@ -185,14 +186,14 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
               rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none"
+              className="w-full rounded-md px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring resize-none border border-input bg-field"
             />
           </div>
 
           {/* Project - masqué quand le dialogue est verrouillé sur un projet (page cycles d'un projet). */}
           {projectId == null && (
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Project</span>
+              <span className="text-xs font-medium text-muted-foreground">Project</span>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" size="sm" className="justify-between w-full font-normal">
@@ -225,7 +226,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
           {/* Dates, l'une sous l'autre : une colonne (R133). */}
           <div className="flex flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Start date</span>
+              <span className="text-xs font-medium text-muted-foreground">Start date</span>
               <Popover open={startOpen} onOpenChange={setStartOpen}>
                 <PopoverTrigger asChild>
                   <Button
@@ -249,7 +250,7 @@ export function CreateCycleDialog({ children, onCreated, projectId }: CreateCycl
             </div>
 
             <div className="flex flex-col gap-1.5">
-              <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">End date</span>
+              <span className="text-xs font-medium text-muted-foreground">End date</span>
               <Popover open={endOpen} onOpenChange={setEndOpen}>
                 <PopoverTrigger asChild>
                   <Button

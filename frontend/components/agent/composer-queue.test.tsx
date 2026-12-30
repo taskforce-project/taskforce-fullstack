@@ -26,7 +26,7 @@ describe("ComposerQueue", () => {
     render(<ComposerQueue slug="acme" />)
 
     expect(screen.getAllByRole("listitem")).toHaveLength(2)
-    fireEvent.click(screen.getByRole("button", { name: "Remove from the queue: First thing" }))
+    fireEvent.click(screen.getByRole("button", { name: "Remove from the messages waiting to be sent: First thing" }))
 
     expect(useCortexStore.getState().queue.map((m) => m.text)).toEqual(["Second thing"])
   })

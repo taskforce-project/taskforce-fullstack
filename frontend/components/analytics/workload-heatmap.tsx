@@ -67,7 +67,7 @@ export function WorkloadHeatmap({ data }: { readonly data: Workload | null }) {
   if (peak === 0) {
     return (
       <div className="flex flex-col items-center gap-1.5 px-3 py-10 text-center">
-        <CalendarX2 className="size-6 text-muted-foreground/40" />
+        <CalendarX2 className="size-6 text-subtle" />
         <p className="text-sm font-medium text-foreground">No due dates scheduled</p>
         <p className="max-w-sm text-xs text-muted-foreground">
           No one has a task due within the next {days.length || 14} days. The heatmap will
@@ -91,8 +91,8 @@ export function WorkloadHeatmap({ data }: { readonly data: Workload | null }) {
       <div className="h-full overflow-auto">
         <div className="min-w-[640px]">
           {/* Légende d'intensité - en tête pour rester visible même avec beaucoup de membres. */}
-          <div className="mb-2 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            <span className="mr-1 font-medium uppercase tracking-wide">Due dates / day</span>
+          <div className="mb-2 flex items-center gap-1.5 text-2xs text-muted-foreground">
+            <span className="mr-1 font-medium">Due dates / day</span>
             <span>less</span>
             <span className={cn("size-3 rounded-sm", EMPTY_CELL)} />
             <span className="size-3 rounded-sm bg-shape-yellow/30" />
@@ -110,8 +110,8 @@ export function WorkloadHeatmap({ data }: { readonly data: Workload | null }) {
               const { dow, dom } = dayLabel(d.date)
               return (
                 <div key={d.date} className="flex-1 text-center">
-                  <div className="text-[9px] uppercase leading-none text-muted-foreground/70">{dow}</div>
-                  <div className="text-[10px] font-medium tabular-nums text-muted-foreground">{dom}</div>
+                  <div className="text-xs leading-none text-subtle">{dow}</div>
+                  <div className="text-2xs font-medium tabular-nums text-muted-foreground">{dom}</div>
                 </div>
               )
             })}
@@ -123,7 +123,7 @@ export function WorkloadHeatmap({ data }: { readonly data: Workload | null }) {
               <div key={m.userId} className="flex items-center gap-1">
                 <div className="flex w-44 shrink-0 items-center justify-between gap-2 pr-2">
                   <span className="truncate text-xs text-foreground">{m.displayName}</span>
-                  <span className="shrink-0 text-[10px] tabular-nums text-muted-foreground">
+                  <span className="shrink-0 text-2xs tabular-nums text-muted-foreground">
                     {m.openIssues} open{m.capacityHoursPerWeek != null ? ` · ${m.capacityHoursPerWeek}h` : ""}
                   </span>
                 </div>
@@ -149,7 +149,7 @@ export function WorkloadHeatmap({ data }: { readonly data: Workload | null }) {
         <div
           role="tooltip"
           style={{ left: hover.x, top: hover.y, transform: "translate(-50%, calc(-100% - 8px))" }}
-          className="pointer-events-none absolute z-50 whitespace-nowrap rounded-md border border-border bg-popover px-2.5 py-1.5 text-xs shadow-md"
+          className="pointer-events-none absolute z-50 whitespace-nowrap rounded-md bg-popover px-2.5 py-1.5 text-xs shadow-window"
         >
           <div className="font-semibold text-foreground">
             {hover.count === 0 ? "No due date" : `${hover.count} due date${hover.count > 1 ? "s" : ""}`}

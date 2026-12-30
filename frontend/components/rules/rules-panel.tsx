@@ -102,7 +102,7 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
       </div>
 
       <section aria-labelledby="rules-floor" className="flex flex-col gap-1.5">
-        <h4 id="rules-floor" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.floorTitle}</h4>
+        <h4 id="rules-floor" className="text-xs font-semibold text-muted-foreground">{t.floorTitle}</h4>
         <ul className="flex flex-col gap-1">
           {overview.floor.map((id) => (
             <li key={id} className="text-sm text-foreground">{id in t.floor ? t.floor[id as keyof RulesTexts["floor"]] : id}</li>
@@ -113,7 +113,7 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
 
       {groups.map((group) => (
         <section key={group.key} aria-label={group.title} className="flex flex-col gap-1">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{group.title}</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">{group.title}</h4>
           {group.hint && <p className="text-xs text-muted-foreground">{group.hint}</p>}
           {group.layer.rules.length === 0 ? (
             <p className="py-1 text-sm text-muted-foreground">{t.noRules}</p>
@@ -139,7 +139,7 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
       {projectId === undefined && <SourcesSection slug={slug} t={t} />}
 
       <section aria-labelledby="rules-tester" className="flex flex-col gap-1.5">
-        <h4 id="rules-tester" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{t.tester.title}</h4>
+        <h4 id="rules-tester" className="text-xs font-semibold text-muted-foreground">{t.tester.title}</h4>
         <RuleTester slug={slug} projectId={projectId ?? null} t={t} />
       </section>
 
@@ -177,7 +177,7 @@ export function RulesPanel({ projectId, slug: given }: Readonly<{ projectId?: nu
                   {v.digest && (
                     <details>
                       <summary className="cursor-pointer text-muted-foreground hover:text-foreground">{t.digest}</summary>
-                      <code className="break-all font-mono text-[11px] text-muted-foreground">{v.digest}</code>
+                      <code className="break-all font-mono text-2xs text-muted-foreground">{v.digest}</code>
                     </details>
                   )}
                 </li>

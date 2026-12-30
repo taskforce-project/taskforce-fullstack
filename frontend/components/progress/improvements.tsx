@@ -56,7 +56,7 @@ function CaseDetail({ id, slug, item, lines }: Readonly<{ id: string; slug: stri
             const last = line.marks[line.marks.length - 1]
             return (
               <li key={line.model} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-mono text-[11px] text-foreground">{line.model}</span>
+                <span className="font-mono text-2xs text-foreground">{line.model}</span>
                 <span className="flex items-center gap-0.5">
                   {line.marks.map((mark) => {
                     const label = fillText(mark.passed ? tp.gradePassed : tp.gradeFailed, { model: line.model, date: mark.day })
@@ -114,7 +114,7 @@ function CaseItem({ slug, item, runs, open, onToggle }: Readonly<{
           <span role="img" aria-label={name} className="shrink-0">
             <Icon
               aria-hidden
-              className={cn("size-3.5", last === null ? "text-muted-foreground/60" : last.passed ? "text-ink-green" : "text-ink-red")}
+              className={cn("size-3.5", last === null ? "text-subtle" : last.passed ? "text-ink-green" : "text-ink-red")}
             />
           </span>
         </Named>

@@ -203,8 +203,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
       <h1 className="auth-title">{totpStep ? t.auth.ui.twoFactorTitle : t.auth.ui.loginTitle}</h1>
       <p className="auth-subtitle">{totpStep ? t.auth.ui.twoFactorSubtitle : t.auth.ui.loginSubtitle}</p>
       {returning && (
-        <p className="mt-4 rounded-md border px-3 py-2 text-xs leading-relaxed"
-          style={{ color: "var(--label-secondary)", borderColor: "var(--separator)" }}>
+        <p className="mt-4 rounded-md bg-block-soft px-3 py-2 text-xs leading-relaxed text-muted-foreground">
           {t.auth.ui.returnToVerification}
         </p>
       )}
@@ -230,7 +229,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
           <button
             type="button"
             onClick={() => { setTotpStep(false); setCode("") }}
-            className="auth-link-muted mx-auto block text-[11px]"
+            className="auth-link-muted mx-auto block text-2xs"
           >
             {t.auth.ui.twoFactorUseAnother}
           </button>
@@ -263,7 +262,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
                 <label htmlFor="password" className="auth-label">
                   {t.auth.ui.password}
                 </label>
-                <Link href="/auth/forgot-password" className="auth-link-muted mb-1.5 text-[11px]">
+                <Link href="/auth/forgot-password" className="auth-link-muted mb-1.5 text-2xs">
                   {t.auth.ui.forgotPassword}
                 </Link>
               </div>
@@ -280,8 +279,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
             </div>
 
             {toFinish && (
-              <div role="alert" className="rounded-md border px-3 py-3 text-sm"
-                style={{ color: "var(--label-primary)", borderColor: "var(--separator)" }}>
+              <div role="alert" className="rounded-md bg-tint-yellow px-3 py-3 text-sm text-foreground">
                 <p>{toFinish}</p>
                 <Button asChild variant="outline" className="mt-3 w-full">
                   <Link href="/auth/forgot-password">{t.auth.ui.resetPassword}</Link>
@@ -307,7 +305,7 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
             )}
           </form>
 
-          <p className="mt-5 text-center text-xs" style={{ color: "var(--label-tertiary)" }}>
+          <p className="mt-5 text-center text-xs text-subtle">
             {t.auth.ui.noAccount}{" "}
             <Link href="/auth/register" className="auth-link">
               {t.auth.ui.createAccount}

@@ -109,7 +109,7 @@ export function DeleteConfirmDialog({
       <DialogContent size="sm" onCloseAutoFocus={children ? undefined : focusReturn.onCloseAutoFocus}>
         <DialogHeader>
           <div className="flex items-center gap-3 mb-1">
-            <div className={`size-10 rounded-full flex items-center justify-center shrink-0 ${variant === "warning" ? "bg-shape-yellow/10" : "bg-destructive/10"}`}>
+            <div className={`size-10 rounded-full flex items-center justify-center shrink-0 ${variant === "warning" ? "bg-tint-yellow" : "bg-tint-red"}`}>
               <AlertTriangle className={`size-5 ${variant === "warning" ? "text-ink-yellow" : "text-destructive"}`} />
             </div>
             <DialogTitle>{title}</DialogTitle>

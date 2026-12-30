@@ -46,13 +46,13 @@ export function AgentsPanel() {
           {providers.map((p) => (
             <div key={p.key} className="flex flex-col gap-2 py-4 first:pt-0 last:pb-0">
               <div className="flex items-center gap-3">
-                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted p-1.5">
+                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg p-1.5 bg-block">
                   <BrandLogo slug={p.logoKey} name={p.displayName} className="size-full" />
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 text-sm font-medium text-foreground">
                     {p.displayName}
-                    {!p.available && <Badge variant="secondary" className="text-[10px] uppercase">Off</Badge>}
+                    {!p.available && <Badge variant="secondary" className="text-xs">Off</Badge>}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {p.key === TRIAL_AGENT ? models.cortexAgent : descriptionFor(p.key, p.available)}

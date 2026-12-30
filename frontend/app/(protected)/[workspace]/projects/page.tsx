@@ -109,7 +109,7 @@ function deriveRiskSignal(project: Project): string | null {
   if (daysSinceUpdate > 14) return `No updates in ${Math.round(daysSinceUpdate)} days`
   if (daysSinceUpdate > 7) return "No updates in 7+ days"
   if (ratio > 0.7) return "High open-issue ratio"
-  return "Sprint at risk"
+  return "Cycle at risk"
 }
 
 function progressPct(project: Project): number {
@@ -168,11 +168,11 @@ function MemberStack({ project }: { readonly project: Project }) {
           avatarUrl={m.avatarUrl}
           name={m.displayName}
           className="size-5 ring-1 ring-background"
-          fallbackClassName="text-[8px]"
+          fallbackClassName="text-[0.5rem]"
         />
       ))}
       {extra > 0 && (
-        <div className="flex size-5 items-center justify-center rounded-full bg-muted text-[8px] font-medium text-muted-foreground ring-1 ring-background">
+        <div className="flex size-5 items-center justify-center rounded-full bg-muted text-[0.5rem] font-medium text-muted-foreground ring-1 ring-background">
           +{extra}
         </div>
       )}
@@ -226,7 +226,7 @@ function StatsStrip({
   return (
     <SectionCard title="Overview" bodyClassName="p-0">
       <MetricSplit>
-        <Metric label="Total operations" value={total} />
+        <Metric label="Total projects" value={total} />
         <Metric label="Active" value={active} valueClassName="text-ink-green" />
         <Metric
           label="At risk"
@@ -277,27 +277,27 @@ function OperationRow({
       <TableCell>
         <div className="flex items-center gap-2.5">
           <span className={cn("size-2 shrink-0 rounded-full", HEALTH_META[health].dot)} />
-          <ProjectIcon iconUrl={project.iconUrl} name={project.name} color={project.color} size={20} className="shrink-0 rounded" />
+          <ProjectIcon iconUrl={project.iconUrl} name={project.name} color={project.color} size={20} className="shrink-0 rounded-sm" />
           <span className="font-medium text-foreground">{project.name}</span>
           <VisibilityBadge isPublic={project.isPublic} />
         </div>
       </TableCell>
       <TableCell><HealthBadge level={health} /></TableCell>
-      <TableCell className="hidden lg:table-cell">
+      <TableCell className="hidden @3xl:table-cell">
         {/* Même lecture qu'en vue cartes : la forme de l'activité, sans quitter la liste. */}
         <Sparkline values={activity} tone="blue" height={28} className="w-24" emptyLabel="-" />
       </TableCell>
-      <TableCell className="hidden md:table-cell">
+      <TableCell className="hidden @xl:table-cell">
         {riskSignal ? (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             <AlertTriangle className="size-3 shrink-0 text-ink-yellow" />
             {riskSignal}
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground/60">No signals</span>
+          <span className="text-xs text-subtle">No signals</span>
         )}
       </TableCell>
-      <TableCell className="hidden lg:table-cell">
+      <TableCell className="hidden @3xl:table-cell">
         <div className="flex items-center gap-2">
           <Progress
             value={pct}
@@ -307,8 +307,8 @@ function OperationRow({
           <span className="text-xs tabular-nums text-muted-foreground">{pct}%</span>
         </div>
       </TableCell>
-      <TableCell className="hidden lg:table-cell"><VelocityCell delta={velocity} /></TableCell>
-      <TableCell className="hidden xl:table-cell"><MemberStack project={project} /></TableCell>
+      <TableCell className="hidden @3xl:table-cell"><VelocityCell delta={velocity} /></TableCell>
+      <TableCell className="hidden @4xl:table-cell"><MemberStack project={project} /></TableCell>
       <TableCell className="text-right">
         <span className="inline-flex items-center gap-1 text-sm tabular-nums text-muted-foreground">
           <CircleDot className="size-3.5" />
@@ -363,7 +363,7 @@ function OperationRow({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
               <DropdownMenuItem onClick={() => setEditOpen(true)}>
-                Edit operation
+                Edit project
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => router.push(`/${slug}/projects/${project.id}/settings`)}>
                 Settings
@@ -401,12 +401,12 @@ function ProjectCard({
       tabIndex={0}
       onClick={() => router.push(`/${slug}/projects/${project.id}`)}
       onKeyDown={(e) => e.key === "Enter" && router.push(`/${slug}/projects/${project.id}`)}
-      className="group flex cursor-pointer flex-col gap-3 rounded-xl border border-border bg-card p-4 text-left shadow-sm transition-all hover:border-foreground/15 hover:shadow-md"
+      className="group flex cursor-pointer flex-col gap-3 rounded-lg p-4 text-left transition-all bg-card shadow-card hover:shadow-raised"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className={cn("size-2 shrink-0 rounded-full", HEALTH_META[health].dot)} />
-          <ProjectIcon iconUrl={project.iconUrl} name={project.name} color={project.color} size={28} className="shrink-0 rounded" />
+          <ProjectIcon iconUrl={project.iconUrl} name={project.name} color={project.color} size={28} className="shrink-0 rounded-sm" />
           <div className="min-w-0">
             <p className="truncate text-sm font-medium text-foreground">{project.name}</p>
             <div className="flex flex-wrap items-center gap-1">
@@ -420,8 +420,8 @@ function ProjectCard({
           title={project.isFavorite ? "Unpin" : "Pin"}
           onClick={(e) => { e.stopPropagation(); toggleFavorite(slug, project.id, !project.isFavorite) }}
           className={cn(
-            "shrink-0 rounded p-1 transition-colors hover:bg-muted",
-            project.isFavorite ? "text-shape-yellow" : "text-muted-foreground/50 hover:text-foreground"
+            "shrink-0 rounded-sm p-1 transition-colors hover:bg-muted",
+            project.isFavorite ? "text-shape-yellow" : "text-subtle hover:text-foreground"
           )}
         >
           <Star className={cn("size-4", project.isFavorite && "fill-shape-yellow text-shape-yellow")} />
@@ -436,7 +436,7 @@ function ProjectCard({
           `-mb-3` annule le `gap-3` de la carte : le dégradé rejoint le filet séparateur du bas
           au lieu de flotter au-dessus. */}
       <div className="mt-auto -mb-3">
-        <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground/70">Activity</p>
+        <p className="mb-0.5 text-xs font-medium text-subtle">Activity</p>
         <Sparkline values={activity} tone="blue" height={36} emptyLabel="No recent activity" />
       </div>
 
@@ -458,11 +458,11 @@ function ProjectCard({
 function ProjectsSkeleton({ cards }: { readonly cards: boolean }) {
   if (cards) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @3xl:grid-cols-3">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+          <div key={i} className="flex flex-col gap-3 rounded-lg p-4 bg-card shadow-card">
             <div className="flex items-center gap-2.5">
-              <Skeleton className="size-7 rounded" />
+              <Skeleton className="size-7 rounded-sm" />
               <Skeleton className="h-4 w-32" />
             </div>
             <Skeleton className="h-3 w-full" />
@@ -477,7 +477,7 @@ function ProjectsSkeleton({ cards }: { readonly cards: boolean }) {
     <Card className="gap-0 overflow-hidden py-0">
       {Array.from({ length: 6 }).map((_, i) => (
         <div key={i} className="flex items-center gap-3 border-b border-border px-4 py-4 last:border-0">
-          <Skeleton className="size-5 rounded" />
+          <Skeleton className="size-5 rounded-sm" />
           <Skeleton className="h-4 w-40" />
           <Skeleton className="ml-auto h-4 w-16" />
         </div>
@@ -494,8 +494,8 @@ function EmptyState({ isSearch }: { readonly isSearch: boolean }) {
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
       {isSearch ? (
         <>
-          <Search className="size-8 text-muted-foreground/50" />
-          <p className="text-sm font-medium text-muted-foreground">No operations match your search</p>
+          <Search className="size-8 text-subtle" />
+          <p className="text-sm font-medium text-muted-foreground">No projects match your search</p>
         </>
       ) : (
         <>
@@ -503,12 +503,12 @@ function EmptyState({ isSearch }: { readonly isSearch: boolean }) {
             <Zap className="size-5 text-muted-foreground" />
           </div>
           <div className="space-y-1">
-            <p className="text-sm font-semibold text-foreground">No active operations</p>
-            <p className="text-xs text-muted-foreground">Create your first operation to start tracking work</p>
+            <p className="text-sm font-semibold text-foreground">No active projects</p>
+            <p className="text-xs text-muted-foreground">Create your first project to start tracking work</p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button size="sm" className="gap-1.5" onClick={() => openCreateProject()}>
-              <Plus className="size-3.5" /> New Operation
+              <Plus className="size-3.5" /> {CONSTANTS_EN.window.newProject}
             </Button>
           </div>
         </>
@@ -592,13 +592,13 @@ export default function ProjectsPage() {
   const { page, setPage, pageSize, setPageSize, pageCount, pageItems, total } = usePagination(sorted)
 
   return (
-    <PageContainer>
+    <PageContainer className="@container">
       <PageHeader
         description="Real-time health and velocity across all workstreams"
         actions={
           <div className="flex items-center gap-2">
             <Button size="sm" className="gap-1.5" onClick={() => openCreateProject()}>
-              <Plus className="size-4" /> New Operation
+              <Plus className="size-4" /> {CONSTANTS_EN.window.newProject}
             </Button>
           </div>
         }
@@ -609,11 +609,12 @@ export default function ProjectsPage() {
 
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-3">
+        {/* Ces onglets filtrent la liste, ils n'ouvrent pas de panneau : ils n'en annoncent aucun. */}
         <Tabs value={filter} onValueChange={(v) => setFilter(v as FilterTab)}>
-          <TabsList>
-            <TabsTrigger value="all">All</TabsTrigger>
-            <TabsTrigger value="active">Active</TabsTrigger>
-            <TabsTrigger value="archived">Archived</TabsTrigger>
+          <TabsList variant="filter">
+            <TabsTrigger value="all" aria-controls={undefined}>All</TabsTrigger>
+            <TabsTrigger value="active" aria-controls={undefined}>Active</TabsTrigger>
+            <TabsTrigger value="archived" aria-controls={undefined}>Archived</TabsTrigger>
           </TabsList>
         </Tabs>
         <div className="relative w-full max-w-xs">
@@ -621,14 +622,14 @@ export default function ProjectsPage() {
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search operations…"
+            placeholder="Search projects…"
             className="h-control pl-8"
           />
         </div>
         <div className="ml-auto flex items-center gap-2">
           {!isLoading && (
-            <span className="hidden text-sm text-muted-foreground sm:inline">
-              {sorted.length} operation{sorted.length !== 1 ? "s" : ""}
+            <span className="hidden text-sm text-muted-foreground @md:inline">
+              {sorted.length} project{sorted.length !== 1 ? "s" : ""}
             </span>
           )}
           {/* Tri */}
@@ -647,12 +648,13 @@ export default function ProjectsPage() {
             </DropdownMenuContent>
           </DropdownMenu>
           {/* Vue liste / cartes - LISTE en premier (vue par défaut, façon Linear). */}
-          <div className="flex items-center rounded-md border border-border p-0.5">
+          <div className="flex items-center p-0.5 rounded-full bg-block">
             <button
               type="button"
               onClick={() => setView("list")}
               aria-label="List view"
-              className={cn("flex size-7 items-center justify-center rounded transition-colors", view === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+              aria-pressed={view === "list"}
+              className={cn("flex size-7 items-center justify-center rounded-full transition-colors", view === "list" ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground")}
             >
               <ListIcon className="size-4" />
             </button>
@@ -660,7 +662,8 @@ export default function ProjectsPage() {
               type="button"
               onClick={() => setView("cards")}
               aria-label="Card view"
-              className={cn("flex size-7 items-center justify-center rounded transition-colors", view === "cards" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground")}
+              aria-pressed={view === "cards"}
+              className={cn("flex size-7 items-center justify-center rounded-full transition-colors", view === "cards" ? "bg-card text-foreground shadow-card dark:bg-block-hover" : "text-muted-foreground hover:text-foreground")}
             >
               <LayoutGrid className="size-4" />
             </button>
@@ -677,7 +680,7 @@ export default function ProjectsPage() {
         </Card>
       ) : view === "cards" ? (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 @md:grid-cols-2 @3xl:grid-cols-3">
             {pageItems.map((project) => (
               <ProjectCard key={project.id} project={project} slug={slug} activity={activityMap.get(project.id) ?? []} />
             ))}
@@ -701,13 +704,13 @@ export default function ProjectsPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>Operation</TableHead>
+                <TableHead>Project</TableHead>
                 <TableHead>Health</TableHead>
-                <TableHead className="hidden lg:table-cell">Activity</TableHead>
-                <TableHead className="hidden md:table-cell">Signal</TableHead>
-                <TableHead className="hidden lg:table-cell">Progress</TableHead>
-                <TableHead className="hidden lg:table-cell">Velocity</TableHead>
-                <TableHead className="hidden xl:table-cell">Team</TableHead>
+                <TableHead className="hidden @3xl:table-cell">Activity</TableHead>
+                <TableHead className="hidden @xl:table-cell">Signal</TableHead>
+                <TableHead className="hidden @3xl:table-cell">Progress</TableHead>
+                <TableHead className="hidden @3xl:table-cell">Velocity</TableHead>
+                <TableHead className="hidden @4xl:table-cell">Team</TableHead>
                 <TableHead className="text-right">Open</TableHead>
                 <TableHead className="w-10" />
               </TableRow>

@@ -12,7 +12,7 @@ import { Markdown } from "@/components/ui/lightweight-markdown"
  */
 export function CommentBody({ content }: Readonly<{ content: string }>) {
   return (
-    <div className="rounded-lg border border-border bg-muted/20 px-3 py-2.5 text-foreground">
+    <div className="rounded-lg px-3 py-2.5 text-foreground bg-block-soft">
       <Markdown content={content} compact className="space-y-2 break-words text-sm leading-relaxed" />
     </div>
   )
