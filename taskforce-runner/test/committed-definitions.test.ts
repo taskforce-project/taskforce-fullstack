@@ -74,3 +74,16 @@ describe("plus de vingt package.json : celui de la racine d'abord, et une liste 
     }
   });
 });
+
+describe("les réglages du gestionnaire de paquets définissent les tests", () => {
+  for (const name of [".npmrc", ".yarnrc", ".yarnrc.yml", ".pnpmfile.cjs"]) {
+    it(`${name}, à la racine et dans un paquet`, async () => {
+      const { dir, start, head } = repo({ "package.json": PACKAGE }, { [name]: "x\n", [`packages/web/${name}`]: "x\n" });
+      try {
+        assert.deepEqual((await committedTestDefinitions(dir, start, head, "npm test")).definitionChanged, [name, `packages/web/${name}`].sort());
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  }
+});

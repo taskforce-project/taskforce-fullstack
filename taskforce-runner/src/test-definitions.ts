@@ -15,6 +15,9 @@ const TEST_DEFINITIONS = [
   /(^|\/)(cypress|jasmine)\.json$/,
   /(^|\/)\.env\.test(\.[^/]+)?$/,
   /(^|\/)\.(mocharc|nycrc|babelrc|c8rc)(\.[a-z]+)?$/,
+  // Les réglages du gestionnaire de paquets, que `npm test`, `yarn test` ou `pnpm test` lisent avant le script : une option
+  // de Node, un fichier chargé avant les tests.
+  /(^|\/)(\.npmrc|\.yarnrc|\.yarnrc\.yml|\.pnpmfile\.cjs)$/,
   /(^|\/)(deno\.jsonc?|bunfig\.toml|turbo\.json|nx\.json|project\.json)$/,
   /(^|\/)pom\.xml$/,
   /(^|\/)(mvnw|mvnw\.cmd|gradlew|gradlew\.bat)$/,
