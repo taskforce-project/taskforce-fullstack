@@ -11,6 +11,7 @@ import { PostHogProvider } from "@/components/analytics/posthog-provider";
 import { A11yFilters } from "@/components/a11y/a11y-filters";
 import { Toaster } from "@/components/ui/sonner";
 import { IS_DESKTOP } from "@/lib/desktop";
+import { REDUCED_MOTION_SCRIPT } from "@/lib/first-paint";
 
 // Geist et Geist Mono (Vercel, licence SIL Open Font) : polices de la direction artistique 2026.
 const geist = Geist({
@@ -40,6 +41,7 @@ export default function RootLayout({
     // elles n'existaient pas au niveau racine et la police retombait sur celle du système.
     <html lang="en" className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
       <body className="font-sans antialiased">
+        <script dangerouslySetInnerHTML={{ __html: REDUCED_MOTION_SCRIPT }} />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

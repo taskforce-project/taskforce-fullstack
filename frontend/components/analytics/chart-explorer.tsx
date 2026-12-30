@@ -23,6 +23,7 @@ import {
   type ChartSpec, type Workload, type NamedValue, type SavedChart,
 } from "@/lib/api/analytics-service"
 import { listProjects } from "@/lib/api/project-service"
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 
 // ─── Métadonnées de séries ──────────────────────────────────────────────────
 // Le libellé et la couleur d'une série vivent ici (le backend n'envoie que la clé).
@@ -194,6 +195,9 @@ function SpecChart({
   const gradientId = useId().replace(/:/g, "")
   const { rows, workload, loading, error } = useChartData(slug, projectId, spec)
   const preview = variant === "preview"
+  // recharts trace ses courbes en JavaScript : en mouvement réduit, elles arrivent tracées.
+  const still = useReducedMotion()
+  const animated = !preview && !still
   const height = "100%"   // rempli par le conteneur (aperçu compact, ou pane du sheet plein écran)
 
   // Légende interactive : cliquer une série la masque / la réaffiche.
@@ -275,7 +279,7 @@ function SpecChart({
           {axes}
           {series.map((key, i) => (
             <Bar key={key} dataKey={key} name={seriesLabel(key)} fill={seriesColor(key, i)} radius={[3, 3, 0, 0]}
-              hide={hidden.has(key)} activeBar={{ stroke: "var(--foreground)", strokeWidth: 1 }} isAnimationActive={!preview} />
+              hide={hidden.has(key)} activeBar={{ stroke: "var(--foreground)", strokeWidth: 1 }} isAnimationActive={animated} />
           ))}
         </BarChart>
       </ResponsiveContainer>
@@ -290,7 +294,7 @@ function SpecChart({
           {series.map((key, i) => (
             <Line key={key} type="monotone" dataKey={key} name={seriesLabel(key)}
               stroke={seriesColor(key, i)} strokeWidth={2} strokeDasharray={key === "ideal" ? "4 4" : undefined}
-              hide={hidden.has(key)} dot={false} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={!preview} />
+              hide={hidden.has(key)} dot={false} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={animated} />
           ))}
         </LineChart>
       </ResponsiveContainer>
@@ -313,7 +317,7 @@ function SpecChart({
         {series.map((key, i) => (
           <Area key={key} type="monotone" dataKey={key} name={seriesLabel(key)}
             stroke={seriesColor(key, i)} strokeWidth={2} fill={`url(#${gradientId}-${i})`} fillOpacity={1}
-            hide={hidden.has(key)} dot={false} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={!preview} />
+            hide={hidden.has(key)} dot={false} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={animated} />
         ))}
       </AreaChart>
     </ResponsiveContainer>
@@ -335,6 +339,8 @@ function BreakdownChart({
   const [fetched, setFetched] = useState<NamedValue[] | null>(null)
   const [loading, setLoading] = useState(false)
   const needsFetch = (!spec.data || spec.data.length === 0) && spec.dimension != null
+  const still = useReducedMotion()
+  const animated = !preview && !still
 
   useEffect(() => {
     if (!needsFetch || !slug || !spec.dimension) return
@@ -383,7 +389,7 @@ function BreakdownChart({
         <LineChart data={data} margin={margin}>
           {axes}
           <Line type="monotone" dataKey="value" name={yName} stroke={color} strokeWidth={2}
-            dot={!preview} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={!preview} />
+            dot={!preview} activeDot={{ r: 5, strokeWidth: 2 }} isAnimationActive={animated} />
         </LineChart>
       </ResponsiveContainer>
     )
@@ -393,7 +399,7 @@ function BreakdownChart({
       <BarChart data={data} margin={margin}>
         {axes}
         <Bar dataKey="value" name={yName} fill={color} radius={[3, 3, 0, 0]}
-          activeBar={{ stroke: "var(--foreground)", strokeWidth: 1 }} isAnimationActive={!preview} />
+          activeBar={{ stroke: "var(--foreground)", strokeWidth: 1 }} isAnimationActive={animated} />
       </BarChart>
     </ResponsiveContainer>
   )

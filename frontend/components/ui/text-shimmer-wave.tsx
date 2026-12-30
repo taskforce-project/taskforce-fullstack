@@ -1,5 +1,6 @@
 'use client';
 import { motion, Transition } from 'framer-motion';
+import { useReducedMotion } from '@/lib/hooks/use-reduced-motion';
 import { cn } from '@/lib/utils';
 
 type TextShimmerWave = {
@@ -27,6 +28,10 @@ export function TextShimmerWave({
   rotateYDistance = 10,
   transition,
 }: TextShimmerWave) {
+  const still = useReducedMotion();
+  // Mouvement réduit : le texte, sans la vague (framer-motion anime en JavaScript, le CSS ne l'arrête pas).
+  if (still) return <span className={cn('text-muted-foreground', className)}>{children}</span>;
+
   // Toujours un `motion.span` : tous les appelants l'affichent en ligne. Un élément choisi par
   // prop obligeait à créer le composant animé pendant le rendu (`motion.create`).
   return (

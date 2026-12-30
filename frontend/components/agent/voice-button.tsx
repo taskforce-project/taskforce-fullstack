@@ -1,9 +1,9 @@
 "use client"
 
-import { useReducedMotion } from "framer-motion"
 import { Loader2, Mic, Square } from "lucide-react"
 
 import { fillText } from "@/lib/delivery/result-card"
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { useVoiceInput } from "@/lib/hooks/use-voice-input"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 import { useVoiceStore } from "@/lib/store/voice-store"

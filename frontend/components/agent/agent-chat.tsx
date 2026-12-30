@@ -2,7 +2,6 @@
 
 import { Fragment, useEffect, useRef, useState } from "react"
 import { useParams } from "next/navigation"
-import { useReducedMotion } from "framer-motion"
 import {
   Sparkles, ChevronDown, ChevronUp, Plus, Trash2, Play, CircleAlert,
 } from "lucide-react"
@@ -20,6 +19,7 @@ import {
   actionArguments, actionRaw, outcomeLine, plainOutput, proposal, serviceOf, type ActionArgument, type Proposal,
 } from "@/lib/cortex/work-lines"
 import { useCortexWork } from "@/lib/hooks/use-cortex-work"
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { useAiStatusStore } from "@/lib/store/ai-status-store"
 import { useCortexStore } from "@/lib/store/cortex-store"
 import { useEvalStore } from "@/lib/store/eval-store"

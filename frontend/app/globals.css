@@ -5,6 +5,13 @@
    (sinon le logo y devenait blanc sur blanc, et la bille d'un interrupteur noire sur noir). */
 @custom-variant dark (&:is(.dark, .dark *):not(:where(.high-contrast, .high-contrast *)));
 
+/* Mouvement réduit : le réglage du système, ou celui de l'app (la classe posée sur <html>). L'app en retire, elle n'en remet
+   jamais : éteint, son réglage laisse le système décider. */
+@custom-variant motion-reduce {
+  @media (prefers-reduced-motion: reduce) { @slot; }
+  &:is(.reduce-motion *) { @slot; }
+}
+
 /* ============================================================================
    JETONS - un fond doux, un panneau blanc posé dessus, des blocs gris-lavande. Le noir plein dit « c'est ici »
    ou « c'est l'action » ; le bleu de marque reste aux liens, au focus et au travail en cours. Le style et ses
@@ -548,7 +555,8 @@ html.cb-protanopia   #app-root { filter: url("#cb-protanopia"); }
 html.cb-deuteranopia #app-root { filter: url("#cb-deuteranopia"); }
 html.cb-tritanopia   #app-root { filter: url("#cb-tritanopia"); }
 
-/* Tout mouvement s'arrête quand la personne l'a demandé au système. */
+/* Tout mouvement s'arrête quand la personne l'a demandé, au système ou à l'app (« Reduce motion ») : deux règles, les mêmes
+   déclarations. Côté JavaScript : `lib/hooks/use-reduced-motion.ts`. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after {
     animation-duration: 1ms !important;
@@ -558,6 +566,14 @@ html.cb-tritanopia   #app-root { filter: url("#cb-tritanopia"); }
     transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
+}
+html.reduce-motion, html.reduce-motion *, html.reduce-motion ::before, html.reduce-motion ::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  transition-delay: 0ms !important;
+  scroll-behavior: auto !important;
 }
 
 /* ============================================================================

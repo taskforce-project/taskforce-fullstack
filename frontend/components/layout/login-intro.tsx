@@ -7,8 +7,9 @@ import {
   m,
   useMotionTemplate,
   useMotionValue,
-  useReducedMotion,
 } from "framer-motion"
+
+import { useReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import Image from "next/image"
 import { useEffect } from "react"
 
@@ -36,7 +37,7 @@ import { useEffect } from "react"
  * - `hold`   : sur `/auth/callback` pendant l'échange - le logo apparaît, la matière respire à peine.
  * - `reveal` : monté par le `ProtectedLayout` juste après login - expansion + absorption, puis {@link onDone}.
  *
- * `prefers-reduced-motion` respecté : simple fondu propre vers l'app, sans expansion.
+ * Mouvement réduit respecté (le système ou l'app) : simple fondu propre vers l'app, sans expansion.
  */
 export function LoginIntro({
   phase,
@@ -67,6 +68,10 @@ export function LoginIntro({
 
     // ── hold : la matière est là, au repos ; le logo apparaît en douceur ──────────────────
     if (!reveal) {
+      if (reduced) {
+        logoOpacity.set(1)
+        return
+      }
       const a = animate(logoOpacity, 1, { duration: 1.1, ease: "easeOut" })
       return () => a.stop()
     }
@@ -150,8 +155,9 @@ export function LoginIntro({
         </svg>
 
         {/* Le volume : l'aplat bleu de la marque, dont le displacement rend le bord organique, révélé
-            par le masque radial qui grandit. */}
-        <div className="pointer-events-none absolute inset-0" style={{ filter: "url(#tf-liquid)" }}>
+            par le masque radial qui grandit. En mouvement réduit, pas de filtre : sa turbulence bouge seule, et le CSS ne
+            l'arrête pas. */}
+        <div className="pointer-events-none absolute inset-0 [filter:url(#tf-liquid)] motion-reduce:[filter:none]">
           <m.div
             className="absolute inset-0 bg-shape-blue"
             style={{

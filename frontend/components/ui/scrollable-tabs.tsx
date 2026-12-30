@@ -3,6 +3,7 @@
 import * as React from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 
+import { prefersReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { cn } from "@/lib/utils"
 
 /** La largeur d'un chevron, au bord de la bande : un onglet dessous ne se lit pas. */
@@ -104,7 +105,7 @@ export function ScrollableTabs({
   }, [activeKey, revealActive, update])
 
   function scrollBy(dir: 1 | -1) {
-    scrollRef.current?.scrollBy({ left: dir * step, behavior: "smooth" })
+    scrollRef.current?.scrollBy({ left: dir * step, behavior: prefersReducedMotion() ? "auto" : "smooth" })
   }
 
   return (

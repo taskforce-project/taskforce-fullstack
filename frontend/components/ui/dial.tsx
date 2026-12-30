@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
 
 import { DIAL_CORNER, DIAL_TICKS, dialBetween, dialShapes, dialWeights } from "@/lib/dial"
+import { prefersReducedMotion } from "@/lib/hooks/use-reduced-motion"
 import { cn } from "@/lib/utils"
 
 const MOVE_MS = 220
@@ -17,7 +18,7 @@ function useDialWeights(count: number, active: number): readonly number[] {
     const from = shown.current
     const to = dialWeights(count, active)
     if (to.length === from.length && to.every((weight, index) => weight === from[index])) return
-    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const calm = prefersReducedMotion()
     let began: number | null = null
     let frame = requestAnimationFrame(function move(now) {
       began ??= now

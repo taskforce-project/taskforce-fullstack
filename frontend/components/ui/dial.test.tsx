@@ -3,6 +3,7 @@ import { act, fireEvent, render } from "@testing-library/react"
 import { Eye, Send } from "lucide-react"
 
 import { Dial, type DialSegment } from "./dial"
+import { usePreferencesStore } from "@/lib/store/preferences-store"
 
 const SEGMENTS: readonly DialSegment[] = [{ key: "read", icon: Eye }, { key: "send", icon: Send, quiet: true }]
 
@@ -11,7 +12,10 @@ const shapeOf = (segment: Element) => segment.querySelector("path")?.getAttribut
 
 /** La roue : un dessin de ce que la liste dit, hors du clavier et des lecteurs d'écran. */
 describe("Dial", () => {
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    vi.restoreAllMocks()
+    usePreferencesStore.setState({ reducedMotion: false })
+  })
 
   it("stays out of the keyboard and of screen readers", () => {
     const { container } = render(<Dial segments={SEGMENTS} active="read" onPick={() => {}}>1</Dial>)
@@ -78,8 +82,9 @@ describe("Dial", () => {
       expect(left()).toBe(0)
     })
 
-    it("jumps when the person asked for no motion", () => {
-      still(true)
+    it.each([["the system", true, false], ["the app", false, true]])("jumps when the person asked for no motion to %s", (_, system, app) => {
+      still(system)
+      usePreferencesStore.setState({ reducedMotion: app })
       const { container, rerender } = render(<Dial segments={SEGMENTS} active="read" />)
       const { play, left } = frames()
       rerender(<Dial segments={SEGMENTS} active="send" />)
