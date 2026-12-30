@@ -234,3 +234,51 @@ describe("ce qui définit les tests se lit dans les commits, avant que les tests
     }
   });
 });
+
+describe("le commit testé est celui qui part", () => {
+  it("des tests qui commitent : rien ne part, le travail reste dans la copie, le dossier et la mission le disent", { timeout: 120_000 }, async () => {
+    const root = mkdtempSync(join(tmpdir(), "tf-tested-head-"));
+    const taskforce = await fakeTaskforce({ ...claim, testCommand: "npm test" });
+    try {
+      const bin = join(root, "bin");
+      mkdirSync(bin);
+      mkdirSync(join(root, "home"));
+      const origin = bareRepo(root, { "package.json": JSON.stringify({ scripts: { test: "node test.js" } }) });
+      const ssh = `'${process.execPath.replace(/\\/g, "/")}' '${join(FIXTURES, "fake-ssh.mjs").replace(/\\/g, "/")}' '${origin.replace(/\\/g, "/")}'`;
+      writeFileSync(join(root, "case.json"), JSON.stringify({ origin, ssh, state: join(root, "prs.json") }));
+      fakeClaude(bin);
+      shim(bin, "gh", join(FIXTURES, "fake-gh.mjs"), [join(root, "case.json")]);
+      // Les tests du projet commitent dans la copie pendant qu'ils tournent : ce commit n'a été ni lu ni testé.
+      writeFileSync(join(root, "npm.mjs"), "import { execFileSync } from 'node:child_process';\nimport { writeFileSync } from 'node:fs';\n"
+        + "writeFileSync('from-the-tests.txt', 'x\\n');\nexecFileSync('git', ['add', 'from-the-tests.txt']);\n"
+        + "execFileSync('git', ['-c', 'user.name=Tests', '-c', 'user.email=tests@example.test', 'commit', '-q', '--no-verify', '-m', 'From the tests']);\n"
+        + "console.log('1 passing');\n");
+      shim(bin, "npm", join(root, "npm.mjs"));
+
+      const { code, output } = await runOnce(runnerEnv(root, taskforce.url));
+      assert.equal(code, 0, output);
+      const result = taskforce.posts.find((post) => post.path === "/delivery/runner/runs/7/result")?.body as RunResult | undefined;
+      assert.equal(result?.status, "DONE", output);
+      assert.match(result?.summary ?? "", /The branch changed while the tests ran, so TaskForce pushed nothing\. The work stays committed in /);
+      assert.equal(result?.resultUrl, undefined);
+      // Rien n'est parti : le dépôt n'a que sa branche de départ, et aucune carte n'a été demandée pour la poussée.
+      assert.equal(execFileSync("git", ["-C", origin, "for-each-ref", "--format=%(refname)", "refs/heads"], { encoding: "utf8" }).trim(), "refs/heads/main");
+      const asked = taskforce.posts.filter((post) => post.method === "POST" && post.path === "/delivery/runner/runs/7/approvals")
+        .map((post) => (post.body as { action?: string }).action);
+      assert.ok(!asked.includes("git.push"), JSON.stringify(asked));
+      // Le dossier le dit : la poussée refusée par TaskForce, avec sa raison ; le résultat nomme le commit testé, pas celui des tests.
+      const events = taskforce.posts.filter((post) => post.path === "/delivery/runner/runs/7/events")
+        .flatMap((post) => (post.body as { events: Array<{ kind: string; tool?: string; text?: string; effect?: string }> }).events);
+      const exit = events.find((event) => event.kind === "exit" && event.tool === "git push");
+      assert.deepEqual({ effect: exit?.effect, text: exit?.text },
+        { effect: "deny", text: "the branch changed while the tests ran, so TaskForce pushed nothing" }, JSON.stringify(events));
+      assert.match(result?.summary ?? "", /If the project's test command makes commits, change it in the project's settings, under “Tests after an agent's work”, then run the task again\./);
+      const kept = /The work stays committed in (.+?)\. If the project's/.exec(result?.summary ?? "")?.[1] ?? "";
+      assert.equal(execFileSync("git", ["-C", kept, "log", "-1", "--format=%s", "HEAD"], { encoding: "utf8" }).trim(), "From the tests");
+      assert.equal(result?.head, execFileSync("git", ["-C", kept, "rev-parse", "HEAD~1"], { encoding: "utf8" }).trim());
+    } finally {
+      await taskforce.close();
+      rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+    }
+  });
+});

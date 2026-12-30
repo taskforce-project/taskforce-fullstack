@@ -480,6 +480,13 @@ export function withoutCoAuthors(message: string, attribution: boolean): string 
   return kept.length === lines.length ? message : `${kept.join("\n").replace(/\s+$/, "")}\n`;
 }
 
+/** L'arbre d'un commit : ce qu'il contient, quels que soient son message et ses parents. Null s'il ne se lit pas. */
+export async function treeOf(dir: string, commit: string): Promise<string | null> {
+  if (!isCommitSha(commit)) return null;
+  const out = await run("git", ["-C", dir, "rev-parse", "--verify", "-q", `${commit}^{tree}`]);
+  return out.code === 0 && /^[0-9a-f]{40,64}$/.test(out.stdout.trim()) ? out.stdout.trim() : null;
+}
+
 /** Le commit où est la branche de la mission. */
 export async function headSha(dir: string): Promise<string> {
   return runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]);

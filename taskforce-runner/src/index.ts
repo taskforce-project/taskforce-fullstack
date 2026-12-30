@@ -34,7 +34,7 @@ import {
 import { failureMessage } from "./failure.js";
 import {
   commitsOf, finalizeCommits, gitIdentity, headSha, inertCommits, missionCommits, openPullRequest, originAddress, originReadsWhereItPushes, originRefusal,
-  addressHeld, gitSettings, pushChecked,
+  addressHeld, gitSettings, pushChecked, treeOf,
   originRepo, prepareWorktree, pullRequestHead, pullRequestText, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
 } from "./git.js";
@@ -114,6 +114,22 @@ async function traceExit(relay: EventRelay, tool: string, verdict: ExitVerdict, 
 /** Ce que le runner garde d'une mission sur ce poste, à part : la session brute de l'agent, la sortie des tests. */
 function evidenceDir(home: string, runId: number): string {
   return join(home, "evidence", `run-${runId}`);
+}
+
+/**
+ * Ce que dit la mission quand la branche a bougé pendant les tests, ou après que TaskForce l'a lue : le commit qui partirait
+ * n'est pas celui que TaskForce a testé, que les règles jugent et que la carte montre. Rien ne part.
+ */
+const BRANCH_MOVED = "the branch changed while the tests ran, so TaskForce pushed nothing";
+const BRANCH_DRIFTED = "the branch changed after TaskForce read it, so TaskForce pushed nothing";
+/**
+ * La cause probable d'une branche qui bouge pendant les tests, et quoi faire : sans elle, chaque relance finirait de même. Le
+ * réglage porte son nom dans l'app (les réglages du projet, carte du dépôt).
+ */
+const TESTS_COMMIT = "If the project's test command makes commits, change it in the project's settings, under “Tests after an agent's work”, then run the task again.";
+
+function upperFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Le dernier commit de la branche de l'agent ; absent s'il ne se lit pas. */
@@ -248,6 +264,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           let testsFact = "No test command is set for this project: no test ran.";
           let testOutput: string | undefined;
           let testFacts: RunResult["tests"];
+          let moved = false;
           if (commits > 0 && claim.testCommand) {
             // Ce qui définit les tests, lu dans les commits avant qu'ils tournent : ce qu'ils écrivent sur le disque n'y change
             // rien. La branche a changé ce qui dit comment les tests tournent : le résultat ne vaut que pour sa version (R159, M5).
@@ -262,6 +279,9 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
               { ask, approved: ApprovedTests.in(config.home), outputFile: join(kept, "tests.log"),
                 origin: { run: claim.runId, issue: claim.issueKey } }, signal);
             log.info(tests.summary);
+            // Le commit testé est celui qui part : des tests qui commitent, ou déplacent la branche, ne laissent rien partir.
+            moved = (await headOf(open.path)) !== head;
+            if (moved) log.warn(`${upperFirst(BRANCH_MOVED)}. The work stays committed in ${open.path}. ${TESTS_COMMIT}`);
             // Les tests au dossier : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière, la preuve,
             // que ce poste garde (R212, rubrique 4). Une coupe se dit, entre deux caractères (R159, L4).
             relay.push([{
@@ -291,15 +311,23 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
           }
           // Arrêtée pendant ses tests : rien ne sort du poste.
           signal.throwIfAborted();
-          return { repo, open, outcome, commits, report, testsFact, testOutput, testFacts, identity, settings };
+          return { repo, open, outcome, commits, report, testsFact, testOutput, testFacts, identity, settings, moved };
         },
       });
       repo = mission.repo;
       worktree = mission.open;
-      const { outcome, report, testsFact, testOutput, testFacts, identity, settings } = mission;
+      const { outcome, report, testsFact, testOutput, testFacts, identity, settings, moved } = mission;
       let commits = mission.commits;
       if (commits === 0) {
         result = { status: "DONE", summary: cut(`No code change was needed.\n\n${outcome.text}`, 7900) };
+      } else if (moved) {
+        // La branche a bougé pendant les tests : rien ne part, le travail reste commité dans la copie, et la mission se relance.
+        await traceExit(relay, "git push", { go: false, why: BRANCH_MOVED });
+        held = true;
+        result = {
+          status: "DONE",
+          summary: cut(`${report}\n\n${upperFirst(BRANCH_MOVED)}. The work stays committed in ${worktree.path}. ${TESTS_COMMIT} Otherwise, run the task again to test it and push it.`, 7900),
+        };
       } else if (!config.push) {
         result = {
           status: "DONE",
@@ -311,7 +339,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // Une reprise pousse sur la branche de la pull request déjà ouverte : elle se met à jour, il n'y en a pas d'autre.
         let url: string | undefined = followUp?.pullRequestUrl ?? undefined;
         const opens = config.openPullRequest && !url;
-        let head = await headSha(worktree.path);
+        let leaving = head ?? await headSha(worktree.path);
         // La branche ne part que vers le dépôt de la tâche, celui où la pull request s'ouvrira (B2), et le runner relit la base
         // et la branche là où elle part : `origin` lit et pousse sur ce seul dépôt, et le runner lit, pousse et relit à son
         // adresse même, vérifiée ici, jamais par le nom `origin`. Et la branche ne part que si les réglages de git sont ceux du
@@ -331,15 +359,21 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // Les commits qui partent, rendus inertes de nouveau sur cette base : ce que la carte montre et ce qui part l'est, quelle
         // que soit la base qu'`origin` donnait à la fin de la mission. Rien ne change d'ordinaire.
         // Et ils se comptent sur elle : la carte, le corps de la pull request et le résultat disent combien partent.
-        if (address && await inertCommits(worktree, config.agent.attribution, identity, remote) > 0) head = await headSha(worktree.path);
+        if (address && await inertCommits(worktree, config.agent.attribution, identity, remote) > 0) leaving = await headSha(worktree.path);
         if (address) commits = await missionCommits(worktree, remote);
+        // Ce qui part porte l'arbre du commit que TaskForce a lu, et testé : il n'en réécrit que les messages (inertCommits). Un
+        // commit venu d'ailleurs entre-temps ne part pas.
+        const drifted = head !== undefined && (await treeOf(worktree.path, leaving) === null || await treeOf(worktree.path, leaving) !== await treeOf(worktree.path, head));
+        const blocked = drifted ? BRANCH_DRIFTED : refusal;
+        // Le résultat nomme le commit que la carte, l'accord, la poussée et la pull request nomment.
+        if (!drifted) head = leaving;
         // Les commits que la pull request montrera, que la personne lit sur la carte : trop longs pour elle, pas d'accord unique.
-        const shownCommits = opens && !elsewhere ? await commitsOf(worktree, head, remote) : null;
+        const shownCommits = opens && !elsewhere ? await commitsOf(worktree, leaving, remote) : null;
         // Une pull request suivra, mais ses commits ne tiennent pas sur la carte : la poussée se demande seule, et dit combien.
         const unshown = opens && !elsewhere && shownCommits === null && commits > 0 ? commits : undefined;
         // Combien de fichiers la pull request changera, comptés comme GitHub les compte, que la carte dit en tête ; seulement là
         // où elle montre la pull request. L'accord le couvre avec le reste. Un compte qui ne se lit pas se dit sur la carte.
-        const counted = countedFiles(shownCommits ? await pullRequestPaths(worktree.path, remote ?? worktree.baseSha, head) : null);
+        const counted = countedFiles(shownCommits ? await pullRequestPaths(worktree.path, remote ?? worktree.baseSha, leaving) : null);
         // La visibilité se lit juste avant la carte, puis de nouveau juste avant de pousser : un dépôt devenu public pendant la
         // mission ne s'y dit pas privé, et un dépôt qui change entre l'accord et la poussée ne reçoit rien ; la carte se
         // redemande à la visibilité du moment.
@@ -359,11 +393,11 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                   facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_AS_SHOWN, testsFact],
                   summary: outcome.text, testOutput,
                 }),
-                head, base: baseBranch, repo: claim.repoFullName, commits: shownCommits, ...counted,
+                head: leaving, base: baseBranch, repo: claim.repoFullName, commits: shownCommits, ...counted,
               }
               : undefined;
-            const verdict: PushVerdict = refusal !== null
-              ? { go: false, why: refusal }
+            const verdict: PushVerdict = blocked !== null
+              ? { go: false, why: blocked }
               : await judgePush(rules, pushFacts, "git push", shownDelivery
                 ? `Push the branch ${branch} to ${where} and open a pull request${again}`
                 : `Push the branch ${branch} to ${where}${again}`, askApproval, shownDelivery, unshown);
@@ -380,14 +414,15 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // Le commit que la carte a montré, pas la branche telle qu'elle serait au moment de pousser ; et seulement si aucun réglage
         // de git n'envoie l'adresse vérifiée ailleurs, relu juste avant.
         const stop = !push.go ? null : address === null ? "the worktree's origin changed while TaskForce read it"
-          : await pushChecked(worktree, repo, head, address, repoName, settings);
+          : await pushChecked(worktree, repo, leaving, address, repoName, settings);
         if (stop !== null) {
           log.warn(`Push refused: ${stop}.`);
           await traceExit(relay, "git push", { go: false, why: stop });
         }
         if (!push.go || stop !== null) {
-          held = refusal !== null || stop !== null;
-          const what = held ? ` ${settingsHint(worktree.path, "push the branch")}` : "";
+          held = blocked !== null || stop !== null;
+          const what = drifted ? ` The work stays committed in ${worktree.path}: run the task again to test it and push it.`
+            : held ? ` ${settingsHint(worktree.path, "push the branch")}` : "";
           result = {
             status: "DONE",
             summary: cut(`${report}\n\n${commits} commit(s) on local branch ${branch}, not pushed: ${stop ?? push.why}.${what}`, 7900),
@@ -404,8 +439,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
               held = true;
               await traceExit(relay, "gh pr create", { go: false, why: stopped });
               note = `\n\nBranch ${branch} pushed, no pull request: ${stopped}. ${settingsHint(worktree.path, "open the pull request")}`;
-            } else if (landed !== head) {
-              const why = `the repository has ${landed ?? "no commit"} for ${branch}, not the pushed commit ${head}`;
+            } else if (landed !== leaving) {
+              const why = `the repository has ${landed ?? "no commit"} for ${branch}, not the pushed commit ${leaving}`;
               await traceExit(relay, "gh pr create", { go: false, why });
               note = `\n\nBranch ${branch} pushed, no pull request: ${why}.`;
             } else {
@@ -418,7 +453,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                 visibility: async () => (claim.repoFullName ? repoVisibility(claim.repoFullName) : null),
                 alone: () => ({
                   ...pullRequestText(claim, { facts: [pushed, OPENED_AS_SHOWN, testsFact], summary: outcome.text, testOutput }),
-                  head, base: baseBranch, repo: repoName, commits: delivery?.commits ?? [],
+                  head: leaving, base: baseBranch, repo: repoName, commits: delivery?.commits ?? [],
                   ...(delivery?.files !== undefined ? { files: delivery.files } : {}),
                   ...(delivery?.filesUnknown ? { filesUnknown: true as const } : {}),
                 }),
@@ -443,8 +478,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                 url = await openPullRequest(worktree, repo, claim, text, config.home);
                 // La tête de la pull request, relue : jamais fermée, mais dite tout de suite si ce n'est pas le commit poussé.
                 const prHead = await pullRequestHead(url);
-                if (prHead !== head) {
-                  const why = `the pull request ${url} has the head ${prHead ?? "that GitHub did not give"}, not the pushed commit ${head}: `
+                if (prHead !== leaving) {
+                  const why = `the pull request ${url} has the head ${prHead ?? "that GitHub did not give"}, not the pushed commit ${leaving}: `
                     + "check it before you merge";
                   log.warn(`Pull request: ${why}`);
                   relay.push([{ kind: "exit", tool: "gh pr view", text: `Not the approved commit: ${why}.` }]);
