@@ -3594,7 +3594,7 @@ export const CONSTANTS_EN = {
         commits: "{count} commits",
         fileOne: "1 file",
         files: "{count} files",
-        filesUnknown: "TaskForce couldn't count the files of this pull request.",
+        filesUnknown: "TaskForce couldn't count the files of this pull request: check them in the mission's changes before pushing.",
         into: "into {base} on {repo}",
         // The branch the push sends, and the base the pull request asks to merge it into: nothing goes onto the base.
         fromInto: "from {branch} into {base} on {repo}",
