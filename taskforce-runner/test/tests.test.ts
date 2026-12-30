@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -69,6 +69,48 @@ describe("S1 : les tests du projet, lancés par le runner après l'agent (R32)",
     const file = join(home, "broken.json");
     writeFileSync(file, "{not json");
     assert.equal(new ApprovedTests(file).has("acme/web", "npm test"), false);
+  });
+
+  it("un oui donné dans la mission se garde avec son origine : la clé, la mission, la date, et rien d'autre", async () => {
+    const file = join(home, "origin.json");
+    const approved = new ApprovedTests(file);
+    const deps = {
+      approved, ask: async () => true, shell: async () => result({}),
+      origin: { run: 7, issue: "WEB-14" }, now: () => new Date("2026-12-30T04:45:12.000Z"),
+    };
+    const first = await runProjectTests("npm test", "acme/web", home, 1_000, deps);
+    const second = await runProjectTests("npm test", "acme/web", home, 1_000, { ...deps, ask: async () => assert.fail("gardé") });
+    assert.deepEqual([first.kept, first.earlier], [true, undefined]);
+    assert.deepEqual([second.kept, second.earlier], [undefined, { run: 7, issue: "WEB-14", at: "2026-12-30T04:45:12.000Z" }]);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { "acme/web": [{ command: "npm test", run: 7, issue: "WEB-14", at: "2026-12-30T04:45:12.000Z" }] });
+  });
+
+  it("un oui gardé d'avant, sans origine, reste valable, et ne s'en invente pas", async () => {
+    const file = join(home, "older.json");
+    writeFileSync(file, JSON.stringify({ "acme/web": ["npm test"] }));
+    const run = await runProjectTests("npm test", "acme/web", home, 1_000, {
+      approved: new ApprovedTests(file), ask: async () => assert.fail("déjà accepté"), shell: async () => result({}),
+    });
+    assert.deepEqual([run.ran, run.kept, run.earlier], [true, undefined, {}]);
+  });
+
+  it("une origine d'une autre forme ne se lit pas : ni titre, ni texte à la place d'une clé", () => {
+    const file = join(home, "odd.json");
+    writeFileSync(file, JSON.stringify({ "acme/web": [{ command: "npm test", run: -1, issue: "Fix the login page", at: "yesterday", title: "Fix" }], other: "npm test" }));
+    const approved = new ApprovedTests(file);
+    assert.deepEqual(approved.find("acme/web", "npm test"), {});
+    assert.equal(approved.has("other", "npm test"), false);
+  });
+
+  it("un oui qui ne s'écrit pas se dit, et se redemande", async () => {
+    const blocked = join(home, "not-a-folder");
+    writeFileSync(blocked, "x");
+    const approved = new ApprovedTests(join(blocked, "approved-tests.json"));
+    let asks = 0;
+    const deps = { approved, ask: async () => { asks++; return true; }, shell: async () => result({}) };
+    const first = await runProjectTests("npm test", "acme/web", home, 1_000, deps);
+    await runProjectTests("npm test", "acme/web", home, 1_000, deps);
+    assert.deepEqual([first.ran, first.kept, asks], [true, false, 2]);
   });
 
   it("la sortie gardée est la fin, bornée", () => {

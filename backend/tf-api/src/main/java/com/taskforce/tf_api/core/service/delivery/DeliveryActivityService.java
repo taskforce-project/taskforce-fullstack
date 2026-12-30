@@ -496,7 +496,7 @@ public class DeliveryActivityService {
                 a.getDelivery().commits() == null ? null : a.getDelivery().commits().stream()
                     .map(c -> new DeliveryRunActivityResponse.Commit(c.sha(), c.message())).toList(),
                 a.getDelivery().visibility(), a.getDelivery().files(),
-                a.getDelivery().facts() == null ? null : a.getDelivery().facts().get("branch")),
+                a.getDelivery().facts() == null ? null : a.getDelivery().facts().get("branch"), a.getDelivery().filesUnknown()),
             a.getCoveredBy(), notCovered(run, a), a.getUnshownCommits());
     }
 
@@ -771,6 +771,8 @@ public class DeliveryActivityService {
         if (delivery.visibility() != null) data.put("visibility", delivery.visibility());
         // Le nombre de fichiers que la carte a dit, que l'accord couvre : le vérificateur le compare comme le reste.
         if (delivery.files() != null) data.put("files", delivery.files());
+        // Le runner n'a pas pu les compter : la carte l'a dit, le dossier aussi.
+        if (Boolean.TRUE.equals(delivery.filesUnknown())) data.put("filesUnknown", true);
         return data;
     }
 

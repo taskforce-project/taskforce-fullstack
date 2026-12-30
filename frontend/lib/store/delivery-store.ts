@@ -112,6 +112,12 @@ interface DeliveryState {
    * sans raison à montrer, l'écran le dit avec ses mots.
    */
   changeErrors: Record<number, Record<string, string>>;
+  /**
+   * Par runId : un geste a pu changer la mission, et ce que l'écran en montre attend d'être relu. `reverting` : un de ses
+   * fichiers revient comme avant chez le runner (le serveur n'a enregistré que l'ordre) ; `reading` : la relecture est en
+   * cours ; `unread` : elle a échoué, l'écran le dit et propose de recharger. Absent : ce qui est lu est à jour.
+   */
+  missionRereads: Record<number, "reverting" | "reading" | "unread">;
 
   fetchProviders: (slug: string) => Promise<DeliveryProvider[]>;
   fetchProjectProviders: (slug: string, projectId: number) => Promise<DeliveryProvider[]>;
@@ -179,8 +185,28 @@ interface DeliveryState {
   fetchMissionChanges: (slug: string, runId: number) => Promise<MissionChanges | null>;
   /** Lit le diff d'un fichier ; `null` en cas d'échec. */
   fetchFileDiff: (slug: string, runId: number, path: string) => Promise<MissionFileDiff | null>;
-  /** Demande de remettre un fichier comme avant ; `false` en cas de refus, la raison dans `changeErrors`. */
-  revertFile: (slug: string, runId: number, path: string) => Promise<boolean>;
+  /**
+   * Demande de remettre un fichier comme avant ; `false` en cas de refus, la raison dans `changeErrors`. Le serveur
+   * n'enregistre que l'ordre, que le runner exécute ensuite : remis ou non, la mission se suit jusqu'à ce qu'aucun de ses
+   * fichiers ne revienne plus, puis se relit ({@link DeliveryState.followMission}) : ses tests ont pu devenir périmés.
+   */
+  revertFile: (slug: string, issueId: number, runId: number, path: string) => Promise<boolean>;
+  /**
+   * Relit une mission après un geste qui a pu la changer : la mission, ses fichiers et son dossier, à la fois. Pendant la
+   * relecture, `missionRereads` dit `reading` ; si l'un d'eux ne se relit pas, `unread`. `false` dans ce cas. Un fichier
+   * encore en cours de retour fait suivre la mission ({@link DeliveryState.followMission}).
+   */
+  rereadMission: (slug: string, issueId: number, runId: number) => Promise<boolean>;
+  /**
+   * Suit une mission tant qu'un de ses fichiers revient comme avant (`reverting`), qu'il soit remis, refusé ou expiré, puis
+   * la relit une fois : une seule boucle par mission, que l'écran qui a donné l'ordre soit encore là ou non.
+   */
+  followMission: (slug: string, issueId: number, runId: number) => Promise<boolean>;
+  /**
+   * Lit les fichiers d'une mission finie, et la suit si l'un d'eux revient comme avant : la carte de résultat, montée sur une
+   * autre page ou après un rechargement, ne se dit pas à jour pendant un ordre.
+   */
+  watchMission: (slug: string, issueId: number, runId: number) => Promise<void>;
   addChangeComment: (runId: number, comment: ChangeComment) => void;
   removeChangeComment: (runId: number, id: string) => void;
   /** Envoie les commentaires ; rend la mission qui repart, `null` en cas d'échec, la raison dans `changeErrors`. */
@@ -287,10 +313,57 @@ function answered(open: OpenApproval[], runId: number): OpenApproval[] {
 }
 
 /** Les raisons gardées, sans celle de cette mission. */
+/** Le pas de la relecture d'une mission dont un fichier revient comme avant, chez le runner. */
+export const REVERT_POLL_MS = 2_000;
+/** Les lectures ratées d'affilée de ses fichiers après lesquelles la mission se relit quand même, et le dit si elle échoue. */
+const REVERT_MISSES = 3;
+/** Les missions suivies pendant qu'un fichier revient comme avant : une seule boucle par mission. */
+const following = new Map<number, Promise<boolean>>();
+/** Les ordres de retour envoyés dont le serveur n'a pas encore répondu, par mission : la carte les attend aussi. */
+const posting = new Map<number, number>();
+
+function posted(runId: number, step: 1 | -1): void {
+  const count = (posting.get(runId) ?? 0) + step;
+  if (count > 0) posting.set(runId, count);
+  else posting.delete(runId);
+}
+
+/** Un fichier de la mission revient comme avant, ou un ordre de retour attend encore la réponse du serveur. */
+function busyWith(runId: number, changes: MissionChanges | null | undefined): boolean {
+  return (posting.get(runId) ?? 0) > 0 || (changes?.files.some((file) => file.reverting) ?? false);
+}
+
+const pause = (ms: number): Promise<void> => new Promise((resolve) => { setTimeout(resolve, ms); });
+
 function withoutError(errors: Record<number, string>, runId: number): Record<number, string> {
   const rest = { ...errors };
   delete rest[runId];
   return rest;
+}
+
+/**
+ * Relit la mission, ses fichiers et son dossier, à la fois. Ce qui ne se relit pas garde sa lecture d'avant : l'écran ne doit
+ * pas la montrer comme à jour (`unread`). Un fichier encore en cours de retour la laisse en attente (`reverting`).
+ */
+async function readMission(slug: string, issueId: number, runId: number): Promise<{ read: boolean; busy: boolean }> {
+  const { getState: get, setState: set } = useDeliveryStore;
+  set((state) => ({ missionRereads: { ...state.missionRereads, [runId]: "reading" } }));
+  const before = get();
+  const hadChanges = before.missionChanges[runId] !== undefined;
+  const hadRecord = Boolean(before.evidence[runId]);
+  const [run, changes, record] = await Promise.all([
+    get().fetchRun(slug, issueId), get().fetchMissionChanges(slug, runId), get().fetchEvidence(slug, runId),
+  ]);
+  const read = run !== null && (changes !== null || !hadChanges) && (record !== null || !hadRecord);
+  const busy = busyWith(runId, changes ?? get().missionChanges[runId]);
+  set((state) => {
+    const rereads = { ...state.missionRereads };
+    if (!read) rereads[runId] = "unread";
+    else if (busy) rereads[runId] = "reverting";
+    else delete rereads[runId];
+    return { missionRereads: rereads, ...(run?.id === runId ? { workspaceRuns: freshRun(state, run).workspaceRuns } : {}) };
+  });
+  return { read, busy };
 }
 
 export const useDeliveryStore = create<DeliveryState>((set, get) => ({
@@ -313,6 +386,7 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   fileDiffs: {},
   changeComments: {},
   changeErrors: {},
+  missionRereads: {},
 
   fetchMissionChanges: async (slug, runId) => {
     try {
@@ -338,16 +412,66 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
     }
   },
 
-  revertFile: async (slug, runId, path) => {
+  revertFile: async (slug, issueId, runId, path) => {
+    // Dès le geste, la carte ne s'offre plus sur des tests qui vont peut-être devenir périmés : elle attend le runner.
+    posted(runId, 1);
+    set((state) => ({ missionRereads: { ...state.missionRereads, [runId]: "reverting" } }));
+    let done: boolean;
     try {
       await revertMissionFile(slug, runId, path);
       set((state) => ({ changeErrors: withChangeError(state.changeErrors, runId, path, null) }));
-      await get().fetchMissionChanges(slug, runId);
-      return true;
+      done = true;
     } catch (e) {
       set((state) => ({ changeErrors: withChangeError(state.changeErrors, runId, path, refusalOf(e)) }));
-      return false;
+      done = false;
+    } finally {
+      posted(runId, -1);
     }
+    // Le serveur n'a enregistré que l'ordre : la mission se suit jusqu'à ce que le runner l'ait fait, refusé ou laissé expirer.
+    // Un échec a pu laisser un ordre enregistré (la réponse perdue) : elle se suit dans les deux cas.
+    await get().followMission(slug, issueId, runId);
+    return done;
+  },
+
+  rereadMission: async (slug, issueId, runId) => {
+    const again = await readMission(slug, issueId, runId);
+    return again.read && again.busy ? get().followMission(slug, issueId, runId) : again.read;
+  },
+
+  followMission: (slug, issueId, runId) => {
+    const current = following.get(runId);
+    if (current) return current;
+    let job: Promise<boolean> | null = null;
+    job = (async () => {
+      try {
+        for (;;) {
+          set((state) => ({ missionRereads: { ...state.missionRereads, [runId]: "reverting" } }));
+          for (let misses = 0; misses < REVERT_MISSES;) {
+            const changes = await get().fetchMissionChanges(slug, runId);
+            if (changes !== null && !busyWith(runId, changes)) break;
+            if (changes === null) misses++;
+            await pause(REVERT_POLL_MS);
+          }
+          const again = await readMission(slug, issueId, runId);
+          // Un second fichier remis pendant la relecture : la mission se suit encore. La fin et le départ de la boucle se
+          // décident d'un trait, sans attente entre eux : un ordre donné ensuite lance une nouvelle boucle.
+          if (!again.read || !again.busy) {
+            following.delete(runId);
+            return again.read;
+          }
+        }
+      } finally {
+        if (following.get(runId) === job) following.delete(runId);
+      }
+    })();
+    following.set(runId, job);
+    return job;
+  },
+
+  watchMission: async (slug, issueId, runId) => {
+    if (following.has(runId)) return;
+    const changes = await get().fetchMissionChanges(slug, runId);
+    if (busyWith(runId, changes)) await get().followMission(slug, issueId, runId);
   },
 
   addChangeComment: (runId, comment) => set((state) => ({
@@ -661,45 +785,56 @@ export const useDeliveryStore = create<DeliveryState>((set, get) => ({
   },
 
   applyRun: async (slug, issueId, runId, reason) => {
+    let done = false;
     try {
       await applyRunApi(slug, runId, reason);
       set((state) => ({ resultErrors: withoutError(state.resultErrors, runId) }));
-      await get().fetchRun(slug, issueId);
-      return true;
+      done = true;
     } catch (e) {
       set((state) => ({ resultErrors: { ...state.resultErrors, [runId]: getErrorMessage(e) } }));
-      return false;
     }
+    // Fait ou non (une réponse perdue après coup), la mission se relit : son état, sa place dans les listes, son dossier.
+    await get().rereadMission(slug, issueId, runId);
+    return done;
   },
 
   discardRun: async (slug, issueId, runId, reason) => {
+    let done = false;
     try {
       await discardRunApi(slug, runId, reason);
       set((state) => ({ resultErrors: withoutError(state.resultErrors, runId) }));
-      await get().fetchRun(slug, issueId);
-      return true;
+      done = true;
     } catch (e) {
       set((state) => ({ resultErrors: { ...state.resultErrors, [runId]: getErrorMessage(e) } }));
-      return false;
     }
+    // Fait ou non (une réponse perdue après coup), la mission se relit : son état, sa place dans les listes, son dossier.
+    await get().rereadMission(slug, issueId, runId);
+    return done;
   },
 
   markRunDone: async (slug, issueId, runId, reason) => {
+    let done = false;
     try {
       await markRunDoneApi(slug, runId, reason);
       set((state) => ({ resultErrors: withoutError(state.resultErrors, runId) }));
-      await get().fetchRun(slug, issueId);
-      return true;
+      done = true;
     } catch (e) {
       set((state) => ({ resultErrors: { ...state.resultErrors, [runId]: getErrorMessage(e) } }));
-      return false;
     }
+    // Fait ou non (une réponse perdue après coup), la mission se relit : son état, sa place dans les listes, son dossier.
+    await get().rereadMission(slug, issueId, runId);
+    return done;
   },
 
   retryRun: async (slug, issueId, runId, note) => {
     try {
       const next = await retryRunApi(slug, runId, note);
-      set((state) => ({ runs: { ...state.runs, [issueId]: next }, resultErrors: withoutError(state.resultErrors, runId) }));
+      set((state) => ({
+        runs: { ...state.runs, [issueId]: next },
+        // Comme pour une relecture demandée : la mission renvoyée a un dernier geste, la nouvelle entre dans la liste.
+        workspaceRuns: [next, ...state.workspaceRuns.map((run) => (run.id === runId ? { ...run, outcome: "RETRIED" as const } : run))],
+        resultErrors: withoutError(state.resultErrors, runId),
+      }));
       return next;
     } catch (e) {
       set((state) => ({ resultErrors: { ...state.resultErrors, [runId]: getErrorMessage(e) } }));

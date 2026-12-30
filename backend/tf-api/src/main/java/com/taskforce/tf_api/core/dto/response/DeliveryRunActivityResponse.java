@@ -18,11 +18,17 @@ public record DeliveryRunActivityResponse(List<Event> events, List<Approval> app
      * mission, celle que la poussée envoie, telle que les faits de la poussée la disent ; nulle quand ils ne la disent pas.
      */
     public record Delivery(String title, String body, String head, String base, String repo, List<Commit> commits,
-                           String visibility, Integer files, String branch) {
+                           String visibility, Integer files, String branch, Boolean filesUnknown) {
+
+        /** Sans dire que le runner n'a pas pu compter ses fichiers. */
+        public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits, String visibility,
+                        Integer files, String branch) {
+            this(title, body, head, base, repo, commits, visibility, files, branch, null);
+        }
 
         /** Sans le nombre de ses fichiers ni sa branche (un runner d'avant V145, un test). */
         public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits, String visibility) {
-            this(title, body, head, base, repo, commits, visibility, null, null);
+            this(title, body, head, base, repo, commits, visibility, null, null, null);
         }
     }
 

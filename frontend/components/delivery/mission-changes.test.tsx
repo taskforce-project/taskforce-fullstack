@@ -265,7 +265,7 @@ describe("MissionChanges", () => {
     expect(within(dialog).getByText(/Nothing else moves/)).toBeInTheDocument()
     expect(revertFile).not.toHaveBeenCalled()
     fireEvent.click(within(dialog).getByRole("button", { name: "Put it back" }))
-    expect(revertFile).toHaveBeenCalledWith("acme", 100, "src/footer.tsx")
+    expect(revertFile).toHaveBeenCalledWith("acme", 28, 100, "src/footer.tsx")
   })
 
   it("cancelling changes nothing", async () => {

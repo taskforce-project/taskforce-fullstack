@@ -299,6 +299,13 @@ export interface RunnerEvent {
      * tests sont les mêmes (R159, second tour, L-b).
      */
     definitions?: string[];
+    /** Demandés dans cette mission et acceptés : le oui s'est gardé sur ce poste, pour cette commande et ce dépôt, ou non. */
+    kept?: boolean;
+    /**
+     * Lancés sous un oui gardé plus tôt sur ce poste : la clé de la tâche, la mission et la date de ce oui, vide quand le
+     * poste ne les garde pas. Jamais un titre ni un résumé.
+     */
+    allowedEarlier?: { run?: number; issue?: string; at?: string };
   };
 }
 
@@ -341,6 +348,8 @@ export interface Delivery {
   commits: DeliveryCommit[];
   /** Combien de fichiers la branche change : la carte le dit en tête, avec les commits, la base et le dépôt. */
   files?: number;
+  /** Le runner n'a pas pu les compter : la carte le dit, plutôt que de se taire. */
+  filesUnknown?: true;
 }
 
 /** Un commit de la pull request : son SHA et son message entier. */

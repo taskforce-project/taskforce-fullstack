@@ -1,8 +1,8 @@
 import { act } from '@testing-library/react';
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useDeliveryStore } from './delivery-store';
-import type { DeliveryProvider, DeliveryRun, ProjectRun, ProjectRunsPage } from '../api/delivery-service';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { REVERT_POLL_MS, useDeliveryStore } from './delivery-store';
+import type { DeliveryProvider, DeliveryRun, MissionChanges, MissionEvidence, ProjectRun, ProjectRunsPage } from '../api/delivery-service';
 import * as svc from '../api/delivery-service';
 
 vi.mock('../api/delivery-service', () => ({
@@ -61,7 +61,7 @@ describe('delivery-store', () => {
   } as AxiosResponse);
 
   describe('changes', () => {
-    beforeEach(() => act(() => useDeliveryStore.setState({ missionChanges: {}, fileDiffs: {}, changeComments: {}, changeErrors: {} })));
+    beforeEach(() => act(() => useDeliveryStore.setState({ missionChanges: {}, fileDiffs: {}, changeComments: {}, changeErrors: {}, missionRereads: {}, evidence: {} })));
 
     it('fetchMissionChanges keeps the list; a failure keeps the one before and returns null', async () => {
       vi.mocked(svc.getMissionChanges).mockResolvedValue({ ...changes });
@@ -84,18 +84,75 @@ describe('delivery-store', () => {
 
     it('revertFile rereads the list; a refusal is kept on the file and returns false, and a later success clears it', async () => {
       vi.mocked(svc.revertMissionFile).mockRejectedValueOnce(refused());
-      await expect(useDeliveryStore.getState().revertFile('acme', 1, 'a.txt')).resolves.toBe(false);
+      await expect(useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt')).resolves.toBe(false);
       expect(useDeliveryStore.getState().changeErrors[1]?.['a.txt']).toBeTruthy();
       vi.mocked(svc.revertMissionFile).mockResolvedValue(undefined);
       vi.mocked(svc.getMissionChanges).mockResolvedValue({ ...changes });
-      await expect(useDeliveryStore.getState().revertFile('acme', 1, 'a.txt')).resolves.toBe(true);
+      await expect(useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt')).resolves.toBe(true);
       expect(useDeliveryStore.getState().changeErrors[1]?.['a.txt']).toBeUndefined();
       expect(svc.getMissionChanges).toHaveBeenCalled();
     });
 
+    it('un fichier remis : la carte attend dès le geste, puis la mission, son dossier et ses fichiers se relisent', async () => {
+      const ran = { command: 'npm test', ran: true, passed: true, passedCount: 7, total: 7 };
+      act(() => useDeliveryStore.setState({
+        runs: { 5: makeRun({ status: 'DONE', tests: ran }) }, workspaceRuns: [makeRun({ status: 'DONE', tests: ran })],
+        evidence: { 1: { events: [] } as unknown as MissionEvidence },
+      }));
+      let seen: string | undefined;
+      vi.mocked(svc.revertMissionFile).mockImplementation(async () => { seen = useDeliveryStore.getState().missionRereads[1]; });
+      vi.mocked(svc.getIssueRun).mockResolvedValue(makeRun({ status: 'DONE', tests: { ...ran, stale: true } }));
+      vi.mocked(svc.getMissionChanges).mockResolvedValue({ ...changes });
+      vi.mocked(svc.getEvidence).mockResolvedValue({ events: [{ seq: 1 }] } as unknown as MissionEvidence);
+
+      await expect(useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt')).resolves.toBe(true);
+
+      expect(seen).toBe('reverting');
+      expect(svc.getIssueRun).toHaveBeenCalledWith('acme', 5);
+      expect(svc.getEvidence).toHaveBeenCalledWith('acme', 1);
+      const state = useDeliveryStore.getState();
+      expect(state.runs[5]?.tests?.stale).toBe(true);
+      expect(state.workspaceRuns[0]?.tests?.stale).toBe(true);
+      expect(state.evidence[1]?.events).toHaveLength(1);
+      expect(state.missionRereads[1]).toBeUndefined();
+    });
+
+    it('la mission qui ne se relit pas après un retour : la carte le sait, jamais l\'ancien état donné pour à jour', async () => {
+      vi.mocked(svc.revertMissionFile).mockResolvedValue(undefined);
+      vi.mocked(svc.getIssueRun).mockRejectedValue(new Error('down'));
+      vi.mocked(svc.getMissionChanges).mockResolvedValue({ ...changes });
+
+      await expect(useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt')).resolves.toBe(true);
+      expect(useDeliveryStore.getState().missionRereads[1]).toBe('unread');
+
+      vi.mocked(svc.getIssueRun).mockResolvedValue(makeRun({ status: 'DONE' }));
+      await expect(useDeliveryStore.getState().rereadMission('acme', 5, 1)).resolves.toBe(true);
+      expect(useDeliveryStore.getState().missionRereads[1]).toBeUndefined();
+    });
+
+    it('un dossier lu avant qui ne se relit plus : la relecture a échoué', async () => {
+      act(() => useDeliveryStore.setState({ evidence: { 1: { events: [] } as unknown as MissionEvidence } }));
+      vi.mocked(svc.getIssueRun).mockResolvedValue(makeRun({ status: 'DONE' }));
+      vi.mocked(svc.getMissionChanges).mockResolvedValue({ ...changes });
+      vi.mocked(svc.getEvidence).mockRejectedValue(new Error('down'));
+
+      await expect(useDeliveryStore.getState().rereadMission('acme', 5, 1)).resolves.toBe(false);
+      expect(useDeliveryStore.getState().missionRereads[1]).toBe('unread');
+    });
+
+    it('un retour qui échoue relit aussi la mission : la réponse a pu se perdre après le changement', async () => {
+      vi.mocked(svc.revertMissionFile).mockRejectedValueOnce(new AxiosError('Network Error'));
+      vi.mocked(svc.getIssueRun).mockResolvedValue(makeRun({ status: 'DONE' }));
+      vi.mocked(svc.getMissionChanges).mockResolvedValue({ ...changes });
+
+      await expect(useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt')).resolves.toBe(false);
+      expect(svc.getIssueRun).toHaveBeenCalledWith('acme', 5);
+      expect(useDeliveryStore.getState().missionRereads[1]).toBeUndefined();
+    });
+
     it('a failure without a reason from the server is kept empty: the screen says what to do in its own words (R133)', async () => {
       vi.mocked(svc.revertMissionFile).mockRejectedValueOnce(new AxiosError('Network Error'));
-      await useDeliveryStore.getState().revertFile('acme', 1, 'a.txt');
+      await useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt');
       expect(useDeliveryStore.getState().changeErrors[1]?.['a.txt']).toBe('');
       const internal = new AxiosError('Failed', 'ERR', undefined, undefined, {
         status: 500, data: { message: 'An unexpected error occurred' }, statusText: '', headers: {}, config: {} as InternalAxiosRequestConfig,
@@ -153,6 +210,143 @@ describe('delivery-store', () => {
       vi.mocked(svc.sendCorrection).mockRejectedValueOnce(refused());
       await expect(useDeliveryStore.getState().sendCorrection('acme', 1, 'x')).resolves.toBe(false);
       expect(useDeliveryStore.getState().changeErrors[1]?.['']).toBeTruthy();
+    });
+  });
+
+  // ---- un fichier remis : le serveur n'enregistre que l'ordre, le runner le fait ensuite ----
+
+  describe('un fichier remis comme avant, en deux temps', () => {
+    const ran = { command: 'npm test', ran: true, passed: true, passedCount: 7, total: 7 };
+    const file = (path: string, reverting: boolean, error: string | null = null) => ({
+      path, status: 'modified' as const, added: 1, removed: 0, binary: false, truncated: false, withheld: false, revision: 'r1',
+      reverting, error, updatedAt: null,
+    });
+    const listed = (...files: ReturnType<typeof file>[]): MissionChanges => ({ ...changes, files });
+    /** Le faux serveur : chaque lecture des fichiers rend la suivante de la liste, puis la dernière. */
+    const server = (...reads: (MissionChanges | Error)[]) => {
+      let n = 0;
+      vi.mocked(svc.getMissionChanges).mockImplementation(async () => {
+        const next = reads[Math.min(n++, reads.length - 1)];
+        if (next instanceof Error) throw next;
+        return next as MissionChanges;
+      });
+      return () => n;
+    };
+    const rereads = () => useDeliveryStore.getState().missionRereads[1];
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      act(() => useDeliveryStore.setState({
+        missionChanges: {}, changeErrors: {}, missionRereads: {}, evidence: { 1: { events: [] } as unknown as MissionEvidence },
+        runs: { 5: makeRun({ status: 'DONE', tests: ran }) }, workspaceRuns: [makeRun({ status: 'DONE', tests: ran })],
+      }));
+      vi.mocked(svc.revertMissionFile).mockResolvedValue(undefined);
+      vi.mocked(svc.getIssueRun).mockResolvedValue(makeRun({ status: 'DONE', tests: { ...ran, stale: true } }));
+      vi.mocked(svc.getEvidence).mockResolvedValue({ events: [{ seq: 1 }] } as unknown as MissionEvidence);
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('le POST rend la main avant le runner : la carte attend tant que le fichier revient, puis la mission se relit une fois', async () => {
+      server(listed(file('a.txt', true)), listed(file('a.txt', true)), listed());
+      const pending = useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt');
+
+      await vi.advanceTimersByTimeAsync(0);
+      expect(rereads()).toBe('reverting');
+      expect(svc.getIssueRun).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS);
+      expect(rereads()).toBe('reverting');
+      expect(svc.getIssueRun).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS);
+
+      await expect(pending).resolves.toBe(true);
+      expect(svc.getIssueRun).toHaveBeenCalledTimes(1);
+      expect(svc.getEvidence).toHaveBeenCalledTimes(1);
+      const state = useDeliveryStore.getState();
+      expect(state.runs[5]?.tests?.stale).toBe(true);
+      expect(state.workspaceRuns[0]?.tests?.stale).toBe(true);
+      expect(state.evidence[1]?.events).toHaveLength(1);
+      expect(rereads()).toBeUndefined();
+    });
+
+    it('deux fichiers remis coup sur coup : une seule boucle, la carte ne se libère qu\'après le second', async () => {
+      server(listed(file('a.txt', true)), listed(file('a.txt', false), file('b.txt', true)), listed(file('b.txt', true)), listed());
+      const first = useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt');
+      await vi.advanceTimersByTimeAsync(0);
+      const second = useDeliveryStore.getState().revertFile('acme', 5, 1, 'b.txt');
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS);
+      expect(rereads()).toBe('reverting');
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS * 3);
+
+      await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+      expect(svc.getIssueRun).toHaveBeenCalledTimes(1);
+      expect(rereads()).toBeUndefined();
+    });
+
+    it('un second ordre donné pendant la relecture finale relance le suivi, jamais une carte libérée trop tôt', async () => {
+      let release: () => void = () => {};
+      vi.mocked(svc.revertMissionFile).mockResolvedValueOnce(undefined)
+        .mockImplementationOnce(() => new Promise<void>((resolve) => { release = resolve; }));
+      server(listed(), listed(), listed(file('b.txt', true)), listed());
+      const first = useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt');
+      const second = useDeliveryStore.getState().revertFile('acme', 5, 1, 'b.txt');
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS);
+      // Le serveur n'a pas encore répondu au second ordre : la carte l'attend.
+      expect(rereads()).toBe('reverting');
+      release();
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS * 3);
+
+      await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+      expect(rereads()).toBeUndefined();
+    });
+
+    it('un ordre refusé par le runner, ou expiré faute de runner : la carte se libère, sur un état vrai', async () => {
+      vi.mocked(svc.getIssueRun).mockResolvedValue(makeRun({ status: 'DONE', tests: ran }));
+      server(listed(file('a.txt', true)), listed(file('a.txt', true)), listed(file('a.txt', false, 'The runner is off.')));
+      const pending = useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt');
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS * 3);
+
+      await expect(pending).resolves.toBe(true);
+      expect(useDeliveryStore.getState().missionChanges[1]?.files[0]?.error).toBe('The runner is off.');
+      expect(useDeliveryStore.getState().runs[5]?.tests?.stale).toBeUndefined();
+      expect(rereads()).toBeUndefined();
+    });
+
+    it('des fichiers qui ne se lisent plus : la mission se relit quand même, et la carte dit qu\'elle n\'a pas pu', async () => {
+      vi.mocked(svc.getIssueRun).mockRejectedValue(new Error('down'));
+      server(listed(file('a.txt', true)), new Error('down'));
+      const pending = useDeliveryStore.getState().revertFile('acme', 5, 1, 'a.txt');
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS * 5);
+
+      await expect(pending).resolves.toBe(true);
+      expect(rereads()).toBe('unread');
+
+      // « Read it again » : le fichier revient encore, la carte le suit jusqu'au bout.
+      vi.mocked(svc.getIssueRun).mockResolvedValue(makeRun({ status: 'DONE', tests: { ...ran, stale: true } }));
+      server(listed(file('a.txt', true)), listed(file('a.txt', true)), listed());
+      const again = useDeliveryStore.getState().rereadMission('acme', 5, 1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(rereads()).toBe('reverting');
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS * 3);
+      await expect(again).resolves.toBe(true);
+      expect(rereads()).toBeUndefined();
+    });
+
+    it('une carte montée pendant un ordre le sait par le magasin ; sans ordre, elle ne relit rien', async () => {
+      server(listed());
+      await useDeliveryStore.getState().watchMission('acme', 5, 1);
+      expect(svc.getIssueRun).not.toHaveBeenCalled();
+      expect(rereads()).toBeUndefined();
+
+      server(listed(file('a.txt', true)), listed(file('a.txt', true)), listed());
+      const watching = useDeliveryStore.getState().watchMission('acme', 5, 1);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(rereads()).toBe('reverting');
+      // Une seconde carte sur la même mission ne lance pas une seconde boucle.
+      await useDeliveryStore.getState().watchMission('acme', 5, 1);
+      await vi.advanceTimersByTimeAsync(REVERT_POLL_MS * 2);
+      await watching;
+      expect(svc.getIssueRun).toHaveBeenCalledTimes(1);
+      expect(rereads()).toBeUndefined();
     });
   });
 
@@ -518,6 +712,31 @@ describe('delivery-store : les gestes de la carte de résultat (R78)', () => {
     expect(ok).toBe(true);
     expect(svc.applyRun).toHaveBeenCalledWith('acme', 100, undefined);
     expect(useDeliveryStore.getState().runs[28]?.outcome).toBe('APPLIED');
+  });
+
+  it('un geste de la carte relit aussi la liste de l\'espace et le dossier, fait ou refusé', async () => {
+    useDeliveryStore.setState({ workspaceRuns: [{ id: 100, issueId: 28, status: 'DONE', outcome: null } as DeliveryRun], missionRereads: {} });
+    vi.mocked(svc.applyRun).mockResolvedValue(undefined);
+    vi.mocked(svc.getIssueRun).mockResolvedValue({ id: 100, issueId: 28, status: 'DONE', outcome: 'APPLIED' } as DeliveryRun);
+    vi.mocked(svc.getEvidence).mockResolvedValue({ events: [] } as unknown as MissionEvidence);
+
+    await act(async () => { await useDeliveryStore.getState().applyRun('acme', 28, 100); });
+    expect(useDeliveryStore.getState().workspaceRuns[0]?.outcome).toBe('APPLIED');
+    expect(svc.getEvidence).toHaveBeenCalledWith('acme', 100);
+
+    vi.mocked(svc.discardRun).mockRejectedValue(new Error('timeout'));
+    vi.mocked(svc.getIssueRun).mockResolvedValue({ id: 100, issueId: 28, status: 'DONE', outcome: 'DISCARDED' } as DeliveryRun);
+    await act(async () => { await useDeliveryStore.getState().discardRun('acme', 28, 100); });
+    expect(useDeliveryStore.getState().runs[28]?.outcome).toBe('DISCARDED');
+  });
+
+  it('retryRun : la mission renvoyée a son dernier geste dans la liste, la nouvelle y entre', async () => {
+    useDeliveryStore.setState({ workspaceRuns: [{ id: 100, issueId: 28, status: 'DONE', outcome: null } as DeliveryRun] });
+    vi.mocked(svc.retryRun).mockResolvedValue({ id: 101, issueId: 28, status: 'QUEUED', outcome: null } as DeliveryRun);
+
+    await act(async () => { await useDeliveryStore.getState().retryRun('acme', 28, 100, 'again'); });
+
+    expect(useDeliveryStore.getState().workspaceRuns.map((r) => [r.id, r.outcome])).toEqual([[101, null], [100, 'RETRIED']]);
   });
 
   it('applyRun : la raison de passer outre des tests en échec part au service (R87)', async () => {

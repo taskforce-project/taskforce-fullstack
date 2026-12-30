@@ -2,7 +2,7 @@
 
 import { type CSSProperties, Fragment, useId, useState } from "react"
 
-import { commandParts, foldCommand, UNSEEN_CHIP, unseenCodes, webCodes, webParts } from "@/lib/delivery/approval-command"
+import { commandParts, foldCommand, textParts, UNSEEN_CHIP, unseenCodes, webCodes, webParts } from "@/lib/delivery/approval-command"
 import { fillText } from "@/lib/delivery/result-card"
 import { usePreferencesStore } from "@/lib/store/preferences-store"
 
@@ -36,8 +36,11 @@ export function MarkedName({ text }: Readonly<{ text: string }>) {
 /**
  * Le texte de la commande, chaque caractère qui ne se voit pas marqué par son code ; rendu par React, jamais en HTML. `web` :
  * l'adresse ou la requête d'une lecture du web, marquée comme sur la page de vérification et dans la liste des sources.
+ * `plain` : un texte qui se lit (une pull request), où seul ce qui ne se voit pas est marqué.
  */
-export function CommandText({ text, web = false, numbered = true }: Readonly<{ text: string; web?: boolean; numbered?: boolean }>) {
+export function CommandText({ text, web = false, numbered = true, plain = false }: Readonly<{
+  text: string; web?: boolean; numbered?: boolean; plain?: boolean
+}>) {
   const lines = text.split("\n")
   // La colonne des numéros a la largeur du plus grand, en chiffres : « 69 » ou « 1 024 » ne débordent pas sur le texte, au
   // téléphone non plus.
@@ -46,7 +49,7 @@ export function CommandText({ text, web = false, numbered = true }: Readonly<{ t
     <>
       {lines.map((line, n) => (
         <span key={n} data-line={numbered ? n + 1 : undefined} className={numbered ? LINE : PLAIN} style={numbered ? gutter : undefined}>
-          {(web ? webParts(line) : commandParts(line)).map((part) => part.kind === "text"
+          {(plain ? textParts(line) : web ? webParts(line) : commandParts(line)).map((part) => part.kind === "text"
             ? <span key={part.at}>{part.text}</span>
             : <span key={part.at} className={UNSEEN_CHIP}>{part.code}</span>)}
           {n < lines.length - 1 && "\n"}

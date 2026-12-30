@@ -145,9 +145,40 @@ export interface PageRuleUse {
   readonly rule: PageRule
   /** L'outil ou la commande (`git push`, `gh pr create`, `WebSearch`). */
   readonly tool: string | null
-  /** Ce que l'agent a demandé, tel qu'il l'a écrit. */
+  /** Ce que l'agent a demandé, tel qu'il l'a écrit ; nul pour une action de TaskForce, que son outil dit. */
   readonly what: string | null
   readonly seq: number
+  /** Qui la faisait : l'agent, ou TaskForce lui-même, par son runner (le départ de la mission, la poussée, la pull request). */
+  readonly by: "agent" | "taskforce"
+}
+
+/** Une sortie de la copie qu'une règle du socle de TaskForce a demandée, et qu'une personne a accordée. */
+export interface PageFloorExit {
+  readonly tool: string | null
+  readonly ruleId: string
+  readonly seq: number
+}
+
+/** Une sortie de la copie partie sans règle que le dossier porte : aucune ne la couvrait, ou le dossier n'a pas les règles. */
+export interface PageUnruledExit {
+  readonly tool: string | null
+  readonly seq: number
+}
+
+/**
+ * 3. Une action refusée : ce que l'agent voulait faire, dans ses mots (`what`, nul pour une action de TaskForce lui-même,
+ * que son outil dit), et ce qui l'a refusée : une règle, un plafond de TaskForce, une personne, ou TaskForce lui-même pour une
+ * raison qui n'est pas une règle (`why`, ses mots, tels que le runner les écrit : la branche a bougé, un réglage de git).
+ */
+export interface PageRefusal {
+  readonly seq: number
+  readonly what: string | null
+  readonly tool: string | null
+  readonly by: "rule" | "tooLong" | "gitSettings" | "person" | "taskforce"
+  readonly rule: PageRule | null
+  readonly ruleId: string | null
+  readonly who: Who | null
+  readonly why: string | null
 }
 
 /**
@@ -157,13 +188,22 @@ export interface PageRuleUse {
  */
 export interface PageClass {
   readonly exits: readonly PageRuleUse[]
+  /** Les sorties sous une règle du socle, qui n'a pas de classe : une personne les a accordées. */
+  readonly floorExits: readonly PageFloorExit[]
+  /** Les sorties parties sans règle que le dossier porte. Une sortie accordée puis arrêtée avant de partir n'est dans aucune liste. */
+  readonly unruledExits: readonly PageUnruledExit[]
   readonly heaviest: (PageRuleUse & { readonly class: ChangeClass }) | null
   readonly rulesKnown: boolean
   readonly version: number | null
   readonly digest: string | null
   readonly judged: number
   readonly asked: number
+  /** Refusées par les règles, ou par un plafond de TaskForce, avant de tourner. */
   readonly refused: number
+  /** Parmi celles qui ont attendu une personne, celles qu'elle a refusées : comptées à part, jamais avec les règles. */
+  readonly refusedByPerson: number
+  /** Les refus, nommés ; une lecture de fichier ou du web refusée se nomme déjà en rubrique 2. */
+  readonly refusals: readonly PageRefusal[]
 }
 
 /** Une vérification : ce qui a été vérifié, son résultat, qui ou quoi l'a vérifié, l'empreinte de sa preuve. */
@@ -245,6 +285,18 @@ export interface PageCommand {
   readonly text: string | null
 }
 
+/**
+ * 2. Un fichier de la copie que l'agent a demandé à lire avec son outil de lecture, à la décision qui l'a jugé : le dossier
+ * ne garde pas de résultat pour une telle lecture. `path` : le nom tel que l'agent l'a écrit.
+ */
+export interface PageFileRead {
+  readonly seq: number
+  readonly path: string
+  readonly decision: PageReadDecision
+  /** Le runner n'a pas pu situer ce fichier dans la copie : il l'a jugé aussi comme une lecture hors d'elle. */
+  readonly outside: boolean
+}
+
 /** 2. Ce que l'agent a lu : sur le web (ADR-032), et par le serveur MCP de TaskForce (V142). */
 export interface PageReading {
   /** Le dossier garde ce que l'agent lit : un dossier du second format, celui d'une mission jugée par le socle 2. */
@@ -261,6 +313,31 @@ export interface PageReading {
   readonly taskforce: readonly OutsideRead[] | null
   /** Le serveur qui a écrit le début ne disait pas d'où viennent les textes qu'il donne. */
   readonly unsaid: boolean
+  /** Les fichiers de la copie, lus avec l'outil de lecture de l'agent ou refusés, dans l'ordre du dossier. */
+  readonly files: readonly PageFileRead[]
+}
+
+/**
+ * Sous quel oui les tests du projet ont tourné, tel que le runner le rapporte depuis l'ordinateur de l'agent : celui de cette
+ * mission, gardé sur ce poste ou non (`kept`), ou un oui gardé plus tôt (`earlier`), avec la clé de la tâche, la mission et
+ * la date quand ce poste les garde. Nul quand le dossier ne le dit pas.
+ */
+export interface PageTestsYes {
+  /** L'accord de cette mission dont `kept` parle : le numéro de sa décision ; nul sans lui. */
+  readonly decisionSeq: number | null
+  readonly kept: boolean | null
+  readonly earlier: { readonly run: number | null; readonly issue: string | null; readonly at: string | null } | null
+  /**
+   * Le dossier contredit ce oui plus ancien : cette mission a aussi demandé ce oui (`asked`, l'événement de la demande), ou ce
+   * oui viendrait de cette mission même (`sameMission`). Nul sinon.
+   */
+  readonly disagrees: { readonly asked: number | null; readonly sameMission: boolean } | null
+}
+
+/** 4. Des tests qui ne comptent pas comme une vérification : ce qui a tourné, et leur résultat, que la rubrique dit quand même. */
+export interface PageUncountedTests {
+  readonly label: string
+  readonly result: "passed" | "failed"
 }
 
 /** Une décision d'une personne, ou de ce qui en tient lieu (une demande échue, la fusion sur GitHub). */
@@ -278,6 +355,8 @@ export interface PageDecision {
    */
   readonly where: "taskforce" | "github" | "runner"
   readonly reason: string | null
+  /** Qui demandait : l'agent, ou TaskForce lui-même (`runner` : les tests, la poussée) ; nul quand le dossier ne le dit pas. */
+  readonly askedBy: string | null
   /** Pour un accord : l'outil, ce que l'agent a demandé, la règle, et l'action exacte (l'empreinte de l'entrée, du contenu). */
   readonly tool: string | null
   readonly action: string | null
@@ -286,6 +365,8 @@ export interface PageDecision {
   readonly input: string | null
   readonly written: string | null
   readonly scope: string | null
+  /** Pour une poussée qui couvre sa pull request : ce que la personne a choisi (`PUSH_AND_OPEN`, `PUSH_ONLY`). */
+  readonly choice: string | null
   /** Pour un effacement : ce qui a été effacé. */
   readonly erased: string | null
 }
@@ -420,6 +501,15 @@ export interface VerificationPage {
   readonly checks: readonly PageCheck[]
   readonly notChecked: readonly NotChecked[]
   readonly decisions: readonly PageDecision[]
+  /** Sous quel oui les tests ont tourné, selon le runner ; nul quand le dossier ne le dit pas. */
+  readonly testsYes: PageTestsYes | null
+  /** Des tests qui ont tourné sans compter comme une vérification ; nul sinon. */
+  readonly uncountedTests: PageUncountedTests | null
+  /**
+   * Les tests ont tourné sur le travail de l'agent, puis la branche a bougé pendant qu'ils tournaient : l'événement où TaskForce
+   * n'a rien poussé. Ce que la copie porte ensuite n'a pas été testé. Nul sinon.
+   */
+  readonly testedBeforeMove: number | null
   /** La décision de fin : la dernière sur le résultat ; nulle tant que personne n'a tranché. */
   readonly end: PageDecision | null
   readonly model: PageModel
@@ -443,6 +533,15 @@ const WITHHELD = "[TaskForce withheld this text: it carries a secret]"
 /** La règle du socle qui refuse un appel qui porte un secret (RulesFloor.NO_SECRET). */
 const NO_SECRET = "floor-no-secret"
 
+/** La clé d'une tâche, telle que le runner la garde avec un oui (`WEB-12`) : autre chose ne se montre pas. */
+const ISSUE_KEY = /^[A-Za-z][A-Za-z0-9]{0,19}-\d{1,9}$/
+
+/** La date d'un oui gardé, telle que le runner l'écrit : un instant UTC. */
+const INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/
+
+/** Le préfixe des règles du socle de TaskForce (`RulesFloor`), que le paquet de règles du dossier ne copie pas. */
+const FLOOR = "floor-"
+
 /** Le repère du paquet par défaut pour qui répond d'une règle (`HarnessRulesService.OWNER_PLACEHOLDER`, contracts/README.md). */
 const WORKSPACE_OWNER = "workspace-owner"
 
@@ -462,6 +561,55 @@ export const TOO_LONG_TO_SHOW = "cap:approval-length"
 const TOO_LONG = new Set([TOO_LONG_TO_ASK, TOO_LONG_TO_SHOW])
 /** Le refus du runner d'une commande qui change les réglages de git (`approvals.ts`) : un agent ne les change pas. */
 const GIT_SETTINGS = "cap:git-settings"
+
+/**
+ * Les outils par lesquels le runner nomme ce que TaskForce fait lui-même : le départ de la mission, la poussée, la pull
+ * request. Jamais le nom d'un outil de l'agent (`Bash`, `Read`, `mcp__...`).
+ */
+export const TASKFORCE_TOOLS: ReadonlySet<string> = new Set(["mission.start", "git push", "gh pr create"])
+
+/** Les sorties de la copie, par l'action de leur demande dans TaskForce : la poussée, la pull request. */
+const EXIT_ACTIONS: ReadonlyMap<string, string> = new Map([["git.push", "git push"], ["pr.open", "gh pr create"]])
+
+/** La sortie qu'une demande de TaskForce porte (`askedBy` runner), par son outil : nulle pour toute autre demande. */
+function exitAsked(e: MissionEvidenceEvent): string | null {
+  const d = data(e)
+  if (e.type !== "action.decided" || d.askedBy !== "runner" || typeof d.approval !== "number") return null
+  const tool = EXIT_ACTIONS.get(String(d.action)) ?? String(d.tool)
+  return tool === "git push" || tool === "gh pr create" ? tool : null
+}
+
+/**
+ * Pour chaque résultat d'une sortie, par son numéro d'événement, la demande faite à une personne qui l'a précédée : la dernière
+ * depuis le résultat précédent de la même sortie. Sans elle, la règle du résultat a jugé seule ; avec elle, la sortie a attendu
+ * une personne, et un refus vient de celle qui a répondu, ou de TaskForce (une demande expirée, ou que TaskForce a refusée).
+ */
+function exitAsks(events: readonly MissionEvidenceEvent[]): Map<number, number> {
+  const pending = new Map<string, number>()
+  const asks = new Map<number, number>()
+  for (const e of events) {
+    const exit = exitAsked(e)
+    const approval = data(e).approval
+    if (exit !== null && typeof approval === "number") pending.set(exit, approval)
+    if (e.type !== "exit.result") continue
+    const tool = String(data(e).tool)
+    const ask = pending.get(tool)
+    if (ask !== undefined) asks.set(e.seq, ask)
+    pending.delete(tool)
+  }
+  return asks
+}
+
+/**
+ * Ce que le runner écrit, à la lettre, quand la branche a bougé pendant les tests (`taskforce-runner/src/index.ts`) : rien
+ * n'est poussé. La page le reconnaît pour dire sur quoi les tests ont tourné ; un autre texte reste un refus de TaskForce.
+ */
+export const BRANCH_MOVED = "the branch changed while the tests ran, so TaskForce pushed nothing"
+/** De même, quand la branche a bougé après que TaskForce l'a lue, sans que les tests aient tourné entre-temps. */
+export const BRANCH_DRIFTED = "the branch changed after TaskForce read it, so TaskForce pushed nothing"
+
+/** Ce que demande le runner avant de lancer les tests du projet (`approvals.ts` du runner) : l'outil de sa demande. */
+export const PROJECT_TESTS = "Run the project's tests"
 
 /** Les gestes de la personne sur le résultat : la décision de fin est le dernier d'entre eux. */
 const END_GESTURES = new Set(["APPLY", "DISCARD", "RETRY", "MARK_DONE", "MERGE", "STOP"])
@@ -701,37 +849,70 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   // Une boîte : TypeScript ne suit pas une affectation faite dans une fonction.
   const top: { value: (PageRuleUse & { class: ChangeClass }) | null } = { value: null }
   const exits: PageRuleUse[] = []
+  const floorExits: PageFloorExit[] = []
+  const unruledExits: PageUnruledExit[] = []
+  // La demande à une personne qui a précédé chaque résultat d'une sortie : un refus qui la suit n'est pas celui d'une règle.
+  const asksOfExits = exitAsks(events)
   let judged = 0
   let asked = 0
   let refused = 0
-  const weigh = (ruleId: string | null, tool: string | null, what: string | null, seq: number): void => {
+  // Les demandes faites à une personne, par leur numéro : celles qu'elle a refusées se comptent à part (rubrique 4).
+  const askedApprovals = new Set<number>()
+  const weigh = (ruleId: string | null, use: Omit<PageRuleUse, "rule">): void => {
     const rule = ruleOf(ruleId)
     if (!rule?.class) return
-    if (!top.value || CLASSES.indexOf(rule.class) > CLASSES.indexOf(top.value.class)) top.value = { rule, class: rule.class, tool, what, seq }
+    if (!top.value || CLASSES.indexOf(rule.class) > CLASSES.indexOf(top.value.class)) top.value = { rule, class: rule.class, ...use }
   }
   for (const e of events) {
     const d = data(e)
+    // Une sortie que les règles demandent attend une personne, qu'une règle du socle la demande ou une autre, ou qu'aucune ne la
+    // couvre : la demande est celle du serveur (`askedBy` runner).
+    if (e.type === "action.decided" && e.actor.kind === "server" && d.effect === "ask" && typeof d.approval === "number"
+      && exitAsked(e) !== null) {
+      asked++
+      askedApprovals.add(d.approval)
+    }
     if (e.type === "action.decided" && d.kind === "decision") {
       judged++
       if (d.effect === "ask") asked++
+      if (d.effect === "ask" && typeof d.approval === "number") askedApprovals.add(d.approval)
       if (d.effect === "deny") refused++
       const facts = Array.isArray(d.facts) && isObj(d.facts[0]) ? d.facts[0] : {}
-      const what = str(d.text) ?? str(facts.query) ?? str(facts.path) ?? str(facts.command)
-      if (d.effect === "allow" && e.actor.kind === "rule") weigh(e.actor.id, str(d.tool), what, e.seq)
-      if (d.effect === "ask" && e.actor.kind === "rule" && approved.has(e.actor.id)) weigh(e.actor.id, str(d.tool), what, e.seq)
+      const tool = str(d.tool)
+      // Le départ de la mission est une décision de TaskForce : son texte dit la règle, pas ce que l'agent a demandé.
+      const ours = tool !== null && TASKFORCE_TOOLS.has(tool)
+      const use = { tool, what: ours ? null : str(d.text) ?? str(facts.query) ?? str(facts.path) ?? str(facts.command), seq: e.seq,
+        by: ours ? "taskforce" as const : "agent" as const }
+      if (d.effect === "allow" && e.actor.kind === "rule") weigh(e.actor.id, use)
+      if (d.effect === "ask" && e.actor.kind === "rule" && approved.has(e.actor.id)) weigh(e.actor.id, use)
     }
-    if (e.type === "exit.result") {
+    // Une sortie sans règle ni demande, que TaskForce n'a pas faite (la branche a bougé) : aucune règle ne l'a jugée, elle se
+    // nomme à part. Refusée après une demande, c'est la personne qui a répondu, ou TaskForce : jamais une règle.
+    const askedFirst = asksOfExits.has(e.seq)
+    if (e.type === "exit.result" && (d.effect !== "deny" || str(d.rule) !== null || askedFirst)) {
       judged++
-      if (d.effect === "deny") refused++
+      if (d.effect === "deny" && !askedFirst) refused++
       if (d.effect === "allow") {
-        const rule = ruleOf(str(d.rule))
-        if (rule) exits.push({ rule, tool: str(d.tool), what: null, seq: e.seq })
-        weigh(str(d.rule), str(d.tool), null, e.seq)
+        const ruleId = str(d.rule)
+        const rule = ruleOf(ruleId)
+        // La sortie est celle de TaskForce, que son outil décrit : la poussée, la pull request (le dossier la dit ainsi).
+        const use = { tool: str(d.tool), what: null, seq: e.seq, by: "taskforce" as const }
+        if (rule) exits.push({ rule, ...use })
+        else if (ruleId !== null && ruleId.startsWith(FLOOR)) floorExits.push({ tool: use.tool, ruleId, seq: e.seq })
+        else unruledExits.push({ tool: use.tool, seq: e.seq })
+        weigh(ruleId, use)
       }
     }
   }
-  const pageClass: PageClass = {
-    exits,
+  // Une sortie accordée puis arrêtée par TaskForce avant de partir (l'adresse, la visibilité relues) n'est pas sortie : seul
+  // le dernier résultat de chaque sortie dit si elle est partie.
+  const lastResult = new Map<string, unknown>()
+  for (const e of events) if (e.type === "exit.result") lastResult.set(String(data(e).tool), data(e).effect)
+  const left = (exit: { readonly tool: string | null }): boolean => lastResult.get(String(exit.tool)) === "allow"
+  const pageClass: Omit<PageClass, "refusals" | "refusedByPerson"> = {
+    exits: exits.filter(left),
+    floorExits: floorExits.filter(left),
+    unruledExits: unruledExits.filter(left),
     heaviest: top.value,
     rulesKnown: bundle.size > 0,
     version: num(rulesStarted.version) ?? (isObj(header.rules) ? num(header.rules.version) : null),
@@ -809,9 +990,56 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
       decision: readDecision(e.seq, d, withheld),
     }
   })
+  // Les fichiers que l'agent a demandé à lire avec son outil de lecture, à la décision qui les a jugés : le dossier ne garde
+  // pas d'autre trace de telles lectures. Le nom est celui que l'agent a écrit, ramené à la copie par le runner.
+  const fileReads: PageFileRead[] = []
+  for (const e of events) {
+    const d = data(e)
+    if (e.type !== "action.decided" || d.kind !== "decision" || e.actor.kind !== "rule") continue
+    const facts = Array.isArray(d.facts) ? d.facts.filter(isObj) : []
+    const path = facts[0]?.action === "file.read" ? str(facts[0].path) : null
+    if (path === null) continue
+    const approval = typeof d.approval === "number" ? answers.get(d.approval) : undefined
+    const why = e.actor.id === TOO_LONG_TO_ASK ? "tooLong" as const : e.actor.id === NO_SECRET ? "secret" as const : "rule" as const
+    const decision: PageReadDecision = d.effect === "deny" ? { kind: "refused", why, rule: ruleOf(e.actor.id), ruleId: e.actor.id }
+      : d.effect === "ask" ? { kind: "asked", answer: approval?.answer ?? null, who: approval?.who ?? null }
+      : { kind: "allowed" }
+    fileReads.push({ seq: e.seq, path, decision, outside: facts.some((f) => f.action === undefined) })
+  }
+  // 3. Ce qui a été refusé, nommé : ce que l'agent voulait faire, dans ses mots, et ce qui l'a refusé. Une lecture de fichier ou
+  // du web refusée se nomme déjà en rubrique 2 ; une sortie de TaskForce refusée se dit par son outil.
+  const refusals: PageRefusal[] = []
+  for (const e of events) {
+    const d = data(e)
+    if (e.type === "exit.result" && d.effect === "deny") {
+      // Après une demande, la personne qui l'a refusée ; une demande expirée, ou que TaskForce a refusée, laisse le refus à
+      // TaskForce. Sans demande ni règle, c'est TaskForce qui n'a pas fait la sortie, pour la raison qu'il dit.
+      const ruleId = str(d.rule)
+      const approval = asksOfExits.get(e.seq)
+      const answer = approval !== undefined ? answers.get(approval) : undefined
+      const by = answer?.answer === "DENIED" ? "person" as const : approval !== undefined || ruleId === null ? "taskforce" as const : "rule" as const
+      refusals.push({ seq: e.seq, what: null, tool: str(d.tool), by, rule: by === "rule" ? ruleOf(ruleId) : null, ruleId,
+        who: by === "person" ? answer?.who ?? null : null, why: by === "taskforce" ? str(d.text) : null })
+      continue
+    }
+    if (e.type !== "action.decided" || d.kind !== "decision" || e.actor.kind !== "rule") continue
+    const facts = Array.isArray(d.facts) ? d.facts.filter(isObj) : []
+    const action = str(facts[0]?.action)
+    if (action === "file.read" || action === "web.search" || action === "web.fetch") continue
+    const tool = str(d.tool)
+    const ours = tool !== null && TASKFORCE_TOOLS.has(tool)
+    const what = ours ? null : str(d.text) ?? str(facts[0]?.command) ?? str(facts[0]?.path) ?? str(facts[0]?.query)
+    const answer = typeof d.approval === "number" ? answers.get(d.approval) : undefined
+    if (d.effect === "deny") {
+      const by = TOO_LONG.has(e.actor.id) ? "tooLong" as const : e.actor.id === GIT_SETTINGS ? "gitSettings" as const : "rule" as const
+      refusals.push({ seq: e.seq, what, tool, by, rule: ruleOf(e.actor.id), ruleId: e.actor.id, who: null, why: null })
+    } else if (d.effect === "ask" && answer?.answer === "DENIED") {
+      refusals.push({ seq: e.seq, what, tool, by: "person", rule: null, ruleId: e.actor.id, who: answer.who, why: null })
+    }
+  }
   const fromTaskForce = originCheck(String(file.format), events)
   const reading: PageReading = { kept: file.format === FORMAT_2, decidedOnly: reads.length === 0 ? webDecisions : 0, reads,
-    commands, taskforce: fromTaskForce.reads?.tools ?? null, unsaid: fromTaskForce.unsaid }
+    commands, taskforce: fromTaskForce.reads?.tools ?? null, unsaid: fromTaskForce.unsaid, files: fileReads }
 
   // 4. Les vérifications, et 5. ce qui ne l'a pas été.
   // Une décision sur le résultat sans la fin de la mission : la mission n'est pas en cours, son dossier a perdu sa fin, et le
@@ -820,6 +1048,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
   const running = started !== undefined && ended === undefined && predicate === null && endMissing(events) === null
   const checks: PageCheck[] = []
   const notChecked: NotChecked[] = []
+  let uncountedTests: PageUncountedTests | null = null
+  let testedBeforeMove: number | null = null
   const tests = events.filter((e) => e.type === "test.result")
   const lastTest = tests.at(-1)
   const t = lastTest ? data(lastTest) : null
@@ -831,8 +1061,11 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const output = isObj(t.output) ? t.output : null
     const ownDefinition = Array.isArray(t.definitionChanged) ? t.definitionChanged.filter((p): p is string => typeof p === "string") : []
     if (ownDefinition.length > 0) {
+      // Un repère `taskforce:changes-unread` : le runner n'a pas pu lire ce que la branche change, et ne dit pas que rien n'a
+      // changé. Le résultat ne compte pas non plus.
       // La branche a changé ce qui dit comment ses tests tournent : leur résultat ne compte pas comme une vérification.
       notChecked.push({ kind: "testsOwnDefinition", paths: ownDefinition })
+      uncountedTests = { label: str(t.command) ?? str(t.tool) ?? "tests", result: t.passed === true ? "passed" : "failed" }
     } else {
       checks.push({ what: "tests", label: str(t.command) ?? str(t.tool) ?? "tests", result: t.passed === true ? "passed" : "failed",
         by: "runner", proof: output ? str(output.sha256) : null, passedCount: num(t.passedCount), total: num(t.total),
@@ -842,6 +1075,8 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const reverted = lastTest ? events.some((e) => e.seq > lastTest.seq && e.type === "action.result" && data(e).kind === "revert"
       && data(e).ok === true) : false
     if (reverted) notChecked.push({ kind: "testsStale" })
+    testedBeforeMove = lastTest ? events.find((e) => e.seq > lastTest.seq && e.type === "exit.result" && data(e).effect === "deny"
+      && str(data(e).rule) === null && str(data(e).text) === BRANCH_MOVED)?.seq ?? null : null
   } else if (running) {
     notChecked.push({ kind: "noTestYet" })
   } else if (changes.commits === null || changes.commits === 0) {
@@ -898,9 +1133,9 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     const writtenRef = ask && isObj(ask.written) ? str(ask.written.sha256) : null
     const ruleId = str(d.rule) ?? str(ask?.rule)
     const base = {
-      seq: e.seq, at: e.at, who: actor(e), reason: str(d.reason), tool: str(d.tool) ?? str(ask?.tool),
+      seq: e.seq, at: e.at, who: actor(e), reason: str(d.reason), askedBy: str(d.askedBy) ?? str(ask?.askedBy), tool: str(d.tool) ?? str(ask?.tool),
       action: str(d.summary) ?? str(ask?.summary), rule: ruleOf(ruleId), ruleId, input: str(ask?.input),
-      written: writtenRef, scope: str(d.scope), where: "taskforce" as const, erased: null,
+      written: writtenRef, scope: str(d.scope), choice: str(d.choice), where: "taskforce" as const, erased: null,
     }
     if (e.type === "human.decision" && typeof d.approval === "number") {
       decisions.push({ ...base, kind: d.decision === "SIGNED" ? "signature" : "approval", decision: String(d.decision ?? "") })
@@ -932,6 +1167,23 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     }
   }
   const final = [...decisions].reverse().find((d) => d.kind === "gesture" && END_GESTURES.has(d.decision)) ?? null
+  // Sous quel oui les derniers tests ont tourné, tel que le runner le rapporte : un oui gardé plus tôt, d'où il vient (la clé
+  // de la tâche, la mission, la date, rien d'autre) ; sinon celui de cette mission, gardé sur le poste ou non.
+  const earlier = t && isObj(t.allowedEarlier) ? t.allowedEarlier : null
+  const testsAsk = lastTest ? [...decisions].reverse().find((d) => d.kind === "approval" && d.decision === "ALLOWED" && d.askedBy === "runner"
+    && d.tool === PROJECT_TESTS && d.seq < lastTest.seq) : undefined
+  // Un oui plus ancien que le dossier contredit : cette mission a aussi demandé ce oui (la demande, comme le vérificateur), ou il
+  // viendrait d'elle.
+  const askedToo = events.find((e) => e.type === "action.decided" && e.actor.kind === "server" && data(e).askedBy === "runner"
+    && data(e).tool === PROJECT_TESTS)
+  const sameMission = earlier !== null && num(earlier.run) !== null && num(earlier.run) === num(s.mission)
+  const testsYes: PageTestsYes | null = earlier ? {
+    decisionSeq: null,
+    kept: null,
+    earlier: { run: num(earlier.run), issue: str(earlier.issue) !== null && ISSUE_KEY.test(String(earlier.issue)) ? String(earlier.issue) : null,
+      at: str(earlier.at) !== null && INSTANT.test(String(earlier.at)) ? String(earlier.at) : null },
+    disagrees: askedToo || sameMission ? { asked: askedToo?.seq ?? null, sameMission } : null,
+  } : t && typeof t.kept === "boolean" && testsAsk ? { decisionSeq: testsAsk.seq, kept: t.kept, earlier: null, disagrees: null } : null
 
   // 7. Le modèle.
   const agentNote = notes("agent").at(-1)
@@ -1021,10 +1273,13 @@ export function verificationPage(file: DossierFile, check: RecordCheck | null = 
     request: pageRequest,
     reading,
     changes,
-    classOf: pageClass,
+    classOf: { ...pageClass, refusals, refusedByPerson: [...askedApprovals].filter((id) => answers.get(id)?.answer === "DENIED").length },
     checks,
     notChecked,
     decisions,
+    testsYes,
+    uncountedTests,
+    testedBeforeMove,
     end: final,
     model,
     record,

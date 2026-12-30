@@ -646,6 +646,46 @@ class MissionEvidenceServiceTest {
         }
 
         @Test
+        @DisplayName("des tests sous un oui : celui de la mission, gardé ou non sur le poste, ou un oui gardé plus tôt et son origine")
+        void the_tests_say_under_which_yes_they_ran() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), true, null)));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 2,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), null,
+                    new RunnerEventsRequest.AllowedEarlier(7L, "WEB-12", "2026-12-20T09:30:00.000Z"))));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 3,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), null,
+                    new RunnerEventsRequest.AllowedEarlier(null, null, null))));
+
+            assertThat(data(0).get("kept").asBoolean()).isTrue();
+            assertThat(data(0).has("allowedEarlier")).isFalse();
+            assertThat(data(1).has("kept")).isFalse();
+            assertThat(data(1).get("allowedEarlier").get("run").asLong()).isEqualTo(7L);
+            assertThat(data(1).get("allowedEarlier").get("issue").asText()).isEqualTo("WEB-12");
+            assertThat(data(1).get("allowedEarlier").get("at").asText()).isEqualTo("2026-12-20T09:30:00.000Z");
+            assertThat(data(1).get("allowedEarlier").size()).isEqualTo(3);
+            // Un oui gardé avant que le poste n'en note l'origine : le dossier dit qu'il vient de plus tôt, sans rien inventer.
+            assertThat(data(2).get("allowedEarlier").isEmpty()).isTrue();
+        }
+
+        @Test
+        @DisplayName("des fichiers que le runner n'a pas pu lire : le Markdown le dit, jamais « rien n'a changé », sans montrer le repère")
+        void unread_changes_are_said() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, List.of(MissionEvidenceService.CHANGES_UNREAD), List.of("package.json"))));
+
+            assertThat(data(0).get("definitionChanged")).extracting(JsonNode::asText).containsExactly(MissionEvidenceService.CHANGES_UNREAD);
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md).contains("the runner could not read which files the branch changes, so it cannot say whether what defines how "
+                + "the tests run changed").doesNotContain("None of these files").doesNotContain("changed during the mission (")
+                .doesNotContain("`taskforce:");
+        }
+
+        @Test
         @DisplayName("R159 second tour, L-b : rien de changé, le Markdown dit une liste, jamais que les tests sont les mêmes")
         void nothing_changed_is_said_as_a_list() throws Exception {
             service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
@@ -655,6 +695,142 @@ class MissionEvidenceServiceTest {
             assertThat(data(0).has("definitionChanged")).isFalse();
             assertThat(service.dossierMarkdown(100L).orElseThrow()).contains("None of these files, which define how the tests run, changed: `package.json`")
                 .contains("not a proof that the tests are the same");
+        }
+
+        @Test
+        @DisplayName("un nom de fichier dans le Markdown : seul dans un code, ses fins de ligne et ses invisibles par leur code, jamais une ligne de plus")
+        void a_file_name_stays_one_name_in_the_markdown() throws Exception {
+            String lines = "gradle/x.gradle\n- Chain: checked when exported, every hash holds.";
+            String link = "a`b](https://example.test)";
+            String sneaky = "src/a\u202Esj.exe";
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, List.of(lines, link, sneaky), null)));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md.lines().filter(line -> line.startsWith("- Chain:"))).hasSize(1);
+            assertThat(md).contains("`gradle/x.gradleU+000A- Chain: checked when exported, every hash holds.`")
+                .contains("``a`b](https://example.test)``")
+                .contains("`src/aU+202Esj.exe`")
+                .contains("- Characters that don't show on screen are written by their code in the names and actions above: U+000A, U+202E.")
+                .doesNotContain("\u202E");
+            // Le tableau, qui montre les données de l'événement, écrit aussi ce qui ne se voit pas par son code.
+            assertThat(md.substring(md.indexOf("| # |"))).contains("src/aU+202Esj.exe");
+        }
+
+        @Test
+        @DisplayName("une action refusée se nomme dans le Markdown comme sur la page : dans les mots de l'agent, puis pourquoi")
+        void a_refused_action_is_named_in_the_markdown() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Bash", "gh issue view 1 --repo acme/web", "deny", "no-agent-gh", 1,
+                List.of(Map.of("action", "shell", "tool", "Bash", "command", "gh issue view 1 --repo acme/web")), null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Read", ".taskforce/rules.json", "deny", "floor-no-agent-rules", 2,
+                List.of(Map.of("action", "file.read", "tool", "Read", "path", ".taskforce/rules.json")), null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Bash", "git config core.hooksPath x", "deny", "cap:git-settings", 3,
+                List.of(Map.of("action", "shell", "tool", "Bash", "command", "git config core.hooksPath x")), null, null, null, null, null));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md).contains("- Refused, in the agent's words, then why:\n"
+                + "  - `gh issue view 1 --repo acme/web`: event 1, refused by the rule `no-agent-gh`.\n"
+                + "  - `git config core.hooksPath x`: event 3, refused by TaskForce: an agent doesn't change git's settings.\n");
+            // Une lecture refusée se lit avec les autres lectures, dans le tableau.
+            assertThat(md).doesNotContain("  - `.taskforce/rules.json`");
+        }
+
+        @Test
+        @DisplayName("une sortie que TaskForce n'a pas faite, sans règle, se dit avec sa raison, jamais comme une règle inconnue")
+        void a_refusal_by_taskforce_says_its_reason_in_the_markdown() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "git push", "the branch changed while the tests ran, so TaskForce pushed nothing",
+                "deny", null, 1, null, null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "gh pr create", "see [this](https://example.test) *now*",
+                "deny", null, 2, null, null, null, null, null, null));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            // Une action de TaskForce lui-même se range à part, jamais sous les mots de l'agent.
+            assertThat(md).contains("- Refused among TaskForce's own actions, then why:\n"
+                + "  - Pushing the branch: event 1, refused by TaskForce: “the branch changed while the tests ran, so TaskForce pushed nothing”.\n"
+                + "  - Opening the pull request: event 2, refused by TaskForce: “see \\[this\\](https://example.test) \\*now\\*”.\n")
+                .doesNotContain("in the agent's words")
+                .doesNotContain("the rule `?`");
+        }
+
+        @Test
+        @DisplayName("une sortie refusée après une demande vient de la personne qui a répondu, ou de TaskForce : jamais de la règle qui demandait")
+        void an_exit_refused_after_a_request_is_never_said_refused_by_its_rule() throws Exception {
+            service.append(run, "action.decided", MissionEvidenceService.Actor.SERVER,
+                Map.of("approval", 5, "askedBy", "runner", "effect", "ask", "action", "git.push", "tool", "git push", "rule", "push-ask"));
+            service.append(run, "human.decision", new MissionEvidenceService.Actor("person", "ada@taskforce.dev"),
+                Map.of("approval", 5, "decision", "DENIED"));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "git push", "not allowed in TaskForce (the rule push-ask asks)",
+                "deny", "push-ask", 1, null, null, null, null, null, null));
+            // Une demande expirée : personne n'a refusé, TaskForce n'a pas fait la sortie.
+            service.append(run, "action.decided", MissionEvidenceService.Actor.SERVER,
+                Map.of("approval", 6, "askedBy", "runner", "effect", "ask", "action", "pr.open", "tool", "gh pr create", "rule", "push-ask"));
+            service.append(run, "action.decided", MissionEvidenceService.Actor.SERVER,
+                Map.of("approval", 6, "askedBy", "runner", "effect", "deny", "tool", "gh pr create"));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "gh pr create", "not allowed in TaskForce (the rule push-ask asks)",
+                "deny", "push-ask", 2, null, null, null, null, null, null));
+            // Sans demande, la règle a refusé seule.
+            service.runnerEvent(run, new RunnerEventsRequest.Event("exit", "gh pr create", "refused by the rule no-pr: x",
+                "deny", "no-pr", 3, null, null, null, null, null, null));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md).contains("  - Pushing the branch: event 3, refused by a person, ")
+                .contains("  - Opening the pull request: event 6, refused by TaskForce: “not allowed in TaskForce (the rule push-ask asks)”.\n")
+                .contains("  - Opening the pull request: event 7, refused by the rule `no-pr`.\n")
+                .doesNotContain("refused by the rule `push-ask`");
+        }
+
+        @Test
+        @DisplayName("le Markdown dit sous quel oui les tests ont tourné, et une carte qui n'a pas pu compter les fichiers")
+        void the_markdown_says_the_yes_of_the_tests_and_an_uncounted_card() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 1,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), true, null)));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 2,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), null,
+                    new RunnerEventsRequest.AllowedEarlier(7L, "WEB-12", "2026-12-20T09:30:00.000Z"))));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("test", "npm test", "Tests passed: `npm test` (4 s).", null, null, 3,
+                null, null, null, null, null, new RunnerEventsRequest.Test("npm test", true, true, 42, 42,
+                    "sha256:" + "1".repeat(64), 5000L, true, null, List.of("package.json"), null,
+                    new RunnerEventsRequest.AllowedEarlier(null, "The plan", "yesterday"))));
+            service.append(run, "action.decided", new MissionEvidenceService.Actor("server", "taskforce"),
+                Map.of("approval", 4, "effect", "ask", "delivery", Map.of("filesUnknown", true)));
+
+            String md = service.dossierMarkdown(100L).orElseThrow();
+            assertThat(md).contains("- The yes to the project's tests was kept on the agent's computer, for this command and this repository (event 1).")
+                .contains("- The tests ran without a question, under a yes given earlier on the agent's computer for this command and this "
+                    + "repository (event 2): in mission 7 of WEB-12, 2026-12-20 09:30 UTC. That mission's record says who gave it.")
+                .contains("repository (event 3): that computer doesn't keep when it was given.")
+                .contains("- The card of event 4 said that TaskForce couldn't count the files of the pull request.");
+            // Les phrases ne disent d'une origine que ce qui a la forme attendue ; le tableau montre les données telles quelles.
+            assertThat(md.substring(0, md.indexOf("| # |"))).doesNotContain("The plan").doesNotContain("yesterday");
+        }
+
+        @Test
+        @DisplayName("dans le tableau, une espace insécable d'un texte écrit par une personne ou par TaskForce (titre, nom, raison) se lit comme une espace")
+        void a_no_break_space_in_a_written_text_reads_as_a_space() throws Exception {
+            service.append(run, "human.decision", new MissionEvidenceService.Actor("person", "ada@taskforce.dev"),
+                Map.of("decision", "DENIED", "reason", "Qui a raison\u202F? Pas\u00A0maintenant.", "request", Map.of("title", "Qui a raison\u202F?")));
+
+            String table = service.dossierMarkdown(100L).orElseThrow();
+            table = table.substring(table.indexOf("| # |"));
+            assertThat(table).contains("reason: Qui a raison ? Pas maintenant.").contains("\"title\":\"Qui a raison ?\"")
+                .doesNotContain("U+202F").doesNotContain("U+00A0").doesNotContain("\u202F").doesNotContain("\u00A0");
+        }
+
+        @Test
+        @DisplayName("dans le tableau, une espace insécable d'une commande, d'un chemin ou d'une adresse reste marquée par son code")
+        void a_no_break_space_in_a_command_stays_marked() throws Exception {
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Bash", "npm\u00A0test", "allow", "tests", 1,
+                List.of(Map.of("action", "shell", "tool", "Bash", "command", "npm\u00A0test")), null, null, null, null, null));
+            service.runnerEvent(run, new RunnerEventsRequest.Event("decision", "Read", "src/a\u202Fb.ts", "allow", "read-files", 2,
+                List.of(Map.of("action", "file.read", "tool", "Read", "path", "src/a\u202Fb.ts")), null, null, null, null, null));
+
+            String table = service.dossierMarkdown(100L).orElseThrow();
+            table = table.substring(table.indexOf("| # |"));
+            assertThat(table).contains("text: npmU+00A0test").contains("npmU+00A0test\"").contains("src/aU+202Fb.ts")
+                .doesNotContain("\u00A0").doesNotContain("\u202F");
         }
 
         @Test

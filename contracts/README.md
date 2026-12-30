@@ -167,9 +167,19 @@ runner takes the mission, `mission.started` says so with `runnerFacts: "agent-ma
 A `test.result` lists in `definitionChanged` what changed of what defines how the tests run: the files of the branch
 (`package.json` and the scripts its commands run, `pom.xml`, `mvnw` and `.mvn/`, Gradle's files and wrapper,
 `pyproject.toml`, `setup.cfg`, `tox.ini`, `pytest.ini`, `conftest.py`, `noxfile.py`, Jest, Vitest and Playwright
-configurations, Makefiles, a script the command names, and the like), and `taskforce:test-command` when the project's
-test command in TaskForce is no longer the one the runner ran. The result then only says that the agent's version of
-the tests passes. `definitions` lists the files of that kind the runner found, changed or not: it is the list
+configurations, Makefiles, a script the command names, and the like), `taskforce:test-command` when the project's
+test command in TaskForce is no longer the one the runner ran, and `taskforce:changes-unread` when the runner could not
+read which files the branch changes: it never says then that nothing changed. A file of the branch whose name starts with
+`taskforce:` keeps a `./` in front, so it never reads as one of these. The result then only says that the agent's version of
+the tests passes. A `test.result` also says under which yes the tests ran, as the runner reports it: `kept` when a person
+allowed them in this mission (`true` when the runner kept that yes on the agent's computer, for this command and this
+repository, `false` when it could not and will ask again), or `allowedEarlier` when they ran under a yes kept earlier on
+that computer: `{ run, issue, at }`, the mission, the key of its task and the date of that yes, and nothing else of that
+mission; an empty object for a yes kept before the runner noted where it came from. A record without them says neither.
+An earlier yes never comes from the same mission, and a mission that asks a person to run its tests does not also run them
+under an earlier yes: the verifier reports a record that says otherwise. The runner reads `definitions` and
+`definitionChanged` in the branch's commits, before the tests run; what it cannot read there gives
+`taskforce:changes-unread`. `definitions` lists the files of that kind the runner found, changed or not: it is the list
 TaskForce looks for, so "none of these files changed", never "the tests are the same". The `note` of kind `agent` gives
 the model the configuration asked for (`configured`), each model the answers named (`served`), and who serves it
 (`provider`: `anthropic`, `amazon-bedrock`, `google-vertex`, or `another-endpoint`), as the configuration said when
@@ -268,7 +278,8 @@ one line. It lists what the server's `reads` note says the mission had through T
 whole or seen by its title only, and only a note the server wrote. A pull request opened under the approval of its push
 (`coveredBy`) holds when that push request covered `pr.open`, a person approved it with `PUSH_AND_OPEN` before the
 opening and at most 15 minutes before it, the approval covered no other pull request, the repository has the visibility the person saw, private or
-public, the pull request is the one they read (title, body, its commits with their messages, head, base, repository), its facts are those of the push,
+public, the pull request is the one they read (title, body, its commits with their messages, head, base, repository, and
+how many files it changes, or `filesUnknown: true` when the runner could not count them), its facts are those of the push,
 and the rules, when their digest holds, neither refuse it nor ask it of more than the person who delegated. Faced with a
 newer format, it says one
 line, `This record is in a newer format (taskforce-evidence/3): use a newer verifier.`, and nothing else. A verifier

@@ -20,9 +20,11 @@ export type CommandPart =
 /**
  * Les caractères qui ne se voient pas, ou pas pour ce qu'ils sont : les contrôles (sauf le saut de ligne et la
  * tabulation), ceux de mise en forme (sens d'écriture, largeur nulle, étiquettes), les séparateurs autres que l'espace,
- * les remplissages et les sélecteurs de variante.
+ * les remplissages (U+16FE4 compris) et les sélecteurs de variante, ce qui se rend en blanc (la tête de note vide U+1D159, le
+ * remplaçant d'objet U+FFFC), la zone privée, que chaque police dessine à sa façon, et ce qu'Unicode n'a pas encore attribué. Une seule liste, pour une commande, une adresse,
+ * le texte d'une pull request et un nom de fichier.
  */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}͏ᅟᅠ⠀ㅤ︀-️ﾠ\u{E0100}-\u{E01EF}]/u
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Zs}\p{Default_Ignorable_Code_Point}͏ᅟᅠ⠀ㅤ︀-️ﾠ\u{E0100}-\u{E01EF}\u{16FE4}\u{1D159}\uFFFC\p{Co}\p{Cn}]/u
 
 /**
  * Les lettres d'autres écritures qui se lisent comme des lettres latines (les sosies d'UTS #39) : « gіthub.com » avec un і
@@ -373,9 +375,34 @@ export function webParts(text: string): CommandPart[] {
   return partsOf(text, true)
 }
 
-function partsOf(text: string, web: boolean): CommandPart[] {
+/**
+ * Les caractères marqués d'un texte qui se lit comme un texte (le titre, le corps et les commits d'une pull request) : ceux qui
+ * ne se voient pas, sens d'écriture compris. Un symbole ou une lettre qui se voit reste lui-même : il ne change rien à ce
+ * qu'une commande fait, et la personne lit ce qui partira.
+ */
+function textMarks(chars: readonly string[]): Set<number> {
+  const marked = new Set<number>()
+  chars.forEach((char, at) => {
+    if (char !== "\n" && char !== "\t" && char !== " " && UNSEEN.test(char)) marked.add(at)
+  })
+  return marked
+}
+
+/** Un texte de pull request en morceaux : seul ce qui ne se voit pas y est marqué ({@link textMarks}). */
+export function textParts(text: string): CommandPart[] {
+  return partsOf(text, false, textMarks)
+}
+
+/** Les codes des caractères marqués d'un texte de pull request ({@link textParts}). */
+export function textCodes(text: string): string[] {
   const chars = Array.from(text)
-  const marked = markedAt(chars, web, web ? readingOf(text, chars) : undefined)
+  const marked = textMarks(chars)
+  return [...new Set(chars.filter((_, i) => marked.has(i)).map(codeOf))]
+}
+
+function partsOf(text: string, web: boolean, marks?: (chars: readonly string[]) => Set<number>): CommandPart[] {
+  const chars = Array.from(text)
+  const marked = marks ? marks(chars) : markedAt(chars, web, web ? readingOf(text, chars) : undefined)
   const parts: CommandPart[] = []
   let start = 0
   let run = ""

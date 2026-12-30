@@ -216,8 +216,18 @@ public record RunnerEventsRequest(
         @Min(0) Long outputBytes,
         Boolean configured,
         @Size(max = 20) List<@Size(max = 300) String> definitionChanged,
-        @Size(max = 20) List<@Size(max = 300) String> definitions
+        @Size(max = 20) List<@Size(max = 300) String> definitions,
+        /** Demandés dans cette mission et acceptés : le runner a gardé le oui sur le poste (vrai), ou n'a pas pu (faux). */
+        Boolean kept,
+        /** Lancés sous un oui gardé plus tôt sur le poste : d'où il vient, vide quand le poste ne le garde pas. */
+        @Valid AllowedEarlier allowedEarlier
     ) {
+
+        /** Des tests, comme les décrit un runner qui ne dit pas sous quel oui ils ont tourné. */
+        public Test(String command, boolean ran, boolean passed, Integer passedCount, Integer total, String output, Long outputBytes,
+                    Boolean configured, List<String> definitionChanged, List<String> definitions) {
+            this(command, ran, passed, passedCount, total, output, outputBytes, configured, definitionChanged, definitions, null, null);
+        }
 
         /** Des tests lancés, comme les décrit un runner qui ne dit pas si une commande est configurée. */
         public Test(String command, boolean ran, boolean passed, Integer passedCount, Integer total, String output, Long outputBytes) {
@@ -235,5 +245,16 @@ public record RunnerEventsRequest(
                     Boolean configured, List<String> definitionChanged) {
             this(command, ran, passed, passedCount, total, output, outputBytes, configured, definitionChanged, null);
         }
+    }
+
+    /**
+     * D'où vient un oui gardé sur le poste : la clé de la tâche, le numéro de la mission et la date du oui, et rien d'autre, ni
+     * titre ni résumé. Chacun manque quand le poste ne le garde pas : un oui gardé avant cette origine n'en a pas.
+     */
+    public record AllowedEarlier(
+        @Min(1) Long run,
+        @Size(max = 32) @Pattern(regexp = "[A-Za-z][A-Za-z0-9]{0,19}-\\d{1,9}", message = "issue must be a task key") String issue,
+        @Size(max = 40) @Pattern(regexp = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z", message = "at must be a UTC instant") String at
+    ) {
     }
 }

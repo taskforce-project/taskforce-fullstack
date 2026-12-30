@@ -2,6 +2,7 @@ import type { DeliveryRun, DeliveryRunActivity } from "@/lib/api/delivery-servic
 import type { CONSTANTS_EN } from "@/lib/constants_en";
 import { parseServerDate } from "@/lib/utils/server-date";
 import { documentChanges, fileChanges } from "@/lib/window/work-view";
+import { BRANCH_DRIFTED, BRANCH_MOVED } from "./verification";
 
 // ---------------------------------------------------------------------------
 // La carte de résultat d'une mission (R78, séance n°13 ; J3, R50) : ce qui est rendu, les contrôles tirés du dossier
@@ -40,6 +41,11 @@ export interface ResultCardModel {
   /** Minutes de travail, du moment où le runner a pris la mission à sa fin ; null sans fin connue. */
   minutes: number | null;
   checks: Check[];
+  /**
+   * TaskForce n'a rien poussé parce que la branche a bougé (pendant les tests, ou après sa lecture) : la phrase qui le dit,
+   * et quoi faire ; nulle sinon. Le résumé de la mission le dit aussi, mais la carte ne s'en remet pas à lui.
+   */
+  notPushed: string | null;
   changes: Change[];
   /** « Rules v12 · 38 steps · 2 requests, 2 answered » */
   how: string;
@@ -65,8 +71,18 @@ export function workMinutes(run: Pick<DeliveryRun, "claimedAt" | "createdAt" | "
   return Math.max(0, Math.ceil(ms / 60_000));
 }
 
-function testsCheck(run: DeliveryRun, t: ResultTexts): Check {
+/**
+ * Où en est la lecture de la mission après un geste qui a pu la changer : un fichier revient comme avant chez le runner, la
+ * relecture est en cours, ou elle a échoué. Absent : elle est à jour. Tant qu'elle ne l'est pas, les tests ne se disent pas
+ * passés : ils ont pu devenir périmés.
+ */
+export type Reread = "reverting" | "reading" | "unread";
+
+function testsCheck(run: DeliveryRun, t: ResultTexts, reread?: Reread): Check {
   const tests = run.tests;
+  if (reread === "reverting") return { label: t.testsReverting, value: "", ok: null };
+  if (reread === "reading") return { label: t.testsRereading, value: "", ok: null };
+  if (reread === "unread") return { label: t.testsUnread, value: "", ok: null };
   if (!tests) return { label: t.noTestCommand, value: "", ok: null };
   if (!tests.ran) return { label: t.testsNotRun, value: t.testsNotRunValue, ok: false };
   // Un fichier remis comme avant après leur passage : leur résultat porte sur une version qui n'existe plus (R139).
@@ -83,14 +99,17 @@ export function resultCard(
   activity: DeliveryRunActivity | undefined,
   issueKey: string | null,
   t: ResultTexts,
+  reread?: Reread,
 ): ResultCardModel {
   const pr = pullRequestOf(run.resultUrl);
   const approvals = activity?.approvals ?? [];
   const asked = approvals.length;
   const answered = approvals.filter((a) => a.status === "ALLOWED" || a.status === "DENIED").length;
-  const checks: Check[] = [testsCheck(run, t)];
+  const checks: Check[] = [testsCheck(run, t, reread)];
   if (asked > 0) checks.push({ label: t.requestsAnswered, value: fill(t.requestsCount, { answered, asked }), ok: answered === asked });
   const noChange = changedNothing(run);
+  const push = [...(activity?.events ?? [])].reverse().find((e) => e.kind === "exit" && e.tool === "git push");
+  const notPushed = push?.text === BRANCH_MOVED ? t.branchMoved : push?.text === BRANCH_DRIFTED ? t.branchDrifted : null;
   const move: Change[] = issueKey ? [{ text: fill(t.moveChange, { key: issueKey }), final: false }] : [];
   const changes: Change[] = pr ? [{ text: fill(t.mergeChange, { number: pr.number }), final: true }, ...move]
     : noChange ? move : [];
@@ -100,6 +119,7 @@ export function resultCard(
     delivered: deliveredLine(run, activity, issueKey, t),
     minutes: workMinutes(run),
     checks,
+    notPushed,
     changes,
     how: fill(t.howItWasDoneValue, {
       version: run.rulesVersion ?? "?", actions: activity?.events.length ?? 0, asked, answered,

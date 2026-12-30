@@ -32,6 +32,16 @@ describe("DeliveryRoute : ce qui part, en pastilles", () => {
     expect(pills(container)).toEqual(["into main", "acme/web, private"]);
   });
 
+  it("des fichiers que le runner n'a pas pu compter : la carte le dit sur sa ligne, et où les voir avant de pousser", () => {
+    const uncounted = "TaskForce couldn't count the files of this pull request: check them in the mission's changes before pushing.";
+    const { container } = render(<DeliveryRoute delivery={delivery({ files: null, filesUnknown: true })} />);
+    expect(pills(container)).toEqual(["tf/web-12main", "acme/web, private", "2 commits"]);
+    expect(screen.getByText(uncounted)).not.toHaveAttribute("aria-hidden");
+    // Un nombre dit l'emporte : la ligne ne se montre pas à côté.
+    render(<DeliveryRoute delivery={delivery({ files: 3, filesUnknown: true })} />);
+    expect(screen.getAllByText(uncounted)).toHaveLength(1);
+  });
+
   it("une pull request qui se demande seule dit combien de commits partent", () => {
     const { container } = render(<DeliveryRoute delivery={delivery({ commits: [] })} unshown={140} />);
     expect(pills(container)).toContain("140 commits");

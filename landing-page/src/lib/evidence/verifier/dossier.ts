@@ -609,6 +609,13 @@ async function textMatches(hash: string, entry: unknown): Promise<boolean> {
 
 /** Ce que `definitionChanged` porte quand le réglage de test du projet, dans TaskForce, a changé (R159, second tour, L-b). */
 export const TEST_SETTING = "taskforce:test-command";
+/**
+ * Ce que `definitionChanged` porte quand le runner n'a pas pu lire les fichiers que la branche change : il ne peut pas dire si
+ * ce qui définit les tests a changé, et le dossier ne dit pas que rien n'a changé. Le runner écrit le même nom.
+ */
+export const CHANGES_UNREAD = "taskforce:changes-unread";
+/** Le nom de la demande des tests du projet, que le runner pose lui-même : le serveur l'écrit au dossier. */
+export const PROJECT_TESTS = "Run the project's tests";
 
 const RUNNER_FACTS = "The runner's facts (its tests, the agent and its model, the numbers of its events) come from the computer "
   + "where the agent works: they are worth what that computer is worth, whatever the custody of the key.";
@@ -800,6 +807,11 @@ export interface DossierCheck {
   readonly definitionChanged: ReadonlyArray<{ readonly seq: number; readonly paths: readonly string[] }>;
   /** Ce que le runner a regardé de la définition des tests, changé ou non : une liste, pas une preuve (second tour, L-b). */
   readonly definitions: ReadonlyArray<{ readonly seq: number; readonly paths: readonly string[] }>;
+  /**
+   * Des tests que le runner dit lancés sous un oui donné plus tôt, et que le dossier contredit : cette mission a aussi demandé
+   * ce oui (`asked`, l'événement de la demande), ou ce oui viendrait de cette mission même (`sameMission`).
+   */
+  readonly earlierYes: ReadonlyArray<{ readonly seq: number; readonly asked: number | null; readonly sameMission: boolean }>;
   readonly seal: SealCheck;
   readonly witnesses: readonly WitnessCheck[];
   /**
@@ -1190,6 +1202,18 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     if (event.type !== "test.result" || !Array.isArray(data?.definitions) || data.definitions.length === 0) return [];
     return [{ seq: event.seq, paths: data.definitions.map(String) }];
   });
+  // Un oui plus ancien, que le runner rapporte : il ne coexiste pas avec une demande des tests dans cette mission, et ne
+  // vient pas de cette mission même.
+  const started = kept.find((event) => event.type === "mission.started");
+  const missionId = started ? dataOf(started)?.mission : undefined;
+  const testsAsked = kept.find((event) => event.type === "action.decided" && event.actor?.kind === "server"
+    && dataOf(event)?.askedBy === "runner" && dataOf(event)?.tool === PROJECT_TESTS);
+  const earlierYes = kept.flatMap((event) => {
+    const earlier = dataOf(event)?.allowedEarlier;
+    if (event.type !== "test.result" || !isObj(earlier)) return [];
+    const sameMission = typeof missionId === "number" && earlier.run === missionId;
+    return testsAsked !== undefined || sameMission ? [{ seq: event.seq, asked: testsAsked?.seq ?? null, sameMission }] : [];
+  });
 
   // Le témoin : la tête écrite là où l'exploitant n'est pas seul à écrire. Lu dans la part scellée (c-a, U2).
   const isWitnessNote = (e: ChainedEvent): boolean => e.type === "note" && dataOf(e)?.kind === "witness";
@@ -1245,6 +1269,7 @@ export async function checkDossier(file: Obj, options: CheckOptions = {}): Promi
     runnerFacts: header.runnerFacts === "agent-machine",
     definitionChanged,
     definitions,
+    earlierYes,
     seal,
     witnesses,
     witnessOrder,
@@ -1331,16 +1356,19 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
       decisions.set(data.approval, event);
     }
   }
-  const fingerprint = (delivery: unknown, files: boolean): string => {
+  const fingerprint = (delivery: unknown, files: boolean, uncounted: boolean): string => {
     const d = isObj(delivery) ? delivery : {};
     const sha = (ref: unknown): Json => (isObj(ref) && typeof ref.sha256 === "string" ? ref.sha256 : null);
     // Le nombre de fichiers que la carte a dit, que l'accord couvre, quand les deux côtés le portent : un serveur d'avant ne
     // l'écrivait pas, et une mission à cheval sur sa mise à jour le porte d'un seul côté.
     return canonicalJson({ title: sha(d.title), body: sha(d.body), head: (d.head ?? null) as Json, base: (d.base ?? null) as Json,
       repo: (d.repo ?? null) as Json, commits: (d.commits ?? null) as Json, messages: sha(d.messages),
-      ...(files ? { files: d.files as Json } : {}) });
+      ...(files ? { files: d.files as Json } : {}),
+      // Des fichiers que le runner n'a pas pu compter, que la carte a dit : l'accord le couvre comme un nombre.
+      ...(uncounted ? { files: (typeof d.files === "number" ? d.files : null) as Json, filesUnknown: d.filesUnknown === true } : {}) });
   };
   const counted = (delivery: unknown): boolean => isObj(delivery) && typeof delivery.files === "number";
+  const notCounted = (delivery: unknown): boolean => isObj(delivery) && delivery.filesUnknown === true;
   const used = new Set<number>();
   const checks: CoverCheck[] = [];
   for (const event of kept) {
@@ -1367,7 +1395,8 @@ function coverChecks(kept: readonly ChainedEvent[], rules: RulesBundle | null): 
       if ((shown !== "private" && shown !== "public") || now !== shown || facts.length !== 1 || !isObj(facts[0])
         || facts[0].repoVisibility !== shown) return "visibility";
       const files = counted(asked.delivery) && counted(data.delivery);
-      if (fingerprint(asked.delivery, files) !== fingerprint(data.delivery, files)) return "otherPullRequest";
+      const uncounted = notCounted(asked.delivery) || notCounted(data.delivery);
+      if (fingerprint(asked.delivery, files, uncounted) !== fingerprint(data.delivery, files, uncounted)) return "otherPullRequest";
       if (!pushed || canonicalJson({ ...pushed, action: "pr.open" } as Json) !== canonicalJson(facts[0] as Json)) return "otherFacts";
       if (rules && textFacts(facts)) {
         const judged = decideAll(rules, facts as Facts[]);
@@ -1508,8 +1537,17 @@ export async function readDossier(file: Obj, options: { key?: string; now?: () =
   for (const gap of check.gaps) lines.push({ level: "warn", text: `Event ${gap.seq}: ${gap.text}` });
   if (check.runnerFacts) lines.push({ level: "warn", text: RUNNER_FACTS });
   for (const d of check.definitionChanged) {
-    const what = d.paths.map((path) => (path === TEST_SETTING ? "the project's test command in TaskForce" : path)).join(", ");
+    if (d.paths.includes(CHANGES_UNREAD)) {
+      lines.push({ level: "warn", text: `Event ${d.seq}: the runner could not read which files the branch changes, so it cannot say whether what defines how the tests run changed: the tests' result only says that the branch's version of the tests passes.` });
+    }
+    const changed = d.paths.filter((path) => path !== CHANGES_UNREAD);
+    if (changed.length === 0) continue;
+    const what = changed.map((path) => (path === TEST_SETTING ? "the project's test command in TaskForce" : path)).join(", ");
     lines.push({ level: "warn", text: `Event ${d.seq}: what defines how its tests run changed during the mission (${what}): the tests' result only says that the agent's version of the tests passes.` });
+  }
+  for (const e of check.earlierYes) {
+    const why = e.asked !== null ? `this mission also asked a person to run them (event ${e.asked})` : "that yes would come from this mission";
+    lines.push({ level: "warn", text: `Event ${e.seq}: the runner says the tests ran under a yes given earlier, but ${why}: the two don't agree.` });
   }
   // Une liste de ce que TaskForce cherche, pas la preuve que les tests sont les mêmes (R159, second tour, L-b).
   for (const d of check.definitions) {

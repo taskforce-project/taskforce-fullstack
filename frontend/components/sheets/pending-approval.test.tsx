@@ -361,6 +361,17 @@ describe("PendingApproval : la poussée et la pull request, en un accord (B2)", 
     expect(container.textContent).not.toContain("\u2066");
   });
 
+  it("le texte de la pull request garde ses symboles : seul ce qui ne se voit pas se montre par son code", () => {
+    const asked = push();
+    const body = "\u2139 tests 6\n\u2139 pass 6\nDone\u202e."
+    show({ ...asked, delivery: { ...asked.delivery!, body, commits: [{ sha: "b".repeat(40), message: "\u2714 Fix the footer" }] } });
+    expect(screen.getByLabelText("Description, as GitHub receives it")).toHaveTextContent("\u2139 tests 6")
+    expect(screen.getByLabelText("Description, as GitHub receives it")).toHaveTextContent("DoneU+202E.")
+    expect(screen.getByLabelText("Commit bbbbbbb")).toHaveTextContent("\u2714 Fix the footer")
+    expect(screen.getByText("Characters that don't show on screen, direction marks included, are marked with their code: U+202E.")).toBeInTheDocument()
+    expect(screen.queryByText(/U\+2139|U\+2714/)).toBeNull()
+  });
+
   it("la carte montre la pull request entière, ce que le runner déclare, et trois choix", () => {
     show(push());
 

@@ -117,7 +117,8 @@ export async function executeRevert(config: Pick<RunnerConfig, "home" | "repos" 
     return {
       ok: true,
       message: commit ? `Put ${path} back as it was before the mission.` : `${path} was already as it was before the mission.`,
-      ...(commit ? { commit } : {}), commits, pushed: Boolean(commit && pushed), trace,
+      // Des commits qui ne se comptent pas ne partent pas pour zéro : TaskForce garde le compte qu'il a.
+      ...(commit ? { commit } : {}), ...(commits !== null ? { commits } : {}), pushed: Boolean(commit && pushed), trace,
       // Sans les textes : les autres fichiers n'ont pas changé, TaskForce garde ce qu'il a déjà reçu.
       changes: {
         mode: "repo", base, more: snapshot.more, added: snapshot.added, removed: snapshot.removed, final: true,

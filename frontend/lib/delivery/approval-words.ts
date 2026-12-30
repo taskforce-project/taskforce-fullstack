@@ -102,6 +102,8 @@ export interface LeavesParts {
   readonly commits: string | null;
   /** « 3 files » ; null quand le runner ne le dit pas. */
   readonly files: string | null;
+  /** Le runner n'a pas pu compter les fichiers : la carte le dit sur sa ligne ; null sinon. */
+  readonly uncounted: string | null;
   /** « public », « private » ou « visibility unknown ». */
   readonly visibility: string;
 }
@@ -118,6 +120,7 @@ export function leavesParts(delivery: PullRequestDelivery, t: MissionTexts, unsh
   return {
     commits: commits > 0 ? (commits === 1 ? w.commitOne : fillText(w.commits, { count: commits.toLocaleString("en-US") })) : null,
     files: typeof files === "number" ? (files === 1 ? w.fileOne : fillText(w.files, { count: files.toLocaleString("en-US") })) : null,
+    uncounted: typeof files !== "number" && delivery.filesUnknown === true ? w.filesUnknown : null,
     visibility: delivery.visibility === "public" ? w.public : delivery.visibility === "private" ? w.private : w.unknown,
   };
 }

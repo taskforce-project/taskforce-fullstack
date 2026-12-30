@@ -219,7 +219,7 @@ describe("2. What the agent read (ADR-032)", () => {
     const decidedOnly = chained([{ type: "mission.started", data: { mission: 42, workspace: "acme" } },
       rule("floor-irreversible", "ask", 1, { action: "web.search" })], { format: "taskforce-evidence/2" })
     expect(sectionLines(decidedOnly, "read").map((l) => l.text)).toEqual(
-      ["This record keeps 1 decision on reading the web, but not what was read: the runner that wrote it did not keep it."])
+      ["This record keeps 1 decision on reading the web, but not what was read: the version of TaskForce that wrote it did not keep it."])
   })
 
   it("the same address read twice: each reading takes the latest decision before it, not the last of the record (R159 of #570, F2)", () => {
@@ -488,8 +488,8 @@ describe("what the page says of a record whose reading of the web does not hold"
     // Les deux phrases qui disaient le contraire ne sont jamais là, ni ailleurs sur la page.
     expect(one.all).not.toMatch(/read nothing from the web/)
     expect(one.all).not.toMatch(/Nothing left the agent's copy/)
-    expect((one.sections.find((s) => s.id === "classification")?.lines ?? [])[0]?.text)
-      .toBe("The change was not pushed, and no pull request was opened, under a rule the record names.")
+    // Aucune poussée au dossier : la rubrique 4 ne lui prête aucune règle.
+    expect((one.sections.find((s) => s.id === "classification")?.lines ?? [])[0]?.text).toBe("No push and no pull request in this record.")
 
     // Sans la décision au dossier, la commande se compte sans nom ; un long texte se coupe, et se lit en entier à part.
     const two = await page([output(null), ran(2, long), output(2), write])
@@ -605,7 +605,7 @@ describe("what the page says of a record whose reading of the web does not hold"
     expect((await lines([note(1), ...asked(1), ...asked(2), write, ended])).map((l) => l.text)).toContain(
       "Events 5, 8: these approved commands have no result in the record: TaskForce cannot tell whether they ran.")
     const gapped = await lines([note(1), ...asked(1), gap, write, ended])
-    expect(gapped).toContainEqual({ text: "Some events from the runner never arrived: TaskForce could not check the commands that left the agent's copy.", tone: "warn" })
+    expect(gapped).toContainEqual({ text: "Some events from the agent's computer never arrived: TaskForce could not check the commands that left the agent's copy.", tone: "warn" })
     expect(gapped.map((l) => l.text).join(" ")).not.toMatch(/approved command|made before/)
   })
 

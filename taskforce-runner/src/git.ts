@@ -140,7 +140,7 @@ const LFS_POINTER = /(?:^|\n)version (?:https:\/\/(?:git-lfs|hawser)\.github\.co
  * sur ce poste, sans rien appeler. Une lecture qui échoue répond oui.
  */
 export async function carriesLfsFiles(dir: string, head: string, base: string): Promise<boolean> {
-  const listed = await run("git", ["-C", dir, "rev-list", "--objects", "--no-object-names", head, "--not", base], { timeoutMs: 5 * 60_000 });
+  const listed = await run("git", ["-C", dir, "rev-list", "--objects", "--no-object-names", head, "--not", base, "--"], { timeoutMs: 5 * 60_000 });
   if (listed.code !== 0) return true;
   const ids = listed.stdout.split("\n").map((line) => line.trim()).filter((line) => line !== "");
   if (ids.length === 0) return false;
@@ -284,26 +284,69 @@ export interface RevertOutcome {
   commit: string | null;
 }
 
+/** Un chemin de git pris à la lettre : `[ab].js` ou `*` ne nomment qu'eux-mêmes, jamais d'autres fichiers. */
+const LITERAL = "--literal-pathspecs";
+
+/** Les chemins qui diffèrent du dernier commit, dans l'index ou sur le disque ; null s'ils ne se lisent pas. */
+async function pendingPaths(dir: string): Promise<Set<string> | null> {
+  const staged = await run("git", ["-C", dir, LITERAL, "-c", "core.quotePath=false", "diff", "--cached", "--name-only", "-z", "--no-renames", "HEAD", "--"]);
+  const unstaged = await run("git", ["-C", dir, LITERAL, "-c", "core.quotePath=false", "diff", "--name-only", "-z", "--no-renames", "--"]);
+  if (staged.code !== 0 || unstaged.code !== 0) return null;
+  return new Set([...staged.stdout.split("\0"), ...unstaged.stdout.split("\0")].filter(Boolean));
+}
+
+/**
+ * Remet ces chemins comme au dernier commit, dans l'index et sur le disque ; rend ceux qui en diffèrent encore. Un chemin qui
+ * diffère, c'est un geste qui n'est pas défait : le message ne le dit pas défait.
+ */
+async function putBackAsCommitted(dir: string, paths: readonly string[], before: ReadonlySet<string>): Promise<string[]> {
+  for (const path of paths) {
+    const committed = (await run("git", ["-C", dir, LITERAL, "ls-tree", "--name-only", "HEAD", "--", path])).stdout.trim() !== "";
+    await run("git", committed
+      ? ["-C", dir, LITERAL, "checkout", "HEAD", "--", path]
+      : ["-C", dir, LITERAL, "rm", "-f", "-q", "--ignore-unmatch", "--", path]);
+  }
+  const now = await pendingPaths(dir);
+  return now === null ? [...paths] : paths.filter((path) => now.has(path) && !before.has(path));
+}
+
+/** Ce que dit un retour en arrière arrêté parce qu'il aurait touché d'autres fichiers : défait, ou ce qui ne l'est pas. */
+function stoppedRevert(left: readonly string[]): Error {
+  return new Error(left.length === 0
+    ? "The revert would have touched other files, so nothing was changed."
+    : `The revert would have touched other files, and ${left.length === 1 ? "1 file still differs" : `${left.length} files still differ`} from the mission's last commit.`);
+}
+
 /**
  * Remet un fichier dans son état d'avant la mission (R139), sur la branche de la mission, et rien d'autre : un commit qui
- * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient.
+ * ne porte que ce chemin. Un fichier créé par la mission est retiré ; un fichier qu'elle a retiré revient. Le chemin se
+ * prend à la lettre ; avant le commit, seul ce chemin a changé, sinon rien ne se commite et le reste est remis. Un chemin
+ * qui porte un travail non commité ne se remet pas : ce travail serait perdu.
  */
 export async function revertFile(dir: string, baseSha: string, path: string): Promise<RevertOutcome> {
   if (!isSafeRepoPath(path)) throw new Error("This file can't be put back: its path is not one of the repository.");
   if (!isCommitSha(baseSha)) throw new Error("The mission has no known starting point.");
-  const existedBefore = (await run("git", ["-C", dir, "ls-tree", "--name-only", baseSha, "--", path])).stdout.trim() !== "";
+  const before = await pendingPaths(dir);
+  if (before === null) throw new Error("This file can't be put back: the state of the mission's copy can't be read.");
+  // Un travail non commité sur ce chemin, ou sous lui, serait perdu : le retour ne se fait pas, et le message dit pourquoi.
+  if ([...before].some((pending) => pending === path || pending.startsWith(`${path}/`))) throw new Error("This file can't be put back: it has changes in the mission's copy that are not committed, and putting it back would lose them.");
+  const existedBefore = (await run("git", ["-C", dir, LITERAL, "ls-tree", "--name-only", baseSha, "--", path])).stdout.trim() !== "";
   if (existedBefore) {
     const otherLfsConfig = existsSync(join(dir, ".lfsconfig")) && await lfsConfigChanged(dir, baseSha);
-    await runOrThrow("git", ["-C", dir, "checkout", baseSha, "--", path], otherLfsConfig ? { env: withoutLfsDownload() } : {});
-  } else await runOrThrow("git", ["-C", dir, "rm", "-f", "--ignore-unmatch", "--", path]);
-  const unchanged = await run("git", ["-C", dir, "diff", "--cached", "--quiet", "HEAD", "--", path]);
+    await runOrThrow("git", ["-C", dir, LITERAL, "checkout", baseSha, "--", path], otherLfsConfig ? { env: withoutLfsDownload() } : {});
+  } else await runOrThrow("git", ["-C", dir, LITERAL, "rm", "-f", "-q", "--ignore-unmatch", "--", path]);
+  // Avant le commit : seul ce chemin a changé, dans l'index et sur le disque.
+  const after = await pendingPaths(dir);
+  const others = after === null ? null : [...after].filter((other) => other !== path && !before.has(other));
+  if (others === null || others.length > 0) throw stoppedRevert(await putBackAsCommitted(dir, [path, ...(others ?? [])], before));
+  const unchanged = await run("git", ["-C", dir, LITERAL, "diff", "--cached", "--quiet", "HEAD", "--", path]);
   if (unchanged.code === 0) return { commit: null };
-  await runOrThrow("git", ["-C", dir, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
+  await runOrThrow("git", ["-C", dir, LITERAL, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
   // La garantie du geste, vérifiée sur ce qui vient d'être écrit : ce commit ne touche que ce fichier (R139).
-  const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--no-show-signature", "--name-only", "--no-renames", "--format=", "HEAD"])).split(/\r?\n/).filter(Boolean);
+  const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--no-show-signature", "--name-only", "-z", "--no-renames", "--format=", "HEAD", "--"])).split("\0").filter(Boolean);
   if (touched.length !== 1 || touched[0] !== path) {
-    await runOrThrow("git", ["-C", dir, "reset", "--soft", "HEAD~1"]);
-    throw new Error("The revert would have touched other files: it was undone.");
+    await runOrThrow("git", ["-C", dir, "reset", "--soft", "HEAD~1", "--"]);
+    throw stoppedRevert(await putBackAsCommitted(dir, touched, before));
   }
   return { commit: await runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]) };
 }
@@ -343,9 +386,12 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim, attribut
   return missionCommits(worktree, remote);
 }
 
-/** Combien de commits de la mission partent : depuis son départ, sans ce que `remote`, la base du dépôt, a déjà. */
-export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha">, remote: string | null = null): Promise<number> {
-  const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, "HEAD", remote)]);
+/**
+ * Combien de commits de la mission partent : depuis son départ jusqu'à `tip`, le commit qui part, sans ce que `remote`, la
+ * base du dépôt, a déjà.
+ */
+export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha">, remote: string | null = null, tip = "HEAD"): Promise<number> {
+  const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, tip, remote), "--"]);
   return Number.parseInt(count, 10) || 0;
 }
 
@@ -362,24 +408,43 @@ export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha"
  */
 export async function inertCommits(worktree: Pick<Worktree, "path" | "baseSha">, attribution = false, identity?: GitIdentity,
   remote: string | null = null): Promise<number> {
+  const head = await runOrThrow("git", ["-C", worktree.path, "rev-parse", "HEAD"]);
+  const done = await rewriteInert(worktree, head, attribution, identity, remote);
+  if (done === null) throw new Error("The branch moved while TaskForce rewrote its commits");
+  return done.changed;
+}
+
+/**
+ * {@link inertCommits} depuis un commit nommé, `tip`, celui que TaskForce a lu et testé, jamais depuis HEAD relu : rend le
+ * commit qui part, réécrit ou non. La branche n'avance sur la réécriture que si elle est encore à `tip` ; sinon rien ne
+ * bouge, et `null` : un commit venu entre-temps, même au même arbre, ne part pas.
+ */
+export async function inertCommitsAt(worktree: Pick<Worktree, "path" | "baseSha">, tip: string, attribution = false,
+  identity?: GitIdentity, remote: string | null = null): Promise<string | null> {
+  if (!isCommitSha(tip)) return null;
+  return (await rewriteInert(worktree, tip, attribution, identity, remote))?.tip ?? null;
+}
+
+/** La réécriture, depuis `tip` : combien de commits ont changé, et le commit qui part ; `null` si la branche n'est plus à `tip`. */
+async function rewriteInert(worktree: Pick<Worktree, "path" | "baseSha">, tip: string, attribution: boolean, identity: GitIdentity | undefined,
+  remote: string | null): Promise<{ changed: number; tip: string } | null> {
   const dir = worktree.path;
-  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", ...missionRange(worktree, "HEAD", remote)]);
+  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", ...missionRange(worktree, tip, remote), "--"]);
   const commits = listed.split(/\r?\n/).filter(Boolean).map((line) => line.trim().split(/\s+/));
   const { author, committer } = identity ?? await gitIdentity(dir);
   const kept = new Map<string, { message: string; authorDate: string; committerDate: string; tree: string }>();
   let changed = 0;
   for (const [sha] of commits) {
     if (!sha) continue;
-    const message = await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%B", sha], { raw: true });
-    const [an, ae, ad, cn, ce, cd, tree] = (await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%T", sha]))
+    const message = await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%B", sha, "--"], { raw: true });
+    const [an, ae, ad, cn, ce, cd, tree] = (await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%T", sha, "--"]))
       .split("\0");
     const inert = inertPlain(withoutCoAuthors(message, attribution));
     const someoneElse = an !== author.name || ae !== author.email || cn !== committer.name || ce !== committer.email;
     if (inert !== message || someoneElse) changed++;
     kept.set(sha, { message: inert, authorDate: ad ?? "", committerDate: cd ?? "", tree: tree ?? "" });
   }
-  if (changed === 0) return 0;
-  const head = await runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]);
+  if (changed === 0) return { changed: 0, tip };
   const remade = new Map<string, string>();
   for (const [sha, ...parents] of commits) {
     const commit = sha ? kept.get(sha) : undefined;
@@ -396,9 +461,10 @@ export async function inertCommits(worktree: Pick<Worktree, "path" | "baseSha">,
   }
   const last = commits.at(-1)?.[0];
   const newHead = last ? remade.get(last) : undefined;
-  if (!newHead) return 0;
-  await runOrThrow("git", ["-C", dir, "update-ref", "-m", "TaskForce: inert commit messages", "HEAD", newHead, head]);
-  return changed;
+  if (!newHead) return { changed: 0, tip };
+  // La branche n'avance que si elle est encore à `tip` : la comparaison et le déplacement se font d'un seul geste de git.
+  const moved = await run("git", ["-C", dir, "update-ref", "-m", "TaskForce: inert commit messages", "HEAD", newHead, tip]);
+  return moved.code === 0 ? { changed, tip: newHead } : null;
 }
 
 /** Qui signe un commit : l'auteur et le committeur, chacun un nom et une adresse. */
@@ -435,6 +501,13 @@ export function withoutCoAuthors(message: string, attribution: boolean): string 
   const lines = message.split("\n");
   const kept = lines.filter((line) => !CO_AUTHOR.test(line) || (attribution && OWN_ATTRIBUTION.test(line)));
   return kept.length === lines.length ? message : `${kept.join("\n").replace(/\s+$/, "")}\n`;
+}
+
+/** L'arbre d'un commit : ce qu'il contient, quels que soient son message et ses parents. Null s'il ne se lit pas. */
+export async function treeOf(dir: string, commit: string): Promise<string | null> {
+  if (!isCommitSha(commit)) return null;
+  const out = await run("git", ["-C", dir, "rev-parse", "--verify", "-q", `${commit}^{tree}`]);
+  return out.code === 0 && /^[0-9a-f]{40,64}$/.test(out.stdout.trim()) ? out.stdout.trim() : null;
 }
 
 /** Le commit où est la branche de la mission. */
@@ -703,7 +776,7 @@ export const MAX_COMMIT_TEXT = 60_000;
  */
 export async function commitsOf(worktree: Pick<Worktree, "path" | "baseSha">, head: string, remote: string | null = null): Promise<DeliveryCommit[] | null> {
   const listed = await runOrThrow("git", ["-C", worktree.path, "log", "--no-show-signature", "--reverse", "--format=%H%x00%B%x1e",
-    ...missionRange(worktree, head, remote)],
+    ...missionRange(worktree, head, remote), "--"],
     { raw: true });
   const commits = listed.split("\x1e").map((entry) => entry.replace(/^\r?\n/, "")).filter((entry) => entry.includes("\0"))
     .map((entry) => {

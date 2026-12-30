@@ -50,7 +50,10 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     expect(page.changes.files[0]?.writtenAt).toBeGreaterThan(0)
     const changed = verificationSections(page, t, context).find((s) => s.id === "changed")
     expect(changed?.lines[0]?.text).toContain("as the agent wrote it")
-    expect(changed?.lines[0]?.list?.lines[0]?.text).toMatch(/^“src\/components\/footer\.tsx” \(modified, \+3 −3\); its content is the one the rules allowed at event \d+$/)
+    // Le nom seul, marqué comme celui de l'agent ; ce que TaskForce en dit, à part.
+    const name = changed?.lines[0]?.list?.lines[0]
+    expect(name).toMatchObject({ text: "src/components/footer.tsx", tone: "agent", marked: "src/components/footer.tsx" })
+    expect(name?.note).toMatch(/^modified, \+3 −3; its content is the one the rules allowed at event \d+$/)
   })
 
   it("3. R161 B2 : la classe du changement n'est pas celle d'une recherche web ; les règles de sa sortie sont nommées", () => {
@@ -112,7 +115,7 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
     const custody = lines.indexOf(t.record.custodyMaybe)
     expect(custody).toBeGreaterThan(0)
     expect(lines[custody + 1]).toMatch(/^The seal covers the record up to event \d+/)
-    expect(lines).toContain("The runner's event 9 never arrived (noted at event 15 of the record).")
+    expect(lines).toContain("Event 9 from the agent's computer never arrived (noted at event 15 of the record).")
     expect(lines.some((l) => l.startsWith("Witness: this record says TaskForce wrote, in a comment on the pull request "
       + "https://github.com/acme/website/pull/212, the head of the record at event 23, when it was sealed,"))).toBe(true)
     // L'ordre de la chaîne, jamais celui de GitHub : un témoin repris peut s'écrire après la décision finale (cinquième tour).
@@ -174,7 +177,7 @@ describe("la page, depuis l'exemple d'une mission entière", () => {
   it("R161 M1 : une phrase d'abord, assemblée par le code", () => {
     const decided = when(example().events.at(-1)?.at ?? null)
     expect(summarySentence(page, t)).toBe("Ada asked for “Fix the footer links”. 1 file changed, in a pull request. "
-      + `The tests passed (48 of 48), run by TaskForce's runner on the agent's computer. Applied by Ada on ${decided}.`)
+      + `The tests passed (48 of 48), run by TaskForce on the agent's computer. Applied by Ada on ${decided}.`)
   })
 })
 
@@ -188,7 +191,7 @@ describe("R161 B1, R159 P5 : la page dit ce qu'elle a vérifié, où et quand", 
     expect(lines.map((l) => l.text)).toEqual(expect.arrayContaining([t.verdict.trustedMaybeSameMachine, t.verdict.runnerFacts]))
     expect(t.verdict.trustedMaybeSameMachine.indexOf("may")).toBeLessThan(t.verdict.trustedMaybeSameMachine.indexOf("seal"))
     expect(verdictLines(page, t, { desktop: true }).map((l) => l.text)).toContain(t.verdict.trustedSameMachine)
-    expect(t.verdict.runnerFacts).toBe("The tests, the model and the event numbers come from the agent's computer.")
+    expect(t.verdict.runnerFacts).toBe("The tests, the yes kept for them, the model and the event numbers come from the agent's computer.")
     const record = texts(verificationSections(page, t, context), "record")
     expect(record).toContain(t.record.runnerFacts)
     expect(record).toContain(t.record.custodyMaybe)
@@ -344,7 +347,7 @@ describe("R161 B3, R159 P1 et P9 : les états ne disent que ce que le dossier mo
     expect(page.record.cap).toEqual({ seq: 2, max: 10000, stopped: true })
     const sections = verificationSections(page, t, context)
     expect(texts(sections, "changed")).toContain("TaskForce stopped the mission: its record reached 10,000 events, the most it keeps for one mission, "
-      + "and the agent can't go on without a record. What the agent did in its last seconds, before the runner stopped it, may not have been written.")
+      + "and the agent can't go on without a record. What the agent did in its last seconds, before TaskForce stopped it, may not have been written.")
     expect(texts(sections, "changed").join(" ")).not.toContain("Its error, as it was reported")
     expect(texts(sections, "record")).toContain("The record reached its cap of 10,000 events at event 2: later events were not kept, "
       + "except the end, the people's decisions and the witness.")
@@ -482,8 +485,11 @@ describe("le reste du dossier, dit en clair", () => {
       { type: "mission.ended", data: { status: "DONE", commits: 1 } },
     ]))
     expect(page.checks.some((c) => c.what === "tests")).toBe(false)
-    expect(texts(verificationSections(page, t, context), "notChecked")).toContain(
-      "The branch changed “package.json”, which defines how its tests run: the tests ran as the agent's version defines them, so their result is not a check.")
+    const notChecked = verificationSections(page, t, context).find((s) => s.id === "notChecked")?.lines ?? []
+    const own = notChecked.find((l) => l.text === t.notChecked.testsOwnDefinition)
+    expect(own?.list?.lines).toEqual([{ text: "package.json", tone: "agent", marked: "package.json" }])
+    // La rubrique des vérifications dit quand même que les tests sont passés, sans les compter.
+    expect(texts(verificationSections(page, t, context), "checks")[0]).toBe("Tests (npm test): passed. They don't count as a check: section 6 says why.")
     expect(summarySentence(page, t)).toContain(t.summary.testsOwn)
   })
 
@@ -494,8 +500,10 @@ describe("le reste du dossier, dit en clair", () => {
       { type: "mission.ended", data: { status: "DONE", commits: 1 } },
     ]))
     const listed = tested({ definitions: ["package.json", "vitest.config.ts"] })
-    expect(texts(verificationSections(listed, t, context), "checks")).toContain("None of these files, which define how the tests run, changed "
-      + "during the mission: “package.json”; “vitest.config.ts”. It is the list TaskForce looks for, not a proof that the tests are the same.")
+    const definitions = verificationSections(listed, t, context).find((s) => s.id === "checks")?.lines.find((l) => l.text === t.checks.definitions)
+    expect(definitions?.text).toBe("None of these files, which define how the tests run, changed during the mission. It is the list TaskForce "
+      + "looks for, not a proof that the tests are the same:")
+    expect(definitions?.list?.lines.map((l) => [l.text, l.tone])).toEqual([["package.json", "agent"], ["vitest.config.ts", "agent"]])
     const setting = tested({ definitionChanged: ["taskforce:test-command"], definitions: ["package.json"] })
     expect(setting.checks.some((c) => c.what === "tests")).toBe(false)
     expect(texts(verificationSections(setting, t, context), "notChecked")).toContain(t.notChecked.testCommandChanged)
@@ -577,7 +585,7 @@ describe("le reste du dossier, dit en clair", () => {
     const refused = await decidedBy("cap:fact-length", "deny")
     expect(refused.check?.details?.rules).toMatchObject({ runner: 1, differ: [] })
     expect(verdictLines(refused, t).map((l) => l.text))
-      .toContain("1 recorded decision was not judged again by this page: 1 made by the runner itself, which no rule judges.")
+      .toContain("1 recorded decision was not judged again by this page: 1 made by TaskForce itself, which no rule judges.")
     // Un « cap: » inventé se rejuge : décidé à l'inverse des règles, la page le dit.
     const made = await decidedBy("cap:anything", "deny")
     expect(made.check?.details?.rules.runner).toBe(0)
@@ -634,8 +642,8 @@ describe("le reste du dossier, dit en clair", () => {
       { type: "mission.ended", data: { status: "DONE" } },
     ]))
     const lines = texts(verificationSections(page, t, context), "decisions")
-    expect(lines.some((l) => l.startsWith(`The runner refused the command “${command}”, as the agent wrote it: one part of it was longer than 4,000 characters, too long for TaskForce to have it approved, so no one was asked,`))).toBe(true)
-    expect(lines.some((l) => l.endsWith("by the runner, on the computer where the agent works."))).toBe(true)
+    expect(lines.some((l) => l.startsWith(`TaskForce refused the command “${command}”, as the agent wrote it: one part of it was longer than 4,000 characters, too long for TaskForce to have it approved, so no one was asked,`))).toBe(true)
+    expect(lines.some((l) => l.endsWith("by TaskForce, on the computer where the agent works."))).toBe(true)
     expect(lines).not.toContain(t.decisions.noReason)
   })
 
@@ -648,7 +656,7 @@ describe("le reste du dossier, dit en clair", () => {
       { type: "mission.ended", data: { status: "DONE" } },
     ]))
     const lines = texts(verificationSections(decided("deny"), t, context), "decisions")
-    expect(lines.some((l) => l.startsWith(`The runner refused the command “${command}”, as the agent wrote it: TaskForce does not let an agent `
+    expect(lines.some((l) => l.startsWith(`TaskForce refused the command “${command}”, as the agent wrote it: it does not let an agent `
       + "change git's settings (git config), so no one was asked,"))).toBe(true)
     expect(lines).not.toContain(t.decisions.noReason)
     // Sous un autre effet, ce n'est pas un refus du runner.
@@ -671,7 +679,7 @@ describe("le reste du dossier, dit en clair", () => {
       { type: "mission.ended", data: { status: "DONE" } },
     ]))
     const lines = texts(verificationSections(page, t, context), "decisions")
-    expect(lines.some((l) => l.startsWith(`The runner refused the command “${command}”, as the agent wrote it: all of it was longer than 4,000 `
+    expect(lines.some((l) => l.startsWith(`TaskForce refused the command “${command}”, as the agent wrote it: all of it was longer than 4,000 `
       + "characters, too long for TaskForce to show it whole to the person asked, so no one was asked,"))).toBe(true)
     expect(lines).not.toContain(t.decisions.noReason)
 
@@ -683,7 +691,7 @@ describe("le reste du dossier, dit en clair", () => {
         facts: [{ action: "shell", tool: "Bash", command: long }] } },
       { type: "mission.ended", data: { status: "DONE" } },
     ]))
-    expect(texts(verificationSections(cut, t, context), "decisions").some((l) => l.startsWith(`The runner refused the command “${long.slice(0, 120)}”, `
+    expect(texts(verificationSections(cut, t, context), "decisions").some((l) => l.startsWith(`TaskForce refused the command “${long.slice(0, 120)}”, `
       + "as the agent wrote it (the record keeps 400 characters of it): all of it was longer than 4,000 characters, too long for TaskForce to show "
       + "it whole to the person asked, so no one was asked,"))).toBe(true)
 
@@ -725,7 +733,7 @@ describe("le reste du dossier, dit en clair", () => {
       { type: "mission.ended", data: { status: "DONE" } },
     ]))
     const lines = texts(verificationSections(page, t, context), "decisions")
-    expect(lines.some((l) => l.startsWith(`The runner refused the command “${command.slice(0, 120)}”, as the agent wrote it (the record keeps 400 `
+    expect(lines.some((l) => l.startsWith(`TaskForce refused the command “${command.slice(0, 120)}”, as the agent wrote it (the record keeps 400 `
       + "characters of it): one part of it was longer than 4,000 characters, too long for TaskForce to have it approved, so no one was asked,"))).toBe(true)
     expect(lines.join(" ")).not.toContain(command.slice(0, 121))
   })
@@ -737,7 +745,7 @@ describe("le reste du dossier, dit en clair", () => {
       { type: "mission.ended", data: { status: "FAILED", error: "Evidence cap reached: TaskForce stopped the mission." } },
     ]))
     expect(texts(verificationSections(page, t, context), "changed").join(" ")).toContain(
-      "What the agent did in its last seconds, before the runner stopped it, may not have been written.")
+      "What the agent did in its last seconds, before TaskForce stopped it, may not have been written.")
   })
 
   it("f34130dc : qui répond d'une règle, nommé par son `who:` et sa note ; `who:unknown`, par personne", () => {
@@ -923,7 +931,7 @@ describe("R161 N11 du second tour de #552 : « 1 text », au singulier", () => {
     expect(verdictLines(page, t)[0]?.text).toMatch(/holds \(3 events\), the header comes from the chain, and the one text kept beside it matches its digest\.$/)
     const sections = verificationSections(page, t, context)
     expect(texts(sections, "checks")).toContain("The one action of the mission was judged by the rules before it ran.")
-    expect(texts(sections, "classification")).toContain("1 action judged by the rules before it ran, the pushes included: 0 waited for a person, 0 refused.")
+    expect(texts(sections, "classification")).toContain("1 action judged by the rules before it ran, the pushes included: 0 waited for a person, 0 refused by the rules.")
     // Sans l'en-tête : la chaîne et le texte seuls, au singulier encore (l'en-tête manquant lève l'alerte : R161 O1).
     const bare = chained(events, { texts: kept })
     expect(verdictLines(verificationPage(bare, await checkRecord(bare, [], at)), t)[0]?.text)
@@ -951,7 +959,7 @@ describe("v-f du second tour de #552 : les mots de l'agent, tous cités comme le
     expect(decisions).toContain("writing “src/footer.tsx”, as the agent named it")
     expect(decisions).toContain("a change to “src/header.tsx”, as the agent named it")
     expect(texts(verificationSections(page, t, context), "notChecked")).toContain(
-      "The tests did not run, as the runner reported it: “npm test: command not found”")
+      "The tests did not run, as TaskForce reported it from the agent's computer: “npm test: command not found”")
     expect(Object.keys(t)).not.toContain("asTheAgentNamedIt")
   })
 })

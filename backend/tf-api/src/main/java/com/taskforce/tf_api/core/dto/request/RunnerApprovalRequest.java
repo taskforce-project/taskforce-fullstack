@@ -91,7 +91,9 @@ public record RunnerApprovalRequest(
         List<@Valid @NotNull Commit> commits,
         /** Combien de fichiers la branche change, ce que le runner déclare : la carte le dit en tête. */
         @PositiveOrZero @Max(1_000_000)
-        Integer files
+        Integer files,
+        /** Vrai : le runner n'a pas pu les compter, et la carte le dit plutôt que de se taire. */
+        Boolean filesUnknown
     ) {
 
         /** Au-delà, la poussée se demande seule : la carte ne montrerait pas tout ce qui part. */
@@ -105,6 +107,11 @@ public record RunnerApprovalRequest(
         /** Une pull request sans le nombre de ses fichiers, comme l'envoie un runner d'avant V145. */
         public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits) {
             this(title, body, head, base, repo, commits, null);
+        }
+
+        /** Une pull request d'un runner qui ne dit pas quand il n'a pas pu compter ses fichiers. */
+        public Delivery(String title, String body, String head, String base, String repo, List<Commit> commits, Integer files) {
+            this(title, body, head, base, repo, commits, files, null);
         }
     }
 

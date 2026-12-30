@@ -45,7 +45,7 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
     vi.clearAllMocks();
     viewer(7);
     useDeliveryStore.setState({
-      runs: { 28: RUN }, activity: {}, resultErrors: {}, applyRun, discardRun, retryRun, downloadEvidence,
+      runs: { 28: RUN }, activity: {}, resultErrors: {}, missionRereads: {}, applyRun, discardRun, retryRun, downloadEvidence,
     });
   });
 
@@ -208,6 +208,45 @@ describe("MissionResultCard : la carte de résultat d'une mission (R78, Relire)"
     show();
 
     expect(screen.getByText(/GitHub can't merge pull request #212/)).toBeInTheDocument();
+  });
+
+  it("after a file is put back, the tests aren't said to pass and Apply waits until the mission is read again", () => {
+    useDeliveryStore.setState({ missionRereads: { 100: "reading" } });
+    const { rerender } = render(<MissionResultCard slug="acme" issueId={28} issueKey="TF-28" issueTitle="Fix the footer links" responsible="Pierre" />);
+
+    expect(screen.queryByText("12 of 12 passed")).not.toBeInTheDocument();
+    expect(screen.getByText("Reading the mission again after your change")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+
+    useDeliveryStore.setState({ missionRereads: {} });
+    rerender(<MissionResultCard slug="acme" issueId={28} issueKey="TF-28" issueTitle="Fix the footer links" responsible="Pierre" />);
+    expect(screen.getByText("12 of 12 passed")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
+  });
+
+  it("a mission that couldn't be read again: the card says so, offers to read it again, and Apply stays off", () => {
+    const rereadMission = vi.fn().mockResolvedValue(true);
+    useDeliveryStore.setState({ missionRereads: { 100: "unread" }, rereadMission });
+    show();
+
+    expect(screen.getByRole("alert")).toHaveTextContent("TaskForce couldn't read this mission again after your change, so this card may be out of date.");
+    expect(screen.queryByText("12 of 12 passed")).not.toBeInTheDocument();
+    expect(screen.getByText("The tests may be out of date")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Read it again" }));
+    expect(rereadMission).toHaveBeenCalledWith("acme", 28, 100);
+  });
+
+  it("TaskForce pushed nothing because the branch changed while the tests ran: the card says so plainly, and what to do", () => {
+    useDeliveryStore.setState({
+      runs: { 28: { ...RUN, resultUrl: null } },
+      activity: { 100: { events: [{ seq: 9, kind: "exit", tool: "git push", text: "the branch changed while the tests ran, so TaskForce pushed nothing", at: null }], approvals: [] } },
+    });
+    show();
+
+    expect(screen.getByText("TaskForce pushed nothing: the branch changed while the tests ran. If the project's test command makes commits, change "
+      + "it in the project's settings, under “Tests after an agent's work”, then try again.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
   });
 
   it("can't apply a result without a pull request", () => {

@@ -8,8 +8,12 @@
  * La personne accorde ce texte tel quel : la carte le montre en entier, et le serveur en garde l'empreinte.
  */
 
-/** Ce qui ne se voit pas, ou retourne le sens d'une ligne : contrôles, formats (bidi compris), séparateurs, remplisseurs. */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u034F\u115F\u1160\u2800\u3164\uFFA0\u{E0100}-\u{E01EF}]/u;
+/**
+ * Ce qui ne se voit pas, ou retourne le sens d'une ligne : contrôles, formats (bidi compris), séparateurs, remplisseurs, ce qui
+ * se rend en blanc (U+1D159, U+FFFC), la zone privée et ce qu'Unicode n'a pas attribué. La liste de l'app, qui les marque
+ * (`approval-command.ts`).
+ */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u034F\u115F\u1160\u2800\u3164\uFFA0\u{E0100}-\u{E01EF}\u{16FE4}\u{1D159}\uFFFC\p{Co}\p{Cn}]/u;
 /** Un espace autre que l'espace ordinaire : il devient l'espace ordinaire. */
 const ODD_SPACE = /\p{Zs}/u;
 

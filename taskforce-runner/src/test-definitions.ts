@@ -15,6 +15,9 @@ const TEST_DEFINITIONS = [
   /(^|\/)(cypress|jasmine)\.json$/,
   /(^|\/)\.env\.test(\.[^/]+)?$/,
   /(^|\/)\.(mocharc|nycrc|babelrc|c8rc)(\.[a-z]+)?$/,
+  // Les réglages du gestionnaire de paquets, que `npm test`, `yarn test` ou `pnpm test` lisent avant le script : une option
+  // de Node, un fichier chargé avant les tests.
+  /(^|\/)(\.npmrc|\.yarnrc|\.yarnrc\.yml|\.pnpmfile\.cjs)$/,
   /(^|\/)(deno\.jsonc?|bunfig\.toml|turbo\.json|nx\.json|project\.json)$/,
   /(^|\/)pom\.xml$/,
   /(^|\/)(mvnw|mvnw\.cmd|gradlew|gradlew\.bat)$/,
@@ -62,12 +65,18 @@ function fromDir(dir: string, path: string): string | null {
  * du dépôt. `path` : le chemin du `package.json` ; `text` : son contenu. Un fichier illisible n'en nomme aucun.
  */
 export function scriptFiles(path: string, text: string): string[] {
-  let scripts: unknown;
+  return scriptsOf(path, text) ?? [];
+}
+
+/** Comme {@link scriptFiles}, mais null quand le JSON ne se lit pas : le runner le dit, plutôt que de n'y trouver aucun script. */
+export function scriptsOf(path: string, text: string): string[] | null {
+  let parsed: unknown;
   try {
-    scripts = (JSON.parse(text) as { scripts?: unknown }).scripts;
+    parsed = JSON.parse(text);
   } catch {
-    return [];
+    return null;
   }
+  const scripts = parsed !== null && typeof parsed === "object" ? (parsed as { scripts?: unknown }).scripts : undefined;
   if (!scripts || typeof scripts !== "object") return [];
   const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
   return Object.values(scripts as Record<string, unknown>)
@@ -86,17 +95,35 @@ function isDefinition(path: string, names: ReadonlySet<string>): boolean {
 }
 
 /**
+ * Un fichier de la branche tel que le dossier le nomme : jamais comme un repère de TaskForce (`taskforce:...`), que le
+ * dossier lirait comme le sien. Un tel nom garde son `./` devant.
+ */
+function asPath(path: string): string {
+  return path.startsWith("taskforce:") ? `./${path}` : path;
+}
+
+/**
+ * Ce que `definitionChanged` porte quand les fichiers que la branche change ne se lisent pas : le runner ne peut pas dire si
+ * ce qui définit les tests a changé, et le dossier ne dit pas qu'il n'a pas changé. Le vérificateur lit le même nom.
+ */
+export const CHANGES_UNREAD = "taskforce:changes-unread";
+
+/**
  * Ce que la branche change de la définition des tests : les fichiers de scripts et de configuration, ceux que la
  * commande de test nomme (`bash scripts/test.sh`), et ceux que lancent les scripts de `package.json` (`scripts`, tirés de
  * {@link scriptFiles}). Les tests eux-mêmes n'y sont pas : l'agent en écrit, c'est son travail.
  */
 export function testDefinitions(paths: readonly string[], command: string, scripts: readonly string[] = []): string[] {
+  return definitionsAmong(paths, command, scripts);
+}
+
+function definitionsAmong(paths: readonly string[], command: string, scripts: readonly string[]): string[] {
   const names = named(command, scripts);
-  return paths.filter((path) => isDefinition(path, names)).slice(0, MAX_DEFINITIONS);
+  return paths.filter((path) => isDefinition(path, names)).slice(0, MAX_DEFINITIONS).map(asPath);
 }
 
 /** Les fichiers du dépôt qui disent comment ses tests tournent, tels que le runner les a trouvés : la liste qu'il a regardée. */
 export function definitionFiles(files: readonly string[], command: string, scripts: readonly string[] = []): string[] {
   const names = named(command, scripts);
-  return files.filter((path) => isDefinition(path, names)).slice(0, MAX_DEFINITIONS);
+  return files.filter((path) => isDefinition(path, names)).slice(0, MAX_DEFINITIONS).map(asPath);
 }
