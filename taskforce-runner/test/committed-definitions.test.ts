@@ -62,3 +62,15 @@ describe("ce qui définit les tests se lit dans les commits, et ce qui ne se lit
     }
   });
 });
+
+describe("plus de vingt package.json : celui de la racine d'abord, et une liste coupée se dit", () => {
+  it("le script de la racine se lit, et le repère dit que les autres ne l'ont pas été", async () => {
+    const apps = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`apps/a${String(i).padStart(2, "0")}/package.json`, "{}"]));
+    const { dir, start, head } = repo({ ...apps, "package.json": PACKAGE, "scripts/run-tests.js": "a\n" }, { "scripts/run-tests.js": "b\n" });
+    try {
+      assert.deepEqual((await committedTestDefinitions(dir, start, head, "npm test")).definitionChanged, [CHANGES_UNREAD, "scripts/run-tests.js"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

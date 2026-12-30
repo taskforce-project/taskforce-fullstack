@@ -354,9 +354,10 @@ const MAX_PACKAGES = 20;
 
 /**
  * Ce qui définit les tests, lu dans l'arbre commité `head`, avant que les tests tournent : la liste des fichiers et chaque
- * `package.json` viennent des commits, jamais du disque, que les tests peuvent réécrire. Ce qui ne se lit pas (la liste, un
- * `package.json` ou son JSON, les fichiers que la branche change) met {@link CHANGES_UNREAD} en tête de ce qui a changé :
- * jamais une liste vide, qui dirait que rien n'a changé.
+ * `package.json` viennent des commits, jamais du disque, que les tests peuvent réécrire. Celui de la racine se lit d'abord ;
+ * au-delà de {@link MAX_PACKAGES}, la liste est coupée. Ce qui ne se lit pas (la liste, un `package.json` ou son JSON, ceux
+ * d'une liste coupée, les fichiers que la branche change) met {@link CHANGES_UNREAD} en tête de ce qui a changé : jamais une
+ * liste vide, qui dirait que rien n'a changé.
  */
 export async function committedTestDefinitions(dir: string, base: string, head: string, command: string): Promise<TestDefinitions> {
   const listed = await run("git", ["-C", dir, ...PLAIN_PATHS, "ls-tree", "-r", "-z", "--name-only", "--full-tree", head, NO_PATHS])
@@ -364,7 +365,10 @@ export async function committedTestDefinitions(dir: string, base: string, head: 
   const files = listed?.code === 0 ? listed.stdout.split("\0").filter(Boolean) : null;
   let unread = files === null;
   const scripts: string[] = [];
-  for (const path of (files ?? []).filter((name) => /(^|\/)package\.json$/.test(name)).slice(0, MAX_PACKAGES)) {
+  const packages = (files ?? []).filter((name) => /(^|\/)package\.json$/.test(name))
+    .sort((a, b) => Number(b === "package.json") - Number(a === "package.json"));
+  if (packages.length > MAX_PACKAGES) unread = true;
+  for (const path of packages.slice(0, MAX_PACKAGES)) {
     const blob = await run("git", ["-C", dir, "cat-file", "blob", `${head}:${path}`]).catch(() => null);
     const found = blob?.code === 0 ? scriptsOf(path, blob.stdout) : null;
     if (found === null) unread = true;
