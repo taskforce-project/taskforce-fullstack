@@ -207,11 +207,15 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
       <div className="flex flex-col gap-2 rounded-lg bg-card px-3 pb-3 pt-2.5 text-xs shadow-card" role="group" aria-label={words.title}>
         <CardTitle title={words.title} compact />
         {first}
-        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} open={words.openCommand} whole={web} onUnfold={() => setUnfolded(true)} />}
+        {/* Un oui gardé « for this command » se donne la commande sous les yeux : sa boîte est ouverte dès l'arrivée, et la phrase
+            et les boutons la suivent dans le fil de la carte, sans jamais passer par-dessus. */}
+        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} open={words.openCommand || Boolean(words.kept)} whole={web} onUnfold={() => setUnfolded(true)} />}
         {approval.canDecide && delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
         {approval.canDecide ? (
-          // Les boutons restent en vue quand la pull request ouverte remplit la colonne (B3 de #609).
-          <div className={cn(ACTIONS, "-mx-3 gap-1.5 px-3 py-2")}>{reach}{words.kept && <span className={aside}>{words.kept}</span>}{buttons}</div>
+          words.kept
+            ? <div className="flex flex-col gap-1.5"><span className={aside}>{words.kept}</span>{buttons}</div>
+            // Les boutons restent en vue quand la pull request ouverte remplit la colonne (B3 de #609).
+            : <div className={cn(ACTIONS, "-mx-3 gap-1.5 px-3 py-2")}>{reach}{buttons}</div>
         ) : <span className={aside}>{waiting}</span>}
         {approval.canDecide && obligations.length > 0 && <span className={aside}>{obligations.join(" ")}</span>}
         <span className={aside}>{deadline}</span>

@@ -87,10 +87,16 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
       expect(container.querySelector("pre")).toHaveTextContent(asked.summary);
     });
 
-    it("la carte compacte dit, à côté de ses boutons, que le oui est gardé ; pas les autres demandes", () => {
+    it("la carte compacte dit, à côté de ses boutons, que le oui est gardé, la commande sous les yeux ; pas les autres demandes", () => {
       const kept = "Your yes is kept on this computer, for this command and this repository.";
-      const { unmount } = show(request("npm test"), { compact: true });
+      const asked = request("npm test -- $& {command}");
+      const { container, unmount } = show(asked, { compact: true });
       expect(screen.getByText(kept).parentElement).toContainElement(screen.getByRole("button", { name: "Allow" }));
+      expect(container.querySelector("pre")).toHaveTextContent(asked.summary);
+      expect(container.querySelector("details")).toBeNull();
+      expect(screen.getByRole("button", { name: "Allow" })).toBeEnabled();
+      // Rien de collé au bas du volet : les boutons suivent la commande, sans passer par-dessus.
+      expect(container.querySelector(".sticky")).toBeNull();
       unmount();
 
       // La carte entière le dit déjà dans sa phrase, une fois.
@@ -100,6 +106,17 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
 
       show(approval({ action: "shell" }), { compact: true });
       expect(screen.queryByText(/Your yes is kept/)).toBeNull();
+      expect(screen.getByText("Show the command").closest("details")).not.toHaveAttribute("open");
+      expect(screen.getByRole("button", { name: "Refuse" }).closest(".sticky")).not.toBeNull();
+    });
+
+    it("la carte compacte d'une longue commande la montre entière avant que le oui se donne", () => {
+      const asked = request(`npm test -- ${"x".repeat(488)}`);
+      const { container } = show(asked, { compact: true });
+      expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: /^Show all/ }));
+      expect(container.querySelector("pre")).toHaveTextContent(asked.summary);
+      expect(screen.getByRole("button", { name: "Allow" })).toBeEnabled();
     });
 
     it("une longue commande ne s'accorde qu'une fois montrée entière", () => {
