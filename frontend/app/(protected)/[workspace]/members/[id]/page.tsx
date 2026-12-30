@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { UserAvatar } from "@/components/ui/user-avatar"
 import { Separator } from "@/components/ui/separator"
+import { CONSTANTS_EN } from "@/lib/constants_en"
 import { cn } from "@/lib/utils"
 import { seriesColor } from "@/lib/palette"
 import { MemberSkillsCard } from "@/components/members/member-skills-card"
@@ -149,7 +150,7 @@ export default function MemberProfilePage() {
         <Button variant="ghost" size="sm" className="gap-2 -ml-2 text-muted-foreground hover:text-foreground" asChild>
           <Link href={`/${slug}/members`}>
             <ArrowLeft className="h-3.5 w-3.5" />
-            Members
+            {CONSTANTS_EN.members.backToAll}
           </Link>
         </Button>
       </div>

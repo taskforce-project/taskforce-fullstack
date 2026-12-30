@@ -339,6 +339,11 @@ export const CONSTANTS_EN = {
   },
 
   // Accessibility
+  // From a member's page back to the list: the pane above it is titled "Members" already.
+  members: {
+    backToAll: "All members",
+  },
+
   // What a cycle is, wherever the app explains it: the same word everywhere.
   cycles: {
     none: "Create a cycle to track the work of a few weeks, or a milestone.",
