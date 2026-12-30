@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { chain, type Json } from "../src/harness/engine/rules-engine.js";
-import { TEST_SETTING } from "../src/harness/verifier/dossier.js";
+import { CHANGES_UNREAD as UNREAD_READ, TEST_SETTING } from "../src/harness/verifier/dossier.js";
 import { verifyEvidence } from "../src/harness/verify.js";
-import { definitionFiles, scriptFiles, testDefinitions } from "../src/test-definitions.js";
+import { CHANGES_UNREAD, definitionFiles, scriptFiles, testDefinitions } from "../src/test-definitions.js";
 
 /** Un dossier de deux événements : le départ, puis ces tests. */
 function record(test: Record<string, Json>): string {
@@ -54,5 +54,20 @@ describe("L-b : le dossier dit ce que le runner a regardé, et le réglage de te
     assert.ok(verdict.message.includes("[!!] Event 2: what defines how its tests run changed during the mission (package.json, "
       + "the project's test command in TaskForce)"), verdict.message);
     assert.doesNotMatch(verdict.message, /none of these files/);
+  });
+
+  it("des fichiers changés que le runner n'a pas pu lire : le dossier le dit, jamais « rien n'a changé »", async () => {
+    assert.equal(CHANGES_UNREAD, UNREAD_READ);
+    const verdict = await verifyEvidence(record({ definitionChanged: [CHANGES_UNREAD], definitions: ["package.json"] }));
+    assert.ok(verdict.message.includes("[!!] Event 2: the runner could not read which files the branch changes, so it cannot say "
+      + "whether what defines how the tests run changed"), verdict.message);
+    assert.doesNotMatch(verdict.message, /none of these files|changed during the mission|taskforce:/);
+  });
+
+  it("un fichier de la branche nommé comme un repère de TaskForce ne se lit jamais comme lui", () => {
+    const scripts = scriptFiles("package.json", JSON.stringify({ scripts: { test: "./taskforce:changes-unread && ./taskforce:test-command" } }));
+    assert.deepEqual(testDefinitions(["taskforce:changes-unread", "taskforce:test-command"], "npm test", scripts),
+      ["./taskforce:changes-unread", "./taskforce:test-command"]);
+    assert.deepEqual(definitionFiles(["taskforce:test-command"], "npm test", scripts), ["./taskforce:test-command"]);
   });
 });

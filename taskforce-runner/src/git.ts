@@ -140,7 +140,7 @@ const LFS_POINTER = /(?:^|\n)version (?:https:\/\/(?:git-lfs|hawser)\.github\.co
  * sur ce poste, sans rien appeler. Une lecture qui échoue répond oui.
  */
 export async function carriesLfsFiles(dir: string, head: string, base: string): Promise<boolean> {
-  const listed = await run("git", ["-C", dir, "rev-list", "--objects", "--no-object-names", head, "--not", base], { timeoutMs: 5 * 60_000 });
+  const listed = await run("git", ["-C", dir, "rev-list", "--objects", "--no-object-names", head, "--not", base, "--"], { timeoutMs: 5 * 60_000 });
   if (listed.code !== 0) return true;
   const ids = listed.stdout.split("\n").map((line) => line.trim()).filter((line) => line !== "");
   if (ids.length === 0) return false;
@@ -300,7 +300,7 @@ export async function revertFile(dir: string, baseSha: string, path: string): Pr
   if (unchanged.code === 0) return { commit: null };
   await runOrThrow("git", ["-C", dir, "commit", "-m", `Put ${path} back as it was before the mission`.slice(0, 200), "--", path]);
   // La garantie du geste, vérifiée sur ce qui vient d'être écrit : ce commit ne touche que ce fichier (R139).
-  const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--no-show-signature", "--name-only", "--no-renames", "--format=", "HEAD"])).split(/\r?\n/).filter(Boolean);
+  const touched = (await runOrThrow("git", ["-C", dir, "-c", "core.quotePath=false", "show", "--no-show-signature", "--name-only", "--no-renames", "--format=", "HEAD", "--"])).split(/\r?\n/).filter(Boolean);
   if (touched.length !== 1 || touched[0] !== path) {
     await runOrThrow("git", ["-C", dir, "reset", "--soft", "HEAD~1"]);
     throw new Error("The revert would have touched other files: it was undone.");
@@ -345,7 +345,7 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim, attribut
 
 /** Combien de commits de la mission partent : depuis son départ, sans ce que `remote`, la base du dépôt, a déjà. */
 export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha">, remote: string | null = null): Promise<number> {
-  const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, "HEAD", remote)]);
+  const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, "HEAD", remote), "--"]);
   return Number.parseInt(count, 10) || 0;
 }
 
@@ -363,15 +363,15 @@ export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha"
 export async function inertCommits(worktree: Pick<Worktree, "path" | "baseSha">, attribution = false, identity?: GitIdentity,
   remote: string | null = null): Promise<number> {
   const dir = worktree.path;
-  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", ...missionRange(worktree, "HEAD", remote)]);
+  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", ...missionRange(worktree, "HEAD", remote), "--"]);
   const commits = listed.split(/\r?\n/).filter(Boolean).map((line) => line.trim().split(/\s+/));
   const { author, committer } = identity ?? await gitIdentity(dir);
   const kept = new Map<string, { message: string; authorDate: string; committerDate: string; tree: string }>();
   let changed = 0;
   for (const [sha] of commits) {
     if (!sha) continue;
-    const message = await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%B", sha], { raw: true });
-    const [an, ae, ad, cn, ce, cd, tree] = (await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%T", sha]))
+    const message = await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%B", sha, "--"], { raw: true });
+    const [an, ae, ad, cn, ce, cd, tree] = (await runOrThrow("git", ["-C", dir, "log", "--no-show-signature", "-1", "--format=%an%x00%ae%x00%aI%x00%cn%x00%ce%x00%cI%x00%T", sha, "--"]))
       .split("\0");
     const inert = inertPlain(withoutCoAuthors(message, attribution));
     const someoneElse = an !== author.name || ae !== author.email || cn !== committer.name || ce !== committer.email;
@@ -703,7 +703,7 @@ export const MAX_COMMIT_TEXT = 60_000;
  */
 export async function commitsOf(worktree: Pick<Worktree, "path" | "baseSha">, head: string, remote: string | null = null): Promise<DeliveryCommit[] | null> {
   const listed = await runOrThrow("git", ["-C", worktree.path, "log", "--no-show-signature", "--reverse", "--format=%H%x00%B%x1e",
-    ...missionRange(worktree, head, remote)],
+    ...missionRange(worktree, head, remote), "--"],
     { raw: true });
   const commits = listed.split("\x1e").map((entry) => entry.replace(/^\r?\n/, "")).filter((entry) => entry.includes("\0"))
     .map((entry) => {

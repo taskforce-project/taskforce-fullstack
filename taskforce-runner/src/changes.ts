@@ -119,6 +119,11 @@ function summed(mode: ChangeSnapshot["mode"], base: string | null, all: Snapshot
 const PLAIN_PATHS = ["-c", "core.quotePath=false"];
 /** Jamais un programme désigné par le dépôt ou sa configuration : ni diff externe, ni filtre (les hooks : proc.ts). */
 const DIFF = ["--no-renames", "--no-ext-diff", "--no-textconv", "--no-color"];
+/**
+ * La fin des révisions : git ne cherche plus si une révision est aussi un fichier de la copie. Sans elle, un fichier de la
+ * copie, ou un chemin trop long pour le système, fait échouer la commande.
+ */
+const NO_PATHS = "--";
 
 /**
  * Ce que le dépôt porte contre sa base. Avec `liveIndex` : l'état du dossier de travail, ce que l'agent n'a pas encore
@@ -140,8 +145,8 @@ export async function repoChanges(dir: string, base: string, liveIndex?: string)
   } else {
     target = [base, "HEAD"];
   }
-  const numstat = parseNumstat(await git(["diff", "--numstat", "-z", ...DIFF, ...target], env));
-  const sections = splitPatch(await git(["diff", "-U3", ...DIFF, ...target], env));
+  const numstat = parseNumstat(await git(["diff", "--numstat", "-z", ...DIFF, ...target, NO_PATHS], env));
+  const sections = splitPatch(await git(["diff", "-U3", ...DIFF, ...target, NO_PATHS], env));
   const known = sections.length === numstat.length;
   if (!known) log.warn(`Changes: ${numstat.length} files but ${sections.length} patch sections, the diffs are not sent.`);
 
@@ -328,10 +333,13 @@ export function removeLiveIndex(path: string): void {
   rmSync(`${path}.lock`, { force: true });
 }
 
-/** Les chemins que les commits de la branche changent depuis sa base ; vide s'ils ne se lisent pas. */
-export async function changedPaths(dir: string, base: string): Promise<string[]> {
-  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "diff", "--name-only", "-z", ...DIFF, base, "HEAD"]).catch(() => null);
-  return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : [];
+/**
+ * Les chemins que les commits de la branche changent depuis sa base ; null s'ils ne se lisent pas, jamais une liste vide : un
+ * échec ne vaut pas « rien n'a changé ».
+ */
+export async function changedPaths(dir: string, base: string): Promise<string[] | null> {
+  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "diff", "--name-only", "-z", ...DIFF, base, "HEAD", NO_PATHS]).catch(() => null);
+  return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : null;
 }
 
 /**
@@ -339,8 +347,16 @@ export async function changedPaths(dir: string, base: string): Promise<string[]>
  * (`<base>...<head>`), sur les commits seuls ; null s'ils ne se lisent pas.
  */
 export async function pullRequestPaths(dir: string, base: string, head: string): Promise<string[] | null> {
-  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "diff", "--name-only", "-z", ...DIFF, `${base}...${head}`]).catch(() => null);
+  const result = await run("git", ["-C", dir, ...PLAIN_PATHS, "diff", "--name-only", "-z", ...DIFF, `${base}...${head}`, NO_PATHS]).catch(() => null);
   return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : null;
+}
+
+/**
+ * Ce que la carte de livraison dit des fichiers de la pull request : combien, ou qu'ils n'ont pas pu se compter. Jamais rien :
+ * une carte muette laisserait croire qu'il n'y a rien à compter.
+ */
+export function countedFiles(paths: readonly string[] | null): { files: number } | { filesUnknown: true } {
+  return paths === null ? { filesUnknown: true } : { files: paths.length };
 }
 
 /** Les fichiers que la branche porte, à sa tête ; vide s'ils ne se lisent pas. */
@@ -349,8 +365,9 @@ export async function trackedFiles(dir: string): Promise<string[]> {
   return result?.code === 0 ? result.stdout.split("\0").filter(Boolean) : [];
 }
 
-/** `git rev-list --count` sur la branche : les commits qu'elle porte depuis sa base. */
-export async function commitsSince(dir: string, base: string): Promise<number> {
-  const result = await run("git", ["-C", dir, "rev-list", "--count", `${base}..HEAD`]);
-  return Number.parseInt(result.stdout.trim(), 10) || 0;
+/** `git rev-list --count` sur la branche : les commits qu'elle porte depuis sa base ; null s'ils ne se comptent pas. */
+export async function commitsSince(dir: string, base: string): Promise<number | null> {
+  const result = await run("git", ["-C", dir, "rev-list", "--count", `${base}..HEAD`, NO_PATHS]).catch(() => null);
+  const count = result?.code === 0 ? Number.parseInt(result.stdout.trim(), 10) : Number.NaN;
+  return Number.isInteger(count) && count >= 0 ? count : null;
 }

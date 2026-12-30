@@ -20,7 +20,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { runAgent, type AgentOutcome } from "./agent.js";
 import { ApiError, TaskforceApi, type Claim, type Delivery, type Ruling, type RunResult } from "./api.js";
 import { askInTaskForce, requestDecision } from "./approvals.js";
-import { ChangeTracker, changedPaths, liveIndexPath, pullRequestPaths, removeLiveIndex, repoChanges, scratchChanges, trackedFiles } from "./changes.js";
+import {
+  ChangeTracker, changedPaths, countedFiles, liveIndexPath, pullRequestPaths, removeLiveIndex, repoChanges, scratchChanges, trackedFiles,
+} from "./changes.js";
 import { LiveMissions, pollCommands } from "./commands.js";
 import { acceptSettings, holdFile, MissionGate } from "./checkpoints.js";
 import { gateHome, loadConfig, type RepoConfig, type RunnerConfig } from "./config.js";
@@ -43,7 +45,7 @@ import { startHeartbeat } from "./heartbeat.js";
 import { log } from "./log.js";
 import { resolveCommand, run } from "./proc.js";
 import { agentProblem, PROBLEM_TEXT, Readiness, signedIn, type AgentProblem } from "./readiness.js";
-import { definitionFiles, scriptFiles, testDefinitions } from "./test-definitions.js";
+import { CHANGES_UNREAD, definitionFiles, scriptFiles, testDefinitions } from "./test-definitions.js";
 import { ApprovedTests, runProjectTests } from "./tests.js";
 import { cut, cutEnd } from "./text.js";
 import { followsSettings, MIN_CLAUDE_CODE, supportsApprovals } from "./version.js";
@@ -262,8 +264,12 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
               }
             });
             const definitions = definitionFiles(files, claim.testCommand, scripts);
-            const definitionChanged = testDefinitions(await changedPaths(open.path, open.baseSha), claim.testCommand, scripts);
-            if (definitionChanged.length > 0) {
+            // Les fichiers que la branche change, quand ils ne se lisent pas : le dossier le dit, jamais « aucun n'a changé ».
+            const changedNow = await changedPaths(open.path, open.baseSha);
+            const definitionChanged = changedNow === null ? [CHANGES_UNREAD] : testDefinitions(changedNow, claim.testCommand, scripts);
+            if (changedNow === null) {
+              log.warn("The files the branch changes could not be read: the evidence will say so.");
+            } else if (definitionChanged.length > 0) {
               log.warn(`The branch changes how the tests run (${definitionChanged.join(", ")}): the evidence will say so.`);
             }
             // Les tests au dossier : ce que le runner a lancé, ce qu'il en a lu, et l'empreinte de la sortie entière, la preuve,
@@ -340,9 +346,8 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // Une pull request suivra, mais ses commits ne tiennent pas sur la carte : la poussée se demande seule, et dit combien.
         const unshown = opens && !elsewhere && shownCommits === null && commits > 0 ? commits : undefined;
         // Combien de fichiers la pull request changera, comptés comme GitHub les compte, que la carte dit en tête ; seulement là
-        // où elle montre la pull request. L'accord le couvre avec le reste.
-        const paths = shownCommits ? await pullRequestPaths(worktree.path, remote ?? worktree.baseSha, head) : null;
-        const files = paths ? paths.length : undefined;
+        // où elle montre la pull request. L'accord le couvre avec le reste. Un compte qui ne se lit pas se dit sur la carte.
+        const counted = countedFiles(shownCommits ? await pullRequestPaths(worktree.path, remote ?? worktree.baseSha, head) : null);
         // La visibilité se lit juste avant la carte, puis de nouveau juste avant de pousser : un dépôt devenu public pendant la
         // mission ne s'y dit pas privé, et un dépôt qui change entre l'accord et la poussée ne reçoit rien ; la carte se
         // redemande à la visibilité du moment.
@@ -362,7 +367,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                   facts: [pushedLine(branch, commits, allowedWhy(rules, pushFacts)), OPENED_AS_SHOWN, testsFact],
                   summary: outcome.text, testOutput,
                 }),
-                head, base: baseBranch, repo: claim.repoFullName, commits: shownCommits, ...(files !== undefined ? { files } : {}),
+                head, base: baseBranch, repo: claim.repoFullName, commits: shownCommits, ...counted,
               }
               : undefined;
             const verdict: PushVerdict = refusal !== null
@@ -423,6 +428,7 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
                   ...pullRequestText(claim, { facts: [pushed, OPENED_AS_SHOWN, testsFact], summary: outcome.text, testOutput }),
                   head, base: baseBranch, repo: repoName, commits: delivery?.commits ?? [],
                   ...(delivery?.files !== undefined ? { files: delivery.files } : {}),
+                  ...(delivery?.filesUnknown ? { filesUnknown: true as const } : {}),
                 }),
                 trace: async (verdict) => {
                   log.info(`Pull request: ${verdict.why}`);

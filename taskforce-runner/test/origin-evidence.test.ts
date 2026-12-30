@@ -153,6 +153,11 @@ describe("une pull request ouverte sous l'accord de sa poussée (B2)", () => {
       const check = await verifyEvidence(one.text);
       assert.equal(check.ok, true, check.message);
     }
+    // Des fichiers que le runner n'a pas pu compter, dits des deux côtés : tient aussi.
+    const uncounted = record({ projectNameMarked: false }, (list) => {
+      for (const seq of [3, 5]) data(list, seq).delivery = { ...DELIVERY, filesUnknown: true };
+    });
+    assert.equal((await verifyEvidence(uncounted.text)).ok, true);
     assert.match(verdict.message, /\[ok\] Event 5: the pull request opened under the approval of its push \(event 4\), as the person read it, at the visibility they saw \(private\)\./);
     assert.deepEqual((await checkDossier(record().file)).covers, [{ seq: 5, agreement: 3, decision: 4, visibility: "private", why: null }]);
   });
@@ -176,6 +181,14 @@ describe("une pull request ouverte sous l'accord de sa poussée (B2)", () => {
     ["un autre nombre de fichiers", (list) => {
       data(list, 3).delivery = { ...DELIVERY, files: 3 };
       data(list, 5).delivery = { ...DELIVERY, files: 4 };
+    }, /it is not the pull request the person read/],
+    ["des fichiers non comptés sur la carte, comptés à l'ouverture", (list) => {
+      data(list, 3).delivery = { ...DELIVERY, filesUnknown: true };
+      data(list, 5).delivery = { ...DELIVERY, files: 4 };
+    }, /it is not the pull request the person read/],
+    ["des fichiers comptés sur la carte, non comptés à l'ouverture", (list) => {
+      data(list, 3).delivery = { ...DELIVERY, files: 4 };
+      data(list, 5).delivery = { ...DELIVERY, filesUnknown: true };
     }, /it is not the pull request the person read/],
     ["d'autres faits", (list) => { data(list, 5).facts = [{ ...OPEN, branch: "tf/other" }]; }, /it is not judged on the facts of the push/],
   ];

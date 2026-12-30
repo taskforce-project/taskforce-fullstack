@@ -14,7 +14,7 @@ import {
   pullRequestText, pushBranch, pushChecked, readSettings, remoteBase, remoteHead, repoOfRemote, sameSettings, GIT_SETTINGS_CHANGED, GIT_SETTINGS_UNREAD,
   withoutCoAuthors, type GitSettings, type Worktree,
 } from "../src/git.js";
-import { pullRequestPaths } from "../src/changes.js";
+import { changedPaths, commitsSince, countedFiles, pullRequestPaths, repoChanges } from "../src/changes.js";
 import { codeBlock, inertInline, inertMarkdown, inertPlain, pullRequestTitle, visibleText } from "../src/pr-text.js";
 
 // Ce que le runner écrit sur GitHub, rendu inerte (B2) : rien du texte d'un modèle ou d'une issue importée n'y agit.
@@ -465,6 +465,34 @@ describe("d'où se comptent les commits de la mission", () => {
       rmSync(dir, { recursive: true, force: true });
       rmSync(remote, { recursive: true, force: true });
       rmSync(seed, { recursive: true, force: true });
+    }
+  });
+
+  it("une révision ne se lit jamais comme un fichier de la copie : la carte compte ses fichiers, les commits se lisent", async () => {
+    const { dir, git, commit } = repo("tf-pr-names-");
+    try {
+      const base = commit("a.txt", "c0");
+      const head = commit("b.txt", "m1 mission");
+      // La copie porte des fichiers aux noms des révisions que le runner passe à git : sans la fin des révisions, git
+      // s'arrête sur l'ambiguïté, comme il s'arrête sur un chemin trop long pour le système.
+      for (const name of ["HEAD", base, head, `${base}...${head}`, `${base}..HEAD`]) writeFileSync(join(dir, name), "x");
+      const worktree = { path: dir, baseSha: base };
+      assert.deepEqual(await pullRequestPaths(dir, base, head), ["b.txt"]);
+      assert.deepEqual(await changedPaths(dir, base), ["b.txt"]);
+      assert.equal(await commitsSince(dir, base), 1);
+      assert.equal(await missionCommits(worktree), 1);
+      assert.equal(await inertCommits(worktree), 0);
+      assert.deepEqual((await commitsOf(worktree, head))?.map((c) => c.message.split("\n")[0]), ["m1 mission"]);
+      assert.equal(await carriesLfsFiles(dir, head, base), false);
+      assert.deepEqual((await repoChanges(dir, base)).files.map((file) => file.path), ["b.txt"]);
+      // Ce qui ne se lit pas ne vaut jamais « rien » : ni aucun fichier changé, ni aucun commit.
+      assert.equal(await changedPaths(dir, "0".repeat(40)), null);
+      assert.equal(await commitsSince(dir, "0".repeat(40)), null);
+      // La carte dit alors qu'elle n'a pas pu compter les fichiers, dans le format que le runner envoie.
+      assert.equal(JSON.stringify(countedFiles(await pullRequestPaths(dir, "0".repeat(40), head))), '{"filesUnknown":true}');
+      assert.equal(JSON.stringify(countedFiles(await pullRequestPaths(dir, base, head))), '{"files":1}');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 

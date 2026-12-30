@@ -11,6 +11,9 @@
  *
  * `declare-a-hook` : il dit si son git trouve coupés le hook `lint`, déclaré avant son départ, et le hook `late`, déclaré
  * dans les réglages de git pendant une action.
+ *
+ * `write-the-file` : il écrit vraiment `a.txt` dans son dossier une fois la porte passée, comme le vrai Claude Code ; la mission
+ * a alors un changement à pousser.
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -55,13 +58,14 @@ function callHook(event, body) {
 /** Ce que git lit de `hook.<nom>.enabled`. */
 const enabled = (name) => spawnSync("git", ["config", "--get", `hook.${name}.enabled`], { encoding: "utf8" }).stdout.trim();
 
-/** Une action : son appel dans la sortie, le jugement de la porte, puis son résultat. */
+/** Une action : son appel dans la sortie, le jugement de la porte, puis son résultat ; rend ce que la porte a décidé. */
 async function act(id, name, input, { gate = true } = {}) {
   emit({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
   const decision = gate
     ? (await callHook("PreToolUse", { tool_name: name, tool_input: input, tool_use_id: id })).hookSpecificOutput?.permissionDecision
     : "allow";
   emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: decision !== "allow", content: decision === "allow" ? "ok" : "denied" }] } });
+  return decision;
 }
 
 const received = [];
@@ -88,7 +92,8 @@ process.stdin.on("end", () => ended());
 
 const prompt = await nextMessage();
 emit({ type: "system", subtype: "init", model: "fixture", claude_code_version: "fixture", session_id: "22222222-2222-4222-8222-222222222222" });
-await act("t1", "Write", { file_path: "a.txt", content: "x" });
+const wrote = await act("t1", "Write", { file_path: "a.txt", content: "x" });
+if (wrote === "allow" && prompt.includes("write-the-file")) writeFileSync("a.txt", "x\n");
 
 if (prompt.includes("skip-the-gate")) {
   await act("t2", "Write", { file_path: "b.txt", content: "y" }, { gate: false });

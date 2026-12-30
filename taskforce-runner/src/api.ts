@@ -341,6 +341,8 @@ export interface Delivery {
   commits: DeliveryCommit[];
   /** Combien de fichiers la branche change : la carte le dit en tête, avec les commits, la base et le dépôt. */
   files?: number;
+  /** Le runner n'a pas pu les compter : la carte le dit, plutôt que de se taire. */
+  filesUnknown?: true;
 }
 
 /** Un commit de la pull request : son SHA et son message entier. */
