@@ -410,8 +410,7 @@
   }
   /* L'action : une pilule noire, une seule par zone. Le halo ne s'allume que sous le pointeur ou au clavier. Trois
      couches : le halo flouté, le noir par-dessus, puis le texte. */
-  .btn-primary,
-  .btn-dark {
+  .btn-primary {
     isolation: isolate;
     background: var(--solid);
     color: var(--solid-foreground);
@@ -438,9 +437,6 @@
   .btn-primary:hover::before,
   .btn-primary:focus-visible::before {
     opacity: 0.95;
-  }
-  .btn-dark:hover {
-    background: #2a2e39;
   }
   .btn-secondary {
     background: var(--block);
