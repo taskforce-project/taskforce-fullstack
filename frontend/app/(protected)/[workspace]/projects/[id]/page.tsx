@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   XCircle,
   Plus,
-  MoreHorizontal,
   Check,
   ChevronDown,
   Download,
@@ -36,6 +35,7 @@ import { UserAvatar } from "@/components/ui/user-avatar"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ColorPicker } from "@/components/ui/color-picker"
+import { ColumnOptions } from "@/components/projects/column-options"
 import { InlineIssueFilters } from "@/components/issues/issue-filters"
 import { BulkAssignDialog } from "@/components/dialogs/bulk-assign-dialog"
 import { CreateIssueDialog } from "@/components/dialogs/create-issue-dialog"
@@ -55,7 +55,6 @@ import {
 } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import { CONSTANTS_EN } from "@/lib/constants_en"
-import { fillText } from "@/lib/delivery/result-card"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
 import { useProjectRealtime } from "@/lib/hooks/use-project-realtime"
@@ -398,39 +397,12 @@ function BoardColumn({
           {issues.length}
         </span>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={fillText(CONSTANTS_EN.accessibility.columnOptionsOf, { name: status.name })}
-              title={CONSTANTS_EN.accessibility.columnOptions}
-              className="ml-auto flex size-6 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-0 transition-opacity hover:bg-soft hover:text-foreground focus-visible:opacity-100 group-hover/col:opacity-100 data-[state=open]:opacity-100"
-            >
-              <MoreHorizontal className="size-3.5" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem className="gap-2 text-xs" onClick={startEdit}>
-              Rename
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-2xs font-normal text-muted-foreground">Color</DropdownMenuLabel>
-            <div className="px-2 py-1.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-              <ColorPicker value={status.color} onChange={(c) => onChangeColor(status.id, c)} />
-            </div>
-            {!status.isDefault && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  className="gap-2 text-xs text-destructive focus:text-destructive"
-                  onClick={() => onDeleteStatus(status.id)}
-                >
-                  Delete
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <ColumnOptions
+          status={status}
+          onRename={startEdit}
+          onChangeColor={(color) => onChangeColor(status.id, color)}
+          onDelete={() => onDeleteStatus(status.id)}
+        />
       </div>
 
       {/* Cartes (droppable) - scroll interne par colonne */}

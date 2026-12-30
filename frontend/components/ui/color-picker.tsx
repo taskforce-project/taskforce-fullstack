@@ -42,6 +42,7 @@ export function ColorPicker({
             type="button"
             onClick={() => onChange(color)}
             aria-label={color}
+            aria-pressed={value.toLowerCase() === color.toLowerCase()}
             className={cn(
               "size-6 rounded-md border transition-all",
               value.toLowerCase() === color.toLowerCase()

@@ -328,6 +328,13 @@ export const CONSTANTS_EN = {
     },
   },
 
+  // The options of a board column
+  columnOptions: {
+    rename: "Rename",
+    color: "Color",
+    delete: "Delete",
+  },
+
   // Accessibility
   accessibility: {
     toggleTheme: "Toggle theme",
