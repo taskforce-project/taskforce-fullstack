@@ -1,9 +1,12 @@
 import { motion, type Transition } from "motion/react";
+import { useEffect, useState } from "react";
 import { Check, FileText, GitBranch, GitPullRequest, Lock, Search, Sparkles } from "lucide-react";
 
 import type { MenuArt as ArtKey } from "@/lib/site";
 import { cn } from "@/lib/utils";
 import { BrandMark } from "@/components/visuals/brand";
+import { Dial, STEPS } from "@/components/visuals/Dial";
+import { LogoMark } from "./LogoMark";
 
 /**
  * Petites scènes animées des menus de l'en-tête (carte de droite, 280 × 208). Chacune boucle seule, en CSS
@@ -18,7 +21,7 @@ const loop = (duration: number, times?: number[], extra?: Partial<Transition>): 
   ...extra,
 });
 
-/** Une petite carte blanche posée sur le panneau pastel. */
+/** Une petite carte blanche posée sur le panneau teinté. */
 function Sheet({
   className,
   style,
@@ -32,7 +35,7 @@ function Sheet({
 }
 
 function Line({ w, className }: Readonly<{ w: number; className?: string }>) {
-  return <span className={cn("block h-[5px] bg-border", className)} style={{ width: w }} />;
+  return <span className={cn("block h-[5px] rounded-full bg-block-hover", className)} style={{ width: w }} />;
 }
 
 function PlanArt() {
@@ -44,7 +47,7 @@ function PlanArt() {
           <p className="text-[7.5px] text-subtle font-medium">{c}</p>
           <div className="mt-1.5 flex flex-col gap-1">
             {Array.from({ length: i === 1 ? 1 : 2 }).map((_, k) => (
-              <div key={k} className="h-[26px] border border-black/[0.06] bg-paper p-1 rounded-md">
+              <div key={k} className="h-[26px] rounded-md bg-muted p-1.5">
                 <Line w={40} />
                 <Line w={26} className="mt-1" />
               </div>
@@ -54,11 +57,11 @@ function PlanArt() {
       ))}
       {/* la carte qui avance d'une colonne à l'autre */}
       <motion.div
-        className="absolute top-[86px] left-[24px] h-[30px] w-[64px] border border-primary bg-white p-1 shadow-md rounded-md"
+        className="absolute top-[86px] left-[24px] h-[30px] w-[64px] rounded-md bg-white p-1.5 shadow-md outline-[1.5px] outline-solid"
         animate={{ x: [0, 0, 86, 86, 172, 172, 0], y: [0, -4, -4, 0, -4, 0, 0], opacity: [1, 1, 1, 1, 1, 1, 0] }}
         transition={loop(6.4, [0, 0.12, 0.36, 0.48, 0.72, 0.9, 1])}
       >
-        <Line w={38} className="bg-primary/40" />
+        <Line w={38} className="bg-solid" />
         <Line w={24} className="mt-1" />
       </motion.div>
     </>
@@ -77,7 +80,7 @@ function AssignArt() {
       <div className="relative">
         <motion.span
           aria-hidden="true"
-          className="absolute inset-x-0 h-[28px] bg-accent"
+          className="absolute inset-x-0 h-[28px] rounded-md bg-muted"
           animate={{ y: [0, 28, 28, 0] }}
           transition={loop(4.4, [0, 0.3, 0.8, 1])}
         />
@@ -96,7 +99,7 @@ function AssignArt() {
         ))}
       </div>
       <motion.p
-        className="mt-1 flex items-center gap-1 border-t border-black/[0.06] px-2 pt-1.5 pb-1 text-[10px] text-ink-green"
+        className="mt-1 flex items-center gap-1 px-2 pt-1 pb-1 text-[10px] text-ink-green"
         animate={{ opacity: [0, 0, 1, 1, 0] }}
         transition={loop(4.4, [0, 0.38, 0.48, 0.8, 1])}
       >
@@ -109,9 +112,9 @@ function AssignArt() {
 function AskArt() {
   return (
     <>
-      <Sheet className="top-[30px] right-[20px] bg-muted px-2.5 py-1.5 text-[10.5px] shadow-none rounded-md">What is blocking 2.1?</Sheet>
+      <Sheet className="top-[30px] right-[20px] rounded-xl bg-solid px-3 py-1.5 text-[10.5px] text-solid-foreground shadow-none">What is blocking 2.1?</Sheet>
       <div className="absolute top-[70px] left-[20px] flex gap-1.5">
-        <span className="flex size-5 shrink-0 items-center justify-center bg-primary text-white">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-white text-foreground shadow-sm">
           <Sparkles className="size-3" />
         </span>
         <div className="w-[200px] bg-white p-2 shadow-float rounded-lg">
@@ -128,7 +131,7 @@ function AskArt() {
           {[150, 176, 120].map((w, i) => (
             <motion.span
               key={w}
-              className="block h-[5px] origin-left bg-border"
+              className="block h-[5px] origin-left rounded-full bg-block-hover"
               style={{ width: w, marginTop: i === 0 ? -6 : 6 }}
               animate={{ scaleX: [0, 0, 1, 1, 0] }}
               transition={loop(5, [0, 0.22 + i * 0.08, 0.34 + i * 0.08, 0.92, 1])}
@@ -159,8 +162,9 @@ function ChartArt() {
         <motion.polyline
           points={pts}
           fill="none"
-          stroke="var(--primary)"
-          strokeWidth="2"
+          stroke="var(--solid)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
           strokeLinejoin="round"
           animate={{ pathLength: [0, 1, 1, 0] }}
           transition={loop(4.6, [0, 0.45, 0.88, 1])}
@@ -168,8 +172,8 @@ function ChartArt() {
         <motion.circle
           cx="210"
           cy="18"
-          r="3.5"
-          fill="var(--primary)"
+          r="4"
+          fill="var(--solid)"
           animate={{ scale: [0, 0, 1, 1, 0], opacity: [0, 0, 1, 1, 0] }}
           transition={loop(4.6, [0, 0.42, 0.5, 0.88, 1])}
         />
@@ -189,21 +193,22 @@ function ConnectArt() {
       <svg className="absolute inset-0" viewBox="0 0 280 208" aria-hidden="true">
         {around.map((a, i) => (
           <g key={a.brand}>
-            <line x1="140" y1="96" x2={a.x + 16} y2={a.y + 16} stroke="var(--rule)" strokeWidth="1.2" strokeDasharray="3 3" />
+            <line x1="140" y1="96" x2={a.x + 16} y2={a.y + 16} stroke="var(--input)" strokeWidth="1.4" strokeDasharray="3 3" />
             <motion.circle
               r="2.5"
-              fill="var(--primary)"
+              fill="var(--solid)"
+              initial={{ cx: a.x + 16, cy: a.y + 16, opacity: 0 }}
               animate={{ cx: [a.x + 16, 140], cy: [a.y + 16, 96], opacity: [0, 1, 0] }}
               transition={loop(2.4, undefined, { delay: i * 0.6, ease: "linear" })}
             />
           </g>
         ))}
       </svg>
-      <span className="absolute top-[78px] left-[122px] flex size-9 items-center justify-center bg-primary font-mono text-[10px] font-semibold text-white shadow-md">
-        TF
+      <span className="absolute top-[78px] left-[122px] flex size-9 items-center justify-center rounded-lg bg-solid text-solid-foreground shadow-md">
+        <LogoMark wordmark={false} className="scale-[0.82]" />
       </span>
       {around.map((a) => (
-        <span key={a.brand} className="absolute flex size-8 items-center justify-center bg-white p-1.5 shadow-float rounded-md" style={{ left: a.x, top: a.y }}>
+        <span key={a.brand} className="absolute flex size-8 items-center justify-center rounded-lg bg-white p-1.5 shadow-float" style={{ left: a.x, top: a.y }}>
           <BrandMark brand={a.brand} className="size-full" />
         </span>
       ))}
@@ -212,16 +217,16 @@ function ConnectArt() {
 }
 
 function PaletteArt() {
-  const rows = ["Create issue", "Go to My Queue", "Ask AI", "Switch to dark mode"];
+  const rows = ["Create issue", "Go to My work", "Ask AI", "Switch to dark mode"];
   return (
     <Sheet className="top-[28px] left-[30px] w-[220px]">
-      <p className="flex items-center gap-1.5 border-b border-black/[0.06] px-2.5 py-2 text-[10px] text-subtle">
+      <p className="m-1 flex items-center gap-1.5 rounded-md bg-muted px-2 py-1.5 text-[10px] text-subtle">
         <Search className="size-3" /> Type a command
       </p>
-      <div className="relative p-1">
+      <div className="relative px-1 pb-1">
         <motion.span
           aria-hidden="true"
-          className="absolute inset-x-1 top-1 h-[26px] bg-accent"
+          className="absolute inset-x-1 top-0 h-[26px] rounded-md bg-block"
           animate={{ y: [0, 26, 52, 78, 0] }}
           transition={loop(5.6, [0, 0.25, 0.5, 0.75, 1], { ease: [0.22, 1, 0.36, 1] })}
         />
@@ -236,55 +241,48 @@ function PaletteArt() {
 }
 
 function RunArt() {
-  const steps = ["Assign", "Context", "Branch", "Approve", "Review"];
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setStep(STEPS.length - 1);
+      return;
+    }
+    const id = window.setInterval(() => setStep((s) => (s + 1) % STEPS.length), 1300);
+    return () => window.clearInterval(id);
+  }, []);
+  const { big, note } = [
+    { big: "6", note: "files read" },
+    { big: "4", note: "things to do" },
+    { big: "3", note: "files changed" },
+    { big: "12/12", note: "tests passed" },
+    { big: "1", note: "pull request" },
+  ][step];
   return (
-    <div className="absolute inset-x-[22px] top-[72px]">
-      <div className="relative h-px bg-rule">
-        <motion.span
-          className="absolute inset-y-[-1px] left-0 h-[3px] origin-left bg-primary"
-          style={{ width: "100%" }}
-          animate={{ scaleX: [0, 1, 1, 0] }}
-          transition={loop(5.5, [0, 0.7, 0.92, 1], { ease: "linear" })}
-        />
-      </div>
-      <div className="relative -mt-[7px] flex justify-between">
-        {steps.map((s, i) => (
-          <div key={s} className="flex flex-col items-center gap-2">
-            <motion.span
-              className="size-[13px] rounded-full border-2 border-rule bg-white"
-              animate={{ backgroundColor: ["#ffffff", "#ffffff", "#2f6bf6", "#2f6bf6", "#ffffff"], borderColor: ["#d9d6d0", "#d9d6d0", "#2f6bf6", "#2f6bf6", "#d9d6d0"] }}
-              transition={loop(5.5, [0, 0.14 * i + 0.02, 0.14 * i + 0.06, 0.92, 1], { ease: "linear" })}
-            />
-            <span className="text-[8px] text-muted-foreground font-medium">{s}</span>
-          </div>
-        ))}
-      </div>
-      <Sheet className="top-[60px] left-[30px] flex items-center gap-1.5 px-2 py-1.5 text-[9.5px]">
-        <GitPullRequest className="size-3 text-ink-green" /> Pull request #42 · ready for your review
-      </Sheet>
+    <div className="absolute top-0 left-[36px] size-[208px] rounded-full bg-white p-2.5 shadow-float">
+      <Dial active={step} big={big} note={note} />
     </div>
   );
 }
 
 function LimitsArt() {
   const rows = [
-    { t: "Read, edit and commit", s: "Allowed", c: "text-ink-green" },
-    { t: "Search the web", s: "Asks you", c: "text-ink-yellow" },
-    { t: "Run the tests", s: "By TaskForce", c: "text-ink-blue" },
-    { t: "Push or delete", s: "Never", c: "text-ink-red" },
+    { t: "Read, edit and commit", s: "Allowed", c: "bg-tint-green text-ink-green" },
+    { t: "Run an unknown command", s: "Asks you", c: "bg-tint-yellow text-ink-yellow" },
+    { t: "Run the tests", s: "By TaskForce", c: "bg-tint-sky text-ink-sky" },
+    { t: "Push or delete", s: "Never", c: "bg-tint-red text-ink-red" },
   ];
   return (
-    <Sheet className="top-[38px] left-[24px] w-[232px]">
+    <Sheet className="top-[30px] left-[24px] flex w-[232px] flex-col gap-1 p-1.5">
       {rows.map((r, i) => (
         <motion.p
           key={r.t}
-          className="flex items-center gap-2 border-b border-black/[0.06] px-2.5 py-2.5 text-[10.5px] last:border-b-0"
+          className="flex h-[32px] items-center gap-2 rounded-md bg-muted px-2.5 text-[10px]"
           animate={{ opacity: [0.35, 1, 1, 0.35] }}
           transition={loop(4.5, [0, 0.12 + i * 0.18, 0.85, 1])}
         >
           {i === rows.length - 1 ? <Lock className="size-3 text-subtle" /> : <Check className="size-3 text-subtle" />}
           {r.t}
-          <span className={cn("ml-auto text-[8px] font-medium", r.c)}>{r.s}</span>
+          <span className={cn("ml-auto rounded-full px-1.5 py-0.5 text-[8px] font-medium whitespace-nowrap", r.c)}>{r.s}</span>
         </motion.p>
       ))}
     </Sheet>
@@ -293,33 +291,35 @@ function LimitsArt() {
 
 function ApprovalArt() {
   return (
-    <Sheet className="top-[30px] left-[26px] w-[228px] border-l-2 border-shape-yellow p-2.5">
-      <p className="flex items-center gap-1.5 text-[10.5px] font-medium">
-        <BrandMark brand="claude-code" className="size-3.5" /> Claude Code asks to search the web
+    <Sheet className="top-[36px] left-[26px] w-[228px] p-3">
+      <p className="flex items-center gap-1.5 text-[10px] font-medium whitespace-nowrap">
+        <BrandMark brand="claude-code" className="size-3.5" /> Claude Code wants to run a command
       </p>
-      <p className="mt-1.5 bg-muted px-1.5 py-1 font-mono text-[9px] rounded-md">prefers-color-scheme</p>
-      <div className="mt-2 h-[3px] bg-muted">
+      <p className="mt-2 flex items-center justify-between rounded-md bg-muted px-2 py-1.5 font-mono text-[9px]">
+        npm install zod
         <motion.span
-          className="block h-full origin-left bg-shape-yellow"
-          animate={{ scaleX: [1, 0.55, 0.55, 1] }}
-          transition={loop(4.4, [0, 0.5, 0.95, 1], { ease: "linear" })}
-        />
-      </div>
-      <div className="mt-2 flex items-center gap-1.5">
-        <motion.span
-          className="inline-flex h-[22px] items-center bg-primary px-2 text-[10px] font-medium text-white"
-          animate={{ scale: [1, 1, 0.92, 1, 1] }}
-          transition={loop(4.4, [0, 0.5, 0.54, 0.58, 1])}
-        >
-          Allow
-        </motion.span>
-        <span className="inline-flex h-[22px] items-center px-2 text-[10px] shadow-[inset_0_0_0_1px_var(--input)]">Deny</span>
-        <motion.span
-          className="ml-auto flex items-center gap-1 text-[9px] text-ink-green"
+          className="flex items-center gap-1 font-sans text-ink-green"
           animate={{ opacity: [0, 0, 1, 1, 0] }}
           transition={loop(4.4, [0, 0.56, 0.62, 0.95, 1])}
         >
           <Check className="size-3" strokeWidth={3} /> Allowed
+        </motion.span>
+      </p>
+      <div className="mt-2 h-[3px] overflow-hidden rounded-full bg-muted">
+        <motion.span
+          className="block h-full origin-left rounded-full bg-shape-yellow"
+          animate={{ scaleX: [1, 0.55, 0.55, 1] }}
+          transition={loop(4.4, [0, 0.5, 0.95, 1], { ease: "linear" })}
+        />
+      </div>
+      <div className="mt-2.5 flex items-center gap-1.5">
+        <span className="inline-flex h-[24px] items-center rounded-full bg-block px-3 text-[10px] font-medium">Refuse</span>
+        <motion.span
+          className="inline-flex h-[24px] items-center rounded-full bg-solid px-3 text-[10px] font-medium whitespace-nowrap text-solid-foreground"
+          animate={{ scale: [1, 1, 0.92, 1, 1] }}
+          transition={loop(4.4, [0, 0.5, 0.54, 0.58, 1])}
+        >
+          Allow for this mission
         </motion.span>
       </div>
     </Sheet>
@@ -330,19 +330,19 @@ function PrArt() {
   return (
     <>
       <motion.div
-        className="absolute top-[34px] left-[26px] w-[228px] bg-white shadow-float rounded-lg"
+        className="absolute top-[34px] left-[26px] w-[228px] rounded-lg bg-white p-1 shadow-float"
         animate={{ y: [14, 0, 0, 14], opacity: [0, 1, 1, 0] }}
         transition={loop(4.8, [0, 0.16, 0.86, 1])}
       >
-        <p className="flex items-center gap-1.5 border-b border-black/[0.06] bg-paper px-2.5 py-2 text-[10.5px] font-medium rounded-md">
+        <p className="flex items-center gap-1.5 rounded-md bg-muted px-2 py-2 text-[10.5px] font-medium">
           <GitPullRequest className="size-3 text-ink-green" /> #42 Add dark mode
         </p>
-        <p className="flex items-center gap-2 px-2.5 py-2 text-[9.5px] text-muted-foreground">
+        <p className="flex items-center gap-2 px-2 py-1.5 text-[9.5px] text-muted-foreground">
           3 files <span className="text-ink-green">+84</span> <span className="text-ink-red">−12</span>
-          <span className="ml-auto inline-flex h-[20px] items-center bg-primary px-1.5 text-[9.5px] font-medium text-white">Review</span>
+          <span className="ml-auto inline-flex h-[22px] items-center rounded-full bg-solid px-2.5 text-[9.5px] font-medium text-solid-foreground">Review</span>
         </p>
       </motion.div>
-      <span className="absolute top-[128px] left-[26px] flex items-center gap-1.5 bg-white px-2 py-1.5 text-[9.5px] shadow-float rounded-md">
+      <span className="absolute top-[128px] left-[26px] flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1.5 text-[9.5px] shadow-float">
         <BrandMark brand="github-copilot" className="size-3.5" /> Opened by GitHub Copilot
       </span>
     </>
@@ -350,25 +350,29 @@ function PrArt() {
 }
 
 function DownloadArt() {
-  const oses = ["macOS", "Windows", "Linux"];
+  const oses = [
+    { t: "Windows", brand: "windows" as const },
+    { t: "Linux", brand: "linux" as const },
+    { t: "macOS", brand: "macos" as const },
+  ];
   return (
     <>
       {oses.map((o, i) => (
         <motion.span
-          key={o}
-          className="absolute top-[44px] flex h-[64px] w-[70px] flex-col items-center justify-center gap-1 bg-white text-[10px] shadow-float rounded-lg"
+          key={o.t}
+          className="absolute top-[44px] flex h-[64px] w-[70px] flex-col items-center justify-center gap-1.5 rounded-lg bg-white text-[10px] shadow-float"
           style={{ left: 26 + i * 80 }}
           animate={{ y: [0, -5, 0] }}
           transition={loop(3, undefined, { delay: i * 0.25 })}
         >
-          <span className="size-2 rounded-full bg-primary" />
-          {o}
+          <BrandMark brand={o.brand} className="h-5 w-auto" />
+          {o.t}
         </motion.span>
       ))}
       <Sheet className="top-[132px] left-[26px] w-[228px] px-2.5 py-2">
         <p className="text-[9.5px] text-muted-foreground">TaskForce for your system</p>
-        <div className="mt-1.5 h-[4px] bg-muted">
-          <motion.span className="block h-full origin-left bg-primary" animate={{ scaleX: [0, 1, 1] }} transition={loop(3.6, [0, 0.8, 1])} />
+        <div className="mt-1.5 h-[4px] overflow-hidden rounded-full bg-muted">
+          <motion.span className="block h-full origin-left rounded-full bg-solid" animate={{ scaleX: [0, 1, 1] }} transition={loop(3.6, [0, 0.8, 1])} />
         </div>
       </Sheet>
     </>
@@ -378,19 +382,19 @@ function DownloadArt() {
 function ReleasesArt() {
   const rows = [
     { v: "Latest", d: "Agents ask before acting" },
-    { v: "Previous", d: "Whole workspaces, web to desktop" },
+    { v: "Previous", d: "Whole workspaces" },
     { v: "Earlier", d: "Analytics: workload" },
   ];
   return (
-    <Sheet className="top-[34px] left-[26px] w-[228px]">
+    <Sheet className="top-[38px] left-[26px] flex w-[228px] flex-col gap-1 p-1.5">
       {rows.map((r, i) => (
         <motion.p
           key={r.v}
-          className="flex items-center gap-2 border-b border-black/[0.06] px-2.5 py-2.5 text-[10px] last:border-b-0"
+          className="flex h-[34px] items-center gap-2 rounded-md bg-muted px-2.5 text-[10px]"
           animate={{ x: [8, 0, 0, 8], opacity: [0, 1, 1, 0] }}
           transition={loop(4.6, [0, 0.12 + i * 0.1, 0.86, 1])}
         >
-          <span className={cn("text-[8px] font-medium", i === 0 ? "text-ink-blue" : "text-subtle")}>{r.v}</span>
+          <span className={cn("rounded-full px-1.5 py-0.5 text-[8px] font-medium", i === 0 ? "bg-solid text-solid-foreground" : "bg-block text-muted-foreground")}>{r.v}</span>
           <span className="text-muted-foreground">{r.d}</span>
         </motion.p>
       ))}
@@ -403,9 +407,9 @@ function SourceArt() {
     <Sheet className="top-[30px] left-[26px] w-[228px] p-2.5">
       <p className="flex items-center gap-1.5 text-[10.5px] font-medium">
         <BrandMark brand="github" className="size-3.5" /> taskforce-fullstack
-        <span className="ml-auto bg-tint-sky px-1.5 py-0.5 text-[8px] text-ink-sky font-medium rounded-md">AGPL-3.0</span>
+        <span className="ml-auto rounded-full bg-tint-sky px-1.5 py-0.5 text-[8px] font-medium text-ink-sky">AGPL-3.0</span>
       </p>
-      <div className="mt-2.5 flex flex-col gap-1.5 bg-paper p-2 font-mono text-[8.5px] text-muted-foreground">
+      <div className="mt-2.5 flex flex-col gap-1.5 rounded-md bg-muted p-2 font-mono text-[8.5px] text-muted-foreground">
         {["frontend/", "backend/", "taskforce-runner/", "landing-page/"].map((d, i) => (
           <motion.p
             key={d}

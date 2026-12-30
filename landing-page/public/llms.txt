@@ -1,8 +1,8 @@
 # TaskForce
 
-> TaskForce is a free, open source desktop app (Windows and Linux, macOS soon) to plan your projects and hand tasks to AI coding agents such as Claude Code and GitHub Copilot, while you keep the final say. On Windows, it is on the Microsoft Store: https://apps.microsoft.com/detail/9PFC2ML6X5SF
+> TaskForce is a free, open source desktop app (Windows and Linux, macOS soon) to plan your projects and hand work to AI coding agents such as Claude Code and GitHub Copilot. When Claude Code works on your computer, you can show anyone what it did and what you allowed: each of its missions leaves a record that others can check. A task given to Copilot leaves no such record. On Windows, it is on the Microsoft Store: https://apps.microsoft.com/detail/9PFC2ML6X5SF
 
-You write your issues in TaskForce. When an issue is ready, you assign it to an agent. The agent reads the issue and its comments, searches your workspace's knowledge for the decisions that relate to it, works on its own branch, asks before any action outside its limits, and comes back with a pull request, or a comment when there is no code. Nothing is merged without you.
+You write your issues in TaskForce. When an issue is ready, you assign it to an agent. Claude Code works on your computer: it reads the issue and its comments, searches your workspace's knowledge for the decisions that relate to it, works on its own branch, asks before any action your rules don't cover, and comes back with a pull request, or a comment when there is no code. GitHub Copilot works in GitHub's cloud, from the issue's title and description: TaskForce follows its task and shows you the pull request it opens. Nothing is merged without you.
 
 TaskForce needs no account: the first time you open the app, you type your name and start. Your projects stay in a folder on your computer, and the app sends no usage data. The AI can run on a local model through Ollama, or on any OpenAI-compatible API key you choose. Without AI, the project management features keep working. The app is made for one person: there is no sync between computers. To move a workspace to another computer, download its file in Settings and import it there.
 
@@ -12,7 +12,7 @@ TaskForce needs no account: the first time you open the app, you type your name 
 - [Agents](https://taskforce-project.fr/agents): How a run works with Claude Code or GitHub Copilot, what an agent can touch, and what each one needs.
 - [Security](https://taskforce-project.fr/security): Where the data lives, what can leave the computer and when, and how to report a vulnerability.
 - [Download](https://taskforce-project.fr/download): The current release, system requirements, AI options and release notes.
-- [Check a mission's record](https://taskforce-project.fr/proof): An example of the record TaskForce keeps of an agent's mission, chained by hashes. Change it, and check it again in the browser with the same verifier as the app.
+- [Check a mission's record](https://taskforce-project.fr/proof): An example of the record TaskForce keeps of a Claude Code mission, chained by hashes. Change it, and check it again in the browser with the same verifier as the app.
 - [The web app](https://taskforce-project.fr/migrate): The hosted web app went offline on 17 November 2026, and its accounts and projects can't be restored. TaskForce is a desktop app; the page shows how to move a workspace from one computer to another with its file, which also imports a workspace file exported from the web app.
 - [Code signing policy](https://taskforce-project.fr/code-signing-policy): How the desktop app is built and published, whether its installers are signed, and how to check a download.
 

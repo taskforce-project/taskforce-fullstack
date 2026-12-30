@@ -2,6 +2,8 @@ import { motion } from "motion/react";
 import { MousePointer2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
+import { Chip } from "../app";
+import { LogoMark } from "@/components/nav/LogoMark";
 import { cn } from "@/lib/utils";
 
 /**
@@ -56,7 +58,7 @@ export function useSequence(durations: readonly number[], playing = true, reduce
   return step;
 }
 
-/** Petite fenêtre d'app : barre de titre à trois pastilles, contenu blanc, ombre de fenêtre. */
+/** Petite fenêtre d'app : un cadre teinté qui porte le titre, et le panneau blanc posé dedans. */
 export function MiniWindow({
   title = "TaskForce",
   className,
@@ -65,23 +67,18 @@ export function MiniWindow({
   children,
 }: Readonly<{ title?: string; className?: string; style?: CSSProperties; bodyClassName?: string; children: ReactNode }>) {
   return (
-    <div className={cn("absolute flex flex-col overflow-hidden rounded-xl bg-white shadow-window", className)} style={style}>
-      <div className="flex h-8 shrink-0 items-center border-b border-black/[0.06] bg-paper px-3">
-        <span className="flex gap-1.5" aria-hidden="true">
-          <span className="size-2.5 rounded-full bg-shape-red/80" />
-          <span className="size-2.5 rounded-full bg-shape-yellow/80" />
-          <span className="size-2.5 rounded-full bg-shape-green/80" />
-        </span>
-        <span className="mx-auto pr-10 text-[11px] font-medium text-subtle">{title}</span>
-      </div>
-      <div className={cn("relative min-h-0 flex-1", bodyClassName)}>{children}</div>
+    <div className={cn("absolute flex flex-col rounded-2xl bg-app p-1.5 pt-0 shadow-window", className)} style={style}>
+      <p className="flex h-9 shrink-0 items-center gap-1.5 px-2 text-[12px] font-medium">
+        <LogoMark wordmark={false} className="origin-left scale-[0.8]" /> {title}
+      </p>
+      <div className={cn("relative min-h-0 flex-1 rounded-xl bg-white shadow-md", bodyClassName)}>{children}</div>
     </div>
   );
 }
 
 /** Un trait de texte (paragraphe esquissé). */
 export function Line({ w, className }: Readonly<{ w: number | string; className?: string }>) {
-  return <span className={cn("block h-[6px] rounded-full bg-border", className)} style={{ width: w }} />;
+  return <span className={cn("block h-[6px] rounded-full bg-block-hover", className)} style={{ width: w }} />;
 }
 
 /** Curseur animé, positionné dans les coordonnées de la scène. */
@@ -98,27 +95,20 @@ export function Cursor({ x, y, press = false, show = true }: Readonly<{ x: numbe
   );
 }
 
-/** Pastille de statut aux couleurs de l'app. */
-export function Status({ tone, children }: Readonly<{ tone: "todo" | "progress" | "review" | "done" | "blocked"; children: ReactNode }>) {
-  const cls = {
-    todo: ["bg-muted text-muted-foreground", "bg-subtle"],
-    progress: ["bg-tint-yellow text-ink-yellow", "bg-shape-yellow"],
-    review: ["bg-tint-pink text-ink-pink", "bg-shape-pink"],
-    done: ["bg-tint-green text-ink-green", "bg-shape-green"],
-    blocked: ["bg-tint-red text-ink-red", "bg-shape-red"],
-  }[tone];
+/** Pastille d'état aux couleurs de l'app. */
+export function Status({ tone, children }: Readonly<{ tone: "todo" | "progress" | "waiting" | "done" | "blocked"; children: ReactNode }>) {
+  const tint = { todo: "plain", progress: "sky", waiting: "yellow", done: "green", blocked: "red" } as const;
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap", cls[0])}>
-      <span className={cn("size-1.5 rounded-full", cls[1])} />
+    <Chip tone={tint[tone]} className="h-[22px] px-2 text-[11px]">
       {children}
-    </span>
+    </Chip>
   );
 }
 
 /** Pastille ronde à initiales (une personne). */
 export function Person({ initials = "Y", className }: Readonly<{ initials?: string; className?: string }>) {
   return (
-    <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-full bg-shape-pink text-[8.5px] font-semibold text-white", className)}>
+    <span className={cn("flex size-5 shrink-0 items-center justify-center rounded-full bg-tint-pink text-[9px] font-semibold text-ink-pink", className)}>
       {initials}
     </span>
   );

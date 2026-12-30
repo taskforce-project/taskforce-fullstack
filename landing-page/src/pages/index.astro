@@ -1,7 +1,8 @@
 ---
 /**
  * Accueil. Structure variée, façon duna.com, cluely.com et dust.tt : héros sur une peinture avec l'app au travail,
- * logos en défilé, manifeste en trois colonnes, deux cartes en paire (l'issue, puis l'agent), bande peinte pleine
+ * logos en défilé, le dossier d'une mission et son contrôle (la promesse du titre, qui mène à /proof), manifeste en
+ * trois colonnes, deux cartes en paire (l'issue, puis l'agent), bande peinte pleine
  * largeur, trois cartes « contrôle », bandeau open source, FAQ, appel final. Tout ce qui est montré existe dans l'app ;
  * le Brain OS n'a plus d'écran depuis la 1.5.0 (le moteur reste : les agents y cherchent le contexte d'une tâche).
  */
@@ -17,8 +18,10 @@ import PaintBand from "@/components/site/PaintBand.astro";
 import Pill from "@/components/site/Pill.astro";
 import RuleColumns, { type RuleItem } from "@/components/site/RuleColumns.astro";
 import HeroApp from "@/components/visuals/HeroApp";
+import RecordArt, { type RecordLine } from "@/components/visuals/RecordArt";
 import { BrandMark } from "@/components/visuals/brand";
 import { BRANDS, type BrandKey } from "@/lib/brands";
+import example from "@/lib/evidence/example-mission-2.json";
 import { getDesktopRelease } from "@/lib/release";
 import { LINKS } from "@/lib/site";
 
@@ -26,18 +29,32 @@ const release = await getDesktopRelease();
 
 const WORKS_WITH: BrandKey[] = ["claude-code", "github-copilot", "github", "ollama", "openai", "mistral", "mcp", "plane"];
 
+/** Quatre événements du dossier d'exemple de /proof, avec leur vraie empreinte. */
+const RECORD_LINES: RecordLine[] = (
+  [
+    { seq: 9, what: "Edited src/components/footer.tsx", value: "Allowed by a rule", tone: "plain" },
+    { seq: 17, what: "Asked to read a web page", value: "Allowed by you, once", tone: "green" },
+    { seq: 24, what: "TaskForce ran the tests", value: "48 of 48 passed", tone: "green" },
+    { seq: 29, what: "The pull request", value: "Merged by you", tone: "plain" },
+  ] as const
+).map((line) => {
+  const event = example.events.find((e) => e.seq === line.seq);
+  if (!event) throw new Error(`The example record has no event ${line.seq}.`);
+  return { ...line, hash: event.hash.replace("sha256:", "").slice(0, 8) };
+});
+
 const PROMISES: RuleItem[] = [
   {
     icon: FileSearch,
     tint: "bg-tint-green text-ink-green",
     title: "Context comes with the task",
-    text: "Before they start, agents search your workspace's knowledge for the decisions and conventions that relate to the task.",
+    text: "Before it starts, Claude Code searches your workspace's knowledge for the decisions and conventions that relate to the task.",
   },
   {
     icon: Eye,
     tint: "bg-tint-blue text-ink-blue",
     title: "Every step in plain sight",
-    text: "Follow what the agent reads, edits and runs, live, on the issue it is working on.",
+    text: "Follow what Claude Code reads, edits and runs, live, on the issue it is working on.",
   },
   {
     icon: ShieldCheck,
@@ -66,7 +83,7 @@ const FAQ: FaqItem[] = [
   },
   {
     q: "Can an agent break things on my computer?",
-    a: "Each run works in its own copy, on its own branch, under your rules. What they don't allow, like a web search or an unknown command, waits for you to allow or deny it, and is denied if you don't answer. The agent never runs the project's scripts: TaskForce runs the tests. Agents never delete anything in TaskForce, and nothing is merged without you.",
+    a: "Each run works in its own copy, on its own branch, under your rules. What they don't cover, like installing a package, waits for you to allow or refuse it, and is refused if you don't answer. TaskForce runs the project's tests once the agent is done: the agent can't start them itself with npm test or npm run. Agents never delete anything in TaskForce, and nothing is merged without you.",
     link: { label: "How agents work", href: "/agents" },
   },
   {
@@ -82,25 +99,24 @@ const FAQ: FaqItem[] = [
 ---
 
 <BaseLayout
-  title="TaskForce: plan your work and hand it to AI agents, from your desktop"
-  description="A free, open source desktop app to plan your work and hand tasks to Claude Code or GitHub Copilot. It runs on your computer and asks before anything risky."
+  title="TaskForce: hand the work to AI, keep the proof"
+  description="Show anyone what the AI did and what you allowed, with a record they can check. A free, open source desktop app for Windows and Linux."
   software
   softwareVersion={release?.version}
 >
   {/* ───────── Héros : la promesse sur une peinture, l'app au travail posée dessus ───────── */}
-  <section class="relative isolate -mt-16 overflow-hidden pt-16">
-    <Backdrop name="home" class="inset-x-0 top-0 h-[1040px] sm:h-[1240px]" fade veil="top" priority />
+  <section class="on-paint relative isolate -mt-16 overflow-hidden pt-16 pb-20 sm:pb-24">
+    <Backdrop name="home" class="inset-x-0 top-0 h-[1220px] max-h-full sm:h-[1240px]" fade veil="top" priority />
     <div class="container-wide relative flex flex-col items-center pt-20 text-center sm:pt-24 lg:pt-28">
-      <span class="anim-fade-up"><Pill tone="glass">Free and open source · Windows, Linux · macOS soon</Pill></span>
+      <span class="anim-fade-up"><Pill tone="glass">A free, open source desktop app</Pill></span>
       <h1 class="t-display mt-8" data-words="load" style="--d: 120ms">
-        <span class="block">Delegate to AI agents.</span>
-        <span class="block">Keep the <span class="t-word">final say.</span></span>
+        <span class="block">Hand the work to AI.</span>
+        <span class="block">Keep the proof.</span>
       </h1>
-      <p class="t-lead anim-fade-up mt-8 max-w-[40rem] text-foreground/75" style="--d: 140ms">
-        TaskForce is a desktop app to plan your work and hand it to Claude Code or GitHub Copilot. Agents work on their
-        own branch, ask before anything risky, and never merge without you.
+      <p class="t-lead anim-fade-up mt-8 max-w-[40rem]" style="--d: 140ms">
+        Show anyone what it did and what you allowed, with a record they can check.
       </p>
-      <HeroDownload class="anim-fade-up mt-10" align="center" secondary={{ label: "See how it works", href: "#how" }} />
+      <HeroDownload class="anim-fade-up mt-10" align="center" secondary={{ label: "Check a record yourself", href: "/proof" }} />
     </div>
     <div class="container-wide anim-fade-up relative mt-14 sm:mt-16" style="--d: 260ms">
       <div data-tilt>
@@ -110,7 +126,7 @@ const FAQ: FaqItem[] = [
   </section>
 
   {/* ───────── Les outils, avec leurs vrais logos ───────── */}
-  <section class="pt-20 sm:pt-24">
+  <section>
     <div class="container-site">
       <p class="text-center text-[15px] text-muted-foreground" data-reveal>Works with the agents and tools you already use</p>
       <div class="marquee mt-9" data-reveal style="--d: 80ms">
@@ -127,6 +143,35 @@ const FAQ: FaqItem[] = [
               </ul>
             ))
           }
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {/* ───────── La preuve : le dossier d'une mission et son contrôle, qui mène à /proof ───────── */}
+  <section id="record" class="scroll-mt-16 pt-24 sm:pt-32">
+    <div class="container-site">
+      <div class="duo grid gap-2.5 p-2.5 lg:grid-cols-[1fr_1.08fr]" data-reveal>
+        <div class="flex flex-col items-start justify-center px-5 py-9 sm:px-9 sm:py-12 lg:py-16 lg:pr-10">
+          <h2 class="t-h2" data-words>
+            <span class="block">Every Claude Code mission leaves a record.</span>
+            <span class="t-word block">Anyone can check it.</span>
+          </h2>
+          <p class="t-lead mt-6 max-w-lg">
+            When Claude Code works on your computer, TaskForce writes down what it did, what you allowed and how the tests
+            went, each line chained to the one before. Change one, and the check shows where.
+          </p>
+          <a href="/proof" class="btn btn-primary btn-lg mt-9">
+            Try to change a record <ArrowRight aria-hidden="true" />
+          </a>
+          <p class="t-small mt-4">
+            In your browser, on an example. Nothing is sent. Read also{" "}
+            <a href="/proof#limits" class="link-inline">what a record does not show</a>.
+          </p>
+        </div>
+        <div class="duo-stage flex items-center justify-center px-3 py-8 sm:px-10 sm:py-14">
+          <Backdrop name="end" class="inset-0" parallax={0} sizes="(min-width: 1024px) 50vw, 100vw" />
+          <div class="relative w-full max-w-[440px]"><RecordArt client:visible lines={RECORD_LINES} changedSeq={17} /></div>
         </div>
       </div>
     </div>
@@ -157,14 +202,14 @@ const FAQ: FaqItem[] = [
       </div>
       <div class="mt-12 grid gap-5 lg:grid-cols-2">
         <DuoCard
-          accent
+          paint="home"
           title="You write the issue"
-          text="Plan it on the board or in a cycle, the way you deliver. Its description and comments go to the agent with it."
+          text="Plan it on the board or in a cycle, the way you deliver. Its description goes to the agent with it."
           art="board"
         />
         <DuoCard
           title="An agent does the work"
-          text="Assign it to Claude Code or GitHub Copilot, then follow each file it reads and each command it runs, on the issue."
+          text="Assign it to Claude Code, and follow each file it reads and each command it runs, on the issue. Or to GitHub Copilot, in GitHub's cloud."
           art="live"
           delay={100}
         />
@@ -175,11 +220,11 @@ const FAQ: FaqItem[] = [
   {/* ───────── Bande peinte : tout reste sur l'ordinateur ───────── */}
   <PaintBand bg="band" label="Local first">
     <Fragment slot="title">Your work stays <span class="t-word">on your computer.</span></Fragment>
-    <p class="t-lead mt-6 max-w-2xl text-foreground/80" data-reveal style="--d: 140ms">
+    <p class="t-lead mt-6 max-w-2xl" data-reveal style="--d: 140ms">
       Your projects live in a folder on your disk, not on our servers. The AI can run on your own machine, nothing
       leaves unless you connect it, and the app sends no usage data.
     </p>
-    <a href="/security" class="btn btn-secondary mt-9" data-reveal style="--d: 200ms">
+    <a href="/security" class="btn btn-outline mt-9" data-reveal style="--d: 200ms">
       How TaskForce protects your work <ArrowRight aria-hidden="true" />
     </a>
   </PaintBand>
@@ -189,12 +234,12 @@ const FAQ: FaqItem[] = [
     <div class="container-site">
       <div class="flex flex-col items-center text-center">
         <h2 class="t-h2 max-w-3xl" data-words>Stay in control <span class="t-word">without watching every step.</span></h2>
-        <p class="t-lead mt-6 max-w-2xl" data-reveal style="--d: 250ms">Agents ask before anything outside their limits, and their work comes back to you.</p>
+        <p class="t-lead mt-6 max-w-2xl" data-reveal style="--d: 250ms">On your computer, the agent asks before anything outside its limits. Its work comes back to you.</p>
       </div>
       <div class="mt-14 grid gap-x-6 gap-y-12 sm:mt-16 md:grid-cols-3">
         <BentoCard
-          title="Approve or deny"
-          text="What your rules don't allow, like a web search, waits for your answer. No answer in 10 minutes means no."
+          title="Allow or refuse"
+          text="What your rules don't cover, like installing a package, waits for your answer. No answer in 10 minutes means no."
           art="approve"
           tone="yellow"
         />
@@ -207,16 +252,11 @@ const FAQ: FaqItem[] = [
         />
         <BentoCard
           title="You merge"
-          text="TaskForce never merges anything. The final call is always yours."
+          text="TaskForce merges nothing on its own. The final call is always yours."
           art="merge"
           tone="green"
           delay={180}
         />
-      </div>
-      <div class="mt-12 flex justify-center" data-reveal>
-        <a href="/proof" class="link-arrow text-[15px]">
-          See the record a mission leaves, and try to change it <ArrowRight className="size-4" aria-hidden="true" />
-        </a>
       </div>
     </div>
   </section>
@@ -224,14 +264,14 @@ const FAQ: FaqItem[] = [
   {/* ───────── Confiance : le code est ouvert (bandeau gris, sceaux à droite, façon Duna) ───────── */}
   <section class="pb-24 sm:pb-32">
     <div class="container-site">
-      <div class="card grid items-center gap-10 p-8 sm:p-12 lg:grid-cols-[1fr_auto] lg:gap-16 lg:p-14">
+      <div class="card grid items-center gap-10 rounded-2xl p-8 sm:p-12 lg:grid-cols-[1fr_auto] lg:gap-16 lg:p-14">
         <div data-reveal>
           <h2 class="t-h2" data-words>Open source, <span class="t-word">from the first line.</span></h2>
           <p class="t-lead mt-5 max-w-xl">
             Every part of TaskForce is published under the AGPL-3.0 license. Read how it handles your data, build it
             yourself, or adapt it for your company.
           </p>
-          <a href={LINKS.github} target="_blank" rel="noopener" class="btn btn-secondary btn-lg mt-8">
+          <a href={LINKS.github} target="_blank" rel="noopener" class="btn btn-outline btn-lg mt-8">
             <BrandMark brand="github" className="size-[18px]" />
             Read the code on GitHub
           </a>
@@ -239,16 +279,15 @@ const FAQ: FaqItem[] = [
         <ul class="flex flex-wrap justify-start gap-4 lg:justify-end">
           {
             [
-              { t: "AGPL-3.0", d: "Open source", dot: "bg-shape-blue" },
-              { t: "Free", d: "No subscription", dot: "bg-shape-green" },
-              { t: "No telemetry", d: "No usage data sent", dot: "bg-shape-pink" },
+              { t: "AGPL-3.0", d: "Open source" },
+              { t: "Free", d: "No subscription" },
+              { t: "No telemetry", d: "No usage data sent" },
             ].map((s, i) => (
               <li
-                class="flex size-32 flex-col items-center justify-center rounded-full bg-white text-center shadow-sm ring-1 ring-black/5"
+                class="flex size-32 flex-col items-center justify-center rounded-full bg-white text-center shadow-md"
                 data-reveal
                 style={`--d: ${150 + i * 120}ms`}
               >
-                <span class={`mb-2 size-2.5 rounded-full ${s.dot}`} />
                 <span class="text-[17px] font-medium tracking-[-0.02em]">{s.t}</span>
                 <span class="mt-1 text-[12.5px] text-muted-foreground">{s.d}</span>
               </li>

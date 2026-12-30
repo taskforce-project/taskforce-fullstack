@@ -1,36 +1,53 @@
 @import "tailwindcss";
 
 /*
- * Site TaskForce (app desktop). Structure façon duna.com, cluely.com et dust.tt : de vraies peintures en fond
- * (héros, bandes, appel final), des sections variées, beaucoup d'air. Coins modestes, filets et ombres presque
- * invisibles (comme les maquettes de Cluely), boutons en pilule. Couleurs = celles du portfolio et de l'app :
- * cobalt #2F6BF6 pour l'action, la palette des formes (bleu, ciel, rose, jaune, vert, lime, rouge). Site en clair.
+ * Site TaskForce (app desktop), au style de l'app : des surfaces douces plutôt que des filets (fond `canvas` teinté,
+ * panneaux blancs, blocs gris lavande), des coins modestes, le noir plein pour l'action et l'endroit où l'on est, une
+ * seule fois par zone. Le bleu #2F6BF6 reste la marque : liens, repère du clavier, sélection de texte. Le halo de
+ * couleur n'apparaît que sur le bouton principal qu'on touche et sur ce qui travaille en ce moment. Les fonds restent
+ * de vraies peintures (héros, bandes, appel final). Site en clair. Contrastes AA calculés, pas estimés.
  */
 
 :root {
-  --background: #ffffff;
-  --foreground: #191715; /* noir chaud */
-  --muted: #f4f3f1; /* fond discret, gris chaud */
-  --muted-foreground: #57534d; /* texte secondaire */
-  --subtle: #736e67; /* texte tertiaire */
-  --paper: #faf9f7; /* papier doux */
-  --card: #f5f4f0; /* panneau gris chaud (cartes d'illustration de Duna) */
-  --primary: #2f6bf6; /* cobalt TaskForce ; texte blanc dessus = 4,6:1 */
-  --primary-hover: #1f57e0;
+  --canvas: #f7f8fc; /* la page */
+  --app: #f1f3f8; /* le cadre de l'app dessinée (HeroApp, vignettes) */
+  --background: #ffffff; /* panneaux, cartes, boutons posés sur une peinture */
+  --block: #e9ebf3; /* bloc gris lavande : bouton secondaire, touche, étiquette neutre */
+  --block-hover: #dde0eb;
+  --foreground: #14161c;
+  --muted: #f4f5f9; /* bloc discret */
+  --muted-foreground: #4b5060; /* texte secondaire */
+  --subtle: #646a7a; /* texte tertiaire : 4,5:1 au moins jusque sur --block */
+  --on-paint: #1e2028; /* texte sur une peinture : lisible jusque sur ses traits sombres */
+  --on-paint-soft: #3a3e4b; /* seconde moitié d'un grand titre sur une peinture */
+  --paper: #f4f5f9;
+  --card: #eceef4; /* panneau d'illustration, pied de page */
+  --solid: #14161c; /* le noir plein : l'action, l'endroit où l'on est */
+  --solid-foreground: #ffffff;
+  --primary: #2f6bf6; /* la marque : liens, repère du clavier, sélection */
   --primary-foreground: #ffffff;
-  --accent: #eef3ff;
+  --accent: #e9f0ff;
   --accent-foreground: #1e4fc4;
-  --border: #e9e7e3;
-  --input: #dcdad5;
-  --rule: #e2dfda;
-  --destructive: #b8321a;
+  --border: #e2e4ed;
+  --input: #cfd3e0;
+  --rule: #dfe2ec;
+  --destructive: #a52d17;
+
+  /* Le halo : bouton principal qu'on touche, étape en cours. Jamais un décor. */
+  --tick: #a9aebd;
+  --glow-a: #ff9a3d;
+  --glow-b: #4cc3ff;
+  --glow-c: #2f6bf6;
+  --glow-d: #ffc65a;
+  --halo: conic-gradient(from 210deg, var(--glow-a), var(--glow-d), var(--glow-b), var(--glow-c), var(--glow-a));
 
   /* Sombre réservé aux petits aperçus (thème sombre de l'app dans une vignette). */
-  --night: #070a16;
-  --night-2: #0b0e19;
-  --night-border: #242a40;
-  --night-foreground: #f3f2f0;
-  --night-muted: #aeb2c0;
+  --night: #0a0c11;
+  --night-2: #13161d;
+  --night-block: #212632;
+  --night-border: #252a36;
+  --night-foreground: #f2f3f7;
+  --night-muted: #b4b9c8;
 
   --shape-blue: #2f6bf6;
   --shape-red: #e14322;
@@ -40,39 +57,46 @@
   --shape-pink: #f99bc3;
   --shape-sky: #a9c6ff;
 
-  --tint-blue: #eef3ff;   --ink-blue: #1e4fc4;
-  --tint-red: #fff0ec;    --ink-red: #b8321a;
-  --tint-green: #eef7f1;  --ink-green: #2d6b45;
-  --tint-lime: #f7fce3;   --ink-lime: #4b6412;
-  --tint-yellow: #fff6de; --ink-yellow: #8a5300;
-  --tint-pink: #fff1f6;   --ink-pink: #a3336c;
-  --tint-sky: #f0f5ff;    --ink-sky: #2a55b0;
+  /* États : fond teinté et encre lisible (6:1 au moins). */
+  --tint-blue: #e9f0ff;   --ink-blue: #1e4fc4;
+  --tint-red: #ffece6;    --ink-red: #a52d17;
+  --tint-green: #e8f5ee;  --ink-green: #23623d;
+  --tint-lime: #f1f7d9;   --ink-lime: #4b6412;
+  --tint-yellow: #fff4dc; --ink-yellow: #7d4b00;
+  --tint-pink: #fdeef5;   --ink-pink: #96305f;
+  --tint-sky: #e9f0ff;    --ink-sky: #2450ae;
 
-  --shadow-sm: 0 1px 2px #1917150a;
-  --shadow-md: 0 4px 12px -4px #19171512, 0 1px 2px #1917150a;
-  --shadow-lg: 0 16px 40px -16px #1917151f, 0 2px 6px -2px #1917150d;
-  --shadow-xl: 0 30px 60px -24px #19171530;
-  /* Fenêtre d'app (héros, vignettes) : un filet presque invisible, une ombre large et douce. */
-  --shadow-window: 0 0 0 1px #1917150d, 0 2px 4px -2px #1917150f, 0 24px 56px -28px #19171538;
+  /* Ombres larges et douces, avec leur filet presque invisible : une carte n'a pas besoin de bordure. */
+  --shadow-sm: 0 1px 2px #1a1f3312, 0 0 0 1px #1a1f330a;
+  --shadow-md: 0 1px 2px #1a1f330d, 0 10px 28px -14px #1a1f3333, 0 0 0 1px #1a1f330a;
+  --shadow-lg: 0 2px 6px -2px #1a1f3314, 0 20px 44px -20px #1a1f3340, 0 0 0 1px #1a1f330a;
+  --shadow-xl: 0 2px 6px -2px #1a1f331a, 0 32px 64px -28px #1a1f334d, 0 0 0 1px #1a1f3312;
+  /* Fenêtre d'app (héros, vignettes). */
+  --shadow-window: 0 0 0 1px #1a1f3312, 0 2px 6px -2px #1a1f331a, 0 36px 80px -36px #1a1f3357;
   /* Petite carte posée sur un panneau (scènes animées, menus). */
-  --shadow-float: 0 0 0 1px #1917150a, 0 1px 2px #1917150a, 0 8px 20px -10px #19171524;
-  --shadow-key: inset 0 -2px 0 rgba(0, 0, 0, 0.16);
+  --shadow-float: 0 0 0 1px #1a1f330a, 0 1px 2px #1a1f330d, 0 8px 20px -10px #1a1f332e;
 
-  /* Rayons modestes (rounded-sm/md/lg/xl) ; les grands panneaux prennent rounded-2xl (16 px). Boutons et
-     étiquettes restent en pilule. */
+  /* Rayons modestes : 6 px les petites pièces, 10 les contrôles, 14 les cartes et panneaux, 20 les fenêtres et les
+     très grands panneaux. Un coin intérieur est plus petit que celui qui l'entoure. Boutons et étiquettes en pilule. */
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
   --radius-xl: 14px;
+  --radius-2xl: 20px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
-
-  /* Grain léger posé sur les dégradés (l'effet peint des ciels de Duna et Trajectory). */
-  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.25, 1.12); /* une légère élasticité, 160 à 220 ms */
 }
 
 @theme inline {
+  --color-glow-b: var(--glow-b);
+  --color-canvas: var(--canvas);
+  --color-app: var(--app);
   --color-background: var(--background);
+  --color-block: var(--block);
+  --color-block-hover: var(--block-hover);
+  --color-solid: var(--solid);
+  --color-solid-foreground: var(--solid-foreground);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
@@ -80,7 +104,6 @@
   --color-paper: var(--paper);
   --color-card: var(--card);
   --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -91,6 +114,7 @@
 
   --color-night: var(--night);
   --color-night-2: var(--night-2);
+  --color-night-block: var(--night-block);
   --color-night-border: var(--night-border);
   --color-night-foreground: var(--night-foreground);
   --color-night-muted: var(--night-muted);
@@ -127,14 +151,15 @@
   --shadow-xl: var(--shadow-xl);
   --shadow-window: var(--shadow-window);
   --shadow-float: var(--shadow-float);
-  --shadow-key: var(--shadow-key);
 
   --radius-sm: var(--radius-sm);
   --radius-md: var(--radius-md);
   --radius-lg: var(--radius-lg);
   --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
 
   --ease-out: var(--ease-out);
+  --ease-spring: var(--ease-spring);
 }
 
 @layer base {
@@ -144,7 +169,7 @@
   }
 
   body {
-    background: var(--background);
+    background: var(--canvas);
     color: var(--foreground);
     font-family: var(--font-sans);
     font-size: 16px;
@@ -299,9 +324,20 @@
     line-height: 1.4;
     color: var(--subtle);
   }
-  /* Le mot clé d'un titre : la couleur d'accent. */
+  /* La seconde moitié d'un titre : un ton plus doux, sans couleur (le bleu est réservé aux liens). */
   .t-word {
-    color: var(--primary);
+    color: var(--subtle);
+  }
+  /* Sur une peinture, un ton plus soutenu. */
+  .on-paint .t-word {
+    color: var(--on-paint-soft);
+  }
+  .on-paint .t-lead,
+  .on-paint .t-label {
+    color: var(--on-paint);
+  }
+  .on-paint .t-lead {
+    text-wrap: balance;
   }
 
   /* ─────────────────────────────  Étiquette (tag de section façon Duna)  ───────────────────────────── */
@@ -309,8 +345,8 @@
   .pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    padding: 0.32rem 0.8rem;
+    gap: 0.4rem;
+    padding: 0.34rem 0.75rem;
     border-radius: 999px;
     font-size: 0.8125rem;
     font-weight: 500;
@@ -319,39 +355,25 @@
     background-color: var(--tint-blue);
     color: var(--ink-blue);
   }
-  .pill::before {
-    content: "";
-    width: 6px;
-    height: 6px;
-    flex: none;
-    border-radius: 9999px;
-    background-color: var(--shape-blue);
-  }
   .pill[data-tone="red"] { background-color: var(--tint-red); color: var(--ink-red); }
-  .pill[data-tone="red"]::before { background-color: var(--shape-red); }
   .pill[data-tone="green"] { background-color: var(--tint-green); color: var(--ink-green); }
-  .pill[data-tone="green"]::before { background-color: var(--shape-green); }
   .pill[data-tone="lime"] { background-color: var(--tint-lime); color: var(--ink-lime); }
-  .pill[data-tone="lime"]::before { background-color: var(--ink-lime); }
   .pill[data-tone="yellow"] { background-color: var(--tint-yellow); color: var(--ink-yellow); }
-  .pill[data-tone="yellow"]::before { background-color: var(--shape-yellow); }
   .pill[data-tone="pink"] { background-color: var(--tint-pink); color: var(--ink-pink); }
-  .pill[data-tone="pink"]::before { background-color: var(--shape-pink); }
   .pill[data-tone="sky"] { background-color: var(--tint-sky); color: var(--ink-sky); }
-  .pill[data-tone="sky"]::before { background-color: var(--shape-sky); }
-  .pill[data-tone="neutral"] { background-color: var(--card); color: var(--muted-foreground); }
-  .pill[data-tone="neutral"]::before { background-color: var(--subtle); }
+  .pill[data-tone="neutral"] { background-color: var(--block); color: var(--muted-foreground); }
   /* Sur un ciel : verre clair. */
   .pill[data-tone="glass"] {
-    background-color: rgb(255 255 255 / 0.62);
+    background-color: rgb(255 255 255 / 0.72);
     color: var(--foreground);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.7), 0 1px 2px #19171510;
+    box-shadow: 0 1px 2px #1a1f3312;
     backdrop-filter: blur(8px);
   }
 
   /* ─────────────────────────────  Boutons en pilule  ───────────────────────────── */
 
   .btn {
+    position: relative;
     display: inline-flex;
     flex-shrink: 0;
     align-items: center;
@@ -365,7 +387,7 @@
     letter-spacing: -0.01em;
     white-space: nowrap;
     transition: background-color 160ms var(--ease-out), color 160ms var(--ease-out), box-shadow 160ms var(--ease-out),
-      transform 160ms var(--ease-out);
+      transform 160ms var(--ease-spring);
     user-select: none;
   }
   .btn svg {
@@ -374,7 +396,7 @@
     flex-shrink: 0;
   }
   .btn:active {
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
   .btn-sm {
     height: 36px;
@@ -386,31 +408,51 @@
     padding-inline: 24px;
     font-size: 1rem;
   }
+  /* L'action : une pilule noire, une seule par zone. Le halo ne s'allume que sous le pointeur ou au clavier. Trois
+     couches : le halo flouté, le noir par-dessus, puis le texte. */
   .btn-primary {
-    background: var(--primary);
-    color: var(--primary-foreground);
-    box-shadow: 0 1px 2px #1f57e033, 0 6px 16px -6px #2f6bf666;
+    isolation: isolate;
+    background: var(--solid);
+    color: var(--solid-foreground);
   }
-  .btn-primary:hover {
-    background: var(--primary-hover);
+  .btn-primary::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    z-index: -2;
+    border-radius: inherit;
+    background: var(--halo);
+    filter: blur(7px);
+    opacity: 0;
+    transition: opacity 220ms ease;
   }
-  .btn-dark {
-    background: var(--foreground);
-    color: var(--background);
+  .btn-primary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--solid);
   }
-  .btn-dark:hover {
-    background: #2c2926;
+  .btn-primary:hover::before,
+  .btn-primary:focus-visible::before {
+    opacity: 0.95;
   }
-  .btn-secondary,
+  .btn-secondary {
+    background: var(--block);
+    color: var(--foreground);
+  }
+  .btn-secondary:hover {
+    background: var(--block-hover);
+  }
+  /* Sur une peinture ou un panneau gris : la même pilule, blanche. */
   .btn-outline {
     background: var(--background);
     color: var(--foreground);
-    box-shadow: inset 0 0 0 1px var(--border), 0 1px 2px #1917150a;
+    box-shadow: var(--shadow-sm);
   }
-  .btn-secondary:hover,
   .btn-outline:hover {
-    background: var(--paper);
-    box-shadow: inset 0 0 0 1px var(--input), 0 1px 2px #1917150a;
+    background: var(--muted);
   }
   .btn-ghost {
     padding-inline: 8px;
@@ -457,7 +499,12 @@
     text-underline-offset: 3px;
     transition: text-decoration-color 160ms var(--ease-out);
   }
-  .link-inline:hover {
+  /* Sur une peinture, le trait gris se perd : il prend la couleur du texte. */
+  .on-paint .link-inline {
+    text-decoration-color: currentColor;
+  }
+  .link-inline:hover,
+  .on-paint .link-inline:hover {
     text-decoration-color: var(--primary);
   }
 
@@ -470,49 +517,39 @@
     font-family: var(--font-mono);
     font-size: 0.6875rem;
     color: var(--subtle);
-    background: var(--background);
-    box-shadow: inset 0 0 0 1px var(--border), inset 0 -1px 0 var(--border);
+    background: var(--block);
   }
 
   /* ─────────────────────────────  Surfaces  ───────────────────────────── */
 
-  /* Carte gris chaud, coins arrondis (les panneaux d'illustration de Duna). */
+  /* Panneau gris lavande. */
   .card {
     position: relative;
     border-radius: var(--radius-xl);
     background: var(--card);
   }
+  /* Carte blanche posée sur la page : une ombre large, pas de bordure. */
   .card-white {
     position: relative;
     border-radius: var(--radius-xl);
     background: var(--background);
-    box-shadow: inset 0 0 0 1px #19171512;
+    box-shadow: var(--shadow-md);
   }
 
-  /* Lavis pastel aux couleurs du portfolio, avec grain : fond des illustrations. */
+  /* Fond des illustrations : une teinte unie et pâle, une par sujet. */
   .wash {
     position: relative;
     isolation: isolate;
     overflow: hidden;
     border-radius: var(--radius-xl);
   }
-  .wash::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background-image: var(--grain);
-    opacity: 0.16;
-    mix-blend-mode: multiply;
-    pointer-events: none;
-  }
-  .wash-blue { background: radial-gradient(120% 90% at 0% 0%, #f5f8ff 0%, transparent 60%), linear-gradient(150deg, #eaf0ff 0%, #d9e5ff 100%); }
-  .wash-sky { background: radial-gradient(110% 90% at 100% 0%, #ffffff 0%, transparent 55%), linear-gradient(160deg, #eef4ff 0%, #dce8ff 55%, #f3e9ff 100%); }
-  .wash-green { background: radial-gradient(120% 90% at 0% 0%, #f7fbf8 0%, transparent 60%), linear-gradient(150deg, #e9f5ee 0%, #d6ecdf 100%); }
-  .wash-lime { background: radial-gradient(120% 90% at 0% 0%, #fbfff0 0%, transparent 60%), linear-gradient(150deg, #f4fbdb 0%, #e5f4b6 100%); }
-  .wash-pink { background: radial-gradient(120% 90% at 0% 0%, #fff8fb 0%, transparent 60%), linear-gradient(150deg, #ffeef5 0%, #fdd9e8 100%); }
-  .wash-yellow { background: radial-gradient(120% 90% at 0% 0%, #fffbf0 0%, transparent 60%), linear-gradient(150deg, #fff3d6 0%, #ffe4ad 100%); }
-  .wash-red { background: radial-gradient(120% 90% at 0% 0%, #fff8f5 0%, transparent 60%), linear-gradient(150deg, #ffece5 0%, #ffd6c8 100%); }
+  .wash-blue { background: #e6ecfb; }
+  .wash-sky { background: #e8edf8; }
+  .wash-green { background: #e2f0e8; }
+  .wash-lime { background: #edf4d6; }
+  .wash-pink { background: #f9e8f0; }
+  .wash-yellow { background: #fbefd4; }
+  .wash-red { background: #fbe7e0; }
 
   /* Fond photographique (Backdrop.astro) : l'image couvre sa zone, derrière le contenu. */
   .backdrop {
@@ -538,35 +575,35 @@
     inset: 0;
   }
   .backdrop-veil-top {
-    background: radial-gradient(62% 46% at 50% 30%, rgb(255 255 255 / 0.62) 0%, rgb(255 255 255 / 0.28) 48%, rgb(255 255 255 / 0) 78%);
+    background: radial-gradient(64% 56% at 50% 38%, rgb(255 255 255 / 0.66) 0%, rgb(255 255 255 / 0.42) 50%, rgb(255 255 255 / 0) 84%);
   }
   .backdrop-veil-center {
     background: radial-gradient(58% 52% at 50% 46%, rgb(255 255 255 / 0.66) 0%, rgb(255 255 255 / 0.3) 50%, rgb(255 255 255 / 0) 80%);
   }
-  /* Sur téléphone, le texte occupe presque toute la largeur : le voile s'élargit. */
+  /* Sur téléphone, et au milieu d'une bande jusqu'à la tablette, le texte occupe presque toute la largeur : le voile s'élargit. */
   @media (max-width: 639px) {
     .backdrop-veil-top {
-      background: radial-gradient(120% 50% at 50% 32%, rgb(255 255 255 / 0.66) 0%, rgb(255 255 255 / 0.32) 55%, rgb(255 255 255 / 0) 85%);
+      background: radial-gradient(130% 58% at 50% 40%, rgb(255 255 255 / 0.7) 0%, rgb(255 255 255 / 0.46) 58%, rgb(255 255 255 / 0) 92%);
     }
+  }
+  @media (max-width: 1023px) {
     .backdrop-veil-center {
       background: radial-gradient(120% 55% at 50% 46%, rgb(255 255 255 / 0.72) 0%, rgb(255 255 255 / 0.36) 55%, rgb(255 255 255 / 0) 88%);
     }
   }
 
-  /* Cartes en paire (façon Cluely) : l'une cobalt, texte blanc ; l'autre claire. La scène animée en bas. */
-  .duo-accent {
-    background: radial-gradient(120% 80% at 0% 0%, #6b98ff 0%, transparent 55%), linear-gradient(165deg, #4a80ff 0%, #2f6bf6 50%, #2459d8 100%);
-    color: #ffffff;
+  /* Cartes en paire : un panneau blanc, le texte en haut, la scène animée en bas dans son cadre. */
+  .duo {
+    border-radius: var(--radius-2xl);
+    background: var(--background);
+    box-shadow: var(--shadow-md);
   }
-  .duo-accent .duo-text {
-    color: rgb(255 255 255 / 0.84);
-  }
-  .duo-light {
-    background: linear-gradient(165deg, #f7f8fc 0%, #eef1f8 100%);
-    box-shadow: inset 0 0 0 1px #1917150a;
-  }
-  .duo-light .duo-text {
-    color: var(--muted-foreground);
+  .duo-stage {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--radius-xl);
+    background: var(--card);
   }
 
   /* ─────────────────────────────  Mouvement  ───────────────────────────── */
@@ -644,6 +681,10 @@
   }
   .anim-pulse {
     animation: tf-pulse 1.6s ease-in-out infinite;
+  }
+  /* Le nombre au moyeu de la roue (components/visuals/Dial) quand il change. */
+  .dial-text {
+    animation: tf-fade-in 220ms var(--ease-out) both;
   }
   .anim-pulse-ring {
     animation: tf-pulse-ring 2.4s ease-out infinite;
@@ -737,6 +778,23 @@
       scale(calc(0.95 + 0.05 * var(--tilt, 1))) translate3d(0, calc((1 - var(--tilt, 1)) * 24px), 0);
   }
 
+  /* L'app du héros (visuals/HeroApp) garde sa taille intérieure, réduite à la largeur de la page. Tant que le JavaScript
+     n'a rien mesuré, l'échelle se calcule ici, pour que l'app se voie dès la première image : tan(atan2()) rend le rapport
+     de deux longueurs, et --hero-width, enregistrée, donne celle de la page en pixels. */
+  .hero-fit {
+    container-type: inline-size;
+  }
+  .hero-stage {
+    --hero-width: 100cqw;
+    transform: scale(min(1, tan(atan2(var(--hero-width), var(--hero-size)))));
+  }
+  /* Un navigateur qui ne sait pas faire ce calcul attend la mesure. */
+  @supports not (transform: scale(min(1, tan(atan2(1px, 2px))))) {
+    .js .hero-stage[data-unmeasured] {
+      opacity: 0;
+    }
+  }
+
   /* Défilé continu (logos) : deux copies de la liste ; la piste glisse de la moitié, puis recommence. */
   .marquee {
     overflow: hidden;
@@ -769,6 +827,10 @@
     .js [data-reveal] {
       opacity: 1;
       transform: none;
+    }
+    /* L'histoire du héros se montre finie : on n'en montre pas le début pour le remplacer aussitôt. */
+    .js .hero-stage[data-unmeasured] {
+      opacity: 0;
     }
     .mwi {
       transition-delay: 0s !important;
@@ -821,6 +883,13 @@
   }
 }
 
+/* La largeur donnée à l'app du héros, en pixels (`.hero-stage`). */
+@property --hero-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* ─────────────────────────────  Composeur flottant (Composer.astro)  ───────────────────────────── */
 
 /* Le composeur couvre l'écran sans rien bloquer (pointer-events: none) : la barre en bas et, une fois une tâche
@@ -830,6 +899,10 @@
   inset: 0;
   z-index: 45;
   pointer-events: none;
+}
+/* Le menu de téléphone tient tout l'écran (SiteNav) : le composeur lui laisse la place, au clavier aussi. */
+:root[data-menu-open] .composer {
+  visibility: hidden;
 }
 .composer-bar {
   position: absolute;
@@ -849,13 +922,13 @@
   pointer-events: auto;
 }
 .composer-box {
-  border-radius: 18px;
-  background: rgb(255 255 255 / 0.9);
+  border-radius: var(--radius-2xl);
+  background: rgb(255 255 255 / 0.92);
   -webkit-backdrop-filter: blur(16px) saturate(1.4);
   backdrop-filter: blur(16px) saturate(1.4);
   box-shadow:
-    0 0 0 1px rgb(25 23 21 / 0.07),
-    0 18px 40px -16px rgb(25 23 21 / 0.28);
+    0 0 0 1px rgb(26 31 51 / 0.07),
+    0 18px 40px -16px rgb(26 31 51 / 0.32);
   padding: 10px 10px 10px 14px;
 }
 .composer-agents {
@@ -876,7 +949,7 @@
   background: #fff;
   box-shadow:
     0 0 0 1.5px #fff,
-    0 0 0 2.5px rgb(25 23 21 / 0.08);
+    0 0 0 2.5px rgb(26 31 51 / 0.08);
 }
 .composer-input {
   flex: 1;
@@ -889,7 +962,7 @@
   outline: none;
 }
 .composer-input::placeholder {
-  color: rgb(25 23 21 / 0.45);
+  color: var(--subtle);
 }
 .composer-send {
   flex: none;
@@ -898,16 +971,38 @@
   justify-content: center;
   width: 36px;
   height: 36px;
+  position: relative;
+  isolation: isolate;
   border-radius: 999px;
-  background: var(--primary);
+  background: var(--solid);
   color: #fff;
-  transition:
-    transform 160ms var(--ease-out),
-    background-color 160ms var(--ease-out);
+  transition: transform 160ms var(--ease-spring);
 }
-.composer-send:hover {
-  background: var(--primary-hover);
-  transform: translateY(-1px);
+.composer-send::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -2;
+  border-radius: inherit;
+  background: var(--halo);
+  filter: blur(7px);
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+.composer-send::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--solid);
+}
+.composer-send:hover::before,
+.composer-send:focus-visible::before {
+  opacity: 0.95;
+}
+.composer-send:active {
+  transform: scale(0.94);
 }
 .composer-send:focus-visible,
 .composer-close:focus-visible,
@@ -922,13 +1017,11 @@
   height: 26px;
   padding: 0 10px;
   border-radius: 999px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1px rgb(25 23 21 / 0.08);
+  background: var(--block);
 }
 .composer-chip.is-off {
-  background: transparent;
+  background: var(--muted);
   color: var(--subtle);
-  box-shadow: inset 0 0 0 1px rgb(25 23 21 / 0.06);
 }
 .composer-close {
   display: inline-flex;
@@ -943,7 +1036,7 @@
 }
 .composer-close:hover,
 .composer-ghost:hover {
-  background: rgb(25 23 21 / 0.06);
+  background: rgb(26 31 51 / 0.06);
   color: var(--foreground);
 }
 .composer-ghost {
@@ -1039,14 +1132,14 @@
 }
 .flow-arc-base {
   fill: none;
-  stroke: rgb(25 23 21 / 0.28);
+  stroke: rgb(26 31 51 / 0.28);
   stroke-width: 1.5;
   stroke-dasharray: 2 8;
   stroke-linecap: round;
 }
 .flow-arc-fill {
   fill: none;
-  stroke: var(--primary);
+  stroke: var(--solid);
   stroke-width: 2.5;
   stroke-linecap: round;
   transition: stroke-dashoffset 700ms var(--ease-out);
@@ -1122,8 +1215,8 @@
   background: #fff;
   color: var(--subtle);
   box-shadow:
-    0 0 0 1px rgb(25 23 21 / 0.1),
-    0 8px 18px -10px rgb(25 23 21 / 0.4);
+    0 0 0 1px rgb(26 31 51 / 0.1),
+    0 8px 18px -10px rgb(26 31 51 / 0.4);
   transition:
     background-color 300ms var(--ease-out),
     color 300ms var(--ease-out),
@@ -1148,24 +1241,27 @@
   transform: scale(0.5);
 }
 .flow-step.is-active .flow-dot {
-  background: var(--tone-tint);
-  color: var(--tone-ink);
+  isolation: isolate;
+  color: var(--solid-foreground);
   transform: scale(1.15);
 }
-.flow-step.is-active .flow-dot::after {
-  animation: tf-halo 1.4s ease-out infinite;
+/* L'étape en cours : le noir plein, et le halo de ce qui travaille. */
+.flow-step.is-active .flow-dot::before {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  z-index: -2;
+  border-radius: inherit;
+  background: var(--halo);
+  filter: blur(6px);
 }
-@keyframes tf-halo {
-  from {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tone-shape) 60%, transparent);
-  }
-  to {
-    box-shadow: 0 0 0 12px color-mix(in srgb, var(--tone-shape) 0%, transparent);
-  }
+.flow-step.is-active .flow-dot::after {
+  z-index: -1;
+  background: var(--solid);
 }
 .flow-step.is-done .flow-dot {
-  background: var(--primary);
-  color: #fff;
+  background: var(--block);
+  color: var(--ink-green);
 }
 .flow-step.is-done .flow-icon {
   opacity: 0;
@@ -1348,8 +1444,8 @@
   background: #fff;
   text-align: left;
   box-shadow:
-    0 0 0 1px rgb(25 23 21 / 0.07),
-    0 14px 30px -20px rgb(25 23 21 / 0.4);
+    0 0 0 1px rgb(26 31 51 / 0.07),
+    0 14px 30px -20px rgb(26 31 51 / 0.4);
 }
 .flow-card-key,
 .flow-mono,
@@ -1388,7 +1484,7 @@
   background: #fff;
   font-size: 13px;
   text-align: left;
-  box-shadow: 0 0 0 1px rgb(25 23 21 / 0.07);
+  box-shadow: 0 0 0 1px rgb(26 31 51 / 0.07);
 }
 .flow-verdict {
   flex: none;
@@ -1404,6 +1500,19 @@
 .flow-verdict.is-ask {
   background: var(--tint-yellow);
   color: var(--ink-yellow);
+}
+.flow-verdict.is-you {
+  background: var(--solid);
+  color: var(--solid-foreground);
+}
+.flow-command {
+  margin-top: 8px;
+  border-radius: 8px;
+  background: var(--muted);
+  padding: 7px 10px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .flow-ask-line {
   display: flex;
@@ -1424,13 +1533,12 @@
   padding: 0 12px;
   border-radius: 999px;
   font-size: 13px;
-  color: var(--muted-foreground);
-  box-shadow: inset 0 0 0 1px rgb(25 23 21 / 0.1);
+  color: var(--foreground);
+  background: var(--block);
 }
 .flow-btn.is-primary {
-  background: var(--primary);
-  color: #fff;
-  box-shadow: none;
+  background: var(--solid);
+  color: var(--solid-foreground);
 }
 .flow-ok {
   display: flex;
@@ -1453,12 +1561,12 @@
   margin: 10px 0 2px;
   overflow: hidden;
   border-radius: 999px;
-  background: rgb(25 23 21 / 0.08);
+  background: rgb(26 31 51 / 0.08);
 }
 .flow-bar > span {
   display: block;
   height: 100%;
-  background: var(--primary);
+  background: var(--solid);
   transform-origin: left;
 }
 .flow-log {
@@ -1483,8 +1591,8 @@
   width: 30px;
   height: 30px;
   border-radius: 999px;
-  background: var(--primary);
-  color: #fff;
+  background: var(--tint-green);
+  color: var(--ink-green);
 }
 .flow-outcome-title {
   font-size: 15px;
@@ -1560,7 +1668,7 @@
   letter-spacing: -0.06em;
   line-height: 0.8;
   padding-bottom: 0.06em;
-  background-color: rgb(25 23 21 / 0.12);
+  background-color: rgb(26 31 51 / 0.12);
   background-size: cover;
   background-position: 50% 55%;
   -webkit-background-clip: text;
@@ -1569,11 +1677,18 @@
   user-select: none;
 }
 /* La peinture ne se charge qu'à l'approche du pied de page ([data-reveal] → .is-in), pas en même temps que l'image
-   principale de la page ; un voile d'encre tient sa place le temps qu'elle arrive. */
+   principale de la page ; un voile d'encre tient sa place le temps qu'elle arrive. Les lettres n'en montrent qu'une
+   bande : c'est elle seule qui est servie (mark-band-*, tirée de bg-band-2880). */
 .footer-mark.is-in,
 :root:not(.js) .footer-mark {
-  background-image: url("/images/bg-band-1280.webp");
-  background-image: image-set(url("/images/bg-band-1280.webp") 1x, url("/images/bg-band-1920.webp") 2x);
+  background-image: url("/images/mark-band-1280.webp");
+  background-image: image-set(url("/images/mark-band-1280.webp") 1x, url("/images/mark-band-1920.webp") 2x);
+}
+@media (max-width: 639px) {
+  .footer-mark.is-in,
+  :root:not(.js) .footer-mark {
+    background-image: url("/images/mark-band-640.webp");
+  }
 }
 
 /* ─────────────────────────────  Transitions de page (ClientRouter)  ───────────────────────────── */

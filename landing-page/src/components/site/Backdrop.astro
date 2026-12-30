@@ -14,12 +14,14 @@ interface Props {
   fade?: boolean;
   /** Voile clair derrière le texte : « top » quand le texte est en haut de la zone, « center » au milieu. */
   veil?: "top" | "center";
+  /** La largeur de la zone, comme l'attribut `sizes` d'une image : une demi-page n'a pas besoin de la grande image. */
+  sizes?: string;
   /** Image du haut de page : chargée tout de suite, en priorité. */
   priority?: boolean;
   /** Décalage de défilement, en part de la hauteur de la zone (0 : la peinture suit la page). */
   parallax?: number;
 }
-const { name, class: cls, fade = false, veil, priority = false, parallax = 0.1 } = Astro.props;
+const { name, class: cls, fade = false, veil, sizes = "100vw", priority = false, parallax = 0.1 } = Astro.props;
 const bg = BACKGROUNDS[name];
 ---
 
@@ -29,7 +31,7 @@ const bg = BACKGROUNDS[name];
       class="backdrop-drift"
       src={bg.src}
       srcset={bg.srcset}
-      sizes="100vw"
+      sizes={sizes}
       alt=""
       style={`object-position: ${bg.position}`}
       loading={priority ? "eager" : "lazy"}

@@ -4,9 +4,9 @@
  * runner, copié de même, qui le relit dans le navigateur. Rien ne part : ni le dossier, ni ce qu'on y change. Le
  * vérificateur et son moteur (420 Ko) ne se chargent qu'au premier contrôle.
  *
- * Le verdict d'abord : son titre et une phrase de la page, dans la région annoncée, et le focus sur le titre après chaque
- * contrôle, qui le fait venir à l'écran sur toutes les tailles (R161, B1). Les mots du vérificateur, intacts, restent à un
- * clic, hors de la région annoncée (B2).
+ * Le verdict d'abord : son titre et une phrase de la page, dans la région annoncée. Quand la personne demande le
+ * contrôle, le titre prend le focus et vient à l'écran sur toutes les tailles (R161, B1). Les mots du vérificateur,
+ * intacts, restent à un clic, hors de la région annoncée (B2).
  */
 import { useEffect, useRef, useState } from "react";
 import { Check, CircleAlert, Info, RotateCcw, TriangleAlert, X } from "lucide-react";
@@ -93,7 +93,7 @@ function sentence(verdict: Verdict, change: Change | null, stop: Stop): string {
   if (verdict.ok) {
     const holds = change === "hand" ? "Every hash still holds after your edit" : "Every hash holds";
     if (verdict.seal === "self") {
-      return `${holds}, but this example's seal is one anyone can make: for a real mission, you check it against the key in TaskForce's comment on the pull request.`;
+      return `${holds}, but this example's seal is one anyone can make: for a real mission, you check it against a key shown outside the file, such as the one in TaskForce's comment on the pull request.`;
     }
     if (verdict.seal === "none") return `${holds}, but the record is not sealed. What the verifier says, below, tells what that leaves to check.`;
     return `${holds}. What the verifier says, below, tells what its seal is worth.`;
@@ -117,10 +117,11 @@ const MARKS: Record<Line["level"], { icon: typeof Check; className: string; labe
 };
 
 /**
- * Le dernier contrôle : ce qui l'a précédé, son verdict, le texte qu'il a lu (pour savoir s'il vaut encore) et son
- * numéro, qui ramène le focus sur le titre à chaque contrôle, même quand le verdict ne change pas.
+ * Le dernier contrôle : ce qui l'a précédé, son verdict, le texte qu'il a lu (pour savoir s'il vaut encore), si la
+ * personne l'a demandé elle-même, et son numéro : le titre prend alors le focus et vient à l'écran à chaque contrôle,
+ * même quand le verdict ne change pas.
  */
-type Result = { change: Change | null; verdict: Verdict; stop: Stop; text: string; at: number } | null;
+type Result = { change: Change | null; verdict: Verdict; stop: Stop; text: string; at: number; asked: boolean } | null;
 
 /** La hauteur de l'en-tête fixe du site (`scroll-padding-top`, global.css) : au-dessus, le titre serait caché. */
 const HEADER = 96;
@@ -133,16 +134,18 @@ export default function EvidenceDemo() {
   const title = useRef<HTMLParagraphElement>(null);
   const checks = useRef(0);
   const checked = result?.at;
+  const asked = result?.asked ?? false;
 
-  // Après chaque contrôle, le titre du verdict prend le focus, et vient à l'écran s'il n'y est pas : le bouton qui a
-  // lancé le contrôle, désactivé pendant le calcul, l'avait perdu.
+  // Quand la personne a demandé le contrôle, le titre du verdict prend le focus, que le bouton a perdu en se désactivant
+  // pendant le calcul, et vient à l'écran s'il n'y est pas. Un des trois changements lance le contrôle de lui-même : la
+  // page ne bouge pas, le clavier reste sur son bouton, et le verdict se lit par `aria-live`.
   useEffect(() => {
     const element = title.current;
-    if (checked === undefined || !element) return;
+    if (checked === undefined || !asked || !element) return;
     element.focus({ preventScroll: true });
     const box = element.getBoundingClientRect();
     if (box.top < HEADER || box.bottom > window.innerHeight) element.scrollIntoView({ block: "center" });
-  }, [checked]);
+  }, [checked, asked]);
 
   let record: Dossier | null = null;
   try {
@@ -153,7 +156,7 @@ export default function EvidenceDemo() {
     record = null;
   }
 
-  const check = async (next: string, by: Change | null) => {
+  const check = async (next: string, by: Change | null, byPerson = true) => {
     setBusy(true);
     try {
       const [{ verifyEvidence }, { chainOf }] = await Promise.all([
@@ -161,7 +164,7 @@ export default function EvidenceDemo() {
         import("@/lib/evidence/verifier/dossier"),
       ]);
       const verdict = await verifyEvidence(next);
-      setResult({ change: by, verdict, stop: stopOf(next, chainOf), text: next, at: ++checks.current });
+      setResult({ change: by, verdict, stop: stopOf(next, chainOf), text: next, at: ++checks.current, asked: byPerson });
     } finally {
       setBusy(false);
     }
@@ -171,7 +174,7 @@ export default function EvidenceDemo() {
     const next = pretty(changed(by));
     setText(next);
     setChange(by);
-    void check(next, by);
+    void check(next, by, false);
   };
 
   const reset = () => {
@@ -213,14 +216,14 @@ export default function EvidenceDemo() {
     <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div>
         <p className="t-label text-muted-foreground">The record</p>
-        <ul className="mt-4 divide-y divide-border rounded-xl border border-border bg-card">
+        <ul className="mt-4 divide-y divide-border rounded-xl bg-white px-1 shadow-md">
           {rows.map((row) => (
             <li key={row.by} className="flex flex-col items-start gap-3 p-5">
               <div>
                 <p className="t-small text-muted-foreground">{row.what}</p>
                 <p className="t-body mt-1 font-medium">{row.value}</p>
               </div>
-              <button type="button" className="btn btn-secondary btn-sm max-w-full" disabled={busy || byHand} onClick={() => apply(row.by)}>
+              <button type="button" className="btn btn-secondary btn-sm max-w-full" disabled={byHand} aria-disabled={busy} onClick={() => !busy && apply(row.by)}>
                 {row.action}
               </button>
             </li>
@@ -260,7 +263,7 @@ export default function EvidenceDemo() {
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-6">
+      <div className="rounded-xl bg-white p-6 shadow-md lg:sticky lg:top-24 lg:self-start">
         <p className="t-label text-muted-foreground">The check, in your browser</p>
         <div aria-live="polite">
           {!verdict || !result ? (

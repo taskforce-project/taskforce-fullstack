@@ -23,11 +23,16 @@ const FACTS = [
   { k: "Source code", v: "Open, under AGPL-3.0" },
 ];
 
+// Le Store installe un paquet MSIX : Windows lui donne son dossier (desktop/src/paths.ts, storeDataDir ; la famille du
+// paquet vient de l'identité d'electron-builder.yml). Ailleurs, le dossier d'Electron (app.getPath("userData")).
 const FOLDERS = [
-  { os: "Windows", path: "%APPDATA%\\TaskForce" },
+  { os: "Windows, from the Microsoft Store", path: "%LOCALAPPDATA%\\Packages\\TaskForceProject.TaskForce_9bkwj5xgjqyyy\\LocalState" },
+  { os: "Windows, with the installer", path: "%APPDATA%\\TaskForce" },
   { os: "macOS", path: "~/Library/Application Support/TaskForce" },
-  { os: "Linux", path: "~/.local/share/TaskForce" },
+  { os: "Linux", path: "~/.config/TaskForce" },
 ];
+/** Un chemin trop long pour sa colonne passe à la ligne après un séparateur, pas au milieu d'un nom. */
+const pathParts = (path: string) => path.match(/[^\\/_]+[\\/_]?/g) ?? [path];
 
 const OUTBOUND = [
   {
@@ -56,8 +61,8 @@ const OUTBOUND = [
 
 const AGENT_LIMITS = [
   "Each run works in a separate copy of your repository, on its own branch",
-  "What your rules don't allow, like a web search, waits for your Allow or Deny",
-  "The agent never runs the project's scripts: TaskForce runs your tests once it is done",
+  "What your rules don't cover, like installing a package, waits for your answer",
+  "The agent can't run npm test or npm run, nor their yarn and pnpm forms: TaskForce runs your tests once it is done",
   "Pushing is always refused: TaskForce opens the pull request itself",
   "Missions don't start on public repositories yet",
   "A cloned repository can't change how the agent runs: its own agent settings are ignored",
@@ -132,10 +137,10 @@ const FAQ: FaqItem[] = [
   {/* la fiche « en un coup d'œil » */}
   <section class="pt-10">
     <div class="container-site">
-      <dl class="grid gap-px overflow-hidden rounded-2xl bg-border shadow-sm ring-1 ring-border sm:grid-cols-2 lg:grid-cols-3" data-reveal>
+      <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-reveal>
         {
           FACTS.map((f) => (
-            <div class="flex flex-col gap-2 bg-white p-6 sm:p-7">
+            <div class="card-white flex flex-col gap-1.5 p-6">
               <dt class="t-label">{f.k}</dt>
               <dd class="text-[19px] font-medium tracking-[-0.02em]">{f.v}</dd>
             </div>
@@ -159,13 +164,19 @@ const FAQ: FaqItem[] = [
         <dl class="card-white divide-y divide-border px-6">
           {
             FOLDERS.map((f) => (
-              <div class="grid gap-1 py-4 sm:grid-cols-[7rem_1fr] sm:gap-6">
+              <div class="grid gap-1 py-4 sm:grid-cols-[11rem_1fr] sm:gap-6">
                 <dt class="text-[15px] font-medium">{f.os}</dt>
-                <dd class="font-mono text-[13px] break-all text-muted-foreground">{f.path}</dd>
+                <dd class="font-mono text-[13px] wrap-anywhere text-muted-foreground">
+                  {pathParts(f.path).map((part) => <Fragment>{part}<wbr /></Fragment>)}
+                </dd>
               </div>
             ))
           }
         </dl>
+        <p class="t-small -mt-3">
+          Uninstalling the Microsoft Store version deletes its folder. To keep your work, download your workspace's file
+          in Settings first.
+        </p>
         <ul class="flex flex-col gap-3.5">
           {
             [
@@ -198,7 +209,7 @@ const FAQ: FaqItem[] = [
           >
             <Fragment slot="title">Nothing leaves <span class="t-word">without your say.</span></Fragment>
           </SectionHead>
-          <dl class="divide-y divide-black/[0.06] rounded-xl bg-white px-6 shadow-sm" data-reveal style="--d: 100ms">
+          <dl class="divide-y divide-border rounded-xl bg-white px-6 shadow-md" data-reveal style="--d: 100ms">
             {
               OUTBOUND.map((r) => (
                 <div class="grid gap-1 py-4 sm:grid-cols-[11rem_1fr] sm:gap-6">
@@ -228,7 +239,7 @@ const FAQ: FaqItem[] = [
           {
             AGENT_LIMITS.map((t) => (
               <li class="flex items-start gap-3 py-4 text-[16px] leading-relaxed">
-                <Check className="mt-1 size-4 shrink-0 text-primary" strokeWidth={2.5} aria-hidden="true" />
+                <Check className="mt-1 size-4 shrink-0 text-ink-green" strokeWidth={2.5} aria-hidden="true" />
                 {t}
               </li>
             ))
