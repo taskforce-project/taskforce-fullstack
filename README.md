@@ -41,7 +41,7 @@ TaskForce puts the plan, the project's memory and the agents in one app, on your
   <tr>
     <td width="33%" valign="top">
       <b>Context comes with the task</b><br />
-      Agents search your notes for the decisions and conventions that relate to the task, so they never begin from a blank page.
+      Before it starts, Claude Code searches your notes for the decisions and conventions that relate to the task.
     </td>
     <td width="33%" valign="top">
       <b>Every step in plain sight</b><br />
@@ -56,7 +56,8 @@ TaskForce puts the plan, the project's memory and the agents in one app, on your
 
 ## How it works
 
-1. **Write the issue.** Plan it on the board or in a cycle. The decisions kept in your notes travel with it.
+1. **Write the issue.** Plan it on the board or in a cycle. Claude Code searches your notes for the decisions that relate to
+   it before it starts; Copilot gets the issue's title and description.
 2. **Assign it to an agent.** Pick Claude Code or GitHub Copilot in the assignee menu, the way you assign a teammate.
 3. **Answer when it asks.** A Claude Code run shows up live on the issue. What the rules don't cover, such as
    installing a package, waits for you to allow or refuse it, and is refused after ten minutes without an answer.
@@ -91,7 +92,7 @@ TaskForce puts the plan, the project's memory and the agents in one app, on your
 due dates, story points, comments and time tracking come with every issue. My work gathers what needs you across
 projects, and a command palette (Ctrl K or Cmd K) gets you anywhere.
 
-**Keep the project's memory.** Specs and decisions are kept as Markdown notes that the assistant and the agents search
+**Keep the project's memory.** Specs and decisions are kept as Markdown notes that the assistant and Claude Code search
 and cite, and that you open from the command palette. Their search finds a decision by what it means, not only by its
 words, when an embedding model is available. Notes can be imported from Plane, and from GitHub and Slack on a self-hosted
 server.
