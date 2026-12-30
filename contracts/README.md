@@ -175,7 +175,11 @@ the tests passes. A `test.result` also says under which yes the tests ran, as th
 allowed them in this mission (`true` when the runner kept that yes on the agent's computer, for this command and this
 repository, `false` when it could not and will ask again), or `allowedEarlier` when they ran under a yes kept earlier on
 that computer: `{ run, issue, at }`, the mission, the key of its task and the date of that yes, and nothing else of that
-mission; an empty object for a yes kept before the runner noted where it came from. A record without them says neither. `definitions` lists the files of that kind the runner found, changed or not: it is the list
+mission; an empty object for a yes kept before the runner noted where it came from. A record without them says neither.
+An earlier yes never comes from the same mission, and a mission that asks a person to run its tests does not also run them
+under an earlier yes: the verifier reports a record that says otherwise. The runner reads `definitions` and
+`definitionChanged` in the branch's commits, before the tests run; what it cannot read there gives
+`taskforce:changes-unread`. `definitions` lists the files of that kind the runner found, changed or not: it is the list
 TaskForce looks for, so "none of these files changed", never "the tests are the same". The `note` of kind `agent` gives
 the model the configuration asked for (`configured`), each model the answers named (`served`), and who serves it
 (`provider`: `anthropic`, `amazon-bedrock`, `google-vertex`, or `another-endpoint`), as the configuration said when
