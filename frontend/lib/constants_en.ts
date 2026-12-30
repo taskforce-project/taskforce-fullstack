@@ -348,6 +348,7 @@ export const CONSTANTS_EN = {
     columnName: "Column name",
     columnOptions: "Column options",
     columnOptionsOf: "Column options: {name}",
+    colorCode: "Color code",
     removeNamed: "Remove {name}",
     reopenTask: "Reopen task",
     markAsDone: "Mark as done",
