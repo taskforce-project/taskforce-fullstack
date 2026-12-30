@@ -328,6 +328,9 @@ export const CONSTANTS_EN = {
     },
   },
 
+  // The points of an issue, on its card and in its fields
+  storyPoints: { one: "1 pt", many: "{count} pts" },
+
   // The options of a board column
   columnOptions: {
     rename: "Rename",

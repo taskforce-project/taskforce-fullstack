@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/select"
 import { cn } from "@/lib/utils"
 import { CONSTANTS_EN } from "@/lib/constants_en"
+import { pointsText } from "@/lib/story-points"
 import { PRIORITY_DOT } from "@/lib/palette"
 import { AssigneeMenu } from "@/components/smart-assign/assignee-menu"
 import { MissionResultCard } from "@/components/sheets/mission-result-card"
@@ -1812,12 +1813,12 @@ export function IssueDetail({ issue, onClose, workspaceSlug, projectId }: Readon
                 }}
               >
                 <SelectTrigger size="sm" aria-label={CONSTANTS_EN.accessibility.points} className="w-full">
-                  <span>{points === null ? "-" : `${points} pts`}</span>
+                  <span>{points === null ? "-" : pointsText(points)}</span>
                 </SelectTrigger>
                 <SelectContent>
                   {STORY_POINT_PRESETS.map((pt) => (
                     <SelectItem key={pt ?? "none"} value={pt === null ? "none" : String(pt)}>
-                      {pt === null ? "No estimate" : `${pt} pts`}
+                      {pt === null ? "No estimate" : pointsText(pt)}
                     </SelectItem>
                   ))}
                 </SelectContent>

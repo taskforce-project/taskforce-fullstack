@@ -55,6 +55,7 @@ import {
 } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import { CONSTANTS_EN } from "@/lib/constants_en"
+import { pointsText } from "@/lib/story-points"
 import { useIssueStore } from "@/lib/store/issue-store"
 import { usePaneNavigation } from "@/lib/hooks/use-pane-navigation"
 import { useProjectRealtime } from "@/lib/hooks/use-project-realtime"
@@ -218,7 +219,7 @@ function IssueCard({
           <DueChip due={issue.dueDate} />
           {issue.storyPoints != null && (
             <span className="inline-flex shrink-0 items-center rounded-full bg-soft px-1.5 py-0.5 text-2xs font-medium tabular-nums text-muted-foreground">
-              {issue.storyPoints} pts
+              {pointsText(issue.storyPoints)}
             </span>
           )}
         </div>

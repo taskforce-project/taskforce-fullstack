@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ShimmerLoader } from "@/components/ui/shimmer-loader"
+import { pointsText } from "@/lib/story-points"
 import { cn } from "@/lib/utils"
 import {
   generateIssueSpec,
@@ -265,7 +266,7 @@ export function IssueAiSpecPanel({ workspaceSlug, projectId, issueId, onApplied 
           <div className="flex flex-wrap items-center gap-1.5">
             {draft.type && <Badge variant="outline" className="text-2xs">Type: {draft.type}</Badge>}
             {draft.priority && <Badge variant="outline" className="text-2xs">Priority: {draft.priority}</Badge>}
-            {draft.storyPoints != null && <Badge variant="outline" className="text-2xs">Effort: {draft.storyPoints} pts</Badge>}
+            {draft.storyPoints != null && <Badge variant="outline" className="text-2xs">Effort: {pointsText(draft.storyPoints)}</Badge>}
             {draft.labels.map((l) => <Badge key={l} variant="secondary" className="text-2xs">{l}</Badge>)}
           </div>
         </div>
