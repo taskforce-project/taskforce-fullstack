@@ -34,6 +34,10 @@ describe("le texte sans ce qui ne se voit pas", () => {
   it("retire les remplisseurs et les sélecteurs de variante", () => {
     assert.equal(visibleText("a\u3164b\u2800c\u{E0101}d\u034Fe"), "abcde");
   });
+
+  it("retire ce qui se rend en blanc, la zone privée et ce qu'Unicode n'a pas attribué, comme l'app les marque", () => {
+    assert.equal(visibleText("a\u{1D159}b\uFFFCc\uE000d\u{F0000}e\u{10FFFD}f\u{16FE4}g\u0378h"), "abcdefgh");
+  });
 });
 
 describe("un résumé Markdown rendu inerte", () => {
