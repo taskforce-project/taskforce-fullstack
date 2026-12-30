@@ -146,6 +146,18 @@ describe("WorkView", () => {
     expect(within(documents).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Commented"])
   })
 
+  it("in a pane, the switch sits beside the small wheel and the steps go under both, in the same region", () => {
+    const { container } = render(<WorkView runId={100} />)
+    const toggle = within(steps()).getByRole("switch", { name: "Show commands" }).closest("label")
+    const wheel = container.querySelector("[data-slot=dial]")
+
+    // La roue tient à côté de l'en-tête et de l'interrupteur : elle n'ajoute pas de hauteur au-dessus de la carte qui attend.
+    expect(wheel).toHaveClass("@min-[372px]:row-span-2", "@min-[372px]:row-start-1")
+    expect(toggle).toHaveClass("@min-[372px]:row-start-2", "@min-[372px]:col-start-2")
+    expect(steps()).toHaveClass("@min-[372px]:contents", "@min-[660px]:flex")
+    expect(within(steps()).getAllByRole("listitem").length).toBeGreaterThanOrEqual(5)
+  })
+
   it("a switch brings the commands back, with their times, and the branch", () => {
     render(<WorkView runId={100} />)
     expect(screen.queryByText(/Branch tf\/web-28/)).toBeNull()

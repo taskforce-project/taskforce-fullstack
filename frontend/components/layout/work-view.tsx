@@ -282,8 +282,10 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
 
   return (
     <div className="@container mx-auto flex w-full max-w-4xl flex-col gap-5">
-      {/* La roue tient à côté de l'en-tête dans un volet, à côté des étapes en grand, et s'efface quand la place manque. En grand,
-          elle suit la lecture : l'étape montrée reste en vue tant que la liste défile. */}
+      {/* La roue tient à côté de l'en-tête dans un volet, à côté des étapes en grand, et s'efface quand la place manque. Dans un
+          volet, l'interrupteur se range à côté d'elle, sous l'en-tête : la roue ne prend pas de hauteur à la carte qui attend,
+          et ses boutons restent au-dessus du compositeur. En grand, elle suit la lecture : l'étape montrée reste en vue tant que
+          la liste défile. */}
       <div className="grid grid-cols-1 gap-x-4 gap-y-4 @min-[372px]:grid-cols-[9.25rem_minmax(0,1fr)] @min-[660px]:grid-cols-[264px_minmax(0,1fr)] @min-[660px]:gap-x-9 @min-[660px]:gap-y-5">
         <header className="flex min-w-0 flex-col gap-1 @min-[372px]:col-start-2 @min-[372px]:row-start-1 @min-[372px]:justify-center @min-[660px]:col-span-full @min-[660px]:col-start-1">
           <h3 className="min-w-0 text-base font-semibold leading-snug text-foreground @min-[660px]:text-xl">
@@ -324,28 +326,30 @@ export function WorkView({ runId }: Readonly<{ runId: number }>) {
           figure={figure}
           live={running || waits}
           onPoint={setPointed}
-          className="hidden self-center @min-[372px]:col-start-1 @min-[372px]:row-start-1 @min-[372px]:block @min-[660px]:sticky @min-[660px]:top-4 @min-[660px]:row-start-2 @min-[660px]:self-start"
+          className="hidden self-center @min-[372px]:col-start-1 @min-[372px]:row-span-2 @min-[372px]:row-start-1 @min-[372px]:block @min-[660px]:sticky @min-[660px]:top-4 @min-[660px]:row-span-1 @min-[660px]:row-start-2 @min-[660px]:self-start"
         />
 
-        <section aria-label={t.steps} className="flex min-w-0 flex-col gap-1.5 @min-[372px]:col-span-full @min-[372px]:row-start-2 @min-[660px]:col-span-1 @min-[660px]:col-start-2">
-          <label className="flex items-center justify-end gap-2 text-xs text-muted-foreground">
+        <section aria-label={t.steps} className="flex min-w-0 flex-col gap-1.5 @min-[372px]:contents @min-[660px]:col-start-2 @min-[660px]:flex">
+          <label className="flex items-center justify-end gap-2 self-end text-xs text-muted-foreground @min-[372px]:col-start-2 @min-[372px]:row-start-2">
             {sequenceTexts.showCommands}
             <Switch checked={showCommands} onCheckedChange={setShowCommands} aria-label={sequenceTexts.showCommands} />
           </label>
-          <MissionSteps
-            steps={sequence.steps}
-            showCommands={showCommands}
-            pointed={pointed}
-            onPoint={setPointed}
-            waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther}
-            waiting={pending.length > 0 ? (
-              <div className="flex flex-col gap-2">
-                {pending.map((approval) => (
-                  <PendingApproval key={approval.id} slug={slug} runId={runId} approval={approval} goal={goal} run={run} showCommand={showCommands} />
-                ))}
-              </div>
-            ) : undefined}
-          />
+          <div className="min-w-0 @min-[372px]:col-span-full">
+            <MissionSteps
+              steps={sequence.steps}
+              showCommands={showCommands}
+              pointed={pointed}
+              onPoint={setPointed}
+              waitingLabel={sequence.waitsForYou ? undefined : sequenceTexts.states.waitingOther}
+              waiting={pending.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {pending.map((approval) => (
+                    <PendingApproval key={approval.id} slug={slug} runId={runId} approval={approval} goal={goal} run={run} showCommand={showCommands} />
+                  ))}
+                </div>
+              ) : undefined}
+            />
+          </div>
         </section>
       </div>
 
