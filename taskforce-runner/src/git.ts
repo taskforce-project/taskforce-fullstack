@@ -386,9 +386,12 @@ export async function finalizeCommits(worktree: Worktree, claim: Claim, attribut
   return missionCommits(worktree, remote);
 }
 
-/** Combien de commits de la mission partent : depuis son départ, sans ce que `remote`, la base du dépôt, a déjà. */
-export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha">, remote: string | null = null): Promise<number> {
-  const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, "HEAD", remote), "--"]);
+/**
+ * Combien de commits de la mission partent : depuis son départ jusqu'à `tip`, le commit qui part, sans ce que `remote`, la
+ * base du dépôt, a déjà.
+ */
+export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha">, remote: string | null = null, tip = "HEAD"): Promise<number> {
+  const count = await runOrThrow("git", ["-C", worktree.path, "rev-list", "--count", ...missionRange(worktree, tip, remote), "--"]);
   return Number.parseInt(count, 10) || 0;
 }
 
@@ -405,8 +408,28 @@ export async function missionCommits(worktree: Pick<Worktree, "path" | "baseSha"
  */
 export async function inertCommits(worktree: Pick<Worktree, "path" | "baseSha">, attribution = false, identity?: GitIdentity,
   remote: string | null = null): Promise<number> {
+  const head = await runOrThrow("git", ["-C", worktree.path, "rev-parse", "HEAD"]);
+  const done = await rewriteInert(worktree, head, attribution, identity, remote);
+  if (done === null) throw new Error("The branch moved while TaskForce rewrote its commits");
+  return done.changed;
+}
+
+/**
+ * {@link inertCommits} depuis un commit nommé, `tip`, celui que TaskForce a lu et testé, jamais depuis HEAD relu : rend le
+ * commit qui part, réécrit ou non. La branche n'avance sur la réécriture que si elle est encore à `tip` ; sinon rien ne
+ * bouge, et `null` : un commit venu entre-temps, même au même arbre, ne part pas.
+ */
+export async function inertCommitsAt(worktree: Pick<Worktree, "path" | "baseSha">, tip: string, attribution = false,
+  identity?: GitIdentity, remote: string | null = null): Promise<string | null> {
+  if (!isCommitSha(tip)) return null;
+  return (await rewriteInert(worktree, tip, attribution, identity, remote))?.tip ?? null;
+}
+
+/** La réécriture, depuis `tip` : combien de commits ont changé, et le commit qui part ; `null` si la branche n'est plus à `tip`. */
+async function rewriteInert(worktree: Pick<Worktree, "path" | "baseSha">, tip: string, attribution: boolean, identity: GitIdentity | undefined,
+  remote: string | null): Promise<{ changed: number; tip: string } | null> {
   const dir = worktree.path;
-  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", ...missionRange(worktree, "HEAD", remote), "--"]);
+  const listed = await runOrThrow("git", ["-C", dir, "rev-list", "--reverse", "--topo-order", "--parents", ...missionRange(worktree, tip, remote), "--"]);
   const commits = listed.split(/\r?\n/).filter(Boolean).map((line) => line.trim().split(/\s+/));
   const { author, committer } = identity ?? await gitIdentity(dir);
   const kept = new Map<string, { message: string; authorDate: string; committerDate: string; tree: string }>();
@@ -421,8 +444,7 @@ export async function inertCommits(worktree: Pick<Worktree, "path" | "baseSha">,
     if (inert !== message || someoneElse) changed++;
     kept.set(sha, { message: inert, authorDate: ad ?? "", committerDate: cd ?? "", tree: tree ?? "" });
   }
-  if (changed === 0) return 0;
-  const head = await runOrThrow("git", ["-C", dir, "rev-parse", "HEAD"]);
+  if (changed === 0) return { changed: 0, tip };
   const remade = new Map<string, string>();
   for (const [sha, ...parents] of commits) {
     const commit = sha ? kept.get(sha) : undefined;
@@ -439,9 +461,10 @@ export async function inertCommits(worktree: Pick<Worktree, "path" | "baseSha">,
   }
   const last = commits.at(-1)?.[0];
   const newHead = last ? remade.get(last) : undefined;
-  if (!newHead) return 0;
-  await runOrThrow("git", ["-C", dir, "update-ref", "-m", "TaskForce: inert commit messages", "HEAD", newHead, head]);
-  return changed;
+  if (!newHead) return { changed: 0, tip };
+  // La branche n'avance que si elle est encore à `tip` : la comparaison et le déplacement se font d'un seul geste de git.
+  const moved = await run("git", ["-C", dir, "update-ref", "-m", "TaskForce: inert commit messages", "HEAD", newHead, tip]);
+  return moved.code === 0 ? { changed, tip: newHead } : null;
 }
 
 /** Qui signe un commit : l'auteur et le committeur, chacun un nom et une adresse. */

@@ -33,7 +33,7 @@ import {
 } from "./exits.js";
 import { failureMessage } from "./failure.js";
 import {
-  commitsOf, finalizeCommits, gitIdentity, headSha, inertCommits, missionCommits, openPullRequest, originAddress, originReadsWhereItPushes, originRefusal,
+  commitsOf, finalizeCommits, gitIdentity, headSha, inertCommitsAt, missionCommits, openPullRequest, originAddress, originReadsWhereItPushes, originRefusal,
   addressHeld, gitSettings, pushChecked, treeOf,
   originRepo, prepareWorktree, pullRequestHead, pullRequestText, remoteBase, remoteHead,
   removeWorktree, reopenWorktree, repoVisibility, resolveRepo, runSetup, type Worktree,
@@ -359,11 +359,18 @@ async function processRun(config: RunnerConfig, api: TaskforceApi, claim: Claim,
         // Les commits qui partent, rendus inertes de nouveau sur cette base : ce que la carte montre et ce qui part l'est, quelle
         // que soit la base qu'`origin` donnait à la fin de la mission. Rien ne change d'ordinaire.
         // Et ils se comptent sur elle : la carte, le corps de la pull request et le résultat disent combien partent.
-        if (address && await inertCommits(worktree, config.agent.attribution, identity, remote) > 0) leaving = await headSha(worktree.path);
-        if (address) commits = await missionCommits(worktree, remote);
-        // Ce qui part porte l'arbre du commit que TaskForce a lu, et testé : il n'en réécrit que les messages (inertCommits). Un
-        // commit venu d'ailleurs entre-temps ne part pas.
-        const drifted = head !== undefined && (await treeOf(worktree.path, leaving) === null || await treeOf(worktree.path, leaving) !== await treeOf(worktree.path, head));
+        // Juste avant de réécrire les commits, la branche est encore au commit testé : sinon rien ne part, même au même arbre,
+        // l'histoire comptant autant que l'arbre. La réécriture, le compte et la carte partent de ce commit nommé, jamais de HEAD
+        // relu, et la branche n'avance sur la réécriture que si elle y est encore.
+        let drifted = head !== undefined && (await headOf(worktree.path)) !== head;
+        if (address && !drifted) {
+          const rewritten = await inertCommitsAt(worktree, leaving, config.agent.attribution, identity, remote);
+          if (rewritten === null) drifted = true;
+          else leaving = rewritten;
+        }
+        if (address && !drifted) commits = await missionCommits(worktree, remote, leaving);
+        // Ce qui part porte l'arbre du commit que TaskForce a lu, et testé : il n'en réécrit que les messages.
+        drifted ||= head !== undefined && (await treeOf(worktree.path, leaving) === null || await treeOf(worktree.path, leaving) !== await treeOf(worktree.path, head));
         const blocked = drifted ? BRANCH_DRIFTED : refusal;
         // Le résultat nomme le commit que la carte, l'accord, la poussée et la pull request nomment.
         if (!drifted) head = leaving;

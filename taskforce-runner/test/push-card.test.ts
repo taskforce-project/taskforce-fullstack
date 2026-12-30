@@ -34,8 +34,11 @@ interface Post {
   body: unknown;
 }
 
-/** Un faux TaskForce : il remet la mission une fois, accorde chaque demande, la poussée avec la pull request, et garde tout. */
-async function fakeTaskforce(mission: Claim = claim): Promise<{ url: string; posts: Post[]; close: () => Promise<void> }> {
+/**
+ * Un faux TaskForce : il remet la mission une fois, accorde chaque demande, la poussée avec la pull request, et garde tout.
+ * `onPost` voit chaque requête avant la réponse, pendant que le runner l'attend.
+ */
+async function fakeTaskforce(mission: Claim = claim, onPost?: (post: Post) => void): Promise<{ url: string; posts: Post[]; close: () => Promise<void> }> {
   const posts: Post[] = [];
   let given = false;
   let approvals = 0;
@@ -47,6 +50,7 @@ async function fakeTaskforce(mission: Claim = claim): Promise<{ url: string; pos
       const path = (request.url ?? "").replace(/^\/api/, "");
       const body = text ? (JSON.parse(text) as Record<string, unknown>) : null;
       posts.push({ method: request.method ?? "", path, body });
+      onPost?.({ method: request.method ?? "", path, body });
       let data: unknown = null;
       if (path === "/auth/runner/token") data = { accessToken: "fake-token", expiresIn: 3600 };
       else if (path === "/delivery/runner/claim" && !given) {
@@ -281,4 +285,64 @@ describe("le commit testé est celui qui part", () => {
       rmSync(root, { recursive: true, force: true, maxRetries: 5 });
     }
   });
+
+  // Un commit qui arrive après la relecture d'après les tests, avant la réécriture des messages : il ne part pas, même au même
+  // arbre. L'essai le pose pendant que le runner attend la réponse à l'envoi du résultat des tests, sans délai à deviner.
+  for (const [what, sameTree] of [["au même arbre", true], ["qui change l'arbre", false]] as const) {
+    it(`un commit ajouté après la relecture, ${what} : rien ne part, le dossier et la mission le disent`, { timeout: 120_000 }, async () => {
+      const root = mkdtempSync(join(tmpdir(), "tf-late-commit-"));
+      let added = false;
+      const taskforce = await fakeTaskforce({ ...claim, testCommand: "npm test" }, (post) => {
+        const events = post.path === "/delivery/runner/runs/7/events" ? (post.body as { events: Array<{ kind: string }> }).events : [];
+        if (added || !events.some((event) => event.kind === "test")) return;
+        added = true;
+        const copy = readFileSync(join(root, "copy.txt"), "utf8").trim();
+        const as = ["-c", "user.name=Late", "-c", "user.email=late@example.test"];
+        if (sameTree) execFileSync("git", ["-C", copy, ...as, "commit", "-q", "--allow-empty", "--no-verify", "-m", "Late"]);
+        else {
+          writeFileSync(join(copy, "late.txt"), "late\n");
+          execFileSync("git", ["-C", copy, "add", "late.txt"]);
+          execFileSync("git", ["-C", copy, ...as, "commit", "-q", "--no-verify", "-m", "Late"]);
+        }
+      });
+      try {
+        const bin = join(root, "bin");
+        mkdirSync(bin);
+        mkdirSync(join(root, "home"));
+        const origin = bareRepo(root, { "package.json": JSON.stringify({ scripts: { test: "node test.js" } }) });
+        const ssh = `'${process.execPath.replace(/\\/g, "/")}' '${join(FIXTURES, "fake-ssh.mjs").replace(/\\/g, "/")}' '${origin.replace(/\\/g, "/")}'`;
+        writeFileSync(join(root, "case.json"), JSON.stringify({ origin, ssh, state: join(root, "prs.json") }));
+        fakeClaude(bin);
+        shim(bin, "gh", join(FIXTURES, "fake-gh.mjs"), [join(root, "case.json")]);
+        // Les tests ne commitent pas : ils disent seulement où est la copie, pour que l'essai y ajoute son commit ensuite.
+        writeFileSync(join(root, "npm.mjs"), `import { writeFileSync } from 'node:fs';\nwriteFileSync(${JSON.stringify(join(root, "copy.txt"))}, process.cwd());\n`
+          + "console.log('1 passing');\n");
+        shim(bin, "npm", join(root, "npm.mjs"));
+
+        const { code, output } = await runOnce(runnerEnv(root, taskforce.url));
+        assert.equal(code, 0, output);
+        assert.ok(added, output);
+        const result = taskforce.posts.find((post) => post.path === "/delivery/runner/runs/7/result")?.body as RunResult | undefined;
+        assert.equal(result?.status, "DONE", output);
+        assert.match(result?.summary ?? "", /not pushed: the branch changed after TaskForce read it, so TaskForce pushed nothing\. The work stays committed in /);
+        assert.equal(result?.resultUrl, undefined);
+        assert.equal(execFileSync("git", ["-C", origin, "for-each-ref", "--format=%(refname)", "refs/heads"], { encoding: "utf8" }).trim(), "refs/heads/main");
+        const asked = taskforce.posts.filter((post) => post.method === "POST" && post.path === "/delivery/runner/runs/7/approvals")
+          .map((post) => (post.body as { action?: string }).action);
+        assert.ok(!asked.includes("git.push"), JSON.stringify(asked));
+        const events = taskforce.posts.filter((post) => post.path === "/delivery/runner/runs/7/events")
+          .flatMap((post) => (post.body as { events: Array<{ kind: string; tool?: string; text?: string; effect?: string }> }).events);
+        const exit = events.find((event) => event.kind === "exit" && event.tool === "git push");
+        assert.deepEqual({ effect: exit?.effect, text: exit?.text },
+          { effect: "deny", text: "the branch changed after TaskForce read it, so TaskForce pushed nothing" }, JSON.stringify(events));
+        // Le résultat nomme le commit testé ; le commit venu après reste dans la copie, sans réécriture.
+        const copy = readFileSync(join(root, "copy.txt"), "utf8").trim();
+        assert.equal(execFileSync("git", ["-C", copy, "log", "-1", "--format=%s|%an", "HEAD"], { encoding: "utf8" }).trim(), "Late|Late");
+        assert.equal(result?.head, execFileSync("git", ["-C", copy, "rev-parse", "HEAD~1"], { encoding: "utf8" }).trim());
+      } finally {
+        await taskforce.close();
+        rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+      }
+    });
+  }
 });
