@@ -87,6 +87,21 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
       expect(container.querySelector("pre")).toHaveTextContent(asked.summary);
     });
 
+    it("la carte compacte dit, à côté de ses boutons, que le oui est gardé ; pas les autres demandes", () => {
+      const kept = "Your yes is kept on this computer, for this command and this repository.";
+      const { unmount } = show(request("npm test"), { compact: true });
+      expect(screen.getByText(kept).parentElement).toContainElement(screen.getByRole("button", { name: "Allow" }));
+      unmount();
+
+      // La carte entière le dit déjà dans sa phrase, une fois.
+      const { unmount: closed } = show(request("npm test"));
+      expect(screen.getAllByText(/Your yes is kept/)).toHaveLength(1);
+      closed();
+
+      show(approval({ action: "shell" }), { compact: true });
+      expect(screen.queryByText(/Your yes is kept/)).toBeNull();
+    });
+
     it("une longue commande ne s'accorde qu'une fois montrée entière", () => {
       const asked = request(`npm test -- ${"x".repeat(488)}`);
       const { container } = show(asked);

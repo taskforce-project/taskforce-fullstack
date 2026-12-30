@@ -3743,6 +3743,8 @@ export const CONSTANTS_EN = {
       command: "the project's test command",
       why: "This computer hasn't run this command for this repository yet.",
       ifRefused: "The tests don't run, and the result says so. The mission goes on.",
+      // The small card doesn't say what a yes does: this line, next to its buttons, says that it lasts.
+      kept: "Your yes is kept on this computer, for this command and this repository.",
     },
   },
 

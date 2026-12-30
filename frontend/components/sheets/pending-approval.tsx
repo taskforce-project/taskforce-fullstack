@@ -211,7 +211,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
         {approval.canDecide && delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
         {approval.canDecide ? (
           // Les boutons restent en vue quand la pull request ouverte remplit la colonne (B3 de #609).
-          <div className={cn(ACTIONS, "-mx-3 gap-1.5 px-3 py-2")}>{reach}{buttons}</div>
+          <div className={cn(ACTIONS, "-mx-3 gap-1.5 px-3 py-2")}>{reach}{words.kept && <span className={aside}>{words.kept}</span>}{buttons}</div>
         ) : <span className={aside}>{waiting}</span>}
         {approval.canDecide && obligations.length > 0 && <span className={aside}>{obligations.join(" ")}</span>}
         <span className={aside}>{deadline}</span>

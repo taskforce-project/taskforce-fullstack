@@ -21,6 +21,8 @@ export interface ApprovalWords {
   ifRefused: string;
   /** La phrase ne nomme pas la commande : la boîte de la commande la montre alors, ouverte. */
   openCommand?: boolean;
+  /** Un oui qui dure au-delà de cette demande : la carte compacte, sans la phrase entière, le dit à côté de ses boutons. */
+  kept?: string;
 }
 
 type Asked = Pick<DeliveryRunApproval, "tool" | "askedBy" | "action" | "reason"> & { readonly summary?: string };
@@ -66,6 +68,7 @@ export function approvalWords(approval: Asked, t: MissionTexts, want?: string): 
       why: approval.reason?.trim() || tests.why,
       ifRefused: tests.ifRefused,
       openCommand: command === null,
+      kept: tests.kept,
     };
   }
   // Un fichier hors de la copie ne se dit jamais « dans la copie » (R159 de #567, M5).
