@@ -74,9 +74,44 @@ describe("approvalWords", () => {
     expect(words.will).toMatch(/^Run npm test on this computer, with the code of this branch, the agent's included\./);
     expect(words.why).toBe("This computer hasn't run this command for this repository yet.");
     expect(words.ifRefused).toBe("The tests don't run, and the result says so. The mission goes on.");
-    expect(approvalWords({ ...asked, summary: "something else" }, t).will).toMatch(/^Run the project's test command on this computer/);
+    expect(words.openCommand).toBe(false);
     // L'agent qui donnerait ce nom à un outil n'emprunte pas les mots de TaskForce.
     expect(approvalWords({ ...asked, askedBy: "agent", summary: "x" }, t).will).toBe(t.actions.other.will);
+  });
+
+  /** La demande telle que le runner l'écrit (`runProjectTests`). */
+  const testRequest = (command: string) => `\`${command}\` in acme/web, on your computer: it runs the code of this branch, the agent's included`;
+  const testWords = (summary: string) => approvalWords({ tool: "Run the project's tests", askedBy: "runner", action: null, reason: undefined, summary }, t);
+
+  it.each([
+    "npm test",
+    "npx vitest run --reporter=json,html, --coverage",
+    "npm test in acme/web, on your computer",
+    "a".repeat(80),
+  ])("the project's tests name the whole command: %s", (command) => {
+    const words = testWords(testRequest(command));
+    expect(words.will.startsWith(`Run ${command} on this computer, with the code of this branch, the agent's included.`)).toBe(true);
+    expect(words.openCommand).toBe(false);
+  });
+
+  it.each([
+    ["holds a backquote", testRequest("npm test `cat list`, then more")],
+    ["repeats the form of the request", testRequest(`${testRequest("npm test")}; then more`)],
+    ["ends the request early", testRequest("npm test` in acme/web, on your computer; then more")],
+    ["is long", testRequest(`npm test -- ${"x".repeat(488)}`)],
+    ["is one character too long", testRequest("a".repeat(81))],
+    ["has several lines", testRequest("npm test\nthen more")],
+    ["holds a character that doesn't show", testRequest("npm test \u202Eerom")],
+    ["holds a run of spaces, which a sentence would shorten", testRequest("npm test  then more")],
+    ["is empty", testRequest(" ")],
+    ["comes in a request of another form", "`npm test` in acme/web"],
+    ["comes in a request with something after its end", `${testRequest("npm test")}, and more`],
+    ["comes in a request with something before it", `Run ${testRequest("npm test")}`],
+    ["is missing", "something else"],
+  ])("the project's tests name no command, and open its box, when it %s", (_, summary) => {
+    const words = testWords(summary);
+    expect(words.will).toMatch(/^Run the project's test command on this computer, with the code of this branch/);
+    expect(words.openCommand).toBe(true);
   });
 
   it.each([

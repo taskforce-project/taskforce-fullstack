@@ -207,7 +207,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
       <div className="flex flex-col gap-2 rounded-lg bg-card px-3 pb-3 pt-2.5 text-xs shadow-card" role="group" aria-label={words.title}>
         <CardTitle title={words.title} compact />
         {first}
-        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} whole={web} onUnfold={() => setUnfolded(true)} />}
+        {approval.canDecide && <ApprovalCommand tool={approval.tool} text={approval.summary} open={words.openCommand} whole={web} onUnfold={() => setUnfolded(true)} />}
         {approval.canDecide && delivery && <DeliveryPreview delivery={delivery} folded onShow={() => setPrShown(true)} />}
         {approval.canDecide ? (
           // Les boutons restent en vue quand la pull request ouverte remplit la colonne (B3 de #609).
@@ -234,7 +234,7 @@ export function PendingApproval({ slug, runId, approval, goal, run, compact = fa
       </dl>
       <div className="flex flex-col gap-3 px-4 pb-5">
         {delivery && <DeliveryPreview delivery={delivery} />}
-        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand} whole={web} onUnfold={() => setUnfolded(true)} />
+        <ApprovalCommand tool={approval.tool} text={approval.summary} open={showCommand || words.openCommand} whole={web} onUnfold={() => setUnfolded(true)} />
       </div>
       {/* La rangée des boutons, avec ce qu'il faut savoir pour choisir, reste en vue pendant qu'on lit (B2, B3 de #609). Enfant
           de la carte elle-même : elle se voit dès l'ouverture, même quand le haut de la carte prend tout l'écran (m7 de #614). */}

@@ -67,6 +67,38 @@ describe("PendingApproval : ce que l'agent demande, en mots (R78, R133)", () => 
     expect(screen.getByText("Show the command").closest("details")).not.toHaveAttribute("open");
   });
 
+  describe("les tests du projet : la carte nomme la commande entière, ou laisse la boîte la montrer", () => {
+    const request = (command: string) => approval({
+      tool: "Run the project's tests", askedBy: "runner", action: null,
+      summary: `\`${command}\` in acme/web, on your computer: it runs the code of this branch, the agent's included`,
+    });
+
+    it("une commande simple se lit dans la phrase, la boîte reste repliée", () => {
+      show(request("npm test"));
+      expect(screen.getByText(/^Run npm test on this computer/)).toBeInTheDocument();
+      expect(screen.getByText("Show the command").closest("details")).not.toHaveAttribute("open");
+    });
+
+    it.each([false, true])("une commande qu'une phrase montrerait mal n'y est pas : la boîte est ouverte (carte compacte : %s)", (compact) => {
+      const asked = request("npm test `cat list`, then more");
+      const { container } = show(asked, { compact });
+      expect(screen.queryByText(/^Run npm test/)).toBeNull();
+      expect(screen.queryByText("Show the command")).toBeNull();
+      expect(container.querySelector("pre")).toHaveTextContent(asked.summary);
+    });
+
+    it("une longue commande ne s'accorde qu'une fois montrée entière", () => {
+      const asked = request(`npm test -- ${"x".repeat(488)}`);
+      const { container } = show(asked);
+      expect(screen.getByText(/^Run the project's test command on this computer/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Allow" })).toBeDisabled();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Show all/ }));
+      expect(container.querySelector("pre")).toHaveTextContent(asked.summary);
+      expect(screen.getByRole("button", { name: "Allow" })).toBeEnabled();
+    });
+  });
+
   it("l'interrupteur de la vue montre la commande tout de suite", () => {
     show(approval({ action: "shell" }), { showCommand: true });
 

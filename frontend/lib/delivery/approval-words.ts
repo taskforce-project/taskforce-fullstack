@@ -18,6 +18,8 @@ export interface ApprovalWords {
   will: string;
   why: string;
   ifRefused: string;
+  /** La phrase ne nomme pas la commande : la boîte de la commande la montre alors, ouverte. */
+  openCommand?: boolean;
 }
 
 type Asked = Pick<DeliveryRunApproval, "tool" | "askedBy" | "action" | "reason"> & { readonly summary?: string };
@@ -33,8 +35,21 @@ const isAction = (action: string | null | undefined, t: MissionTexts): action is
 
 /** La demande que TaskForce fait lui-même pour lancer les tests du projet, après l'agent (`runProjectTests` du runner). */
 const PROJECT_TESTS = "Run the project's tests";
-/** La commande que le runner met en tête de cette demande : « `npm test` in acme/web, on your computer… ». */
-const TEST_COMMAND = /^`([^`]+)` in /;
+/**
+ * Cette demande, telle que le runner l'écrit : « `npm test` in acme/web, on your computer: … ». Lue jusqu'à sa fin fixe, au
+ * plus long : la commande est tout ce qui se tient entre le premier accent grave et le dernier.
+ */
+const TEST_REQUEST = /^`([\s\S]+)` in [^,]+, on your computer: it runs the code of this branch, the agent.s included$/;
+/** Au-delà, la commande ne se lit plus dans une phrase. */
+const NAMED_LENGTH = 80;
+/** Ce qu'une phrase montre tel quel : des caractères ASCII visibles, sans accent grave, et des espaces seuls. */
+const PLAIN_COMMAND = /^[!-_a-~]+(?: [!-_a-~]+)*$/;
+
+/** La commande que la phrase peut nommer, entière ; null quand la demande a une autre forme, ou qu'une phrase la montrerait mal. */
+function namedCommand(summary: string | undefined): string | null {
+  const command = TEST_REQUEST.exec(summary ?? "")?.[1] ?? "";
+  return command.length <= NAMED_LENGTH && PLAIN_COMMAND.test(command) ? command : null;
+}
 
 /** `want` : l'action en mots, pour une action que les règles ne nomment pas ; à défaut, le nom de l'outil. */
 export function approvalWords(approval: Asked, t: MissionTexts, want?: string): ApprovalWords {
@@ -43,11 +58,13 @@ export function approvalWords(approval: Asked, t: MissionTexts, want?: string): 
   const words = known ?? t.actions.other;
   if (!known && approval.askedBy === "runner" && approval.tool === PROJECT_TESTS) {
     const tests = t.projectTests;
+    const command = namedCommand(approval.summary);
     return {
       title: `${actor} ${t.wantsTo} ${want ?? `${words.want} ${approval.tool}`}`,
-      will: fillText(tests.will, { command: TEST_COMMAND.exec(approval.summary ?? "")?.[1] ?? tests.command }),
+      will: fillText(tests.will, { command: command ?? tests.command }),
       why: approval.reason?.trim() || tests.why,
       ifRefused: tests.ifRefused,
+      openCommand: command === null,
     };
   }
   // Un fichier hors de la copie ne se dit jamais « dans la copie » (R159 de #567, M5).
